@@ -5,6 +5,7 @@
 namespace HNMO.Web.Tests;
 
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -126,6 +127,36 @@ public sealed class WebsiteTestTopUpStoreTests
 
             now.Utc = now.Utc.AddMinutes(2); // 17:01 UTC -> 00:01 ICT next day -> quota resets
             Assert.That(store.TryCreate(owner, Guid.NewGuid(), Package.Id), Is.Not.Null);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    /// <summary>Verifies WebsiteTestTopUpStore caps persisted orders and Stripe flags cleanly.</summary>
+    [Test]
+    public void CapsStoredOrdersAndStripeFlagsAtMaximumCount()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var state = HnmoStateStore.Open(Path.Combine(directory.FullName, HnmoStateStore.StateFileName))!;
+            var now = new Clock(new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero));
+            var store = new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }, now);
+            store.SaveSettings(new TestTopUpSettings(true, 10, [Package]));
+
+            for (var i = 0; i < 510; i++)
+            {
+                var order = store.TryCreate(Guid.NewGuid(), Guid.NewGuid(), Package.Id)!;
+                store.MarkCredited(order.Id);
+                store.FlagStripePayment($"pi_{i}", "dup");
+                now.Utc = now.Utc.AddSeconds(1);
+            }
+
+            var ordersMap = state.ReadSection<Dictionary<Guid, TestTopUpOrder>>("websiteTestTopUpOrders", new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            Assert.That(ordersMap, Has.Count.LessThanOrEqualTo(500));
+            Assert.That(store.StripeFlags(), Has.Count.LessThanOrEqualTo(500));
         }
         finally
         {

@@ -4,11 +4,15 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.Persistence;
+using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -88,6 +92,7 @@ public class BankTopUpService
     private readonly CashShopCoinService _coins;
     private readonly ILogger<BankTopUpService> _logger;
     private readonly BankTopUpPendingStore? _pendingStore;
+    private readonly IPersistenceContextProvider? _persistence;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BankTopUpService"/> class.
@@ -95,11 +100,13 @@ public class BankTopUpService
     /// <param name="coins">The cash shop coin service.</param>
     /// <param name="logger">The logger.</param>
     /// <param name="pending">The waiting top-ups; null for the server's state file.</param>
-    public BankTopUpService(CashShopCoinService coins, ILogger<BankTopUpService> logger, BankTopUpPendingStore? pending = null)
+    /// <param name="persistence">Optional persistence provider used to read customized <see cref="TopUpMilestonesConfiguration.FileName"/>.</param>
+    public BankTopUpService(CashShopCoinService coins, ILogger<BankTopUpService> logger, BankTopUpPendingStore? pending = null, IPersistenceContextProvider? persistence = null)
     {
         this._coins = coins;
         this._logger = logger;
         this._pendingStore = pending;
+        this._persistence = persistence;
     }
 
     /// <summary>Gets the waiting top-ups.</summary>
@@ -246,11 +253,12 @@ public class BankTopUpService
             switch (status)
             {
                 case CashShopCoinGrantStatus.Created:
-                    RecordMilestone(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}");
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+                    RecordTopUpActivity(login, transfer.AmountVnd, coins, configuration.CoinType, reference, transfer.Provider);
                     this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND -> {Coins} {CoinType} for {Login}.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.CoinType, login);
                     return BankTopUpResult.Credited;
                 case CashShopCoinGrantStatus.AlreadyGranted:
-                    RecordMilestone(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}");
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
                     return BankTopUpResult.AlreadyCredited;
                 case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
                     return BankTopUpResult.AlreadyCredited;
@@ -344,10 +352,50 @@ public class BankTopUpService
             _ => BankTopUpResult.Rejected,
         };
 
-    private static void RecordMilestone(string login, long amountVnd, string reference, string source)
+    private static void RecordTopUpActivity(string login, long amountVnd, int coins, CashShopCoinType coinType, string reference, string source)
     {
-        var milestoneStore = TopUpMilestoneStore.Open(TopUpMilestonesConfiguration.DefaultFileName);
-        var milestoneEngine = new TopUpMilestoneEngine(new TopUpMilestonesConfiguration(), milestoneStore, enabled: true);
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"btu-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = login,
+            ItemSummary = $"{coins:N0} {coinType} ({amountVnd:N0} VND)",
+            Details = $"Bank top-up confirmed via {source}: {amountVnd:N0} VND -> {coins:N0} {coinType} (ref {reference}).",
+        });
+    }
+
+    private async ValueTask RecordMilestoneAsync(string login, long amountVnd, string reference, string source, CancellationToken cancellationToken)
+    {
+        var milestoneCfg = new TopUpMilestonesConfiguration();
+        if (this._persistence is not null)
+        {
+            using var context = this._persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+            var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
+            var saved = configs.SingleOrDefault(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID);
+            if (!string.IsNullOrWhiteSpace(saved?.CustomConfiguration))
+            {
+                try
+                {
+                    if (saved.GetConfiguration<TopUpMilestonesConfiguration>(null) is { } parsed)
+                    {
+                        milestoneCfg = parsed;
+                    }
+                }
+                catch
+                {
+                    if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
+                        && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                    {
+                        milestoneCfg.FileName = customFile;
+                    }
+                }
+            }
+        }
+
+        var fileName = string.IsNullOrWhiteSpace(milestoneCfg.FileName) ? TopUpMilestonesConfiguration.DefaultFileName : milestoneCfg.FileName;
+        var milestoneStore = TopUpMilestoneStore.Open(fileName);
+        var milestoneEngine = new TopUpMilestoneEngine(milestoneCfg, milestoneStore, enabled: true);
         milestoneEngine.RecordTopUp(login, amountVnd, reference, source, DateTime.UtcNow);
         lock (milestoneStore.Lock)
         {
@@ -402,7 +450,8 @@ public class BankTopUpService
                     this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
                 }
 
-                RecordMilestone(current.Login, amountVnd, reference, $"{by} {current.Code}");
+                await this.RecordMilestoneAsync(current.Login, amountVnd, reference, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
+                RecordTopUpActivity(current.Login, amountVnd, coins, configuration.CoinType, reference, by);
                 this._logger.LogInformation("Top-up {Code}: {Amount} VND -> {Coins} {CoinType} for {Login} ({By}).", current.Code, amountVnd, coins, configuration.CoinType, current.Login, by);
                 return BankTopUpResult.Credited;
             case CashShopCoinGrantStatus.AlreadyGranted:
@@ -411,7 +460,7 @@ public class BankTopUpService
                     this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
                 }
 
-                RecordMilestone(current.Login, amountVnd, reference, $"{by} {current.Code}");
+                await this.RecordMilestoneAsync(current.Login, amountVnd, reference, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
                 return BankTopUpResult.AlreadyCredited;
             case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
                 this._logger.LogWarning("Top-up {Code}: grant reference {Reference} already used by another account; leaving top-up uncredited.", current.Code, reference);

@@ -3,10 +3,10 @@
 // the leader's flag, the map, the position, the life bar and "life / max"; the X for the leader (on
 // everyone) or the hero (on itself) leaves or removes. Without a party, how to make one.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
 import type { Party } from '../game/party.js';
 import type { Connection } from '../net/connection.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { nativeTextPx, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 interface MemberRow {
   index: number; name: string; map_text: string; coord_text: string; hp_text: string; hp_percent: number;
@@ -30,6 +30,11 @@ const PANEL_WIDTH = 190; // the docked windows' width (PARTY_INFO_WINDOW_WIDTH)
 const EMPTY_LINES = [
   'Type /party with the mouse cursor on', 'the player you would like', 'to create a party with', 'and you can create',
   'a party with them.', 'You can share more Exp with', 'your party members based on level.',
+];
+
+const TOUCH_EMPTY_LINES = [
+  'Tap a nearby player to target them,', 'or type /party <player name> in chat', 'to invite them into your party.',
+  'You can share more Exp with', 'your party members based on level.',
 ];
 
 export class PartyWindow {
@@ -80,7 +85,7 @@ export class PartyWindow {
     // OpenningProcess(): the newest list from the server.
     this.options.connection.send('ClientToServer', 'PartyListRequest', {});
     this.refresh();
-    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: uiScale() });
+    const doc = await openDocument('party_info', this.model, { parent: this.options.parent ?? document.body, scale: fittedPanelScale(PANEL_WIDTH, 429) });
     if (this.doc) { doc.close(); return; }
     this.doc = doc;
     const panel = doc.$('#panel');
@@ -116,6 +121,7 @@ export class PartyWindow {
     const { party, heroName, mapName } = this.options;
     const leaderIsHero = party.members[0]?.name === heroName;
     this.model.has_party = party.count > 0;
+    this.model.empty_state_lines = (isTouchViewport() ? TOUCH_EMPTY_LINES : EMPTY_LINES).map((text) => ({ text }));
     this.model.members = party.members.map((member, index) => ({
       index, name: member.name, map_text: mapName(member.map), coord_text: `(${member.x},${member.y})`,
       hp_percent: member.maxLife > 0 ? (member.life * 100) / member.maxLife : 0,
@@ -130,10 +136,10 @@ export class PartyWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
     });
     this.model.text_px = nativeTextPx();
     this.doc.update();

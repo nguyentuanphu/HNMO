@@ -21,6 +21,12 @@ public class AddFriendAction
         var friendServer = (player.GameContext as IGameServerContext)?.FriendServer;
         if (friendServer != null && player.SelectedCharacter is { } character)
         {
+            // Bots never interact with the friend list; return silently like an ignored/declined request without hitting IFriendServer.
+            if (await IsBotCharacterAsync(player, friendName).ConfigureAwait(false))
+            {
+                return;
+            }
+
             // A name which no character has would fail silently further down (the friend row gets an
             // empty FriendId and is not saved), while the client already said "request sent".
             if (!await CharacterExistsAsync(player, friendName).ConfigureAwait(false))
@@ -41,5 +47,12 @@ public class AddFriendAction
     {
         using var context = player.GameContext.PersistenceContextProvider.CreateNewFriendServerContext();
         return await context.CharacterExistsAsync(characterName).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> IsBotCharacterAsync(Player player, string characterName)
+    {
+        using var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration);
+        var account = await context.GetAccountByCharacterNameAsync(characterName).ConfigureAwait(false);
+        return account?.IsBot == true;
     }
 }

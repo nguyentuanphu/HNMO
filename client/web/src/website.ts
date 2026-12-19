@@ -4,6 +4,7 @@ import { loadWebsiteSettings } from "./websiteTheme.js";
 void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
+import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
 const copy = {
@@ -1177,6 +1178,11 @@ function renderMaps(): void {
 function renderHeroSeason(world: WorldGroup | undefined): void {
   const badge = document.getElementById("server-guide-season");
   if (badge) { badge.textContent = world?.seasonBadge ?? ""; badge.hidden = !world?.seasonBadge; }
+  const season = world?.season && world.season !== "s6" ? world.season : "";
+  const href = season ? `/account.html?play=1&season=${encodeURIComponent(season)}` : "/account.html?play=1";
+  for (const link of document.querySelectorAll<HTMLAnchorElement>("a[data-enter-game]")) {
+    link.href = href;
+  }
 }
 
 function render(): void {
@@ -3191,3 +3197,19 @@ void refreshNews();
 setInterval(() => {
   if (!document.hidden) void refreshNews();
 }, 120000);
+
+function renderPhoneQr(): void {
+  const wrap = document.getElementById("phone-qr-wrap");
+  const img = document.getElementById("phone-qr") as HTMLImageElement | null;
+  if (!wrap || !img) return;
+  try {
+    const targetUrl = `${location.origin}${location.pathname === "/index.html" ? "/home.html" : location.pathname}`;
+    if (new TextEncoder().encode(targetUrl).length > 213) return;
+    img.src = renderVietQrSvgDataUrl(targetUrl);
+    img.alt = targetUrl;
+    wrap.hidden = false;
+  } catch {
+    wrap.hidden = true;
+  }
+}
+renderPhoneQr();

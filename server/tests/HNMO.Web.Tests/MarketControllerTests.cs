@@ -227,4 +227,98 @@ public class MarketControllerTests
             GiftItemRegistry.ResetForTests();
         }
     }
+
+    /// <summary>Account endpoint projects bounded newest-first (max 50) actor/counterparty history without exposing other logins or third parties.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task AccountEndpointProjectsBoundedPerAccountHistoryNewestFirstWithoutCounterpartyLeakAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var marketCfg = new MarketConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            MaxAuditEntries = 200,
+        };
+        using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(marketCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var buyer = acctCtx.CreateNew<Account>();
+            buyer.LoginName = "buyer1";
+            buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var store = MarketStore.Open(marketCfg.FileName);
+        var engine = new MarketEngine(marketCfg, store, enabled: true);
+        var baseTime = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        store.Mutate(d =>
+        {
+            // Seed 55 buyer1 rows (mix of actor and counterparty), plus third-party rows that must be excluded.
+            for (var i = 0; i < 55; i++)
+            {
+                var asCounterparty = i % 2 == 0;
+                d.AuditLog.Insert(0, new MarketAuditEntry
+                {
+                    AtUtc = baseTime.AddMinutes(i),
+                    Action = asCounterparty ? "Buy" : "List",
+                    ActorLogin = asCounterparty ? "secretSeller" : "buyer1",
+                    CounterpartyLogin = asCounterparty ? "buyer1" : "secretBuyer",
+                    ListingId = $"l-{i}",
+                    ItemName = $"Item {i}",
+                    Currency = "Zen",
+                    GrossAmount = 1000 + i,
+                    FeeAmount = 50,
+                    NetAmount = 950 + i,
+                    Source = "game",
+                });
+            }
+
+            d.AuditLog.Insert(0, new MarketAuditEntry
+            {
+                AtUtc = baseTime.AddMinutes(99),
+                Action = "Buy",
+                ActorLogin = "otherA",
+                CounterpartyLogin = "otherB",
+                ListingId = "l-other",
+                ItemName = "Secret Other Item",
+                Currency = "WCoinC",
+                GrossAmount = 999,
+                Source = "website",
+            });
+            return (true, true);
+        });
+
+        var controller = new WebsiteMarketController(persistence, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var publicResult = (ContentResult)await controller.GetAsync().ConfigureAwait(false);
+        Assert.That(publicResult.Content, Does.Not.Contain("Secret Other Item").And.Not.Contain("secretSeller"));
+
+        var result = (ContentResult)await controller.AccountAsync(new MarketAccountRequest("buyer1", "pass123")).ConfigureAwait(false);
+        var raw = result.Content!;
+        Assert.That(raw, Does.Not.Contain("secretSeller").And.Not.Contain("secretBuyer").And.Not.Contain("otherA").And.Not.Contain("otherB").And.Not.Contain("Secret Other Item"));
+
+        using var doc = JsonDocument.Parse(raw);
+        var history = doc.RootElement.GetProperty("state").GetProperty("history");
+        Assert.That(history.GetArrayLength(), Is.EqualTo(50));
+        Assert.That(history[0].GetProperty("listingId").GetString(), Is.EqualTo("l-54"));
+        Assert.That(history[0].GetProperty("role").GetString(), Is.EqualTo("counterparty"));
+        Assert.That(history[49].GetProperty("listingId").GetString(), Is.EqualTo("l-5"));
+    }
 }

@@ -166,7 +166,7 @@ public sealed class MovedButtonsTests
               "autoStartEnabled": false,
               "serviceInstalled": false,
               "backupTotalBytes": 1048576,
-              "backups": [{"file":"backup-2026-12-14.zip","sizeBytes":1048576}],
+              "backups": [{"fileName":"backup-2026-12-14.zip","sizeBytes":1048576}],
               "disk": {"freeMb": 20480},
               "ports": {"web": 8080, "admin": 8095, "connectServer": 44406, "database": 5432},
               "realmStatuses": [

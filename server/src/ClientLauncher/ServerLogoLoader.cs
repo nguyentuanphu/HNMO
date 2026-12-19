@@ -35,6 +35,7 @@ public sealed class ServerLogoLoader : IDisposable
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
 
     private readonly HttpClient _httpClient;
+    private readonly bool _disposeHttpClient;
     private readonly TimeSpan _timeout;
     private readonly int _maxLogoBytes;
     private readonly int _maxDimension;
@@ -87,6 +88,7 @@ public sealed class ServerLogoLoader : IDisposable
         this._maxDimension = maxDimension;
         this._maxCacheEntries = maxCacheEntries;
         this._maxRedirects = maxRedirects;
+        this._disposeHttpClient = true;
 
         if (messageHandler is null)
         {
@@ -106,6 +108,23 @@ public sealed class ServerLogoLoader : IDisposable
                 Timeout = Timeout.InfiniteTimeSpan,
             };
         }
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ServerLogoLoader"/> class wrapping an externally owned <see cref="HttpClient"/>.
+    /// </summary>
+    /// <param name="externalHttpClient">Externally owned HTTP client used for logo requests.</param>
+    /// <param name="timeout">Optional overall per-request deadline. Defaults to 10 seconds.</param>
+    internal ServerLogoLoader(HttpClient externalHttpClient, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(externalHttpClient);
+        this._httpClient = externalHttpClient;
+        this._disposeHttpClient = false;
+        this._timeout = timeout ?? DefaultTimeout;
+        this._maxLogoBytes = DefaultMaxLogoBytes;
+        this._maxDimension = DefaultMaxImageDimension;
+        this._maxCacheEntries = DefaultMaxCacheEntries;
+        this._maxRedirects = DefaultMaxRedirects;
     }
 
     /// <summary>Gets the current number of cached logos.</summary>
@@ -334,7 +353,10 @@ public sealed class ServerLogoLoader : IDisposable
             bmp.Dispose();
         }
 
-        this._httpClient.Dispose();
+        if (this._disposeHttpClient)
+        {
+            this._httpClient.Dispose();
+        }
     }
 
     /// <summary>

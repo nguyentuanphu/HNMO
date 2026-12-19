@@ -64,6 +64,13 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<WorldBossesPlugIn>().FirstOrDefault();
 
     /// <summary>
+    /// Gets a value indicating whether <paramref name="monster"/> is currently tracked as a live world boss instance.
+    /// </summary>
+    /// <param name="monster">The monster instance to check.</param>
+    /// <returns><c>true</c> if <paramref name="monster"/> is an active world boss.</returns>
+    public static bool IsWorldBoss(Monster? monster) => monster is not null && Instances.ContainsKey(monster);
+
+    /// <summary>
     /// Spawns a boss now (the admin panel's "spawn now"), on the game server which hosts it.
     /// </summary>
     /// <param name="gameContexts">The game contexts of this process.</param>
@@ -326,7 +333,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

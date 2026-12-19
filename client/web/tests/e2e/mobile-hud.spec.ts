@@ -255,5 +255,412 @@ test('Modern Touch HUD: thumbstick vector, minimap tap-to-walk/zoom, swipeable c
   const after = await page.evaluate(() => (window as unknown as { __mhTest: { qolCalls: string[] } }).__mhTest.qolCalls);
   expect(after).toContain('autoBuff');
 
+  // 9. Narrow (640x360) and Large-scale (1.18x @ 844x390) top-bar AABB collision check with target locked + #touchBar shown
+  const checkTopBarOverlap = async (label: string) => {
+    const overlap = await page.evaluate(() => {
+      const ids = ['mobileHeroCard', 'mobileTargetBar', 'touchBar', 'mobileAutoToggle'];
+      const els: { id: string; rect: DOMRect }[] = ids
+        .map((id) => ({ id, el: document.getElementById(id) }))
+        .filter((x): x is { id: string; el: HTMLElement } => !!x.el && x.el.getBoundingClientRect().width > 0)
+        .map((x) => ({ id: x.id, rect: x.el.getBoundingClientRect() }));
+      const radar = document.querySelector('#mobileHud .mh-map-btn');
+      if (radar) els.push({ id: 'mobileRadarBtn', rect: radar.getBoundingClientRect() });
+      const hits: string[] = [];
+      for (let i = 0; i < els.length; i++) {
+        for (let j = i + 1; j < els.length; j++) {
+          const a = els[i].rect;
+          const b = els[j].rect;
+          const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          if (ox > 0.5 && oy > 0.5) hits.push(`${els[i].id}<->${els[j].id} (${ox.toFixed(1)}x${oy.toFixed(1)})`);
+        }
+      }
+      return { count: els.length, hits };
+    });
+    expect(overlap.count, `${label}: expected all 5 top-bar elements visible`).toBe(5);
+    expect(overlap.hits, `${label}: top-bar elements overlap`).toEqual([]);
+  };
+
+  await page.evaluate(() => {
+    const touchBar = document.getElementById('touchBar');
+    touchBar?.classList.add('shown');
+    const api = (window as unknown as {
+      __mhTest: {
+        hud: { update: (s: Record<string, unknown>) => void; cycleScale: () => void };
+      };
+    }).__mhTest;
+    api.hud.update({
+      heroName: 'DKKySi',
+      className: 'Dark Knight',
+      classIndex: 1,
+      level: 347,
+      resets: 5,
+      safeZone: true,
+      fps: 120,
+      batterySaver: true,
+      wakeLock: true,
+      hideOtherPlayers: false,
+      autoPlayActive: true,
+      hp: 5200,
+      maxHp: 5293,
+      sd: 1500,
+      maxSd: 1600,
+      mp: 3200,
+      maxMp: 3393,
+      ag: 800,
+      maxAg: 900,
+      expFraction: 0.425,
+      expPercentText: '42.50%',
+      mapNumber: 0,
+      mapName: 'Lorencia',
+      cell: { x: 130, y: 63 },
+      buffs: [{ label: 'Greater', secondsLeft: 45 }],
+      partyDots: [{ name: 'ElfHealer', cell: { x: 135, y: 68 } }],
+      targetName: 'Golden Dragon',
+      targetBoss: true,
+      targetHpFraction: 0.72,
+      skillHotkeys: [
+        { hotkey: '1', selected: true, cooldown: 0, usable: true },
+        { hotkey: '2', selected: false, cooldown: 0, usable: true },
+        { hotkey: '3', selected: false, cooldown: 0, usable: true },
+        { hotkey: '4', selected: false, cooldown: 0, usable: true },
+        { hotkey: '5', selected: false, cooldown: 0, usable: true },
+      ],
+      potionCounts: [245, 198, 0, 99],
+    });
+  });
+
+  await expect(page.locator('#mobileTargetBar')).toBeVisible();
+  await page.setViewportSize({ width: 640, height: 360 });
+  await checkTopBarOverlap('640x360@1.0x');
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.evaluate(() => {
+    const api = (window as unknown as { __mhTest: { hud: { cycleScale: () => void } } }).__mhTest;
+    api.hud.cycleScale(); // 1.0 -> 1.18 (Large)
+  });
+  await expect.poll(async () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mh-scale').trim())).toBe('1.18');
+  await checkTopBarOverlap('844x390@1.18x');
+
   expect(errors).toEqual([]);
+});
+
+test('Must-Fix #5: siege_warfare, crywolf, and passive ProgressBox keep touch combat controls visible while party_info suppresses them', async ({ page }) => {
+  await page.goto('/index.html?devlogin=1');
+
+  await page.evaluate(async () => {
+    const jsBase = '/js';
+    const { Chat } = await import(`${jsBase}/game/chat.js`);
+    const { MobileHud } = await import(`${jsBase}/ui/mobileHud.js`);
+    const { openDocument } = await import(`${jsBase}/ui/rml.js`);
+    const { ProgressBox } = await import(`${jsBase}/ui/fieldEventDocs.js`);
+
+    const chat = new Chat();
+    const hud = new MobileHud({
+      chat,
+      stickMove: () => {},
+      walkToCell: () => {},
+      fight: () => {},
+      cycleTarget: () => null,
+      pickNearest: () => false,
+      toggleAutoPlay: () => {},
+      openAutoSettings: () => {},
+      openBag: () => {},
+      openCharacter: () => {},
+      openParty: () => {},
+      openWarp: () => {},
+      openFullMap: () => {},
+      openRanking: () => {},
+      openGuide: () => {},
+      openTimetable: () => {},
+      openCashShop: () => {},
+      openSettings: () => {},
+      sendCommand: () => {},
+      triggerAutoBuff: () => {},
+      toggleHidePlayers: () => false,
+      toggleBatterySaver: () => false,
+      toggleWakeLock: () => false,
+      sellJunk: () => {},
+      repairAll: () => {},
+    });
+    const login = document.getElementById('login');
+    if (login) login.hidden = true;
+    hud.setMode('modern');
+    hud.setInWorld(true);
+    document.getElementById('touchFight')?.classList.add('shown');
+
+    const safeModel = new Proxy({}, {
+      get(_target, prop) {
+        if (prop === 'ranks' || prop === 'lines' || prop === 'strips' || prop === 'empty_state_lines' || prop === 'members') return [];
+        if (prop === 'visible' || prop === 'has_party') return false;
+        if (prop === 'text_px' || prop === 'progress_width' || prop === 'seal_percent') return 12;
+        if (typeof prop === 'string' && prop.includes('percent')) return 50;
+        return '';
+      },
+    });
+    const docs: { close: () => void }[] = [];
+    docs.push(await openDocument('siege_warfare', safeModel, { parent: document.body }));
+    docs.push(await openDocument('crywolf', safeModel, { parent: document.body }));
+    const progress = new ProgressBox();
+    progress.show(['Sealing Crown'], 10_000);
+    (window as unknown as Record<string, unknown>).__mustFix5 = { docs, progress, openDocument, safeModel };
+  });
+
+  await expect(page.locator('.rml-siege_warfare')).toHaveCount(1, { timeout: 5000 });
+  await expect(page.locator('.rml-crywolf')).toHaveCount(1, { timeout: 5000 });
+  await expect(page.locator('.rml-message_box_view')).toHaveCount(1, { timeout: 5000 });
+
+  await expect.poll(() => page.evaluate(() => document.body.getAttribute('data-panel-open')), { timeout: 5000 }).toBeNull();
+  await expect(page.locator('#touchFight .fight')).toBeVisible({ timeout: 5000 });
+
+  // Opening a real interactive panel MUST suppress touch combat controls
+  await page.evaluate(async () => {
+    const ctx = (window as unknown as {
+      __mustFix5: {
+        docs: { close: () => void }[];
+        progress: { close: () => void };
+        openDocument: (name: string, model: unknown, opts?: Record<string, unknown>) => Promise<{ close: () => void }>;
+        safeModel: unknown;
+      };
+    }).__mustFix5;
+    const partyDoc = await ctx.openDocument('party_info', ctx.safeModel, { parent: document.body });
+    ctx.docs.push(partyDoc);
+  });
+  await expect(page.locator('.rml-party_info')).toHaveCount(1, { timeout: 5000 });
+  await expect.poll(() => page.evaluate(() => document.body.getAttribute('data-panel-open')), { timeout: 5000 }).toBe('true');
+  await expect(page.locator('#touchFight')).toBeHidden({ timeout: 5000 });
+});
+
+test('Should-Fix #1: panel-fit CSS, CommandWindow, and HnmoModalPanel do not distort narrow fine-pointer desktop windows', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: false, viewport: { width: 760, height: 480 } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto('/index.html?devlogin=1');
+    const setup = await page.evaluate(async () => {
+      document.body.classList.remove('hnmo-modern-hud');
+      const jsBase = '/js';
+      const { openDocument } = await import(`${jsBase}/ui/rml.js`);
+      const { CommandWindow } = await import(`${jsBase}/ui/commandWindow.js`);
+      const { HnmoModalPanel } = await import(`${jsBase}/ui/hnmoPanel.js`);
+
+      const doc = await openDocument('my_inventory', {
+        text_px: 12, window_title: 'Inventory', exit_tooltip: 'Close',
+        items: [], tabs: [],
+      }, { parent: document.body });
+      const cmd = new CommandWindow({
+        allowed: () => true,
+        playerAt: () => null,
+        onToggle: () => {},
+        click: () => {},
+        onSpecial: () => {},
+        onOpen: () => {},
+      });
+      await cmd.open();
+      const modal = new HnmoModalPanel('desktopNarrowTest', 'Test Modal');
+      modal.open();
+      return {
+        finePointer: window.matchMedia('(pointer: fine)').matches,
+        invMaxWidth: getComputedStyle(doc.$('#panel')!).maxWidth,
+        invOverflowY: getComputedStyle(doc.$('#panel')!).overflowY,
+        cmdOverflow: document.querySelector<HTMLElement>('.rml-command_window')!.shadowRoot!.querySelector<HTMLElement>('#panel')!.style.overflow,
+        modalBottom: getComputedStyle(document.querySelector<HTMLElement>('.hnmo-modal')!).bottom,
+      };
+    });
+
+    expect(setup.finePointer).toBe(true);
+    expect(setup.invMaxWidth).toBe('none');
+    expect(setup.invOverflowY).toBe('visible');
+    expect(setup.cmdOverflow).toBe('visible');
+    expect(setup.modalBottom).not.toBe('0px');
+
+    // Enabling modern touch HUD MUST restore mobile/touch fit behavior
+    const touchState = await page.evaluate(() => {
+      document.body.classList.add('hnmo-modern-hud');
+      window.dispatchEvent(new Event('resize'));
+      const invPanel = document.querySelector<HTMLElement>('.rml-my_inventory')!.shadowRoot!.querySelector<HTMLElement>('#panel')!;
+      const cmdPanel = document.querySelector<HTMLElement>('.rml-command_window')!.shadowRoot!.querySelector<HTMLElement>('#panel')!;
+      const modal = document.querySelector<HTMLElement>('.hnmo-modal')!;
+      return {
+        invMaxWidth: getComputedStyle(invPanel).maxWidth,
+        invOverflowY: getComputedStyle(invPanel).overflowY,
+        cmdOverflow: cmdPanel.style.overflow,
+        modalBottom: getComputedStyle(modal).bottom,
+      };
+    });
+
+    expect(touchState.invMaxWidth).not.toBe('none');
+    expect(touchState.invOverflowY).toBe('auto');
+    expect(touchState.cmdOverflow).toBe('auto');
+    expect(touchState.modalBottom).toBe('0px');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Should-Fix #2: OnboardingWindow clears doc.root pointer-events:none and touch styles when leaving touch mode', async ({ page }) => {
+  await page.goto('/index.html?devlogin=1');
+  const before = await page.evaluate(async () => {
+    const jsBase = '/js';
+    const { OnboardingWindow } = await import(`${jsBase}/ui/onboardingWindow.js`);
+    document.body.classList.add('hnmo-modern-hud');
+    const win = new OnboardingWindow({
+      send: () => {},
+      message: () => {},
+      itemName: () => 'Kris',
+      mapName: () => 'Lorencia',
+      heroMap: () => 0,
+      heroCell: () => ({ x: 130, y: 120 }),
+    });
+    const payload = new TextEncoder().encode(JSON.stringify({
+      v: 1,
+      status: 'active',
+      steps: [{
+        id: 'hunt1', kind: 'hunt', titleEn: 'First Hunt', titleVi: 'Săn đầu',
+        hintEn: 'Defeat Spiders', hintVi: 'Đánh Nhện', target: 5, optional: false,
+        done: false, skipped: false, reward: { zen: 1000, coins: 0, coinType: 'WCoinC', items: [] },
+      }],
+      current: { id: 'hunt1', value: 1, target: 5 },
+      done: 0,
+      total: 1,
+      final: { zen: 5000, coins: 0, coinType: 'WCoinC', items: [] },
+      owed: [],
+    }));
+    const pkt = new Uint8Array(5 + payload.length);
+    pkt[0] = 0xC2;
+    pkt[1] = (pkt.length >> 8) & 0xff;
+    pkt[2] = pkt.length & 0xff;
+    pkt[3] = 0xF5;
+    pkt[4] = 0x0F;
+    pkt.set(payload, 5);
+    win.handle(pkt);
+    await win.open();
+    for (let i = 0; i < 40; i++) {
+      if (document.querySelector('.rml-hnmo_onboarding')?.shadowRoot?.querySelector('#panel')) break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    const root = document.querySelector<HTMLElement>('.rml-hnmo_onboarding')!.shadowRoot!.querySelector<HTMLElement>('.rml-body')!;
+    const scrollEl = root.querySelector<HTMLElement>('.ob-scroll');
+    return {
+      pointerEvents: root.style.pointerEvents,
+      hasTouchClass: root.classList.contains('hnmo-onboarding-touch'),
+      touchVar: root.style.getPropertyValue('--ob-touch-36'),
+      scrollMaxHeight: scrollEl?.style.maxHeight ?? '',
+    };
+  });
+
+  expect(before.hasTouchClass).toBe(true);
+  expect(before.touchVar).not.toBe('');
+  expect(before.scrollMaxHeight).not.toBe('');
+
+  const after = await page.evaluate(() => {
+    document.body.classList.remove('hnmo-modern-hud');
+    window.dispatchEvent(new Event('resize'));
+    const root = document.querySelector<HTMLElement>('.rml-hnmo_onboarding')!.shadowRoot!.querySelector<HTMLElement>('.rml-body')!;
+    const scrollEl = root.querySelector<HTMLElement>('.ob-scroll');
+    return {
+      pointerEvents: root.style.pointerEvents,
+      hasTouchClass: root.classList.contains('hnmo-onboarding-touch'),
+      touchVar: root.style.getPropertyValue('--ob-touch-36'),
+      scrollMaxHeight: scrollEl?.style.maxHeight ?? '',
+      scrollOverflowY: scrollEl?.style.overflowY ?? '',
+    };
+  });
+
+  expect(after.pointerEvents).toBe('');
+  expect(after.hasTouchClass).toBe(false);
+  expect(after.touchVar).toBe('');
+  expect(after.scrollMaxHeight).toBe('');
+  expect(after.scrollOverflowY).toBe('');
+});
+
+test('MobileHud <=600px specificity: expanded .mh-hero keeps #mobileTargetBar centered horizontally', async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 390 });
+  await page.goto('/index.html?devlogin=1');
+
+  await page.evaluate(async () => {
+    const jsBase = '/js';
+    const { Chat } = await import(`${jsBase}/game/chat.js`);
+    const { MobileHud } = await import(`${jsBase}/ui/mobileHud.js`);
+
+    const chat = new Chat();
+    const hud = new MobileHud({
+      chat,
+      stickMove: () => {},
+      walkToCell: () => {},
+      fight: () => {},
+      cycleTarget: () => null,
+      pickNearest: () => false,
+      toggleAutoPlay: () => {},
+      openAutoSettings: () => {},
+      openBag: () => {},
+      openCharacter: () => {},
+      openParty: () => {},
+      openWarp: () => {},
+      openFullMap: () => {},
+      openRanking: () => {},
+      openGuide: () => {},
+      openTimetable: () => {},
+      openCashShop: () => {},
+      openSettings: () => {},
+      sendCommand: () => {},
+      triggerAutoBuff: () => {},
+      toggleHidePlayers: () => false,
+      toggleBatterySaver: () => false,
+      toggleWakeLock: () => false,
+      sellJunk: () => {},
+      repairAll: () => {},
+    });
+    const login = document.getElementById('login');
+    if (login) login.hidden = true;
+    hud.setMode('modern');
+    hud.setInWorld(true);
+    hud.update({
+      heroName: 'DarkKnight',
+      classIndex: 1,
+      level: 320,
+      resets: 5,
+      safeZone: false,
+      mapName: 'Lorencia',
+      cell: { x: 120, y: 120 },
+      life: 1000,
+      maxLife: 1000,
+      mana: 400,
+      maxMana: 400,
+      ag: 200,
+      maxAg: 200,
+      sd: 500,
+      maxSd: 500,
+      expFraction: 0.4,
+      expPercentText: '40%',
+      autoPlayActive: false,
+      hideOtherPlayers: false,
+      batterySaver: false,
+      wakeLock: false,
+      buffs: [],
+      partyDots: [],
+      targetName: 'Golden Dragon',
+      targetHealth: 0.85,
+      targetIsBoss: true,
+      skillHotkeys: [],
+      potionCounts: [0, 0, 0, 0],
+    });
+    (window as unknown as Record<string, unknown>).__narrowHud = hud;
+  });
+
+  await page.locator('#mobileHud .mh-hero').click();
+  await expect(page.locator('#mobileHud .mh-hero.mh-expanded')).toHaveCount(1);
+  await expect(page.locator('#mobileTargetBar')).toBeVisible();
+
+  const metrics = await page.evaluate(() => {
+    const rect = document.getElementById('mobileTargetBar')!.getBoundingClientRect();
+    return {
+      viewportWidth: window.innerWidth,
+      left: rect.left,
+      center: rect.left + rect.width / 2,
+      right: rect.right,
+    };
+  });
+
+  expect(Math.abs(metrics.center - metrics.viewportWidth / 2)).toBeLessThanOrEqual(2);
+  expect(metrics.right).toBeLessThanOrEqual(metrics.viewportWidth - 8);
 });

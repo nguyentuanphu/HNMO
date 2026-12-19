@@ -1,6 +1,8 @@
 // Standalone HNMO Stats / Build Calculator (ROADMAP 14.21).
 // Calls GET/POST /website/build-calculator backed by server ItemAwareAttributeSystem.
 
+import { loadGameName, showCommunityLinks } from './gameName.js';
+
 interface CalcClassMeta {
   number: number;
   name: string;
@@ -87,7 +89,8 @@ interface SelectedSlotState {
   exc: boolean;
 }
 
-let lang: 'en' | 'vi' = (localStorage.getItem('hnmo.lang') === 'vi' || navigator.language.toLowerCase().startsWith('vi')) ? 'vi' : 'en';
+const savedLang = localStorage.getItem('hnmo.language') ?? localStorage.getItem('hnmo.lang');
+let lang: 'en' | 'vi' = (savedLang === 'vi' || (!savedLang && navigator.language.toLowerCase().startsWith('vi'))) ? 'vi' : 'en';
 let meta: CalcMetadata | null = null;
 const slotStates = new Map<number, SelectedSlotState>();
 let lastResult: CalcResult | null = null;
@@ -96,6 +99,7 @@ const t = (en: string, vi: string) => (lang === 'vi' ? vi : en);
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 function applyStaticLabels(): void {
+  document.documentElement.lang = lang;
   el('calc-lang-en').setAttribute('aria-pressed', String(lang === 'en'));
   el('calc-lang-vi').setAttribute('aria-pressed', String(lang === 'vi'));
   el('calc-title').textContent = t('Stats & Build Calculator', 'Bảng Tính Chỉ Số & Trang Bị');
@@ -137,7 +141,7 @@ function renderSlots(): void {
 
     const label = document.createElement('span');
     label.textContent = t(s.en, s.vi);
-    label.style.color = '#f1cf7a';
+    label.style.color = 'var(--gold)';
 
     const sel = document.createElement('select');
     sel.title = t(`Select item for ${s.en}`, `Chọn đồ cho ${s.vi}`);
@@ -296,12 +300,13 @@ async function runCalculation(): Promise<void> {
 }
 
 async function init(): Promise<void> {
+  void loadGameName().then(() => { showCommunityLinks(); });
   const params = new URLSearchParams(window.location.search);
   const urlLang = params.get('lang');
   if (urlLang === 'en' || urlLang === 'vi') lang = urlLang;
 
-  el('calc-lang-en').addEventListener('click', () => { lang = 'en'; localStorage.setItem('hnmo.lang', 'en'); applyStaticLabels(); });
-  el('calc-lang-vi').addEventListener('click', () => { lang = 'vi'; localStorage.setItem('hnmo.lang', 'vi'); applyStaticLabels(); });
+  el('calc-lang-en').addEventListener('click', () => { lang = 'en'; localStorage.setItem('hnmo.language', 'en'); localStorage.setItem('hnmo.lang', 'en'); applyStaticLabels(); });
+  el('calc-lang-vi').addEventListener('click', () => { lang = 'vi'; localStorage.setItem('hnmo.language', 'vi'); localStorage.setItem('hnmo.lang', 'vi'); applyStaticLabels(); });
   el('calc-help-btn').addEventListener('click', () => {
     const h = el('calc-help');
     h.hidden = !h.hidden;
