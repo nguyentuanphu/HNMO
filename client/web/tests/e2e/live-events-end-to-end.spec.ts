@@ -168,15 +168,29 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
 
     const useCombatWaves = USE_FULL_COMBAT_WAVES || plan.useClassicVaultFlow;
     const bridgeClearPattern = /Castle Gate|bridge|demolish|subdued/i;
-    for (let i = 0; i < (useCombatWaves ? 60 : 4); i++) {
+    const bridgeChatBefore = (await countChatMatches(page, bridgeClearPattern)).count;
+    let bridgeUnlocked = false;
+    for (let i = 0; i < (useCombatWaves ? 60 : 18); i++) {
       if (useCombatWaves) {
         await findAndAttackMonster(page, {
           waypoints: [{ x: 14, y: 38 }, { x: 14, y: 52 }, { x: 14, y: 64 }],
           killTimeoutMs: 25_000,
         }).catch(() => undefined);
       } else {
-        await sayLine(gmPage, '/killall');
-        await page.waitForTimeout(1_200);
+        // Bridge unlock requires 40 kills across 10s monster respawns; wait for respawned waves before next /killall.
+        await expect.poll(() => page.evaluate(() => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead && c.monsterNumber !== 131)
+            || ((g.world?.flags[73 * 256 + 14] ?? 0x08) & 0x08) === 0;
+        }), { timeout: 12_000, intervals: [400, 800, 1_200] }).toBe(true).catch(() => undefined);
+        const alreadyUnlocked = await page.evaluate(() => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          return g.world ? (g.world.flags[73 * 256 + 14] & 0x08) === 0 : false;
+        });
+        if (!alreadyUnlocked) {
+          await sayLine(gmPage, '/killall');
+          await page.waitForTimeout(1_200);
+        }
       }
       const canCross = await page.evaluate(() => {
         const g = (window as unknown as LiveGameWindow).__game;
@@ -184,8 +198,16 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
         // Walkable bridge center at (14, 73): NOGROUND (0x08) clears when bridge unlocks.
         return (g.world.flags[73 * 256 + 14] & 0x08) === 0;
       });
-      if (canCross || (await countChatMatches(page, bridgeClearPattern)).count > 0) break;
+      if (canCross || (await countChatMatches(page, bridgeClearPattern)).count > bridgeChatBefore) {
+        bridgeUnlocked = true;
+        break;
+      }
     }
+    expect(bridgeUnlocked, 'Blood Castle bridge must unlock after wave kills').toBe(true);
+    await expect.poll(() => page.evaluate(() => {
+      const g = (window as unknown as LiveGameWindow).__game;
+      return g.world ? (g.world.flags[73 * 256 + 14] & 0x08) === 0 : false;
+    }), { timeout: 15_000 }).toBe(true);
 
     // Approach and destroy Castle Gate (Destructible 131 at (14, 75) — not cleared by /killall).
     await walkTowardCell(page, { x: 14, y: 74 }, 3, 60_000);
@@ -354,6 +376,8 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
 
   let bagA0: BagSnapshotItem[] = [];
   let bagB0: BagSnapshotItem[] = [];
+  const ccUnequippedA: { fromSlot: number; toSlot: number }[] = [];
+  const ccUnequippedB: { fromSlot: number; toSlot: number }[] = [];
 
   try {
     await enterSeasonAccount(pageA, 'test0', 0);
@@ -401,6 +425,33 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
       await confirmPrimaryDialog(page, 30_000);
     };
 
+    const unequipCcRestrictedItems = async (page: Page): Promise<{ fromSlot: number; toSlot: number }[]> => {
+      const moved: { fromSlot: number; toSlot: number }[] = [];
+      for (const slot of [8, 10, 11]) {
+        const toSlot = await page.evaluate(({ eqSlot, bagGrid }) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const it = g.inventory.items.get(eqSlot);
+          if (!it || it.group !== 13) return null;
+          // ChaosCastleContext bans Uniria (2), Dinorant (3), Fenrir (37), and transformation rings (10, 39..42, 68, 76, 122).
+          const isRestricted = eqSlot === 8
+            ? (it.number === 2 || it.number === 3 || it.number === 37)
+            : [10, 39, 40, 41, 42, 68, 76, 122].includes(it.number);
+          if (!isRestricted) return null;
+          const freeSlot = g.inventory.firstEmptySlot(g.inventory.items, bagGrid, it);
+          if (freeSlot === null) throw new Error(`No free bag slot to unequip Chaos Castle restricted item at slot ${eqSlot}`);
+          g.inventory.move(0, eqSlot, 0, freeSlot);
+          return freeSlot;
+        }, { eqSlot: slot, bagGrid: BAG });
+        if (toSlot !== null) {
+          await expect.poll(() => page.evaluate((s) => !(window as unknown as LiveGameWindow).__game.inventory.items.has(s), slot), { timeout: 20_000 }).toBe(true);
+          moved.push({ fromSlot: slot, toSlot });
+        }
+      }
+      return moved;
+    };
+
+    ccUnequippedA.push(...await unequipCcRestrictedItems(pageA));
+    ccUnequippedB.push(...await unequipCcRestrictedItems(pageB));
     await enterWithArmor(pageA);
     await enterWithArmor(pageB);
 
@@ -479,6 +530,18 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
   } finally {
     await moveAndLand(pageA, 'lorencia').catch(() => undefined);
     await moveAndLand(pageB, 'lorencia').catch(() => undefined);
+    const reequip = async (page: Page, items: { fromSlot: number; toSlot: number }[]) => {
+      for (const { fromSlot, toSlot } of items) {
+        await page.evaluate(({ from, to }) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          if (g.inventory.items.has(to) && !g.inventory.items.has(from)) {
+            g.inventory.move(0, to, 0, from);
+          }
+        }, { from: fromSlot, to: toSlot }).catch(() => undefined);
+      }
+    };
+    await reequip(pageA, ccUnequippedA);
+    await reequip(pageB, ccUnequippedB);
     if (bagA0.length) await restoreBagExtras(pageA, bagA0).catch(() => undefined);
     if (bagB0.length) await restoreBagExtras(pageB, bagB0).catch(() => undefined);
     await ctxA.close();
@@ -499,6 +562,8 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
 
   let bagA0: BagSnapshotItem[] = [];
   let bagB0: BagSnapshotItem[] = [];
+  const ccUnequippedA: { fromSlot: number; toSlot: number }[] = [];
+  const ccUnequippedB: { fromSlot: number; toSlot: number }[] = [];
 
   await enterSeasonAccount(pageA, 'test0', 0);
   await assertEventSupportedOrSkip(pageA, 'illusionTemple');
@@ -630,6 +695,18 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
   } finally {
     await moveAndLand(pageA, 'lorencia').catch(() => undefined);
     await moveAndLand(pageB, 'lorencia').catch(() => undefined);
+    const reequip = async (page: Page, items: { fromSlot: number; toSlot: number }[]) => {
+      for (const { fromSlot, toSlot } of items) {
+        await page.evaluate(({ from, to }) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          if (g.inventory.items.has(to) && !g.inventory.items.has(from)) {
+            g.inventory.move(0, to, 0, from);
+          }
+        }, { from: fromSlot, to: toSlot }).catch(() => undefined);
+      }
+    };
+    await reequip(pageA, ccUnequippedA);
+    await reequip(pageB, ccUnequippedB);
     if (bagA0.length) await restoreBagExtras(pageA, bagA0).catch(() => undefined);
     if (bagB0.length) await restoreBagExtras(pageB, bagB0).catch(() => undefined);
     await ctxA.close();

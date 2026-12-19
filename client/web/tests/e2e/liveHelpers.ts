@@ -712,21 +712,30 @@ export async function findAndAttackMonster(
   let wayIdx = 0;
 
   let chosen: { id: number; initialHealth: number } | null = null;
-  for (let attempt = 0; attempt < waypoints.length * 2 && !chosen; attempt++) {
-    chosen = await page.evaluate((nums) => {
-      const g = (window as unknown as LiveGameWindow).__game;
-      const hero = g.online.hero.cell;
-      const candidates = [...g.online.characters.values()]
-        .filter((c) => !c.dead && c.kind !== 'player' && (nums ? (c.monsterNumber !== null && nums.includes(c.monsterNumber)) : c.kind === 'monster'))
-        .sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
-      const pick = candidates[0];
-      if (!pick) return null;
-      return { id: pick.id, initialHealth: pick.healthStatus };
-    }, options.monsterNumbers ?? null);
+  const pickNearest = () => page.evaluate((nums) => {
+    const g = (window as unknown as LiveGameWindow).__game;
+    const hero = g.online.hero.cell;
+    const candidates = [...g.online.characters.values()]
+      .filter((c) => !c.dead && c.kind !== 'player' && (nums ? (c.monsterNumber !== null && nums.includes(c.monsterNumber)) : c.kind === 'monster'))
+      .sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
+    const pick = candidates[0];
+    if (!pick) return null;
+    return { id: pick.id, initialHealth: pick.healthStatus };
+  }, options.monsterNumbers ?? null);
 
+  for (let attempt = 0; attempt < waypoints.length * 2 && !chosen; attempt++) {
+    chosen = await pickNearest();
     if (!chosen && wayIdx < waypoints.length) {
       await walkTowardCell(page, waypoints[wayIdx++], 4, 25_000);
     }
+  }
+
+  // GM /spawn or newly entering waves resolve AddNpcs asynchronously while the GLB model loads.
+  if (!chosen) {
+    await expect.poll(async () => {
+      chosen = await pickNearest();
+      return chosen !== null;
+    }, { timeout: 12_000, intervals: [300, 600, 1_000] }).toBe(true).catch(() => undefined);
   }
 
   expect(chosen, 'expected a live monster target within patrol range').not.toBeNull();
@@ -878,7 +887,7 @@ export async function ensureDemoWCoinBalance(browser: Browser, loginName: string
     await admin.selectOption('#coinType', 'WCoinC');
     await admin.fill('#amount', String(minimumWCoinC));
     await admin.fill('#reason', 'Live E2E CashShop QA grant');
-    await saveAdmin(admin, 'button[type="submit"]', /added|set|WCoin/i);
+    await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
   });
 }
 
@@ -895,8 +904,8 @@ export async function setMiniGameDurationForTest(
   enterDurationSeconds?: number,
 ): Promise<void> {
   const targetUrl = await withAdminPage(browser, async (admin) => {
-    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', 'input[type="search"]');
-    await admin.locator('input[type="search"]').fill(gameSearchText);
+    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', '.col-search input[type="search"]');
+    await admin.locator('.col-search input[type="search"]').fill(gameSearchText);
     const row = admin.locator('tr', { hasText: gameSearchText }).first();
     await expect(row).toBeVisible({ timeout: 20_000 });
     const href = await row.locator('a', { hasText: /Edit/i }).first().getAttribute('href');
@@ -959,8 +968,8 @@ export async function configureClassicDevilSquareForTest(
   serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
 ): Promise<void> {
   const dsUrl = await withAdminPage(browser, async (admin) => {
-    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', 'input[type="search"]');
-    await admin.locator('input[type="search"]').fill('Devil Square 4');
+    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', '.col-search input[type="search"]');
+    await admin.locator('.col-search input[type="search"]').fill('Devil Square 4');
     const row = admin.locator('tr', { hasText: 'Devil Square 4' }).first();
     await expect(row).toBeVisible({ timeout: 20_000 });
     const href = await row.locator('a', { hasText: /Edit/i }).first().getAttribute('href');
@@ -1041,10 +1050,19 @@ export async function sayLine(page: Page, text: string): Promise<void> {
 
 /** Guarantees hero stands on safezone and is not changing maps. */
 export async function moveAndSettle(page: Page, mapName: 'lorencia' | 'devias' | 'noria'): Promise<void> {
+  if (mapName === 'lorencia') {
+    const alreadySettled = await page.evaluate(() => {
+      const g = (window as unknown as LiveGameWindow).__game;
+      const cell = g.online.hero.cell;
+      if (!g.world || g.online.changingMap || g.online.hero.isWalking) return false;
+      return g.mapNumber === 0 && (g.world.flags[cell.y * 256 + cell.x] & 0x01) !== 0;
+    });
+    if (alreadySettled) return;
+  }
   await moveAndLand(page, mapName);
   await expect.poll(() => page.evaluate(() => {
     const g = (window as unknown as LiveGameWindow).__game;
-    return !g.online.changingMap && Boolean(g.world);
+    return !g.online.changingMap && !g.online.hero.isWalking && Boolean(g.world);
   }), { timeout: 30_000 }).toBe(true);
 }
 
@@ -1070,7 +1088,7 @@ export async function configureEscrowForTest(
       await admin.locator('#escrow-enabled').setChecked(origEnabled);
       await admin.locator('#escrow-require-pin').setChecked(origRequirePin);
       await admin.locator('#escrow-age-days').fill(origMinAgeDays);
-      await saveAdmin(admin, '#escrow-save', /saved|escrow/i);
+      await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);
     });
   });
 
@@ -1080,7 +1098,7 @@ export async function configureEscrowForTest(
       await admin.locator('#escrow-enabled').setChecked(true);
       await admin.locator('#escrow-require-pin').setChecked(false);
       await admin.locator('#escrow-age-days').fill('0');
-      await saveAdmin(admin, '#escrow-save', /saved|escrow/i);
+      await saveAdmin(admin, '#escrow-save', /Saved escrow settings|Đã lưu cấu hình hợp đồng ký gửi/i);
     });
   });
 }
@@ -1093,8 +1111,8 @@ export async function setQuestMonsterKillRequirementForTest(
   requiredKills: number,
 ): Promise<void> {
   const targetUrl = await withAdminPage(browser, async (admin) => {
-    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.Quests.QuestMonsterKillRequirement/', 'input[type="search"]');
-    await admin.locator('input[type="search"]').fill(searchText);
+    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.Quests.QuestMonsterKillRequirement/', '.col-search input[type="search"]');
+    await admin.locator('.col-search input[type="search"]').fill(searchText);
     const row = admin.locator('tr', { hasText: searchText }).first();
     await expect(row).toBeVisible({ timeout: 20_000 });
     const href = await row.locator('a', { hasText: /Edit/i }).first().getAttribute('href');

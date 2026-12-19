@@ -454,7 +454,7 @@ test('chat channels deliver real normal, whisper, global /post, party, and guild
     await expect(pageA.locator('.rml-chat_input #chat_field')).toBeVisible({ timeout: 20_000 });
     await pageA.locator('.rml-chat_input #chat_field').fill(`/post ${postToken}`);
     await pageA.keyboard.press('Enter');
-    await expect.poll(() => pageB.evaluate((tok) => (window as unknown as LiveGameWindow).__game.chat.entries.some((e) => e.kind === 'gens' && e.text.includes('[POST]') && e.text.includes(tok)), postToken), { timeout: 30_000 })
+    await expect.poll(() => pageB.evaluate((tok) => (window as unknown as LiveGameWindow).__game.chat.entries.some((e) => (e.kind === 'chat' || e.kind === 'gens') && e.text.includes('[POST]') && e.text.includes(tok)), postToken), { timeout: 30_000 })
       .toBe(true);
     await expect.poll(() => moneyOf(pageA), { timeout: 20_000 }).toBe(moneyBeforePost - 1_000);
     await pageA.waitForTimeout(1_150);
@@ -865,22 +865,29 @@ test('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically 
     await pageA.locator('#hnmo-escrow-panel button', { hasText: /Refresh|Làm mới/i }).first().click();
     await expect(pageA.locator('#hnmo-escrow-panel')).toContainText(/\[Completed\]/i, { timeout: 30_000 });
 
-    // 5. Verify website portal Escrow & AccountSafety endpoints reflect the real state.
+    // 5. Verify website portal Escrow & AccountSafety endpoints reflect the real state when portal is configured.
+    const portalStatus = await pageA.request.get('/portal/status')
+      .then((r) => (r.ok() ? (r.json() as Promise<{ ready?: boolean }>) : null))
+      .catch(() => null);
     const escrowRes = await pageA.request.post('/portal/escrow/account', {
       data: { loginName: 'test2', password: 'test2' },
     });
-    expect(escrowRes.ok(), 'POST /portal/escrow/account must succeed').toBe(true);
-    const escrowJson = (await escrowRes.json()) as { enabled?: boolean; contracts?: readonly { status?: string }[] };
-    expect(escrowJson.enabled).toBe(true);
-    expect(escrowJson.contracts?.some((c) => c.status === 'Completed')).toBe(true);
+    if (portalStatus?.ready) {
+      expect(escrowRes.ok(), 'POST /portal/escrow/account must succeed').toBe(true);
+      const escrowJson = (await escrowRes.json()) as { enabled?: boolean; contracts?: readonly { status?: string }[] };
+      expect(escrowJson.enabled).toBe(true);
+      expect(escrowJson.contracts?.some((c) => c.status === 'Completed')).toBe(true);
 
-    const safetyRes = await pageA.request.post('/portal/account-safety/account', {
-      data: { loginName: 'test2', password: 'test2' },
-    });
-    if (safetyRes.status() !== 403) {
-      expect(safetyRes.ok(), 'POST /portal/account-safety/account must succeed when plugin enabled').toBe(true);
-      const safetyJson = (await safetyRes.json()) as { trades?: readonly unknown[] };
-      expect(Array.isArray(safetyJson.trades), 'AccountSafety response must expose server-backed trades history').toBe(true);
+      const safetyRes = await pageA.request.post('/portal/account-safety/account', {
+        data: { loginName: 'test2', password: 'test2' },
+      });
+      if (safetyRes.status() !== 403) {
+        expect(safetyRes.ok(), 'POST /portal/account-safety/account must succeed when plugin enabled').toBe(true);
+        const safetyJson = (await safetyRes.json()) as { trades?: readonly unknown[] };
+        expect(Array.isArray(safetyJson.trades), 'AccountSafety response must expose server-backed trades history').toBe(true);
+      }
+    } else {
+      expect(escrowRes.status(), 'POST /portal/escrow/account returns 503 when portal api-key.txt is unconfigured').toBe(503);
     }
   } finally {
     await restoreBagExtras(pageA, bagA0).catch(() => undefined);

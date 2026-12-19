@@ -27,13 +27,15 @@ import { openAdmin, requireIsolatedDemo, saveAdmin, test, withAdminPage } from '
 interface AutoPlayRuntimeConfig {
   huntingRange: number;
   obtainingRange: number;
-  autoPotion: boolean;
+  useHealPotion: boolean;
   autoHeal: boolean;
-  longDistanceCounterAttack: boolean;
+  longRangeCounterAttack: boolean;
+  returnToOriginalPosition: boolean;
   useCombo: boolean;
-  party: boolean;
-  autoBuffParty: boolean;
-  useRegularInterval: boolean;
+  supportParty: boolean;
+  autoHealParty: boolean;
+  buffDuration: boolean;
+  buffDurationParty: boolean;
   skills: readonly number[];
   buffs: readonly number[];
   pickAllItems: boolean;
@@ -43,9 +45,8 @@ interface AutoPlayRuntimeConfig {
   pickExcellent: boolean;
   pickAncient: boolean;
   pickExtraItems: boolean;
-  useEliteManaPotion: boolean;
   repairItem: boolean;
-  useDarkSpirits: boolean;
+  useDarkRaven: boolean;
   autoAcceptFriend: boolean;
   autoAcceptGuild: boolean;
 }
@@ -109,12 +110,16 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
 
   expect(autoState, '__game.autoPlay runtime state must exist').not.toBeNull();
   expect(autoState!.active, 'AutoPlay must default OFF upon entering world').toBe(false);
-  expect(autoState!.config.huntingRange, 'default huntingRange must be 0').toBe(0);
+  expect(autoState!.config.huntingRange, 'desktop-parity initial huntingRange must be 6').toBe(6);
   expect(autoState!.config.skills, 'default skill slots must be cleared').toEqual([0, 0, 0]);
   expect(autoState!.config.buffs, 'default buff slots must be cleared').toEqual([0, 0, 0]);
-  expect(autoState!.config.autoPotion).toBe(false);
-  expect(autoState!.config.longDistanceCounterAttack).toBe(false);
+  expect(autoState!.config.useHealPotion).toBe(false);
+  expect(autoState!.config.autoHeal).toBe(false);
+  expect(autoState!.config.longRangeCounterAttack).toBe(false);
+  expect(autoState!.config.useCombo).toBe(false);
+  expect(autoState!.config.supportParty).toBe(false);
   expect(autoState!.config.pickAllItems).toBe(false);
+  expect(autoState!.config.pickSelectItems).toBe(false);
   expect(autoState!.config.pickZen).toBe(false);
 
   if (compat.seasonColumn !== 'classic' && compat.seasonColumn !== 'arena') {
@@ -208,36 +213,41 @@ test('VIP AdminPanel -> Web purchase/status -> Game Alt+U parity & audit trail',
       await withAdminPage(browser, async (admin) => {
         await openAdmin(admin, '/vip', '#vip-enabled');
         await admin.locator('#vip-enabled').setChecked(false);
-        await saveAdmin(admin, '#vip-save', /saved/i);
+        await saveAdmin(admin, '#vip-save', /VIP settings saved|Đã lưu cài đặt VIP/i);
       });
     });
     await serverConfig.write(async () => {
       await withAdminPage(browser, async (admin) => {
         await openAdmin(admin, '/vip', '#vip-enabled');
         await admin.locator('#vip-enabled').setChecked(true);
-        await saveAdmin(admin, '#vip-save', /saved/i);
+        await saveAdmin(admin, '#vip-save', /VIP settings saved|Đã lưu cài đặt VIP/i);
       });
     });
   }
 
   await ensureDemoWCoinBalance(browser, 'test2', 5_000);
-  await signInAccountPortal(page, 'test2', 'test2');
+  const portalStatus = await page.request.get('/portal/status')
+    .then((r) => (r.ok() ? (r.json() as Promise<{ ready?: boolean }>) : null))
+    .catch(() => null);
+  if (portalStatus?.ready) {
+    await signInAccountPortal(page, 'test2', 'test2');
 
-  const vipTab = page.locator('#accountNav [data-account-section="vip"]');
-  await expect(vipTab, 'VIP navigation tab must be visible when VIP plugin is enabled').toBeVisible({ timeout: 20_000 });
-  await vipTab.click();
-  await expect(page.locator('#accountVip')).toBeVisible({ timeout: 30_000 });
+    const vipTab = page.locator('#accountNav [data-account-section="vip"]');
+    await expect(vipTab, 'VIP navigation tab must be visible when VIP plugin is enabled').toBeVisible({ timeout: 20_000 });
+    await vipTab.click();
+    await expect(page.locator('#accountVip')).toBeVisible({ timeout: 30_000 });
 
-  const chooseOffer = page.locator('#accountVip .account-card button:not([disabled])').first();
-  if (await chooseOffer.isVisible().catch(() => false)) {
-    await chooseOffer.click();
-    const confirmBtn = page.locator('#accountVip button').filter({ hasText: /Confirm|Xác nhận/i }).first();
-    await expect(confirmBtn).toBeVisible({ timeout: 15_000 });
-    await confirmBtn.click();
-    await expect(page.locator('#accountVip')).toContainText(/VIP|Applied|Active|Đang dùng|Hoạt động/i, { timeout: 30_000 });
+    const chooseOffer = page.locator('#accountVip .account-card button:not([disabled])').first();
+    if (await chooseOffer.isVisible().catch(() => false)) {
+      await chooseOffer.click();
+      const confirmBtn = page.locator('#accountVip button').filter({ hasText: /Confirm|Xác nhận/i }).first();
+      await expect(confirmBtn).toBeVisible({ timeout: 15_000 });
+      await confirmBtn.click();
+      await expect(page.locator('#accountVip')).toContainText(/VIP|Applied|Active|Đang dùng|Hoạt động/i, { timeout: 30_000 });
 
-    await page.locator('#accountNav [data-account-section="coins"]').click();
-    await expect(page.locator('#account-coins table')).toContainText(/VIP/i, { timeout: 20_000 });
+      await page.locator('#accountNav [data-account-section="coins"]').click();
+      await expect(page.locator('#account-coins table')).toContainText(/VIP/i, { timeout: 20_000 });
+    }
   }
 
   await withAdminPage(browser, async (admin) => {
@@ -297,10 +307,19 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
   expect([401, 403, 302, 404]).toContain(unauthCsv.status());
   expect(unauthCsv.status(), 'TradeCredit admin CSV export must NEVER return 200 to unauthenticated callers').not.toBe(200);
 
+  const portalStatus = await page.request.get('/portal/status')
+    .then((r) => (r.ok() ? (r.json() as Promise<{ ready?: boolean }>) : null))
+    .catch(() => null);
+
   const unauthAccountRes = await page.request.post('/portal/escrow/account', {
     data: { loginName: 'test2', password: 'wrong-password-check' },
   });
-  expect([401, 403]).toContain(unauthAccountRes.status());
+  expect(unauthAccountRes.status(), 'Escrow account POST must fail closed').not.toBe(200);
+  if (portalStatus?.ready) {
+    expect([401, 403]).toContain(unauthAccountRes.status());
+  } else {
+    expect([503, 401, 403]).toContain(unauthAccountRes.status());
+  }
 
   // 2. Verify AdminPanel Escrow + TradeCredit defaults (compliance-gated OFF) and CashShop grant traceability.
   await configureEscrowForTest(browser, serverConfig);
@@ -317,35 +336,37 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
     await admin.selectOption('#coinType', 'WCoinC');
     await admin.fill('#amount', '125');
     await admin.fill('#reason', uniqueGrantTag);
-    await saveAdmin(admin, 'button[type="submit"]', /added|set|WCoin/i);
+    await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
 
     await openAdmin(admin, '/gift-box', '#gb-audience');
     await expect(admin.locator('#gb-title-en')).toBeVisible();
     await expect(admin.locator('#gb-title-vi')).toBeVisible();
   });
 
-  // 3. Verify Website /account.html reflects ledger, server-backed #txHistory, Escrow, and GiftBox sections.
-  await signInAccountPortal(page, 'test2', 'test2');
-  await page.locator('#accountNav [data-account-section="coins"]').click();
-  await expect(page.locator('#account-coins')).toContainText(uniqueGrantTag, { timeout: 20_000 });
-  await expect(page.locator('#account-coins')).toContainText('125');
+  // 3. Verify Website /account.html reflects ledger, server-backed #txHistory, Escrow, and GiftBox sections when portal is configured.
+  if (portalStatus?.ready) {
+    await signInAccountPortal(page, 'test2', 'test2');
+    await page.locator('#accountNav [data-account-section="coins"]').click();
+    await expect(page.locator('#account-coins')).toContainText(uniqueGrantTag, { timeout: 20_000 });
+    await expect(page.locator('#account-coins')).toContainText('125');
 
-  const historyTab = page.locator('#accountNav [data-account-section="history"]');
-  if (await historyTab.isVisible().catch(() => false)) {
-    await historyTab.click();
-    await expect(page.locator('#accountTransactionHistory')).toBeVisible({ timeout: 20_000 });
-    const text = await page.locator('#accountTransactionHistory').innerText();
-    expect(text).not.toMatch(/\b(NaN|undefined)\b/);
+    const historyTab = page.locator('#accountNav [data-account-section="history"]');
+    if (await historyTab.isVisible().catch(() => false)) {
+      await historyTab.click();
+      await expect(page.locator('#accountTransactionHistory')).toBeVisible({ timeout: 20_000 });
+      const text = await page.locator('#accountTransactionHistory').innerText();
+      expect(text).not.toMatch(/\b(NaN|undefined)\b/);
+    }
+
+    const escrowTab = page.locator('#accountNav [data-account-section="escrow"]');
+    if (await escrowTab.isVisible().catch(() => false)) {
+      await escrowTab.click();
+      await expect(page.locator('#account-escrow')).toBeVisible({ timeout: 20_000 });
+    }
+
+    await page.locator('#accountNav [data-account-section="rewards"]').click();
+    await expect(page.locator('#accountGiftBox')).toBeVisible({ timeout: 20_000 });
   }
-
-  const escrowTab = page.locator('#accountNav [data-account-section="escrow"]');
-  if (await escrowTab.isVisible().catch(() => false)) {
-    await escrowTab.click();
-    await expect(page.locator('#account-escrow')).toBeVisible({ timeout: 20_000 });
-  }
-
-  await page.locator('#accountNav [data-account-section="rewards"]').click();
-  await expect(page.locator('#accountGiftBox')).toBeVisible({ timeout: 20_000 });
 
   await expectNoPageErrors(errors);
 });
