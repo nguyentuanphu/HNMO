@@ -460,7 +460,7 @@ internal static class ControlEndpoints
                     : (launcher?.IsClassicEnabled() ?? options.ClassicEnabled)
                         ? HnmoSeasonInstance.Classic
                         : HnmoSeasonInstance.SeasonSix;
-            var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var dbUp = await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
             var settings = MaintenanceSettings.Load(saveDir);
@@ -872,7 +872,7 @@ internal static class ControlEndpoints
             var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
             var settings = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
-            var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var dbUp = await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var primaryHostSeason = s6On
                 ? HnmoSeasonInstance.SeasonSix
                 : s9On
@@ -1495,11 +1495,20 @@ internal static class ControlEndpoints
             try
             {
                 var dumped = false;
-                if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                if (launcher is not null && await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
-                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        () => RunPgDumpAsync(
+                            launcher.PostgresToolPath("pg_dump"),
+                            options.DatabasePort,
+                            options.DatabasePassword,
+                            dumpPath,
+                            ctx.RequestAborted,
+                            GameLauncher.ResolveDatabaseHost(options),
+                            GameLauncher.ResolveDatabaseUser(options),
+                            options.DatabaseSslMode,
+                            options.DatabaseRootCertPath),
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -2325,13 +2334,22 @@ internal static class ControlEndpoints
         }
     }
 
-    internal static async Task RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken)
+    internal static async Task RunPgDumpAsync(
+        string pgDumpPath,
+        int port,
+        string password,
+        string outFile,
+        CancellationToken cancellationToken,
+        string host = "127.0.0.1",
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
-        var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
+        var databases = await HNMO.Web.DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken, host, username).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
-            await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
+            await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
             return;
         }
 
@@ -2345,7 +2363,7 @@ internal static class ControlEndpoints
                 {
                     var part = $"{outFile}.{db}.part.tmp";
                     tempFiles.Add(part);
-                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
                     await combined.WriteLineAsync($"-- HNMO_DB_BEGIN {db}").ConfigureAwait(false);
                     using (var reader = new StreamReader(part, System.Text.Encoding.UTF8))
                     {
@@ -2371,7 +2389,17 @@ internal static class ControlEndpoints
         }
     }
 
-    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken)
+    private static async Task RunSinglePgDumpAsync(
+        string pgDumpPath,
+        int port,
+        string password,
+        string database,
+        string outFile,
+        CancellationToken cancellationToken,
+        string host = "127.0.0.1",
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         var psi = new ProcessStartInfo(pgDumpPath)
         {
@@ -2380,15 +2408,16 @@ internal static class ControlEndpoints
             CreateNoWindow = true,
         };
         psi.ArgumentList.Add("-h");
-        psi.ArgumentList.Add("127.0.0.1");
+        psi.ArgumentList.Add(host);
         psi.ArgumentList.Add("-p");
         psi.ArgumentList.Add(port.ToString());
         psi.ArgumentList.Add("-U");
-        psi.ArgumentList.Add("postgres");
+        psi.ArgumentList.Add(username);
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(outFile);
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
+        HNMO.Web.DatabaseRestoreCoordinator.ApplyPgSslEnvironment(psi, sslMode, rootCertPath);
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
         await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         if (proc.ExitCode != 0)

@@ -102,9 +102,28 @@ public static class HostSettingsValidator
             errors.Add(T("RelayAllowedHosts must contain at least one valid host.", $"{Vi(nameof(HostSettings.RelayAllowedHosts))} phải có ít nhất một máy hợp lệ."));
         }
 
+        if (!IsValidDatabaseMode(settings.DatabaseMode))
+        {
+            errors.Add(T("DatabaseMode must be empty, \"local\", or \"external\".", $"{Vi(nameof(HostSettings.DatabaseMode))} phải để trống, \"local\" hoặc \"external\"."));
+        }
+
+        if (!IsValidDatabaseSslMode(settings.DatabaseSslMode))
+        {
+            errors.Add(T("DatabaseSslMode must be empty or one of Disable, Allow, Prefer, Require, VerifyCA, or VerifyFull.", $"{Vi(nameof(HostSettings.DatabaseSslMode))} phải để trống hoặc là một trong Disable, Allow, Prefer, Require, VerifyCA, VerifyFull."));
+        }
+
+        if (!IsValidDatabaseRootCertPath(settings.DatabaseRootCertPath))
+        {
+            errors.Add(T("DatabaseRootCertPath must not contain path traversal segments (..) or control characters.", $"{Vi(nameof(HostSettings.DatabaseRootCertPath))} không được chứa đoạn đường dẫn (..) hoặc ký tự điều khiển."));
+        }
+
         if (string.IsNullOrWhiteSpace(settings.DatabaseHost))
         {
             errors.Add(T("DatabaseHost is required.", $"Cần nhập {Vi(nameof(HostSettings.DatabaseHost))}."));
+        }
+        else if (settings.IsExternalDatabase && Uri.CheckHostName(settings.DatabaseHost.Trim()) == UriHostNameType.Unknown)
+        {
+            errors.Add(T("DatabaseHost must be a valid hostname or IP address when DatabaseMode is external.", $"{Vi(nameof(HostSettings.DatabaseHost))} phải là tên máy hoặc địa chỉ IP hợp lệ khi dùng cơ sở dữ liệu ngoài."));
         }
 
         if (string.IsNullOrWhiteSpace(settings.DatabaseName))
@@ -382,6 +401,54 @@ public static class HostSettingsValidator
         return true;
     }
 
+    /// <summary>Validates <see cref="HostSettings.DatabaseMode"/>.</summary>
+    /// <param name="value">The database mode string.</param>
+    /// <returns><c>true</c> if empty, <c>local</c>, or <c>external</c>.</returns>
+    public static bool IsValidDatabaseMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return string.Equals(trimmed, "local", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "external", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.DatabaseSslMode"/>.</summary>
+    /// <param name="value">The SSL mode string.</param>
+    /// <returns><c>true</c> if empty or a supported PostgreSQL SSL mode.</returns>
+    public static bool IsValidDatabaseSslMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        return value.Trim().ToLowerInvariant() is "disable" or "allow" or "prefer" or "require" or "verifyca" or "verifyfull";
+    }
+
+    /// <summary>Validates <see cref="HostSettings.DatabaseRootCertPath"/> (rejects newlines, control chars, and <c>..</c> segments).</summary>
+    /// <param name="value">The certificate path.</param>
+    /// <returns><c>true</c> if empty or syntactically safe.</returns>
+    public static bool IsValidDatabaseRootCertPath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Any(c => char.IsControl(c) || c == '\0'))
+        {
+            return false;
+        }
+
+        var segments = trimmed.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        return !segments.Any(s => string.Equals(s, "..", StringComparison.Ordinal));
+    }
+
     /// <summary>Validates <see cref="HostSettings.AdminGoogleClientId"/>.</summary>
     /// <param name="value">The client ID.</param>
     /// <returns><c>true</c> if valid.</returns>
@@ -410,9 +477,12 @@ public static class HostSettingsValidator
         [nameof(HostSettings.RelayConnectTimeoutSeconds)] = "Thời gian chờ relay",
         [nameof(HostSettings.ConnectionIdleTimeoutSeconds)] = "Thời gian chờ kết nối im lặng",
         [nameof(HostSettings.RelayAllowedHosts)] = "Máy được phép relay tới",
+        [nameof(HostSettings.DatabaseMode)] = "Chế độ cơ sở dữ liệu",
         [nameof(HostSettings.DatabaseHost)] = "Máy cơ sở dữ liệu",
         [nameof(HostSettings.DatabaseName)] = "Tên cơ sở dữ liệu",
         [nameof(HostSettings.DatabaseUser)] = "Người dùng cơ sở dữ liệu",
+        [nameof(HostSettings.DatabaseSslMode)] = "Chế độ SSL cơ sở dữ liệu",
+        [nameof(HostSettings.DatabaseRootCertPath)] = "Đường dẫn chứng chỉ gốc SSL cơ sở dữ liệu",
         [nameof(HostSettings.DataPath)] = "Thư mục dữ liệu",
         [nameof(HostSettings.VendorPath)] = "Thư mục thư viện ngoài",
         [nameof(HostSettings.PostgresPath)] = "Thư mục PostgreSQL",

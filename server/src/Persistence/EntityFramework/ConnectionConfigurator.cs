@@ -196,9 +196,9 @@ public static class ConnectionConfigurator
     public static string SharedDatabaseConnectionString(string ownerConnectionString, bool hostSetsPoolSize)
     {
         var builder = new NpgsqlConnectionStringBuilder(DatabaseConnectionLimits.WithPoolWait(ownerConnectionString));
-        var overrideDb = Environment.GetEnvironmentVariable("HNMO_SHARED_DB_NAME");
-        builder.Database = !string.IsNullOrWhiteSpace(overrideDb)
-            ? overrideDb.Trim()
+        var envSharedDb = Environment.GetEnvironmentVariable(DatabaseConnectionStringHelper.SharedDbNameVariableName);
+        builder.Database = !string.IsNullOrWhiteSpace(envSharedDb)
+            ? envSharedDb.Trim()
             : HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
         if (!hostSetsPoolSize)
         {

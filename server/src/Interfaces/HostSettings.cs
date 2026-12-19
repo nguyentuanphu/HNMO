@@ -177,6 +177,11 @@ public sealed class HostSettings
     public string OpenBrowserUrl { get; set; } = "http://localhost:8080/";
 
     /// <summary>
+    /// Gets or sets the database host mode: <c>local</c> (default, launcher-managed PostgreSQL) or <c>external</c> (host-managed PostgreSQL).
+    /// </summary>
+    public string DatabaseMode { get; set; } = "local";
+
+    /// <summary>
     /// Gets or sets the database host name or IP address.
     /// </summary>
     public string DatabaseHost { get; set; } = "localhost";
@@ -195,6 +200,37 @@ public sealed class HostSettings
     /// Gets or sets the database password.
     /// </summary>
     public string DatabasePassword { get; set; } = "admin";
+
+    /// <summary>
+    /// Gets or sets the PostgreSQL SSL/TLS mode (<c>Disable</c>, <c>Allow</c>, <c>Prefer</c>, <c>Require</c>, <c>VerifyCA</c>, <c>VerifyFull</c>), or empty for driver default.
+    /// </summary>
+    public string DatabaseSslMode { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional path to a PEM root CA certificate for verifying an external PostgreSQL server certificate.
+    /// </summary>
+    public string DatabaseRootCertPath { get; set; } = string.Empty;
+
+    /// <summary>Gets a value indicating whether <see cref="DatabaseMode"/> is configured for an external PostgreSQL server.</summary>
+    [JsonIgnore]
+    public bool IsExternalDatabase => string.Equals(this.DatabaseMode?.Trim(), "external", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Resolves the effective shared host database name (<see cref="SharedHostDatabaseName"/>, else <see cref="DatabaseName"/>, else <c>hnmo</c>).</summary>
+    /// <returns>The resolved database name.</returns>
+    public string ResolveSharedHostDatabaseName()
+    {
+        if (!string.IsNullOrWhiteSpace(this.SharedHostDatabaseName))
+        {
+            return this.SharedHostDatabaseName.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(this.DatabaseName))
+        {
+            return this.DatabaseName.Trim();
+        }
+
+        return "hnmo";
+    }
 
     /// <summary>
     /// <summary>

@@ -28,7 +28,19 @@ internal sealed class LauncherOptions
 
     public int DatabasePort { get; set; } = 55432;
 
+    public string DatabaseMode { get; set; } = "local";
+
+    public string DatabaseHost { get; set; } = "localhost";
+
+    public string DatabaseUser { get; set; } = "postgres";
+
     public string DatabasePassword { get; set; } = "admin";
+
+    public string DatabaseSslMode { get; set; } = string.Empty;
+
+    public string DatabaseRootCertPath { get; set; } = string.Empty;
+
+    public string SharedHostDatabaseName { get; set; } = "hnmo";
 
     public string ServerPath { get; set; } = "../server";
 
@@ -249,6 +261,60 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 : connectPort;
     }
 
+    internal static bool IsExternalDatabase(LauncherOptions options) =>
+        string.Equals(options.DatabaseMode?.Trim(), "external", StringComparison.OrdinalIgnoreCase);
+
+    internal static string ResolveDatabaseHost(LauncherOptions options) =>
+        !string.IsNullOrWhiteSpace(options.DatabaseHost) ? options.DatabaseHost.Trim() : "127.0.0.1";
+
+    internal static string ResolveDatabaseUser(LauncherOptions options) =>
+        !string.IsNullOrWhiteSpace(options.DatabaseUser) ? options.DatabaseUser.Trim() : "postgres";
+
+    internal static string? ResolvePgSslMode(string? sslMode)
+    {
+        if (string.IsNullOrWhiteSpace(sslMode))
+        {
+            return null;
+        }
+
+        return sslMode.Trim().ToLowerInvariant() switch
+        {
+            "verifyca" => "verify-ca",
+            "verifyfull" => "verify-full",
+            var other => other,
+        };
+    }
+
+    internal static void ApplyDatabaseEnvironment(IDictionary<string, string?> environment, LauncherOptions options, HostSettings? live = null)
+    {
+        var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : ResolveDatabaseHost(options);
+        var dbPort = live?.DatabasePort ?? options.DatabasePort;
+        var dbUser = !string.IsNullOrWhiteSpace(live?.DatabaseUser) ? live.DatabaseUser.Trim() : ResolveDatabaseUser(options);
+        var dbPassword = live?.DatabasePassword ?? options.DatabasePassword;
+        var dbSslMode = !string.IsNullOrWhiteSpace(live?.DatabaseSslMode) ? live.DatabaseSslMode.Trim() : options.DatabaseSslMode?.Trim();
+        var dbRootCert = !string.IsNullOrWhiteSpace(live?.DatabaseRootCertPath) ? live.DatabaseRootCertPath.Trim() : options.DatabaseRootCertPath?.Trim();
+        var sharedDb = live?.ResolveSharedHostDatabaseName()
+            ?? (!string.IsNullOrWhiteSpace(options.SharedHostDatabaseName) ? options.SharedHostDatabaseName.Trim() : "hnmo");
+
+        environment["DB_HOST"] = dbHost;
+        environment["DB_PORT"] = dbPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        environment["DB_ADMIN_USER"] = dbUser;
+        environment["DB_ADMIN_PW"] = dbPassword;
+        environment["HNMO_SHARED_DB_NAME"] = sharedDb;
+
+        if (!string.IsNullOrWhiteSpace(dbSslMode))
+        {
+            environment["DB_SSL_MODE"] = dbSslMode;
+            environment["PGSSLMODE"] = ResolvePgSslMode(dbSslMode);
+        }
+
+        if (!string.IsNullOrWhiteSpace(dbRootCert))
+        {
+            environment["DB_SSL_ROOT_CERT"] = dbRootCert;
+            environment["PGSSLROOTCERT"] = dbRootCert;
+        }
+    }
+
     /// <summary>Builds environment variables for the pinned standalone Shared Host process (0 playable seasons).</summary>
     internal static IReadOnlyDictionary<string, string> BuildSharedHostEnvironment(string hostSetupToken, string? sharedHostDatabaseName = null)
     {
@@ -458,7 +524,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             AdminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095,
             ConnectServerPort = options.ConnectServerPort,
             DatabasePort = options.DatabasePort,
+            DatabaseMode = options.DatabaseMode,
+            DatabaseHost = options.DatabaseHost,
+            DatabaseUser = options.DatabaseUser,
             DatabasePassword = options.DatabasePassword,
+            DatabaseSslMode = options.DatabaseSslMode,
+            DatabaseRootCertPath = options.DatabaseRootCertPath,
+            SharedHostDatabaseName = options.SharedHostDatabaseName,
             SeasonSixEnabled = options.SeasonSixEnabled,
             SeasonNineEnabled = options.SeasonNineEnabled,
             ArenaEnabled = options.ArenaEnabled,
@@ -1986,6 +2058,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task EnsureDatabaseRunningUnlockedAsync(CancellationToken cancellationToken)
     {
+        if (IsExternalDatabase(options))
+        {
+            var host = ResolveDatabaseHost(options);
+            var reachable = await IsTcpOpenAsync(host, options.DatabasePort, cancellationToken).ConfigureAwait(false);
+            if (!reachable)
+            {
+                throw new InvalidOperationException($"External PostgreSQL at {host}:{options.DatabasePort} is unreachable.");
+            }
+
+            this._databaseStarted = true;
+            return;
+        }
+
         await this._databaseStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -2032,10 +2117,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public async Task RunVacuumAnalyzeAsync(CancellationToken cancellationToken)
     {
         var psql = this.PostgresTool("psql");
-        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+        var dbHost = ResolveDatabaseHost(options);
+        var dbUser = ResolveDatabaseUser(options);
+        var databases = await DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, dbHost, dbUser).ConfigureAwait(false);
         foreach (var db in databases)
         {
-            await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
+            await DatabaseRestoreCoordinator.RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken, dbHost, dbUser).ConfigureAwait(false);
         }
     }
 
@@ -2250,7 +2337,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 runId => Volatile.Write(ref this._activeRestoreRunId, runId),
                 logger,
                 CancellationToken.None,
-                allowMissingRealms: allowMissingRealms).ConfigureAwait(false);
+                allowMissingRealms: allowMissingRealms,
+                databaseHost: ResolveDatabaseHost(options),
+                databaseUsername: ResolveDatabaseUser(options)).ConfigureAwait(false);
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }
@@ -2453,7 +2542,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var psql = this.PostgresTool("psql");
             var pgDump = this.PostgresTool("pg_dump");
 
-            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, ResolveDatabaseHost(options), ResolveDatabaseUser(options)).ConfigureAwait(false);
             var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
 
             var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(
@@ -2479,7 +2568,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     foreach (var db in toSnapshot)
                     {
                         var snapPath = Path.Combine(dbSnapDir, $"{db}.sql.gz");
-                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger)).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger), ResolveDatabaseHost(options), ResolveDatabaseUser(options)).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -2508,7 +2597,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     existingSet,
                     mutatedExisting,
                     createdNew,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    ResolveDatabaseHost(options),
+                    ResolveDatabaseUser(options)).ConfigureAwait(false);
 
                 restoreSucceeded = true;
                 ControlOperations.WriteRestoreSnapshotManifest(
@@ -3372,7 +3463,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        if (stopDatabase && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
+        if (stopDatabase && !IsExternalDatabase(options) && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
         {
             var alivePrimary = this._server is { HasExited: false };
             var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
@@ -3785,6 +3876,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private (bool Ok, string? Error) StopDatabase(string mode)
     {
+        if (IsExternalDatabase(options))
+        {
+            return (true, null);
+        }
+
         try
         {
             var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
@@ -4189,6 +4285,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
+        if (IsExternalDatabase(options))
+        {
+            this._databaseStarted = true;
+            return;
+        }
+
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
             if (IsNonEmptyDirectory(this.DatabaseDirectory))
@@ -4833,7 +4935,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+        ApplyDatabaseEnvironment(start.Environment, options, LoadLiveHostSettings(options));
         start.Environment["HNMO_S9_DATA_AVAILABLE"] = options.SeasonNineDataAvailable ? "1" : "0";
         ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
         if (ServerStartArguments.IsGatewayMode(gameAddress))
@@ -5026,7 +5128,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 }
 
-                start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+                ApplyDatabaseEnvironment(start.Environment, options, LoadLiveHostSettings(options));
                 start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
                 ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
                 if (options.HostSetupToken.Length > 0)
@@ -5640,14 +5742,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    internal static async Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken)
+    internal static Task<bool> IsPortOpenAsync(int port, CancellationToken cancellationToken) =>
+        IsTcpOpenAsync("127.0.0.1", port, cancellationToken);
+
+    internal static async Task<bool> IsTcpOpenAsync(string host, int port, CancellationToken cancellationToken, int timeoutMs = 500)
     {
         try
         {
             using var client = new TcpClient();
             using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-            await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
+            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(timeoutMs));
+            await client.ConnectAsync(host, port, attemptCts.Token).ConfigureAwait(false);
             return true;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)

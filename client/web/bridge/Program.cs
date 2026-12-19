@@ -247,8 +247,14 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
         launcherOptions.SavePath = hostSettings.SavePath;
     }
 
+    launcherOptions.DatabaseMode = hostSettings.DatabaseMode;
+    launcherOptions.DatabaseHost = hostSettings.DatabaseHost;
     launcherOptions.DatabasePort = hostSettings.DatabasePort;
+    launcherOptions.DatabaseUser = hostSettings.DatabaseUser;
     launcherOptions.DatabasePassword = hostSettings.DatabasePassword;
+    launcherOptions.DatabaseSslMode = hostSettings.DatabaseSslMode;
+    launcherOptions.DatabaseRootCertPath = hostSettings.DatabaseRootCertPath;
+    launcherOptions.SharedHostDatabaseName = hostSettings.ResolveSharedHostDatabaseName();
     launcherOptions.ServerPath = hostSettings.ServerPath;
     launcherOptions.ServerProgram = hostSettings.ServerProgram;
     launcherOptions.AdminUrl = $"http://127.0.0.1:{hostSettings.AdminPort}";

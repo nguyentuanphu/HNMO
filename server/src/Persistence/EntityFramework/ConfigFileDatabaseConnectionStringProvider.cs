@@ -84,11 +84,22 @@ public class ConfigFileDatabaseConnectionStringProvider : IDatabaseConnectionSet
             Port = hostSettings.DatabasePort,
             Database = hostSettings.DatabaseName,
         };
-        if (string.IsNullOrEmpty(builder.Username)
+        if (hostSettings.IsExternalDatabase
+            || string.IsNullOrEmpty(builder.Username)
             || string.Equals(builder.Username, "postgres", StringComparison.OrdinalIgnoreCase))
         {
             builder.Username = hostSettings.DatabaseUser;
             builder.Password = hostSettings.DatabasePassword;
+        }
+
+        if (DatabaseConnectionStringHelper.TryParseSslMode(hostSettings.DatabaseSslMode, out var sslMode))
+        {
+            builder.SslMode = sslMode;
+        }
+
+        if (!string.IsNullOrWhiteSpace(hostSettings.DatabaseRootCertPath))
+        {
+            builder.RootCertificate = hostSettings.DatabaseRootCertPath.Trim();
         }
 
         setting.ConnectionString = builder.ToString();

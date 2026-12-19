@@ -632,6 +632,7 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add(username);
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
+        ApplyPgSslEnvironment(psi);
 
         var tmpPath = $"{snapshotFilePath}.{Guid.NewGuid():N}.tmp";
         try
@@ -778,7 +779,32 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add("-d");
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
+        ApplyPgSslEnvironment(psi);
         return psi;
+    }
+
+    public static void ApplyPgSslEnvironment(ProcessStartInfo psi, string? sslMode = null, string? rootCertPath = null)
+    {
+        var effectiveSslMode = !string.IsNullOrWhiteSpace(sslMode)
+            ? sslMode.Trim()
+            : Environment.GetEnvironmentVariable("PGSSLMODE") ?? Environment.GetEnvironmentVariable("DB_SSL_MODE");
+        if (!string.IsNullOrWhiteSpace(effectiveSslMode))
+        {
+            psi.Environment["PGSSLMODE"] = effectiveSslMode.Trim().ToLowerInvariant() switch
+            {
+                "verifyca" => "verify-ca",
+                "verifyfull" => "verify-full",
+                var other => other,
+            };
+        }
+
+        var effectiveRootCert = !string.IsNullOrWhiteSpace(rootCertPath)
+            ? rootCertPath.Trim()
+            : Environment.GetEnvironmentVariable("PGSSLROOTCERT") ?? Environment.GetEnvironmentVariable("DB_SSL_ROOT_CERT");
+        if (!string.IsNullOrWhiteSpace(effectiveRootCert))
+        {
+            psi.Environment["PGSSLROOTCERT"] = effectiveRootCert.Trim();
+        }
     }
 
     private static bool TryHandleDumpMarkerLine(string line, HashSet<string> seenDatabases, ref string? currentDb, out string? closedDb)
