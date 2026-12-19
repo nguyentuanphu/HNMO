@@ -112,6 +112,20 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     public IEnumerable<IGameServerEntry> RegisteredGameServers => this._serverList.Items;
 
     /// <summary>
+    /// Gets or sets an optional provider returning the host's active licensed capacity cap,
+    /// used when computing server load percentages shown in the server list.
+    /// </summary>
+    public Func<int>? EffectiveMaximumConnectionsProvider
+    {
+        get => this._serverList.EffectiveMaximumConnectionsProvider;
+        set
+        {
+            this._serverList.EffectiveMaximumConnectionsProvider = value;
+            this._serverList.RefreshLoads();
+        }
+    }
+
+    /// <summary>
     /// Gets the client listener.
     /// </summary>
     internal ClientListener ClientListener { get; }
@@ -234,6 +248,14 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
 
         this._logger.LogInformation("GameServer {0} has unregistered", gameServerId);
+    }
+
+    /// <summary>
+    /// Recomputes load percentages of registered game servers from current connections and effective capacity.
+    /// </summary>
+    public void RefreshServerLoads()
+    {
+        this._serverList.RefreshLoads();
     }
 
     private void UnregisterGameServerCore(ushort gameServerId)

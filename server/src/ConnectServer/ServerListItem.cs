@@ -17,6 +17,7 @@ internal class ServerListItem : IGameServerEntry
     private volatile byte[] _connectInfo;
     private byte _serverLoadPercentage;
     private int _currentConnections;
+    private int _maximumConnections;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ServerListItem"/> class.
@@ -92,7 +93,15 @@ internal class ServerListItem : IGameServerEntry
     /// <summary>
     /// Gets or sets the maximum connection count.
     /// </summary>
-    public int MaximumConnections { get; set; }
+    public int MaximumConnections
+    {
+        get => this._maximumConnections;
+        set
+        {
+            this._maximumConnections = value;
+            this.UpdateServerLoad();
+        }
+    }
 
     /// <summary>
     /// Gets or sets the current connection count.
@@ -103,9 +112,24 @@ internal class ServerListItem : IGameServerEntry
         set
         {
             this._currentConnections = value;
-            this.ServerLoadPercentage = this.MaximumConnections > 0
-                ? (byte)Math.Clamp(this._currentConnections * 100f / this.MaximumConnections, 0f, 100f)
-                : (byte)0;
+            this.UpdateServerLoad();
+        }
+    }
+
+    /// <summary>
+    /// Gets the effective maximum connection capacity capped by the licensed player limit when configured.
+    /// </summary>
+    internal int EffectiveMaximumConnections
+    {
+        get
+        {
+            if (this._maximumConnections <= 0)
+            {
+                return 0;
+            }
+
+            var cap = this._owner.EffectiveMaximumConnectionsProvider?.Invoke();
+            return cap is > 0 ? Math.Min(this._maximumConnections, cap.Value) : this._maximumConnections;
         }
     }
 
@@ -113,5 +137,16 @@ internal class ServerListItem : IGameServerEntry
     public override string ToString()
     {
         return $"ServerId={this.ServerId}, ServerLoadPercentage={this.ServerLoadPercentage}";
+    }
+
+    /// <summary>
+    /// Recomputes <see cref="ServerLoadPercentage"/> from <see cref="CurrentConnections"/> and <see cref="EffectiveMaximumConnections"/>.
+    /// </summary>
+    internal void UpdateServerLoad()
+    {
+        var effectiveMaximum = this.EffectiveMaximumConnections;
+        this.ServerLoadPercentage = effectiveMaximum > 0
+            ? (byte)Math.Clamp(this._currentConnections * 100f / effectiveMaximum, 0f, 100f)
+            : (byte)0;
     }
 }

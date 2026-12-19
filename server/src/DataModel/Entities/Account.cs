@@ -164,6 +164,8 @@ public class Account
     /// Gets or sets a value indicating whether this instance is a template account
     /// and therefore read-only within the game server.
     /// </summary>
+    [Browsable(false)]
+    [HiddenAtCreation]
     public bool IsTemplate { get; set; }
 
     /// <summary>
