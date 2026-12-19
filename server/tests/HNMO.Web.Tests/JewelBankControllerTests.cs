@@ -4,16 +4,15 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json;
 using System.Threading;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.Interfaces;
@@ -21,6 +20,10 @@ using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 /// <summary>
 /// Integration tests for <see cref="WebsiteJewelBankController"/>: public rules, website jewel withdrawal,
@@ -347,5 +350,524 @@ public class JewelBankControllerTests
 
         var entries = ActivityLogStore.Open().Query(new ActivityLogQuery { Account = "coinhero1", Kind = ActivityKind.Administration });
         Assert.That(entries.Any(e => e.Character == charName && e.ZenDelta == -500 && e.Details.Contains("25 WCoinC", StringComparison.Ordinal)), Is.True);
+    }
+
+    /// <summary>Withdraw rejects non-positive quantities cleanly without modifying balances and sets no-store Cache-Control.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task WithdrawRejectsNonPositiveQuantityAndSetsNoStoreHeadersAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var jbCfg = new JewelBankConfiguration { FileName = Path.Combine(this._tempDir, "hnmo-state.json"), AllowWebsite = true };
+        await SeedJewelBankPlugInAsync(persistence, jbCfg).ConfigureAwait(false);
+        var login = $"jbqty{Guid.NewGuid():N}"[..10];
+        var accountId = await SeedAccountWithMasterCharacterAsync(persistence, gameConfig, login, "CharQty", wCoinC: 50, zen: 1000).ConfigureAwait(false);
+        var seed = new AssetOperationRequest(Guid.NewGuid(), accountId, "jewel-deposit", "seed", "test", null, [new JewelBankDelta("bless", 7, 100)]);
+        using (var bankCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            Assert.That(await bankCtx.SaveChangesWithAssetOperationAsync(seed).ConfigureAwait(false), Is.EqualTo(AssetCommitStatus.Committed));
+        }
+
+        var controller = CreateController(persistence, configSource.Object, loginServer.Object, serverProvider.Object);
+        var acctRes = await controller.AccountAsync(new JewelBankAccountRequest(login, "pass123")).ConfigureAwait(false);
+        Assert.That(acctRes, Is.InstanceOf<ContentResult>());
+        Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+
+        foreach (var badQty in new[] { 0, -5 })
+        {
+            var badResult = await controller.WithdrawAsync(new JewelBankWithdrawRequest(login, "pass123", "bless", badQty)).ConfigureAwait(false);
+            Assert.That(badResult, Is.InstanceOf<BadRequestObjectResult>(), $"Quantity {badQty} must be rejected cleanly.");
+            Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+        }
+
+        using var read = persistence.CreateNewPlayerContext(gameConfig);
+        Assert.That((await read.GetJewelBankBalancesAsync(accountId).ConfigureAwait(false)).GetValueOrDefault("bless"), Is.EqualTo(7));
+        Assert.That((await read.GetPendingAssetOperationsAsync(accountId).ConfigureAwait(false)).Count, Is.EqualTo(0));
+    }
+
+    /// <summary>ClearMaster blocks accounts with an active offline-leveling session before reserving or mutating state.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ClearMasterBlocksOfflineLevelingAccountBeforeMutatingAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+
+        var jbCfg = new JewelBankConfiguration { FileName = Path.Combine(this._tempDir, "hnmo-state.json"), AllowWebsite = true, ClearMasterZen = 500 };
+        await SeedJewelBankPlugInAsync(persistence, jbCfg).ConfigureAwait(false);
+        var login = $"jboff{Guid.NewGuid():N}"[..10];
+        var charName = $"Off{Guid.NewGuid():N}"[..10];
+        await SeedAccountWithMasterCharacterAsync(persistence, gameConfig, login, charName, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+
+        var manager = new OfflinePlayerManager();
+        var gameContextMock = new Mock<IGameServerContext>();
+        gameContextMock.SetupGet(c => c.OfflinePlayerManager).Returns(manager);
+        gameContextMock.Setup(c => c.GetPlayersAsync()).ReturnsAsync([]);
+        gameContextMock.SetupGet(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+        gameContextMock.SetupGet(c => c.PersistenceContextProvider).Returns(persistence);
+        gameContextMock.SetupGet(c => c.Configuration).Returns(gameConfig);
+        gameContextMock.SetupGet(c => c.PlugInManager).Returns(new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+
+        await using var offlinePlayer = new OfflinePlayer(gameContextMock.Object);
+        Assert.That(manager.TryAdd(login, offlinePlayer), Is.True);
+
+        var serverMock = new Mock<IManageableServer>();
+        serverMock.As<IGameServerContextProvider>().SetupGet(p => p.Context).Returns(gameContextMock.Object);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([serverMock.Object]);
+
+        var controller = CreateController(persistence, configSource.Object, loginServer.Object, serverProvider.Object);
+        var acctRes = (ContentResult)await controller.AccountAsync(new JewelBankAccountRequest(login, "pass123")).ConfigureAwait(false);
+        using (var acctDoc = JsonDocument.Parse(acctRes.Content!))
+        {
+            Assert.That(acctDoc.RootElement.GetProperty("busy").GetBoolean(), Is.True);
+        }
+
+        var cmRes = (ContentResult)await controller.ClearMasterAsync(new JewelBankClearMasterRequest(login, "pass123", charName)).ConfigureAwait(false);
+        using (var cmDoc = JsonDocument.Parse(cmRes.Content!))
+        {
+            Assert.That(cmDoc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Online"));
+        }
+
+        loginServer.Verify(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>()), Times.Never);
+    }
+
+    /// <summary>When ClearMaster fails to persist changes, no ClearMaster history or ActivityLog entry is recorded.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ClearMasterSaveFailureDoesNotRecordLogsOrMutationAsync()
+    {
+        var innerPersistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var jbCfg = new JewelBankConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            ClearMasterZen = 500,
+            ClearMasterCoins = 25,
+            ClearMasterCoinType = CashShopCoinType.WCoinC,
+        };
+        await SeedJewelBankPlugInAsync(innerPersistence, jbCfg).ConfigureAwait(false);
+        var login = $"jbsav{Guid.NewGuid():N}"[..10];
+        var charName = $"Sav{Guid.NewGuid():N}"[..10];
+        await SeedAccountWithMasterCharacterAsync(innerPersistence, gameConfig, login, charName, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+
+        var blockingPersistence = new BlockingPersistenceProvider(innerPersistence);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>()))
+            .ReturnsAsync(() =>
+            {
+                blockingPersistence.BlockNextPlayerContext = true;
+                return true;
+            });
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var controller = CreateController(blockingPersistence, configSource.Object, loginServer.Object, serverProvider.Object);
+        var result = (ContentResult)await controller.ClearMasterAsync(new JewelBankClearMasterRequest(login, "pass123", charName)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(result.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Failed"));
+        }
+
+        var logEntries = ActivityLogStore.Open().Query(new ActivityLogQuery { Account = login, Kind = ActivityKind.Administration });
+        Assert.That(logEntries, Is.Empty, "Failed ClearMaster persistence must not emit ActivityLog entries.");
+
+        var jbHistory = JewelBankStore.Open(jbCfg.FileName).Read(d => d.Log.Where(e => string.Equals(e.LoginName, login, StringComparison.OrdinalIgnoreCase)).ToList());
+        Assert.That(jbHistory, Is.Empty, "Failed ClearMaster persistence must not record JewelBankStore history.");
+        loginServer.Verify(l => l.ReleaseAccountReservationAsync(login, It.IsAny<int>()), Times.Once);
+    }
+
+    /// <summary>
+    /// On separate secondary-realm stores, ClearMaster prevents spending coins beyond the canonical balance
+    /// and rolls back canonical coin debits if the local realm save fails.
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ClearMasterSecondaryRealmPreventsDoubleSpendAndRollsBackOnLocalSaveFailureAsync()
+    {
+        var localInner = new InMemoryPersistenceContextProvider();
+        var sharedInner = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var jbCfg = new JewelBankConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            ClearMasterZen = 500,
+            ClearMasterCoins = 25,
+            ClearMasterCoinType = CashShopCoinType.WCoinC,
+        };
+        await SeedJewelBankPlugInAsync(localInner, jbCfg).ConfigureAwait(false);
+
+        var loginLow = $"jblow{Guid.NewGuid():N}"[..10];
+        var charLow = $"Low{Guid.NewGuid():N}"[..10];
+        await SeedAccountWithMasterCharacterAsync(localInner, gameConfig, loginLow, charLow, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+        await SeedAccountWithMasterCharacterAsync(sharedInner, gameConfig, loginLow, charLow, wCoinC: 10, zen: 5000).ConfigureAwait(false);
+
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var sharedDouble = new SharedAccountDouble(sharedInner, gameConfig);
+        var lowController = CreateController(localInner, configSource.Object, loginServer.Object, serverProvider.Object, sharedDouble);
+        var lowResult = (ContentResult)await lowController.ClearMasterAsync(new JewelBankClearMasterRequest(loginLow, "pass123", charLow)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(lowResult.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("NotEnoughCoins"));
+        }
+
+        using (var sharedRead = sharedInner.CreateNewPlayerContext(gameConfig))
+        {
+            Assert.That((await sharedRead.GetAccountByLoginNameAsync(loginLow).ConfigureAwait(false))!.WCoinC, Is.EqualTo(10));
+        }
+
+        var loginRb = $"jbrb{Guid.NewGuid():N}"[..10];
+        var charRb = $"Rb{Guid.NewGuid():N}"[..10];
+        await SeedAccountWithMasterCharacterAsync(localInner, gameConfig, loginRb, charRb, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+        await SeedAccountWithMasterCharacterAsync(sharedInner, gameConfig, loginRb, charRb, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+
+        var blockingLocal = new BlockingPersistenceProvider(localInner);
+        var rbLoginServer = new Mock<ILoginServer>();
+        rbLoginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        rbLoginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>()))
+            .ReturnsAsync(() =>
+            {
+                blockingLocal.BlockNextPlayerContext = true;
+                return true;
+            });
+
+        var rbController = CreateController(blockingLocal, configSource.Object, rbLoginServer.Object, serverProvider.Object, sharedDouble);
+        var rbResult = (ContentResult)await rbController.ClearMasterAsync(new JewelBankClearMasterRequest(loginRb, "pass123", charRb)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(rbResult.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("Failed"));
+        }
+
+        using (var sharedRead = sharedInner.CreateNewPlayerContext(gameConfig))
+        {
+            Assert.That((await sharedRead.GetAccountByLoginNameAsync(loginRb).ConfigureAwait(false))!.WCoinC, Is.EqualTo(100), "Canonical shared coin debit must roll back when local ClearMaster save fails.");
+        }
+
+        Assert.That(ActivityLogStore.Open().Query(new ActivityLogQuery { Account = loginRb, Kind = ActivityKind.Administration }), Is.Empty);
+    }
+
+    /// <summary>
+    /// Coordinated two-phase shared coin stores commit ClearMaster canonically and fail closed on insufficient canonical balance;
+    /// login case conflicts return HTTP 409.
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task ClearMasterCoordinatedStoreAndCaseConflictBehaveCorrectlyAsync()
+    {
+        var localInner = new InMemoryPersistenceContextProvider();
+        var sharedInner = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var jbCfg = new JewelBankConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            ClearMasterZen = 500,
+            ClearMasterCoins = 25,
+            ClearMasterCoinType = CashShopCoinType.WCoinC,
+        };
+        await SeedJewelBankPlugInAsync(localInner, jbCfg).ConfigureAwait(false);
+
+        var loginOk = $"jb2pc{Guid.NewGuid():N}"[..10];
+        var charOk = $"Ok{Guid.NewGuid():N}"[..10];
+        await SeedAccountWithMasterCharacterAsync(localInner, gameConfig, loginOk, charOk, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+        await SeedAccountWithMasterCharacterAsync(sharedInner, gameConfig, loginOk, charOk, wCoinC: 100, zen: 5000).ConfigureAwait(false);
+
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer.Setup(l => l.TryReserveAccountAsync(It.IsAny<string>(), It.IsAny<int>())).ReturnsAsync(true);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var coordinatedStore = new CoordinatedSharedTestStore(sharedInner, gameConfig);
+        var controller = CreateController(localInner, configSource.Object, loginServer.Object, serverProvider.Object, coordinatedStore);
+        var okRes = (ContentResult)await controller.ClearMasterAsync(new JewelBankClearMasterRequest(loginOk, "pass123", charOk)).ConfigureAwait(false);
+        using (var doc = JsonDocument.Parse(okRes.Content!))
+        {
+            Assert.That(doc.RootElement.GetProperty("state").GetProperty("event").GetProperty("result").GetString(), Is.EqualTo("ClearedMaster"));
+        }
+
+        using (var sharedRead = sharedInner.CreateNewPlayerContext(gameConfig))
+        {
+            Assert.That((await sharedRead.GetAccountByLoginNameAsync(loginOk).ConfigureAwait(false))!.WCoinC, Is.EqualTo(75));
+        }
+
+        Assert.That(coordinatedStore.PreparedGids, Is.Empty);
+
+        var conflictProvider = new Mock<IPersistenceContextProvider>();
+        conflictProvider.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>()))
+            .Returns((Type editType, bool useCache, GameConfiguration? cfg) => localInner.CreateNewTypedContext(editType, useCache, cfg));
+        var conflictCtx = new Mock<IPlayerContext>();
+        conflictCtx.Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AccountLoginCaseConflictException("dup"));
+        conflictProvider.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(conflictCtx.Object);
+        var conflictController = CreateController(conflictProvider.Object, configSource.Object, loginServer.Object, serverProvider.Object);
+        Assert.That(await conflictController.AccountAsync(new JewelBankAccountRequest("dup", "pass123")).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
+        Assert.That(await conflictController.WithdrawAsync(new JewelBankWithdrawRequest("dup", "pass123", "bless", 1)).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
+        Assert.That(await conflictController.ClearMasterAsync(new JewelBankClearMasterRequest("dup", "pass123", "Char")).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
+    }
+
+    private static WebsiteJewelBankController CreateController(
+        IPersistenceContextProvider persistence,
+        IDataSource<GameConfiguration> configSource,
+        ILoginServer loginServer,
+        IServerProvider serverProvider,
+        ISharedPersistenceContextProvider? sharedPersistence = null) =>
+        new(persistence, configSource, loginServer, serverProvider, NullLogger<WebsiteJewelBankController>.Instance, sharedPersistence)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+    private static async Task SeedJewelBankPlugInAsync(IPersistenceContextProvider persistence, JewelBankConfiguration cfg)
+    {
+        using var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true);
+        var row = plugCtx.CreateNew<PlugInConfiguration>();
+        row.TypeId = typeof(JewelBankPlugIn).GUID;
+        row.IsActive = true;
+        row.SetConfiguration(cfg, null);
+        await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private static async Task<Guid> SeedAccountWithMasterCharacterAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration gameConfig,
+        string loginName,
+        string characterName,
+        int wCoinC,
+        int zen)
+    {
+        using var acctCtx = persistence.CreateNewPlayerContext(gameConfig);
+        var account = acctCtx.CreateNew<Account>();
+        account.LoginName = loginName;
+        account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+        account.WCoinC = wCoinC;
+
+        var character = acctCtx.CreateNew<Character>();
+        character.Name = characterName;
+        character.MasterLevelUpPoints = 2;
+        character.Inventory = acctCtx.CreateNew<ItemStorage>();
+        character.Inventory.Money = zen;
+
+        var mSkill = acctCtx.CreateNew<Skill>();
+        mSkill.Number = 335;
+        mSkill.MasterDefinition = acctCtx.CreateNew<MasterSkillDefinition>();
+        var entry = acctCtx.CreateNew<SkillEntry>();
+        entry.Skill = mSkill;
+        entry.Level = 7;
+        character.LearnedSkills.Add(entry);
+        account.Characters.Add(character);
+        await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+        return account.GetId();
+    }
+
+    private sealed class BlockingPersistenceProvider(InMemoryPersistenceContextProvider inner) : IPersistenceContextProvider
+    {
+        public bool BlockNextPlayerContext { get; set; }
+
+        public IRepositoryProvider RepositoryProvider => inner.RepositoryProvider;
+
+        public IContext CreateNewContext() => inner.CreateNewContext();
+
+        public IContext CreateNewContext(GameConfiguration gameConfiguration) => inner.CreateNewContext(gameConfiguration);
+
+        public IConfigurationContext CreateNewConfigurationContext() => inner.CreateNewConfigurationContext();
+
+        public IContext CreateNewTradeContext() => inner.CreateNewTradeContext();
+
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration)
+        {
+            var ctx = inner.CreateNewPlayerContext(gameConfiguration);
+            if (this.BlockNextPlayerContext)
+            {
+                this.BlockNextPlayerContext = false;
+                ((ISaveBlockingContext)ctx).BlockSaves();
+            }
+
+            return ctx;
+        }
+
+        public IFriendServerContext CreateNewFriendServerContext() => inner.CreateNewFriendServerContext();
+
+        public IGuildServerContext CreateNewGuildContext() => inner.CreateNewGuildContext();
+
+        public IContext CreateNewTypedContext(Type editType, bool useCache, GameConfiguration? gameConfiguration = null)
+            => inner.CreateNewTypedContext(editType, useCache, gameConfiguration);
+    }
+
+    private sealed class SharedAccountDouble(InMemoryPersistenceContextProvider shared, GameConfiguration config)
+        : ISharedAccountStore, ISharedPersistenceContextProvider
+    {
+        private readonly InMemoryHnmoPlayerStateRowBackend _rows = new();
+
+        public IHnmoPlayerStateRowBackend RowBackend => this._rows;
+
+        public async ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+        {
+            using var ctx = shared.CreateNewPlayerContext(config);
+            var account = await ctx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+            return account is null
+                ? null
+                : new SharedAccount(
+                    account.LoginName,
+                    account.PasswordHash,
+                    account.SecurityCode,
+                    account.EMail,
+                    account.State,
+                    account.LanguageIsoCode,
+                    account.ChatBanUntil,
+                    CoinBalances.Of(account));
+        }
+
+        public async ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+        {
+            using var ctx = shared.CreateNewPlayerContext(config);
+            var account = await ctx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+            if (account is null)
+            {
+                return null;
+            }
+
+            account.WCoinC = checked(Math.Max(0, account.WCoinC + change.WCoinC));
+            account.WCoinP = checked(Math.Max(0, account.WCoinP + change.WCoinP));
+            account.GoblinPoints = checked(Math.Max(0, account.GoblinPoints + change.GoblinPoints));
+            await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return CoinBalances.Of(account);
+        }
+
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => shared.CreateNewPlayerContext(gameConfiguration);
+    }
+
+    private sealed class CoordinatedSharedTestStore(InMemoryPersistenceContextProvider shared, GameConfiguration config)
+        : ICoordinatedSharedCoinStore, ISharedPersistenceContextProvider
+    {
+        private readonly InMemoryHnmoPlayerStateRowBackend _rows = new();
+        private readonly ConcurrentDictionary<string, (string Login, CoinBalances Delta)> _prepared = new(StringComparer.Ordinal);
+        private readonly HashSet<long> _activeLocks = [];
+
+        public IHnmoPlayerStateRowBackend RowBackend => this._rows;
+
+        public IReadOnlyCollection<string> PreparedGids => this._prepared.Keys.ToList();
+
+        public async ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+        {
+            using var ctx = shared.CreateNewPlayerContext(config);
+            var account = await ctx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+            return account is null
+                ? null
+                : new SharedAccount(
+                    account.LoginName,
+                    account.PasswordHash,
+                    account.SecurityCode,
+                    account.EMail,
+                    account.State,
+                    account.LanguageIsoCode,
+                    account.ChatBanUntil,
+                    CoinBalances.Of(account));
+        }
+
+        public async ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+        {
+            using var ctx = shared.CreateNewPlayerContext(config);
+            var account = await ctx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+            if (account is null)
+            {
+                return null;
+            }
+
+            account.WCoinC = checked(Math.Max(0, account.WCoinC + change.WCoinC));
+            account.WCoinP = checked(Math.Max(0, account.WCoinP + change.WCoinP));
+            account.GoblinPoints = checked(Math.Max(0, account.GoblinPoints + change.GoblinPoints));
+            await ctx.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return CoinBalances.Of(account);
+        }
+
+        public async ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(
+            string loginName,
+            CoinBalances change,
+            string gid,
+            long operationLockKey,
+            CancellationToken cancellationToken = default)
+        {
+            if (await this.FindAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } existing)
+            {
+                return null;
+            }
+
+            var before = existing.Coins;
+            var after = new CoinBalances(before.WCoinC + change.WCoinC, before.WCoinP + change.WCoinP, before.GoblinPoints + change.GoblinPoints);
+            if (after.WCoinC < 0 || after.WCoinP < 0 || after.GoblinPoints < 0)
+            {
+                return null;
+            }
+
+            this._prepared[gid] = (loginName, change);
+            this._activeLocks.Add(operationLockKey);
+            return new PreparedCoinTransaction(gid, before, after, new FakeAsyncLock(() => this._activeLocks.Remove(operationLockKey)));
+        }
+
+        public async ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            if (this._prepared.TryRemove(gid, out var entry))
+            {
+                await this.AddCoinsAsync(entry.Login, entry.Delta, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        public ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            this._prepared.TryRemove(gid, out _);
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IReadOnlyList<string>>(this._prepared.Keys.ToList());
+
+        public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(new FakeAsyncLock(() => { }));
+
+        public ValueTask<IAsyncDisposable?> TryLockOperationAsync(long operationLockKey, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(this._activeLocks.Contains(operationLockKey) ? null : new FakeAsyncLock(() => { }));
+
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => shared.CreateNewPlayerContext(gameConfiguration);
+
+        private sealed class FakeAsyncLock(Action release) : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync()
+            {
+                release();
+                return ValueTask.CompletedTask;
+            }
+        }
     }
 }

@@ -153,6 +153,8 @@ public sealed class ServerControlTests
                         isLaunching = false,
                         autoStartEnabled = false,
                         serviceInstalled = false,
+                        hubLinked = true,
+                        maxConcurrentSeasons = 4,
                         backupTotalBytes = 0L,
                         backups = Array.Empty<object>(),
                         secondaryServers = new[]
@@ -169,6 +171,8 @@ public sealed class ServerControlTests
                         isLaunching = false,
                         autoStartEnabled = false,
                         serviceInstalled = false,
+                        hubLinked = true,
+                        maxConcurrentSeasons = 4,
                         backupTotalBytes = 0L,
                         backups = Array.Empty<object>(),
                         realmStatuses = new[]
@@ -217,6 +221,81 @@ public sealed class ServerControlTests
             "/api/control/realms/classic/stop",
         }));
         Assert.That(posts.Select(r => r.Token), Has.All.EqualTo("classic-control-token"));
+    }
+
+    /// <summary>
+    /// Verifies that ServerControl disables starting a 2nd realm when unlinked, shows the Hub-link banner + CTA,
+    /// translates the <c>hub-link-required</c> down reason, and enables multi-season start once Hub-linked.
+    /// </summary>
+    /// <param name="culture">Target UI culture.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task UnlinkedHostDisablesSecondRealmStartAndTranslatesHubLimitReasonAsync(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+
+        ServerControl.LauncherUrlForTests = () => new UriBuilder(Uri.UriSchemeHttp, IPAddress.Loopback.ToString(), 18080).Uri.ToString().TrimEnd('/');
+        ServerControl.HostTokenForTests = () => "hub-limit-token";
+
+        var hubLinked = false;
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path == "/api/control/status" && req.Method == HttpMethod.Get)
+            {
+                var payload = new
+                {
+                    webGame = true,
+                    database = true,
+                    gameServer = true,
+                    launcherEnabled = true,
+                    isLaunching = false,
+                    autoStartEnabled = false,
+                    serviceInstalled = false,
+                    hubLinked,
+                    maxConcurrentSeasons = hubLinked ? 4 : 1,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = true, webReady = true, state = "ready", downReason = (string?)null },
+                        new { season = "s9", name = "Season 9", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
+                        new { season = "classic", name = "Classic 0.97d", enabled = true, running = false, webReady = false, state = "stopped", downReason = hubLinked ? (string?)null : SeasonAdmissionRules.HubLinkRequiredDownReason },
+                    },
+                };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#server-control-hub-limit"), Has.Count.EqualTo(1));
+            Assert.That(cut.Find("#server-control-hub-link-cta").GetAttribute("href"), Is.EqualTo("login"));
+            Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.True);
+            Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.True);
+            Assert.That(cut.Find("[data-realm='s9']").TextContent, Does.Not.Contain("hub-link-required").And.Contain("HNMO Hub"));
+        });
+
+        hubLinked = true;
+        await cut.InvokeAsync(() => cut.Find("#server-control-refresh").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#server-control-hub-limit"), Is.Empty);
+            Assert.That(cut.Find("#realm-start-s9").HasAttribute("disabled"), Is.False);
+            Assert.That(cut.Find("#realm-start-classic").HasAttribute("disabled"), Is.False);
+        });
     }
 
     private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)
