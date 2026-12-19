@@ -66,7 +66,7 @@ public class NovaSkillStartPlugin : TargetedSkillPluginBase
         var cancellationTokenSource = new SkillCancellationTokenSource();
         player.SkillCancelTokenSource = cancellationTokenSource;
 
-        _ = Task.Run(() => this.RunNovaAsync(player, skillEntry, cancellationTokenSource));
+        _ = DetachedTask.Run(() => this.RunNovaAsync(player, skillEntry, cancellationTokenSource).AsTask());
     }
 
     private static void ClearCancelToken(Player player, SkillCancellationTokenSource cancellationTokenSource)

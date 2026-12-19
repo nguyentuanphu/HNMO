@@ -4630,6 +4630,42 @@ namespace HNMO.GameLogic.Properties {
         /// <summary>Gets the localized BotConfiguration_ProofOfConceptAccounts_Description text.</summary>
         public static string BotConfiguration_ProofOfConceptAccounts_Description => ResourceManager.GetString("BotConfiguration_ProofOfConceptAccounts_Description", resourceCulture)!;
 
+        /// <summary>Gets the localized BotConfiguration_ForbidBossAndGoldenTargets_Name text.</summary>
+        public static string BotConfiguration_ForbidBossAndGoldenTargets_Name => ResourceManager.GetString("BotConfiguration_ForbidBossAndGoldenTargets_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_ForbidBossAndGoldenTargets_Description text.</summary>
+        public static string BotConfiguration_ForbidBossAndGoldenTargets_Description => ResourceManager.GetString("BotConfiguration_ForbidBossAndGoldenTargets_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaxWearItemLevel_Name text.</summary>
+        public static string BotConfiguration_MaxWearItemLevel_Name => ResourceManager.GetString("BotConfiguration_MaxWearItemLevel_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_MaxWearItemLevel_Description text.</summary>
+        public static string BotConfiguration_MaxWearItemLevel_Description => ResourceManager.GetString("BotConfiguration_MaxWearItemLevel_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AllowExcellentGear_Name text.</summary>
+        public static string BotConfiguration_AllowExcellentGear_Name => ResourceManager.GetString("BotConfiguration_AllowExcellentGear_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AllowExcellentGear_Description text.</summary>
+        public static string BotConfiguration_AllowExcellentGear_Description => ResourceManager.GetString("BotConfiguration_AllowExcellentGear_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AllowAncientGear_Name text.</summary>
+        public static string BotConfiguration_AllowAncientGear_Name => ResourceManager.GetString("BotConfiguration_AllowAncientGear_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AllowAncientGear_Description text.</summary>
+        public static string BotConfiguration_AllowAncientGear_Description => ResourceManager.GetString("BotConfiguration_AllowAncientGear_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AutoEquipMilestoneWings_Name text.</summary>
+        public static string BotConfiguration_AutoEquipMilestoneWings_Name => ResourceManager.GetString("BotConfiguration_AutoEquipMilestoneWings_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_AutoEquipMilestoneWings_Description text.</summary>
+        public static string BotConfiguration_AutoEquipMilestoneWings_Description => ResourceManager.GetString("BotConfiguration_AutoEquipMilestoneWings_Description", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_IncludeBotsInLoadIndicators_Name text.</summary>
+        public static string BotConfiguration_IncludeBotsInLoadIndicators_Name => ResourceManager.GetString("BotConfiguration_IncludeBotsInLoadIndicators_Name", resourceCulture)!;
+
+        /// <summary>Gets the localized BotConfiguration_IncludeBotsInLoadIndicators_Description text.</summary>
+        public static string BotConfiguration_IncludeBotsInLoadIndicators_Description => ResourceManager.GetString("BotConfiguration_IncludeBotsInLoadIndicators_Description", resourceCulture)!;
+
         /// <summary>Gets the localized BotSelfDefensePlugIn_Name text.</summary>
         public static string BotSelfDefensePlugIn_Name => ResourceManager.GetString("BotSelfDefensePlugIn_Name", resourceCulture)!;
 

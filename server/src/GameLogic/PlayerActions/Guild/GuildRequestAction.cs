@@ -21,6 +21,11 @@ public class GuildRequestAction
     /// <param name="guildMasterId">The guild master identifier.</param>
     public async ValueTask RequestGuildAsync(Player player, ushort guildMasterId)
     {
+        if (Bots.BotFairnessRules.IsBot(player))
+        {
+            return;
+        }
+
         if (player.Level < 6)
         {
             await player.InvokeViewPlugInAsync<IGuildJoinResponsePlugIn>(p => p.ShowGuildJoinResponseAsync(GuildRequestAnswerResult.MinimumLevel6)).ConfigureAwait(false);

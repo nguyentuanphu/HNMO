@@ -482,6 +482,8 @@ export class PersonalShop {
   private pricingTarget = -1;
   private readonly titles: ShopTitles;
   private readonly options: PersonalShopOptions;
+  private myShopOpenToken = 0;
+  private purchaseOpenToken = 0;
 
   constructor(options: PersonalShopOptions) {
     this.options = options;
@@ -545,17 +547,58 @@ export class PersonalShop {
   /** Shows the own store next to the inventory (CSystem::Show(INTERFACE_MYSHOP_INVENTORY), HideAllGroupA). */
   async showMyShop(): Promise<void> {
     const { itemWindows } = this.options;
+    const token = ++this.myShopOpenToken;
     if (this.purchase.isOpen) this.closePurchase();
-    await prepareDocument('my_shop');
+    await this.openShopPair(
+      'my_shop',
+      this.myShop,
+      () => this.myShopOpenToken,
+      token,
+      itemWindows.closeGeneration,
+      undefined,
+      () => {
+        this.myShop.model.shop_title = this.title;
+        this.syncButtons();
+      },
+      () => this.myShop.close(),
+    );
+  }
+
+  private async openShopPair<M extends ItemWindowModel>(
+    docName: 'my_shop' | 'purchase_shop',
+    shopWindow: ItemWindow<M>,
+    getToken: () => number,
+    token: number,
+    closeGeneration: number,
+    beforeOpen?: () => void,
+    afterOpen?: () => void,
+    onAbort?: () => void,
+  ): Promise<void> {
+    const { itemWindows } = this.options;
+    const cancelled = () => getToken() !== token || closeGeneration !== itemWindows.closeGeneration;
+    await prepareDocument(docName);
+    if (cancelled()) return;
+    beforeOpen?.();
     await itemWindows.bag.open(itemWindows.parent);
-    await this.myShop.open(itemWindows.parent);
-    this.myShop.model.shop_title = this.title;
-    this.syncButtons();
+    if (cancelled()) {
+      onAbort?.();
+      itemWindows.bag.close();
+      return;
+    }
+    await shopWindow.open(itemWindows.parent);
+    if (cancelled()) {
+      onAbort?.();
+      shopWindow.close();
+      itemWindows.bag.close();
+      return;
+    }
+    afterOpen?.();
     itemWindows.placeAll();
   }
 
   /** ClosingProcess: an item on the cursor goes back. `closeBag` also closes the inventory (the X button). */
   closeMyShop(closeBag = false): void {
+    this.myShopOpenToken++;
     const { itemWindows } = this.options;
     if (itemWindows.picked.source) itemWindows.picked.drop();
     this.myShop.close();
@@ -565,6 +608,7 @@ export class PersonalShop {
   }
 
   private closePurchase(): void {
+    this.purchaseOpenToken++;
     this.purchase.close();
     this.purchase.stock.clear();
     this.buyPrices.clear();
@@ -868,19 +912,27 @@ export class PersonalShop {
   // OpenBrowsedShop: the vault and the inventory close, the store opens with the inventory.
   private async openPurchase(id: number, name: string, title: string, items: { slot: number; item: Item; price: StorePrice }[]): Promise<void> {
     const { itemWindows } = this.options;
+    const token = ++this.purchaseOpenToken;
     if (items.some(({ price }) => price.amount <= 0)) { itemWindows.closeAll(); return; }
     if (this.myShop.isOpen) this.closeMyShop();
     if (this.purchase.isOpen) this.closePurchase();
     if (itemWindows.vault.isOpen) itemWindows.closeAll();
-    await prepareDocument('purchase_shop');
-    this.purchase.stock.clear();
-    this.buyPrices.clear();
-    for (const entry of items) { this.purchase.stock.set(entry.slot, entry.item); this.buyPrices.set(entry.slot, entry.price); }
-    this.seller = { id, name };
-    this.purchase.model.shop_owner_text = title;
-    await itemWindows.bag.open(itemWindows.parent);
-    await this.purchase.open(itemWindows.parent);
-    itemWindows.placeAll();
+    await this.openShopPair(
+      'purchase_shop',
+      this.purchase,
+      () => this.purchaseOpenToken,
+      token,
+      itemWindows.closeGeneration,
+      () => {
+        this.purchase.stock.clear();
+        this.buyPrices.clear();
+        for (const entry of items) { this.purchase.stock.set(entry.slot, entry.item); this.buyPrices.set(entry.slot, entry.price); }
+        this.seller = { id, name };
+        this.purchase.model.shop_owner_text = title;
+      },
+      undefined,
+      () => this.closePurchase(),
+    );
   }
 
   // PlayerShopBuyResultExtended (ReceivePurchaseItem): the item into the bag, or why not.

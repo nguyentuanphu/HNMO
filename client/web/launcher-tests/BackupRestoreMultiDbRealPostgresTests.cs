@@ -116,7 +116,7 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
             await File.WriteAllTextAsync(liveMarker, "LIVE_SAVE_B").ConfigureAwait(false);
 
             var thrownB = await CatchRestoreExceptionAsync(() =>
-                launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true)).ConfigureAwait(false);
+                launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true)).ConfigureAwait(false);
             Assert.That(thrownB, Is.Not.Null, "Restore failing on newly created hnmo_classic must abort and throw after dropping/rolling back");
 
             Assert.That(await File.ReadAllTextAsync(liveMarker).ConfigureAwait(false), Is.EqualTo("LIVE_SAVE_B"));
@@ -128,6 +128,127 @@ public sealed class BackupRestoreMultiDbRealPostgresTests
         {
             Stop(bin, folderB);
             Delete(folderB);
+        }
+    }
+
+    /// <summary>
+    /// i273: a backup taken the way the host's Backup button takes it holds all four realm databases (Season 6.3 with the
+    /// shared accounts, Season 9, Arena, Classic), lists them, and a restore puts every one of them back together.
+    /// </summary>
+    [Test]
+    public async Task BackupOfAllFourRealms_ListsThemAndRestoresEveryOneAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("four");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            var saveDir = Path.Combine(folder, "save");
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            string[] realms = ["hnmo", "hnmo_s9", "hnmo_arena", "hnmo_classic"];
+            foreach (var db in realms.Skip(1))
+            {
+                await ExecSqlAsync(bin, port, "postgres", $"CREATE DATABASE \"{db}\";").ConfigureAwait(false);
+            }
+
+            foreach (var db in realms)
+            {
+                await ExecSqlAsync(bin, port, db, $"CREATE TABLE realm_state (id INT PRIMARY KEY, label TEXT); INSERT INTO realm_state VALUES (1, 'BACKUP_{db}');").ConfigureAwait(false);
+            }
+
+            var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            await ControlEndpoints.RunPgDumpAsync(Path.Combine(bin, OperatingSystem.IsWindows() ? "pg_dump.exe" : "pg_dump"), port, TestPassword, dumpPath, CancellationToken.None).ConfigureAwait(false);
+            var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 19, 3, 0, 0, TimeSpan.Zero));
+            File.Delete(dumpPath);
+
+            Assert.That(backup.Databases, Is.EquivalentTo(realms));
+            Assert.That(ControlOperations.ListBackups(saveDir).Single(b => b.FileName == backup.FileName).Databases, Is.EquivalentTo(realms));
+
+            foreach (var db in realms)
+            {
+                await ExecSqlAsync(bin, port, db, $"UPDATE realm_state SET label = 'LIVE_{db}';").ConfigureAwait(false);
+            }
+
+            var outcome = await launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true).ConfigureAwait(false);
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+            Assert.That(outcome.DbRestored, Is.True);
+            foreach (var db in realms)
+            {
+                Assert.That(await QueryScalarAsync(bin, port, db, "SELECT label FROM realm_state;").ConfigureAwait(false), Is.EqualTo($"BACKUP_{db}"), db);
+            }
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    /// <summary>
+    /// i273: an old backup with only the Season 6.3 database, restored where Season 9 has its own, is refused before
+    /// anything changes (the shared accounts would go back in time while Season 9 keeps today's characters) and names
+    /// the realm it lacks; restored anyway, it puts back Season 6.3 and leaves Season 9 as it is.
+    /// </summary>
+    [Test]
+    public async Task OldBackupWithoutSeasonNine_IsRefusedUntilTheHostRestoresAnywayAsync()
+    {
+        var bin = PostgresBin();
+        var folder = NewFolder("old");
+        try
+        {
+            var launcher = NewLauncher(folder, bin, out var port);
+            var saveDir = Path.Combine(folder, "save");
+            await launcher.EnsureDatabaseRunningAsync(CancellationToken.None).ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "postgres", "CREATE DATABASE \"hnmo_s9\";").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo", "CREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s6_state VALUES (1, 'LIVE_S6');").ConfigureAwait(false);
+            await ExecSqlAsync(bin, port, "hnmo_s9", "CREATE TABLE s9_state (id INT PRIMARY KEY, label TEXT); INSERT INTO s9_state VALUES (1, 'LIVE_S9');").ConfigureAwait(false);
+
+            // The dump format before Season 9 had its own database: plain SQL of hnmo, no section markers.
+            var dumpPath = Path.Combine(folder, "old.sql");
+            await File.WriteAllTextAsync(dumpPath, "DROP TABLE IF EXISTS s6_state;\nCREATE TABLE s6_state (id INT PRIMARY KEY, label TEXT);\nINSERT INTO s6_state VALUES (1, 'OLD_S6');\n").ConfigureAwait(false);
+            var backup = ControlOperations.CreateBackupZip(saveDir, dumpPath, utcNow: new DateTimeOffset(2026, 12, 19, 3, 5, 0, TimeSpan.Zero));
+            Assert.That(backup.Databases, Is.EqualTo(new[] { "hnmo" }));
+
+            var refused = await CatchRestoreExceptionAsync(() =>
+                launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true)).ConfigureAwait(false);
+            Assert.That(refused, Is.TypeOf<HNMO.Web.RestoreMissingRealmsException>());
+            Assert.That(((HNMO.Web.RestoreMissingRealmsException)refused!).Databases, Is.EqualTo(new[] { "hnmo_s9" }));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT label FROM s6_state;").ConfigureAwait(false), Is.EqualTo("LIVE_S6"), "nothing changes before the host chooses");
+
+            var outcome = await launcher.ExecuteBackupRestoreAsync(saveDir, backup.FileName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true).ConfigureAwait(false);
+            Assert.That(outcome.Ok, Is.True, outcome.Error);
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo", "SELECT label FROM s6_state;").ConfigureAwait(false), Is.EqualTo("OLD_S6"));
+            Assert.That(await QueryScalarAsync(bin, port, "hnmo_s9", "SELECT label FROM s9_state;").ConfigureAwait(false), Is.EqualTo("LIVE_S9"));
+        }
+        finally
+        {
+            Stop(bin, folder);
+            Delete(folder);
+        }
+    }
+
+    /// <summary>i273: a backup made before HNMO recorded its realms lists none (unknown), not an empty list.</summary>
+    [Test]
+    public void BackupWithoutContentsEntry_ListsItsRealmsAsUnknown()
+    {
+        var folder = NewFolder("legacy");
+        try
+        {
+            var backups = Path.Combine(folder, "save", "backups");
+            Directory.CreateDirectory(backups);
+            using (var zip = System.IO.Compression.ZipFile.Open(Path.Combine(backups, "hnmo-backup-20261201-010000.zip"), System.IO.Compression.ZipArchiveMode.Create))
+            {
+                using var writer = new StreamWriter(zip.CreateEntry("database.sql").Open());
+                writer.Write("SELECT 1;");
+            }
+
+            Assert.That(ControlOperations.ListBackups(Path.Combine(folder, "save")).Single().Databases, Is.Null);
+            var noDump = ControlOperations.CreateBackupZip(Path.Combine(folder, "save"), utcNow: new DateTimeOffset(2026, 12, 19, 3, 10, 0, TimeSpan.Zero));
+            Assert.That(noDump.Databases, Is.Empty);
+        }
+        finally
+        {
+            Delete(folder);
         }
     }
 

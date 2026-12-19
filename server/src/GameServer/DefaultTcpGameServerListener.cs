@@ -293,7 +293,7 @@ public class DefaultTcpGameServerListener : IGameServerListener
     {
         lock (this._reportLock)
         {
-            this._stateObserver.CurrentConnectionsChanged(this._gameContext.Id, this._gameContext.LoggedInPlayerCount);
+            this._stateObserver.CurrentConnectionsChanged(this._gameContext.Id, this._gameContext.LoadIndicatorPlayerCount);
         }
     }
 

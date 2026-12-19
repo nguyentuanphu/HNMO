@@ -7,8 +7,13 @@ namespace HNMO.Tests;
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Trade;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.PlugIns;
+using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
 /// Unit and concurrency tests for <see cref="EscrowEngine"/> and <see cref="EscrowStore"/> (ROADMAP 16.1 + 16.3).
@@ -240,5 +245,86 @@ public class EscrowTests
         Assert.That(engine.AcceptContractAtomic("buyer1", "Buyer", created.ContractId, true, now, _ => true).Error, Is.EqualTo("Frozen"));
         Assert.That(engine.SetFrozen(created.ContractId, false, "Cleared"), Is.True);
         Assert.That(engine.AcceptContractAtomic("buyer1", "Buyer", created.ContractId, true, now, _ => true).Error, Is.EqualTo("Ok"));
+    }
+
+    /// <summary>
+    /// ESC-01: verifies Escrow refuses mutating commands and ClaimOwed while a player has a trade/chaos backup inventory
+    /// or is not cleanly in EnteredWorld + Alive + outside NPC dialog/duel, preventing P2P Trade Zen/item duplication.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TradeOpenedAndBusyStatesBlockEscrowMutationsAndClaimAsync()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            FileName = this._tempFile,
+            RequireSecondPassword = false,
+            MinAccountAgeDays = 0,
+        };
+        var plugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(EscrowContractsPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(cfg),
+        };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var escrow = EscrowContractsPlugIn.Get(context)!;
+
+        var seller = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        seller.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "esc_dupe_s", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+        seller.SelectedCharacter!.Name = "EscDupeS";
+        seller.Money = 10_000_000;
+
+        var partner = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        partner.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "esc_dupe_p", RegistrationDate = DateTime.UtcNow.AddYears(-1) };
+        partner.SelectedCharacter!.Name = "EscDupeP";
+
+        // 1) Open P2P Trade between seller and partner -> snapshots BackupInventory with 10,000,000 Zen
+        seller.TradingPartner = partner;
+        partner.TradingPartner = seller;
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        await partner.PlayerState.TryAdvanceToAsync(PlayerState.TradeRequested).ConfigureAwait(false);
+        var tradeAccept = new TradeAcceptAction();
+        await tradeAccept.HandleTradeAcceptAsync(partner, accept: true).ConfigureAwait(false);
+        Assert.That(seller.BackupInventory, Is.Not.Null);
+
+        // Attempt CreateContract escrowing 5,000,000 Zen while TradeOpened / BackupInventory != null, then cancel trade
+        var createPayload = JsonSerializer.Serialize(new
+        {
+            escrowedZen = 5_000_000,
+            priceCurrency = "WCoinC",
+            priceAmount = 100,
+            confirmHighValue = true,
+        });
+        await escrow.HandlePacketAsync(seller, 1, createPayload).ConfigureAwait(false);
+        await new TradeCancelAction().CancelTradeAsync(seller).ConfigureAwait(false);
+
+        Assert.That(escrow.GetEngine().Store.Read(d => d.Contracts), Is.Empty, "ESC-01: contract must NOT be created during TradeOpened / BackupInventory != null");
+        Assert.That(seller.Money, Is.EqualTo(10_000_000), "Zen must remain exact without escrowed duplicate");
+
+        // 2) CloseNpcDialog race: PlayerState returned to EnteredWorld while BackupInventory is still non-null -> PlayerStateChangedAsync / ClaimOwed must NOT deliver owed Zen!
+        var legitContract = escrow.GetEngine().CreateContract("other", "Other", string.Empty, null, 2_000_000, null, EscrowCurrency.WCoinC, 10, 24, confirmHighValue: false, DateTime.UtcNow).Contract!;
+        escrow.GetEngine().CancelContract("other", legitContract.ContractId, isAdmin: false, "return", DateTime.UtcNow);
+        seller.Account.LoginName = "other";
+        seller.BackupInventory = new BackupItemStorage(seller.Inventory!.ItemStorage);
+        await escrow.PlayerStateChangedAsync(seller, PlayerState.NpcDialogOpened, PlayerState.EnteredWorld).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().PeekOwedDeliveries("other"), Has.Count.EqualTo(1), "ClaimOwed via PlayerStateChangedAsync must wait until BackupInventory is cleared");
+
+        // 3) NpcDialogOpened and Dead states must also block HandlePacketAsync action 4 (ClaimOwed)
+        seller.BackupInventory = null;
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.NpcDialogOpened).ConfigureAwait(false);
+        await escrow.HandlePacketAsync(seller, 4, null).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().PeekOwedDeliveries("other"), Has.Count.EqualTo(1), "NpcDialogOpened must block ClaimOwed");
+
+        seller.IsAlive = false;
+        await seller.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await escrow.HandlePacketAsync(seller, 4, null).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().PeekOwedDeliveries("other"), Has.Count.EqualTo(1), "Dead state must block ClaimOwed");
+
+        // Positive control: once Alive in EnteredWorld without BackupInventory, ClaimOwed succeeds cleanly.
+        seller.IsAlive = true;
+        await escrow.HandlePacketAsync(seller, 4, null).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().PeekOwedDeliveries("other"), Is.Empty, "Clean EnteredWorld + Alive state must claim owed delivery");
     }
 }
