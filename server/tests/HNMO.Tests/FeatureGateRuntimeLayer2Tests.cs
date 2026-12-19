@@ -69,6 +69,7 @@ public class FeatureGateRuntimeLayer2Tests
 
         DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
         DeveloperHub.StateFile = Path.Combine(this._tempDir, "developer-hub.json");
         DeveloperHub.MachineId = "mach-l2-runtime-tests";
         DeveloperHub.LegacyMachineId = string.Empty;
@@ -81,6 +82,7 @@ public class FeatureGateRuntimeLayer2Tests
     {
         DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
         DeveloperHub.SetTestFeaturePolicyPublicKeyPem(null);
         DeveloperHub.StateFile = this._savedStateFile;
         DeveloperHub.MachineId = this._savedMachineId;
@@ -308,6 +310,214 @@ public class FeatureGateRuntimeLayer2Tests
         Assert.That(offTradeAttempt, Is.True);
         Assert.That(tradeManager.IsActive("trader-keep"), Is.True);
         await tradeManager.StopAsync("trader-keep").ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies live <c>/offlevel</c> sessions (<see cref="OfflinePlayerMuHelper"/> + <see cref="OfflinePlayerManager"/>)
+    /// and all 4 realms (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) stay up across (a) corrupt
+    /// <c>developer-hub.json</c> on an unlinked host, (b) machine-id mismatch, and (c) expired policy with
+    /// <c>EnforceFeatureGates=true</c>, and stop ONLY on an explicit verified kill-switch (<c>GlobalDisable</c> /
+    /// <c>DisabledFeatures</c>) or local host pause.
+    /// </summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task OfflevelAndAll4Realms_StayUpOnCorruptMismatchedAndExpiredPolicies_AndStopOnlyOnVerifiedKillOrPauseAsync()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var allRealms = new[] { "s6", "s9", "classic", "arena" };
+
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var offLevelPlayer = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        offLevelPlayer.Account!.LoginName = "off-live";
+        var offTradePlayer = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        offTradePlayer.Account!.LoginName = "trade-live";
+
+        Assert.That(gameContext.OfflinePlayerManager.TryAdd("off-live", offLevelPlayer, isOffTrade: false), Is.True);
+        Assert.That(gameContext.OfflinePlayerManager.TryAdd("trade-live", offTradePlayer, isOffTrade: true), Is.True);
+        var liveHelper = new OfflinePlayerMuHelper(offLevelPlayer);
+        liveHelper.Start();
+
+        try
+        {
+            // (a) Corrupt developer-hub.json on an unlinked host -> all 4 realms + live /offlevel stay up across helper ticks.
+            File.WriteAllText(DeveloperHub.StateFile!, "{corrupt-unlinked");
+            HubFeatureGate.Default.NotifyChanged();
+            await Task.Delay(700).ConfigureAwait(false);
+
+            var corruptPolicy = DeveloperHub.EvaluateFeaturePolicy();
+            Assert.That(corruptPolicy.Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
+            Assert.That(corruptPolicy.EnforceFeatureGates, Is.False);
+            foreach (var realm in allRealms)
+            {
+                Assert.That(HubFeatureGate.Default.IsRealmAllowed(realm), Is.True, $"Corrupt unlinked policy must not disable {realm}.");
+                Assert.That(BridgeRuntimeFeaturePolicy.IsRealmAllowed(realm, this._tempDir, DateTimeOffset.UtcNow, DeveloperHub.MachineId, string.Empty, pubPem), Is.True);
+            }
+
+            Assert.That(await gameContext.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("off-live"), Is.True);
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("trade-live"), Is.True);
+
+            // (b) Machine-id mismatch (even if mismatched payload asserts enforceFeatureGates=true + Classic/offlevel kills).
+            var now = DateTimeOffset.UtcNow;
+            var mismatchedBytes = SignFeaturePolicy(
+                priv,
+                "mach-foreign-host",
+                revision: 2,
+                issuedAt: now.AddMinutes(-5),
+                expiresAt: now.AddDays(13),
+                enforceFeatureGates: true,
+                globalDisable: ["whitelabel-classic", "ultimate-autoplay"],
+                enabledFeatures: ["payments-vip:vip"],
+                disabledFeatures: ["whitelabel-classic:classic", "ultimate-autoplay:offlevel"]);
+            File.WriteAllText(
+                DeveloperHub.StateFile!,
+                new JsonObject
+                {
+                    ["FeaturePolicy"] = JsonNode.Parse(mismatchedBytes),
+                    ["FeaturePolicyRevision"] = 2,
+                }.ToJsonString());
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            HubFeatureGate.Default.NotifyChanged();
+            await Task.Delay(700).ConfigureAwait(false);
+
+            var mismatchPolicy = DeveloperHub.EvaluateFeaturePolicy();
+            Assert.That(mismatchPolicy.Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+            Assert.That(mismatchPolicy.EnforceFeatureGates, Is.False);
+            foreach (var realm in allRealms)
+            {
+                Assert.That(HubFeatureGate.Default.IsRealmAllowed(realm), Is.True, $"Mismatched policy must not disable {realm}.");
+                Assert.That(BridgeRuntimeFeaturePolicy.IsRealmAllowed(realm, this._tempDir, now, DeveloperHub.MachineId, string.Empty, pubPem), Is.True);
+            }
+
+            Assert.That(await gameContext.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("off-live"), Is.True);
+
+            // (c) Expired policy with EnforceFeatureGates=true and enabledFeatures omitting Classic and offlevel.
+            DeveloperHub.ResetMemoryState();
+            DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+            File.Delete(DeveloperHub.StateFile!);
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            var issued = now.AddDays(-16);
+            var expiredBytes = SignFeaturePolicy(
+                priv,
+                DeveloperHub.MachineId,
+                revision: 3,
+                issuedAt: issued,
+                expiresAt: now.AddDays(-2),
+                enforceFeatureGates: true,
+                enabledFeatures: ["payments-vip:vip"]);
+            DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(expiredBytes) }, issued.UtcDateTime, issued);
+            HubFeatureGate.Default.NotifyChanged();
+            await Task.Delay(700).ConfigureAwait(false);
+
+            var expiredPolicy = DeveloperHub.EvaluateFeaturePolicy();
+            Assert.That(expiredPolicy.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+            Assert.That(expiredPolicy.EnforceFeatureGates, Is.False);
+            foreach (var realm in allRealms)
+            {
+                Assert.That(HubFeatureGate.Default.IsRealmAllowed(realm), Is.True, $"Expired policy must not disable {realm}.");
+                Assert.That(BridgeRuntimeFeaturePolicy.IsRealmAllowed(realm, this._tempDir, now, DeveloperHub.MachineId, string.Empty, pubPem), Is.True);
+            }
+
+            Assert.That(await gameContext.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().ConfigureAwait(false), Is.EqualTo(0));
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("off-live"), Is.True);
+
+            // Verified explicit DisabledFeatures kill-switch DOES stop live /offlevel (via TriggerStopOfflevelOnRevoke / GameContext handler).
+            var killOfflevelBytes = SignFeaturePolicy(
+                priv,
+                DeveloperHub.MachineId,
+                revision: 4,
+                issuedAt: now.AddMinutes(-1),
+                expiresAt: now.AddDays(13),
+                enforceFeatureGates: false,
+                disabledFeatures: ["ultimate-autoplay:offlevel"]);
+            DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(killOfflevelBytes) }, now.UtcDateTime, now);
+
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < deadline && gameContext.OfflinePlayerManager.IsActive("off-live"))
+            {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
+
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("off-live"), Is.False, "Verified DisabledFeatures kill must stop /offlevel live.");
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("trade-live"), Is.True, "/offtrade must remain spared.");
+
+            // Lift Hub kill cleanly, re-seed live /offlevel session, verify GlobalDisable and Host Pause also stop /offlevel cleanly.
+            var clearKillsBytes = SignFeaturePolicy(
+                priv,
+                DeveloperHub.MachineId,
+                revision: 5,
+                issuedAt: now,
+                expiresAt: now.AddDays(13),
+                enforceFeatureGates: false);
+            DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(clearKillsBytes) }, now.UtcDateTime, now);
+
+            var globalKilledPlayer = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+            globalKilledPlayer.Account!.LoginName = "off-global";
+            Assert.That(gameContext.OfflinePlayerManager.TryAdd("off-global", globalKilledPlayer, isOffTrade: false), Is.True);
+            await using (var globalHelper = new OfflinePlayerMuHelper(globalKilledPlayer))
+            {
+                globalHelper.Start();
+                var globalKillBytes = SignFeaturePolicy(
+                    priv,
+                    DeveloperHub.MachineId,
+                    revision: 6,
+                    issuedAt: now.AddSeconds(1),
+                    expiresAt: now.AddDays(13),
+                    enforceFeatureGates: false,
+                    globalDisable: ["ultimate-autoplay"]);
+                DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(globalKillBytes) }, now.UtcDateTime, now);
+
+                var globalDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < globalDeadline && gameContext.OfflinePlayerManager.IsActive("off-global"))
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+
+                Assert.That(gameContext.OfflinePlayerManager.IsActive("off-global"), Is.False, "Verified GlobalDisable kill must stop /offlevel live.");
+            }
+
+            var clearAgainBytes = SignFeaturePolicy(
+                priv,
+                DeveloperHub.MachineId,
+                revision: 7,
+                issuedAt: now.AddSeconds(2),
+                expiresAt: now.AddDays(13),
+                enforceFeatureGates: false);
+            DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(clearAgainBytes) }, now.UtcDateTime, now);
+
+            var pausedPlayer = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+            pausedPlayer.Account!.LoginName = "off-paused";
+            Assert.That(gameContext.OfflinePlayerManager.TryAdd("off-paused", pausedPlayer, isOffTrade: false), Is.True);
+            await using (var pausedHelper = new OfflinePlayerMuHelper(pausedPlayer))
+            {
+                pausedHelper.Start();
+                HubFeatureGate.Default.SetHostPausedFeatures(["ultimate-autoplay:offlevel"], this._pauseStatePath);
+
+                var pauseDeadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < pauseDeadline && gameContext.OfflinePlayerManager.IsActive("off-paused"))
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+
+                Assert.That(gameContext.OfflinePlayerManager.IsActive("off-paused"), Is.False, "Local host pause must stop /offlevel live.");
+            }
+
+            Assert.That(gameContext.OfflinePlayerManager.IsActive("trade-live"), Is.True, "/offtrade must still be running after pause.");
+        }
+        finally
+        {
+            await liveHelper.DisposeAsync().ConfigureAwait(false);
+            await gameContext.OfflinePlayerManager.StopAsync("off-live").ConfigureAwait(false);
+            await gameContext.OfflinePlayerManager.StopAsync("off-global").ConfigureAwait(false);
+            await gameContext.OfflinePlayerManager.StopAsync("off-paused").ConfigureAwait(false);
+            await gameContext.OfflinePlayerManager.StopAsync("trade-live").ConfigureAwait(false);
+            if (gameContext is IAsyncDisposable asyncContext)
+            {
+                await asyncContext.DisposeAsync().ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>

@@ -678,12 +678,13 @@ public sealed class FeatureGateAdminLayer2Tests
         Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Valid));
         await AssertHostAccessIntactAsync("Regime1_HubUnreachable_Full7GroupKill", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
 
-        // Regime 2: Corrupt developer-hub.json (Malformed) fails closed on features, never on Host AdminPanel.
+        // Regime 2: Corrupt developer-hub.json (Malformed) keeps EnforceFeatureGates=false while retaining verified kills from Regime 1, and never locks out Host AdminPanel.
         File.WriteAllText(DeveloperHub.StateFile!, "{corrupt-policy-state");
         Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).EnforceFeatureGates, Is.False);
         await AssertHostAccessIntactAsync("Regime2_MalformedPolicyFile", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
 
-        // Regime 3: Tampered signature (InvalidSignature) in persisted store fails closed on features, never on Host AdminPanel.
+        // Regime 3: Tampered signature (InvalidSignature) with no verified kills keeps EnforceFeatureGates=false, features open, and Host AdminPanel intact.
         DeveloperHub.ResetMemoryState();
         DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
         var (otherPriv, _) = CreateEd25519KeyPair();
@@ -700,9 +701,10 @@ public sealed class FeatureGateAdminLayer2Tests
             ["FeaturePolicyRevision"] = 101,
         }.ToJsonString());
         Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.InvalidSignature));
-        await AssertHostAccessIntactAsync("Regime3_InvalidSignature", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).EnforceFeatureGates, Is.False);
+        await AssertHostAccessIntactAsync("Regime3_InvalidSignature", expectRbacAllowed: true, expectVipAllowed: true).ConfigureAwait(false);
 
-        // Regime 4: Expired (>14d window elapsed) gated policy (Expired) fails closed on features, never on Host AdminPanel.
+        // Regime 4: Expired (>14d window elapsed) gated policy (Expired) drops EnforceFeatureGates=false (no kills) and keeps Host AdminPanel intact.
         DeveloperHub.ResetMemoryState();
         DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
         if (File.Exists(DeveloperHub.StateFile!))
@@ -724,7 +726,8 @@ public sealed class FeatureGateAdminLayer2Tests
             expiredIssuedAt.UtcDateTime,
             expiredIssuedAt);
         Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Expired));
-        await AssertHostAccessIntactAsync("Regime4_ExpiredGatedPolicy", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).EnforceFeatureGates, Is.False);
+        await AssertHostAccessIntactAsync("Regime4_ExpiredGatedPolicy", expectRbacAllowed: true, expectVipAllowed: true).ConfigureAwait(false);
 
         // Regime 5: Unlinked / Hub-off default-ON fallback (Missing) restores full feature access cleanly.
         DeveloperHub.ResetMemoryState();

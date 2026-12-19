@@ -345,7 +345,7 @@ public static partial class DeveloperHub
         }
     }
 
-    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (missing keeps free features enabled; expired keeps kill-switches; tamper fails closed).</summary>
+    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (all non-valid/missing/expired/tampered policies keep gates off while retaining verified kill-switches).</summary>
     /// <param name="featureId">Feature identifier (for example <c>scale-bots</c> or <c>payments-vip</c>).</param>
     /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
     /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>

@@ -61,6 +61,7 @@ public class FeatureGatePolicyCoreTests
         this._savedHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
 
         DeveloperHub.ResetMemoryState();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
         this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-fg-core-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._tempDir);
         DeveloperHub.StateFile = Path.Combine(this._tempDir, "developer-hub.json");
@@ -73,6 +74,8 @@ public class FeatureGatePolicyCoreTests
     public void TearDown()
     {
         DeveloperHub.ResetMemoryState();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(null);
         DeveloperHub.StateFile = this._savedStateFile;
         DeveloperHub.MachineId = this._savedMachineId;
         DeveloperHub.LegacyMachineId = this._savedLegacyMachineId;
@@ -125,7 +128,8 @@ public class FeatureGatePolicyCoreTests
 
     /// <summary>
     /// Verifies expired (>14d offline) policies with valid Ed25519 signature and matching machine ID
-    /// preserve Hub kill-switches and <c>enforceFeatureGates</c>, while expiring commercial <c>enabledFeatures</c>.
+    /// preserve explicit verified Hub kill-switches while keeping <c>EnforceFeatureGates = false</c>
+    /// so non-killed features, realms, and <c>/offlevel</c> stay enabled.
     /// </summary>
     [Test]
     public void EvaluateEffective_ExpiredVerifiedPolicy_PreservesKillsAndGateMode()
@@ -162,9 +166,9 @@ public class FeatureGatePolicyCoreTests
         Assert.That(expiredFree.EnforceFeatureGates, Is.False);
         Assert.That(expiredFree.IsFeatureAllowed("scale-bots:ai-bots"), Is.False, "Expired policy must keep globalDisable kills blocked.");
         Assert.That(expiredFree.IsFeatureAllowed("payments-vip:escrow"), Is.False, "Expired policy must keep disabledFeatures kills blocked.");
-        Assert.That(expiredFree.IsFeatureAllowed("payments-vip:bank-topups"), Is.True, "Unkilled free features remain allowed when enforceFeatureGates=false.");
+        Assert.That(expiredFree.IsFeatureAllowed("payments-vip:bank-topups"), Is.True, "Unkilled free features remain allowed.");
 
-        // Case 2: gated-mode (enforceFeatureGates = true) expires commercial grants and retains kills.
+        // Case 2: gated-mode (enforceFeatureGates = true) expires commercial gating (EnforceFeatureGates=false) while keeping explicit verified kills.
         var gatedNode = JsonNode.Parse(SignFeaturePolicy(
             priv,
             machineId,
@@ -187,13 +191,15 @@ public class FeatureGatePolicyCoreTests
 
         Assert.That(expiredGated.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
         Assert.That(expiredGated.IsVerified, Is.False);
-        Assert.That(expiredGated.EnforceFeatureGates, Is.True);
+        Assert.That(expiredGated.EnforceFeatureGates, Is.False, "Expired policies must never keep EnforceFeatureGates enabled.");
         Assert.That(expiredGated.EnabledFeatures, Is.Empty, "Expired gated policy must clear unlocked commercial grants.");
         Assert.That(expiredGated.IsFeatureAllowed("scale-bots:ai-bots"), Is.False);
         Assert.That(expiredGated.IsFeatureAllowed("payments-vip:vip"), Is.False);
-        Assert.That(expiredGated.IsFeatureAllowed("payments-vip:bank-topups"), Is.False);
+        Assert.That(expiredGated.IsFeatureAllowed("payments-vip:bank-topups"), Is.True);
+        Assert.That(expiredGated.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(expiredGated.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
 
-        // Case 3: expired policy older than persistedRevision is rejected as stale rollback and fails closed.
+        // Case 3: expired policy older than persistedRevision is rejected as stale revision, retains only verified kills, and never turns gating on.
         var expiredLowerRev = SignedFeaturePolicyEvaluator.EvaluateEffective(
             freeNode,
             machineId,
@@ -206,17 +212,19 @@ public class FeatureGatePolicyCoreTests
             lastVerifiedDisabledFeatures: ["studio-content:arena"]);
 
         Assert.That(expiredLowerRev.Status, Is.EqualTo(FeaturePolicyStatus.StaleRevision));
-        Assert.That(expiredLowerRev.EnforceFeatureGates, Is.True);
+        Assert.That(expiredLowerRev.EnforceFeatureGates, Is.False);
         Assert.That(expiredLowerRev.EnabledFeatures, Is.Empty);
         Assert.That(expiredLowerRev.IsFeatureAllowed("enterprise-security:anti-cheat"), Is.False);
         Assert.That(expiredLowerRev.IsFeatureAllowed("studio-content:arena"), Is.False);
-        Assert.That(expiredLowerRev.IsFeatureAllowed("payments-vip:bank-topups"), Is.False);
+        Assert.That(expiredLowerRev.IsFeatureAllowed("payments-vip:bank-topups"), Is.True);
+        Assert.That(expiredLowerRev.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(expiredLowerRev.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
     }
 
     /// <summary>
     /// Verifies tampering, envelope mismatch, machine mismatch, clock rollback, stale revision,
-    /// stripped <c>featurePolicy</c>, and corrupt <c>developer-hub.json</c> enforce last-verified
-    /// kill-switches and fail closed on commercial gates.
+    /// stripped <c>featurePolicy</c>, and corrupt <c>developer-hub.json</c> retain last-verified
+    /// kill-switches while keeping <c>EnforceFeatureGates = false</c>.
     /// </summary>
     [Test]
     public void EvaluateEffective_TamperAndRollback_RetainLastVerifiedKillsAndCloseCommercialGates()
@@ -238,53 +246,55 @@ public class FeatureGatePolicyCoreTests
             enabledFeatures: ["payments-vip:bank-topups"],
             disabledFeatures: cachedDisabled);
 
-        static void AssertFailClosed(EffectiveFeaturePolicyState state, FeaturePolicyStatus expectedStatus)
+        static void AssertRetainedKillsWithFailOpenGates(EffectiveFeaturePolicyState state, FeaturePolicyStatus expectedStatus)
         {
             Assert.That(state.Status, Is.EqualTo(expectedStatus));
             Assert.That(state.IsVerified, Is.False);
-            Assert.That(state.EnforceFeatureGates, Is.True);
+            Assert.That(state.EnforceFeatureGates, Is.False);
             Assert.That(state.EnabledFeatures, Is.Empty);
             Assert.That(state.IsFeatureAllowed("enterprise-security:anti-cheat"), Is.False);
             Assert.That(state.IsFeatureAllowed("payments-vip:market"), Is.False);
-            Assert.That(state.IsFeatureAllowed("payments-vip:bank-topups"), Is.False);
+            Assert.That(state.IsFeatureAllowed("payments-vip:bank-topups"), Is.True);
+            Assert.That(state.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+            Assert.That(state.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
         }
 
         // 1. InvalidSignature
         var badSigNode = JsonNode.Parse(validBytes)!.AsObject();
         badSigNode["signature"] = Convert.ToBase64String(new byte[64]);
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(badSigNode, machineId, now, null, null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.InvalidSignature);
 
         // 2. EnvelopeMismatch (outer globalDisable altered without touching payload/signature)
         var envelopeTamperNode = JsonNode.Parse(validBytes)!.AsObject();
         envelopeTamperNode["globalDisable"] = new JsonArray();
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(envelopeTamperNode, machineId, now, null, null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.EnvelopeMismatch);
 
         // 3. MachineMismatch
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(JsonNode.Parse(validBytes), "other-machine", now, null, null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.MachineMismatch);
 
         // 4. Malformed node
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(JsonValue.Create("corrupted-string"), machineId, now, null, null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.Malformed);
 
         // 5. ClockRollback
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(JsonNode.Parse(validBytes), machineId, now, now.AddHours(1), null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.ClockRollback);
 
         // 6. StaleRevision
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(JsonNode.Parse(validBytes), machineId, now, null, null, pubPem, 10, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.StaleRevision);
 
         // 7. Stripped featurePolicy with persistedRevision > 0
-        AssertFailClosed(
+        AssertRetainedKillsWithFailOpenGates(
             SignedFeaturePolicyEvaluator.EvaluateEffective(null, machineId, now, null, null, pubPem, 7, cachedGlobalKills, cachedDisabled),
             FeaturePolicyStatus.Missing);
 
@@ -306,7 +316,96 @@ public class FeatureGatePolicyCoreTests
 
         File.WriteAllText(DeveloperHub.StateFile!, "{corrupted-json");
         var corruptEval = DeveloperHub.EvaluateFeaturePolicy(hubNow.UtcDateTime);
-        AssertFailClosed(corruptEval, FeaturePolicyStatus.Malformed);
+        AssertRetainedKillsWithFailOpenGates(corruptEval, FeaturePolicyStatus.Malformed);
+    }
+
+    /// <summary>
+    /// Verifies corrupt <c>developer-hub.json</c> on an unlinked host, machine-id mismatch, and expired policies
+    /// with <c>enforceFeatureGates=true</c> always keep <c>EnforceFeatureGates=false</c>, all 4 realms (including Classic)
+    /// open, and <c>/offlevel</c> allowed.
+    /// </summary>
+    [Test]
+    public void CorruptUnlinked_MachineMismatch_AndExpiredGatedPolicy_KeepAll4RealmsAndOffLevelAllowed()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var now = DateTimeOffset.UtcNow;
+        var allRealms = new[] { "s6", "s9", "classic", "arena" };
+
+        void AssertAllRealmsAndOffLevelOpen(string scenario, FeaturePolicyStatus expectedStatus, DateTimeOffset evalTime)
+        {
+            var hubState = DeveloperHub.EvaluateFeaturePolicy(evalTime.UtcDateTime);
+            Assert.That(hubState.Status, Is.EqualTo(expectedStatus), scenario);
+            Assert.That(hubState.IsVerified, Is.False, scenario);
+            Assert.That(hubState.EnforceFeatureGates, Is.False, scenario);
+            Assert.That(hubState.GlobalDisable, Is.Empty, scenario);
+            Assert.That(hubState.DisabledFeatures, Is.Empty, scenario);
+
+            var gate = new HubFeatureGate(_ => DeveloperHub.EvaluateFeaturePolicy(evalTime.UtcDateTime), () => null, subscribeToDeveloperHub: false);
+            foreach (var realm in allRealms)
+            {
+                Assert.That(gate.IsRealmAllowed(realm, evalTime.UtcDateTime), Is.True, $"{scenario}: {realm} must stay allowed.");
+                Assert.That(
+                    BridgeRuntimeFeaturePolicy.IsRealmAllowed(realm, this._tempDir, evalTime, DeveloperHub.MachineId, string.Empty, pubPem),
+                    Is.True,
+                    $"{scenario}: bridge {realm} must stay allowed.");
+            }
+
+            Assert.That(gate.IsFeatureAllowed("ultimate-autoplay:offlevel", evalTime.UtcDateTime), Is.True, $"{scenario}: /offlevel must stay allowed.");
+        }
+
+        // (a) Corrupt developer-hub.json on an unlinked host.
+        File.WriteAllText(DeveloperHub.StateFile!, "{corrupt-unlinked-json");
+        AssertAllRealmsAndOffLevelOpen("CorruptUnlinked", FeaturePolicyStatus.Malformed, now);
+
+        // (b) Machine-id mismatch (even when mismatched envelope asserts enforceFeatureGates=true and kills Classic + offlevel).
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var otherMachineBytes = SignFeaturePolicy(
+            priv,
+            "mach-completely-different",
+            revision: 3,
+            issuedAt: now.AddMinutes(-5),
+            expiresAt: now.AddDays(13),
+            enforceFeatureGates: true,
+            globalDisable: ["whitelabel-classic", "ultimate-autoplay"],
+            enabledFeatures: ["payments-vip:vip"],
+            disabledFeatures: ["whitelabel-classic:classic", "ultimate-autoplay:offlevel"]);
+        File.WriteAllText(
+            DeveloperHub.StateFile!,
+            new JsonObject
+            {
+                ["FeaturePolicy"] = JsonNode.Parse(otherMachineBytes),
+                ["FeaturePolicyRevision"] = 3,
+            }.ToJsonString());
+        AssertAllRealmsAndOffLevelOpen("MachineMismatch", FeaturePolicyStatus.MachineMismatch, now);
+
+        var directMismatch = SignedFeaturePolicyEvaluator.EvaluateEffective(
+            JsonNode.Parse(otherMachineBytes),
+            DeveloperHub.MachineId,
+            now,
+            overridePublicKeyPem: pubPem);
+        Assert.That(directMismatch.Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+        Assert.That(directMismatch.EnforceFeatureGates, Is.False);
+        Assert.That(directMismatch.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(directMismatch.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
+
+        // (c) Expired policy with enforceFeatureGates=true and enabledFeatures excluding Classic and offlevel.
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        File.Delete(DeveloperHub.StateFile!);
+        var issued = now.AddDays(-16);
+        var expires = now.AddDays(-2);
+        var expiredGatedBytes = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 4,
+            issuedAt: issued,
+            expiresAt: expires,
+            enforceFeatureGates: true,
+            enabledFeatures: ["payments-vip:vip"]);
+        DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(expiredGatedBytes) }, issued.UtcDateTime, issued);
+        AssertAllRealmsAndOffLevelOpen("ExpiredGated", FeaturePolicyStatus.Expired, now);
     }
 
     /// <summary>Verifies >64 feature IDs are verified without truncation and <c>boss-alerts</c> aliases to <c>boss-focus</c>.</summary>
@@ -710,16 +809,18 @@ public class FeatureGatePolicyCoreTests
             Assert.That(uncachedDuringLock.IsFeatureAllowed("payments-vip:escrow"), Is.False);
             Assert.That(uncachedDuringLock.IsFeatureAllowed("payments-vip:bank-topups"), Is.False);
 
-            // Wall-clock past ExpiresAt while file stays locked must expire cleanly and enforce fail-closed kills.
+            // Wall-clock past ExpiresAt while file stays locked must expire cleanly, turn gating off, and retain verified kills.
             var expiredDuringLock = DeveloperHub.EvaluateFeaturePolicy(now.AddDays(11).UtcDateTime);
             Assert.That(expiredDuringLock.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
             Assert.That(expiredDuringLock.IsVerified, Is.False);
-            Assert.That(expiredDuringLock.IsFeatureAllowed("payments-vip:vip"), Is.False);
-            Assert.That(expiredDuringLock.IsFeatureAllowed("ultimate-autoplay:plug-in"), Is.False);
+            Assert.That(expiredDuringLock.EnforceFeatureGates, Is.False);
+            Assert.That(expiredDuringLock.IsFeatureAllowed("payments-vip:vip"), Is.True);
+            Assert.That(expiredDuringLock.IsFeatureAllowed("ultimate-autoplay:plug-in"), Is.True);
             Assert.That(expiredDuringLock.IsFeatureAllowed("scale-bots:ai-bots"), Is.False);
+            Assert.That(expiredDuringLock.IsFeatureAllowed("payments-vip:escrow"), Is.False);
         }
 
-        // Once unlocked cleanly, valid policy remains readable; corrupt JSON still fails closed.
+        // Once unlocked cleanly, valid policy remains readable; corrupt JSON keeps gates off while retaining verified kills.
         var afterUnlock = DeveloperHub.EvaluateFeaturePolicy(now.AddHours(2).UtcDateTime);
         Assert.That(afterUnlock.Status, Is.EqualTo(FeaturePolicyStatus.Valid));
         Assert.That(afterUnlock.IsFeatureAllowed("payments-vip:vip"), Is.True);
@@ -728,8 +829,11 @@ public class FeatureGatePolicyCoreTests
         var corruptEval = DeveloperHub.EvaluateFeaturePolicy(now.AddHours(3).UtcDateTime);
         Assert.That(corruptEval.Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
         Assert.That(corruptEval.IsVerified, Is.False);
-        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:vip"), Is.False);
-        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:bank-topups"), Is.False);
+        Assert.That(corruptEval.EnforceFeatureGates, Is.False);
+        Assert.That(corruptEval.IsFeatureAllowed("scale-bots:ai-bots"), Is.False);
+        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:escrow"), Is.False);
+        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:vip"), Is.True);
+        Assert.That(corruptEval.IsFeatureAllowed("payments-vip:bank-topups"), Is.True);
     }
 
     /// <summary>
@@ -870,11 +974,14 @@ public class FeatureGatePolicyCoreTests
         Assert.That(restartPackages.Packages, Has.Count.EqualTo(1));
         Assert.That(restartPackages.Packages[0].Id, Is.EqualTo("vip-pack"));
 
-        // Past TTL while Hub stays unreachable: policy expires cleanly and enforces kills fail-closed.
+        // Past TTL while Hub stays unreachable: policy expires cleanly, turns gating off, and retains verified kills only.
         var postTtl = DeveloperHub.EvaluateFeaturePolicy(now.AddDays(14).UtcDateTime);
         Assert.That(postTtl.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
         Assert.That(postTtl.IsVerified, Is.False);
-        Assert.That(postTtl.IsFeatureAllowed("payments-vip:vip"), Is.False);
+        Assert.That(postTtl.EnforceFeatureGates, Is.False);
+        Assert.That(postTtl.IsFeatureAllowed("payments-vip:vip"), Is.True);
+        Assert.That(postTtl.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(postTtl.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
         Assert.That(postTtl.IsFeatureAllowed("payments-vip:escrow"), Is.False);
         Assert.That(postTtl.IsFeatureAllowed("studio-content:arena"), Is.False);
     }

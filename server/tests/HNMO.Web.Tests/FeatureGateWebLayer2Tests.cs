@@ -257,16 +257,16 @@ public class FeatureGateWebLayer2Tests
 
     /// <summary>
     /// Verifies <see cref="MainLayout"/> shows the EN/VI <c>#feature-gate-route-guard</c> linking to <c>server-plan</c>
-    /// for gated routes even under fail-closed tamper state, while never blocking core routes.
+    /// for gated routes when a verified kill-switch is retained, while never blocking core routes.
     /// </summary>
     [Test]
     public void MainLayout_ShowsRouteGuardOnDisabledRoutesAndNeverBlocksCoreRoutes()
     {
-        var failClosedGate = new HubFeatureGate(
+        var killedVipGate = new HubFeatureGate(
             _ => new EffectiveFeaturePolicyState(
                 FeaturePolicyStatus.InvalidSignature,
                 IsVerified: false,
-                EnforceFeatureGates: true,
+                EnforceFeatureGates: false,
                 GlobalDisable: ["payments-vip:vip"],
                 EnabledFeatures: [],
                 DisabledFeatures: [],
@@ -278,7 +278,7 @@ public class FeatureGateWebLayer2Tests
             () => [],
             subscribeToDeveloperHub: false);
 
-        using var context = CreateMainLayoutContext(failClosedGate);
+        using var context = CreateMainLayoutContext(killedVipGate);
         var nav = context.Services.GetRequiredService<NavigationManager>();
 
         RenderFragment body = builder => builder.AddMarkupContent(0, "<div id='page-content-marker'>AllowedBody</div>");
