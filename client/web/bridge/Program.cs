@@ -1046,7 +1046,7 @@ Website.Map(
     LiveClassicAdminUrl,
     LiveSeasonSixUrl,
     readPolicy: "website-read");
-Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()) { WebReadiness = realmReadiness }, authPolicy: "auth-strict");
+Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>(), realmReadiness) { WebReadiness = realmReadiness }, authPolicy: "auth-strict");
 ControlEndpoints.Map(
     app,
     app.Services.GetRequiredService<GameLauncher>(),

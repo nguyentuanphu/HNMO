@@ -378,7 +378,11 @@ static void UpdateLogInSceneView()
 #ifdef _EDITOR
     g_Camera.ViewFar = DevEditor_GetLoginTerrainDist();
 #else
-    g_Camera.ViewFar = LoginSceneCameraDefaults::RENDER_TERRAIN_DIST;
+    // World95 (S9 harbor stage) extends far past S6.3's archway tour distance; expanding ViewFar for S9 alone keeps
+    // S6.3/Arena/Classic unchanged while drawing and fogging the S9 ship and distant harbor cleanly.
+    g_Camera.ViewFar = Scenes::SeasonNineScene::IsLoginSceneSeasonNine()
+                           ? 22000.0f
+                           : LoginSceneCameraDefaults::RENDER_TERRAIN_DIST;
 #endif
     g_Camera.ViewNear = 100.f; // Push near plane out to preserve z-buffer precision
 

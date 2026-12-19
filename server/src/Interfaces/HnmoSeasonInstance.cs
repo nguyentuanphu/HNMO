@@ -55,7 +55,6 @@ public static class HnmoSeasonInstance
     /// <summary>Gets all canonical database names (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, <c>hnmo_classic</c>).</summary>
     public static IReadOnlyList<string> AllDatabases { get; } =
         AllSeasons.Select(s => s.DatabaseName).ToArray();
-
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
 
