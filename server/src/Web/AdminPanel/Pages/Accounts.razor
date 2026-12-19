@@ -20,6 +20,13 @@
 <h1>@title</h1>
 <PageHelp Text="@HelpResources.PageHelpTextAccounts" />
 <AuthorizeView Policy="@AdminPolicies.Administrator">
+    @if (SharedAccountHealth.CurrentCaseConflicts is { ClashingLogins.Count: > 0 } caseConflicts)
+    {
+        <div class="alert alert-warning mb-3" role="alert" id="acc-case-conflict-notice">
+            <div>@string.Format(CultureInfo.CurrentCulture, Resources.AccountCaseConflictNotice, caseConflicts.ClashingLogins.Count, caseConflicts.GroupCount)</div>
+            <div class="mt-1 small"><strong>@Resources.AccountCaseConflictAccountsLabel</strong> <code>@string.Join(", ", caseConflicts.ClashingLogins)</code></div>
+        </div>
+    }
     @if (this._selectedLogins.Count > 0)
     {
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3" id="acc-bulk-bar">

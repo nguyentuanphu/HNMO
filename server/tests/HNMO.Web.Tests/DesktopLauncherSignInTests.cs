@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlayerActions;
@@ -13,8 +14,10 @@ using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
+using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Mvc;
 using NUnit.Framework;
 
@@ -201,6 +204,77 @@ public class DesktopLauncherSignInTests
         Assert.That(result, Is.Not.Null);
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
         Assert.That(doc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(expectedLogo));
+    }
+
+    [Test]
+    public async Task LauncherInfo_DoesNotAdvertiseSeasonNineOnline_WhenSeasonNineEnabledIsFalse_EvenWithS9WorldAsync()
+    {
+        var registry = new WorldRegistryService(storagePath: null, defaultSeason: WorldSeason.Season6);
+        registry.EnsureDefaultWorld([0]);
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "s9-stale",
+            Season = WorldSeason.Season9,
+            NameEn = "Season 9 World",
+            NameVi = "Season 9",
+            DatabaseName = "hnmo_s9_stale",
+            ServerIds = [100],
+            IsRunning = true,
+        });
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        var s6OnlySettings = new StubHostSettingsService(new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ConnectServerPort = 44406,
+        });
+        var controller = new WebsiteController(
+            new Dictionary<int, IGameServer>(),
+            worldRegistry: registry,
+            persistence: persistence,
+            hostSettingsService: s6OnlySettings);
+        var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(result, Is.Not.Null);
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
+        var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False, "Disabled Season 9 must not be advertised online even if an S9 world exists in registry");
+        Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
+
+        // Also check S9-only marks s6 offline and routes connectPort + s9 to 44506.
+        var s9OnlySettings = new StubHostSettingsService(new HostSettings
+        {
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ConnectServerPort = 44406,
+        });
+        var s9Controller = new WebsiteController(
+            new Dictionary<int, IGameServer>(),
+            worldRegistry: registry,
+            persistence: persistence,
+            hostSettingsService: s9OnlySettings);
+        var s9Result = await s9Controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(s9Result, Is.Not.Null);
+        using var s9Doc = JsonDocument.Parse(JsonSerializer.Serialize(s9Result!.Value));
+        Assert.That(s9Doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44506));
+        var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(s9Seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+        Assert.That(s9Seasons["s9"].GetProperty("port").GetInt32(), Is.EqualTo(44506));
+        Assert.That(s9Seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
+    }
+
+    private sealed class StubHostSettingsService(HostSettings settings) : IHostSettingsService
+    {
+        public string SettingsFilePath => "save/hnmo-settings.json";
+        public HostSettings Load() => settings;
+        public IReadOnlyList<string> Validate(HostSettings candidate, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
+        public Task SaveAsync(HostSettings candidate, string? newDatabasePassword, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "ok", "TEST", "license.hnmo", false);
+        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
     }
 
     private sealed class MutableTimeProvider(DateTimeOffset initial) : TimeProvider

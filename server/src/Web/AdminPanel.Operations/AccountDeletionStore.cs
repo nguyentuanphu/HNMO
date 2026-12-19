@@ -68,7 +68,7 @@ public sealed class AccountDeletionStore
     {
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var rows = backend.LoadAll(FeatureKey);
             var settingsRow = rows.FirstOrDefault(r => string.Equals(r.ScopeId, SettingsRowKey, StringComparison.Ordinal));
@@ -97,7 +97,7 @@ public sealed class AccountDeletionStore
         var clamped = Math.Clamp(days, 1, 3650);
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var row = new HnmoFeatureRow(
                 FeatureKey,
@@ -116,7 +116,7 @@ public sealed class AccountDeletionStore
     {
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var list = new List<DeletedAccountRecord>();
             foreach (var row in backend.LoadAll(FeatureKey))
@@ -152,7 +152,7 @@ public sealed class AccountDeletionStore
         ArgumentNullException.ThrowIfNull(record);
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var row = new HnmoFeatureRow(
                 FeatureKey,
@@ -176,7 +176,7 @@ public sealed class AccountDeletionStore
 
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             backend.UpsertBatch([], [(FeatureKey, loginName.Trim().ToLowerInvariant())]);
         }
@@ -203,7 +203,7 @@ public sealed class AccountDeletionStore
 
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var normalized = loginName.Trim().ToLowerInvariant();
             var row = new HnmoFeatureRow(
@@ -226,7 +226,7 @@ public sealed class AccountDeletionStore
 
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var normalized = loginName.Trim().ToLowerInvariant();
             return backend.LoadAll(TombstoneFeatureKey).Any(r => string.Equals(r.ScopeId, normalized, StringComparison.OrdinalIgnoreCase));
@@ -243,7 +243,7 @@ public sealed class AccountDeletionStore
 
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var normalized = loginName.Trim().ToLowerInvariant();
             var row = new HnmoFeatureRow(
@@ -261,7 +261,7 @@ public sealed class AccountDeletionStore
     {
         lock (Gate)
         {
-            var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
+            var backend = ResolveBackend(statePath);
             backend.EnsureSchema();
             var map = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             foreach (var row in backend.LoadAll(LastLoginFeatureKey))
@@ -271,6 +271,18 @@ public sealed class AccountDeletionStore
 
             return map;
         }
+    }
+
+    private static IHnmoPlayerStateRowBackend ResolveBackend(string? statePath)
+    {
+        if (string.IsNullOrWhiteSpace(statePath)
+            && SharedAccountStore.Current is ISharedPersistenceContextProvider shared
+            && shared.RowBackend is { } sharedBackend)
+        {
+            return sharedBackend;
+        }
+
+        return HnmoPlayerStateRowStoreRegistry.GetBackend(ResolvePath(statePath));
     }
 
     private static string ResolvePath(string? statePath)

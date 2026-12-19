@@ -515,10 +515,10 @@ test('8. a ticket left unused at the server choice for more than 60 s is refused
   expect(mine.map((r) => r.valid), 'the late redeem finds the row, past its expiry').toEqual([false]);
   expect(charactersShown).toBe(0);
   await expect(page.locator('#loginError')).toContainText('Your game entry ticket has expired or is no longer valid. Enter again from the website.');
-  await expect(page.locator('#loginError')).not.toContainText('Wrong password');
+  await expect(page.locator('#loginError')).not.toContainText('Account or password is incorrect');
 });
 
-test('8b. a wrong password on the password form still says "Wrong password."', async ({ page }) => {
+test('8b. a wrong password on the password form says "Account or password is incorrect."', async ({ page }) => {
   test.setTimeout(5 * 60_000);
   const run = await start(page);
   await page.goto('/index.html?devlogin=1');
@@ -526,7 +526,7 @@ test('8b. a wrong password on the password form still says "Wrong password."', a
   await page.fill('#password', 'not-the-password');
   await page.click('button.primary');
   await page.locator('#servers .season-s6 .choice').nth(0).click({ timeout: 120_000 });
-  await expect(page.locator('#loginError')).toContainText('Wrong password.', { timeout: 60_000 });
+  await expect(page.locator('#loginError')).toContainText('Account or password is incorrect.', { timeout: 60_000 });
   evidence('8b.wrong_password', { f5_24: run.obs.f5_24, f1_01: run.obs.f1_01 });
   expect(run.obs.f5_24, 'the password path, not the ticket path').toBe(0);
 });
