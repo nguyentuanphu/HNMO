@@ -59,10 +59,18 @@ public sealed class SeasonNineEventsPlugIn :
 
     private readonly ConcurrentDictionary<string, DateTime> _activeDeadlinesUtc = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, List<Monster>> _spawnedMobsByEvent = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ActiveEventMatch> _activeMatches = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Monster, string> _mobToEventKey = new();
     private readonly ConcurrentQueue<(GameMap Map, byte X, byte Y)> _pendingUrukSpawns = new();
     private DateTime _lastTickUtc = DateTime.MinValue;
     private SeasonNineEventsStore? _store;
     private int _tickRunning;
+
+    /// <summary>Gets or sets the predicate determining whether this realm runs Season 9 (test seam).</summary>
+    internal Func<bool> IsSeasonNineRealm { get; set; } = static () => HnmoSeasonInstance.IsSeasonNine;
+
+    /// <summary>Gets or sets the UTC clock source (test seam).</summary>
+    internal Func<DateTime> UtcNow { get; set; } = static () => DateTime.UtcNow;
 
     /// <inheritdoc />
     public SeasonNineEventsConfiguration? Configuration { get; set; }
@@ -71,7 +79,7 @@ public sealed class SeasonNineEventsPlugIn :
     /// <param name="eventKey">Event key.</param>
     /// <returns><see langword="true"/> when live.</returns>
     public bool IsEventLive(string eventKey) =>
-        this._activeDeadlinesUtc.TryGetValue(eventKey, out var deadline) && DateTime.UtcNow < deadline;
+        this._activeDeadlinesUtc.TryGetValue(eventKey, out var deadline) && this.UtcNow() < deadline;
 
     /// <summary>Gets active <see cref="SeasonNineEventsPlugIn"/> from <paramref name="gameContext"/>.</summary>
     /// <param name="gameContext">Game context.</param>
@@ -92,7 +100,7 @@ public sealed class SeasonNineEventsPlugIn :
                 continue;
             }
 
-            if (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine)
+            if (cfg.SeasonNineOnly && !plugin.IsSeasonNineRealm())
             {
                 return "SeasonMismatch";
             }
@@ -117,12 +125,12 @@ public sealed class SeasonNineEventsPlugIn :
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
-        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine))
+        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm()))
         {
             return;
         }
 
-        var nowUtc = DateTime.UtcNow;
+        var nowUtc = this.UtcNow();
         if (nowUtc - this._lastTickUtc < TimeSpan.FromSeconds(5))
         {
             return;
@@ -136,7 +144,8 @@ public sealed class SeasonNineEventsPlugIn :
 
         try
         {
-            await this.CleanupExpiredEventsAsync(gameContext, nowUtc).ConfigureAwait(false);
+            await this.TickActiveMatchesAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
+            await this.CleanupExpiredEventsAsync(gameContext, cfg, nowUtc).ConfigureAwait(false);
             while (this._pendingUrukSpawns.TryDequeue(out var pending))
             {
                 await this.SpawnUrukGuardsAsync(gameContext, pending.Map, cfg, pending.X, pending.Y).ConfigureAwait(false);
@@ -193,7 +202,7 @@ public sealed class SeasonNineEventsPlugIn :
     public void AttackableGotHit(IAttackable attackable, IAttacker attacker, HitInfo hitInfo)
     {
         if (this.Configuration is not { Enabled: true, UrukMountainBossGuardsEnabled: true } cfg
-            || (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine))
+            || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm()))
         {
             return;
         }
@@ -201,7 +210,7 @@ public sealed class SeasonNineEventsPlugIn :
         if (attackable is Monster monster
             && monster.Definition.Number == LordSilvesterNumber
             && monster.CurrentMap is { Definition.Number: 100 or 101 } map
-            && this.GetStore(cfg).TryClaimUrukGuardCooldown(DateTime.UtcNow, cfg.UrukMountainGuardCooldownSeconds))
+            && this.GetStore(cfg).TryClaimUrukGuardCooldown(this.UtcNow(), cfg.UrukMountainGuardCooldownSeconds))
         {
             this._pendingUrukSpawns.Enqueue((map, monster.Position.X, monster.Position.Y));
         }
@@ -210,14 +219,15 @@ public sealed class SeasonNineEventsPlugIn :
     /// <inheritdoc />
     public async ValueTask AttackableGotKilledAsync(IAttackable killed, IAttacker? killer)
     {
-        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine))
+        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm()))
         {
             return;
         }
 
+        var slayer = killer as Player;
         if (killed is Monster monster
             && monster.Definition.Number == LordSilvesterNumber
-            && killer is Player slayer)
+            && slayer is not null)
         {
             var charName = slayer.SelectedCharacter?.Name ?? "Hero";
             var loginName = slayer.Account?.LoginName ?? string.Empty;
@@ -242,10 +252,59 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 EventKey = "uruk",
                 EventName = "Lord Silvester (Uruk Mountain)",
-                CompletedAtUtc = DateTime.UtcNow,
+                CompletedAtUtc = this.UtcNow(),
                 Summary = $"{charName} defeated Lord Silvester",
                 Count = 1,
             });
+            return;
+        }
+
+        if (killed is Player fallen
+            && fallen.CurrentMap?.Definition.Number == 97
+            && this._activeMatches.TryGetValue("ccs", out var ccsMatch)
+            && !ccsMatch.Completed)
+        {
+            ccsMatch.EliminatedPlayers.TryAdd(fallen, 1);
+            if (slayer is not null && !Bots.BotFairnessRules.IsBot(slayer))
+            {
+                ccsMatch.RecordKill(slayer, 5);
+            }
+
+            await this.TryCompleteChaosCastleSurvivalAsync(ccsMatch, cfg, isTimeout: false).ConfigureAwait(false);
+            return;
+        }
+
+        if (killed is Monster eventMob
+            && this._mobToEventKey.TryRemove(eventMob, out var eventKey)
+            && this._activeMatches.TryGetValue(eventKey, out var match)
+            && !match.Completed)
+        {
+            var isBoss = eventMob.Definition.Number == 598
+                || (eventKey == "tsquare" && match.CurrentRound >= 1 && SeasonNineEventsEngine.TormentedSquareRounds[match.CurrentRound - 1].IsBossRound);
+            var points = isBoss ? 10 : 1;
+            var creditedSlayer = slayer is not null && !Bots.BotFairnessRules.IsBot(slayer) ? slayer : null;
+            var isClear = match.OnMobKilled(eventMob, creditedSlayer, points);
+
+            if (!isClear)
+            {
+                return;
+            }
+
+            switch (eventKey)
+            {
+                case "acheron":
+                    await this.CompleteAcheronAsync(match, cfg, won: true).ConfigureAwait(false);
+                    break;
+                case "arca":
+                    await this.CompleteArcaBattleAsync(match, cfg, isTimeout: false).ConfigureAwait(false);
+                    break;
+                case "ccs":
+                    await this.TryCompleteChaosCastleSurvivalAsync(match, cfg, isTimeout: false).ConfigureAwait(false);
+                    break;
+                case "tsquare":
+                    await this.AdvanceOrCompleteTormentedSquareAsync(match, cfg, isTimeout: false).ConfigureAwait(false);
+                    break;
+            }
         }
     }
 
@@ -254,7 +313,7 @@ public sealed class SeasonNineEventsPlugIn :
     {
         if (eventArgs.HasBeenHandled
             || this.Configuration is not { Enabled: true } cfg
-            || (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine)
+            || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm())
             || npc.Definition is null)
         {
             return;
@@ -356,14 +415,14 @@ public sealed class SeasonNineEventsPlugIn :
     /// <returns>A task representing execution.</returns>
     public async ValueTask HandleEventCommandAsync(Player player, string eventKey)
     {
-        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !HnmoSeasonInstance.IsSeasonNine))
+        if (this.Configuration is not { Enabled: true } cfg || (cfg.SeasonNineOnly && !this.IsSeasonNineRealm()))
         {
             await this.SendLocalizedBlueAsync(player, "Season 9 events are currently disabled.", "Sự kiện Season 9 hiện đang tắt.").ConfigureAwait(false);
             return;
         }
 
         var tz = TimetableEngine.ResolveTimeZone(cfg.TimeZone);
-        var localNow = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), tz);
         switch (eventKey)
         {
             case "acheron":
@@ -496,15 +555,19 @@ public sealed class SeasonNineEventsPlugIn :
                     return "Disabled";
                 }
 
-                this._activeDeadlinesUtc["acheron"] = DateTime.UtcNow.AddMinutes(Math.Clamp(cfg.AcheronGuardianDurationMinutes, 1, 120));
+                var acheronNow = this.UtcNow();
+                var acheronDeadline = acheronNow.AddMinutes(Math.Clamp(cfg.AcheronGuardianDurationMinutes, 1, 120));
+                this._activeDeadlinesUtc["acheron"] = acheronDeadline;
+                var acheronMatch = new ActiveEventMatch("acheron", gameContext, acheronNow, acheronDeadline);
+                this._activeMatches["acheron"] = acheronMatch;
                 foreach (var obelisk in SeasonNineEventsEngine.AcheronObelisks)
                 {
                     if (await gameContext.GetMapAsync((ushort)obelisk.MapNumber).ConfigureAwait(false) is { } map)
                     {
-                        await this.SpawnEventMobsAsync(gameContext, map, "acheron", obelisk.MonsterNumber, 1, obelisk.X, obelisk.Y).ConfigureAwait(false);
+                        await this.SpawnEventMobsAsync(gameContext, map, "acheron", obelisk.MonsterNumber, 1, obelisk.X, obelisk.Y, acheronMatch).ConfigureAwait(false);
                         foreach (var guardId in SeasonNineEventsEngine.AcheronGuardianMonsterIds.Take(3))
                         {
-                            await this.SpawnEventMobsAsync(gameContext, map, "acheron", guardId, 1, obelisk.X, obelisk.Y).ConfigureAwait(false);
+                            await this.SpawnEventMobsAsync(gameContext, map, "acheron", guardId, 1, obelisk.X, obelisk.Y, acheronMatch).ConfigureAwait(false);
                         }
                     }
                 }
@@ -513,7 +576,7 @@ public sealed class SeasonNineEventsPlugIn :
                     gameContext,
                     "[Acheron Guardian] Obelisks are under attack! Defend Alkmaar & Debenter (/acheron)!",
                     "[Hộ Vệ Acheron] Tháp Ánh Sáng đang bị tấn công! Hãy bảo vệ Alkmaar & Debenter (/acheron)!").ConfigureAwait(false);
-                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "acheron", EventName = "Acheron Guardian", CompletedAtUtc = DateTime.UtcNow, Summary = "Started", Count = 3 });
+                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "acheron", EventName = "Acheron Guardian", CompletedAtUtc = acheronNow, Summary = "Started", Count = 3 });
                 return "Ok";
 
             case "arca":
@@ -522,15 +585,19 @@ public sealed class SeasonNineEventsPlugIn :
                     return "Disabled";
                 }
 
-                this._activeDeadlinesUtc["arca"] = DateTime.UtcNow.AddMinutes(Math.Clamp(cfg.ArcaBattleDurationMinutes, 1, 120));
+                var arcaNow = this.UtcNow();
+                var arcaDeadline = arcaNow.AddMinutes(Math.Clamp(cfg.ArcaBattleDurationMinutes, 1, 120));
+                this._activeDeadlinesUtc["arca"] = arcaDeadline;
+                var arcaMatch = new ActiveEventMatch("arca", gameContext, arcaNow, arcaDeadline);
+                this._activeMatches["arca"] = arcaMatch;
                 foreach (var obelisk in SeasonNineEventsEngine.AcheronObelisks)
                 {
                     if (await gameContext.GetMapAsync((ushort)obelisk.MapNumber).ConfigureAwait(false) is { } map)
                     {
-                        await this.SpawnEventMobsAsync(gameContext, map, "arca", obelisk.MonsterNumber, 1, obelisk.X, obelisk.Y).ConfigureAwait(false);
+                        await this.SpawnEventMobsAsync(gameContext, map, "arca", obelisk.MonsterNumber, 1, obelisk.X, obelisk.Y, arcaMatch).ConfigureAwait(false);
                         foreach (var elemId in SeasonNineEventsEngine.ArcaBattleMonsterIds.Take(3))
                         {
-                            await this.SpawnEventMobsAsync(gameContext, map, "arca", elemId, 2, obelisk.X, obelisk.Y).ConfigureAwait(false);
+                            await this.SpawnEventMobsAsync(gameContext, map, "arca", elemId, 2, obelisk.X, obelisk.Y, arcaMatch).ConfigureAwait(false);
                         }
                     }
                 }
@@ -539,7 +606,7 @@ public sealed class SeasonNineEventsPlugIn :
                     gameContext,
                     "[Arca Battle] Guild elemental war has begun! Enter via /arcabattle!",
                     "[Chiến Trường Arca] Đại chiến Guild nguyên tố đã bắt đầu! Vào bằng /arcabattle!").ConfigureAwait(false);
-                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "arca", EventName = "Arca Battle", CompletedAtUtc = DateTime.UtcNow, Summary = "Started", Count = 3 });
+                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "arca", EventName = "Arca Battle", CompletedAtUtc = arcaNow, Summary = "Started", Count = 3 });
                 return "Ok";
 
             case "ccs":
@@ -548,12 +615,16 @@ public sealed class SeasonNineEventsPlugIn :
                     return "Disabled";
                 }
 
-                this._activeDeadlinesUtc["ccs"] = DateTime.UtcNow.AddMinutes(Math.Clamp(cfg.ChaosCastleSurvivalDurationMinutes, 1, 60));
+                var ccsNow = this.UtcNow();
+                var ccsDeadline = ccsNow.AddMinutes(Math.Clamp(cfg.ChaosCastleSurvivalDurationMinutes, 1, 60));
+                this._activeDeadlinesUtc["ccs"] = ccsDeadline;
+                var ccsMatch = new ActiveEventMatch("ccs", gameContext, ccsNow, ccsDeadline);
+                this._activeMatches["ccs"] = ccsMatch;
                 if (await gameContext.GetMapAsync(97).ConfigureAwait(false) is { } ccsMap)
                 {
                     foreach (var mobId in SeasonNineEventsEngine.ChaosCastleSurvivalMonsterIds)
                     {
-                        await this.SpawnEventMobsAsync(gameContext, ccsMap, "ccs", mobId, 15, null, null).ConfigureAwait(false);
+                        await this.SpawnEventMobsAsync(gameContext, ccsMap, "ccs", mobId, 15, null, null, ccsMatch).ConfigureAwait(false);
                     }
                 }
 
@@ -561,7 +632,7 @@ public sealed class SeasonNineEventsPlugIn :
                     gameContext,
                     $"[Chaos Castle Survival] Portal is OPEN (Lv.{cfg.ChaosCastleSurvivalMinLevel}+)! Type /ccs to enter!",
                     $"[Hỗn Nguyên Lâu Sinh Tồn] Cổng đã MỞ (Cấp {cfg.ChaosCastleSurvivalMinLevel}+)! Gõ /ccs để tham gia!").ConfigureAwait(false);
-                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "ccs", EventName = "Chaos Castle Survival", CompletedAtUtc = DateTime.UtcNow, Summary = "Started", Count = 30 });
+                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "ccs", EventName = "Chaos Castle Survival", CompletedAtUtc = ccsNow, Summary = "Started", Count = 30 });
                 return "Ok";
 
             case "tsquare":
@@ -570,19 +641,23 @@ public sealed class SeasonNineEventsPlugIn :
                     return "Disabled";
                 }
 
+                var tsNow = this.UtcNow();
                 var tsMinutes = Math.Max(5, cfg.TormentedSquareRoundMinutes * Math.Clamp(cfg.TormentedSquareRoundsCount, 1, 15));
-                this._activeDeadlinesUtc["tsquare"] = DateTime.UtcNow.AddMinutes(tsMinutes);
+                var tsDeadline = tsNow.AddMinutes(tsMinutes);
+                this._activeDeadlinesUtc["tsquare"] = tsDeadline;
+                var tsMatch = new ActiveEventMatch("tsquare", gameContext, tsNow, tsDeadline) { CurrentRound = 1 };
+                this._activeMatches["tsquare"] = tsMatch;
                 if (await gameContext.GetMapAsync(102).ConfigureAwait(false) is { } tsMap)
                 {
                     var roundOne = SeasonNineEventsEngine.TormentedSquareRounds[0];
-                    await this.SpawnEventMobsAsync(gameContext, tsMap, "tsquare", roundOne.MonsterNumber, 20, null, null).ConfigureAwait(false);
+                    await this.SpawnEventMobsAsync(gameContext, tsMap, "tsquare", roundOne.MonsterNumber, 20, null, null, tsMatch).ConfigureAwait(false);
                 }
 
                 await this.BroadcastGoldenAsync(
                     gameContext,
                     "[Tormented Square] Survival waves OPEN! Form a party and type /tsquare!",
                     "[Quảng Trường Đau Khổ] Chiến trường sinh tồn ĐÃ MỞ! Lập tổ đội và gõ /tsquare!").ConfigureAwait(false);
-                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "tsquare", EventName = "Tormented Square", CompletedAtUtc = DateTime.UtcNow, Summary = "Started", Count = 20 });
+                this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry { EventKey = "tsquare", EventName = "Tormented Square", CompletedAtUtc = tsNow, Summary = "Started", Count = 20 });
                 return "Ok";
 
             case "uruk":
@@ -649,7 +724,8 @@ public sealed class SeasonNineEventsPlugIn :
         short monsterNumber,
         ushort count,
         byte? x,
-        byte? y)
+        byte? y,
+        ActiveEventMatch? match = null)
     {
         var definition = gameContext.Configuration.Monsters.FirstOrDefault(m => m.Number == monsterNumber);
         if (definition is null)
@@ -694,10 +770,68 @@ public sealed class SeasonNineEventsPlugIn :
             {
                 bucket.Add(mob);
             }
+
+            this._mobToEventKey[mob] = eventKey;
+            match?.RegisterMob(mob);
         }
     }
 
-    private async ValueTask CleanupExpiredEventsAsync(IGameContext gameContext, DateTime utcNow)
+    private async ValueTask TickActiveMatchesAsync(IGameContext gameContext, SeasonNineEventsConfiguration cfg, DateTime utcNow)
+    {
+        if (!this._activeMatches.TryGetValue("ccs", out var ccsMatch) || ccsMatch.Completed || utcNow >= ccsMatch.DeadlineUtc)
+        {
+            return;
+        }
+
+        var totalSeconds = Math.Max(1.0, (ccsMatch.DeadlineUtc - ccsMatch.StartedAtUtc).TotalSeconds);
+        var elapsed = Math.Clamp((utcNow - ccsMatch.StartedAtUtc).TotalSeconds / totalSeconds, 0.0, 1.0);
+        var targetStage = elapsed >= 0.75 ? 3 : elapsed >= 0.50 ? 2 : elapsed >= 0.25 ? 1 : 0;
+        if (targetStage <= ccsMatch.ShrinkingStage)
+        {
+            return;
+        }
+
+        ccsMatch.ShrinkingStage = targetStage;
+        var safeRadius = targetStage switch
+        {
+            1 => 24,
+            2 => 16,
+            _ => 8,
+        };
+
+        var eliminated = new List<Player>();
+        await gameContext.ForEachPlayerAsync(p =>
+        {
+            if (p.CurrentMap?.Definition.Number == 97
+                && !Bots.BotFairnessRules.IsBot(p)
+                && p.IsAlive
+                && !ccsMatch.EliminatedPlayers.ContainsKey(p)
+                && Math.Max(Math.Abs(p.Position.X - 33), Math.Abs(p.Position.Y - 91)) > safeRadius)
+            {
+                eliminated.Add(p);
+            }
+
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+
+        foreach (var fallen in eliminated)
+        {
+            ccsMatch.EliminatedPlayers.TryAdd(fallen, 1);
+            await this.SendLocalizedBlueAsync(
+                fallen,
+                "The collapsing Chaos Castle floor eliminated you!",
+                "Sàn Hỗn Nguyên Lâu sụp đổ đã loại bạn!").ConfigureAwait(false);
+            await this.WarpPlayerToMapAsync(fallen, 0, 125, 125).ConfigureAwait(false);
+        }
+
+        await this.BroadcastGoldenAsync(
+            gameContext,
+            $"[Chaos Castle Survival] Arena shrinking stage {targetStage} (safe radius {safeRadius})!",
+            $"[Hỗn Nguyên Lâu Sinh Tồn] Đấu trường thu hẹp giai đoạn {targetStage} (bán kính {safeRadius})!").ConfigureAwait(false);
+        await this.TryCompleteChaosCastleSurvivalAsync(ccsMatch, cfg, isTimeout: false).ConfigureAwait(false);
+    }
+
+    private async ValueTask CleanupExpiredEventsAsync(IGameContext gameContext, SeasonNineEventsConfiguration cfg, DateTime utcNow)
     {
         foreach (var pair in this._activeDeadlinesUtc.ToArray())
         {
@@ -706,26 +840,528 @@ public sealed class SeasonNineEventsPlugIn :
                 continue;
             }
 
-            if (this._activeDeadlinesUtc.TryRemove(pair.Key, out _)
-                && this._spawnedMobsByEvent.TryRemove(pair.Key, out var mobs))
+            if (this._activeMatches.TryRemove(pair.Key, out var match) && !match.Completed)
             {
-                foreach (var mob in mobs)
+                switch (pair.Key)
                 {
-                    try
-                    {
-                        if (mob.CurrentMap is { } map)
-                        {
-                            await map.RemoveAsync(mob).ConfigureAwait(false);
-                        }
+                    case "acheron":
+                        await this.CompleteAcheronAsync(match, cfg, won: false).ConfigureAwait(false);
+                        break;
+                    case "arca":
+                        await this.CompleteArcaBattleAsync(match, cfg, isTimeout: true).ConfigureAwait(false);
+                        break;
+                    case "ccs":
+                        await this.TryCompleteChaosCastleSurvivalAsync(match, cfg, isTimeout: true).ConfigureAwait(false);
+                        break;
+                    case "tsquare":
+                        await this.CompleteTormentedSquareAsync(match, cfg, completedAllWaves: false).ConfigureAwait(false);
+                        break;
+                }
+            }
 
-                        mob.Dispose();
-                    }
-                    catch (Exception ex)
+            await this.DespawnEventMobsAsync(gameContext, pair.Key).ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask DespawnEventMobsAsync(IGameContext gameContext, string eventKey)
+    {
+        this._activeDeadlinesUtc.TryRemove(eventKey, out _);
+        if (!this._spawnedMobsByEvent.TryRemove(eventKey, out var mobs))
+        {
+            return;
+        }
+
+        foreach (var mob in mobs)
+        {
+            this._mobToEventKey.TryRemove(mob, out _);
+            try
+            {
+                if (mob.CurrentMap is { } map)
+                {
+                    await map.RemoveAsync(mob).ConfigureAwait(false);
+                }
+
+                mob.Dispose();
+            }
+            catch (Exception ex)
+            {
+                gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>()
+                    .LogDebug(ex, "Cleanup error removing mob for {EventKey}.", eventKey);
+            }
+        }
+    }
+
+    private async ValueTask CompleteAcheronAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool won)
+    {
+        if (!match.TryComplete())
+        {
+            return;
+        }
+
+        if (won)
+        {
+            var winners = match.GetTopScorersOrParticipants(allParticipants: true);
+            foreach (var winner in winners)
+            {
+                var login = winner.Account?.LoginName ?? string.Empty;
+                var charName = winner.SelectedCharacter?.Name ?? winner.Name;
+                await this.DeliverRewardAsync(
+                    match.GameContext,
+                    winner,
+                    login,
+                    charName,
+                    cfg.AcheronGuardianRewardZen,
+                    cfg.AcheronGuardianRewardCoins,
+                    cfg.AcheronGuardianRewardCoinType,
+                    cfg.AcheronGuardianRewardItemGroup,
+                    cfg.AcheronGuardianRewardItemNumber,
+                    0,
+                    1,
+                    "Acheron Guardian Victory",
+                    "Chiến Thắng Hộ Vệ Acheron",
+                    cfg,
+                    $"s9-acheron-{match.RunId}-{login}").ConfigureAwait(false);
+            }
+
+            await this.BroadcastGoldenAsync(
+                match.GameContext,
+                "[Acheron Guardian] Obelisks defended! Defenders received their victory rewards!",
+                "[Hộ Vệ Acheron] Tháp Ánh Sáng đã được bảo vệ! Chiến binh tham chiến đã nhận thưởng!").ConfigureAwait(false);
+            this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+            {
+                EventKey = "acheron",
+                EventName = "Acheron Guardian",
+                CompletedAtUtc = this.UtcNow(),
+                Summary = $"Victory ({winners.Count} defender(s))",
+                Count = winners.Count,
+            });
+        }
+        else
+        {
+            await this.BroadcastGoldenAsync(
+                match.GameContext,
+                "[Acheron Guardian] Time expired before the elemental invasion was cleared.",
+                "[Hộ Vệ Acheron] Hết thời gian bảo vệ trước khi quái nguyên tố bị tiêu diệt hết.").ConfigureAwait(false);
+            this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+            {
+                EventKey = "acheron",
+                EventName = "Acheron Guardian",
+                CompletedAtUtc = this.UtcNow(),
+                Summary = "Failed (time expired)",
+                Count = 0,
+            });
+        }
+
+        this._activeMatches.TryRemove("acheron", out _);
+        await this.DespawnEventMobsAsync(match.GameContext, "acheron").ConfigureAwait(false);
+    }
+
+    private async ValueTask CompleteArcaBattleAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool isTimeout)
+    {
+        if (!match.TryComplete())
+        {
+            return;
+        }
+
+        var winners = match.GetArcaWinners();
+        foreach (var winner in winners)
+        {
+            var login = winner.Account?.LoginName ?? string.Empty;
+            var charName = winner.SelectedCharacter?.Name ?? winner.Name;
+            await this.DeliverRewardAsync(
+                match.GameContext,
+                winner,
+                login,
+                charName,
+                cfg.ArcaBattleWinnerZen,
+                cfg.ArcaBattleWinnerCoins,
+                cfg.ArcaBattleWinnerCoinType,
+                -1,
+                0,
+                0,
+                0,
+                "Arca Battle Victory",
+                "Chiến Thắng Chiến Trường Arca",
+                cfg,
+                $"s9-arca-{match.RunId}-{login}").ConfigureAwait(false);
+        }
+
+        var label = winners.Count > 0 ? $"{winners[0].SelectedCharacter?.Name ?? winners[0].Name}" : "No winner";
+        await this.BroadcastGoldenAsync(
+            match.GameContext,
+            winners.Count > 0
+                ? $"[Arca Battle] Victory claimed ({winners.Count} winner(s), lead: {label})!"
+                : "[Arca Battle] Ended with no qualifying winners.",
+            winners.Count > 0
+                ? $"[Chiến Trường Arca] Đã phân định thắng lợi ({winners.Count} người thắng, dẫn đầu: {label})!"
+                : "[Chiến Trường Arca] Kết thúc không có người chiến thắng.").ConfigureAwait(false);
+        this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+        {
+            EventKey = "arca",
+            EventName = "Arca Battle",
+            CompletedAtUtc = this.UtcNow(),
+            Summary = isTimeout ? $"Time limit ({label})" : $"Conquered ({label})",
+            Count = winners.Count,
+        });
+
+        this._activeMatches.TryRemove("arca", out _);
+        await this.DespawnEventMobsAsync(match.GameContext, "arca").ConfigureAwait(false);
+    }
+
+    private async ValueTask TryCompleteChaosCastleSurvivalAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool isTimeout)
+    {
+        if (match.Completed)
+        {
+            return;
+        }
+
+        var survivors = new List<Player>();
+        await match.GameContext.ForEachPlayerAsync(p =>
+        {
+            if (p.CurrentMap?.Definition.Number == 97
+                && !Bots.BotFairnessRules.IsBot(p)
+                && p.IsAlive
+                && !match.EliminatedPlayers.ContainsKey(p)
+                && !p.PlayerState.CurrentState.IsDisconnectedOrFinished())
+            {
+                survivors.Add(p);
+            }
+
+            return Task.CompletedTask;
+        }).ConfigureAwait(false);
+
+        var mobsCleared = match.RemainingMobs == 0;
+        var shouldFinish = isTimeout || (mobsCleared && survivors.Count <= 1);
+        if (!shouldFinish || !match.TryComplete())
+        {
+            return;
+        }
+
+        var champion = survivors.OrderByDescending(p => match.GetScore(p)).FirstOrDefault()
+            ?? match.GetTopScorersOrParticipants(allParticipants: false).FirstOrDefault();
+
+        if (champion is not null)
+        {
+            var tz = TimetableEngine.ResolveTimeZone(cfg.TimeZone);
+            var localNow = TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), tz);
+            var stage = SeasonNineEventsEngine.ResolveTournamentStage(
+                localNow.Day,
+                cfg.ChaosCastleSurvivalEliminationDays,
+                cfg.ChaosCastleSurvivalSemiFinalDays,
+                cfg.ChaosCastleSurvivalFinalDay);
+            var giftNumber = SeasonNineEventsEngine.ResolveChaosCastleSurvivalGiftNumber(stage);
+            var login = champion.Account?.LoginName ?? string.Empty;
+            var charName = champion.SelectedCharacter?.Name ?? champion.Name;
+
+            await this.DeliverRewardAsync(
+                match.GameContext,
+                champion,
+                login,
+                charName,
+                cfg.ChaosCastleSurvivalWinnerZen,
+                cfg.ChaosCastleSurvivalWinnerCoins,
+                cfg.ChaosCastleSurvivalWinnerCoinType,
+                14,
+                giftNumber,
+                0,
+                1,
+                $"Chaos Castle Survival ({stage}) Winner",
+                $"Vô Địch Hỗn Nguyên Lâu Sinh Tồn ({stage})",
+                cfg,
+                $"s9-ccs-{match.RunId}-{login}").ConfigureAwait(false);
+
+            if (stage == SeasonNineEventsEngine.TournamentStage.Final && cfg.ChaosCastleSurvivalFinalAwardItemGroup >= 0)
+            {
+                await this.DeliverRewardAsync(
+                    match.GameContext,
+                    champion,
+                    login,
+                    charName,
+                    0,
+                    0,
+                    cfg.ChaosCastleSurvivalWinnerCoinType,
+                    cfg.ChaosCastleSurvivalFinalAwardItemGroup,
+                    cfg.ChaosCastleSurvivalFinalAwardItemNumber,
+                    0,
+                    1,
+                    "Chaos Castle Survival Champion Badge",
+                    "Huy Hiệu Vô Địch Hỗn Nguyên Lâu Sinh Tồn",
+                    cfg,
+                    $"s9-ccs-badge-{match.RunId}-{login}").ConfigureAwait(false);
+            }
+
+            await this.BroadcastGoldenAsync(
+                match.GameContext,
+                $"[Chaos Castle Survival] {charName} won ({stage})!",
+                $"[Hỗn Nguyên Lâu Sinh Tồn] {charName} đã chiến thắng ({stage})!").ConfigureAwait(false);
+            this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+            {
+                EventKey = "ccs",
+                EventName = "Chaos Castle Survival",
+                CompletedAtUtc = this.UtcNow(),
+                Summary = $"{charName} won ({stage})",
+                Count = 1,
+            });
+        }
+        else
+        {
+            this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+            {
+                EventKey = "ccs",
+                EventName = "Chaos Castle Survival",
+                CompletedAtUtc = this.UtcNow(),
+                Summary = "Ended (no survivor)",
+                Count = 0,
+            });
+        }
+
+        this._activeMatches.TryRemove("ccs", out _);
+        await this.DespawnEventMobsAsync(match.GameContext, "ccs").ConfigureAwait(false);
+    }
+
+    private async ValueTask AdvanceOrCompleteTormentedSquareAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool isTimeout)
+    {
+        if (match.Completed)
+        {
+            return;
+        }
+
+        var roundIndex = Math.Clamp(match.CurrentRound - 1, 0, SeasonNineEventsEngine.TormentedSquareRounds.Count - 1);
+        var currentSpec = SeasonNineEventsEngine.TormentedSquareRounds[roundIndex];
+        match.AwardRoundBonusPoints(currentSpec.PointReward);
+
+        var maxRounds = Math.Clamp(cfg.TormentedSquareRoundsCount, 1, SeasonNineEventsEngine.TormentedSquareRounds.Count);
+        if (!isTimeout && match.CurrentRound < maxRounds)
+        {
+            match.CurrentRound++;
+            var nextSpec = SeasonNineEventsEngine.TormentedSquareRounds[match.CurrentRound - 1];
+            if (await match.GameContext.GetMapAsync(102).ConfigureAwait(false) is { } tsMap)
+            {
+                var spawnCount = (ushort)(nextSpec.IsBossRound ? Math.Min(nextSpec.Count, 5) : Math.Min(nextSpec.Count, 20));
+                await this.SpawnEventMobsAsync(match.GameContext, tsMap, "tsquare", nextSpec.MonsterNumber, spawnCount, null, null, match).ConfigureAwait(false);
+            }
+
+            await this.BroadcastGoldenAsync(
+                match.GameContext,
+                nextSpec.IsBossRound
+                    ? $"[Tormented Square] Boss Round {match.CurrentRound}/{maxRounds}!"
+                    : $"[Tormented Square] Wave {match.CurrentRound}/{maxRounds} started!",
+                nextSpec.IsBossRound
+                    ? $"[Quảng Trường Đau Khổ] Vòng Boss {match.CurrentRound}/{maxRounds}!"
+                    : $"[Quảng Trường Đau Khổ] Đợt quái {match.CurrentRound}/{maxRounds} bắt đầu!").ConfigureAwait(false);
+            return;
+        }
+
+        await this.CompleteTormentedSquareAsync(match, cfg, completedAllWaves: !isTimeout).ConfigureAwait(false);
+    }
+
+    private async ValueTask CompleteTormentedSquareAsync(ActiveEventMatch match, SeasonNineEventsConfiguration cfg, bool completedAllWaves)
+    {
+        if (!match.TryComplete())
+        {
+            return;
+        }
+
+        var winners = match.GetTopScorersOrParticipants(allParticipants: false);
+        var tz = TimetableEngine.ResolveTimeZone(cfg.TimeZone);
+        var localNow = TimeZoneInfo.ConvertTimeFromUtc(this.UtcNow(), tz);
+        var inClaimWindow = SeasonNineEventsEngine.IsInRewardDayRange(localNow.Day, cfg.TormentedSquareRewardDayFrom, cfg.TormentedSquareRewardDayTo);
+
+        foreach (var winner in winners)
+        {
+            var login = winner.Account?.LoginName ?? string.Empty;
+            var charName = winner.SelectedCharacter?.Name ?? winner.Name;
+            await this.DeliverRewardAsync(
+                match.GameContext,
+                winner,
+                login,
+                charName,
+                cfg.TormentedSquareWinnerZen,
+                cfg.TormentedSquareWinnerCoins,
+                cfg.TormentedSquareWinnerCoinType,
+                -1,
+                0,
+                0,
+                0,
+                "Tormented Square Champion",
+                "Chiến Thắng Quảng Trường Đau Khổ",
+                cfg,
+                $"s9-tsquare-{match.RunId}-{login}").ConfigureAwait(false);
+        }
+
+        var leadName = winners.Count > 0 ? winners[0].SelectedCharacter?.Name ?? winners[0].Name : "None";
+        var windowNoteEn = inClaimWindow ? " (Tournament claim window open)" : string.Empty;
+        var windowNoteVi = inClaimWindow ? " (Đang mở ngày nhận thưởng giải đấu)" : string.Empty;
+        await this.BroadcastGoldenAsync(
+            match.GameContext,
+            winners.Count > 0
+                ? $"[Tormented Square] Finished at Round {match.CurrentRound}! Winner: {leadName}{windowNoteEn}."
+                : "[Tormented Square] Ended with no scorers.",
+            winners.Count > 0
+                ? $"[Quảng Trường Đau Khổ] Kết thúc ở vòng {match.CurrentRound}! Thắng: {leadName}{windowNoteVi}."
+                : "[Quảng Trường Đau Khổ] Kết thúc không có người ghi điểm.").ConfigureAwait(false);
+        this.GetStore(cfg).RecordHistory(new S9EventHistoryEntry
+        {
+            EventKey = "tsquare",
+            EventName = "Tormented Square",
+            CompletedAtUtc = this.UtcNow(),
+            Summary = completedAllWaves ? $"Cleared {match.CurrentRound} waves ({leadName})" : $"Ended wave {match.CurrentRound} ({leadName})",
+            Count = winners.Count,
+        });
+
+        this._activeMatches.TryRemove("tsquare", out _);
+        await this.DespawnEventMobsAsync(match.GameContext, "tsquare").ConfigureAwait(false);
+    }
+
+    private sealed class ActiveEventMatch(string eventKey, IGameContext gameContext, DateTime startedAtUtc, DateTime deadlineUtc)
+    {
+        private readonly object _sync = new();
+        private readonly HashSet<Monster> _aliveMobs = [];
+        private readonly Dictionary<Player, int> _scores = [];
+        private readonly HashSet<Player> _roundKillers = [];
+        private readonly Dictionary<uint, int> _guildScores = [];
+        private int _completed;
+
+        public string RunId { get; } = Guid.NewGuid().ToString("N")[..12];
+
+        public string EventKey { get; } = eventKey;
+
+        public IGameContext GameContext { get; } = gameContext;
+
+        public DateTime StartedAtUtc { get; } = startedAtUtc;
+
+        public DateTime DeadlineUtc { get; } = deadlineUtc;
+
+        public int CurrentRound { get; set; }
+
+        public int ShrinkingStage { get; set; }
+
+        public ConcurrentDictionary<Player, byte> EliminatedPlayers { get; } = new();
+
+        public bool Completed => Volatile.Read(ref this._completed) == 1;
+
+        public int RemainingMobs
+        {
+            get
+            {
+                lock (this._sync)
+                {
+                    return this._aliveMobs.Count;
+                }
+            }
+        }
+
+        public bool TryComplete() => Interlocked.Exchange(ref this._completed, 1) == 0;
+
+        public void RegisterMob(Monster mob)
+        {
+            lock (this._sync)
+            {
+                this._aliveMobs.Add(mob);
+            }
+        }
+
+        public void RecordKill(Player killer, int points)
+        {
+            lock (this._sync)
+            {
+                this._scores[killer] = this._scores.GetValueOrDefault(killer) + points;
+                this._roundKillers.Add(killer);
+                if (killer.GuildStatus is { GuildId: > 0 } gs)
+                {
+                    this._guildScores[gs.GuildId] = this._guildScores.GetValueOrDefault(gs.GuildId) + points;
+                }
+            }
+        }
+
+        public bool OnMobKilled(Monster mob, Player? killer, int points)
+        {
+            lock (this._sync)
+            {
+                this._aliveMobs.Remove(mob);
+                if (killer is not null)
+                {
+                    this._scores[killer] = this._scores.GetValueOrDefault(killer) + points;
+                    this._roundKillers.Add(killer);
+                    if (killer.GuildStatus is { GuildId: > 0 } gs)
                     {
-                        gameContext.LoggerFactory.CreateLogger<SeasonNineEventsPlugIn>()
-                            .LogDebug(ex, "Cleanup error removing mob for {EventKey}.", pair.Key);
+                        this._guildScores[gs.GuildId] = this._guildScores.GetValueOrDefault(gs.GuildId) + points;
                     }
                 }
+
+                return this._aliveMobs.Count == 0;
+            }
+        }
+
+        public void AddScore(Player player, int points)
+        {
+            lock (this._sync)
+            {
+                this._scores[player] = this._scores.GetValueOrDefault(player) + points;
+            }
+        }
+
+        public int GetScore(Player player)
+        {
+            lock (this._sync)
+            {
+                return this._scores.GetValueOrDefault(player);
+            }
+        }
+
+        public void AwardRoundBonusPoints(int bonusPoints)
+        {
+            lock (this._sync)
+            {
+                foreach (var player in this._roundKillers)
+                {
+                    this._scores[player] = this._scores.GetValueOrDefault(player) + bonusPoints;
+                }
+
+                this._roundKillers.Clear();
+            }
+        }
+
+        public List<Player> GetTopScorersOrParticipants(bool allParticipants)
+        {
+            lock (this._sync)
+            {
+                if (this._scores.Count == 0)
+                {
+                    return [];
+                }
+
+                if (allParticipants)
+                {
+                    return this._scores.OrderByDescending(kv => kv.Value).Select(kv => kv.Key).ToList();
+                }
+
+                var best = this._scores.Values.Max();
+                return this._scores.Where(kv => kv.Value == best).Select(kv => kv.Key).ToList();
+            }
+        }
+
+        public List<Player> GetArcaWinners()
+        {
+            lock (this._sync)
+            {
+                if (this._guildScores.Count > 0)
+                {
+                    var winningGuildId = this._guildScores.OrderByDescending(kv => kv.Value).First().Key;
+                    var guildWinners = this._scores.Keys.Where(p => p.GuildStatus?.GuildId == winningGuildId).ToList();
+                    if (guildWinners.Count > 0)
+                    {
+                        return guildWinners;
+                    }
+                }
+
+                if (this._scores.Count == 0)
+                {
+                    return [];
+                }
+
+                var best = this._scores.Values.Max();
+                return this._scores.Where(kv => kv.Value == best).Select(kv => kv.Key).ToList();
             }
         }
     }

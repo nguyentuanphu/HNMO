@@ -5,13 +5,17 @@
 // Only active when "Launcher:Enabled" is true, which the HNMO folder sets; in
 // development the server and database are started separately.
 
+using System.Buffers;
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Web;
 
 internal sealed class LauncherOptions
 {
@@ -74,15 +78,39 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 {
     // Season 6.3's database in the launcher's save game database (Season 9 and the Arena add _s9 / _arena).
     private const string MainDatabaseName = "hnmo";
+    internal const string LastShutdownFileName = "last-shutdown.json";
 
-    private static readonly TimeSpan DatabaseStartTimeout = TimeSpan.FromSeconds(60);
+    // Allow up to 10 minutes for cold/crash-recovery PG startup under 3- or 4-realm host CPU contention.
+    internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
+    internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
     private static readonly HttpClient CrashWebhookClient = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
+
+    internal static TimeSpan GracefulStopTimeout { get; set; } = TimeSpan.FromSeconds(5);
+    internal static TimeSpan SecondaryStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
+    internal static TimeSpan EndpointWaitWindow { get; set; } = TimeSpan.FromMilliseconds(150);
+    internal Func<Process, bool>? KillProcessForTests { get; set; }
 
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    private readonly SemaphoreSlim _databaseStartLock = new(1, 1);
+    private readonly object _cancelGate = new();
+    private readonly ConcurrentDictionary<string, ControlOperationState> _operations = new(StringComparer.Ordinal);
+    private static int _globalRestoreInProgressCount;
+    private int _restoreInProgressCount;
+    private string? _activeRestoreRunId;
     private Process? _server;
+    private long _serverGeneration;
+    private string? _serverShutdownToken;
+    private string? _lastPrimaryError;
     private static HostSettings? LoadLiveHostSettings(LauncherOptions options) =>
         string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+
+    private string PrimaryAdminUrl()
+    {
+        var adminPort = LoadLiveHostSettings(options)?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        return new UriBuilder(options.AdminUrl) { Port = adminPort }.Uri.ToString().TrimEnd('/');
+    }
 
     private static string SecondaryAdminUrl(LauncherOptions options, int offset)
     {
@@ -124,12 +152,23 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private Task<bool>? _earlyOpen;
     private int _stopped;
     private volatile bool _intentionalStop;
+    private volatile bool _primaryIntentionalStop;
     private volatile string? _downReason;
+
+    private string SecondaryPidFile(string season) => Path.Combine(this.Full(options.SavePath), $"server-{season}.pid");
     private volatile bool _serverRestarting;
     private long _serverStartedAtTicks;
     private int _serverZeroExitCount;
     private PosixSignalRegistration? _closeWindow;
     private CancellationTokenSource _shutdownCts = new();
+    private CancellationTokenSource _primaryStartCts = new();
+    private int _primaryCancelWaiters;
+    private int _allCancelWaiters;
+    private readonly object _shutdownSyncGate = new();
+    private volatile ShutdownOutcome? _lastShutdown;
+    private Task<ShutdownOutcome>? _activeShutdownTask;
+    private long _lifecycleEpoch;
+    private long _lastShutdownEpoch = -1;
 
     /// <summary>Gets the progress bar of the start that is running now (null otherwise); the console logger writes around it.</summary>
     internal static LaunchProgressReporter? ActiveProgress { get; private set; }
@@ -140,7 +179,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public bool IsLaunching { get; private set; }
 
     /// <summary>How long a start waits for Season 6.3's web readiness before it says the web game can't connect.</summary>
-    internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromSeconds(90);
+    internal static TimeSpan WebReadyTimeout { get; set; } = TimeSpan.FromMinutes(10);
 
     /// <summary>Gets or sets the web readiness of the Realms (set by Program.cs; none in tests).</summary>
     internal RealmReadiness? WebReadiness { get; set; }
@@ -171,6 +210,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public string? DownReason => this._downReason;
 
+    internal ShutdownOutcome? LastShutdown => this._lastShutdown ?? TryReadLastShutdown(this.SaveFullPath);
+
     internal IReadOnlyList<object> SecondaryStatusSnapshots() =>
         this._secondary.Select(s => (object)new
         {
@@ -186,7 +227,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             adminUrl = s.AdminUrl(),
         }).ToList();
 
-    internal IReadOnlyList<object> RealmStatusSnapshots()
+    internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
         var s6Running = this._server is { HasExited: false };
@@ -198,12 +239,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 ? "ready"
                 : s6Running || this.IsLaunching
                     ? "starting"
-                    : "stopped";
+                    : this._lastPrimaryError is not null || this._stage == (int)StartupStage.Failed
+                        ? "failed"
+                        : "stopped";
         var s6StartedTicks = Interlocked.Read(ref this._serverStartedAtTicks);
         var s6Elapsed = s6State is "starting" or "restarting" && s6StartedTicks > 0
             ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
             : null;
         var s6ConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+        var s6Online = onlineCounts is not null && onlineCounts.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Cnt) ? s6Cnt : 0;
 
         var list = new List<object>(1 + this._secondary.Length)
         {
@@ -215,12 +259,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running = s6Running,
                 webReady = s6WebReady,
                 state = s6State,
+                onlineCount = s6Online,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
                 downReason = s6Running ? null : this._downReason,
+                lastError = s6Running ? null : (this._lastPrimaryError ?? this.LastError),
                 webReason = s6Readiness?.Reason,
                 connectServerPort = s6ConnectPort,
-                adminUrl = options.AdminUrl,
+                adminUrl = this.PrimaryAdminUrl(),
             },
         };
 
@@ -238,11 +284,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         ? "ready"
                         : running
                             ? "starting"
-                            : "stopped";
+                            : s.LastError is not null
+                                ? "failed"
+                                : "stopped";
             var startedTicks = Interlocked.Read(ref s.StartedAtTicks);
             var elapsed = state is "starting" or "restarting" && startedTicks > 0
                 ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
                 : null;
+            var online = onlineCounts is not null && onlineCounts.TryGetValue(s.Season, out var secCnt) ? secCnt : 0;
             list.Add(new
             {
                 season = s.Season,
@@ -251,9 +300,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running,
                 webReady,
                 state,
+                onlineCount = online,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season == HnmoSeasonInstance.SeasonNine && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,
+                lastError = running ? null : s.LastError,
                 webReason = readiness?.Reason,
                 connectServerPort = s.ConnectPort(),
                 adminUrl = s.AdminUrl(),
@@ -263,65 +314,404 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return list;
     }
 
+    internal bool HasRealm(string season) =>
+        string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase)
+        || this._secondary.Any(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+
+    internal ControlOperationResult? TryGetOperation(string operationId) =>
+        this._operations.TryGetValue(operationId, out var op) ? op.ToResult() : null;
+
+    internal IReadOnlyList<ControlOperationResult> RecentOperations() =>
+        this._operations.Values
+            .OrderByDescending(o => o.StartedUtc)
+            .Take(10)
+            .Select(o => o.ToResult())
+            .ToList();
+
+    internal async Task<ControlOperationResult> BeginControlOperationAsync(
+        string action,
+        string? season,
+        Func<CancellationToken, Task<(bool Ok, string? Error)>> work,
+        CancellationToken waitToken = default,
+        CancellationToken operationToken = default)
+    {
+        var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
+        var state = new ControlOperationState(opId, action, season);
+        this._operations[opId] = state;
+        this.PruneOldOperations();
+
+        var workTask = Task.Run(async () =>
+        {
+            try
+            {
+                var (ok, error) = await work(operationToken).ConfigureAwait(false);
+                state.Complete(ok, ok ? null : (error ?? "Operation failed."));
+            }
+            catch (OperationCanceledException)
+            {
+                state.Complete(false, "Operation was cancelled.");
+            }
+            catch (Exception ex)
+            {
+                state.Complete(false, ex.Message);
+            }
+        }, CancellationToken.None);
+
+        try
+        {
+            using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(waitToken);
+            var completed = await Task.WhenAny(workTask, Task.Delay(EndpointWaitWindow, waitCts.Token)).ConfigureAwait(false);
+            if (completed == workTask)
+            {
+                waitCts.Cancel();
+                await workTask.ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        return state.ToResult();
+    }
+
+    private ControlOperationState CreateControlOperation(string action, string? season = null)
+    {
+        var opId = $"{action}-{(string.IsNullOrEmpty(season) ? "all" : season)}-{Guid.NewGuid():N}"[..24];
+        var state = new ControlOperationState(opId, action, season);
+        this._operations[opId] = state;
+        this.PruneOldOperations();
+        return state;
+    }
+
+    private void MarkLifecycleActive()
+    {
+        lock (this._shutdownSyncGate)
+        {
+            Interlocked.Increment(ref this._lifecycleEpoch);
+            if (this._activeShutdownTask is { IsCompleted: true })
+            {
+                this._activeShutdownTask = null;
+            }
+        }
+    }
+
+    private void PruneOldOperations()
+    {
+        if (this._operations.Count <= 64)
+        {
+            return;
+        }
+
+        foreach (var stale in this._operations.Values
+                     .Where(o => o.IsCompleted)
+                     .OrderBy(o => o.UpdatedUtc)
+                     .Take(this._operations.Count - 48)
+                     .Select(o => o.OperationId))
+        {
+            this._operations.TryRemove(stale, out _);
+        }
+    }
+
+    internal bool IsRestoreInProgress => Volatile.Read(ref this._restoreInProgressCount) > 0;
+
+    internal static bool IsAnyRestoreInProgress => Volatile.Read(ref _globalRestoreInProgressCount) > 0 || DatabaseRestoreLock.CurrentCount == 0;
+
+    internal string? ActiveRestoreRunId => Volatile.Read(ref this._activeRestoreRunId);
+
+    internal IReadOnlyList<RestoreSnapshotInfo> PruneAndListPendingSnapshots() =>
+        ControlOperations.PruneAndListPendingRestoreSnapshots(
+            this.SaveFullPath,
+            this.ActiveRestoreRunId,
+            pruneTempStreams: !this.IsRestoreInProgress && DatabaseRestoreLock.CurrentCount > 0);
+
+    private string? CheckPendingRestoreError()
+    {
+        var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+        if (UpdateApplier.IsSaveRestorePending(root) is { } pendingRestore)
+        {
+            return $"Restore the backup {pendingRestore} (from before the update) on the control page first: this version's game server never runs on the newer version's database.";
+        }
+
+        var inProgressSnapshot = this.PruneAndListPendingSnapshots().FirstOrDefault(static s => s.CanRollback);
+        if (inProgressSnapshot is not null)
+        {
+            return $"Previous restore ({inProgressSnapshot.Id}) was interrupted mid-restore; realms cannot start until you Roll back to the snapshot or Discard it on the Control page or Admin Panel. / Lần khôi phục trước ({inProgressSnapshot.Id}) đã bị gián đoạn giữa chừng; không thể khởi động máy chủ cho đến khi bạn Hoàn tác về bản chụp hoặc Bỏ bản chụp trên trang Control hoặc Admin Panel.";
+        }
+
+        return null;
+    }
+
+    private string? CheckStartBlockedError()
+    {
+        if (this.IsRestoreInProgress)
+        {
+            return "A backup restore is currently in progress; wait until restore completes before starting any realm. / Quá trình khôi phục sao lưu đang chạy; vui lòng đợi hoàn tất trước khi bật máy chủ.";
+        }
+
+        return this.CheckPendingRestoreError();
+    }
+
+    private string? CheckShutdownBlocksRestartError()
+    {
+        lock (this._shutdownSyncGate)
+        {
+            var epoch = Interlocked.Read(ref this._lifecycleEpoch);
+            if (this._activeShutdownTask is { IsCompleted: false })
+            {
+                return "HNMO shutdown is in progress; cannot run restart-all. / Quá trình tắt HNMO đang chạy; không thể khởi động lại toàn bộ.";
+            }
+
+            if (this._lastShutdownEpoch == epoch)
+            {
+                return "Cannot run restart-all after HNMO shutdown completed in this lifecycle. / Không thể khởi động lại toàn bộ sau khi quá trình tắt HNMO đã hoàn tất.";
+            }
+        }
+
+        return null;
+    }
+
+    private void BeginPrimaryStopWait()
+    {
+        lock (this._cancelGate)
+        {
+            this._primaryCancelWaiters++;
+            try
+            {
+                this._primaryStartCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private void EndPrimaryStopWait()
+    {
+        lock (this._cancelGate)
+        {
+            if (this._primaryCancelWaiters > 0)
+            {
+                this._primaryCancelWaiters--;
+            }
+        }
+    }
+
+    private static void BeginSecondaryStopWait(SecondaryProgram secondary)
+    {
+        lock (secondary.CancelGate)
+        {
+            secondary.CancelWaiters++;
+            try
+            {
+                secondary.StopCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private static void EndSecondaryStopWait(SecondaryProgram secondary)
+    {
+        lock (secondary.CancelGate)
+        {
+            if (secondary.CancelWaiters > 0)
+            {
+                secondary.CancelWaiters--;
+            }
+        }
+    }
+
+    private void BeginAllStopWait()
+    {
+        lock (this._cancelGate)
+        {
+            this._allCancelWaiters++;
+            this._primaryCancelWaiters++;
+            try
+            {
+                this._shutdownCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            try
+            {
+                this._primaryStartCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        foreach (var secondary in this._secondary)
+        {
+            BeginSecondaryStopWait(secondary);
+        }
+    }
+
+    private void EndAllStopWait()
+    {
+        foreach (var secondary in this._secondary)
+        {
+            EndSecondaryStopWait(secondary);
+        }
+
+        lock (this._cancelGate)
+        {
+            if (this._primaryCancelWaiters > 0)
+            {
+                this._primaryCancelWaiters--;
+            }
+
+            if (this._allCancelWaiters > 0)
+            {
+                this._allCancelWaiters--;
+            }
+        }
+    }
+
+    private void CancelPrimaryStart()
+    {
+        lock (this._cancelGate)
+        {
+            try
+            {
+                this._primaryStartCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private static void CancelSecondaryStart(SecondaryProgram secondary)
+    {
+        lock (secondary.CancelGate)
+        {
+            try
+            {
+                secondary.StopCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private void CancelAllStarts()
+    {
+        lock (this._cancelGate)
+        {
+            try
+            {
+                this._shutdownCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        this.CancelPrimaryStart();
+        foreach (var secondary in this._secondary)
+        {
+            CancelSecondaryStart(secondary);
+        }
+    }
+
     public async Task<bool> RestartRealmAsync(string season, CancellationToken cancellationToken = default)
     {
+        var (ok, _) = await this.RestartRealmDetailedAsync(season, cancellationToken).ConfigureAwait(false);
+        return ok;
+    }
+
+    internal async Task<(bool Ok, string? Error)> RestartRealmDetailedAsync(string season, CancellationToken cancellationToken = default)
+    {
+        if (this.IsRestoreInProgress)
+        {
+            var err = this.CheckStartBlockedError()!;
+            this.LastError = err;
+            logger.LogWarning("{Message}", err);
+            return (false, err);
+        }
+
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (this.CheckStartBlockedError() is { } pendingMsg)
+            {
+                this.LastError = pendingMsg;
+                logger.LogWarning("{Message}", pendingMsg);
+                return (false, pendingMsg);
+            }
+
             if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
             {
                 this._serverRestarting = true;
                 try
                 {
-                    logger.LogInformation("Restarting Season 6.3 (keeping any other running realms up)...");
+                    logger.LogInformation("Restarting Season 6.3 (keeping any other running realms and database up)...");
                     this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "restarting");
-                    if (this._server is { HasExited: false } proc)
+                    var stopOutcome = await this.StopPrimaryUnlockedAsync(forRestart: true, cancellationToken).ConfigureAwait(false);
+                    if (!stopOutcome.ProcessExited || !stopOutcome.GracefulSaveCommitted)
                     {
-                        try
-                        {
-                            proc.Kill(entireProcessTree: true);
-                            proc.WaitForExit(5000);
-                        }
-                        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-                        {
-                        }
+                        var err = stopOutcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping handle and database untouched.";
+                        this._lastPrimaryError = err;
+                        this.LastError = err;
+                        return (false, err);
                     }
 
-                    this._server = null;
-                    await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
-                    this._downReason = null;
-                    this._serverZeroExitCount = 0;
-                    this.StartServer();
-                    await WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                    await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                    var (started, startErr) = await this.StartPrimaryUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                    this._lastPrimaryError = started ? null : startErr;
+                    if (!started)
+                    {
+                        this.LastError = startErr;
+                    }
+
+                    return (started, startErr);
                 }
                 finally
                 {
                     this._serverRestarting = false;
                 }
-
-                return true;
             }
 
             var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
             if (secondary is null || !secondary.Enabled())
             {
-                return false;
+                return (false, $"Realm '{season}' is disabled or not registered.");
             }
 
             secondary.Restarting = true;
             try
             {
-                logger.LogInformation("Restarting {Name} (keeping Season 6.3 and any other running realms up)...", secondary.Name);
-                this.StopSecondary(secondary);
+                logger.LogInformation("Restarting {Name} (keeping Season 6.3, other realms, and database up)...", secondary.Name);
+                var stopOutcome = await this.StopSecondaryUnlockedAsync(secondary, forRestart: true, cancellationToken).ConfigureAwait(false);
+                if (!stopOutcome.ProcessExited || !stopOutcome.GracefulSaveCommitted)
+                {
+                    var err = stopOutcome.FailureReason ?? $"{secondary.Name} did not exit cleanly; keeping handle and database untouched.";
+                    secondary.LastError = err;
+                    return (false, err);
+                }
+
                 secondary.ZeroExitCount = 0;
-                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+                return await this.StartSecondaryUnlockedAsync(secondary, cancellationToken).ConfigureAwait(false);
             }
             finally
             {
                 secondary.Restarting = false;
             }
-
-            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed restarting realm {Season}.", season);
+            return (false, ex.Message);
         }
         finally
         {
@@ -331,28 +721,70 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task<bool> StartRealmAsync(string season, CancellationToken cancellationToken = default)
     {
-        if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+        var (ok, _) = await this.StartRealmDetailedAsync(season, cancellationToken).ConfigureAwait(false);
+        return ok;
+    }
+
+    internal async Task<(bool Ok, string? Error)> StartRealmDetailedAsync(string season, CancellationToken cancellationToken = default)
+    {
+        if (this.IsRestoreInProgress)
         {
-            await this.StartGameAsync(cancellationToken).ConfigureAwait(false);
-            return true;
+            var err = this.CheckStartBlockedError()!;
+            this.LastError = err;
+            logger.LogWarning("{Message}", err);
+            return (false, err);
         }
 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (this.CheckStartBlockedError() is { } pendingMsg)
+            {
+                this.LastError = pendingMsg;
+                logger.LogWarning("{Message}", pendingMsg);
+                return (false, pendingMsg);
+            }
+
+            if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+            {
+                if (this._server is { HasExited: false })
+                {
+                    return (true, null);
+                }
+
+                await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                var (started, err) = await this.StartPrimaryUnlockedAsync(cancellationToken).ConfigureAwait(false);
+                this._lastPrimaryError = started ? null : err;
+                if (!started)
+                {
+                    this.LastError = err;
+                }
+
+                return (started, err);
+            }
+
             var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
             if (secondary is null || !secondary.Enabled())
             {
-                return false;
+                return (false, $"Realm '{season}' is disabled or not registered.");
             }
 
-            if (secondary.Process is not { HasExited: false })
+            if (secondary.Process is { HasExited: false })
             {
-                secondary.ZeroExitCount = 0;
-                await this.StartSecondaryAsync(secondary, cancellationToken).ConfigureAwait(false);
+                return (true, null);
             }
 
-            return true;
+            secondary.ZeroExitCount = 0;
+            return await this.StartSecondaryUnlockedAsync(secondary, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed starting realm {Season}.", season);
+            return (false, ex.Message);
         }
         finally
         {
@@ -362,47 +794,81 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task<bool> StopRealmAsync(string season, CancellationToken cancellationToken = default)
     {
-        await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var (ok, _) = await this.StopRealmDetailedAsync(season, cancellationToken).ConfigureAwait(false);
+        return ok;
+    }
+
+    internal async Task<(bool Ok, string? Error)> StopRealmDetailedAsync(string season, CancellationToken cancellationToken = default)
+    {
+        var isS6 = string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase);
+        var targetSecondary = isS6 ? null : this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+        if (isS6)
+        {
+            this.BeginPrimaryStopWait();
+        }
+        else if (targetSecondary is not null)
+        {
+            BeginSecondaryStopWait(targetSecondary);
+        }
+
+        var acquired = false;
         try
         {
-            if (string.Equals(season, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase))
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+            if (isS6)
             {
-                this._intentionalStop = true;
-                this._downReason = "stopped";
-                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "stopped");
-                if (this._server is { HasExited: false } proc)
-                {
-                    try
-                    {
-                        proc.Kill(entireProcessTree: true);
-                        proc.WaitForExit(5000);
-                    }
-                    catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-                    {
-                    }
-                }
-
-                this._server = null;
-                return true;
+                var outcome = await this.StopPrimaryUnlockedAsync(forRestart: false, cancellationToken).ConfigureAwait(false);
+                return outcome.ProcessExited && outcome.GracefulSaveCommitted
+                    ? (true, null)
+                    : (false, outcome.FailureReason ?? "Season 6.3 did not exit cleanly; keeping process handle and database running.");
             }
 
-            var secondary = this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
-            if (secondary is null)
+            if (targetSecondary is null)
             {
-                return false;
+                return (false, $"Unknown realm '{season}'.");
             }
 
-            this.StopSecondary(secondary);
-            return true;
+            var secOutcome = await this.StopSecondaryUnlockedAsync(targetSecondary, forRestart: false, cancellationToken).ConfigureAwait(false);
+            return secOutcome.ProcessExited && secOutcome.GracefulSaveCommitted
+                ? (true, null)
+                : (false, secOutcome.FailureReason ?? $"{targetSecondary.Name} did not exit cleanly; keeping process handle and database running.");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed stopping realm {Season}.", season);
+            return (false, ex.Message);
         }
         finally
         {
-            this._lifecycleLock.Release();
+            if (isS6)
+            {
+                this.EndPrimaryStopWait();
+            }
+            else if (targetSecondary is not null)
+            {
+                EndSecondaryStopWait(targetSecondary);
+            }
+
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
         }
     }
 
     public async Task<(int Started, int Stopped)> SyncSecondaryProgramsAsync(CancellationToken cancellationToken = default)
     {
+        if (this.IsRestoreInProgress)
+        {
+            logger.LogWarning("Skipping secondary realm sync because a backup restore is in progress.");
+            return (0, 0);
+        }
+
         var started = 0;
         var stopped = 0;
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -420,15 +886,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
                 else if (secondary.Process is { HasExited: false })
                 {
-                    this.StopSecondary(secondary);
-                    stopped++;
+                    var outcome = await this.StopSecondaryUnlockedAsync(secondary, forRestart: false, cancellationToken).ConfigureAwait(false);
+                    if (outcome.ProcessExited)
+                    {
+                        stopped++;
+                    }
                 }
             }
 
             if (toStart.Count > 0)
             {
-                await Task.WhenAll(toStart.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
-                started = toStart.Count(s => s.Process is { HasExited: false });
+                if (this.CheckStartBlockedError() is { } pendingMsg)
+                {
+                    this.LastError = pendingMsg;
+                    logger.LogWarning("{Message}", pendingMsg);
+                    return (started, stopped);
+                }
+
+                var results = await Task.WhenAll(toStart.Select(s => this.StartSecondaryUnlockedAsync(s, cancellationToken))).ConfigureAwait(false);
+                started = results.Count(r => r.Success);
             }
         }
         finally
@@ -450,12 +926,40 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            this._lifecycleLock.Release();
+        }
+    }
+
+    private async Task EnsureDatabaseRunningUnlockedAsync(CancellationToken cancellationToken)
+    {
+        await this._databaseStartLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this._databaseStarted)
+            {
+                var pgCtl = this.PostgresTool("pg_ctl");
+                var alive = File.Exists(pgCtl)
+                    ? await this.DatabaseRunningAsync(cancellationToken).ConfigureAwait(false)
+                    : await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false);
+                if (alive)
+                {
+                    return;
+                }
+
+                logger.LogWarning("PostgreSQL is no longer running despite cached state; restarting database before starting realm.");
+                this._databaseStarted = false;
+            }
+
             Directory.CreateDirectory(this.LogDirectory);
             await this.StartDatabaseAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            this._lifecycleLock.Release();
+            this._databaseStartLock.Release();
         }
     }
 
@@ -478,15 +982,597 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public async Task RunVacuumAnalyzeAsync(CancellationToken cancellationToken)
     {
         var psql = this.PostgresTool("psql");
-        await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "hnmo", ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
+        var databases = await DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+        foreach (var db in databases)
+        {
+            await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken).ConfigureAwait(false);
+        }
     }
 
-    public async Task RestoreDatabaseSqlAsync(string sqlFilePath, CancellationToken cancellationToken)
+    private static readonly SemaphoreSlim DatabaseRestoreLock = new(1, 1);
+
+    public Task RestoreDatabaseSqlAsync(string sqlFilePath, CancellationToken cancellationToken)
     {
-        await this.EnsureDatabaseRunningAsync(cancellationToken).ConfigureAwait(false);
-        var psql = this.PostgresTool("psql");
-        await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'hnmo' AND pid <> pg_backend_pid();", "-c", "DROP DATABASE IF EXISTS hnmo;", "-c", "CREATE DATABASE hnmo;"], cancellationToken).ConfigureAwait(false);
-        await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "hnmo", ["-v", "ON_ERROR_STOP=1", "-f", sqlFilePath], cancellationToken).ConfigureAwait(false);
+        return this.RestoreDatabaseSqlAsync(
+            () => new FileStream(sqlFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 64 * 1024, useAsync: true),
+            cancellationToken);
+    }
+
+    public async Task RestoreDatabaseSqlAsync(Stream sqlStream, CancellationToken cancellationToken)
+    {
+        if (sqlStream.CanSeek)
+        {
+            await this.RestoreDatabaseSqlAsync(
+                () =>
+                {
+                    sqlStream.Position = 0;
+                    return new LeaveOpenReadStream(sqlStream);
+                },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        // Fallback for non-seekable caller streams: compress into an auto-deleted private temporary file so plaintext SQL never hits disk and heap stays bounded.
+        var scratchDir = Path.Combine(this.Full(options.SavePath), ControlOperations.RestoreSnapshotDirectoryName);
+        Directory.CreateDirectory(scratchDir);
+        OwnerOnlyPermissions.RestrictDirectory(scratchDir, logger);
+        var stagingPath = Path.Combine(scratchDir, $"stream-{Guid.NewGuid():N}.sql.gz");
+        using (File.Create(stagingPath))
+        {
+        }
+
+        OwnerOnlyPermissions.RestrictFile(stagingPath, logger);
+        await using var staging = new FileStream(
+            stagingPath,
+            FileMode.Create,
+            FileAccess.ReadWrite,
+            FileShare.None,
+            bufferSize: 64 * 1024,
+            FileOptions.Asynchronous | FileOptions.DeleteOnClose);
+        await using (var gzip = new GZipStream(staging, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            await sqlStream.CopyToAsync(gzip, 64 * 1024, cancellationToken).ConfigureAwait(false);
+        }
+
+        await this.RestoreDatabaseSqlAsync(
+            () =>
+            {
+                staging.Position = 0;
+                return new GZipStream(staging, CompressionMode.Decompress, leaveOpen: true);
+            },
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    internal bool AnyRealmProcessRunning()
+    {
+        if (this._server is { HasExited: false })
+        {
+            return true;
+        }
+
+        if (this._secondary.Any(s => s.Process is { HasExited: false }))
+        {
+            return true;
+        }
+
+        if (IsLivePidFile(this.ServerPidFile))
+        {
+            return true;
+        }
+
+        return this._secondary.Any(s => IsLivePidFile(this.SecondaryPidFile(s.Season)));
+    }
+
+    private static bool IsLivePidFile(string pidFilePath)
+    {
+        if (!File.Exists(pidFilePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var parts = File.ReadAllText(pidFilePath).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || !int.TryParse(parts[0], out var pid) || !long.TryParse(parts[1], out var started))
+            {
+                return false;
+            }
+
+            using var proc = Process.GetProcessById(pid);
+            return !proc.HasExited
+                && Math.Abs(proc.StartTime.ToUniversalTime().Ticks - started) <= TimeSpan.TicksPerSecond * 5;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    internal Func<bool>? IsUpdateInProgress { get; set; }
+
+    internal bool IsRestoreBlockedByUpdate(string? restoreFileName = null, string? saveDirectory = null)
+    {
+        if (this.IsUpdateInProgress?.Invoke() == true)
+        {
+            return true;
+        }
+
+        var installRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+        if (UpdateApplier.IsForwardUpdateActive(installRoot, restoreFileName))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            var saveParent = Path.GetDirectoryName(Path.GetFullPath(saveDirectory));
+            if (!string.IsNullOrWhiteSpace(saveParent)
+                && !string.Equals(saveParent, installRoot, StringComparison.OrdinalIgnoreCase)
+                && UpdateApplier.IsForwardUpdateActive(saveParent, restoreFileName))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    internal async Task<RestoreExecutionOutcome> ExecuteBackupRestoreAsync(
+        string saveDirectory,
+        string fileName,
+        InstallIdChoice choice,
+        bool allowDatabaseRestore,
+        CancellationToken cancellationToken = default,
+        bool allowMissingRealms = false)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
+        {
+            return new RestoreExecutionOutcome(
+                false,
+                false,
+                StatusCodes.Status409Conflict,
+                "restoreBlockedByUpdate",
+                "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
+        }
+
+        Interlocked.Increment(ref _globalRestoreInProgressCount);
+        Interlocked.Increment(ref this._restoreInProgressCount);
+        var lifecycleHeld = false;
+        var restoreHeld = false;
+        try
+        {
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lifecycleHeld = true;
+            await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            restoreHeld = true;
+
+            if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreBlockedByUpdate",
+                    "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
+            }
+
+            var origin = ControlOperations.InspectBackupOrigin(fullSaveDir, fileName);
+            if (origin.FromOtherFolder && choice == InstallIdChoice.NotGiven)
+            {
+                return new RestoreExecutionOutcome(
+                    Ok: false,
+                    DbRestored: false,
+                    StatusCode: StatusCodes.Status409Conflict,
+                    ErrorKey: "installIdChoiceRequired",
+                    Error: new InstallIdChoiceRequiredException().Message);
+            }
+
+            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
+            {
+                var err = stopReport.Error
+                    ?? "Cannot restore while a game realm is still running and could not be stopped. / Không thể khôi phục khi một cụm máy chủ vẫn đang chạy và chưa thể dừng.";
+                logger.LogError("Aborted backup restore of {File}: realms remained running ({Error}).", fileName, err);
+                return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreRealmsStillRunning", err);
+            }
+
+            if (!stopReport.DatabaseStoppedOk)
+            {
+                var err = $"Cannot restore because stopping the server failed ({stopReport.Error}). / Không thể khôi phục vì tắt máy chủ thất bại ({stopReport.Error}).";
+                logger.LogError("Aborted backup restore of {File}: database stop failed ({Error}).", fileName, stopReport.Error);
+                return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreStopFailed", err);
+            }
+
+            var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
+            var dbRestored = await DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
+                fullSaveDir,
+                fileName,
+                choice,
+                hasDatabaseSql,
+                hasDatabaseSql ? this.PostgresTool("psql") : null,
+                hasDatabaseSql ? this.PostgresTool("pg_dump") : null,
+                ct => this.EnsureDatabaseRunningUnlockedAsync(ct),
+                options.DatabasePort,
+                options.DatabasePassword,
+                p => OwnerOnlyPermissions.RestrictDirectory(p, logger),
+                p => OwnerOnlyPermissions.RestrictFile(p, logger),
+                runId => Volatile.Write(ref this._activeRestoreRunId, runId),
+                logger,
+                CancellationToken.None,
+                allowMissingRealms: allowMissingRealms).ConfigureAwait(false);
+
+            return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
+        }
+        finally
+        {
+            Volatile.Write(ref this._activeRestoreRunId, null);
+            if (restoreHeld)
+            {
+                DatabaseRestoreLock.Release();
+            }
+
+            if (lifecycleHeld)
+            {
+                this._lifecycleLock.Release();
+            }
+
+            Interlocked.Decrement(ref this._restoreInProgressCount);
+            Interlocked.Decrement(ref _globalRestoreInProgressCount);
+        }
+    }
+
+    internal async Task<RestoreExecutionOutcome> RollbackPendingSnapshotAsync(
+        string saveDirectory,
+        string snapshotId,
+        bool allowDatabaseRestore,
+        CancellationToken cancellationToken = default)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        if (this.IsRestoreBlockedByUpdate(null, fullSaveDir))
+        {
+            return new RestoreExecutionOutcome(
+                false,
+                false,
+                StatusCodes.Status409Conflict,
+                "restoreBlockedByUpdate",
+                "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.");
+        }
+
+        Interlocked.Increment(ref _globalRestoreInProgressCount);
+        Interlocked.Increment(ref this._restoreInProgressCount);
+        var lifecycleHeld = false;
+        var restoreHeld = false;
+        try
+        {
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lifecycleHeld = true;
+            await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            restoreHeld = true;
+
+            if (this.IsRestoreBlockedByUpdate(null, fullSaveDir))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreBlockedByUpdate",
+                    "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.");
+            }
+
+            var runDir = ControlOperations.ResolveRestoreSnapshotDirectory(fullSaveDir, snapshotId);
+            if (runDir is null)
+            {
+                return new RestoreExecutionOutcome(false, false, StatusCodes.Status404NotFound, "snapshotNotFound", "Snapshot not found. / Không tìm thấy bản chụp khôi phục.");
+            }
+
+            var manifest = ControlOperations.TryReadRestoreSnapshotManifest(runDir);
+            if (!ControlOperations.IsRollbackEligibleManifest(manifest))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "incompleteSnapshotCannotRollback",
+                    "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.");
+            }
+
+            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreRealmsStillRunning",
+                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
+            }
+
+            if (!stopReport.DatabaseStoppedOk)
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreStopFailed",
+                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
+            }
+
+            Volatile.Write(ref this._activeRestoreRunId, snapshotId);
+            var dbFiles = new List<(string Db, string File)>();
+            foreach (var sub in new[] { Path.Combine(runDir, "db"), runDir })
+            {
+                if (!Directory.Exists(sub))
+                {
+                    continue;
+                }
+
+                foreach (var file in Directory.EnumerateFiles(sub, "*.sql.gz", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (name.StartsWith("stream-", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var db = name[..^".sql.gz".Length];
+                    if (IsSafeDatabaseIdentifier(db) && !dbFiles.Any(x => x.Db == db))
+                    {
+                        dbFiles.Add((db, file));
+                    }
+                }
+            }
+
+            var preExisting = new HashSet<string>(manifest?.PreExistingDatabases ?? dbFiles.Select(x => x.Db), StringComparer.Ordinal);
+            var newlyCreatedDbs = (manifest?.TargetDatabases ?? [])
+                .Where(db => IsSafeDatabaseIdentifier(db) && !preExisting.Contains(db))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+            var dbRestored = false;
+            if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0))
+            {
+                await this.EnsureDatabaseRunningUnlockedAsync(CancellationToken.None).ConfigureAwait(false);
+                var psql = this.PostgresTool("psql");
+                foreach (var created in newlyCreatedDbs)
+                {
+                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, created, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                foreach (var (db, file) in dbFiles)
+                {
+                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, file, CancellationToken.None).ConfigureAwait(false);
+                    dbRestored = true;
+                }
+            }
+
+            ControlOperations.RollbackLiveSaveFilesFromSnapshot(fullSaveDir, runDir);
+            Directory.Delete(runDir, recursive: true);
+            logger.LogInformation("Rolled back pre-restore crash snapshot {SnapshotId} (dbRestored={DbRestored}).", snapshotId, dbRestored);
+            return new RestoreExecutionOutcome(
+                true,
+                dbRestored,
+                StatusCodes.Status200OK,
+                null,
+                dbRestored
+                    ? "Rolled back save files and databases from crash snapshot. / Đã khôi phục tệp lưu và cơ sở dữ liệu về bản chụp trước sự cố."
+                    : "Rolled back save files from crash snapshot. / Đã khôi phục tệp lưu về bản chụp trước sự cố.");
+        }
+        finally
+        {
+            Volatile.Write(ref this._activeRestoreRunId, null);
+            if (restoreHeld)
+            {
+                DatabaseRestoreLock.Release();
+            }
+
+            if (lifecycleHeld)
+            {
+                this._lifecycleLock.Release();
+            }
+
+            Interlocked.Decrement(ref this._restoreInProgressCount);
+            Interlocked.Decrement(ref _globalRestoreInProgressCount);
+        }
+    }
+
+    public async Task RestoreDatabaseSqlAsync(Func<Stream> openSqlStream, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string>? sectionDatabases;
+        await using (var scanStream = openSqlStream())
+        {
+            sectionDatabases = await DatabaseRestoreCoordinator.InspectDumpSectionsAsync(scanStream, cancellationToken).ConfigureAwait(false);
+        }
+
+        var targets = sectionDatabases ?? [MainDatabaseName];
+        var isMultiSection = sectionDatabases is not null;
+
+        Interlocked.Increment(ref _globalRestoreInProgressCount);
+        Interlocked.Increment(ref this._restoreInProgressCount);
+        var lifecycleHeld = false;
+        var restoreHeld = false;
+        try
+        {
+            // Acquire _lifecycleLock before DatabaseRestoreLock to match ExecuteBackupRestoreAsync / RollbackPendingSnapshotAsync lock order.
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lifecycleHeld = true;
+            await DatabaseRestoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            restoreHeld = true;
+
+            await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
+            var psql = this.PostgresTool("psql");
+            var pgDump = this.PostgresTool("pg_dump");
+
+            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
+            var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
+
+            var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(
+                this.Full(options.SavePath),
+                out var runId,
+                p => OwnerOnlyPermissions.RestrictDirectory(p, logger));
+            Volatile.Write(ref this._activeRestoreRunId, runId);
+            var snapshotPaths = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            var mutatedExisting = new List<string>();
+            var createdNew = new List<string>();
+            var liveMutationStarted = false;
+            var restoreSucceeded = false;
+            var rollbackSucceeded = false;
+            try
+            {
+                var toSnapshot = targets.Where(existingSet.Contains).Distinct(StringComparer.Ordinal).ToList();
+                if (toSnapshot.Count > 0)
+                {
+                    var dbSnapDir = Path.Combine(runDir, "db");
+                    Directory.CreateDirectory(dbSnapDir);
+                    OwnerOnlyPermissions.RestrictDirectory(dbSnapDir, logger);
+                    foreach (var db in toSnapshot)
+                    {
+                        var snapPath = Path.Combine(dbSnapDir, $"{db}.sql.gz");
+                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger)).ConfigureAwait(false);
+                        snapshotPaths[db] = snapPath;
+                    }
+                }
+
+                ControlOperations.WriteRestoreSnapshotManifest(
+                    runDir,
+                    new RestoreSnapshotManifest
+                    {
+                        RunId = runId,
+                        State = "in-progress",
+                        CreatedUtc = DateTimeOffset.UtcNow,
+                        HasSaveFiles = false,
+                        Databases = toSnapshot,
+                        PreExistingDatabases = existingDbs,
+                        TargetDatabases = targets,
+                    },
+                    p => OwnerOnlyPermissions.RestrictFile(p, logger));
+
+                liveMutationStarted = true;
+                await DatabaseRestoreCoordinator.ExecuteDatabaseStreamRestoreUnlockedAsync(
+                    openSqlStream,
+                    isMultiSection,
+                    psql,
+                    options.DatabasePort,
+                    options.DatabasePassword,
+                    existingSet,
+                    mutatedExisting,
+                    createdNew,
+                    cancellationToken).ConfigureAwait(false);
+
+                restoreSucceeded = true;
+                ControlOperations.WriteRestoreSnapshotManifest(
+                    runDir,
+                    new RestoreSnapshotManifest
+                    {
+                        RunId = runId,
+                        State = "completed",
+                        CreatedUtc = DateTimeOffset.UtcNow,
+                        HasSaveFiles = false,
+                        Databases = toSnapshot,
+                        PreExistingDatabases = existingDbs,
+                        TargetDatabases = targets,
+                    },
+                    p => OwnerOnlyPermissions.RestrictFile(p, logger));
+            }
+            catch (Exception restoreEx)
+            {
+                var rollbackErrors = new List<Exception>();
+                for (var i = createdNew.Count - 1; i >= 0; i--)
+                {
+                    try
+                    {
+                        await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, createdNew[i], CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        rollbackErrors.Add(ex);
+                    }
+                }
+
+                for (var i = mutatedExisting.Count - 1; i >= 0; i--)
+                {
+                    var db = mutatedExisting[i];
+                    if (!snapshotPaths.TryGetValue(db, out var snapPath) || !File.Exists(snapPath))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, snapPath, CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (Exception ex)
+                    {
+                        rollbackErrors.Add(ex);
+                    }
+                }
+
+                if (rollbackErrors.Count > 0)
+                {
+                    throw new AggregateException("Database restore failed and live-database rollback encountered errors; recovery snapshots preserved on disk.", [restoreEx, .. rollbackErrors]);
+                }
+
+                rollbackSucceeded = true;
+                throw;
+            }
+            finally
+            {
+                Volatile.Write(ref this._activeRestoreRunId, null);
+                if (!liveMutationStarted || restoreSucceeded || rollbackSucceeded)
+                {
+                    try
+                    {
+                        Directory.Delete(runDir, recursive: true);
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref this._activeRestoreRunId, null);
+            if (restoreHeld)
+            {
+                DatabaseRestoreLock.Release();
+            }
+
+            if (lifecycleHeld)
+            {
+                this._lifecycleLock.Release();
+            }
+
+            Interlocked.Decrement(ref this._restoreInProgressCount);
+            Interlocked.Decrement(ref _globalRestoreInProgressCount);
+        }
+    }
+
+    internal static Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(string psqlPath, int port, string password, CancellationToken cancellationToken) =>
+        DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken);
+
+    internal static IReadOnlyList<(string Database, string Sql)>? SplitDatabaseDumpSections(string sqlContent) =>
+        DatabaseRestoreCoordinator.SplitDatabaseDumpSections(sqlContent);
+
+    internal static bool IsSafeDatabaseIdentifier(string name) =>
+        DatabaseRestoreCoordinator.IsSafeDatabaseIdentifier(name);
+
+    private sealed class LeaveOpenReadStream(Stream inner) : Stream
+    {
+        public override bool CanRead => inner.CanRead;
+        public override bool CanSeek => inner.CanSeek;
+        public override bool CanWrite => false;
+        public override long Length => inner.Length;
+        public override long Position { get => inner.Position; set => inner.Position = value; }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override int Read(Span<byte> buffer) => inner.Read(buffer);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+        public override void Flush() { }
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     // The game server's process of the last start (id and start time), so a server left running by a
@@ -578,21 +1664,52 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
-        this._closeWindow = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => this.StopNow());
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => this.StopNow();
+        this._closeWindow = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => this.StopNowSync());
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => this.StopNowSync();
 
         // Start in the background, so the web part answers right away and shows the game/control page while the server comes up.
-        this._shutdownCts = new CancellationTokenSource();
-        var stopToken = this._shutdownCts.Token;
-        if (UpdateApplier.IsSaveRestorePending(Path.GetFullPath(Path.Combine(contentRoot, ".."))) is { } pendingRestore)
+        lock (this._cancelGate)
         {
-            // M1: the files of an update are back but its save game from before isn't: this version's game server never runs
-            // on the newer database. The installer (or the host, on the control page) restores it, then starts the server.
-            logger.LogWarning("The game server waits until the save game from before the update ({Backup}) is restored.", pendingRestore);
+            this._shutdownCts.Dispose();
+            this._shutdownCts = new CancellationTokenSource();
+        }
+
+        var stopToken = this._shutdownCts.Token;
+        var pendingCrashSnapshots = this.PruneAndListPendingSnapshots();
+        if (pendingCrashSnapshots.Count > 0)
+        {
+            logger.LogWarning(
+                "Detected {Count} incomplete pre-restore crash snapshot(s) in {Directory}; use Control / Admin Panel to roll back or discard before restoring again.",
+                pendingCrashSnapshots.Count,
+                Path.Combine(this.SaveFullPath, ControlOperations.RestoreSnapshotDirectoryName));
+        }
+
+        if (this.CheckPendingRestoreError() is { } pendingRestoreMsg)
+        {
+            // M1 / crash-restore block: never run realms on stale update files or an interrupted mid-restore state until rolled back or discarded.
+            this.LastError = pendingRestoreMsg;
+            this._downReason = "pending-restore";
+            logger.LogWarning("{Message}", pendingRestoreMsg);
         }
         else
         {
-            _ = Task.Run(() => this.LaunchAsync(stopToken, openControlOnFailure: true), CancellationToken.None);
+            _ = Task.Run(async () =>
+            {
+                await this._lifecycleLock.WaitAsync(stopToken).ConfigureAwait(false);
+                try
+                {
+                    if (this.IsRestoreInProgress || this._server is { HasExited: false } || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
+                    {
+                        return;
+                    }
+
+                    await this.LaunchUnlockedAsync(stopToken, openControlOnFailure: true).ConfigureAwait(false);
+                }
+                finally
+                {
+                    this._lifecycleLock.Release();
+                }
+            }, CancellationToken.None);
         }
 
         // The browser opens on the very first thing, as soon as the web part listens: the starting page shows the
@@ -624,33 +1741,59 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
 
-    public async Task StartGameAsync(CancellationToken cancellationToken = default)
+    public async Task StartGameAsync(CancellationToken cancellationToken = default) =>
+        await this.StartGameDetailedAsync(cancellationToken).ConfigureAwait(false);
+
+    internal async Task<(bool Ok, string? Error)> StartGameDetailedAsync(CancellationToken cancellationToken = default)
     {
+        if (this.IsRestoreInProgress)
+        {
+            var err = this.CheckStartBlockedError()!;
+            this.LastError = err;
+            logger.LogWarning("{Message}", err);
+            return (false, err);
+        }
+
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             if (this._server is { HasExited: false })
             {
-                return;
+                return (true, null);
             }
 
-            var root = Path.GetFullPath(Path.Combine(contentRoot, ".."));
-            if (UpdateApplier.IsSaveRestorePending(root) is { } pendingRestore)
+            if (this.CheckStartBlockedError() is { } pendingMsg)
             {
                 // M1: never this version's game server on the database of the newer one it went back from, an installer's
                 // Start either (nit a): the restore marks the save as back first (UpdateApplier.SaveRestored).
-                this.LastError = $"Restore the backup {pendingRestore} (from before the update) on the control page first: this version's game server never runs on the newer version's database.";
-                logger.LogWarning("{Message}", this.LastError);
-                return;
+                this.LastError = pendingMsg;
+                logger.LogWarning("{Message}", pendingMsg);
+                return (false, pendingMsg);
             }
 
             Interlocked.Exchange(ref this._stopped, 0);
             this._intentionalStop = false;
+            this._primaryIntentionalStop = false;
+            this._serverZeroExitCount = 0;
             this._downReason = null;
-            this._shutdownCts.Dispose();
-            this._shutdownCts = new CancellationTokenSource();
-            using var linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, cancellationToken);
-            await this.LaunchAsync(linked.Token).ConfigureAwait(false);
+            this._lastPrimaryError = null;
+            CancellationTokenSource linked;
+            lock (this._cancelGate)
+            {
+                if (this._allCancelWaiters > 0)
+                {
+                    return (false, "Cancelled because a stop was requested.");
+                }
+
+                this._shutdownCts.Dispose();
+                this._shutdownCts = new CancellationTokenSource();
+                linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, cancellationToken);
+            }
+
+            using (linked)
+            {
+                return await this.LaunchUnlockedAsync(linked.Token).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -658,12 +1801,90 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    public async Task StopGameAsync(CancellationToken cancellationToken = default)
+    public async Task StopGameAsync(CancellationToken cancellationToken = default) =>
+        await this.StopGameDetailedAsync(cancellationToken).ConfigureAwait(false);
+
+    internal async Task<(bool Ok, string? Error)> StopGameDetailedAsync(CancellationToken cancellationToken = default)
     {
+        this.BeginAllStopWait();
+        var acquired = false;
+        try
+        {
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+            return await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            this.EndAllStopWait();
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
+        }
+    }
+
+    public async Task RestartGameAsync(CancellationToken cancellationToken = default) =>
+        await this.RestartGameDetailedAsync(cancellationToken).ConfigureAwait(false);
+
+    internal async Task<(bool Ok, string? Error)> RestartGameDetailedAsync(CancellationToken cancellationToken = default)
+    {
+        if (this.IsRestoreInProgress)
+        {
+            var err = this.CheckStartBlockedError()!;
+            this.LastError = err;
+            logger.LogWarning("{Message}", err);
+            return (false, err);
+        }
+
+        if (this.CheckShutdownBlocksRestartError() is { } shutdownErr)
+        {
+            this.LastError = shutdownErr;
+            logger.LogWarning("{Message}", shutdownErr);
+            return (false, shutdownErr);
+        }
+
         await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            this.StopNow();
+            if (this.CheckStartBlockedError() is { } pendingMsg)
+            {
+                this.LastError = pendingMsg;
+                logger.LogWarning("{Message}", pendingMsg);
+                return (false, pendingMsg);
+            }
+
+            if (this.CheckShutdownBlocksRestartError() is { } lockedShutdownErr)
+            {
+                this.LastError = lockedShutdownErr;
+                logger.LogWarning("{Message}", lockedShutdownErr);
+                return (false, lockedShutdownErr);
+            }
+
+            var (stoppedOk, stopErr) = await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: true, cancellationToken).ConfigureAwait(false);
+            if (!stoppedOk)
+            {
+                return (false, stopErr);
+            }
+
+            Interlocked.Exchange(ref this._stopped, 0);
+            this._intentionalStop = false;
+            this._primaryIntentionalStop = false;
+            this._serverZeroExitCount = 0;
+            this._downReason = null;
+            this._lastPrimaryError = null;
+            CancellationTokenSource linked;
+            lock (this._cancelGate)
+            {
+                this._shutdownCts.Dispose();
+                this._shutdownCts = new CancellationTokenSource();
+                linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, cancellationToken);
+            }
+
+            using (linked)
+            {
+                return await this.LaunchUnlockedAsync(linked.Token).ConfigureAwait(false);
+            }
         }
         finally
         {
@@ -671,93 +1892,813 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    public async Task RestartGameAsync(CancellationToken cancellationToken = default)
+    public async Task StopAsync(CancellationToken cancellationToken)
     {
-        await this.StopGameAsync(cancellationToken).ConfigureAwait(false);
-        await this.StartGameAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await this.RequestShutdownStopAsync(cancellationToken).ConfigureAwait(false);
+        if (!outcome.Ok)
+        {
+            logger.LogWarning("Shutdown completed with errors: {Error}", outcome.Error);
+        }
     }
 
-    public Task StopAsync(CancellationToken cancellationToken)
+    public void RequestShutdownStop() => this.StopNowSync();
+
+    internal Task<ShutdownOutcome> RequestShutdownStopAsync(CancellationToken cancellationToken = default)
     {
-        this.StopNow();
-        return Task.CompletedTask;
+        lock (this._shutdownSyncGate)
+        {
+            var epoch = Interlocked.Read(ref this._lifecycleEpoch);
+            if (this._activeShutdownTask is { } existing && !existing.IsCompleted)
+            {
+                return existing;
+            }
+
+            if (this._lastShutdownEpoch == epoch && this._lastShutdown is { } last)
+            {
+                var stillUp = this.AnyRealmProcessRunning() || !last.DatabaseStopped;
+                if (!stillUp)
+                {
+                    return Task.FromResult(last);
+                }
+            }
+
+            var task = this.ExecuteShutdownStopAsync(epoch, cancellationToken);
+            this._activeShutdownTask = task;
+            return task;
+        }
     }
 
-    public void RequestShutdownStop() => this.StopNow();
-
-    // Stops the game server and the database (once; also from the window-close handler, which has only
-    // a few seconds).
-    private void StopNow()
+    private async Task<ShutdownOutcome> ExecuteShutdownStopAsync(long epoch, CancellationToken cancellationToken)
     {
-        this._intentionalStop = true;
-        this._downReason = "stopped";
+        var opState = this.CreateControlOperation("shutdown");
+        this.BeginAllStopWait();
+        var acquired = false;
         try
         {
-            this._shutdownCts.Cancel();
+            await this._lifecycleLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            acquired = true;
+
+            if (this._lastShutdownEpoch == epoch
+                && this._lastShutdown is { } existing
+                && !this.AnyRealmProcessRunning()
+                && existing.DatabaseStopped)
+            {
+                opState.Complete(existing.Ok, existing.Error);
+                return existing;
+            }
+
+            this._intentionalStop = true;
+            this._primaryIntentionalStop = true;
+            this._downReason = "stopped";
+            Interlocked.Exchange(ref this._stopped, 1);
+
+            var report = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            var outcome = this.RecordShutdownOutcome(report, epoch);
+            opState.Complete(outcome.Ok, outcome.Error);
+            return outcome;
+        }
+        catch (OperationCanceledException)
+        {
+            this.StopNowSync();
+            var fallback = this._lastShutdown ?? BuildShutdownOutcome(new StopAllReport(
+                false,
+                !this.AnyRealmProcessRunning(),
+                !this._databaseStarted,
+                [],
+                "Shutdown wait was cancelled before graceful stop finished. / Yêu cầu tắt đã bị huỷ trước khi hoàn tất lưu và dừng.",
+                RealmsSaved: false));
+            opState.Complete(fallback.Ok, fallback.Error);
+            return fallback;
+        }
+        catch (Exception ex)
+        {
+            var report = new StopAllReport(false, !this.AnyRealmProcessRunning(), !this._databaseStarted, [], ex.Message, RealmsSaved: false);
+            var outcome = this.RecordShutdownOutcome(report, epoch);
+            opState.Complete(false, outcome.Error);
+            return outcome;
+        }
+        finally
+        {
+            this.EndAllStopWait();
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
+        }
+    }
+
+    // Synchronous emergency fallback when the OS closes the window / raises SIGHUP / AppDomain.ProcessExit.
+    private void StopNowSync()
+    {
+        var epoch = Interlocked.Read(ref this._lifecycleEpoch);
+        this.BeginAllStopWait();
+        var restoreActiveAtEntry = this.IsRestoreInProgress || IsAnyRestoreInProgress;
+        var acquired = false;
+        try
+        {
+            acquired = this._lifecycleLock.Wait(restoreActiveAtEntry ? TimeSpan.FromMilliseconds(50) : GracefulStopTimeout + TimeSpan.FromSeconds(2));
         }
         catch (ObjectDisposedException)
         {
         }
-        if (Interlocked.Exchange(ref this._stopped, 1) == 1)
-        {
-            return;
-        }
 
         try
         {
-            if (this._server is { HasExited: false })
+            this._intentionalStop = true;
+            this._primaryIntentionalStop = true;
+            this._downReason = "stopped";
+            var alreadyStopped = Interlocked.Exchange(ref this._stopped, 1) == 1;
+            var pgRunning = this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"));
+            if (alreadyStopped && !this.AnyRealmProcessRunning() && !pgRunning)
             {
-                logger.LogInformation("Stopping the game server...");
-                this._server.Kill(entireProcessTree: true);
-                this._server.WaitForExit(5000);
+                return;
             }
 
-            File.Delete(this.ServerPidFile);
+            var allRealmsExited = true;
+            var forceKilledRealms = new List<string>();
+            var failures = new List<string>();
+
+            try
+            {
+                if (this._server is { HasExited: false } proc)
+                {
+                    logger.LogInformation("Stopping the game server...");
+                    forceKilledRealms.Add("Season 6.3");
+                    proc.Kill(entireProcessTree: true);
+                    proc.WaitForExit(5000);
+                    if (!proc.HasExited)
+                    {
+                        allRealmsExited = false;
+                        failures.Add("Season 6.3 remained running during emergency stop.");
+                    }
+                }
+
+                if (this._server is null or { HasExited: true })
+                {
+                    Interlocked.Increment(ref this._serverGeneration);
+                    this._server = null;
+                    this._serverShutdownToken = null;
+                    if (File.Exists(this.ServerPidFile))
+                    {
+                        File.Delete(this.ServerPidFile);
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+            {
+                allRealmsExited = allRealmsExited && this._server is not { HasExited: false };
+                failures.Add($"Season 6.3 stop failed: {ex.Message}");
+                logger.LogWarning(ex, "The game server didn't stop cleanly.");
+            }
+
+            foreach (var secondary in this._secondary)
+            {
+                secondary.IntentionalStop = true;
+                secondary.DownReason = "stopped";
+                CancelSecondaryStart(secondary);
+                try
+                {
+                    if (secondary.Process is { HasExited: false } secProc)
+                    {
+                        forceKilledRealms.Add(secondary.Name);
+                        secProc.Kill(entireProcessTree: true);
+                        secProc.WaitForExit(5000);
+                        if (!secProc.HasExited)
+                        {
+                            allRealmsExited = false;
+                            failures.Add($"{secondary.Name} remained running during emergency stop.");
+                        }
+                    }
+
+                    if (secondary.Process is null or { HasExited: true })
+                    {
+                        Interlocked.Increment(ref secondary.Generation);
+                        secondary.Process = null;
+                        secondary.ShutdownToken = null;
+                        var pidFile = this.SecondaryPidFile(secondary.Season);
+                        if (File.Exists(pidFile))
+                        {
+                            File.Delete(pidFile);
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+                {
+                    allRealmsExited = allRealmsExited && secondary.Process is not { HasExited: false };
+                    failures.Add($"{secondary.Name} stop failed: {ex.Message}");
+                    logger.LogWarning(ex, "The {Name} game server didn't stop cleanly.", secondary.Name);
+                }
+                finally
+                {
+                    secondary.Log?.Dispose();
+                    secondary.Log = null;
+                }
+            }
+
+            this._serverLogWriter?.Dispose();
+            this._serverLogWriter = null;
+
+            var databaseStoppedOk = true;
+            if (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid")))
+            {
+                var alivePrimary = this._server is { HasExited: false };
+                var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
+                if (this.IsRestoreInProgress || IsAnyRestoreInProgress)
+                {
+                    databaseStoppedOk = false;
+                    logger.LogWarning("Keeping PostgreSQL running during emergency stop because a backup or snapshot restore is in progress.");
+                    failures.Add("Kept PostgreSQL running because a restore is in progress. / Vẫn giữ PostgreSQL chạy vì quá trình khôi phục đang diễn ra.");
+                }
+                else if (alivePrimary || aliveSecondary is not null)
+                {
+                    allRealmsExited = false;
+                    databaseStoppedOk = false;
+                    var who = alivePrimary ? "Season 6.3" : aliveSecondary!.Name;
+                    logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
+                    failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
+                }
+                else if (File.Exists(this.PostgresTool("pg_ctl")))
+                {
+                    logger.LogInformation("Stopping the database...");
+                    var (dbOk, dbErr) = this.StopDatabase("fast");
+                    if (!dbOk)
+                    {
+                        databaseStoppedOk = false;
+                        failures.Add(dbErr ?? "Failed to stop PostgreSQL.");
+                    }
+                }
+                else
+                {
+                    this._databaseStarted = false;
+                }
+            }
+
+            if (forceKilledRealms.Count > 0)
+            {
+                var killedNames = string.Join(", ", forceKilledRealms);
+                failures.Insert(0, $"Force-killed realm(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng cụm ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+            }
+
+            var combinedError = failures.Count > 0 ? string.Join(" ", failures) : null;
+            if (combinedError is not null)
+            {
+                this.LastError = combinedError;
+            }
+
+            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0;
+            this.RecordShutdownOutcome(
+                new StopAllReport(
+                    failures.Count == 0,
+                    allRealmsExited,
+                    databaseStoppedOk,
+                    forceKilledRealms,
+                    combinedError,
+                    realmsSaved),
+                epoch);
+
+            this._closeWindow?.Dispose();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        finally
         {
-            logger.LogWarning(ex, "The game server didn't stop cleanly.");
+            this.EndAllStopWait();
+            if (acquired)
+            {
+                this._lifecycleLock.Release();
+            }
         }
+    }
 
-        foreach (var secondary in this._secondary)
+    private async Task<(bool Ok, string? Error)> StopNowUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
+    {
+        var report = await this.StopNowWithReportUnlockedAsync(stopDatabase, forRestart, cancellationToken).ConfigureAwait(false);
+        return (report.Ok, report.Error);
+    }
+
+    private async Task<StopAllReport> StopNowWithReportUnlockedAsync(bool stopDatabase, bool forRestart, CancellationToken cancellationToken)
+    {
+        this._intentionalStop = true;
+        this._primaryIntentionalStop = true;
+        this._downReason = forRestart ? "restarting" : "stopped";
+        this.CancelAllStarts();
+        Interlocked.Exchange(ref this._stopped, 1);
+
+        var failures = new List<string>();
+        var forceKilledRealms = new List<string>();
+        var allRealmsExited = true;
+        var realmsSaved = true;
+        var databaseStoppedOk = true;
+
+        var primaryTask = this.StopPrimaryUnlockedAsync(forRestart, cancellationToken);
+        var secondaryTasks = this._secondary
+            .Select(async secondary => (Secondary: secondary, Outcome: await this.StopSecondaryUnlockedAsync(secondary, forRestart, cancellationToken).ConfigureAwait(false)))
+            .ToArray();
+
+        var primaryOutcome = await primaryTask.ConfigureAwait(false);
+        var secondaryOutcomes = await Task.WhenAll(secondaryTasks).ConfigureAwait(false);
+
+        if (!primaryOutcome.ProcessExited)
         {
-            this.StopSecondary(secondary);
+            allRealmsExited = false;
         }
 
-        this._serverLogWriter?.Dispose();
-        this._serverLogWriter = null;
+        if (primaryOutcome.WasForceKilled)
+        {
+            forceKilledRealms.Add("Season 6.3");
+        }
 
-        if (this._databaseStarted)
+        if (!primaryOutcome.ProcessExited || !primaryOutcome.GracefulSaveCommitted)
+        {
+            realmsSaved = false;
+            failures.Add(primaryOutcome.FailureReason ?? "Season 6.3 did not stop gracefully.");
+        }
+
+        foreach (var (secondary, secOutcome) in secondaryOutcomes)
+        {
+            if (!secOutcome.ProcessExited)
+            {
+                allRealmsExited = false;
+            }
+
+            if (secOutcome.WasForceKilled)
+            {
+                forceKilledRealms.Add(secondary.Name);
+            }
+
+            if (!secOutcome.ProcessExited || !secOutcome.GracefulSaveCommitted)
+            {
+                realmsSaved = false;
+                failures.Add(secOutcome.FailureReason ?? $"{secondary.Name} did not stop gracefully.");
+            }
+        }
+
+        if (stopDatabase && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
         {
             var alivePrimary = this._server is { HasExited: false };
             var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
             if (alivePrimary || aliveSecondary is not null)
             {
-                logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", alivePrimary ? "Season 6.3" : aliveSecondary!.Name);
+                allRealmsExited = false;
+                databaseStoppedOk = false;
+                var who = alivePrimary ? "Season 6.3" : aliveSecondary!.Name;
+                logger.LogWarning("Keeping PostgreSQL running because a game server process is still alive ({Process}).", who);
+                failures.Add($"Kept PostgreSQL running because {who} remained alive. / Vẫn giữ PostgreSQL chạy vì {who} chưa dừng.");
+            }
+            else if (File.Exists(this.PostgresTool("pg_ctl")))
+            {
+                logger.LogInformation("Stopping the database...");
+                var (dbOk, dbErr) = this.StopDatabase("fast");
+                if (!dbOk)
+                {
+                    databaseStoppedOk = false;
+                    failures.Add(dbErr ?? "Failed to stop PostgreSQL.");
+                }
             }
             else
             {
-                logger.LogInformation("Stopping the database...");
-                this.StopDatabase("fast");
+                this._databaseStarted = false;
             }
         }
 
-        this._closeWindow?.Dispose();
+        if (!forRestart)
+        {
+            this._closeWindow?.Dispose();
+        }
+
+        if (forceKilledRealms.Count > 0)
+        {
+            realmsSaved = false;
+            var killedNames = string.Join(", ", forceKilledRealms);
+            failures.Insert(
+                0,
+                $"Force-killed realm(s) ({killedNames}) — unsaved player progress may have been lost. / Đã buộc dừng cụm ({killedNames}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+        }
+
+        if (failures.Count > 0)
+        {
+            var combined = string.Join(" ", failures);
+            this.LastError = combined;
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved);
+        }
+
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved);
     }
 
-    private void StopDatabase(string mode)
+    private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
+    {
+        var outcome = BuildShutdownOutcome(report);
+        this._lastShutdown = outcome;
+        this._lastShutdownEpoch = epoch;
+        WriteLastShutdownFile(this.SaveFullPath, outcome, logger);
+        return outcome;
+    }
+
+    internal static ShutdownOutcome CreateNoLauncherShutdownOutcome() =>
+        BuildShutdownOutcome(new StopAllReport(true, true, true, [], null, RealmsSaved: true));
+
+    internal static ShutdownOutcome BuildShutdownOutcome(StopAllReport report)
+    {
+        if (report.Ok)
+        {
+            return new ShutdownOutcome(
+                Ok: true,
+                State: "done",
+                RealmsSaved: true,
+                AllRealmsExited: true,
+                DatabaseStopped: true,
+                ForceKilledRealms: report.ForceKilledRealms,
+                Error: null,
+                SummaryEn: "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.",
+                SummaryVi: "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.",
+                CompletedUtc: DateTimeOffset.UtcNow);
+        }
+
+        var enParts = new List<string>();
+        var viParts = new List<string>();
+        if (!report.AllRealmsExited)
+        {
+            enParts.Add("One or more realms stayed running during shutdown.");
+            viParts.Add("Một hoặc nhiều cụm máy chủ vẫn đang chạy khi tắt.");
+        }
+        else if (report.ForceKilledRealms.Count > 0)
+        {
+            var killed = string.Join(", ", report.ForceKilledRealms);
+            enParts.Add($"Force-killed realm(s) ({killed}) — unsaved player progress may have been lost.");
+            viParts.Add($"Đã buộc dừng cụm ({killed}) — dữ liệu người chơi chưa lưu có thể bị mất.");
+        }
+        else if (!report.RealmsSaved)
+        {
+            enParts.Add("One or more realms exited without confirming saved player progress.");
+            viParts.Add("Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi.");
+        }
+
+        if (!report.DatabaseStoppedOk)
+        {
+            enParts.Add("PostgreSQL did not stop cleanly.");
+            viParts.Add("PostgreSQL chưa dừng an toàn.");
+        }
+
+        if (enParts.Count == 0 && !string.IsNullOrWhiteSpace(report.Error))
+        {
+            enParts.Add(report.Error);
+            viParts.Add(report.Error);
+        }
+
+        return new ShutdownOutcome(
+            Ok: false,
+            State: "failed",
+            RealmsSaved: report.RealmsSaved && report.AllRealmsExited && report.ForceKilledRealms.Count == 0,
+            AllRealmsExited: report.AllRealmsExited,
+            DatabaseStopped: report.DatabaseStoppedOk,
+            ForceKilledRealms: report.ForceKilledRealms,
+            Error: report.Error,
+            SummaryEn: string.Join(" ", enParts),
+            SummaryVi: string.Join(" ", viParts),
+            CompletedUtc: DateTimeOffset.UtcNow);
+    }
+
+    internal static ShutdownOutcome? TryReadLastShutdown(string saveDir)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", "10"])
+            var path = Path.Combine(saveDir, LastShutdownFileName);
+            if (!File.Exists(path))
             {
-                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
-            });
-            process?.WaitForExit(10_000);
+                return null;
+            }
+
+            return JsonSerializer.Deserialize<ShutdownOutcome>(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static void WriteLastShutdownFile(string saveDir, ShutdownOutcome outcome, ILogger? log)
+    {
+        try
+        {
+            Directory.CreateDirectory(saveDir);
+            var target = Path.Combine(saveDir, LastShutdownFileName);
+            var temp = Path.Combine(saveDir, $"{LastShutdownFileName}.{Guid.NewGuid():N}.tmp");
+            File.WriteAllText(temp, JsonSerializer.Serialize(outcome, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, target, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            log?.LogWarning(ex, "Could not write {File}.", LastShutdownFileName);
+        }
+    }
+
+    private async Task<StopOutcome> StopPrimaryUnlockedAsync(bool forRestart, CancellationToken cancellationToken)
+    {
+        this._primaryIntentionalStop = true;
+        this._downReason = forRestart ? "restarting" : "stopped";
+        this.CancelPrimaryStart();
+
+        var outcome = await this.StopProcessGracefullyAsync(
+            this._server,
+            "Season 6.3",
+            this.PrimaryAdminUrl(),
+            this._serverShutdownToken,
+            () => this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, forRestart ? "restarting" : "stopping"),
+            cancellationToken).ConfigureAwait(false);
+
+        if (outcome.ProcessExited)
+        {
+            Interlocked.Increment(ref this._serverGeneration);
+            this._server = null;
+            this._serverShutdownToken = null;
+            try
+            {
+                if (File.Exists(this.ServerPidFile))
+                {
+                    File.Delete(this.ServerPidFile);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            this._serverLogWriter?.Dispose();
+            this._serverLogWriter = null;
+            if (!outcome.GracefulSaveCommitted)
+            {
+                this._downReason = "stop-failed";
+                this._lastPrimaryError = outcome.FailureReason;
+                this.LastError = outcome.FailureReason;
+            }
+        }
+        else
+        {
+            this._lastPrimaryError = outcome.FailureReason;
+            this.LastError = outcome.FailureReason;
+        }
+
+        return outcome;
+    }
+
+    private async Task<StopOutcome> StopSecondaryUnlockedAsync(SecondaryProgram secondary, bool forRestart, CancellationToken cancellationToken)
+    {
+        secondary.IntentionalStop = true;
+        secondary.DownReason = forRestart ? "restarting" : "stopped";
+        CancelSecondaryStart(secondary);
+
+        var outcome = await this.StopProcessGracefullyAsync(
+            secondary.Process,
+            secondary.Name,
+            secondary.AdminUrl(),
+            secondary.ShutdownToken,
+            () => this.WebReadiness?.Reset(secondary.Season, forRestart ? "restarting" : "stopping"),
+            cancellationToken).ConfigureAwait(false);
+
+        if (outcome.ProcessExited)
+        {
+            Interlocked.Increment(ref secondary.Generation);
+            secondary.Process = null;
+            secondary.ShutdownToken = null;
+            try
+            {
+                var pidFile = this.SecondaryPidFile(secondary.Season);
+                if (File.Exists(pidFile))
+                {
+                    File.Delete(pidFile);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            secondary.Log?.Dispose();
+            secondary.Log = null;
+            if (!outcome.GracefulSaveCommitted)
+            {
+                secondary.DownReason = "stop-failed";
+                secondary.LastError = outcome.FailureReason;
+            }
+        }
+        else
+        {
+            secondary.LastError = outcome.FailureReason;
+        }
+
+        return outcome;
+    }
+
+    private async Task<StopOutcome> StopProcessGracefullyAsync(
+        Process? process,
+        string name,
+        string adminUrl,
+        string? shutdownToken,
+        Action resetReadiness,
+        CancellationToken cancellationToken)
+    {
+        resetReadiness();
+        if (process is null)
+        {
+            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+        }
+
+        if (process.HasExited)
+        {
+            try
+            {
+                await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+        }
+
+        logger.LogInformation("Saving players and stopping {Name} gracefully...", name);
+        var adminBase = adminUrl.TrimEnd('/');
+        string? failureReason = null;
+        var shutdownAccepted = false;
+
+        if (options.HostSetupToken.Length > 0)
+        {
+            try
+            {
+                using var noticeReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
+                };
+                noticeReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, cancellationToken).ConfigureAwait(false);
+                if (!noticeResp.IsSuccessStatusCode)
+                {
+                    failureReason = $"{name} save-players request returned HTTP {(int)noticeResp.StatusCode}.";
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                failureReason = $"{name} save-players request failed ({ex.Message}).";
+            }
+        }
+
+        if (!string.IsNullOrEmpty(shutdownToken))
+        {
+            try
+            {
+                using var shutdownReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
+                shutdownReq.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, cancellationToken).ConfigureAwait(false);
+                if (shutdownResp.IsSuccessStatusCode)
+                {
+                    shutdownAccepted = true;
+                }
+                else
+                {
+                    failureReason ??= $"{name} shutdown request returned HTTP {(int)shutdownResp.StatusCode}.";
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                failureReason ??= $"{name} shutdown request failed ({ex.Message}).";
+            }
+        }
+        else
+        {
+            failureReason ??= $"{name} has no internal shutdown token to verify graceful save.";
+        }
+
+        var exitedGracefully = false;
+        if (shutdownAccepted)
+        {
+            try
+            {
+                await process.WaitForExitAsync(CancellationToken.None).WaitAsync(GracefulStopTimeout, cancellationToken).ConfigureAwait(false);
+                exitedGracefully = process.HasExited;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (TimeoutException)
+            {
+            }
+        }
+
+        if (exitedGracefully && failureReason is null)
+        {
+            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+        }
+
+        var cause = failureReason ?? $"{name} did not stop gracefully within {GracefulStopTimeout.TotalSeconds:0.#}s.";
+        logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+
+        var ranForceKill = false;
+        try
+        {
+            if (!process.HasExited)
+            {
+                ranForceKill = true;
+                if (this.KillProcessForTests is not null)
+                {
+                    if (!this.KillProcessForTests(process))
+                    {
+                        throw new InvalidOperationException("Simulated fallback Kill refusal.");
+                    }
+                }
+                else
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+
+                await process.WaitForExitAsync(CancellationToken.None).WaitAsync(GracefulStopTimeout, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+        catch (TimeoutException)
+        {
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
         {
+            logger.LogWarning(ex, "Fallback termination of {Name} encountered an error.", name);
+        }
+
+        if (!process.HasExited)
+        {
+            return new StopOutcome(
+                ProcessExited: false,
+                GracefulSaveCommitted: false,
+                FailureReason: $"{name} remained running after fallback termination; keeping handle and database untouched. / {name} vẫn đang chạy sau khi thử dừng khẩn cấp.",
+                WasForceKilled: false);
+        }
+
+        var honestMessage = ranForceKill
+            ? $"{name} was force-killed after graceful save failed/timed out and may have lost unsaved progress ({cause}) / {name} đã bị buộc dừng sau khi lưu người chơi thất bại/hết giờ và có thể đã mất dữ liệu chưa lưu."
+            : $"{name} exited without confirming saved progress ({cause}) / {name} đã thoát nhưng không xác nhận được việc lưu dữ liệu.";
+        return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: false, FailureReason: honestMessage, WasForceKilled: ranForceKill);
+    }
+
+    private (bool Ok, string? Error) StopDatabase(string mode)
+    {
+        try
+        {
+            var pgStopSeconds = Math.Max(30, (int)DatabaseStopTimeout.TotalSeconds);
+            var waitMs = (int)Math.Clamp(DatabaseStopTimeout.TotalMilliseconds + 5_000, 35_000, int.MaxValue);
+            using var process = Process.Start(new ProcessStartInfo(this.PostgresTool("pg_ctl"), ["stop", "-D", this.DatabaseDirectory, "-m", mode, "-w", "-t", pgStopSeconds.ToString()])
+            {
+                UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            });
+            if (process is null)
+            {
+                var msg = "pg_ctl stop failed to start.";
+                this.LastError = msg;
+                logger.LogWarning("{Message}", msg);
+                return (false, msg);
+            }
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(waitMs))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch
+                {
+                }
+
+                var msg = $"pg_ctl stop timed out after {waitMs / 1000}s while stopping PostgreSQL.";
+                this.LastError = msg;
+                logger.LogWarning("{Message}", msg);
+                return (false, msg);
+            }
+
+            var stdout = stdoutTask.GetAwaiter().GetResult().Trim();
+            var stderr = stderrTask.GetAwaiter().GetResult().Trim();
+            if (process.ExitCode != 0)
+            {
+                var detail = string.IsNullOrEmpty(stderr) ? stdout : stderr;
+                var msg = string.IsNullOrEmpty(detail)
+                    ? $"pg_ctl stop failed with exit code {process.ExitCode}."
+                    : $"pg_ctl stop failed with exit code {process.ExitCode}: {detail}";
+                this.LastError = msg;
+                logger.LogWarning("{Message}", msg);
+                return (false, msg);
+            }
+
+            this._databaseStarted = false;
+            return (true, null);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            var msg = $"The database didn't stop cleanly: {ex.Message}";
+            this.LastError = msg;
             logger.LogWarning(ex, "The database didn't stop cleanly.");
+            return (false, msg);
         }
     }
 
@@ -765,15 +2706,24 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     // hard, or the computer slept): stopped, so this start can go on.
     private async Task StopLeftoverServerAsync(CancellationToken cancellationToken)
     {
+        await this.StopLeftoverPidFileAsync(this.ServerPidFile, options.ConnectServerPort, "Season 6.3", cancellationToken).ConfigureAwait(false);
+        foreach (var secondary in this._secondary)
+        {
+            await this.StopLeftoverPidFileAsync(this.SecondaryPidFile(secondary.Season), secondary.ConnectPort(), secondary.Name, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task StopLeftoverPidFileAsync(string pidFile, int port, string label, CancellationToken cancellationToken)
+    {
         try
         {
-            if (!File.Exists(this.ServerPidFile))
+            if (!File.Exists(pidFile))
             {
                 return;
             }
 
-            var parts = (await File.ReadAllTextAsync(this.ServerPidFile, cancellationToken).ConfigureAwait(false)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            File.Delete(this.ServerPidFile);
+            var parts = (await File.ReadAllTextAsync(pidFile, cancellationToken).ConfigureAwait(false)).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            File.Delete(pidFile);
             if (parts.Length < 2 || !int.TryParse(parts[0], out var id) || !long.TryParse(parts[1], out var started))
             {
                 return;
@@ -786,10 +2736,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 return; // the id belongs to another program now
             }
 
-            logger.LogWarning("The game server of an earlier start is still running (process {Id}); stopping it.", id);
+            logger.LogWarning("The {Label} game server of an earlier start is still running (process {Id}); stopping it.", label, id);
             process.Kill(entireProcessTree: true);
             await process.WaitForExitAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
-            for (var i = 0; i < 15 && await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false); i++)
+            for (var i = 0; i < 15 && await IsPortOpenAsync(port, cancellationToken).ConfigureAwait(false); i++)
             {
                 await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
             }
@@ -797,17 +2747,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException or System.ComponentModel.Win32Exception)
         {
             // Not running any more, or not ours: the port check below says what's left.
-            logger.LogInformation("No game server left from an earlier start ({Reason}).", ex.Message);
+            logger.LogInformation("No {Label} game server left from an earlier start ({Reason}).", label, ex.Message);
         }
     }
 
-    private async Task LaunchAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
+    private async Task<(bool Ok, string? Error)> LaunchUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
         LaunchProgressReporter? progress = null;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (this.CheckStartBlockedError() is { } blockedErr)
+            {
+                this.LastError = blockedErr;
+                logger.LogWarning("{Message}", blockedErr);
+                return (false, blockedErr);
+            }
+
+            this.MarkLifecycleActive();
             this.IsLaunching = true;
             this.LastError = null;
+            this._lastPrimaryError = null;
             Interlocked.Exchange(ref this._launchStartedTicks, DateTime.UtcNow.Ticks);
             this._stage = (int)StartupStage.Starting;
             logger.LogInformation("HNMO is starting. Please wait; the first start can take several minutes.");
@@ -819,32 +2779,38 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._progress = progress;
             progress.SetPhase(LaunchPhase.Preparing, "Preparing");
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
-            if (await IsPortOpenAsync(options.ConnectServerPort, cancellationToken).ConfigureAwait(false))
+            var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+            if (await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
             {
-                var owner = PortOwner.Describe(options.ConnectServerPort);
+                var owner = PortOwner.Describe(connectPort);
                 throw new InvalidOperationException(
-                    $"Another program uses port {options.ConnectServerPort}"
+                    $"Another program uses port {connectPort}"
                     + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
                     + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
-                    + $"Một chương trình khác đang dùng cổng {options.ConnectServerPort}"
+                    + $"Một chương trình khác đang dùng cổng {connectPort}"
                     + (owner is null ? string.Empty : $": {owner}")
                     + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.");
             }
 
-            await this.StartDatabaseAsync(cancellationToken).ConfigureAwait(false);
+            await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
             {
-                this.StopNow();
-                return;
+                await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                return (false, "Cancelled because a stop was requested.");
             }
 
             progress.SetPhase(LaunchPhase.StartingServer, "Setting up the game server");
-            this.StartServer();
             logger.LogInformation("The game server is starting. The first start sets up the save game and takes a few minutes; this window stays open.");
-            await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(options.ConnectServerPort, ServerStartTimeout, cancellationToken)).ConfigureAwait(false);
-            if (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) && adminUri.Port > 0)
+            var (primaryStarted, primaryErr) = await this.StartPrimaryUnlockedAsync(cancellationToken, progress).ConfigureAwait(false);
+            if (!primaryStarted)
             {
-                await WaitForPortAsync(adminUri.Port, ServerStartTimeout, cancellationToken).ConfigureAwait(false);
+                if (cancellationToken.IsCancellationRequested || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return (false, primaryErr ?? "Cancelled because a stop was requested.");
+                }
+
+                throw new InvalidOperationException(primaryErr ?? "Season 6.3 failed to start.");
             }
 
             progress.SetPhase(LaunchPhase.WaitingPorts, "Opening the connect server and the other ports");
@@ -853,11 +2819,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 if (cancellationToken.IsCancellationRequested || Volatile.Read(ref this._stopped) != 0)
                 {
-                    this.StopNow();
-                    return;
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return (false, "Cancelled because a stop was requested.");
                 }
 
-                await Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryAsync(s, cancellationToken))).ConfigureAwait(false);
+                await WithProgressAsync(logger, "Still starting additional realms (this can take a few minutes)", () => Task.WhenAll(enabledSecondaries.Select(s => this.StartSecondaryUnlockedAsync(s, cancellationToken)))).ConfigureAwait(false);
             }
 
             // "Ready" means a web player gets in: Season 6.3's server list and game servers' greetings through /relay
@@ -867,7 +2833,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (this.WebReadiness is { } readiness)
             {
                 progress.SetPhase(LaunchPhase.WaitingPorts, "Checking that the web game can connect");
-                var web = await readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken).ConfigureAwait(false);
+                var web = await WithProgressAsync(
+                    logger,
+                    "Still checking that the web game can connect",
+                    () => readiness.WaitReadyAsync(HnmoSeasonInstance.SeasonSix, WebReadyTimeout, cancellationToken)).ConfigureAwait(false);
                 this.WebIssue = web.WebReady ? null : web.Reason;
                 if (!web.WebReady)
                 {
@@ -879,7 +2848,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ActiveProgress = null;
             this._progress = null;
             this._stage = (int)StartupStage.Ready;
-            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, options.AdminUrl);
+            logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, this.PrimaryAdminUrl());
             var controlUrl = $"http://localhost:{options.WebPort}/control";
             var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
             var target = firstRun ? controlUrl : options.OpenBrowserUrl;
@@ -888,21 +2857,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
             var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(firstRun ? this.WithHostSecret(target) : target, logger);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
-            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, options.AdminUrl, opened))
+            foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, this.PrimaryAdminUrl(), opened))
             {
                 Console.WriteLine(line);
                 logger.LogInformation(LauncherConsoleLoggerProvider.ProgressEvent, "{Line}", line);
             }
+
+            return (true, null);
         }
         catch (OperationCanceledException) when (this._intentionalStop || cancellationToken.IsCancellationRequested)
         {
             logger.LogInformation("HNMO launch cancelled because a stop was requested.");
             this._stage = (int)StartupStage.Idle;
-            this.StopNow();
+            await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            return (false, "Cancelled because a stop was requested.");
         }
         catch (Exception ex)
         {
             this.LastError = ex.Message;
+            this._lastPrimaryError = ex.Message;
             this._stage = (int)StartupStage.Failed;
             progress?.Abort();
             ActiveProgress = null;
@@ -918,6 +2891,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     OpenBrowser(this.WithHostSecret($"http://localhost:{options.WebPort}/control"));
                 }
             }
+
+            return (false, ex.Message);
         }
         finally
         {
@@ -965,19 +2940,54 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     {
         if (!File.Exists(Path.Combine(this.DatabaseDirectory, "PG_VERSION")))
         {
+            if (IsNonEmptyDirectory(this.DatabaseDirectory))
+            {
+                throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory));
+            }
+
+            var databaseParent = Path.GetDirectoryName(this.DatabaseDirectory)
+                ?? throw new InvalidOperationException($"Invalid database directory '{this.DatabaseDirectory}'.");
+            Directory.CreateDirectory(databaseParent);
+            var stagingDir = Path.Combine(databaseParent, $"database.init-{Guid.NewGuid():N}");
+            Directory.CreateDirectory(stagingDir);
+
             this._progress?.SetPhase(LaunchPhase.CreatingDatabase, "Creating the save game database");
-            logger.LogInformation("Creating the save game database in {Directory}...", this.DatabaseDirectory);
-            Directory.CreateDirectory(this.DatabaseDirectory);
-            var passwordFile = Path.Combine(this.Full(options.SavePath), "db-password.tmp");
+            logger.LogInformation("Creating the save game database in {Directory} (staging: {StagingDirectory})...", this.DatabaseDirectory, stagingDir);
+            var passwordFile = Path.Combine(this.Full(options.SavePath), $"db-password-{Guid.NewGuid():N}.tmp");
             await File.WriteAllTextAsync(passwordFile, options.DatabasePassword, cancellationToken).ConfigureAwait(false);
             try
             {
-                await WithProgressAsync(logger, "Still creating the save game database (the first time can take a few minutes on Windows)", () => RunAsync(this.PostgresTool("initdb"), ["-D", this.DatabaseDirectory, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+                await WithProgressAsync(
+                    logger,
+                    "Still creating the save game database (the first time can take a few minutes on Windows)",
+                    () => RunAsync(this.PostgresTool("initdb"), ["-D", stagingDir, "-U", "postgres", "--pwfile", passwordFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C"], cancellationToken)).ConfigureAwait(false);
+
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!File.Exists(Path.Combine(stagingDir, "PG_VERSION")))
+                {
+                    throw new InvalidOperationException(
+                        $"PostgreSQL initdb did not produce PG_VERSION in '{stagingDir}'; existing directory '{this.DatabaseDirectory}' was preserved untouched. / "
+                        + $"PostgreSQL initdb không tạo được PG_VERSION trong '{stagingDir}'; thư mục '{this.DatabaseDirectory}' đã được giữ nguyên.");
+                }
+
+                await this.MoveInitializedDatabaseFromStagingAsync(stagingDir, cancellationToken).ConfigureAwait(false);
                 logger.LogInformation("The save game database is created.");
             }
             finally
             {
-                File.Delete(passwordFile);
+                await DeleteStagingDirectoryBestEffortAsync(stagingDir, logger).ConfigureAwait(false);
+                try
+                {
+                    if (File.Exists(passwordFile))
+                    {
+                        File.Delete(passwordFile);
+                    }
+                }
+                catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(cleanupEx, "Could not clean temporary database password file.");
+                }
             }
         }
 
@@ -1004,7 +3014,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         Task StartAsync(int? maxConnections)
         {
             var settings = DatabaseStartSettings(options.DatabasePort, this.DatabaseDirectory, maxConnections);
-            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken));
+            // Only kill pg_ctl waiter (not child postgres) on cancel so StopDatabase("fast") can shut postgres down cleanly.
+            return WithProgressAsync(logger, "Still starting the database", () => RunAsync(this.PostgresTool("pg_ctl"), ["start", "-D", this.DatabaseDirectory, "-l", logFile, "-o", settings, "-w", "-t", ((int)DatabaseStartTimeout.TotalSeconds).ToString()], cancellationToken, killProcessTreeOnCancel: false));
         }
 
         this._databaseMaxConnections = await StartWithConnectionLimitAsync(
@@ -1018,6 +3029,74 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         this._databaseStarted = true;
         logger.LogInformation("The database is running.");
         await this.EnsureDatabaseExistsAsync(MainDatabaseName, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsNonEmptyDirectory(string path) =>
+        Directory.Exists(path) && Directory.EnumerateFileSystemEntries(path).Any();
+
+    private static string BuildNonEmptyDatabaseWithoutVersionError(string databaseDirectory) =>
+        $"Database directory '{databaseDirectory}' already contains files without PG_VERSION, so HNMO refused to delete or overwrite it. "
+        + "Existing database files were preserved untouched. Move or back up that directory before retrying. / "
+        + $"Thư mục cơ sở dữ liệu '{databaseDirectory}' đã có tệp nhưng thiếu PG_VERSION, nên HNMO không xóa hay ghi đè. "
+        + "Các tệp cơ sở dữ liệu hiện có đã được giữ nguyên. Hãy di chuyển hoặc sao lưu thư mục này trước khi thử lại.";
+
+    private async Task MoveInitializedDatabaseFromStagingAsync(string stagingDir, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Directory.Exists(this.DatabaseDirectory))
+            {
+                if (IsNonEmptyDirectory(this.DatabaseDirectory))
+                {
+                    throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory));
+                }
+
+                Directory.Delete(this.DatabaseDirectory, recursive: false);
+            }
+
+            try
+            {
+                Directory.Move(stagingDir, this.DatabaseDirectory);
+                return;
+            }
+            catch (Exception ex) when (attempt < 5 && (ex is IOException or UnauthorizedAccessException) && !cancellationToken.IsCancellationRequested)
+            {
+                if (IsNonEmptyDirectory(this.DatabaseDirectory))
+                {
+                    throw new InvalidOperationException(BuildNonEmptyDatabaseWithoutVersionError(this.DatabaseDirectory), ex);
+                }
+
+                await Task.Delay(50, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task DeleteStagingDirectoryBestEffortAsync(string stagingDir, ILogger log)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            if (!Directory.Exists(stagingDir))
+            {
+                return;
+            }
+
+            try
+            {
+                Directory.Delete(stagingDir, recursive: true);
+                return;
+            }
+            catch (Exception cleanupEx) when (cleanupEx is IOException or UnauthorizedAccessException)
+            {
+                if (attempt >= 10)
+                {
+                    log.LogWarning(cleanupEx, "Could not remove temporary database staging directory {StagingDirectory} after interrupted initdb.", stagingDir);
+                    return;
+                }
+
+                await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+            }
+        }
     }
 
     /// <summary>
@@ -1214,7 +3293,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     // Runs a long step and says every 15 seconds that it is still going, so the window never looks stuck.
-    private static async Task WithProgressAsync(ILogger log, string message, Func<Task> work)
+    private static Task WithProgressAsync(ILogger log, string message, Func<Task> work) =>
+        WithProgressAsync<object?>(log, message, async () =>
+        {
+            await work().ConfigureAwait(false);
+            return null;
+        });
+
+    private static async Task<T> WithProgressAsync<T>(ILogger log, string message, Func<Task<T>> work)
     {
         var started = DateTime.UtcNow;
         using var done = new CancellationTokenSource();
@@ -1234,7 +3320,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         });
         try
         {
-            await work().ConfigureAwait(false);
+            return await work().ConfigureAwait(false);
         }
         finally
         {
@@ -1256,7 +3342,172 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private void StartServer()
+    private async Task<(bool Ok, string? Error)> StartPrimaryUnlockedAsync(CancellationToken cancellationToken, LaunchProgressReporter? progress = null)
+    {
+        if (this._server is { HasExited: false })
+        {
+            return (true, null);
+        }
+
+        if (this.CheckStartBlockedError() is { } blockedErr)
+        {
+            this._lastPrimaryError = blockedErr;
+            this.LastError = blockedErr;
+            logger.LogWarning("{Message}", blockedErr);
+            return (false, blockedErr);
+        }
+
+        CancellationTokenSource linked;
+        lock (this._cancelGate)
+        {
+            if (this._allCancelWaiters > 0 || this._primaryCancelWaiters > 0)
+            {
+                const string CancelledMsg = "Season 6.3 start cancelled because a stop was requested.";
+                this._downReason = "stopped";
+                this._lastPrimaryError = CancelledMsg;
+                return (false, CancelledMsg);
+            }
+
+            this._primaryStartCts.Dispose();
+            this._primaryStartCts = new CancellationTokenSource();
+            linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, this._primaryStartCts.Token, cancellationToken);
+        }
+
+        this.MarkLifecycleActive();
+
+        long generation = 0;
+        Process? startedProc = null;
+        using (linked)
+        {
+            try
+            {
+                var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+                await this.StopLeftoverPidFileAsync(this.ServerPidFile, connectPort, "Season 6.3", linked.Token).ConfigureAwait(false);
+                if (await IsPortOpenAsync(connectPort, linked.Token).ConfigureAwait(false))
+                {
+                    var owner = PortOwner.Describe(connectPort);
+                    var msg =
+                        $"Another program uses port {connectPort}"
+                        + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+                        + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page.";
+                    this._lastPrimaryError = msg;
+                    this._downReason = "port-in-use";
+                    return (false, msg);
+                }
+
+                var adminUrl = this.PrimaryAdminUrl();
+                var adminPort = Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 0;
+                if (adminPort > 0 && await IsPortOpenAsync(adminPort, linked.Token).ConfigureAwait(false))
+                {
+                    var owner = PortOwner.Describe(adminPort);
+                    var msg = $"Another program uses port {adminPort}{(owner is null ? string.Empty : $": {owner}")} (Season 6.3 admin panel).";
+                    this._lastPrimaryError = msg;
+                    this._downReason = "port-in-use";
+                    return (false, msg);
+                }
+
+                this._primaryIntentionalStop = false;
+                this._serverZeroExitCount = 0;
+                this._downReason = null;
+                this._lastPrimaryError = null;
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "starting");
+
+                generation = Interlocked.Increment(ref this._serverGeneration);
+                startedProc = this.StartServerUnlocked(generation, adminUrl, progress);
+                Func<bool> serverExited = () => Volatile.Read(ref this._serverGeneration) != generation
+                    || !ReferenceEquals(this._server, startedProc)
+                    || startedProc.HasExited;
+
+                if (progress is not null)
+                {
+                    await WithProgressAsync(logger, "Still starting the game server (the first start takes a few minutes)", () => WaitForPortAsync(connectPort, ServerStartTimeout, linked.Token, serverExited)).ConfigureAwait(false);
+                }
+                else
+                {
+                    await WaitForPortAsync(connectPort, ServerStartTimeout, linked.Token, serverExited).ConfigureAwait(false);
+                }
+
+                if (adminPort > 0)
+                {
+                    await WaitForPortAsync(adminPort, ServerStartTimeout, linked.Token, serverExited).ConfigureAwait(false);
+                }
+
+                if (startedProc.HasExited)
+                {
+                    throw new InvalidOperationException($"Season 6.3 exited unexpectedly during startup (exit code {startedProc.ExitCode}).");
+                }
+
+                return (true, null);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception)
+            {
+                if (generation != 0)
+                {
+                    this.CleanupAbortedPrimaryStart(startedProc, generation);
+                }
+
+                if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                var cancelledByStop = ex is OperationCanceledException;
+                var msg = cancelledByStop
+                    ? "Season 6.3 start cancelled because a stop was requested."
+                    : ex.Message;
+                this._downReason = cancelledByStop ? "stopped" : "failed";
+                this._lastPrimaryError = msg;
+                this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, cancelledByStop ? "stopped" : "failed");
+                logger.LogWarning("Season 6.3 didn't start cleanly: {Message}", msg);
+                return (false, msg);
+            }
+        }
+    }
+
+    private void CleanupAbortedPrimaryStart(Process? startedProc, long generation)
+    {
+        if (Volatile.Read(ref this._serverGeneration) == generation)
+        {
+            Interlocked.Increment(ref this._serverGeneration);
+        }
+
+        if (startedProc is not null)
+        {
+            try
+            {
+                if (!startedProc.HasExited)
+                {
+                    startedProc.Kill(entireProcessTree: true);
+                    startedProc.WaitForExit(3000);
+                }
+            }
+            catch
+            {
+            }
+
+            if (ReferenceEquals(this._server, startedProc))
+            {
+                this._server = null;
+                this._serverShutdownToken = null;
+            }
+        }
+
+        try
+        {
+            if (File.Exists(this.ServerPidFile))
+            {
+                File.Delete(this.ServerPidFile);
+            }
+        }
+        catch
+        {
+        }
+
+        this._serverLogWriter?.Dispose();
+        this._serverLogWriter = null;
+    }
+
+    private Process StartServerUnlocked(long generation, string adminUrl, LaunchProgressReporter? launchProgress)
     {
         var serverDirectory = this.Full(options.ServerPath);
         var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
@@ -1274,7 +3525,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             start.Environment["DOTNET_ROOT"] = bundledRuntimeDir;
         }
-        start.Environment["ASPNETCORE_URLS"] = options.AdminUrl;
+
+        start.Environment["ASPNETCORE_URLS"] = adminUrl;
         start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (this._databaseMaxConnections is { } maxConnections)
         {
@@ -1299,6 +3551,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
         }
 
+        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
+
         this._serverLogWriter?.Dispose();
         var cfg = MaintenanceSettings.Load(this.SaveFullPath);
         var logWriter = new RollingLogWriter(
@@ -1309,18 +3564,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
         this._serverLogWriter = logWriter;
         Interlocked.Exchange(ref this._serverStartedAtTicks, DateTimeOffset.UtcNow.Ticks);
-        this._server = Process.Start(start) ?? throw new InvalidOperationException("The game server didn't start.");
-        File.WriteAllText(this.ServerPidFile, $"{this._server.Id} {this._server.StartTime.ToUniversalTime().Ticks}");
-        var launchProgress = this._progress;
-        this._server.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
-        this._server.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
-        this._server.BeginOutputReadLine();
-        this._server.BeginErrorReadLine();
-        this._server.EnableRaisingEvents = true;
-        var startedProc = this._server;
+        var startedProc = Process.Start(start) ?? throw new InvalidOperationException("The game server didn't start.");
+        this._server = startedProc;
+        File.WriteAllText(this.ServerPidFile, $"{startedProc.Id} {startedProc.StartTime.ToUniversalTime().Ticks}");
+        startedProc.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
+        startedProc.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); launchProgress?.ObserveServerLine(e.Data); } };
+        startedProc.BeginOutputReadLine();
+        startedProc.BeginErrorReadLine();
+        startedProc.EnableRaisingEvents = true;
         startedProc.Exited += (_, _) =>
         {
-            if (!ReferenceEquals(this._server, startedProc))
+            if (Volatile.Read(ref this._serverGeneration) != generation || !ReferenceEquals(this._server, startedProc))
             {
                 return;
             }
@@ -1328,203 +3582,280 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var exitCode = startedProc.ExitCode;
             // Nothing listens any more: stop offering the Realm now, not at the next probe round.
             this.WebReadiness?.Reset(HnmoSeasonInstance.SeasonSix, "the game server stopped");
-            if (exitCode == HostSettingsStore.RestartExitCode && Volatile.Read(ref this._stopped) == 0)
+            if (exitCode == HostSettingsStore.RestartExitCode && !this._intentionalStop && !this._primaryIntentionalStop && Volatile.Read(ref this._stopped) == 0)
             {
                 logger.LogInformation("Restarting HNMO...");
                 this.RestartSelf();
                 return;
             }
 
-            if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
+            if (this._intentionalStop || this._primaryIntentionalStop || this._serverRestarting || Volatile.Read(ref this._stopped) != 0)
             {
                 return;
             }
 
             logger.LogWarning("The game server crashed/stopped unexpectedly (exit code {ExitCode}). See {Log}.", exitCode, Path.Combine(this.LogDirectory, "server.log"));
-            _ = Task.Run(() => this.HandleUnexpectedServerExitAsync(exitCode));
+            _ = Task.Run(() => this.HandleUnexpectedServerExitAsync(startedProc, generation, exitCode));
         };
+        return startedProc;
     }
 
     // A program next to Season 6.3's: Season 9 (HostSettings.SeasonNineEnabled; its own database hnmo_s9, ports 100
     // higher, admin panel on the next port) or the Arena (HostSettings.ArenaEnabled; hnmo_arena, ports 200 higher, admin
     // panel two ports up). Logins and coins come from Season 6.3's database. Started after Season 6.3's is up.
-    private async Task StartSecondaryAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
+    private async Task<(bool Success, string? Error)> StartSecondaryUnlockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken)
     {
-        if (!secondary.Enabled() || secondary.Process is { HasExited: false })
+        if (!secondary.Enabled())
         {
-            return;
+            return (false, $"{secondary.Name} is disabled.");
+        }
+
+        if (secondary.Process is { HasExited: false })
+        {
+            return (true, null);
+        }
+
+        if (this.CheckStartBlockedError() is { } blockedErr)
+        {
+            secondary.LastError = blockedErr;
+            logger.LogWarning("{Message}", blockedErr);
+            return (false, blockedErr);
         }
 
         if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
         {
+            var err = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
             secondary.DownReason = "missing-data";
-            logger.LogWarning("Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.");
-            return;
+            secondary.LastError = err;
+            logger.LogWarning("{Message}", err);
+            return (false, err);
         }
 
         var port = secondary.ConnectPort();
         var adminUrl = secondary.AdminUrl();
-        try
+        var adminPort = Uri.TryCreate(adminUrl, UriKind.Absolute, out var secAdminUri) ? secAdminUri.Port : 0;
+
+        CancellationTokenSource linked;
+        lock (secondary.CancelGate)
         {
-            if (await IsPortOpenAsync(port, cancellationToken).ConfigureAwait(false))
+            if (secondary.CancelWaiters > 0 || Volatile.Read(ref this._allCancelWaiters) > 0)
             {
-                logger.LogWarning("{Name} isn't started: another program uses port {Port}.", secondary.Name, port);
-                return;
+                var errMsg = $"{secondary.Name} start cancelled because a stop was requested.";
+                secondary.DownReason = "stopped";
+                secondary.LastError = errMsg;
+                return (false, errMsg);
             }
 
-            if (this._databaseStarted)
-            {
-                // A fresh save folder has only Season 6.3's database: make the season's own (hnmo_s9, hnmo_arena) too,
-                // so its first probes find it. The server would create it as well (PostgresBootstrap).
-                await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), cancellationToken).ConfigureAwait(false);
-            }
-
-            var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
-            var (program, arguments) = this.ServerCommand(gameAddress);
-            var start = new ProcessStartInfo(program, arguments)
-            {
-                WorkingDirectory = this.Full(options.ServerPath),
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true,
-            };
-            start.Environment["ASPNETCORE_URLS"] = adminUrl;
-            start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            if (this._databaseMaxConnections is { } maxConnections)
-            {
-                // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
-                start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            }
-
-            start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
-            start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
-            ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
-            if (options.HostSetupToken.Length > 0)
-            {
-                start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
-            }
-
-            if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
-            {
-                start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
-            }
-
-            secondary.StopCts.Cancel();
             secondary.StopCts.Dispose();
             secondary.StopCts = new CancellationTokenSource();
-            secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
-            start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
-            secondary.IntentionalStop = false;
-            secondary.DownReason = null;
-
-            // A new start is not offered to web players before its own probe passes.
-            this.WebReadiness?.Reset(secondary.Season, "starting");
-            var cfg = MaintenanceSettings.Load(this.SaveFullPath);
-            secondary.Log?.Dispose();
-            var logWriter = new RollingLogWriter(
-                this.LogDirectory,
-                secondary.LogFile,
-                Math.Max(1L, cfg.MaxLogFileMb) * 1024L * 1024L,
-                cfg.MaxLogDays,
-                Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
-            secondary.Log = logWriter;
-            Interlocked.Exchange(ref secondary.StartedAtTicks, DateTimeOffset.UtcNow.Ticks);
-            var process = Process.Start(start) ?? throw new InvalidOperationException($"The {secondary.Name} game server didn't start.");
-            secondary.Process = process;
-            process.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
-            process.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            process.EnableRaisingEvents = true;
-            process.Exited += (_, _) =>
-            {
-                if (!ReferenceEquals(secondary.Process, process))
-                {
-                    return;
-                }
-
-                var exitCode = process.ExitCode;
-
-                // Nothing listens any more: stop offering the Realm now, not at the next probe round.
-                this.WebReadiness?.Reset(secondary.Season, "the game server stopped");
-                if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0 || secondary.IntentionalStop)
-                {
-                    secondary.DownReason = "stopped";
-                    return;
-                }
-
-                if (exitCode == HostSettingsStore.RestartExitCode)
-                {
-                    logger.LogInformation("Restarting {Name}...", secondary.Name);
-                    _ = Task.Run(() => this.RestartSecondaryAsync(secondary));
-                    return;
-                }
-
-                logger.LogWarning("The {Name} game server stopped (exit code {ExitCode}). See {Log}.", secondary.Name, exitCode, Path.Combine(this.LogDirectory, secondary.LogFile));
-                _ = Task.Run(() => this.HandleUnexpectedSecondaryExitAsync(secondary, exitCode));
-            };
-            logger.LogInformation("{Name} is starting (connect server {Port}, admin panel {Admin}). Its first start sets up its save and takes a few minutes.", secondary.Name, port, adminUrl);
+            linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, secondary.StopCts.Token, cancellationToken);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
+
+        this.MarkLifecycleActive();
+
+        Process? spawnedProcess = null;
+        long generation = 0;
+        using (linked)
         {
-            logger.LogError(ex, "{Name} couldn't start; Season 6.3 runs on.", secondary.Name);
+            try
+            {
+                await this.StopLeftoverPidFileAsync(this.SecondaryPidFile(secondary.Season), port, secondary.Name, linked.Token).ConfigureAwait(false);
+                if (await IsPortOpenAsync(port, linked.Token).ConfigureAwait(false))
+                {
+                    var msg = $"{secondary.Name} isn't started: another program uses port {port}.";
+                    secondary.DownReason = "port-in-use";
+                    secondary.LastError = msg;
+                    logger.LogWarning("{Message}", msg);
+                    return (false, msg);
+                }
+
+                if (adminPort > 0 && await IsPortOpenAsync(adminPort, linked.Token).ConfigureAwait(false))
+                {
+                    var msg = $"{secondary.Name} isn't started: another program uses port {adminPort}.";
+                    secondary.DownReason = "port-in-use";
+                    secondary.LastError = msg;
+                    logger.LogWarning("{Message}", msg);
+                    return (false, msg);
+                }
+
+                await this.EnsureDatabaseRunningUnlockedAsync(linked.Token).ConfigureAwait(false);
+                if (this._databaseStarted)
+                {
+                    // A fresh save folder has only Season 6.3's database: make the season's own (hnmo_s9, hnmo_arena) too,
+                    // so its first probes find it. The server would create it as well (PostgresBootstrap).
+                    await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), linked.Token).ConfigureAwait(false);
+                }
+
+                var (gameAddress, refreshSeconds) = this.CurrentGameAddress();
+                var (program, arguments) = this.ServerCommand(gameAddress);
+                var start = new ProcessStartInfo(program, arguments)
+                {
+                    WorkingDirectory = this.Full(options.ServerPath),
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                };
+                start.Environment["ASPNETCORE_URLS"] = adminUrl;
+                start.Environment[HostSettingsStore.LauncherWebPortVariableName] = options.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (this._databaseMaxConnections is { } maxConnections)
+                {
+                    // The pools of the server program fit the connections PostgreSQL runs with (DatabaseConnectionLimits).
+                    start.Environment[DatabaseConnectionLimits.MaxConnectionsVariableName] = maxConnections.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+
+                start.Environment["DB_ADMIN_PW"] = options.DatabasePassword;
+                start.Environment[HnmoSeasonInstance.EnvironmentVariableName] = secondary.Season;
+                ServerStartArguments.ApplyEnvironment(start.Environment, gameAddress, refreshSeconds);
+                if (options.HostSetupToken.Length > 0)
+                {
+                    start.Environment[HostSetupSecret.EnvironmentVariableName] = options.HostSetupToken;
+                }
+
+                if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
+                {
+                    start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
+                }
+
+                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
+                secondary.IntentionalStop = false;
+                secondary.DownReason = null;
+                secondary.LastError = null;
+
+                // A new start is not offered to web players before its own probe passes.
+                this.WebReadiness?.Reset(secondary.Season, "starting");
+                var cfg = MaintenanceSettings.Load(this.SaveFullPath);
+                secondary.Log?.Dispose();
+                var logWriter = new RollingLogWriter(
+                    this.LogDirectory,
+                    secondary.LogFile,
+                    Math.Max(1L, cfg.MaxLogFileMb) * 1024L * 1024L,
+                    cfg.MaxLogDays,
+                    Math.Max(10L, cfg.MaxLogTotalMb) * 1024L * 1024L);
+                secondary.Log = logWriter;
+                Interlocked.Exchange(ref secondary.StartedAtTicks, DateTimeOffset.UtcNow.Ticks);
+                generation = Interlocked.Increment(ref secondary.Generation);
+                spawnedProcess = Process.Start(start) ?? throw new InvalidOperationException($"The {secondary.Name} game server didn't start.");
+                secondary.Process = spawnedProcess;
+                File.WriteAllText(this.SecondaryPidFile(secondary.Season), $"{spawnedProcess.Id} {spawnedProcess.StartTime.ToUniversalTime().Ticks}");
+                spawnedProcess.OutputDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
+                spawnedProcess.ErrorDataReceived += (_, e) => { if (e.Data is not null) { logWriter.WriteLine(e.Data); } };
+                spawnedProcess.BeginOutputReadLine();
+                spawnedProcess.BeginErrorReadLine();
+                spawnedProcess.EnableRaisingEvents = true;
+                var procRef = spawnedProcess;
+                var genRef = generation;
+                spawnedProcess.Exited += (_, _) =>
+                {
+                    if (Interlocked.Read(ref secondary.Generation) != genRef || !ReferenceEquals(secondary.Process, procRef))
+                    {
+                        return;
+                    }
+
+                    var exitCode = procRef.ExitCode;
+
+                    // Nothing listens any more: stop offering the Realm now, not at the next probe round.
+                    this.WebReadiness?.Reset(secondary.Season, "the game server stopped");
+                    if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0 || secondary.IntentionalStop || secondary.Restarting)
+                    {
+                        if (!secondary.Restarting)
+                        {
+                            secondary.DownReason = "stopped";
+                        }
+
+                        return;
+                    }
+
+                    if (exitCode == HostSettingsStore.RestartExitCode)
+                    {
+                        logger.LogInformation("Restarting {Name}...", secondary.Name);
+                        _ = Task.Run(() => this.RestartSecondaryAsync(secondary, procRef, genRef));
+                        return;
+                    }
+
+                    logger.LogWarning("The {Name} game server stopped (exit code {ExitCode}). See {Log}.", secondary.Name, exitCode, Path.Combine(this.LogDirectory, secondary.LogFile));
+                    _ = Task.Run(() => this.HandleUnexpectedSecondaryExitAsync(secondary, procRef, genRef, exitCode));
+                };
+
+                Func<bool> secExited = () => Interlocked.Read(ref secondary.Generation) != genRef
+                    || !ReferenceEquals(secondary.Process, procRef)
+                    || procRef.HasExited;
+                await WaitForPortAsync(port, SecondaryStartTimeout, linked.Token, secExited).ConfigureAwait(false);
+                if (adminPort > 0)
+                {
+                    await WaitForPortAsync(adminPort, SecondaryStartTimeout, linked.Token, secExited).ConfigureAwait(false);
+                }
+
+                if (procRef.HasExited)
+                {
+                    throw new InvalidOperationException($"{secondary.Name} exited unexpectedly during startup (exit code {procRef.ExitCode}).");
+                }
+
+                logger.LogInformation("{Name} is starting (connect server {Port}, admin panel {Admin}). Its first start sets up its save and takes a few minutes.", secondary.Name, port, adminUrl);
+                return (true, null);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or InvalidOperationException or TimeoutException or IOException or System.ComponentModel.Win32Exception)
+            {
+                this.CleanupAbortedSecondaryStart(secondary, spawnedProcess, generation);
+                if (ex is OperationCanceledException && cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                var cancelledByStop = ex is OperationCanceledException;
+                var errMsg = cancelledByStop
+                    ? $"{secondary.Name} start cancelled because a stop was requested."
+                    : ex.Message;
+                secondary.DownReason = cancelledByStop ? "stopped" : "failed";
+                secondary.LastError = errMsg;
+                this.WebReadiness?.Reset(secondary.Season, cancelledByStop ? "stopped" : "failed");
+                logger.LogError(ex, "{Name} couldn't start; Season 6.3 runs on.", secondary.Name);
+                return (false, errMsg);
+            }
         }
     }
 
-    private static readonly HttpClient ShutdownClient = new() { Timeout = TimeSpan.FromSeconds(2) };
-
-    private void StopSecondary(SecondaryProgram secondary)
+    private void CleanupAbortedSecondaryStart(SecondaryProgram secondary, Process? spawnedProcess, long generation)
     {
-        secondary.IntentionalStop = true;
-        secondary.DownReason = "stopped";
-
-        // The route goes first: no web player is sent to a Realm which is being stopped.
-        this.WebReadiness?.Reset(secondary.Season, "stopping");
-        try
+        if (generation != 0 && Interlocked.Read(ref secondary.Generation) == generation)
         {
-            secondary.StopCts.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
+            Interlocked.Increment(ref secondary.Generation);
         }
 
-        try
+        if (spawnedProcess is not null)
         {
-            if (secondary.Process is { HasExited: false } process)
+            try
             {
-                logger.LogInformation("Stopping the {Name} game server...", secondary.Name);
-                var exitedGracefully = false;
-                if (!string.IsNullOrEmpty(secondary.ShutdownToken))
+                if (!spawnedProcess.HasExited)
                 {
-                    try
-                    {
-                        using var req = new HttpRequestMessage(HttpMethod.Post, $"{secondary.AdminUrl().TrimEnd('/')}/api/internal/shutdown");
-                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", secondary.ShutdownToken);
-                        using var resp = ShutdownClient.Send(req);
-                        if (resp.IsSuccessStatusCode)
-                        {
-                            exitedGracefully = process.WaitForExit(5000);
-                        }
-                    }
-                    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-                    {
-                    }
-                }
-
-                if (!exitedGracefully && !process.HasExited)
-                {
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit(5000);
+                    spawnedProcess.Kill(entireProcessTree: true);
+                    spawnedProcess.WaitForExit(3000);
                 }
             }
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            logger.LogWarning(ex, "The {Name} game server didn't stop cleanly.", secondary.Name);
+            catch
+            {
+            }
+
+            if (ReferenceEquals(secondary.Process, spawnedProcess))
+            {
+                secondary.Process = null;
+                secondary.ShutdownToken = null;
+            }
         }
 
-        secondary.Process = null;
+        try
+        {
+            var pidFile = this.SecondaryPidFile(secondary.Season);
+            if (File.Exists(pidFile))
+            {
+                File.Delete(pidFile);
+            }
+        }
+        catch
+        {
+        }
+
         secondary.Log?.Dispose();
         secondary.Log = null;
     }
@@ -1636,13 +3967,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return $"process exited with code {exitCode}";
     }
 
-    private async Task HandleUnexpectedServerExitAsync(int exitCode)
+    private async Task HandleUnexpectedServerExitAsync(Process exitedProcess, long generation, int exitCode)
     {
         try
         {
+            if (Volatile.Read(ref this._serverGeneration) != generation || !ReferenceEquals(this._server, exitedProcess))
+            {
+                return;
+            }
+
             var saveDir = this.SaveFullPath;
             var settings = MaintenanceSettings.Load(saveDir);
-            var existing = CrashWatchStore.ListIncidents(saveDir);
+            var existing = CrashWatchStore.ListIncidents(saveDir)
+                .Where(i => !i.SummaryEn.StartsWith("[Season ", StringComparison.Ordinal) && !i.SummaryEn.StartsWith("[Arena]", StringComparison.Ordinal));
             var priorTimes = existing.Select(i => i.OccurredAtUtc).ToList();
             var now = DateTimeOffset.UtcNow;
             var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, "server.log"), 12);
@@ -1656,7 +3993,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 var attempt = Interlocked.Increment(ref this._serverZeroExitCount);
                 var maxRestarts = Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60);
-                shouldSelfHealZeroExit = !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && attempt <= maxRestarts;
+                shouldSelfHealZeroExit = !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0 && attempt <= maxRestarts;
                 selfHealDelaySeconds = ComputeSelfHealBackoffSeconds(attempt);
                 this._downReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
                 if (!shouldSelfHealZeroExit)
@@ -1686,30 +4023,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
             this.LastError = incident.SummaryEn;
+            this._lastPrimaryError = incident.SummaryEn;
+            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
 
-            if (!string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl)
-                && Uri.TryCreate(settings.CrashDiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
-                && string.Equals(webhookUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0)
             {
                 try
                 {
-                    var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {incident.SummaryEn}\n{incident.SummaryVi}";
-                    using var content = new StringContent(JsonSerializer.Serialize(new { content = text }), Encoding.UTF8, "application/json");
-                    await CrashWebhookClient.PostAsync(webhookUri, content).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-                {
-                    logger.LogWarning("Crash watch Discord alert delivery failed ({Reason}).", ex.GetType().Name);
-                }
-            }
-
-            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0)
-            {
-                try
-                {
-                    await Task.Delay(TimeSpan.FromSeconds(selfHealDelaySeconds), this._shutdownCts.Token).ConfigureAwait(false);
+                    using var linked = CancellationTokenSource.CreateLinkedTokenSource(this._shutdownCts.Token, this._primaryStartCts.Token);
+                    await Task.Delay(TimeSpan.FromSeconds(selfHealDelaySeconds), linked.Token).ConfigureAwait(false);
                 }
                 catch (OperationCanceledException)
+                {
+                    return;
+                }
+
+                if (this.IsRestoreInProgress)
                 {
                     return;
                 }
@@ -1717,9 +4046,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
                 try
                 {
-                    if (!this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && this._server is not { HasExited: false })
+                    if (this.CheckStartBlockedError() is null
+                        && Volatile.Read(ref this._serverGeneration) == generation
+                        && ReferenceEquals(this._server, exitedProcess)
+                        && !this._intentionalStop
+                        && !this._primaryIntentionalStop
+                        && !this._serverRestarting
+                        && Volatile.Read(ref this._stopped) == 0
+                        && this._server is not { HasExited: false })
                     {
-                        await this.LaunchAsync(this._shutdownCts.Token).ConfigureAwait(false);
+                        await this.LaunchUnlockedAsync(this._shutdownCts.Token).ConfigureAwait(false);
                     }
                 }
                 finally
@@ -1734,19 +4070,31 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private async Task RestartSecondaryAsync(SecondaryProgram secondary)
+    private async Task RestartSecondaryAsync(SecondaryProgram secondary, Process exitedProcess, long generation)
     {
+        if (this.IsRestoreInProgress)
+        {
+            return;
+        }
+
         try
         {
             await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (this._intentionalStop || Volatile.Read(ref this._stopped) != 0 || secondary.IntentionalStop || !secondary.Enabled())
+                if (this.CheckStartBlockedError() is not null
+                    || Interlocked.Read(ref secondary.Generation) != generation
+                    || !ReferenceEquals(secondary.Process, exitedProcess)
+                    || this._intentionalStop
+                    || Volatile.Read(ref this._stopped) != 0
+                    || secondary.IntentionalStop
+                    || secondary.Restarting
+                    || !secondary.Enabled())
                 {
                     return;
                 }
 
-                await this.StartSecondaryAsync(secondary, CancellationToken.None).ConfigureAwait(false);
+                await this.StartSecondaryUnlockedAsync(secondary, CancellationToken.None).ConfigureAwait(false);
             }
             finally
             {
@@ -1759,13 +4107,20 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private async Task HandleUnexpectedSecondaryExitAsync(SecondaryProgram secondary, int exitCode)
+    private async Task HandleUnexpectedSecondaryExitAsync(SecondaryProgram secondary, Process exitedProcess, long generation, int exitCode)
     {
         try
         {
+            if (Interlocked.Read(ref secondary.Generation) != generation || !ReferenceEquals(secondary.Process, exitedProcess))
+            {
+                return;
+            }
+
             var saveDir = this.SaveFullPath;
             var settings = MaintenanceSettings.Load(saveDir);
-            var existing = CrashWatchStore.ListIncidents(saveDir);
+            var prefix = $"[{secondary.Name}]";
+            var existing = CrashWatchStore.ListIncidents(saveDir)
+                .Where(i => i.SummaryEn.StartsWith(prefix, StringComparison.Ordinal));
             var priorTimes = existing.Select(i => i.OccurredAtUtc).ToList();
             var now = DateTimeOffset.UtcNow;
             var tail = ControlOperations.ReadTailLines(Path.Combine(this.LogDirectory, secondary.LogFile), 12);
@@ -1779,7 +4134,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 var attempt = Interlocked.Increment(ref secondary.ZeroExitCount);
                 var maxRestarts = Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60);
-                shouldSelfHealZeroExit = !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && secondary.Enabled() && attempt <= maxRestarts;
+                shouldSelfHealZeroExit = !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && !secondary.Restarting && secondary.Enabled() && attempt <= maxRestarts;
                 selfHealDelaySeconds = ComputeSelfHealBackoffSeconds(attempt);
                 secondary.DownReason = shouldSelfHealZeroExit ? "restarting" : "stopped";
                 if (!shouldSelfHealZeroExit)
@@ -1808,8 +4163,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 Acknowledged = false,
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
+            secondary.LastError = incident.SummaryEn;
+            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
 
-            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop)
+            if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && !secondary.Restarting)
             {
                 try
                 {
@@ -1821,7 +4178,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
-                await this.RestartSecondaryAsync(secondary).ConfigureAwait(false);
+                await this.RestartSecondaryAsync(secondary, exitedProcess, generation).ConfigureAwait(false);
             }
         }
         catch (Exception ex)
@@ -1830,9 +4187,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
+    private async Task SendCrashWebhookAsync(MaintenanceSettings settings, CrashIncident incident)
+    {
+        if (string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl)
+            || !Uri.TryCreate(settings.CrashDiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
+            || !string.Equals(webhookUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {incident.SummaryEn}\n{incident.SummaryVi}";
+            using var content = new StringContent(JsonSerializer.Serialize(new { content = text }), Encoding.UTF8, "application/json");
+            await CrashWebhookClient.PostAsync(webhookUri, content).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            logger.LogWarning("Crash watch Discord alert delivery failed ({Reason}).", ex.GetType().Name);
+        }
+    }
+
     private void RestartSelf()
     {
-        this.StopNow();
+        this.StopNowSync();
         var exe = Environment.ProcessPath;
         if (!string.IsNullOrEmpty(exe))
         {
@@ -1853,42 +4231,36 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         lifetime.StopApplication();
     }
 
-    private static async Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken)
-    {
-        var psi = new ProcessStartInfo(psqlPath) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true, CreateNoWindow = true };
-        psi.ArgumentList.Add("-h");
-        psi.ArgumentList.Add("127.0.0.1");
-        psi.ArgumentList.Add("-p");
-        psi.ArgumentList.Add(port.ToString());
-        psi.ArgumentList.Add("-U");
-        psi.ArgumentList.Add("postgres");
-        psi.ArgumentList.Add("-d");
-        psi.ArgumentList.Add(database);
-        foreach (var arg in args)
-        {
-            psi.ArgumentList.Add(arg);
-        }
+    private static Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken) =>
+        DatabaseRestoreCoordinator.RunPsqlAsync(psqlPath, port, password, database, args, cancellationToken);
 
-        psi.Environment["PGPASSWORD"] = password;
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
-        var output = proc.StandardOutput.ReadToEndAsync(cancellationToken);
-        var error = proc.StandardError.ReadToEndAsync(cancellationToken);
-        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        if (proc.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"psql failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");
-        }
-
-        return await output.ConfigureAwait(false);
-    }
-
-    private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken)
+    private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken, bool killProcessTreeOnCancel = true)
     {
         var start = new ProcessStartInfo(program, arguments) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"{program} didn't start.");
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var error = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: killProcessTreeOnCancel);
+                    await process.WaitForExitAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+            }
+            catch (Exception)
+            {
+            }
+
+            throw;
+        }
+
         if (process.ExitCode != 0)
         {
             throw new InvalidOperationException($"{Path.GetFileName(program)} failed: {await error.ConfigureAwait(false)}{await output.ConfigureAwait(false)}");
@@ -1900,8 +4272,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync("127.0.0.1", port, cancellationToken).ConfigureAwait(false);
+            using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
+            await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
             return true;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
         }
         catch (SocketException)
         {
@@ -1909,20 +4287,32 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private static async Task WaitForPortAsync(int port, TimeSpan timeout, CancellationToken cancellationToken)
+    private static async Task WaitForPortAsync(int port, TimeSpan timeout, CancellationToken cancellationToken, Func<bool>? aborted = null)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (aborted?.Invoke() == true)
+            {
+                throw new InvalidOperationException($"The game server stopped before opening port {port}.");
+            }
+
             try
             {
                 using var client = new TcpClient();
-                await client.ConnectAsync("127.0.0.1", port, cancellationToken).ConfigureAwait(false);
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                attemptCts.CancelAfter(TimeSpan.FromMilliseconds(500));
+                await client.ConnectAsync("127.0.0.1", port, attemptCts.Token).ConfigureAwait(false);
                 return;
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
             }
             catch (SocketException)
             {
-                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                await Task.Delay(TimeSpan.FromMilliseconds(150), cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -2014,6 +4404,8 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
 
     public Process? Process { get; set; }
 
+    public long Generation;
+
     public RollingLogWriter? Log { get; set; }
 
     public volatile bool IntentionalStop;
@@ -2026,7 +4418,121 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
 
     public volatile string? DownReason;
 
+    public volatile string? LastError;
+
     public string? ShutdownToken { get; set; }
 
+    public object CancelGate { get; } = new();
+
+    public int CancelWaiters;
+
     public CancellationTokenSource StopCts { get; set; } = new();
+}
+
+internal readonly record struct StopOutcome(bool ProcessExited, bool GracefulSaveCommitted, string? FailureReason, bool WasForceKilled = false);
+
+internal sealed record StopAllReport(
+    bool Ok,
+    bool AllRealmsExited,
+    bool DatabaseStoppedOk,
+    IReadOnlyList<string> ForceKilledRealms,
+    string? Error,
+    bool RealmsSaved = true);
+
+internal sealed record ShutdownOutcome(
+    bool Ok,
+    string State,
+    bool RealmsSaved,
+    bool AllRealmsExited,
+    bool DatabaseStopped,
+    IReadOnlyList<string> ForceKilledRealms,
+    string? Error,
+    string SummaryEn,
+    string SummaryVi,
+    DateTimeOffset CompletedUtc);
+
+internal sealed record RestoreExecutionOutcome(
+    bool Ok,
+    bool DbRestored,
+    int StatusCode,
+    string? ErrorKey,
+    string? Error);
+
+internal sealed record ControlOperationResult(
+    string OperationId,
+    string Action,
+    string? Season,
+    string State,
+    bool Ok,
+    string? Error,
+    DateTimeOffset StartedUtc,
+    DateTimeOffset? CompletedUtc);
+
+internal sealed class ControlOperationState(string operationId, string action, string? season)
+{
+    private readonly object _gate = new();
+    private string _state = "accepted";
+    private bool _ok;
+    private string? _error;
+    private DateTimeOffset? _completedUtc;
+    private DateTimeOffset _updatedUtc = DateTimeOffset.UtcNow;
+
+    public string OperationId { get; } = operationId;
+
+    public string Action { get; } = action;
+
+    public string? Season { get; } = season;
+
+    public DateTimeOffset StartedUtc { get; } = DateTimeOffset.UtcNow;
+
+    public DateTimeOffset UpdatedUtc
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._updatedUtc;
+            }
+        }
+    }
+
+    public bool IsCompleted
+    {
+        get
+        {
+            lock (this._gate)
+            {
+                return this._state is "done" or "failed";
+            }
+        }
+    }
+
+    public void Complete(bool ok, string? error)
+    {
+        lock (this._gate)
+        {
+            var now = DateTimeOffset.UtcNow;
+            this._state = ok ? "done" : "failed";
+            this._ok = ok;
+            this._error = ok ? null : error;
+            this._completedUtc = now;
+            this._updatedUtc = now;
+        }
+    }
+
+    public ControlOperationResult ToResult()
+    {
+        lock (this._gate)
+        {
+            return new ControlOperationResult(
+                this.OperationId,
+                this.Action,
+                this.Season,
+                this._state,
+                this._ok,
+                this._error,
+                this.StartedUtc,
+                this._completedUtc);
+        }
+    }
 }

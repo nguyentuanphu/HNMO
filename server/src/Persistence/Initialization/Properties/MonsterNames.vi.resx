@@ -478,4 +478,5 @@
   <data name="MiningAreaSmall" xml:space="preserve"><value>Mỏ khoáng sản (Nhỏ)</value></data>
   <data name="MiningAreaMedium" xml:space="preserve"><value>Mỏ khoáng sản (Vừa)</value></data>
   <data name="MiningAreaLarge" xml:space="preserve"><value>Mỏ khoáng sản (Lớn)</value></data>
+  <data name="Medusa" xml:space="preserve"><value>Nữ Vương Medusa</value></data>
 </root>

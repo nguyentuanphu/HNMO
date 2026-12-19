@@ -112,10 +112,14 @@ public class HostSetupHeardFromTests
         Assert.That(html, Does.Contain("value=\"google\""));
         Assert.That(html, Does.Contain("value=\"friend\""));
         Assert.That(html, Does.Contain("value=\"other\""));
-        Assert.That(html, Does.Contain("heardFrom: document.getElementById('haHeardFrom').value"));
         Assert.That(html, Does.Contain("id=\"haPrivacyNote\""));
         Assert.That(html, Does.Contain("How did you hear about HNMO?"));
-        Assert.That(html, Does.Contain("Bạn biết đến HNMO qua đâu?"));
+        Assert.That(html, Does.Contain("<script type=\"module\" src=\"/js/controlPage.js\"></script>"));
+
+        var script = File.ReadAllText(Path.Combine(dir.FullName, "client", "web", "src", "controlPage.ts"));
+        Assert.That(script, Does.Contain("heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? ''"));
+        Assert.That(script, Does.Contain("How did you hear about HNMO?"));
+        Assert.That(script, Does.Contain("Bạn biết đến HNMO qua đâu?"));
     }
 
     private sealed class StubHandler(Action<string> onBody) : HttpMessageHandler

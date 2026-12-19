@@ -1,0 +1,108 @@
+<Project>
+  <!--
+    The .NET SDK's _FilterSatelliteResourcesForPublish only prunes NuGet package resource assets.
+    ProjectReference satellites (ReferenceSatellitePaths / ReferenceCopyLocalPaths) and
+    intermediate project satellites remain unfiltered unless explicitly pruned during publish.
+  -->
+  <Target Name="_HnmoPrunePublishSatelliteInputs"
+          AfterTargets="_ComputeUseBuildDependencyFile"
+          BeforeTargets="_ComputeResolvedCopyLocalPublishAssets;ComputeResolvedFilesToPublishList;GeneratePublishDependencyFile"
+          Condition="'$(_IsPublishing)' == 'true' And '$(SatelliteResourceLanguages)' != ''">
+    <PropertyGroup>
+      <!-- Ensure published .deps.json omits pruned project-reference satellite entries even after a multi-locale build. -->
+      <_UseBuildDependencyFile>false</_UseBuildDependencyFile>
+      <_HnmoUnescapedSatelliteLanguages>$([MSBuild]::Unescape('$(SatelliteResourceLanguages)'))</_HnmoUnescapedSatelliteLanguages>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_HnmoAllowedInputCulture Include="$(_HnmoUnescapedSatelliteLanguages.Split(';'))"
+                                Condition="'$(_HnmoUnescapedSatelliteLanguages)' != ''" />
+
+      <_HnmoIntermediateSatelliteCandidates Include="@(IntermediateSatelliteAssembliesWithTargetPath)"
+                                            Condition="'%(IntermediateSatelliteAssembliesWithTargetPath.Culture)' != ''" />
+    </ItemGroup>
+
+    <JoinItems Left="@(_HnmoIntermediateSatelliteCandidates)" LeftKey="Culture" LeftMetadata="*"
+               Right="@(_HnmoAllowedInputCulture)" RightKey="" RightMetadata=""
+               ItemSpecToUse="Left"
+               Condition="'@(_HnmoIntermediateSatelliteCandidates)' != ''">
+      <Output TaskParameter="JoinResult" ItemName="_HnmoAllowedIntermediateSatellites" />
+    </JoinItems>
+
+    <ItemGroup Condition="'@(_HnmoIntermediateSatelliteCandidates)' != ''">
+      <IntermediateSatelliteAssembliesWithTargetPath Remove="@(_HnmoIntermediateSatelliteCandidates)" />
+      <IntermediateSatelliteAssembliesWithTargetPath Include="@(_HnmoAllowedIntermediateSatellites)" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_HnmoRefSatelliteCandidates Include="@(ReferenceSatellitePaths)"
+                                   Condition="'%(ReferenceSatellitePaths.DestinationSubDirectory)' != ''">
+        <Culture>$([System.Text.RegularExpressions.Regex]::Match('%(ReferenceSatellitePaths.DestinationSubDirectory)', '([^\\/]+)[\\/]?$').Groups[1].Value)</Culture>
+      </_HnmoRefSatelliteCandidates>
+      <_HnmoRefSatelliteCandidates Remove="@(_HnmoRefSatelliteCandidates)" Condition="'%(_HnmoRefSatelliteCandidates.Culture)' == ''" />
+    </ItemGroup>
+
+    <JoinItems Left="@(_HnmoRefSatelliteCandidates)" LeftKey="Culture" LeftMetadata="*"
+               Right="@(_HnmoAllowedInputCulture)" RightKey="" RightMetadata=""
+               ItemSpecToUse="Left"
+               Condition="'@(_HnmoRefSatelliteCandidates)' != ''">
+      <Output TaskParameter="JoinResult" ItemName="_HnmoAllowedRefSatellites" />
+    </JoinItems>
+
+    <ItemGroup Condition="'@(_HnmoRefSatelliteCandidates)' != ''">
+      <ReferenceSatellitePaths Remove="@(_HnmoRefSatelliteCandidates)" />
+      <ReferenceSatellitePaths Include="@(_HnmoAllowedRefSatellites)" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <_HnmoRefCopyLocalSatelliteCandidates Include="@(ReferenceCopyLocalPaths)"
+                                            Condition="'%(ReferenceCopyLocalPaths.DestinationSubDirectory)' != '' And $([System.Text.RegularExpressions.Regex]::IsMatch('%(ReferenceCopyLocalPaths.Filename)%(ReferenceCopyLocalPaths.Extension)', '(?i)\.resources\.dll$'))">
+        <Culture>$([System.Text.RegularExpressions.Regex]::Match('%(ReferenceCopyLocalPaths.DestinationSubDirectory)', '([^\\/]+)[\\/]?$').Groups[1].Value)</Culture>
+      </_HnmoRefCopyLocalSatelliteCandidates>
+      <_HnmoRefCopyLocalSatelliteCandidates Remove="@(_HnmoRefCopyLocalSatelliteCandidates)" Condition="'%(_HnmoRefCopyLocalSatelliteCandidates.Culture)' == ''" />
+    </ItemGroup>
+
+    <JoinItems Left="@(_HnmoRefCopyLocalSatelliteCandidates)" LeftKey="Culture" LeftMetadata="*"
+               Right="@(_HnmoAllowedInputCulture)" RightKey="" RightMetadata=""
+               ItemSpecToUse="Left"
+               Condition="'@(_HnmoRefCopyLocalSatelliteCandidates)' != ''">
+      <Output TaskParameter="JoinResult" ItemName="_HnmoAllowedRefCopyLocalSatellites" />
+    </JoinItems>
+
+    <ItemGroup Condition="'@(_HnmoRefCopyLocalSatelliteCandidates)' != ''">
+      <ReferenceCopyLocalPaths Remove="@(_HnmoRefCopyLocalSatelliteCandidates)" />
+      <ReferenceCopyLocalPaths Include="@(_HnmoAllowedRefCopyLocalSatellites)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_HnmoPruneResolvedSatelliteFilesToPublish"
+          AfterTargets="ComputeResolvedFilesToPublishList"
+          BeforeTargets="ILLink;_ComputeFilesToBundle;CopyFilesToPublishDirectory"
+          Condition="'$(_IsPublishing)' == 'true' And '$(SatelliteResourceLanguages)' != ''">
+    <PropertyGroup>
+      <_HnmoUnescapedPublishLanguages>$([MSBuild]::Unescape('$(SatelliteResourceLanguages)'))</_HnmoUnescapedPublishLanguages>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_HnmoAllowedPublishCulture Include="$(_HnmoUnescapedPublishLanguages.Split(';'))"
+                                  Condition="'$(_HnmoUnescapedPublishLanguages)' != ''" />
+
+      <_HnmoPublishSatelliteCandidates Include="@(ResolvedFileToPublish)"
+                                       Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(ResolvedFileToPublish.RelativePath)', '(?i)(?:^|[\\/])[^\\/]+[\\/][^\\/]+\.resources\.dll$'))">
+        <Culture>$([System.Text.RegularExpressions.Regex]::Match('%(ResolvedFileToPublish.RelativePath)', '(?i)(?:^|[\\/])([^\\/]+)[\\/][^\\/]+\.resources\.dll$').Groups[1].Value)</Culture>
+      </_HnmoPublishSatelliteCandidates>
+    </ItemGroup>
+
+    <JoinItems Left="@(_HnmoPublishSatelliteCandidates)" LeftKey="Culture" LeftMetadata="*"
+               Right="@(_HnmoAllowedPublishCulture)" RightKey="" RightMetadata=""
+               ItemSpecToUse="Left"
+               Condition="'@(_HnmoPublishSatelliteCandidates)' != ''">
+      <Output TaskParameter="JoinResult" ItemName="_HnmoAllowedPublishSatellites" />
+    </JoinItems>
+
+    <ItemGroup Condition="'@(_HnmoPublishSatelliteCandidates)' != ''">
+      <ResolvedFileToPublish Remove="@(_HnmoPublishSatelliteCandidates)" />
+      <ResolvedFileToPublish Include="@(_HnmoAllowedPublishSatellites)" />
+    </ItemGroup>
+  </Target>
+</Project>

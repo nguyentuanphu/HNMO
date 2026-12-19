@@ -13,6 +13,7 @@ using HNMO.GameLogic.Administration;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.Missions;
@@ -49,6 +50,18 @@ public sealed class MarketPlugIn :
     /// <returns>The active plug-in, or <c>null</c>.</returns>
     public static MarketPlugIn? Get(IGameContext gameContext) =>
         gameContext.PlugInManager.GetActivePlugInsOf<IPlayerStateChangedPlugIn>().OfType<MarketPlugIn>().FirstOrDefault();
+
+    /// <summary>Checks whether <paramref name="player"/> is in a clean world state safe for account economy mutations.</summary>
+    /// <param name="player">Target player.</param>
+    /// <param name="requireAlive">Whether the player must also be alive.</param>
+    /// <returns><see langword="true"/> when not trading, dueling, opening NPC dialog, or using a backup inventory.</returns>
+    internal static bool IsReadyForAccountFeatureAction(Player player, bool requireAlive = true) =>
+        player.PlayerState.CurrentState == PlayerState.EnteredWorld
+        && player.BackupInventory is null
+        && (!requireAlive || player.IsAlive)
+        && player.DuelRoom is null
+        && !player.IsTemplatePlayer
+        && player.Account?.IsBot != true;
 
     /// <summary>Captures a portable item snapshot from an inventory item entity.</summary>
     /// <param name="item">The source item.</param>
@@ -181,6 +194,12 @@ public sealed class MarketPlugIn :
             return;
         }
 
+        if (!IsReadyForAccountFeatureAction(player))
+        {
+            await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Item Market.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Chợ Vật Phẩm.").ConfigureAwait(false);
+            return;
+        }
+
         var engine = this.GetEngine();
         if (!await this.EnsureSafeZoneAsync(player, engine).ConfigureAwait(false))
         {
@@ -301,6 +320,19 @@ public sealed class MarketPlugIn :
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"mkt-list-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.ItemMarket,
+            Account = login,
+            Character = charName,
+            ItemSummary = snapshot.NameEn,
+            ItemSerials = snapshot.Serial?.ToString("N") ?? string.Empty,
+            ZenDelta = feePaid ? -fee : 0,
+            Details = $"Listed market {listing.Id} for {price:N0} {currency} (fee {fee:N0} Zen).",
+        });
+
         await this.NotifyAsync(player, "Listed", $"Listed {snapshot.NameEn} for {price:N0} {currency}!", $"Đã đăng bán {snapshot.NameVi} với giá {price:N0} {currency}!").ConfigureAwait(false);
     }
 
@@ -313,6 +345,12 @@ public sealed class MarketPlugIn :
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Account is null)
         {
+            return;
+        }
+
+        if (!IsReadyForAccountFeatureAction(player))
+        {
+            await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Item Market.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Chợ Vật Phẩm.").ConfigureAwait(false);
             return;
         }
 
@@ -400,6 +438,21 @@ public sealed class MarketPlugIn :
             enqueueItemDelivery: !deliveredDirectly,
             enqueueZenPayout: listing.Currency == MarketCurrency.Zen);
 
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"mkt-buy-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.ItemMarket,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            PartnerAccount = listing.SellerLogin,
+            PartnerCharacter = listing.SellerCharacter,
+            ItemSummary = listing.Item.NameEn,
+            ItemSerials = listing.Item.Serial?.ToString("N") ?? string.Empty,
+            ZenDelta = listing.Currency == MarketCurrency.Zen ? -listing.Price : 0,
+            Details = $"Bought market {listing.Id} for {listing.Price:N0} {listing.Currency} (net {claim.NetAmount:N0}, fee {claim.FeeAmount:N0}).",
+        });
+
         var enDone = deliveredDirectly
             ? $"Bought {listing.Item.NameEn} for {listing.Price:N0} {listing.Currency}!"
             : $"Bought {listing.Item.NameEn}! Bag was full; claim it in the Market window.";
@@ -421,12 +474,28 @@ public sealed class MarketPlugIn :
             return;
         }
 
+        if (!IsReadyForAccountFeatureAction(player))
+        {
+            await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Item Market.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Chợ Vật Phẩm.").ConfigureAwait(false);
+            return;
+        }
+
         var engine = this.GetEngine();
         if (!engine.CancelListing(login, listingId, isAdmin: false, "game", DateTime.UtcNow))
         {
             await this.NotifyAsync(player, "CancelFailed", "Listing not found or no longer active.", "Không tìm thấy tin đăng.").ConfigureAwait(false);
             return;
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"mkt-can-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.ItemMarket,
+            Account = login,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            Details = $"Cancelled market listing {listingId}.",
+        });
 
         await this.ClaimAsync(player).ConfigureAwait(false);
     }
@@ -437,7 +506,7 @@ public sealed class MarketPlugIn :
     public async ValueTask ClaimAsync(Player player)
     {
         var login = player.Account?.LoginName;
-        if (string.IsNullOrWhiteSpace(login))
+        if (string.IsNullOrWhiteSpace(login) || !IsReadyForAccountFeatureAction(player, requireAlive: false))
         {
             return;
         }

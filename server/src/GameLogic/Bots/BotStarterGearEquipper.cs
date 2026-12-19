@@ -87,9 +87,13 @@ internal sealed class BotStarterGearEquipper
 
         if (weapon.Group == BowGroup)
         {
-            // Bows need ammunition; the arrows go into the left hand.
-            this.AddEquippedItem(InventoryConstants.RightHandSlot, weapon);
-            this.AddAmmunition();
+            // Bows use Arrows in the left hand; Crossbows go into the left hand and take Bolts in the right hand.
+            var ammoSlot = BotFairnessRules.GetAmmunitionSlot(weapon);
+            var weaponSlot = ammoSlot == InventoryConstants.LeftHandSlot
+                ? InventoryConstants.RightHandSlot
+                : InventoryConstants.LeftHandSlot;
+            this.AddEquippedItem(weaponSlot, weapon);
+            this.AddAmmunition(weapon, ammoSlot);
         }
         else
         {
@@ -166,18 +170,19 @@ internal sealed class BotStarterGearEquipper
         ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot starter gear");
     }
 
-    private void AddAmmunition()
+    private void AddAmmunition(ItemDefinition weapon, byte slot)
     {
-        var arrows = this._configuration.Items.FirstOrDefault(d => d.Group == 4 && d.Number == 15);
-        if (arrows is null)
+        var ammoNumber = BotFairnessRules.GetRequiredAmmunitionNumber(weapon);
+        var ammo = this._configuration.Items.FirstOrDefault(d => d.Group == BowGroup && d.Number == ammoNumber);
+        if (ammo is null)
         {
             return;
         }
 
         var item = this._context.CreateNew<Item>();
-        item.Definition = arrows;
+        item.Definition = ammo;
         item.Durability = 255;
-        item.ItemSlot = InventoryConstants.LeftHandSlot;
+        item.ItemSlot = slot;
         this._inventory.Items.Add(item);
         ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Bot, "Bot starter gear");
     }

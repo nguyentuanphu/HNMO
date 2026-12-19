@@ -27,6 +27,11 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     /// <summary>Gets or sets the launcher's address (tests).</summary>
     internal static Func<string>? LauncherUrlForTests { get; set; }
 
+    /// <summary>Gets or sets, for tests only, the HTTP client the page asks the launcher with.</summary>
+    internal static HttpClient? HttpForTests { get; set; }
+
+    private static HttpClient Client => HttpForTests ?? Http;
+
     private static bool IsVietnamese => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
 
     private static string LauncherUrl => LauncherUrlForTests?.Invoke()
@@ -83,7 +88,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         try
         {
             using var request = CreateControlRequest(HttpMethod.Get, $"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}");
-            using var response = await Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            using var response = await Client.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             response.EnsureSuccessStatusCode();
             this._status = await response.Content.ReadFromJsonAsync<Status>(this._stop.Token).ConfigureAwait(true);
             this._error = null;
@@ -108,7 +113,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
             // The launcher's control API needs the host secret it gave this server at start (i072).
             using var request = CreateControlRequest(HttpMethod.Post, $"{LauncherUrl}/api/control/update");
 
-            using var response = await Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            using var response = await Client.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
                 this._error = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
@@ -134,5 +139,7 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
     /// <param name="ChangedFiles">How many files change.</param>
     /// <param name="OfferProblem">Why an offered update was refused (a missing or invalid release signature), if it was.</param>
     /// <param name="OfferSigned">Whether the offered release's signature was checked.</param>
-    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false);
+    /// <param name="Planned">Whether the files to download are known yet (false while the installed files are checked).</param>
+    /// <param name="DownloadedBytes">How much of <paramref name="DownloadBytes"/> is downloaded so far.</param>
+    internal sealed record Status(string Current, string? Latest, string? Notes, bool Available, string State, int Percent, string? Message, long DownloadBytes, int ChangedFiles, string? OfferProblem = null, bool OfferSigned = false, bool Planned = false, long DownloadedBytes = 0);
 }

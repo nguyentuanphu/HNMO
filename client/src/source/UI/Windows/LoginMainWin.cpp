@@ -86,6 +86,23 @@ void CLoginMainWin::Create()
     Show(false);
 }
 
+bool CLoginMainWin::HasCornerDecoLayout(Rml::ElementDocument* document)
+{
+    if (document == nullptr)
+        return UI::RmlBridge::ThemeUsesNativeTextSize();
+    if (Rml::Element* panel = document->GetElementById("panel"))
+    {
+        const Rml::Property* panelDisplay = panel->GetProperty(Rml::PropertyId::Display);
+        if (panelDisplay != nullptr && panelDisplay->Get<Rml::Style::Display>() == Rml::Style::Display::None)
+            return false;
+    }
+    Rml::Element* deco = document->QuerySelector(".btn-credit-deco");
+    if (deco == nullptr)
+        return false;
+    const Rml::Property* display = deco->GetProperty(Rml::PropertyId::Display);
+    return display != nullptr && display->Get<Rml::Style::Display>() != Rml::Style::Display::None;
+}
+
 CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
                                                  float scenePixelRatio, float dpRatio)
 {
@@ -161,6 +178,7 @@ void CLoginMainWin::OnRmlBuilt()
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickMenu(); }));
     if (Rml::Element* e = document->GetElementById("btn_credit"))
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickCredit(); }));
+    RefreshLayout();
     SetPosition(m_ptPos.x, m_ptPos.y);
 }
 
@@ -175,8 +193,11 @@ void CLoginMainWin::RefreshLayout()
 {
     const int windowWidth = static_cast<int>(WindowWidth);
     const int windowHeight = static_cast<int>(WindowHeight);
-    m_Layout = CalculateLayout(windowWidth, windowHeight, UI::RmlBridge::ThemeUsesNativeTextSize(),
-                               UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight),
+    const bool decoLayout = HasCornerDecoLayout(m_RmlView.Document());
+    const float decoScale = UI::RmlBridge::ThemeUsesNativeTextSize()
+                                ? UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight)
+                                : UI::Scaling::TypographyScale(windowWidth, windowHeight);
+    m_Layout = CalculateLayout(windowWidth, windowHeight, decoLayout, decoScale,
                                UI::Scaling::TypographyScale(windowWidth, windowHeight));
     m_Size.cx = m_Layout.width;
     m_Size.cy = m_Layout.height;
