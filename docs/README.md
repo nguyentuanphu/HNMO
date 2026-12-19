@@ -2,7 +2,7 @@
 
 | Folder or file | What it holds |
 |---|---|
-| `reference/` | Client and server dissections (Season 6, Season 9, legacy binary and data diff), gameplay and event QA gaps, the 1.0.8 audit summary, verified facts (`NOTES.md`), decoded tables and QA reports. |
+| `reference/` | Gameplay and event QA gaps, the 1.0.8 audit summary, verified facts (`NOTES.md`), decoded tables and QA reports. |
 | `plans/` | Designs and engineering plans: arenas, seasons, Season 9 data, developer hub, vault pages, bug reports, anti-dupe market, remote admin, shared limit, infrastructure hardening and slimming. |
 | `audit/` | What code still cites: the audit method, coverage (`coverage.md`, `coverage.json`), Muun and Pentagram designs, the Season 9 evidence note, client/suite inventories and decoded data (`data/`). Rerun with `tools/audit/` and `tools/local-checks/`. |
 | `release/`, `qa/`, `deploy/`, `patches/`, `announcements/` | Release notes and checklists, QA plans, deployment, patches and player-facing announcements. |
