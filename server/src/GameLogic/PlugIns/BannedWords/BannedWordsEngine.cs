@@ -51,7 +51,8 @@ public static class BannedWordsEngine
     }
 
     /// <summary>
-    /// Evaluates a chat message against the configured English and Vietnamese banned words.
+    /// Evaluates a chat message against the configured English and Vietnamese banned words
+    /// (excluding name-only reserved terms).
     /// </summary>
     /// <param name="message">The raw chat message.</param>
     /// <param name="config">The filter configuration.</param>
@@ -114,7 +115,7 @@ public static class BannedWordsEngine
     }
 
     /// <summary>
-    /// Evaluates a character or guild name against the configured banned words.
+    /// Evaluates a character, guild, or account name against the configured banned words and reserved name terms.
     /// </summary>
     /// <param name="name">The proposed character or guild name.</param>
     /// <param name="config">The filter configuration.</param>
@@ -323,7 +324,10 @@ public static class BannedWordsEngine
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<(string Original, string FoldedKey)>();
 
-        foreach (var raw in (config.EnglishWords ?? []).Concat(config.VietnameseWords ?? []))
+        foreach (var raw in (config.EnglishWords ?? [])
+            .Concat(config.VietnameseWords ?? [])
+            .Concat(config.ReservedEnglishWords ?? [])
+            .Concat(config.ReservedVietnameseWords ?? []))
         {
             if (string.IsNullOrWhiteSpace(raw))
             {
@@ -349,6 +353,7 @@ public static class BannedWordsEngine
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var list = new List<(string Original, string Normalized)>();
 
+        // Chat evaluates only profanity/chat lists; Reserved*Words are name-only and must never mask chat.
         foreach (var raw in (config.EnglishWords ?? []).Concat(config.VietnameseWords ?? []))
         {
             if (string.IsNullOrWhiteSpace(raw))

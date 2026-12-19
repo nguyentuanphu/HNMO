@@ -60,7 +60,7 @@ public sealed class BannedWordsConfiguration
     ];
 
     /// <summary>
-    /// Gets the starter English banned and reserved words and phrases.
+    /// Gets the starter English banned words and phrases (evaluated in chat and names).
     /// </summary>
     public static readonly string[] DefaultEnglishWords =
     [
@@ -79,12 +79,10 @@ public sealed class BannedWordsConfiguration
         "retard",
         "whore",
         "slut",
-        .. DefaultEnglishReservedSubstringWords,
-        .. DefaultEnglishReservedWholeOrPrefixWords,
     ];
 
     /// <summary>
-    /// Gets the starter Vietnamese banned words, accented profanity, unaccented slang, and reserved terms.
+    /// Gets the starter Vietnamese banned words, accented profanity, and unaccented slang (evaluated in chat and names).
     /// </summary>
     public static readonly string[] DefaultVietnameseWords =
     [
@@ -117,6 +115,22 @@ public sealed class BannedWordsConfiguration
         "cmm",
         "đkm",
         "dkm",
+    ];
+
+    /// <summary>
+    /// Gets the starter English reserved staff and system words (enforced on names only, never in chat).
+    /// </summary>
+    public static readonly string[] DefaultEnglishReservedWords =
+    [
+        .. DefaultEnglishReservedSubstringWords,
+        .. DefaultEnglishReservedWholeOrPrefixWords,
+    ];
+
+    /// <summary>
+    /// Gets the starter Vietnamese reserved staff and system words (enforced on names only, never in chat).
+    /// </summary>
+    public static readonly string[] DefaultVietnameseReservedWords =
+    [
         .. DefaultVietnameseReservedSubstringWords,
         .. DefaultVietnameseReservedWholeOrPrefixWords,
     ];
@@ -136,14 +150,24 @@ public sealed class BannedWordsConfiguration
     private Dictionary<string, BannedWordMatchMode> _wordMatchModes = CreateDefaultWordMatchModes();
 
     /// <summary>
-    /// Gets or sets the English banned words and phrases.
+    /// Gets or sets the English banned words and phrases (evaluated in chat and names).
     /// </summary>
     public List<string> EnglishWords { get; set; } = [.. DefaultEnglishWords];
 
     /// <summary>
-    /// Gets or sets the Vietnamese banned words and phrases.
+    /// Gets or sets the Vietnamese banned words and phrases (evaluated in chat and names).
     /// </summary>
     public List<string> VietnameseWords { get; set; } = [.. DefaultVietnameseWords];
+
+    /// <summary>
+    /// Gets or sets the English reserved staff and system words enforced on character, guild, and account names only (never filtered in chat).
+    /// </summary>
+    public List<string> ReservedEnglishWords { get; set; } = [.. DefaultEnglishReservedWords];
+
+    /// <summary>
+    /// Gets or sets the Vietnamese reserved staff and system words enforced on character, guild, and account names only (never filtered in chat).
+    /// </summary>
+    public List<string> ReservedVietnameseWords { get; set; } = [.. DefaultVietnameseReservedWords];
 
     /// <summary>
     /// Gets or sets per-entry match modes for name evaluation (<see cref="BannedWordMatchMode.Substring"/> or <see cref="BannedWordMatchMode.WholeOrPrefix"/>).
@@ -256,7 +280,10 @@ public sealed class BannedWordsConfiguration
     {
         var map = new Dictionary<string, BannedWordMatchMode>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var word in DefaultEnglishWords.Concat(DefaultVietnameseWords))
+        foreach (var word in DefaultEnglishWords
+            .Concat(DefaultVietnameseWords)
+            .Concat(DefaultEnglishReservedWords)
+            .Concat(DefaultVietnameseReservedWords))
         {
             if (DefaultEnglishReservedWholeOrPrefixWords.Contains(word, StringComparer.OrdinalIgnoreCase)
                 || DefaultVietnameseReservedWholeOrPrefixWords.Contains(word, StringComparer.OrdinalIgnoreCase))

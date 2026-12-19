@@ -10,8 +10,8 @@ using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.PlugIns;
 
 /// <summary>
-/// One-time 1.0.8 migration enabling <see cref="BannedWordsPlugIn"/> with reserved-name rules once per database.
-/// Once <see cref="BannedWordsConfiguration.Migrated"/> is <c>true</c>, later host opt-outs are preserved.
+/// One-time 1.0.8 migration adding name-only reserved-word rules to <see cref="BannedWordsPlugIn"/> once per database
+/// while preserving existing host active/disabled opt-out state.
 /// </summary>
 public abstract class EnableBannedWordsNameRulesUpdatePlugInBase : UpdatePlugInBase
 {

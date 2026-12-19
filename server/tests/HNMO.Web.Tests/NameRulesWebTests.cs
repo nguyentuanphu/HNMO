@@ -304,10 +304,28 @@ public class NameRulesWebTests
         var cut = bunit.Render<BannedWords>();
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("select.bw-entry-mode"), Is.Not.Empty));
 
-        // One-time notice displayed until dismissed.
+        // One-time notice displayed until dismissed, and reserved terms live strictly in dedicated name-only inputs.
         Assert.That(cut.FindAll("#bw-migration-notice"), Has.Count.EqualTo(1));
+        var enText = cut.Find("#bw-en").GetAttribute("value") ?? string.Empty;
+        var reservedEnText = cut.Find("#bw-reserved-en").GetAttribute("value") ?? string.Empty;
+        var reservedViText = cut.Find("#bw-reserved-vi").GetAttribute("value") ?? string.Empty;
+        Assert.That(enText, Does.Not.Contain("admin").And.Not.Contain("server").And.Not.Contain("support"));
+        Assert.That(reservedEnText, Does.Contain("admin").And.Contain("gm").And.Contain("hnmo").And.Contain("server").And.Contain("support"));
+        Assert.That(reservedViText, Does.Contain("hotro").And.Contain("quantrivien"));
 
-        // Preview shows matched rule AND match mode for both WholeOrPrefix and Substring.
+        // Chat preview ignores reserved name terms while still matching profanity.
+        foreach (var safeChat in new[] { "server admin support", "server lag ask admin need support" })
+        {
+            cut.Find("#bw-preview-input").Change(safeChat);
+            cut.Find("#bw-preview-btn").Click();
+            Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("Allowed").IgnoreCase, safeChat);
+        }
+
+        cut.Find("#bw-preview-input").Change("what the fuck");
+        cut.Find("#bw-preview-btn").Click();
+        Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("fuck").IgnoreCase);
+
+        // Name preview shows matched rule AND match mode for both WholeOrPrefix and Substring.
         cut.Find("#bw-preview-name").Change(true);
         cut.Find("#bw-preview-input").Change("HostHN");
         cut.Find("#bw-preview-btn").Click();
@@ -319,7 +337,11 @@ public class NameRulesWebTests
         var hnmoPreview = cut.Find("#bw-preview-result").TextContent;
         Assert.That(hnmoPreview, Does.Contain("hnmo").IgnoreCase.And.Contain("Substring").IgnoreCase);
 
-        // Save preserves Migrated=true.
+        cut.Find("#bw-preview-input").Change("admin");
+        cut.Find("#bw-preview-btn").Click();
+        Assert.That(cut.Find("#bw-preview-result").TextContent, Does.Contain("admin").IgnoreCase.And.Contain("WholeOrPrefix").IgnoreCase);
+
+        // Save preserves Migrated=true and separates EnglishWords from ReservedEnglishWords/ReservedVietnameseWords.
         cut.Find("#bw-save").Click();
         using var verifyCtx = provider.CreateNewContext();
         var savedJson = (await verifyCtx.GetAsync<PlugInConfiguration>().ConfigureAwait(false))
@@ -327,6 +349,12 @@ public class NameRulesWebTests
         using (var doc = JsonDocument.Parse(savedJson))
         {
             Assert.That(doc.RootElement.GetProperty("Migrated").GetBoolean(), Is.True);
+            var savedEn = doc.RootElement.GetProperty("EnglishWords").EnumerateArray().Select(e => e.GetString()).ToArray();
+            var savedReservedEn = doc.RootElement.GetProperty("ReservedEnglishWords").EnumerateArray().Select(e => e.GetString()).ToArray();
+            var savedReservedVi = doc.RootElement.GetProperty("ReservedVietnameseWords").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(savedEn, Does.Contain("fuck").And.Not.Contain("admin").And.Not.Contain("gm").And.Not.Contain("server").And.Not.Contain("support").And.Not.Contain("hnmo"));
+            Assert.That(savedReservedEn, Does.Contain("admin").And.Contain("gm").And.Contain("hnmo").And.Contain("server").And.Contain("support"));
+            Assert.That(savedReservedVi, Does.Contain("hotro").And.Contain("quantrivien"));
         }
 
         // Dismissing the one-time notice hides it cleanly.

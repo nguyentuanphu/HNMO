@@ -76,8 +76,8 @@ public sealed class BannedWordsPlugIn :
 
     /// <summary>
     /// Applies the one-time 1.0.8 migration to a <see cref="PlugInConfiguration"/> row if not yet migrated.
-    /// Enables the filter once (even if previously disabled), merges missing reserved words and modes,
-    /// marks <see cref="BannedWordsConfiguration.Migrated"/> as <c>true</c>, and preserves any later disable.
+    /// Preserves the host's existing <see cref="PlugInConfiguration.IsActive"/> state (never re-enabling a disabled filter),
+    /// merges missing name-only reserved terms and default match modes, and marks <see cref="BannedWordsConfiguration.Migrated"/> as <c>true</c>.
     /// </summary>
     /// <param name="row">The plug-in configuration row.</param>
     /// <returns><c>true</c> if the configuration changed; otherwise <c>false</c>.</returns>
@@ -90,8 +90,10 @@ public sealed class BannedWordsPlugIn :
             return false;
         }
 
-        MergeMissingTerms(cfg.EnglishWords, BannedWordsConfiguration.DefaultEnglishWords);
-        MergeMissingTerms(cfg.VietnameseWords, BannedWordsConfiguration.DefaultVietnameseWords);
+        cfg.ReservedEnglishWords ??= [];
+        cfg.ReservedVietnameseWords ??= [];
+        MergeMissingTerms(cfg.ReservedEnglishWords, BannedWordsConfiguration.DefaultEnglishReservedWords);
+        MergeMissingTerms(cfg.ReservedVietnameseWords, BannedWordsConfiguration.DefaultVietnameseReservedWords);
         foreach (var (word, mode) in BannedWordsConfiguration.CreateDefaultWordMatchModes())
         {
             cfg.WordMatchModes.TryAdd(word, mode);
@@ -99,7 +101,6 @@ public sealed class BannedWordsPlugIn :
 
         cfg.Migrated = true;
         cfg.MigrationNoticeDismissed = false;
-        row.IsActive = true;
         row.CustomConfiguration = JsonSerializer.Serialize(cfg);
         return true;
     }
