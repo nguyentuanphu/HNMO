@@ -51,6 +51,7 @@
 #include "Engine/Object/ZzzOpenData.h"
 #include "Scenes/SceneCore.h"
 #include "Scenes/SceneManager.h"
+#include "Scenes/LoginScene.h"
 #include "Scenes/WebzenScene.h"
 #include "Scenes/MainScene.h"
 #include "Network/Reconnect/ReconnectManager.h"
@@ -1683,12 +1684,16 @@ bool IterateClient()
             // The player's Mood strength, at most one map light rebuild per frame however often
             // it moved (options open or closed).
             Render::Look::ApplyPendingTuning();
+            const auto frameStepStart = std::chrono::steady_clock::now();
             // Load work runs here, between frames: a load inside a frame loses what the frame drew before it.
             PrepareSceneBeforeFrame();
             // The first frame has something to draw now.
             if ((SDL_GetWindowFlags(g_sdlWindow) & SDL_WINDOW_HIDDEN) != 0)
                 SDL_ShowWindow(g_sdlWindow);
             RenderProfiledFrame();
+            RecordRealmSwitchFrameMs(std::chrono::duration<double, std::milli>(
+                                         std::chrono::steady_clock::now() - frameStepStart)
+                                         .count());
 #ifdef _EDITOR
             // The editor's own windows, now that the game's frame went to the GPU.
             g_MuEditorCore.RenderPlatformWindows();

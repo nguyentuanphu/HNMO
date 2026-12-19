@@ -164,6 +164,140 @@ public class CoreNetworkReliabilityTests
     }
 
     /// <summary>
+    /// Verifies <see cref="SimpleModulusKeySerializer.TryDeserialize"/> rejects single-byte-corrupt headers,
+    /// truncated files, lengths past remaining stream bytes, non-multiple lengths, zero/negative lengths, and
+    /// oversized key counts exceeding the static XOR key table without throwing.
+    /// </summary>
+    [Test]
+    public void SimpleModulusKeySerializer_TryDeserialize_RejectsMalformedHeadersAndOutOfBoundsLengths()
+    {
+        var serializer = new SimpleModulusKeySerializer();
+        var tempDir = System.IO.Directory.CreateTempSubdirectory("hnmo-sm-keys-");
+        try
+        {
+            string WriteTemp(string name, byte[] bytes)
+            {
+                var path = System.IO.Path.Combine(tempDir.FullName, name);
+                System.IO.File.WriteAllBytes(path, bytes);
+                return path;
+            }
+
+            // Valid 4-key round-trip (positive control).
+            var mod = new uint[] { 10, 20, 30, 40 };
+            var key = new uint[] { 100, 200, 300, 400 };
+            var xor = new uint[] { 1000, 2000, 3000, 4000 };
+            var validPath = System.IO.Path.Combine(tempDir.FullName, "valid.dat");
+            serializer.Serialize(validPath, mod, key, xor);
+            Assert.That(serializer.TryDeserialize(validPath, out var rMod, out var rKey, out var rXor), Is.True);
+            Assert.That(rMod, Is.EqualTo(mod));
+            Assert.That(rKey, Is.EqualTo(key));
+            Assert.That(rXor, Is.EqualTo(xor));
+
+            // 1. Half-matching headers must be rejected (0x12,0x00 and 0x00,0x11 previously slipped past &&).
+            var validBytes = System.IO.File.ReadAllBytes(validPath);
+            var badSecond = (byte[])validBytes.Clone();
+            badSecond[1] = 0x00;
+            Assert.That(serializer.TryDeserialize(WriteTemp("bad2.dat", badSecond), out _, out _, out _), Is.False);
+
+            var badFirst = (byte[])validBytes.Clone();
+            badFirst[0] = 0x00;
+            Assert.That(serializer.TryDeserialize(WriteTemp("bad1.dat", badFirst), out _, out _, out _), Is.False);
+
+            // 2. Truncated length header.
+            Assert.That(serializer.TryDeserialize(WriteTemp("trunc.dat", [0x12, 0x11, 0x01]), out _, out _, out _), Is.False);
+
+            // 3. Declared length > remainingBytes even though <= fileLength + position (6 extra bytes off).
+            var offByPosition = new byte[12];
+            offByPosition[0] = 0x12;
+            offByPosition[1] = 0x11;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(offByPosition.AsSpan(2, 4), 12);
+            Assert.That(serializer.TryDeserialize(WriteTemp("oob_pos.dat", offByPosition), out _, out _, out _), Is.False);
+
+            // 4. Non-multiple length and zero/negative length.
+            var nonMultiple = new byte[6 + 13];
+            nonMultiple[0] = 0x12;
+            nonMultiple[1] = 0x11;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(nonMultiple.AsSpan(2, 4), 13);
+            Assert.That(serializer.TryDeserialize(WriteTemp("nonmult.dat", nonMultiple), out _, out _, out _), Is.False);
+
+            var zeroLen = new byte[] { 0x12, 0x11, 0, 0, 0, 0 };
+            Assert.That(serializer.TryDeserialize(WriteTemp("zero.dat", zeroLen), out _, out _, out _), Is.False);
+
+            var negLen = new byte[] { 0x12, 0x11, 0xF4, 0xFF, 0xFF, 0xFF };
+            Assert.That(serializer.TryDeserialize(WriteTemp("neg.dat", negLen), out _, out _, out _), Is.False);
+
+            // 5. KeyCount = 17 (> 16 static XOR keys) with full payload bytes present.
+            var tooManyKeys = new byte[6 + (17 * 12)];
+            tooManyKeys[0] = 0x12;
+            tooManyKeys[1] = 0x11;
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(tooManyKeys.AsSpan(2, 4), 17 * 12);
+            Assert.That(serializer.TryDeserialize(WriteTemp("keys17.dat", tooManyKeys), out _, out _, out _), Is.False);
+        }
+        finally
+        {
+            try
+            {
+                tempDir.Delete(true);
+            }
+            catch (System.IO.IOException)
+            {
+                // Ignore temp cleanup contention.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="PipelinedSimpleModulusDecryptor"/> rejects mismatched sequence vs declared packet lengths
+    /// cleanly with <see cref="InvalidBlockSizeException"/> rather than throwing buffer slice/copy exceptions.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task SimpleModulusDecryptorRejectsDeclaredVsActualLengthMismatchCleanlyAsync()
+    {
+        var encPipe = new Pipe();
+        var encryptor = new PipelinedSimpleModulusEncryptor(encPipe.Writer, PipelinedSimpleModulusEncryptor.DefaultClientKey);
+        await encryptor.Writer.WriteAsync(new byte[] { 0xC3, 0x0A, 0x00, 0xF3, 0x01, 2, 3, 4, 5, 6 }).ConfigureAwait(false);
+        await encryptor.Writer.CompleteAsync().ConfigureAwait(false);
+        var encRead = await encPipe.Reader.ReadAsync().AsTask().WaitAsync(TestTimeout).ConfigureAwait(false);
+        var validBlock = encRead.Buffer.ToArray(); // 24 bytes: [0xC3, 0x18, 22 encrypted bytes] (or 13 bytes: 2 header + 11 encrypted)
+        encPipe.Reader.AdvanceTo(encRead.Buffer.End);
+
+        // Forge a 2-block sequence while forging the header length down to 1 block (declared=header+11, actual=header+22).
+        var blockPayload = validBlock.AsSpan(2, 11).ToArray();
+        var headerLen = (byte)(2 + 11);
+        var forged = new byte[2 + 22];
+        forged[0] = 0xC3;
+        forged[1] = headerLen;
+        blockPayload.CopyTo(forged.AsSpan(2));
+        blockPayload.CopyTo(forged.AsSpan(13));
+
+        var pipe = new Pipe();
+        var decryptor = new ExposedSimpleModulusDecryptor(pipe.Reader);
+
+        Exception? captured = null;
+        try
+        {
+            await decryptor.InvokeReadPacketAsync(new ReadOnlySequence<byte>(forged)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            captured = ex;
+        }
+        finally
+        {
+            await pipe.Writer.CompleteAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(captured, Is.TypeOf<InvalidBlockSizeException>());
+    }
+
+    private sealed class ExposedSimpleModulusDecryptor(PipeReader source)
+        : PipelinedSimpleModulusDecryptor(source, DefaultServerKey)
+    {
+        public ValueTask<bool> InvokeReadPacketAsync(ReadOnlySequence<byte> packet) => this.ReadPacketAsync(packet);
+    }
+
+    /// <summary>
     /// Verifies that concurrent <see cref="Connection.DisconnectAsync"/>, <see cref="Connection.Dispose"/>, and
     /// <see cref="IConnection.Output"/> writes never throw <see cref="NullReferenceException"/> and raise
     /// <see cref="IConnection.Disconnected"/> at most once.

@@ -1,0 +1,120 @@
+/* Season 9 pre-game menu/credit button bar (CLoginMainWin): original sprite art
+   (server_menu_b_all.tga, server_credit_b_all.tga, deco.tga) in dp so sizes scale with
+   the theme's dp ratio while keeping #679's zero-gap corner placement. */
+
+@spritesheet s9-login-main-menu-sheet
+{
+	src: "../../../server_menu_b_all.tga";
+	s9-login-main-menu-icon:        0px  0px 54px 30px;
+	s9-login-main-menu-icon-hover:  0px 30px 54px 30px;
+	s9-login-main-menu-icon-active: 0px 60px 54px 30px;
+}
+@spritesheet s9-login-main-credit-sheet
+{
+	src: "../../../server_credit_b_all.tga";
+	s9-login-main-credit-icon:        0px  0px 54px 30px;
+	s9-login-main-credit-icon-hover:  0px 30px 54px 30px;
+	s9-login-main-credit-icon-active: 0px 60px 54px 30px;
+}
+@spritesheet s9-login-main-deco-sheet
+{
+	src: "../../../deco.tga";
+	s9-login-main-deco-image: 0px 0px 189px 103px;
+}
+
+#panel {
+	position: absolute;
+	pointer-events: none;
+}
+
+#panel .btn-icon,
+#panel .btn-icon-primary {
+	position: absolute;
+	width: 54dp;
+	height: 30dp;
+	padding: 0;
+	border-width: 0;
+	border-radius: 0;
+	background-color: transparent;
+	box-shadow: none;
+	transform: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+#panel .btn-icon-menu,
+#panel #btn_menu {
+	left: 0;
+	bottom: 0dp;
+	right: auto;
+	decorator: image(s9-login-main-menu-icon);
+}
+#panel .btn-icon-menu:hover,
+#panel #btn_menu:hover {
+	border-width: 0;
+	box-shadow: none;
+	decorator: image(s9-login-main-menu-icon-hover);
+}
+#panel .btn-icon-menu:active,
+#panel #btn_menu:active {
+	transform: none;
+	background-color: transparent;
+	box-shadow: none;
+	decorator: image(s9-login-main-menu-icon-active);
+}
+
+#panel .btn-icon-credit,
+#panel #btn_credit {
+	top: 0;
+	bottom: auto;
+	right: 0dp;
+	decorator: none;
+}
+#panel .btn-icon-credit:hover,
+#panel #btn_credit:hover,
+#panel .btn-icon-credit:active,
+#panel #btn_credit:active {
+	transform: none;
+	border-width: 0;
+	background-color: transparent;
+	box-shadow: none;
+	decorator: none;
+}
+
+.btn-credit-deco {
+	display: block;
+	position: absolute;
+	left: -105dp;
+	top: -59dp;
+	width: 189dp;
+	height: 103dp;
+	pointer-events: none;
+	decorator: image(s9-login-main-deco-image);
+}
+
+.btn-credit-icon {
+	display: block;
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 54dp;
+	height: 30dp;
+	pointer-events: none;
+	decorator: image(s9-login-main-credit-icon);
+}
+#panel .btn-icon-credit:hover .btn-credit-icon,
+#panel #btn_credit:hover .btn-credit-icon {
+	decorator: image(s9-login-main-credit-icon-hover);
+}
+#panel .btn-icon-credit:active .btn-credit-icon,
+#panel #btn_credit:active .btn-credit-icon {
+	decorator: image(s9-login-main-credit-icon-active);
+}
+
+.btn-icon-label {
+	display: none;
+}
+
+.btn-icon-caption {
+	display: none;
+}

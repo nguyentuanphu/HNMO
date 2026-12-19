@@ -58,6 +58,119 @@ jobs:
           fi
           bash client/web/tools/ci/macos-gate.sh
 
+  # AL-2a: check early whether VERSION is already published on R2 or Hub /api/latest, so pushes to main without a
+  # VERSION bump skip signing and release cleanly with a notice instead of failing release on version_conflict.
+  version-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      already_published: ${{ steps.check.outputs.already_published }}
+      macos_already_published: ${{ steps.check.outputs.macos_already_published }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            VERSION
+      - name: Check whether VERSION is already published
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          AWS_DEFAULT_REGION: auto
+          HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
+        run: |
+          set -euo pipefail
+          if [ "$REF" != "refs/heads/main" ] || { [ "$EVENT_NAME" != "push" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; }; then
+            echo "already_published=false" >> "$GITHUB_OUTPUT"
+            echo "macos_already_published=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ -z "${HUB_URL:-}" ] || echo "::add-mask::$HUB_URL"
+          version="$(tr -d '[:space:]' < VERSION)"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid VERSION '$version' (expected X.Y.Z)." >&2
+            exit 2
+          fi
+
+          already="false"
+          macos_already="false"
+          reason=""
+          macos_reason=""
+
+          # Primary published-state source: R2 release manifests (releases/<version>/manifest.json, manifest-macos.json).
+          if [ -n "${R2_BUCKET:-}" ] && [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ] && [ -n "${R2_ACCOUNT_ID:-}" ]; then
+            endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+            err_file="$(mktemp)"
+            if aws s3api head-object --bucket "$R2_BUCKET" --key "releases/$version/manifest.json" --endpoint-url "$endpoint" > /dev/null 2>"$err_file"; then
+              already="true"
+              reason="R2 releases/$version/manifest.json already exists"
+            elif ! grep -qiE 'not found|404|NoSuchKey' "$err_file"; then
+              echo "::warning::Could not query R2 releases/$version/manifest.json; falling back to hub /api/latest and upload version_conflict guard."
+            fi
+            if aws s3api head-object --bucket "$R2_BUCKET" --key "releases/$version/manifest-macos.json" --endpoint-url "$endpoint" > /dev/null 2>"$err_file"; then
+              macos_already="true"
+              macos_reason="R2 releases/$version/manifest-macos.json already exists"
+            elif ! grep -qiE 'not found|404|NoSuchKey' "$err_file"; then
+              echo "::warning::Could not query R2 releases/$version/manifest-macos.json; falling back to hub /api/latest and upload version_conflict guard."
+            fi
+            rm -f "$err_file"
+          fi
+
+          # Secondary published-state source: Hub GET /api/latest.
+          if { [ "$already" != "true" ] || [ "$macos_already" != "true" ]; } && [ -n "${HUB_URL:-}" ]; then
+            hub="${HUB_URL%/}"
+            case "$hub" in
+              https://*)
+                hub_json="$(curl -fsS --max-time 15 "$hub/api/latest" 2>/dev/null || true)"
+                if [ -n "$hub_json" ]; then
+                  read -r hub_pub hub_mac hub_tag hub_mac_tag <<< "$(HUB_JSON="$hub_json" python3 - "$version" <<'PY' || true
+          import json, os, re, sys
+          ver_re = re.compile(r'^\d+\.\d+\.\d+$')
+          target = tuple(map(int, sys.argv[1].split('.')))
+          try:
+              data = json.loads(os.environ.get('HUB_JSON', ''))
+          except Exception:
+              data = None
+          if not isinstance(data, dict):
+              print('false false - -')
+              sys.exit(0)
+          tag = str(data.get('tag_name') or data.get('tag') or data.get('version') or '').strip()
+          mtag = str(data.get('macos_tag_name') or '').strip()
+          def ge(raw):
+              return 'true' if (ver_re.match(raw) and tuple(map(int, raw.split('.'))) >= target) else 'false'
+          print(ge(tag), ge(mtag), tag or '-', mtag or '-')
+          PY
+                  )"
+                  if [ "$already" != "true" ] && [ "${hub_pub:-false}" = "true" ]; then
+                    already="true"
+                    reason="Hub /api/latest already reports ${hub_tag} (>= $version)"
+                  fi
+                  if [ "$macos_already" != "true" ] && [ "${hub_mac:-false}" = "true" ]; then
+                    macos_already="true"
+                    macos_reason="Hub /api/latest already reports macos ${hub_mac_tag} (>= $version)"
+                  fi
+                fi ;;
+              *)
+                echo "::warning::Skipping /api/latest check because HUB_URL does not start with https://." ;;
+            esac
+          fi
+
+          echo "already_published=$already" >> "$GITHUB_OUTPUT"
+          echo "macos_already_published=$macos_already" >> "$GITHUB_OUTPUT"
+          if [ "$already" = "true" ]; then
+            echo "::notice::HNMO $version is already published ($reason). Skipping sign, release, and release-macos jobs on this push; unsigned smoke tests still run."
+          elif [ "$EVENT_NAME" = "workflow_dispatch" ] && [ "$macos_already" = "true" ]; then
+            echo "::notice::HNMO $version macOS package is already published ($macos_reason). Skipping sign-macos and release-macos jobs."
+          else
+            echo "HNMO $version is not yet published; release pipeline proceeds normally."
+          fi
+
   postgres:
     strategy:
       fail-fast: false
@@ -350,8 +463,8 @@ jobs:
   # "HNMO-CLIENT-MANIFEST-V1" + newline + HNMO-client.manifest.json (kind client-manifest; the manifest holds the zip's SHA-256,
   # version, commit and key id), and the answer is verified with the key embedded in the repository before it is kept.
   sign-client:
-    needs: client
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [client, version-check]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.version-check.result == 'success' && needs.version-check.outputs.already_published != 'true' }}
     runs-on: ubuntu-latest
     environment: release-signing
     timeout-minutes: 15
@@ -402,8 +515,8 @@ jobs:
   # exact folder the package job built (HNMO.integrity.json + .sig, manifest.json + manifest.json.sig), checks each
   # signature and then the folder with the embedded public key, and packs it again; the smoke tests start the signed package.
   sign:
-    needs: package
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [package, version-check]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.version-check.result == 'success' && needs.version-check.outputs.already_published != 'true' }}
     runs-on: ubuntu-latest
     environment: release-signing
     timeout-minutes: 30
@@ -443,8 +556,8 @@ jobs:
   # game data is the portable folder's (hard links to unsigned/HNMO; package-per-os checked it is the same), as the
   # signature covers it.
   sign-per-os:
-    needs: [package, package-per-os]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [package, package-per-os, version-check]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.package.result == 'success' && needs.package-per-os.result == 'success' && needs.version-check.result == 'success' && needs.version-check.outputs.already_published != 'true' }}
     runs-on: ubuntu-latest
     environment: release-signing
     timeout-minutes: 30
@@ -494,8 +607,8 @@ jobs:
   # Pull requests and manual runs: the same folder, unsigned (a development build; signed launchers refuse it as an
   # update), under the name the smoke tests download.
   unsigned:
-    needs: package
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [package, version-check]
+    if: ${{ !cancelled() && needs.package.result == 'success' && (!(github.event_name == 'push' && github.ref == 'refs/heads/main') || (needs.version-check.result == 'success' && needs.version-check.outputs.already_published == 'true')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -765,8 +878,8 @@ jobs:
           retention-days: 7
 
   sign-macos:
-    needs: [package, package-macos-folder]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.package.result == 'success' && needs.package-macos-folder.result == 'success' }}
+    needs: [package, package-macos-folder, version-check]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.package.result == 'success' && needs.package-macos-folder.result == 'success' && needs.version-check.result == 'success' && (github.event_name != 'push' || needs.version-check.outputs.already_published != 'true') && (github.event_name != 'workflow_dispatch' || needs.version-check.outputs.macos_already_published != 'true') }}
     runs-on: ubuntu-latest
     environment: release-signing
     timeout-minutes: 30
@@ -1100,11 +1213,13 @@ jobs:
   # manifest.json last; client/web/tools/hnmo/upload-release.sh), 2. tell the hub (publish-latest.sh), 3. mirror the
   # GitHub release page. A failed mirror is reported on its own and never undoes or hides 1 and 2.
   release:
-    needs: [sign, windows-start, linux-start, linux-container-start, client, sign-client, sign-per-os, per-os-start, pack-per-os-archives]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.linux-container-start.result == 'success' && needs.pack-per-os-archives.result == 'success' }}
+    needs: [version-check, sign, windows-start, linux-start, linux-container-start, client, sign-client, sign-per-os, per-os-start, pack-per-os-archives]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version-check.result == 'success' && needs.version-check.outputs.already_published != 'true' && needs.client.result == 'success' && needs.sign-client.result == 'success' && needs.sign.result == 'success' && needs.windows-start.result == 'success' && needs.linux-start.result == 'success' && needs.linux-container-start.result == 'success' && needs.pack-per-os-archives.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: release-signing
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -1182,24 +1297,22 @@ jobs:
           HNMO_SKIP_MACOS: "1"
         run: client/web/tools/hnmo/upload-release.sh "$(tr -d '[:space:]' < VERSION)" tested/HNMO "$PWD" "${{ github.run_number }}"
       # Only after every upload succeeded (a failed step stops the steps after it): tell the hub to offer this version as
-      # the latest release. Signed with RELEASE_PUBLISH_KEY (Actions secret; the same value is in Netlify's settings);
-      # HUB_URL is a repository variable or secret. Not configured: a notice, not a failure. The hub itself checks every
-      # object on the storage and refuses a version that is not above the highest one offered. Exit codes of the script:
-      # an older version already offered (10) and a hold set by the owner in the console (11) are warnings, not failures.
+      # the latest release. Authenticates with GitHub OIDC (Bearer JWT, aud = Hub origin https://hnmo.au) when available,
+      # falling back to RELEASE_PUBLISH_KEY HMAC while legacy HMAC remains accepted.
       - name: Set this version as the latest release on the hub
         id: hub
         env:
           RELEASE_PUBLISH_KEY: ${{ secrets.RELEASE_PUBLISH_KEY }}
           HUB_URL: ${{ vars.HUB_URL || secrets.HUB_URL }}
         run: |
-          [ -z "$RELEASE_PUBLISH_KEY" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
-          [ -z "$HUB_URL" ] || echo "::add-mask::$HUB_URL"
+          [ -z "${RELEASE_PUBLISH_KEY:-}" ] || echo "::add-mask::$RELEASE_PUBLISH_KEY"
+          [ -z "${HUB_URL:-}" ] || echo "::add-mask::$HUB_URL"
           rc=0
           client/web/tools/hnmo/publish-latest.sh "$(tr -d '[:space:]' < VERSION)" || rc=$?
           case "$rc" in
             0)
-              # Exit 0 also means "no key or no hub address: nothing was sent". Only a real move lets the latest file follow.
-              if [ -n "$RELEASE_PUBLISH_KEY" ] && [ -n "$HUB_URL" ]; then echo "moved=1" >> "$GITHUB_OUTPUT"; fi ;;
+              # Exit 0 also means "not configured: nothing was sent". Only a real move lets the latest file follow.
+              if [ -n "${HUB_URL:-}" ] && { { [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] && [ -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; } || [ -n "${RELEASE_PUBLISH_KEY:-}" ]; }; then echo "moved=1" >> "$GITHUB_OUTPUT"; fi ;;
             10|11) echo "The hub did not move to this version (see the warning above); the files are uploaded." ;;
             *) exit "$rc" ;;
           esac
@@ -1278,11 +1391,13 @@ jobs:
           fi
 
   release-macos:
-    needs: [release, package, package-macos-folder, sign-macos, macos-package, macos-start]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped')) && needs.sign-macos.result == 'success' && needs.macos-package.result == 'success' && needs.macos-start.result == 'success' }}
+    needs: [version-check, release, package, package-macos-folder, sign-macos, macos-package, macos-start]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.version-check.result == 'success' && (github.event_name != 'push' || needs.version-check.outputs.already_published != 'true') && (github.event_name != 'workflow_dispatch' || needs.version-check.outputs.macos_already_published != 'true') && (needs.release.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.release.result == 'skipped')) && needs.sign-macos.result == 'success' && needs.macos-package.result == 'success' && needs.macos-start.result == 'success' }}
     runs-on: ubuntu-latest
+    environment: release-signing
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:

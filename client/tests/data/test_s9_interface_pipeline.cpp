@@ -909,3 +909,138 @@ TEST_CASE("EnsureS9BundleFromLocalOrHost rejects colons, Windows reserved device
 
     fs::remove_all(tempRoot, ec);
 }
+
+TEST_CASE("S9 interface importer waits past 5s for active cold import and shares concurrent EnsureS9Bundle")
+{
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path tempRoot = fs::temp_directory_path() / "hnmo_s9_pipeline_concurrent_test";
+    fs::remove_all(tempRoot, ec);
+    const fs::path sourceRoot = tempRoot / "source";
+    const fs::path gfxDir = sourceRoot / "Interface" / "GFx";
+    const fs::path cacheRoot = tempRoot / "cache";
+    fs::create_directories(gfxDir, ec);
+    REQUIRE(!ec);
+
+    auto writeBytes = [](const fs::path& p, const std::vector<std::uint8_t>& bytes) {
+        std::ofstream out(p, std::ios::binary | std::ios::trunc);
+        REQUIRE(out.good());
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        REQUIRE(out.good());
+    };
+
+    auto makeDds = [](std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a) {
+        std::vector<std::uint8_t> dds(128 + 4 * 4 * 4, 0);
+        dds[0] = 'D'; dds[1] = 'D'; dds[2] = 'S'; dds[3] = ' ';
+        dds[4] = 124; dds[8] = 0x07; dds[9] = 0x10;
+        dds[12] = 4; dds[16] = 4;
+        dds[76] = 32; dds[80] = 0x41; dds[88] = 32;
+        dds[92] = 0x00; dds[93] = 0x00; dds[94] = 0xFF; dds[95] = 0x00;
+        dds[96] = 0x00; dds[97] = 0xFF; dds[98] = 0x00; dds[99] = 0x00;
+        dds[100] = 0xFF; dds[101] = 0x00; dds[102] = 0x00; dds[103] = 0x00;
+        dds[104] = 0x00; dds[105] = 0x00; dds[106] = 0x00; dds[107] = 0xFF;
+        for (std::size_t i = 0; i < 16; ++i)
+        {
+            const std::size_t off = 128 + i * 4;
+            dds[off + 0] = b;
+            dds[off + 1] = g;
+            dds[off + 2] = r;
+            dds[off + 3] = a;
+        }
+        return dds;
+    };
+
+    auto makeGfx = [](const std::string& imageName) {
+        std::vector<std::uint8_t> extBody;
+        PushU16(extBody, 1);
+        PushU16(extBody, 0);
+        PushU16(extBody, 14);
+        PushU16(extBody, 3);
+        PushU16(extBody, 2);
+        extBody.push_back(4);
+        extBody.insert(extBody.end(), {'i', 'm', 'g', '1'});
+        extBody.push_back(static_cast<std::uint8_t>(imageName.size()));
+        extBody.insert(extBody.end(), imageName.begin(), imageName.end());
+        auto tExt = MakeTag(1009, extBody);
+        auto tEnd = MakeTag(0, {});
+
+        std::vector<std::uint8_t> gfx = {'G', 'F', 'X', 9, 0, 0, 0, 0, 0x00, 0x00, 0x1E, 0x01, 0x00};
+        gfx.insert(gfx.end(), tExt.begin(), tExt.end());
+        gfx.insert(gfx.end(), tEnd.begin(), tEnd.end());
+        const std::uint32_t totalLen = static_cast<std::uint32_t>(gfx.size());
+        gfx[4] = static_cast<std::uint8_t>(totalLen & 0xFFu);
+        gfx[5] = static_cast<std::uint8_t>((totalLen >> 8) & 0xFFu);
+        gfx[6] = static_cast<std::uint8_t>((totalLen >> 16) & 0xFFu);
+        gfx[7] = static_cast<std::uint8_t>((totalLen >> 24) & 0xFFu);
+        return gfx;
+    };
+
+    const fs::path recipePath = tempRoot / "recipe.json";
+    {
+        std::ofstream rOut(recipePath, std::ios::binary | std::ios::trunc);
+        rOut << R"({"schemaVersion":1,"recipeVersion":1,"gfxSubdir":"Interface/GFx","frames":[{"id":"MainFrame","ozgFile":"MainFrame.ozg"}]})";
+    }
+    writeBytes(gfxDir / "MainFrame.ozg", BmdModulusTest::Encrypt(0, 3, makeGfx("MainFrame1.dds")));
+    writeBytes(gfxDir / "MainFrame1.ozd", BmdModulusTest::Encrypt(0, 3, makeDds(100, 150, 200, 255)));
+
+    S9ImportOptions opts;
+    opts.sourceRoot = sourceRoot;
+    opts.cacheRoot = cacheRoot;
+    opts.recipePath = recipePath;
+    opts.realmId = "s9";
+
+    const S9ImportResult seed = ImportS9InterfaceAssets(opts);
+    REQUIRE(seed.ok);
+
+    // Reset published bundles/active while simulating an active cold import holding the key lock for >5s.
+    fs::remove_all(cacheRoot / "bundles", ec);
+    fs::remove_all(cacheRoot / "active", ec);
+    const fs::path lockPath = cacheRoot / "locks" / (seed.cacheKey + ".lock");
+    fs::create_directories(lockPath.parent_path(), ec);
+    {
+        std::ofstream lockFile(lockPath, std::ios::binary | std::ios::trunc);
+        REQUIRE(lockFile.good());
+    }
+
+    std::thread holder([&]() {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5300));
+        std::error_code remEc;
+        fs::remove(lockPath, remEc);
+    });
+    const S9ImportResult waited = ImportS9InterfaceAssets(opts);
+    holder.join();
+    INFO("errorCode=" << waited.errorCode);
+    REQUIRE(waited.ok);
+    CHECK(waited.errorCode.empty());
+
+    // Populate all DefaultS9Recipe frames and race 3 concurrent EnsureS9BundleFromLocalOrHost calls on a cold cache.
+    const fs::path fullSource = tempRoot / "full_source";
+    const fs::path fullGfx = fullSource / "Interface" / "GFx";
+    const fs::path fullCache = tempRoot / "full_cache";
+    fs::create_directories(fullGfx, ec);
+    REQUIRE(!ec);
+    writeBytes(fullGfx / "Shared1.ozd", BmdModulusTest::Encrypt(0, 3, makeDds(40, 80, 120, 255)));
+    for (const auto& f : DefaultS9Recipe().frames)
+    {
+        writeBytes(fullGfx / f.ozgFile, BmdModulusTest::Encrypt(0, 3, makeGfx("Shared1.dds")));
+    }
+
+    std::vector<S9ImportResult> concurrentResults(3);
+    std::vector<std::thread> workers;
+    for (int i = 0; i < 3; ++i)
+    {
+        workers.emplace_back([&, i]() {
+            concurrentResults[i] = EnsureS9BundleFromLocalOrHost(nullptr, fullSource, fullCache);
+        });
+    }
+    for (auto& w : workers) w.join();
+    for (const auto& r : concurrentResults)
+    {
+        INFO("concurrent errorCode=" << r.errorCode);
+        CHECK(r.ok);
+        CHECK(r.errorCode.empty());
+        CHECK(ValidateS9BundleManifest(r.bundleDir));
+    }
+
+    fs::remove_all(tempRoot, ec);
+}

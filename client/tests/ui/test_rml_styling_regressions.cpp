@@ -917,9 +917,10 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
         {"2560x1440 @200% DPI + 200% UI (4K windowed)", 2560, 1440, 200, 2.0f},
     };
 
-    for (const char* theme : {"legacy", "modern", "classic"})
+    for (const char* theme : {"legacy", "s9", "modern", "classic"})
     {
         const bool isLegacy = std::string(theme) == "legacy";
+        const bool isS9 = std::string(theme) == "s9";
         const bool isClassic = std::string(theme) == "classic";
         const bool usesNativeText = isLegacy || isClassic;
 
@@ -930,12 +931,14 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
             fixture.Configure({vc.width, vc.height}, vc.uiScalePercent, vc.contentScale);
 
             std::string markup = UI::Tests::AssetMarkup(theme, "login_main");
-            if (isClassic)
+            if (isClassic || isS9)
             {
                 const std::string shared = "href=\"" + root + "/base.rcss\"";
                 const size_t link = markup.find(shared);
                 REQUIRE(link != std::string::npos);
-                markup.replace(link, shared.size(), "href=\"" + root + "/themes/legacy/base.rcss\"");
+                markup.replace(link, shared.size(),
+                               isClassic ? ("href=\"" + root + "/themes/legacy/base.rcss\"")
+                                         : ("href=\"" + root + "/themes/modern/base.rcss\""));
             }
             Rml::ElementDocument* document = fixture.LoadMarkup(markup);
             REQUIRE(document != nullptr);
@@ -945,9 +948,12 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
             if (usesNativeText)
                 document->SetProperty(Rml::PropertyId::FontSize, Rml::Property(sceneScale, Rml::Unit::PX));
 
+            const bool hasDeco = CLoginMainWin::HasCornerDecoLayout(document);
+            CHECK(hasDeco == (isLegacy || isS9));
+
             const CLoginMainWin::BarLayout layout =
-                CLoginMainWin::CalculateLayout(vc.width, vc.height, usesNativeText,
-                                               usesNativeText ? sceneScale : 1.0f, dpRatio);
+                CLoginMainWin::CalculateLayout(vc.width, vc.height, hasDeco,
+                                               usesNativeText ? sceneScale : dpRatio, dpRatio);
 
             Rml::Element& panel = Required(*document, "#panel");
             CLoginMainWin::ApplyPanelLayout(panel, layout);
@@ -978,25 +984,35 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
             CHECK(creditBtn.right <= static_cast<float>(vc.width));
             CHECK(creditBtn.bottom <= static_cast<float>(vc.height));
 
-            if (isLegacy)
+            if (hasDeco)
             {
+                const float decoScale = usesNativeText ? sceneScale : dpRatio;
                 const LayoutRect deco = LaidOut(Required(*document, ".btn-credit-deco"), Rml::BoxArea::Border);
-                const float expectedDecoBottom = static_cast<float>(vc.height - std::lround(30.0f * sceneScale));
-                MESSAGE("legacy ", std::string(vc.label), " scale=", sceneScale,
+                const float winW = static_cast<float>(vc.width);
+                const float winH = static_cast<float>(vc.height);
+                MESSAGE(std::string(theme), " ", std::string(vc.label), " decoScale=", decoScale,
                         " panel=[", panelRect.left, ",", panelRect.top, " .. ", panelRect.right, ",", panelRect.bottom, "]",
                         " menu=[", menuBtn.left, ",", menuBtn.top, " .. ", menuBtn.right, ",", menuBtn.bottom, "]",
                         " btn_credit=[", creditBtn.left, ",", creditBtn.top, " .. ", creditBtn.right, ",", creditBtn.bottom, "]",
-                        " deco=[", deco.left, ",", deco.top, " .. ", deco.right, ",", deco.bottom, "]");
+                        " deco=[", deco.left, ",", deco.top, " .. ", deco.right, ",", deco.bottom, "]",
+                        " gaps=(decoR=", (winW - deco.right), ",decoB=", (winH - deco.bottom),
+                        ",menuL=", menuBtn.left, ",menuB=", (winH - menuBtn.bottom), ")");
                 CHECK(deco.left >= 0.f);
                 CHECK(deco.top >= 0.f);
-                CHECK(deco.right <= static_cast<float>(vc.width));
-                CHECK(deco.right == doctest::Approx(static_cast<float>(vc.width)).epsilon(1.0f));
-                CHECK(deco.bottom <= static_cast<float>(vc.height));
-                CHECK(deco.bottom == doctest::Approx(expectedDecoBottom).epsilon(1.0f));
-                CHECK(menuBtn.left == doctest::Approx(30.0f * sceneScale).epsilon(1.0f));
-                CHECK(menuBtn.bottom == doctest::Approx(creditBtn.bottom).epsilon(1.0f));
-                CHECK(deco.Width() == doctest::Approx(189.f * sceneScale).epsilon(1.5f));
-                CHECK((deco.bottom - deco.top) == doctest::Approx(103.f * sceneScale).epsilon(1.5f));
+                CHECK(deco.right <= winW);
+                CHECK(deco.right == doctest::Approx(winW).epsilon(0.05f));
+                CHECK(deco.bottom <= winH);
+                CHECK(deco.bottom == doctest::Approx(winH).epsilon(0.05f));
+                CHECK(menuBtn.left == doctest::Approx(0.f).epsilon(0.05f));
+                CHECK(menuBtn.bottom <= winH);
+                CHECK(menuBtn.bottom == doctest::Approx(winH).epsilon(0.05f));
+                CHECK((deco.right - creditBtn.right) == doctest::Approx(30.f * decoScale).epsilon(0.5f));
+                CHECK((deco.bottom - creditBtn.bottom) == doctest::Approx(14.f * decoScale).epsilon(0.5f));
+                CHECK(menuBtn.right < winW * 0.085f);
+                CHECK(menuBtn.right < winW * 0.4f);
+                CHECK(deco.left > winW * 0.6f);
+                CHECK(deco.Width() == doctest::Approx(189.f * decoScale).epsilon(1.5f));
+                CHECK((deco.bottom - deco.top) == doctest::Approx(103.f * decoScale).epsilon(1.5f));
             }
             else
             {
@@ -1004,19 +1020,26 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
                     LaidOut(Required(*document, "#btn_menu_item .btn-icon-caption"), Rml::BoxArea::Border);
                 const LayoutRect creditCap =
                     LaidOut(Required(*document, "#btn_credit_item .btn-icon-caption"), Rml::BoxArea::Border);
-                const float expectedCapBottom = static_cast<float>(vc.height - std::lround(30.0f * dpRatio));
+                const float winW = static_cast<float>(vc.width);
+                const float winH = static_cast<float>(vc.height);
                 MESSAGE("modern ", std::string(vc.label), " dpRatio=", dpRatio,
                         " panel=[", panelRect.left, ",", panelRect.top, " .. ", panelRect.right, ",", panelRect.bottom, "]",
                         " menu=[", menuBtn.left, ",", menuBtn.top, " .. ", menuBtn.right, ",", menuBtn.bottom, "]",
                         " credit_cap=[", creditCap.left, ",", creditCap.top, " .. ", creditCap.right, ",", creditCap.bottom, "]");
-                CHECK(menuBtn.left == doctest::Approx(30.0f * dpRatio).epsilon(1.0f));
-                CHECK(creditBtn.right == doctest::Approx(static_cast<float>(vc.width) - 30.0f * dpRatio).epsilon(1.0f));
+                CHECK(menuBtn.left == doctest::Approx(0.f).epsilon(0.05f));
+                CHECK(menuBtn.bottom <= winH);
+                CHECK(menuBtn.bottom == doctest::Approx(winH).epsilon(0.05f));
+                CHECK(creditBtn.right <= winW);
+                CHECK(creditBtn.right == doctest::Approx(winW).epsilon(0.05f));
+                CHECK(creditBtn.bottom <= winH);
+                CHECK(creditBtn.bottom == doctest::Approx(winH).epsilon(0.05f));
                 CHECK(menuCap.left >= 0.f);
                 CHECK(menuCap.top >= 0.f);
-                CHECK(menuCap.bottom <= static_cast<float>(vc.height));
-                CHECK(creditCap.right <= static_cast<float>(vc.width));
-                CHECK(creditCap.bottom <= static_cast<float>(vc.height));
-                CHECK(creditCap.bottom == doctest::Approx(expectedCapBottom).epsilon(1.0f));
+                CHECK(menuCap.bottom <= menuBtn.top + 0.05f);
+                CHECK(creditCap.left >= 0.f);
+                CHECK(creditCap.right <= winW);
+                CHECK(creditCap.top >= 0.f);
+                CHECK(creditCap.bottom <= creditBtn.top + 0.05f);
             }
 
             document->Close();
@@ -1024,17 +1047,121 @@ TEST_CASE("login main bar keeps its credit frame and captions inside the window 
         }
     }
 
+    SUBCASE("CalculateLayout anchors Menu and Credit deco at 0px gaps across all 4 owner sizes (fails on 2d8627b84 30px gap)")
+    {
+        const int ownerSizes[4][2] = {{800, 600}, {1280, 720}, {1920, 1080}, {2560, 1440}};
+        for (const auto& sz : ownerSizes)
+        {
+            const int w = sz[0];
+            const int h = sz[1];
+            for (const bool nativeText : {true, false})
+            {
+                const float scale = nativeText ? UI::Scaling::SceneWindowScale(w, h) : UI::Scaling::TypographyScale(w, h);
+                const CLoginMainWin::BarLayout layout =
+                    CLoginMainWin::CalculateLayout(w, h, true, scale, UI::Scaling::TypographyScale(w, h));
+                const float decoRight = layout.panelLeftPx + layout.panelWidthPx + 30.0f * scale;
+                const float decoBottom = layout.panelTopPx + 44.0f * scale;
+                const float menuBottom = layout.panelTopPx + layout.panelHeightPx;
+                CAPTURE(nativeText);
+                CAPTURE(w);
+                CAPTURE(h);
+                CHECK(layout.panelLeftPx == doctest::Approx(0.f));
+                CHECK(static_cast<float>(w) - decoRight >= 0.f);
+                CHECK(static_cast<float>(w) - decoRight <= 0.05f);
+                CHECK(static_cast<float>(h) - decoBottom >= 0.f);
+                CHECK(static_cast<float>(h) - decoBottom <= 0.05f);
+                CHECK(static_cast<float>(h) - menuBottom >= 0.f);
+                CHECK(static_cast<float>(h) - menuBottom <= 0.05f);
+            }
+        }
+    }
+
     SUBCASE("extreme scale clamps bar Y inside small viewport height")
     {
         // Even if a high scale pushes requested Y near the bottom, clamping keeps the deco/caption inside [0, H].
         const CLoginMainWin::BarLayout legacyExtreme = CLoginMainWin::CalculateLayout(800, 600, true, 2.5f, 2.5f);
-        CHECK(legacyExtreme.leftMargin == 75);
+        CHECK(legacyExtreme.leftMargin == 0);
         CHECK(legacyExtreme.top - static_cast<int>(std::lround(59.0f * 2.5f)) >= 0);
         CHECK(legacyExtreme.top + static_cast<int>(std::lround(44.0f * 2.5f)) <= 600);
 
         const CLoginMainWin::BarLayout modernExtreme = CLoginMainWin::CalculateLayout(800, 600, false, 1.0f, 4.0f);
-        CHECK(modernExtreme.leftMargin == 120);
-        CHECK(modernExtreme.top >= 0);
-        CHECK(modernExtreme.top + static_cast<int>(std::lround(46.0f * 4.0f)) <= 600);
+        CHECK(modernExtreme.leftMargin == 0);
+        CHECK(modernExtreme.top - static_cast<int>(std::lround(14.0f * 4.0f)) >= 0);
+        CHECK(modernExtreme.top + static_cast<int>(std::lround(32.0f * 4.0f)) <= 600);
     }
+}
+
+TEST_CASE("AL-10 original sprites cover legacy, s9, classic, and modern pre-game screens [ui][styling]")
+{
+    const std::filesystem::path root = MU_RMLUI_DIR;
+    UI::Tests::RmlLayoutFixture fixture;
+    fixture.Configure({1280, 720}, 100, 1.0f);
+
+    for (const char* theme : {"legacy", "s9"})
+    {
+        const std::string loginMainRcss = UI::Tests::ReadFile(root / "themes" / theme / "login_main.rcss");
+        CAPTURE(std::string(theme));
+        CHECK(loginMainRcss.find("server_menu_b_all.tga") != std::string::npos);
+        CHECK(loginMainRcss.find("server_credit_b_all.tga") != std::string::npos);
+        CHECK(loginMainRcss.find("0px 30px 54px 30px") != std::string::npos);
+        CHECK(loginMainRcss.find("0px 60px 54px 30px") != std::string::npos);
+        CHECK(loginMainRcss.find("deco.tga") != std::string::npos);
+    }
+
+    const std::string legacyBaseRcss = UI::Tests::ReadFile(root / "themes" / "legacy" / "base.rcss");
+    CHECK(legacyBaseRcss.find("cha_bt.tga") != std::string::npos);
+
+    for (const char* theme : {"legacy", "s9", "classic", "modern"})
+    {
+        const std::string serverSelRcss = UI::Tests::ReadFile(root / "themes" / theme / "server_select.rcss");
+        const std::string& sheetSource = (std::string(theme) == "legacy") ? legacyBaseRcss : serverSelRcss;
+        CAPTURE(std::string(theme));
+        CHECK(sheetSource.find("cha_bt.tga") != std::string::npos);
+        const bool hasIdleRect = sheetSource.find("0px  0px 108px 26px") != std::string::npos ||
+                                 sheetSource.find("0px 0px 108px 26px") != std::string::npos;
+        CHECK(hasIdleRect);
+        CHECK(sheetSource.find("0px 26px 108px 26px") != std::string::npos);
+        CHECK(sheetSource.find("0px 52px 108px 26px") != std::string::npos);
+        CHECK(sheetSource.find("0px 78px 108px 26px") != std::string::npos);
+        CHECK(serverSelRcss.find("flex-wrap: wrap;") != std::string::npos);
+        const bool hasIdle = serverSelRcss.find("server-group-idle)") != std::string::npos ||
+                             serverSelRcss.find("realm-tab-idle)") != std::string::npos;
+        const bool hasHover = serverSelRcss.find("server-group-hover)") != std::string::npos ||
+                              serverSelRcss.find("realm-tab-hover)") != std::string::npos;
+        const bool hasPressed = serverSelRcss.find("server-group-pressed)") != std::string::npos ||
+                                serverSelRcss.find("realm-tab-pressed)") != std::string::npos;
+        const bool hasSelected = serverSelRcss.find("server-group-selected)") != std::string::npos ||
+                                 serverSelRcss.find("realm-tab-selected)") != std::string::npos;
+        CHECK(hasIdle);
+        CHECK(hasHover);
+        CHECK(hasPressed);
+        CHECK(hasSelected);
+    }
+
+    const std::string s9ServerSel = UI::Tests::ReadFile(root / "themes" / "s9" / "server_select.rcss");
+    CHECK(s9ServerSel.find("server_b2_all.tga") != std::string::npos);
+    CHECK(s9ServerSel.find("text-dim") == std::string::npos);
+
+    const std::string s9LoginRcss = UI::Tests::ReadFile(root / "themes" / "s9" / "login.rcss");
+    CHECK(s9LoginRcss.find("login_back.tga") != std::string::npos);
+    CHECK(s9LoginRcss.find("login_me.tga") != std::string::npos);
+    CHECK(s9LoginRcss.find("op2_ch.tga") != std::string::npos);
+    CHECK(s9LoginRcss.find("message_ok_b_all.tga") != std::string::npos);
+    CHECK(s9LoginRcss.find("loding_cancel_b_all.tga") != std::string::npos);
+    CHECK(s9LoginRcss.find("text-narrative") == std::string::npos);
+
+    // Load the s9 login dialog with its inherited modern base stylesheet and verify dp sprite box sizes.
+    std::string loginMarkup = UI::Tests::AssetMarkup("s9", "login");
+    const std::string shared = "href=\"" + root.generic_string() + "/base.rcss\"";
+    const size_t link = loginMarkup.find(shared);
+    REQUIRE(link != std::string::npos);
+    loginMarkup.replace(link, shared.size(), "href=\"" + root.generic_string() + "/themes/modern/base.rcss\"");
+    Rml::ElementDocument* loginDoc = fixture.LoadMarkup(loginMarkup);
+    REQUIRE(loginDoc != nullptr);
+    const auto panelBox = LaidOut(Required(*loginDoc, "#panel"), Rml::BoxArea::Border);
+    const float dp = UI::Scaling::TypographyScale(1280, 720);
+    CHECK(panelBox.Width() == doctest::Approx(329.f * dp).epsilon(0.5f));
+    CHECK((panelBox.bottom - panelBox.top) == doctest::Approx(245.f * dp).epsilon(0.5f));
+    loginDoc->Close();
+    fixture.Refresh();
 }

@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.ComponentModel;
 using System.IO;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
@@ -23,6 +24,7 @@ public static class AdminOperationsExtensions
     public static IServiceCollection AddAdminReadOperations(this IServiceCollection services)
     {
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IServerProvider>(sp => new FallbackServerProvider(sp.GetService<IList<IManageableServer>>()));
         services.TryAddSingleton<AdminChangeConfirmation>();
         services.AddScoped<ConfigurationWriteOperations>();
         services.AddScoped<ShopEditorOperations>();
@@ -87,4 +89,15 @@ public static class AdminOperationsExtensions
     private static string ResolveWorldsFile() => Path.Combine(
         HnmoSaveFolder.Default.Directory,
         HnmoSeasonInstance.SaveFileFor(HnmoSeasonInstance.Current, HnmoSaveFolder.WorldsFileName));
+
+    private sealed class FallbackServerProvider(IList<IManageableServer>? servers) : IServerProvider
+    {
+        public event PropertyChangedEventHandler? PropertyChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public IList<IManageableServer> Servers { get; } = servers ?? [];
+    }
 }

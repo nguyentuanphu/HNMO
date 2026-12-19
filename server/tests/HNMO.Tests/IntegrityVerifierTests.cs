@@ -215,6 +215,31 @@ public class IntegrityVerifierTests
         }
     }
 
+    /// <summary>
+    /// Verifies that the dedicated live <c>hub-link-pub.pem</c> and <c>admin-auth-pub.pem</c> keys are
+    /// unconditionally embedded, match their exact expected key IDs, and do not collide with any other embedded key.
+    /// </summary>
+    [Test]
+    public void EmbeddedHubLinkAndAdminAuthPublicKeysLoadWithExpectedKeyIdsAndNoCollisions()
+    {
+        var hubLinkPem = IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
+        var adminAuthPem = IntegrityVerifier.LoadEmbeddedAdminAuthKeyPem();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hubLinkPem, Is.Not.Null.And.Not.Empty);
+            Assert.That(adminAuthPem, Is.Not.Null.And.Not.Empty);
+            Assert.That(
+                HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(hubLinkPem),
+                Is.EqualTo("90fba1e71eb87593"));
+            Assert.That(
+                HNMO.Security.Core.Ed25519Verifier.ComputeKeyId(adminAuthPem),
+                Is.EqualTo("1d249edb53d051a6"));
+            Assert.That(IntegrityVerifier.IsHubLinkKeyColliding(hubLinkPem), Is.False);
+            Assert.That(IntegrityVerifier.IsAdminAuthKeyColliding(adminAuthPem), Is.False);
+        });
+    }
+
     private static byte[] ExportPublicKeyPem(AsymmetricKeyParameter publicKey)
     {
         using var writer = new StringWriter();

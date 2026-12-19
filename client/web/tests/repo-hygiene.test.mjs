@@ -235,6 +235,22 @@ const REQUIRED_PUBLIC_IP_ALLOWLIST = [
   { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(11, 0, 0, 1) },
   { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(192, 167, 1, 1) },
   { relPath: 'mobile/tests/mobile-launcher.test.mjs', ip: ip4(192, 169, 1, 1) },
+  // Cloudflare published IPv4 proxy ranges for HNMO_TRUST_CLOUDFLARE forwarded headers
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(173, 245, 48, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(103, 21, 244, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(103, 22, 200, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(103, 31, 4, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(141, 101, 64, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(108, 162, 192, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(190, 93, 240, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(188, 114, 96, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(197, 234, 240, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(198, 41, 128, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(162, 158, 0, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(104, 16, 0, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(104, 24, 0, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(172, 64, 0, 0) },
+  { relPath: 'client/web/bridge/Program.cs', ip: ip4(131, 0, 72, 0) },
 ];
 
 function redactToken(token) {

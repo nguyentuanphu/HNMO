@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -260,6 +261,19 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
 
             if (this._persistenceContext is { } context)
             {
+                if (this._model is not null)
+                {
+                    var validationResults = new List<ValidationResult>();
+                    if (!Validator.TryValidateObject(this._model, new ValidationContext(this._model), validationResults, validateAllProperties: true))
+                    {
+                        var message = string.Join(
+                            " ",
+                            validationResults.Select(r => r.ErrorMessage).Where(m => !string.IsNullOrWhiteSpace(m)));
+                        this.ToastService.ShowError(string.IsNullOrWhiteSpace(message) ? Resources.UnexpectedErrorOccurred : message);
+                        return;
+                    }
+                }
+
                 var success = await this.SaveContextAsync(context).ConfigureAwait(true);
                 var text = success ? Resources.SavedChanges : Resources.NoChangesToSave;
                 this.ToastService.ShowSuccess(text);
@@ -268,6 +282,10 @@ public abstract class EditBase : ComponentBase, IAsyncDisposable
             {
                 this.ToastService.ShowError(Resources.FailedByUninitializedContext);
             }
+        }
+        catch (ValidationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
         }
         catch (ObjectDisposedException)
         {

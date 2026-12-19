@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Views.Login;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Nito.AsyncEx;
 
@@ -65,6 +66,13 @@ public class LoginAction
         if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
             || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
+            return;
+        }
+
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(password, DeveloperHub.StateFile, out var guardReason))
+        {
+            player.Logger.LogWarning("Login of [{Username}] refused: {Reason}", username, guardReason);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
             return;
         }
 
@@ -138,6 +146,13 @@ public class LoginAction
         if (await this.RefuseIfModerationBlockedAsync(player, username, address, null).ConfigureAwait(false)
             || await RefuseIfMaintenanceModeAsync(player, username).ConfigureAwait(false))
         {
+            return;
+        }
+
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out var guardReason))
+        {
+            player.Logger.LogWarning("Ticket login of [{Username}] refused: {Reason}", username, guardReason);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
             return;
         }
 

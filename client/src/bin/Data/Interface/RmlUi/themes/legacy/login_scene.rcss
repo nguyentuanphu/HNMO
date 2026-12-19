@@ -26,18 +26,17 @@ body {
 }
 #logo-image { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 
-/* RenderText() at (335 - width, 480 - height - 1), (335, ...) and (0, ...): the lines end one
-   unit above the bottom edge, the copyright right-aligned on x 335 and the rights after it, each
-   scaled down around that edge. */
+/* RenderText() at (335 - width, 480 - height - 1), (335, ...) and right of Menu: copyright
+   stays centered on x 335 ("(c) HNMO") while the version line clears the bottom-left Menu button. */
 .line {
 	position: absolute;
-	left: 0;
+	left: 8.5%;
 	bottom: 0.2083%;
 	white-space: nowrap;
 	pointer-events: none;
 	transform-origin: left bottom;
 }
-.line--copyright { width: 52.3438%; text-align: right; transform-origin: right bottom; }
+.line--copyright { left: 0; width: 52.3438%; text-align: right; transform-origin: right bottom; }
 .line--rights { left: 52.3438%; }
 
 .line-text {

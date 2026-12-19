@@ -9,6 +9,7 @@
 #include "Core/Platform/WinIni.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "Core/Text/Utf8Path.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "GameLogic/SeasonNine/S9InterfaceImporter.h"
@@ -20,8 +21,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -154,11 +157,14 @@ namespace UI::RmlBridge
         return UsesNativeTextSizeStorage();
     }
 
-    void SetActiveThemeName(const std::string& themeName)
+    void SetActiveThemeName(const std::string& themeName, bool revalidateS9Bundle)
     {
         std::string resolvedName = ToLower(themeName);
-        // The S9 bundle is validated again for each activation, then reused (S9ThemeLayout.h).
-        ResetS9BundleCache();
+        if (revalidateS9Bundle)
+        {
+            // The S9 bundle is validated again for each activation unless a worker just validated it.
+            ResetS9BundleCache();
+        }
         std::string s9Reason;
         if (resolvedName == "s9" && !S9ThemeAvailable(&s9Reason) && ThemeExists("legacy"))
         {
@@ -217,7 +223,7 @@ namespace UI::RmlBridge
             return false;
         }
         std::string bundleError;
-        if (!GameLogic::SeasonNine::FindActiveS9BundleDir({}, "s9", &bundleError).has_value())
+        if (!ActiveS9BundleDir(&bundleError).has_value())
         {
             if (reason)
                 *reason = "no valid S9 bundle: " + bundleError;
@@ -547,6 +553,58 @@ namespace UI::RmlBridge
                 ordered[slots[k]] = entries[stacked[k].second];
             return ordered;
         }
+
+        struct AsyncReloadState
+        {
+            std::deque<const void*> pendingOwners;
+            std::size_t visiblePendingCount = 0;
+            std::size_t registeredCount = 0;
+            std::size_t reloadedCount = 0;
+            std::size_t visibleCount = 0;
+            double maxDocMs = 0.0;
+        };
+
+        AsyncReloadState& AsyncReload()
+        {
+            static auto* state = new AsyncReloadState();
+            return *state;
+        }
+
+        void BlurFocusedElement()
+        {
+            if (Rml::Context* context = RmlUiRuntime::Instance().IsCreated()
+                    ? RmlUiRuntime::Instance().GetContext()
+                    : nullptr)
+            {
+                if (Rml::Element* focused = context->GetFocusElement())
+                    focused->Blur();
+            }
+        }
+
+        void ReloadSingleThemeEntry(const ThemeReloadEntry& entry, std::size_t& reloadedCount,
+                                    std::size_t& visibleCount, double& maxDocMs)
+        {
+            const auto tDoc = std::chrono::steady_clock::now();
+            Rml::ElementDocument* beforeDoc = entry.document ? entry.document() : nullptr;
+            const bool wasVisible = beforeDoc != nullptr && beforeDoc->IsVisible();
+            if (entry.callback)
+                entry.callback();
+            const double docMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tDoc).count();
+            maxDocMs = std::max(maxDocMs, docMs);
+            Rml::ElementDocument* afterDoc = entry.document ? entry.document() : nullptr;
+            if (afterDoc != nullptr)
+            {
+                ++reloadedCount;
+                if (wasVisible)
+                    ++visibleCount;
+                if (docMs >= 10.0)
+                {
+                    mu::log::Get("ui")->info("[AL-11] Reloaded '{}' (visible={}) in {:.1f} ms",
+                                             afterDoc->GetTitle().c_str(), wasVisible, docMs);
+                }
+            }
+        }
     }
 
     void ThemeReloadRegistry::Register(const void* owner, Callback callback, Document document)
@@ -563,6 +621,15 @@ namespace UI::RmlBridge
 
     void ThemeReloadRegistry::Unregister(const void* owner)
     {
+        auto& state = AsyncReload();
+        auto& pending = state.pendingOwners;
+        const std::size_t checkVisible = std::min(state.visiblePendingCount, pending.size());
+        for (std::size_t i = 0; i < checkVisible; ++i)
+        {
+            if (pending[i] == owner)
+                --state.visiblePendingCount;
+        }
+        pending.erase(std::remove(pending.begin(), pending.end(), owner), pending.end());
         const auto entry = FindThemeReloadEntry(owner);
         if (entry != Registry().end())
             Registry().erase(entry);
@@ -580,26 +647,103 @@ namespace UI::RmlBridge
         //
         // This is also the right behaviour on its own terms: every document is about to be
         // rebuilt, so nothing should still be holding focus across the swap.
-        if (Rml::Context* context = RmlUiRuntime::Instance().IsCreated()
-                ? RmlUiRuntime::Instance().GetContext()
-                : nullptr)
-        {
-            if (Rml::Element* focused = context->GetFocusElement())
-                focused->Blur();
-        }
+        AsyncReload().pendingOwners.clear();
+        AsyncReload().visiblePendingCount = 0;
+        BlurFocusedElement();
 
+        // Copy first -- see this function's own header comment (RmlTheme.h) for why.
         // Copy first -- see this function's own header comment (RmlTheme.h) for why.
         // Re-check owner liveness against the live registry before invoking each callback so a
         // reload handler that closes/destroys another owner never triggers a use-after-free.
-        for (const ThemeReloadEntry& entry : ReloadOrder())
+        const auto ordered = ReloadOrder();
+        std::size_t reloadedCount = 0;
+        std::size_t visibleCount = 0;
+        double maxDocMs = 0.0;
+        for (const ThemeReloadEntry& entry : ordered)
         {
             const auto live = FindThemeReloadEntry(entry.owner);
-            if (live != Registry().end() && live->callback)
+            if (live != Registry().end())
             {
-                const ThemeReloadRegistry::Callback callback = live->callback;
-                callback();
+                const ThemeReloadEntry liveCopy = *live;
+                ReloadSingleThemeEntry(liveCopy, reloadedCount, visibleCount, maxDocMs);
             }
         }
+        mu::log::Get("ui")->info("[AL-11] ReloadAllThemedDocuments: registered={}, reloaded={}, visible={}",
+                                 ordered.size(), reloadedCount, visibleCount);
+    }
+
+    void BeginAsyncThemeReload()
+    {
+        BlurFocusedElement();
+        const auto ordered = ReloadOrder();
+        auto& state = AsyncReload();
+        state.pendingOwners.clear();
+        state.visiblePendingCount = 0;
+        state.registeredCount = ordered.size();
+        state.reloadedCount = 0;
+        state.visibleCount = 0;
+        state.maxDocMs = 0.0;
+
+        // Visible documents go first so the active screen adopts the theme right away while
+        // hidden documents rebuild incrementally over subsequent frames.
+        for (const ThemeReloadEntry& entry : ordered)
+        {
+            Rml::ElementDocument* doc = entry.document ? entry.document() : nullptr;
+            if (doc != nullptr && doc->IsVisible())
+            {
+                state.pendingOwners.push_back(entry.owner);
+                ++state.visiblePendingCount;
+            }
+        }
+        for (const ThemeReloadEntry& entry : ordered)
+        {
+            Rml::ElementDocument* doc = entry.document ? entry.document() : nullptr;
+            if (doc == nullptr || !doc->IsVisible())
+                state.pendingOwners.push_back(entry.owner);
+        }
+    }
+
+    bool StepPendingThemeReload(double budgetMs)
+    {
+        auto& state = AsyncReload();
+        if (state.pendingOwners.empty())
+            return false;
+
+        const auto stepStart = std::chrono::steady_clock::now();
+        while (!state.pendingOwners.empty())
+        {
+            const void* owner = state.pendingOwners.front();
+            state.pendingOwners.pop_front();
+            if (state.visiblePendingCount > 0)
+                --state.visiblePendingCount;
+            if (const auto found = FindThemeReloadEntry(owner); found != Registry().end())
+            {
+                const ThemeReloadEntry entryCopy = *found;
+                ReloadSingleThemeEntry(entryCopy, state.reloadedCount, state.visibleCount, state.maxDocMs);
+            }
+            const double elapsedMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stepStart).count();
+            if (elapsedMs >= budgetMs)
+                break;
+        }
+        if (state.pendingOwners.empty())
+        {
+            mu::log::Get("ui")->info(
+                "[AL-11] AsyncThemeReload complete: registered={}, reloaded={}, visible={}, max_doc_ms={:.1f} ms",
+                state.registeredCount, state.reloadedCount, state.visibleCount, state.maxDocMs);
+            return false;
+        }
+        return true;
+    }
+
+    bool HasPendingThemeReload()
+    {
+        return !AsyncReload().pendingOwners.empty();
+    }
+
+    bool HasPendingVisibleThemeReload()
+    {
+        return AsyncReload().visiblePendingCount > 0;
     }
 
     void ApplySelectedFontFamily(const std::string& family)

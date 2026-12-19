@@ -74,6 +74,7 @@ FrameTimingState g_frameTiming;
 #include "Camera/CameraProjection.h"
 #include "Scenes/SceneLightingSetup.h"
 #include "Scenes/SceneNames.h"
+#include "UI/RmlBridge/RmlTheme.h"
 #include "Render/Lighting/LightMoodSetting.h"
 
 #ifdef _EDITOR
@@ -1289,6 +1290,18 @@ void PrepareSceneBeforeFrame()
     if (SceneFlag != WEBZEN_SCENE)
     {
         EndWebzenScene();
+    }
+    if (UI::RmlBridge::HasPendingVisibleThemeReload())
+    {
+        UI::RmlBridge::StepPendingThemeReload(10.0);
+    }
+    else if (SceneFlag == LOG_IN_SCENE && InitLogIn && IsLoginSceneRealmReloadPending())
+    {
+        StepLoginSceneRealmReload(10.0);
+    }
+    else
+    {
+        UI::RmlBridge::StepPendingThemeReload(10.0);
     }
     if (SceneFlag == LOG_IN_SCENE && !InitLogIn)
     {

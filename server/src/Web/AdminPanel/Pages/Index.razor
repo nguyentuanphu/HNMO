@@ -253,6 +253,29 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
                 </li>
             </ul>
+            <AuthorizeView Policy="@AdminPolicies.Administrator">
+                <div class="card-footer py-2 small d-flex justify-content-between align-items-center" id="checklist-hub-link">
+                    <span>
+                        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
+                        @if (this._hubLinkStatus.IsLinked)
+                        {
+                            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId))</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">@L("Not linked", "Chưa liên kết")</span>
+                        }
+                    </span>
+                    @if (this._hubLinkStatus.IsLinked)
+                    {
+                        <a href="host-profile">@L("Manage", "Quản lý")</a>
+                    }
+                    else
+                    {
+                        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                    }
+                </div>
+            </AuthorizeView>
         </section>
 
         <AuthorizeView Policy="@AdminPolicies.Administrator">

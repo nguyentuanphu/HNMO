@@ -127,16 +127,21 @@ internal static class QuestDefinitionExtensions
     /// <summary>
     /// Adds a <see cref="QuestItemRequirement"/> to this quest definition.
     /// </summary>
+    /// <remarks>
+    /// <see cref="QuestItemRequirement"/> represents the required <see cref="ItemDefinition"/>, optional required
+    /// <paramref name="itemLevel"/> (via <see cref="DropItemGroup.ItemLevel"/> when greater than zero), and <paramref name="itemCount"/>.
+    /// Item option, luck, skill, and durability parameters remain for builder call-site compatibility and are not enforced by <see cref="QuestItemRequirement"/>.
+    /// </remarks>
     /// <param name="questDefinition">The quest definition.</param>
     /// <param name="itemGroup">The item group.</param>
     /// <param name="itemNumber">The item number.</param>
     /// <param name="context">The context.</param>
     /// <param name="gameConfiguration">The game configuration.</param>
-    /// <param name="durability">The durability.</param>
-    /// <param name="itemLevel">The item level.</param>
-    /// <param name="itemOption">The item option (4 ~ 12).</param>
-    /// <param name="hasLuck">If set to <c>true</c>, the item must have luck.</param>
-    /// <param name="hasSkill">If set to <c>true</c>, the item must have skill.</param>
+    /// <param name="durability">Unused; retained for builder signature compatibility.</param>
+    /// <param name="itemLevel">The required item level. When greater than <c>0</c>, a zero-chance <see cref="DropItemGroup"/> constrains the required item level.</param>
+    /// <param name="itemOption">Unused; retained for builder signature compatibility.</param>
+    /// <param name="hasLuck">Unused; retained for builder signature compatibility.</param>
+    /// <param name="hasSkill">Unused; retained for builder signature compatibility.</param>
     /// <param name="itemCount">The item count, default 1.</param>
     /// <returns>This quest definition.</returns>
     public static QuestDefinition WithItemRequirement(
@@ -154,31 +159,18 @@ internal static class QuestDefinitionExtensions
     {
         var requirement = context.CreateNew<QuestItemRequirement>();
         requirement.MinimumNumber = itemCount;
-        var item = context.CreateNew<Item>();
-        item.Definition = gameConfiguration.Items.First(def => def.Group == itemGroup && def.Number == itemNumber);
-        item.HasSkill = item.Definition.Skill != null && hasSkill;
-        item.Durability = durability;
-        item.Level = itemLevel;
-        if (hasLuck
-            && item.Definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions)
-                .FirstOrDefault(o => o.OptionType == ItemOptionTypes.Luck) is { } luckOption)
-        {
-            var optionLink = context.CreateNew<ItemOptionLink>();
-            optionLink.ItemOption = luckOption;
-            item.ItemOptions.Add(optionLink);
-        }
+        var itemDefinition = gameConfiguration.Items.First(def => def.Group == itemGroup && def.Number == itemNumber);
+        requirement.Item = itemDefinition;
 
-        if (itemOption > 0
-            && item.Definition.PossibleItemOptions.SelectMany(o => o.PossibleOptions)
-                .FirstOrDefault(o => o.OptionType == ItemOptionTypes.Option) is { } optionOption)
+        if (itemLevel > 0)
         {
-            var optionLink = context.CreateNew<ItemOptionLink>();
-            optionLink.ItemOption = optionOption;
-            optionLink.Level = itemOption / 4;
-            item.ItemOptions.Add(optionLink);
+            var dropGroup = context.CreateNew<DropItemGroup>();
+            dropGroup.ItemLevel = itemLevel;
+            dropGroup.Chance = 0.0;
+            dropGroup.Description = itemDefinition.Name;
+            requirement.DropItemGroup = dropGroup;
+            gameConfiguration.DropItemGroups.Add(dropGroup);
         }
-
-        requirement.Item = item.Definition; // TODO?
 
         questDefinition.RequiredItems.Add(requirement);
         return questDefinition;

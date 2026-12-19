@@ -14,15 +14,18 @@
 #include <atomic>
 #include <cctype>
 #include <chrono>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <fstream>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 
 #ifdef _WIN32
 #include <io.h>
@@ -847,7 +850,8 @@ S9ImportResult ImportS9InterfaceAssets(const S9ImportOptions& options)
     }
 
     ScopedFileLock lock(cacheRoot / "locks" / (cacheKey + ".lock"));
-    if (!lock.Acquire(std::chrono::milliseconds(5000)))
+    // Cold S9 imports can exceed 5s (~7.7s+ on slow disks), so wait up to 60s for an active importer to publish.
+    if (!lock.Acquire(std::chrono::milliseconds(60000)))
     {
         result.errorCode = "cache_lock_timeout";
         return result;
@@ -1315,31 +1319,27 @@ bool PublishGlobalS9Pointer(const std::filesystem::path& root, const std::string
     }
     return WriteTextFile(root / "active" / "s9.txt", cacheKey, nullptr);
 }
-} // namespace
 
-S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
-    const MetadataEndpoint* endpoint, const std::filesystem::path& localDataS9Dir,
-    const std::filesystem::path& cacheRoot,
-    const std::function<HttpFetchResult(const std::string&, long)>& fetcher,
-    const std::filesystem::path& recipePath)
+struct InFlightS9Import
 {
-    const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
-    S9ImportResult res;
-    S9ImportRecipe recipe;
-    if (recipePath.empty())
-    {
-        recipe = DefaultS9Recipe();
-    }
-    else
-    {
-        auto loaded = LoadS9Recipe(recipePath, &res.errorCode);
-        if (!loaded)
-        {
-            return res;
-        }
-        recipe = std::move(*loaded);
-    }
+    std::mutex mu;
+    std::condition_variable cv;
+    bool done = false;
+    S9ImportResult result;
+};
 
+std::mutex g_inFlightS9ImportsMutex;
+std::unordered_map<std::string, std::shared_ptr<InFlightS9Import>> g_inFlightS9Imports;
+
+S9ImportResult RunEnsureS9BundleUncached(
+    const MetadataEndpoint* endpoint,
+    const std::filesystem::path& localDataS9Dir,
+    const std::filesystem::path& root,
+    const S9ImportRecipe& recipe,
+    const std::filesystem::path& recipePath,
+    const std::function<HttpFetchResult(const std::string&, long)>& fetcher)
+{
+    S9ImportResult res;
     std::error_code ec;
     if (!localDataS9Dir.empty() &&
         std::filesystem::is_directory(localDataS9Dir / "Interface" / "GFx", ec))
@@ -1607,17 +1607,116 @@ S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
     }
     return imported;
 }
+} // namespace
+
+S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
+    const MetadataEndpoint* endpoint, const std::filesystem::path& localDataS9Dir,
+    const std::filesystem::path& cacheRoot,
+    const std::function<HttpFetchResult(const std::string&, long)>& fetcher,
+    const std::filesystem::path& recipePath)
+{
+    const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
+    S9ImportResult res;
+    S9ImportRecipe recipe;
+    if (recipePath.empty())
+    {
+        recipe = DefaultS9Recipe();
+    }
+    else
+    {
+        auto loaded = LoadS9Recipe(recipePath, &res.errorCode);
+        if (!loaded)
+        {
+            return res;
+        }
+        recipe = std::move(*loaded);
+    }
+
+    const std::string hostTag = (endpoint != nullptr && endpoint->ok) ? endpoint->BaseUrl() : std::string{};
+    const std::string slotKey =
+        root.lexically_normal().generic_string() + "|" + hostTag + "|" + recipePath.lexically_normal().generic_string();
+    std::shared_ptr<InFlightS9Import> ownSlot;
+    while (true)
+    {
+        std::shared_ptr<InFlightS9Import> activeSlot;
+        {
+            std::lock_guard<std::mutex> lock(g_inFlightS9ImportsMutex);
+            const auto it = g_inFlightS9Imports.find(slotKey);
+            if (it != g_inFlightS9Imports.end())
+            {
+                activeSlot = it->second;
+            }
+            else
+            {
+                ownSlot = std::make_shared<InFlightS9Import>();
+                g_inFlightS9Imports.emplace(slotKey, ownSlot);
+                break;
+            }
+        }
+
+        std::unique_lock<std::mutex> waitLock(activeSlot->mu);
+        activeSlot->cv.wait(waitLock, [&]() { return activeSlot->done; });
+        if (activeSlot->result.ok)
+        {
+            S9ImportResult reused = activeSlot->result;
+            reused.cacheHit = true;
+            return reused;
+        }
+        // Prior worker failed; retry under a fresh slot.
+    }
+
+    S9ImportResult finalResult;
+    struct PublishSlotOnExit
+    {
+        const std::string& key;
+        std::shared_ptr<InFlightS9Import>& slot;
+        S9ImportResult& res;
+        ~PublishSlotOnExit()
+        {
+            {
+                std::lock_guard<std::mutex> mapLock(g_inFlightS9ImportsMutex);
+                g_inFlightS9Imports.erase(key);
+            }
+            {
+                std::lock_guard<std::mutex> slotLock(slot->mu);
+                slot->result = res;
+                slot->done = true;
+            }
+            slot->cv.notify_all();
+        }
+    } publish{slotKey, ownSlot, finalResult};
+
+    finalResult = RunEnsureS9BundleUncached(endpoint, localDataS9Dir, root, recipe, recipePath, fetcher);
+    return finalResult;
+}
 
 S9ImportResult EnsureS9BundleFromLocalOrHost(const MetadataEndpoint* endpoint,
                                              const std::filesystem::path& localDataS9Dir,
                                              const std::filesystem::path& cacheRoot)
 {
+    const std::filesystem::path root = cacheRoot.empty() ? DefaultS9CacheRoot() : cacheRoot;
+    const S9ImportRecipe recipe = DefaultS9Recipe();
+    const std::string warmScope = (endpoint != nullptr && endpoint->ok)
+        ? ("s9_" + Sha256HexString(endpoint->BaseUrl()).substr(0, 16))
+        : std::string("s9");
+    if (auto existing = FindActiveS9BundleDir(root, warmScope);
+        existing && BundleHasAllRecipeFrames(*existing, recipe))
+    {
+        S9ImportResult hit;
+        hit.ok = true;
+        hit.cacheHit = true;
+        hit.bundleDir = *existing;
+        hit.manifestPath = *existing / "manifest.json";
+        ExtractCacheKeyFromBundleDir(*existing, hit.cacheKey);
+        return hit;
+    }
+
     std::function<HttpFetchResult(const std::string&, long)> fetcher;
     if (endpoint != nullptr && endpoint->ok)
     {
         fetcher = MakeAssetFetcher(*endpoint, kMaxS9OzdFileBytes);
     }
-    return EnsureS9BundleFromLocalOrHostWithFetcher(endpoint, localDataS9Dir, cacheRoot, fetcher);
+    return EnsureS9BundleFromLocalOrHostWithFetcher(endpoint, localDataS9Dir, root, fetcher);
 }
 #endif
 } // namespace GameLogic::SeasonNine

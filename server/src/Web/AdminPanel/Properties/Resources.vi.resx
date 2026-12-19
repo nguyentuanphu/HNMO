@@ -5719,6 +5719,15 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="ContinueWithGoogleHint" xml:space="preserve">
     <value>Đăng nhập bằng tài khoản Google đã được liên kết hoặc được quản trị viên mời trước</value>
   </data>
+  <data name="SignInWithGoogleHub" xml:space="preserve">
+    <value>Đăng nhập Google (HNMO Hub)</value>
+  </data>
+  <data name="SignInWithGoogleHubHint" xml:space="preserve">
+    <value>Đăng nhập bằng tài khoản Google qua HNMO Hub mà không cần tự cấu hình Google client riêng</value>
+  </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>Nếu không kết nối được HNMO Hub hoặc đang ngoại tuyến, hãy đăng nhập bên dưới bằng tên quản trị và mật khẩu.</value>
+  </data>
   <data name="OrSignInWithPassword" xml:space="preserve">
     <value>hoặc đăng nhập bằng tên và mật khẩu</value>
   </data>
@@ -5773,8 +5782,14 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="HostSettingsGoogleModeOff" xml:space="preserve">
     <value>Tắt (chỉ Mật khẩu + 2FA)</value>
   </data>
+  <data name="HostSettingsGoogleModeAuto" xml:space="preserve">
+    <value>Tự động — Qua HNMO Hub (mặc định)</value>
+  </data>
+  <data name="HostSettingsGoogleModeHubRelay" xml:space="preserve">
+    <value>Chỉ qua HNMO Hub</value>
+  </data>
   <data name="HostSettingsGoogleModeDirect" xml:space="preserve">
-    <value>Google OIDC trực tiếp (Client ID &amp; Secret riêng)</value>
+    <value>Google OIDC trực tiếp (nâng cao — Client ID &amp; Secret riêng)</value>
   </data>
   <data name="HostSettingsGoogleAllowedOriginLabel" xml:space="preserve">
     <value>Tên miền HTTPS công khai được phép</value>

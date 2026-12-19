@@ -99,6 +99,7 @@ public static class WebApplicationExtensions
         services.AddSingleton(new AdminLogAccess { LocalFilesAvailable = includeMapApp });
         services.AddSingleton<SetupService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
+        services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();

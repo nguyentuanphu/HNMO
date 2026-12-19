@@ -101,13 +101,15 @@ case "$platform-$machine" in
   Darwin-x86_64) rid=osx-x64 ;;
   *) rid="" ;;
 esac
+web_dir="$(pwd -P)"
+root_dir="$(cd .. && pwd -P)"
 if [ -f HNMO.dll ]; then
-  if [ -n "$rid" ] && [ -x "../runtime/$rid/dotnet" ]; then
-    export DOTNET_ROOT="$(cd "../runtime/$rid" && pwd)"
-    exec "../runtime/$rid/dotnet" HNMO.dll ${cli:+"$@"}
+  if [ -n "$rid" ] && [ -x "$root_dir/runtime/$rid/dotnet" ]; then
+    export DOTNET_ROOT="$root_dir/runtime/$rid"
+    exec "$root_dir/runtime/$rid/dotnet" "$web_dir/HNMO.dll" ${cli:+"$@"}
   fi
-  if command -v dotnet >/dev/null; then exec dotnet HNMO.dll ${cli:+"$@"}; fi
+  if command -v dotnet >/dev/null; then exec dotnet "$web_dir/HNMO.dll" ${cli:+"$@"}; fi
   echo "No .NET runtime for $(uname -s) $(uname -m) in this folder (runtime/). Install .NET 10 (https://dot.net) and start again."
   exit 1
 fi
-exec ./HNMO ${cli:+"$@"}
+exec "$web_dir/HNMO" ${cli:+"$@"}
