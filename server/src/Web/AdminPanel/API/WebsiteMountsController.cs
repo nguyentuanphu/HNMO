@@ -14,8 +14,8 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[Route("api/website/mounts")]
 [RequiresHubFeature("studio-content:mounts", allowDisabledJsonOnAnonymousGet: true)]
+[Route("api/website/mounts")]
 public sealed class WebsiteMountsController(IPersistenceContextProvider persistence) : ControllerBase
 {
     /// <summary>Gets Mount Chain progression tiers and collector counts.</summary>

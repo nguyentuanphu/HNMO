@@ -29,7 +29,15 @@ internal static class HubFeaturePolicyAdapter
     /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
     /// <returns>The normalized read-only policy snapshot.</returns>
     internal static HubFeaturePolicySnapshot Read(string? packagesJson, string? hostPauseStatePath = null)
-        => Read(packagesJson, hostPauseStatePath, null);
+        => Read(packagesJson, hostPauseStatePath, evaluatedPolicyProvider: null);
+
+    /// <summary>Reads Hub feature policy state using an optional explicit <see cref="EffectiveFeaturePolicyState"/> override alongside cached packages metadata and local host pauses.</summary>
+    /// <param name="packagesJson">Cached Hub packages/policy JSON from <see cref="DeveloperHub.ReadState"/>.</param>
+    /// <param name="effectivePolicy">Optional evaluated policy override (defaults to <see cref="DeveloperHub.EvaluateFeaturePolicy"/>).</param>
+    /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
+    /// <returns>The normalized read-only policy snapshot.</returns>
+    internal static HubFeaturePolicySnapshot Read(string? packagesJson, EffectiveFeaturePolicyState? effectivePolicy, string? hostPauseStatePath = null)
+        => Read(packagesJson, hostPauseStatePath, effectivePolicy is null ? null : () => effectivePolicy);
 
     /// <summary>Reads Hub feature policy state using verified/evaluated policy state (falling back to cached JSON only when unlinked/missing).</summary>
     /// <param name="packagesJson">Cached Hub packages/policy JSON.</param>
@@ -40,6 +48,19 @@ internal static class HubFeaturePolicyAdapter
         string? packagesJson,
         string? hostPauseStatePath,
         Func<EffectiveFeaturePolicyState>? evaluatedPolicyProvider)
+        => ReadForRealm(packagesJson, hostPauseStatePath, realm: null, evaluatedPolicyProvider);
+
+    /// <summary>Reads Hub feature policy state scoped to a specific <paramref name="realm"/> (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</summary>
+    /// <param name="packagesJson">Cached Hub packages/policy JSON.</param>
+    /// <param name="hostPauseStatePath">Optional base state file override (tests only).</param>
+    /// <param name="realm">Target realm identifier, or <c>null</c> for active season.</param>
+    /// <param name="evaluatedPolicyProvider">Optional evaluated policy override (tests only).</param>
+    /// <returns>The normalized read-only policy snapshot.</returns>
+    internal static HubFeaturePolicySnapshot ReadForRealm(
+        string? packagesJson,
+        string? hostPauseStatePath,
+        string? realm,
+        Func<EffectiveFeaturePolicyState>? evaluatedPolicyProvider = null)
     {
         var enforceGates = false;
         var globalDisable = new List<string>();
@@ -71,33 +92,32 @@ internal static class HubFeaturePolicyAdapter
             {
                 if (JsonNode.Parse(packagesJson) is JsonObject root)
                 {
-                    if (!hasEvaluatedPolicy)
+                    if (!hasEvaluatedPolicy && root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
                     {
-                        if (root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
+                        if (fpNode is JsonObject policyObj
+                            && !policyObj.ContainsKey("payload")
+                            && !policyObj.ContainsKey("signature"))
                         {
-                            if (fpNode is JsonObject policyObj)
+                            if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
                             {
-                                if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
-                                {
-                                    enforceGates = enforced;
-                                }
-
-                                ReadStringArray(policyObj["globalDisable"], globalDisable);
-                                ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
-                                ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
-                            }
-                        }
-                        else
-                        {
-                            if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
-                            {
-                                enforceGates = rootEnforced;
+                                enforceGates = enforced;
                             }
 
-                            ReadStringArray(root["globalDisable"], globalDisable);
-                            ReadStringArray(root["disabledFeatures"], hubDisabled);
-                            ReadStringArray(root["enabledFeatures"], hubEnabled);
+                            ReadStringArray(policyObj["globalDisable"], globalDisable);
+                            ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
+                            ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
                         }
+                    }
+                    else if (!hasEvaluatedPolicy)
+                    {
+                        if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
+                        {
+                            enforceGates = rootEnforced;
+                        }
+
+                        ReadStringArray(root["globalDisable"], globalDisable);
+                        ReadStringArray(root["disabledFeatures"], hubDisabled);
+                        ReadStringArray(root["enabledFeatures"], hubEnabled);
                     }
 
                     if (root["packages"] is JsonArray arr)
@@ -107,14 +127,14 @@ internal static class HubFeaturePolicyAdapter
                             var id = ReadTrimmedString(item["id"]);
                             var addon = ReadTrimmedString(item["addon"]);
                             var features = new List<string>();
-                            ReadStringArray(item["features"], features);
+                            ReadRawFeatureList(item["features"], features);
 
                             var featureKey = ReadTrimmedString(item["featureKey"]) ?? ReadTrimmedString(item["featureGate"]);
-                            AddUniqueFeatureKey(features, featureKey);
+                            AddUniqueRawFeatureKey(features, featureKey);
 
                             if (addon is not null && addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
                             {
-                                AddUniqueFeatureKey(features, addon["feature:".Length..]);
+                                AddUniqueRawFeatureKey(features, addon["feature:".Length..]);
                             }
 
                             var isFeatureLinked = features.Count > 0
@@ -142,14 +162,14 @@ internal static class HubFeaturePolicyAdapter
             }
         }
 
-        var paused = LoadHostPauses(hostPauseStatePath);
+        var paused = LoadHostPauses(hostPauseStatePath, realm);
         return new HubFeaturePolicySnapshot
         {
             EnforceFeatureGates = enforceGates,
             HubGlobalDisable = globalDisable,
             HubHostDisabledFeatures = hubDisabled,
             HubEnabledFeatures = hubEnabled,
-            HostPausedFeatures = paused.PauseFeatures,
+            HostPausedFeatures = NormalizeList(paused.PauseFeatures),
             FeatureLinkedAddOnIds = featureLinkedAddOnIds,
             AddOnFeatureKeys = addOnFeatureKeys,
             AddOnFeatureKeyLists = addOnFeatureKeyLists,
@@ -162,31 +182,126 @@ internal static class HubFeaturePolicyAdapter
     /// <returns>The persisted pause settings.</returns>
     internal static HostFeaturePauseSettings SaveHostPauses(string? hostPauseStatePath, IEnumerable<string> rawKeys)
     {
-        var normalized = rawKeys
-            .Select(CanonicalizeKey)
-            .Where(k => k.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var settings = new HostFeaturePauseSettings { PauseFeatures = normalized };
+        var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var path = ResolvePath(hostPauseStatePath);
-        HnmoStateStore.Open(path)?.WriteSection(HostPauseSection, settings, JsonSerializerOptions.Default);
+        var sharedStore = HnmoStateStore.OpenShared(path);
+        HostFeaturePauseSettings result = new() { PauseFeatures = normalized };
+        if (sharedStore is not null)
+        {
+            lock (sharedStore.SyncRoot)
+            {
+                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
+                    ?? new HostFeaturePauseSettings();
+                existing.PauseFeatures = normalized;
+                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                result = existing;
+            }
+        }
+
         HubFeatureGate.Default.NotifyChanged();
-        return settings;
+        return result;
     }
 
-    private static HostFeaturePauseSettings LoadHostPauses(string? hostPauseStatePath)
+    /// <summary>Saves realm-scoped disable-only local pauses for <paramref name="realm"/> without affecting sibling realms.</summary>
+    /// <param name="hostPauseStatePath">Optional base state file override (tests only).</param>
+    /// <param name="realm">Target realm key (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</param>
+    /// <param name="rawKeys">Feature identifiers to pause only in <paramref name="realm"/>.</param>
+    /// <returns>The persisted pause settings.</returns>
+    internal static HostFeaturePauseSettings SaveHostPausesForRealm(string? hostPauseStatePath, string? realm, IEnumerable<string> rawKeys)
+    {
+        var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
+        var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
+        var path = ResolvePath(hostPauseStatePath);
+        var sharedStore = HnmoStateStore.OpenShared(path);
+        HostFeaturePauseSettings result = new();
+        if (sharedStore is not null)
+        {
+            lock (sharedStore.SyncRoot)
+            {
+                var existing = sharedStore.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
+                    ?? new HostFeaturePauseSettings();
+                existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                if (normalized.Count == 0)
+                {
+                    existing.PauseFeaturesByRealm.Remove(normalizedRealm);
+                }
+                else
+                {
+                    existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
+                }
+
+                sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                result = existing;
+            }
+        }
+
+        HubFeatureGate.Default.NotifyChanged();
+        return result;
+    }
+
+    private static List<string> NormalizeList(IEnumerable<string>? items)
+        => HubFeatureGate.NormalizeFeatureList(items).ToList();
+
+    private static HostFeaturePauseSettings LoadHostPauses(string? hostPauseStatePath, string? realm = null)
     {
         try
         {
             var path = ResolvePath(hostPauseStatePath);
-            var settings = HnmoStateStore.Open(path)?.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
-                ?? new HostFeaturePauseSettings();
-            settings.PauseFeatures = settings.PauseFeatures
-                .Select(CanonicalizeKey)
-                .Where(k => k.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            return settings;
+            var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
+            var sharedPath = HnmoStateStore.ResolveSharedStateFilePath(path);
+            var realmPath = HnmoStateStore.ResolveRealmStateFilePath(path, normalizedRealm);
+
+            var merged = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            void AddKey(string? raw)
+            {
+                var key = CanonicalizeKey(raw);
+                if (key.Length > 0 && seen.Add(key))
+                {
+                    merged.Add(key);
+                }
+            }
+
+            var sharedSettings = HnmoStateStore.OpenShared(path)?.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default);
+            if (sharedSettings is not null)
+            {
+                foreach (var entry in sharedSettings.PauseFeatures)
+                {
+                    AddKey(entry);
+                }
+
+                if (sharedSettings.PauseFeaturesByRealm is not null)
+                {
+                    foreach (var (entryRealm, list) in sharedSettings.PauseFeaturesByRealm)
+                    {
+                        if (string.Equals(HnmoStateStore.NormalizeRealmKey(entryRealm), normalizedRealm, StringComparison.Ordinal))
+                        {
+                            foreach (var entry in list)
+                            {
+                                AddKey(entry);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!string.Equals(sharedPath, realmPath, StringComparison.OrdinalIgnoreCase))
+            {
+                var realmSettings = HnmoStateStore.OpenForRealm(path, normalizedRealm)?.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default);
+                if (realmSettings is not null)
+                {
+                    foreach (var entry in realmSettings.PauseFeatures)
+                    {
+                        AddKey(entry);
+                    }
+                }
+            }
+
+            return new HostFeaturePauseSettings
+            {
+                PauseFeatures = merged,
+                PauseFeaturesByRealm = sharedSettings?.PauseFeaturesByRealm,
+            };
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -224,7 +339,7 @@ internal static class HubFeaturePolicyAdapter
             return;
         }
 
-        var seen = new HashSet<string>(target, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(target, StringComparer.Ordinal);
         foreach (var entry in array)
         {
             if (entry is JsonValue val && val.TryGetValue<string>(out var text))
@@ -234,10 +349,23 @@ internal static class HubFeaturePolicyAdapter
         }
     }
 
+    private static void ReadRawFeatureList(JsonNode? node, List<string> target)
+    {
+        if (node is not JsonArray array)
+        {
+            return;
+        }
+
+        foreach (var entry in array)
+        {
+            AddUniqueRawFeatureKey(target, ReadTrimmedString(entry));
+        }
+    }
+
     private static string? ReadTrimmedString(JsonNode? node) =>
         node is JsonValue val && val.TryGetValue<string>(out var text) ? text.Trim() : null;
 
-    private static void AddUniqueFeatureKey(List<string> target, string? rawKey)
+    private static void AddUniqueRawFeatureKey(List<string> target, string? rawKey)
     {
         var canonical = CanonicalizeKey(rawKey);
         if (canonical.Length > 0 && !target.Contains(canonical, StringComparer.OrdinalIgnoreCase))

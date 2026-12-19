@@ -63,6 +63,19 @@ public static class FeaturePolicyMap
     /// <summary>Mapping from <see cref="PlugInAttribute"/> plugin GUIDs to canonical Hub feature identifiers.</summary>
     public static IReadOnlyDictionary<Guid, string> PlugInFeatureIds { get; } = BuildPlugInFeatureMap();
 
+    /// <summary>Looks up the canonical Hub feature identifier for an AdminPanel <paramref name="route"/>.</summary>
+    /// <param name="route">AdminPanel relative URL or route.</param>
+    /// <param name="featureId">The mapped feature or sub-feature identifier when found.</param>
+    /// <returns><c>true</c> if gated by a Hub feature; <c>false</c> for core/primary admin routes.</returns>
+    public static bool TryGetRouteFeatureId(string? route, out string featureId)
+        => FeatureGateCatalog.TryGetFeatureIdForRoute(route, out featureId, out _);
+
+    /// <summary>Looks up the canonical Hub feature identifier for an admin write <paramref name="operation"/>.</summary>
+    /// <param name="operation">Audit/executor operation name.</param>
+    /// <param name="featureId">The mapped feature identifier when found.</param>
+    /// <returns><c>true</c> if mapped to a Hub feature; otherwise <c>false</c>.</returns>
+    public static bool TryGetOperationFeatureId(string? operation, out string featureId)
+        => FeatureGateCatalog.TryGetFeatureIdForOperation(operation, out featureId);
     /// <summary>Looks up the canonical Hub feature identifier for a plugin <paramref name="plugInId"/>.</summary>
     /// <param name="plugInId">The plugin GUID.</param>
     /// <param name="featureId">The mapped feature or sub-feature identifier when found.</param>
@@ -108,6 +121,16 @@ public static class FeaturePolicyMap
         return !PlugInFeatureIds.TryGetValue(plugInId, out var featureId) || policyState.IsFeatureAllowed(featureId);
     }
 
+    /// <summary>Determines whether <paramref name="plugInId"/> is permitted under <paramref name="featureGate"/>.</summary>
+    /// <param name="plugInId">The plugin GUID.</param>
+    /// <param name="featureGate">The unified Hub/host runtime gate.</param>
+    /// <returns><c>true</c> when allowed (or unmapped core plugin); <c>false</c> when mapped feature is disallowed.</returns>
+    public static bool IsPlugInAllowed(Guid plugInId, IHubFeatureGate featureGate)
+    {
+        ArgumentNullException.ThrowIfNull(featureGate);
+        return featureGate.IsPlugInAllowed(plugInId);
+    }
+
     /// <summary>Creates a runtime policy gate delegate for <see cref="PlugInManager"/> backed by <see cref="DeveloperHub.EvaluateFeaturePolicy"/> or a custom provider.</summary>
     /// <param name="policyProvider">Optional policy evaluator override (defaults to <see cref="DeveloperHub.EvaluateFeaturePolicy"/>).</param>
     /// <returns>A delegate checking plugin GUID allowance.</returns>
@@ -115,6 +138,15 @@ public static class FeaturePolicyMap
     {
         var provider = policyProvider ?? (() => DeveloperHub.EvaluateFeaturePolicy());
         return plugInId => IsPlugInAllowed(plugInId, provider());
+    }
+
+    /// <summary>Creates a runtime policy gate delegate for <see cref="PlugInManager"/> backed by <paramref name="featureGate"/>.</summary>
+    /// <param name="featureGate">Target unified feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>A delegate checking plugin GUID allowance.</returns>
+    public static Func<Guid, bool> CreateRuntimePolicyGate(IHubFeatureGate featureGate)
+    {
+        ArgumentNullException.ThrowIfNull(featureGate);
+        return plugInId => IsPlugInAllowed(plugInId, featureGate);
     }
 
     /// <summary>
@@ -133,7 +165,22 @@ public static class FeaturePolicyMap
         }
 
         plugInManager.SetRuntimePolicyGate(CreateRuntimePolicyGate(policyProvider));
-        return new PolicySubscription(plugInManager);
+        return new PolicySubscription(plugInManager, null);
+    }
+
+    /// <summary>
+    /// Attaches unified Hub + host pause runtime policy enforcement to <paramref name="plugInManager"/> and reconciles
+    /// active plugins live whenever <see cref="IHubFeatureGate.FeatureAvailabilityChanged"/> fires until disposed.
+    /// </summary>
+    /// <param name="plugInManager">Target plugin manager.</param>
+    /// <param name="featureGate">Unified runtime feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>An <see cref="IDisposable"/> subscription handle.</returns>
+    public static IDisposable BindToHubFeatureGate(PlugInManager plugInManager, IHubFeatureGate? featureGate = null)
+    {
+        ArgumentNullException.ThrowIfNull(plugInManager);
+        var gate = featureGate ?? HubFeatureGate.Default;
+        plugInManager.SetRuntimePolicyGate(CreateRuntimePolicyGate(gate));
+        return new PolicySubscription(plugInManager, gate);
     }
 
     private static ReadOnlyDictionary<Guid, string> BuildPlugInFeatureMap()
@@ -267,28 +314,62 @@ public static class FeaturePolicyMap
 
     private sealed class PolicySubscription : IDisposable
     {
-        private PlugInManager? _plugInManager;
+        private readonly WeakReference<PlugInManager> _plugInManager;
+        private IHubFeatureGate? _featureGate;
+        private int _disposed;
 
-        public PolicySubscription(PlugInManager plugInManager)
+        public PolicySubscription(PlugInManager plugInManager, IHubFeatureGate? featureGate)
         {
-            this._plugInManager = plugInManager;
-            DeveloperHub.FeaturePolicyChanged += this.OnFeaturePolicyChanged;
+            this._plugInManager = new WeakReference<PlugInManager>(plugInManager);
+            this._featureGate = featureGate;
+            if (featureGate is not null)
+            {
+                featureGate.FeatureAvailabilityChanged += this.OnAvailabilityChanged;
+            }
+            else
+            {
+                DeveloperHub.FeaturePolicyChanged += this.OnFeaturePolicyChanged;
+            }
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref this._plugInManager, null) is not null)
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref this._featureGate, null) is { } gate)
+            {
+                gate.FeatureAvailabilityChanged -= this.OnAvailabilityChanged;
+            }
+            else
             {
                 DeveloperHub.FeaturePolicyChanged -= this.OnFeaturePolicyChanged;
             }
         }
 
         private void OnFeaturePolicyChanged(object? sender, EffectiveFeaturePolicyState state)
+            => this.ApplyOrDispose();
+
+        private void OnAvailabilityChanged(object? sender, EventArgs e)
+            => this.ApplyOrDispose();
+
+        private void ApplyOrDispose()
         {
-            if (Volatile.Read(ref this._plugInManager) is { } manager)
+            if (Volatile.Read(ref this._disposed) != 0)
+            {
+                return;
+            }
+
+            if (this._plugInManager.TryGetTarget(out var manager))
             {
                 manager.ApplyRuntimePolicy();
                 manager.NotifyObservedConfigurationRefresh(typeof(UltimateAutoPlayPlugIn));
+            }
+            else
+            {
+                this.Dispose();
             }
         }
     }

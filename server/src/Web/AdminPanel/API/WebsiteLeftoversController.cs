@@ -15,8 +15,8 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[Route("api/website/leftovers")]
 [RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
+[Route("api/website/leftovers")]
 public sealed class WebsiteLeftoversController(IPersistenceContextProvider persistence) : ControllerBase
 {
     /// <summary>Gets configured leftover upgrade recipes and surplus exchange offers.</summary>

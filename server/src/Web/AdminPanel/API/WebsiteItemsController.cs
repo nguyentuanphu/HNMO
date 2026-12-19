@@ -15,8 +15,8 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[Route("api/website/items")]
 [RequiresHubFeature("studio-content:item-defs", allowDisabledJsonOnAnonymousGet: true)]
+[Route("api/website/items")]
 public sealed class WebsiteItemsController : ControllerBase
 {
     /// <summary>

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using HNMO.GameLogic;
+using HNMO.Security.Core;
 
 /// <summary>Snapshot of Hub-owned feature policy combined with optional host-side local pauses.</summary>
 internal sealed class HubFeaturePolicySnapshot
@@ -34,7 +35,7 @@ internal sealed class HubFeaturePolicySnapshot
     public IReadOnlyDictionary<string, IReadOnlyList<string>> AddOnFeatureKeyLists { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list.</summary>
+    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list, canonicalizing aliases.</summary>
     /// <param name="featureId">The feature or sub-feature identifier.</param>
     /// <param name="disabled">The list of disabled feature IDs.</param>
     /// <returns><see langword="true"/> if disabled; otherwise <see langword="false"/>.</returns>
@@ -65,6 +66,27 @@ internal sealed class HubFeaturePolicySnapshot
         return false;
     }
 
+    /// <summary>Determines whether <paramref name="featureId"/> is permitted under Hub kills, Hub gates, and host pauses.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <returns><see langword="true"/> if allowed; otherwise <see langword="false"/>.</returns>
+    internal bool IsFeatureAllowed(string? featureId)
+    {
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
+        if (canonical is null)
+        {
+            return false;
+        }
+
+        if (IsDisabledInSet(canonical, this.HubGlobalDisable)
+            || IsDisabledInSet(canonical, this.HubHostDisabledFeatures)
+            || IsDisabledInSet(canonical, this.HostPausedFeatures))
+        {
+            return false;
+        }
+
+        return !this.EnforceFeatureGates || IsDisabledInSet(canonical, this.HubEnabledFeatures);
+    }
+
     /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
     /// <param name="package">The catalogue package.</param>
     /// <returns><see langword="true"/> when feature-linked; otherwise <see langword="false"/>.</returns>
@@ -91,7 +113,7 @@ internal sealed class HubFeaturePolicySnapshot
 
         if (!this.IsFeatureLinkedAddon(package))
         {
-            return true;
+            return !package.IsFeatureDisabled;
         }
 
         if (!this.EnforceFeatureGates)
@@ -137,6 +159,14 @@ internal sealed class HubFeaturePolicySnapshot
         }
 
         if (package.Features is not null)
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
+            }
+        }
+
+        if (package.Features is { Count: > 0 })
         {
             foreach (var entry in package.Features)
             {

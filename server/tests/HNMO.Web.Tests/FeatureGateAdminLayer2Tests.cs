@@ -505,8 +505,13 @@ public sealed class FeatureGateAdminLayer2Tests
         getHttp.Request.Method = HttpMethods.Get;
         var getCtx = new ActionExecutingContext(new ActionContext(getHttp, new Microsoft.AspNetCore.Routing.RouteData(), new ActionDescriptor()), [], new Dictionary<string, object?>(), new object());
         await getAttr.OnActionExecutionAsync(getCtx, () => throw new InvalidOperationException("Should not execute.")).ConfigureAwait(false);
-        Assert.That(getCtx.Result, Is.InstanceOf<ContentResult>());
-        Assert.That(((ContentResult)getCtx.Result!).Content, Is.EqualTo("{\"v\":1,\"enabled\":false}"));
+        Assert.That(getCtx.Result, Is.InstanceOf<JsonResult>());
+        using (var anonDoc = JsonDocument.Parse(JsonSerializer.Serialize(((JsonResult)getCtx.Result!).Value)))
+        {
+            Assert.That(anonDoc.RootElement.GetProperty("v").GetInt32(), Is.EqualTo(1));
+            Assert.That(anonDoc.RootElement.GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(anonDoc.RootElement.GetProperty("feature").GetString(), Is.EqualTo("payments-vip:bank-topups"));
+        }
 
         var postCtxHttp = new DefaultHttpContext();
         postCtxHttp.Request.Method = HttpMethods.Post;

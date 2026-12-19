@@ -47,17 +47,31 @@ internal static class PlugInSettings
     /// <param name="defaults">The settings of an active plug-in without saved settings, or null for none.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The settings, or null when the plug-in is off.</returns>
-    public static async Task<T?> ReadActiveAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, Func<T>? defaults, CancellationToken cancellationToken)
+    public static Task<T?> ReadActiveAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, Func<T>? defaults, CancellationToken cancellationToken)
+        where T : class
+        => ReadActiveAsync(contextProvider, plugInType, defaults, null, cancellationToken);
+
+    /// <summary>
+    /// Reads the saved settings of an active plug-in after enforcing the runtime Hub/host feature gate for <paramref name="plugInType"/>.
+    /// </summary>
+    /// <typeparam name="T">The settings type.</typeparam>
+    /// <param name="contextProvider">The persistence context provider.</param>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="defaults">The settings of an active plug-in without saved settings, or null for none.</param>
+    /// <param name="featureGate">Optional runtime feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The settings, or null when the plug-in is off or disabled by feature policy.</returns>
+    public static async Task<T?> ReadActiveAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, Func<T>? defaults, IHubFeatureGate? featureGate, CancellationToken cancellationToken)
         where T : class
     {
-        if (FeaturePolicyMap.TryGetFeatureId(plugInType.GUID, out var featureId)
-            && !HubFeatureGate.Default.IsFeatureAllowed(featureId))
-        {
-            return null;
-        }
-
         try
         {
+            if (FeaturePolicyMap.TryGetFeatureId(plugInType.GUID, out var featureId)
+                && !(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(featureId))
+            {
+                return null;
+            }
+
             using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
             var configurations = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
             var configuration = configurations.FirstOrDefault(c => c.TypeId == plugInType.GUID);

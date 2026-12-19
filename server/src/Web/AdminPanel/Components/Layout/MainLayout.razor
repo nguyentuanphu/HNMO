@@ -77,6 +77,14 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        try
+        {
+            this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        }
+        catch (ObjectDisposedException)
+        {
+            this._featureGate ??= HubFeatureGate.Default;
+        }
     }
 
     private async Task<bool> IsAdministratorAsync()

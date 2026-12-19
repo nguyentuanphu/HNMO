@@ -270,14 +270,14 @@ public static partial class DeveloperHub
                     remaining);
             case "addon-provider":
                 return new HubCheckout(null, null, "Add-ons are paid by card or bank transfer; PayOS is not offered for them yet.", "Gói thêm chỉ trả bằng thẻ hoặc chuyển khoản ngân hàng; chưa dùng được PayOS cho gói thêm.", code);
-            case "feature-disabled":
-                return new HubCheckout(null, null, "That feature add-on is temporarily disabled and cannot be purchased right now.", "Tính năng mở rộng này đang tạm tắt, hiện chưa thể mua.", code);
             case "busy":
                 return new HubCheckout(null, null, "The shop is busy; try again in a moment.", "Cửa hàng đang bận; hãy thử lại sau giây lát.", code);
             case "checkout-closed":
                 return new HubCheckout(null, null, "That payment page is closed. Start a new purchase.", "Trang thanh toán đó đã đóng. Hãy mua lại từ đầu.", code);
             case "no licence":
                 return new HubCheckout(null, null, "Add-ons are for computers on a paid plan.", "Gói thêm dành cho máy đang dùng gói trả phí.", code);
+            case "feature-disabled":
+                return new HubCheckout(null, null, "This feature or add-on is currently disabled by developer policy. Nothing was charged.", "Tính năng hoặc gói này hiện đã bị tắt theo chính sách nhà phát triển. Chưa bị trừ tiền.", code);
             default:
                 return null;
         }

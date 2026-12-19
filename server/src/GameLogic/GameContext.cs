@@ -86,6 +86,10 @@ public class GameContext : AsyncDisposable, IGameContext
 
     private readonly IDisposable _configChangeHandlerRegistration;
 
+    private readonly IDisposable? _featureGateSubscription;
+
+    private readonly EventHandler? _offLevelGateChangedHandler;
+
     private readonly ILogger<GameContext> _logger;
 
     private int _periodicTasksStopped;
@@ -136,6 +140,20 @@ public class GameContext : AsyncDisposable, IGameContext
             this._recoverTimer = new Timer(this.RecoverTimerElapsed, null, this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
             this._tasksTimer = new Timer(this.ExecutePeriodicTasks, null, 1000, 1000);
             this.FeaturePlugIns = new FeaturePlugInContainer(this.PlugInManager);
+            if (!this.PlugInManager.HasRuntimePolicyGate)
+            {
+                this._featureGateSubscription = HubFeatureGate.Default.BindPlugInManager(this.PlugInManager);
+            }
+
+            var weakSelf = new WeakReference<GameContext>(this);
+            this._offLevelGateChangedHandler = (_, _) =>
+            {
+                if (weakSelf.TryGetTarget(out var ctx) && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                {
+                    _ = Task.Run(() => ctx.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().AsTask());
+                }
+            };
+            HubFeatureGate.Default.FeatureAvailabilityChanged += this._offLevelGateChangedHandler;
             this.MiniGames = new MiniGameManager(this, mapInitializer);
             this.MiniGames.GameMapCreated += (_, map) => this.GameMapCreated?.Invoke(this, map);
             this.MiniGames.GameMapRemoved += (_, map) => this.GameMapRemoved?.Invoke(this, map);
@@ -609,6 +627,12 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         this.StopPeriodicTasks();
         this._configChangeHandlerRegistration.Dispose();
+        this._featureGateSubscription?.Dispose();
+        if (this._offLevelGateChangedHandler is not null)
+        {
+            HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+        }
+
         await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
         await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
         PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);

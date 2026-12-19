@@ -25,7 +25,7 @@ using HNMO.Integrity;
 /// computer's id, upgrade the package to move up to; folders adds folders).</param>
 /// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
 /// <param name="Features">Normalized feature or sub-feature identifiers unlocked or gated by this package.</param>
-/// <param name="IsFeatureDisabled">Whether one or more features linked to this add-on are disabled/killed under current policy.</param>
+/// <param name="IsFeatureDisabled">Whether one or more linked features of this package are disabled/killed under current policy.</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -76,7 +76,24 @@ public sealed record HubLicencePackage(
         return result;
     }
 
-    /// <summary>Determines whether any linked feature on this add-on is killed in <paramref name="policyState"/>.</summary>
+    /// <summary>Determines whether any linked feature on this package is blocked by <paramref name="policy"/> kill-switches or commercial gates.</summary>
+    /// <param name="policy">Effective Hub feature policy.</param>
+    /// <returns><see langword="true"/> when at least one linked feature is disallowed.</returns>
+    public bool HasDisabledFeature(EffectiveFeaturePolicyState policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        foreach (var feature in this.GetEffectiveFeatures())
+        {
+            if (!policy.IsFeatureAllowed(feature))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Determines whether any linked feature on this add-on is explicitly killed in <paramref name="policyState"/>.</summary>
     /// <param name="policyState">The effective policy state.</param>
     /// <returns><see langword="true"/> if any linked feature (or its parent group) appears in <c>GlobalDisable</c> or <c>DisabledFeatures</c>.</returns>
     public bool HasKilledFeature(EffectiveFeaturePolicyState policyState)

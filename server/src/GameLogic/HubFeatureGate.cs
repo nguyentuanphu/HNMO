@@ -8,13 +8,14 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
+using HNMO.GameLogic.MuHelper;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.AccountSafety;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
-using HNMO.GameLogic.MuHelper;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.PlugIns;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Runtime Hub feature availability gate combining signed Hub policy evaluation with host-side disable-only pauses.
@@ -27,10 +28,28 @@ public interface IHubFeatureGate
     /// <summary>Gets the current evaluated Hub policy state.</summary>
     EffectiveFeaturePolicyState CurrentPolicy { get; }
 
+    /// <summary>Evaluates the authoritative Hub policy at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">Optional UTC timestamp override (defaults to current UTC).</param>
+    /// <returns>The effective policy state.</returns>
+    EffectiveFeaturePolicyState EvaluatePolicy(DateTime? nowUtc = null);
+
     /// <summary>Determines whether a Hub feature or sub-feature identifier is currently allowed.</summary>
     /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
     /// <returns><see langword="true"/> when allowed; otherwise <see langword="false"/>.</returns>
     bool IsFeatureAllowed(string? featureId);
+
+    /// <summary>Determines whether a Hub feature or sub-feature identifier is allowed at <paramref name="nowUtc"/>.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns><see langword="true"/> when allowed; otherwise <see langword="false"/>.</returns>
+    bool IsFeatureAllowed(string? featureId, DateTime? nowUtc);
+
+    /// <summary>Determines whether <paramref name="featureId"/> is permitted for a specific <paramref name="realm"/> (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <param name="realm">Target realm key.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns><see langword="true"/> when allowed in <paramref name="realm"/>; otherwise <see langword="false"/>.</returns>
+    bool IsFeatureAllowedForRealm(string? featureId, string? realm, DateTime? nowUtc = null);
 
     /// <summary>
     /// Determines whether a top-level Hub feature group has been explicitly disabled by Hub kill-switch,
@@ -50,6 +69,12 @@ public interface IHubFeatureGate
     /// <returns><see langword="true"/> when accessible; otherwise <see langword="false"/>.</returns>
     bool IsRouteAllowed(string? routeOrUrl);
 
+    /// <summary>Determines whether an AdminPanel route is accessible at <paramref name="nowUtc"/>.</summary>
+    /// <param name="routeOrUrl">Relative route or URL.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns><see langword="true"/> when accessible; otherwise <see langword="false"/>.</returns>
+    bool IsRouteAllowed(string? routeOrUrl, DateTime? nowUtc);
+
     /// <summary>Determines whether an audited administrative operation is permitted.</summary>
     /// <param name="operation">Operation identifier.</param>
     /// <returns><see langword="true"/> when allowed; otherwise <see langword="false"/>.</returns>
@@ -60,18 +85,32 @@ public interface IHubFeatureGate
     /// <returns>Canonical blocking feature identifier, or <see langword="null"/>.</returns>
     string? ResolveRouteFeatureId(string? routeOrUrl);
 
-    /// <summary>Returns the currently persisted host-side disable-only paused feature identifiers.</summary>
+    /// <summary>Returns the currently persisted host-side disable-only paused feature identifiers for the active realm.</summary>
     /// <returns>Normalized paused feature identifiers.</returns>
     IReadOnlyList<string> GetHostPausedFeatures();
+
+    /// <summary>Returns persisted host-wide + realm-scoped paused feature identifiers for <paramref name="realm"/>.</summary>
+    /// <param name="realm">Target realm key (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</param>
+    /// <returns>Normalized paused feature identifiers.</returns>
+    IReadOnlyList<string> GetHostPausedFeatures(string? realm);
+
+    /// <summary>Saves disable-only host-side feature pauses (host-wide or per-realm) and notifies subscribers.</summary>
+    /// <param name="rawFeatures">Feature or sub-feature identifiers to pause.</param>
+    /// <param name="stateFilePath">Optional base state file path override.</param>
+    void SetHostPausedFeatures(IEnumerable<string> rawFeatures, string? stateFilePath = null);
 }
 
 /// <summary>
-/// Default Layer 2 runtime gate fusing <see cref="DeveloperHub.EvaluateFeaturePolicy"/> with host-side disable-only
-/// pauses in <c>save/hnmo-state.json</c> (<c>hostFeaturePauses</c>) without mutating persisted database rows.
+/// Unified runtime gate fusing <see cref="DeveloperHub.EvaluateFeaturePolicy"/> with disable-only
+/// pauses in <c>save/hnmo-state.json</c> (host-wide + per-realm <c>s6</c>/<c>s9</c>/<c>classic</c>/<c>arena</c>)
+/// without mutating persisted database rows.
 /// </summary>
 public sealed class HubFeatureGate : IHubFeatureGate
 {
-    private const string HostPauseSection = "hostFeaturePauses";
+    /// <summary>Section name in <c>hnmo-state.json</c> holding disable-only host and per-realm feature pauses.</summary>
+    public const string HostPauseSection = "hostFeaturePauses";
+
+    private static readonly JsonSerializerOptions ReadJsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     private static readonly Guid MuHelperPlugInId = typeof(MuHelperFeaturePlugIn).GUID;
 
@@ -81,19 +120,26 @@ public sealed class HubFeatureGate : IHubFeatureGate
         new Guid("A3E95C72-1F48-4D06-B7C2-94D16E8F0A53"), // HnmoAccountSafetyActionHandlerPlugIn
         new Guid("6D2F8A14-93B7-4E5C-A1D0-58E3C7B92F46"), // HnmoAccountSafetyRequestHandlerPlugIn
         new Guid("F17B4D38-6C2A-49E5-8B93-0D5A2E71C6B4"), // HnmoAccountSafetyViewPlugIn
-        new Guid("2C7A9E41-5B83-4D16-A0F2-91E64B3D7C58"), // UnlockChatCommandPlugIn (required for existing vault PIN unlock)
+        new Guid("2C7A9E41-5B83-4D16-A0F2-91E64B3D7C58"), // UnlockChatCommandPlugIn
     ];
 
     private static string? _hostPauseStatePathOverrideForTests;
+    private static Func<string?>? _defaultPauseStatePathOverrideForTests;
 
-    private readonly Func<EffectiveFeaturePolicyState> _policyProvider;
+    private readonly Func<DateTime?, EffectiveFeaturePolicyState> _policyEvaluator;
     private readonly Func<string?>? _hostPauseStatePathProvider;
+    private readonly Func<IReadOnlyList<string>>? _hostPauseReader;
+    private readonly Func<string>? _realmResolver;
     private readonly object _pauseCacheLock = new();
 
     private string? _cachedPath;
-    private bool _cachedExists;
-    private long _cachedLastWriteTicks;
-    private long _cachedLength;
+    private string? _cachedRealm;
+    private bool _cachedSharedExists;
+    private long _cachedSharedWriteTicks;
+    private long _cachedSharedLength;
+    private bool _cachedRealmExists;
+    private long _cachedRealmWriteTicks;
+    private long _cachedRealmLength;
     private int _cachedGeneration;
     private IReadOnlyList<string> _cachedPausedList = [];
     private HashSet<string> _cachedPausedSet = new(StringComparer.Ordinal);
@@ -108,22 +154,51 @@ public sealed class HubFeatureGate : IHubFeatureGate
         LoginLimitsStore.IsConnectionLimitsFeatureEnabled ??= static () => Default.IsFeatureAllowed("enterprise-security:connection-limits");
     }
 
-    /// <summary>Initializes a new <see cref="HubFeatureGate"/> using optional overrides (tests).</summary>
+    /// <summary>Initializes a new <see cref="HubFeatureGate"/> with optional parameterless policy provider (tests/default).</summary>
     /// <param name="policyProvider">Optional policy provider (defaults to <see cref="DeveloperHub.EvaluateFeaturePolicy"/>).</param>
-    /// <param name="hostPauseStatePathProvider">Optional host pause file path provider (defaults to <c>save/hnmo-state.json</c>).</param>
+    /// <param name="hostPauseStatePathProvider">Optional base state file path provider (defaults to <c>save/hnmo-state.json</c>).</param>
     /// <param name="subscribeToDeveloperHub">Whether to subscribe weakly to <see cref="DeveloperHub.FeaturePolicyChanged"/>.</param>
     public HubFeatureGate(
         Func<EffectiveFeaturePolicyState>? policyProvider = null,
         Func<string?>? hostPauseStatePathProvider = null,
         bool subscribeToDeveloperHub = true)
     {
-        this._policyProvider = policyProvider ?? (() => DeveloperHub.EvaluateFeaturePolicy());
+        this._policyEvaluator = policyProvider is null
+            ? (static utc => DeveloperHub.EvaluateFeaturePolicy(utc))
+            : (_ => policyProvider());
         this._hostPauseStatePathProvider = hostPauseStatePathProvider;
         if (subscribeToDeveloperHub)
         {
             DeveloperHubWeakBridge.Register(this);
         }
     }
+
+    /// <summary>Initializes a new <see cref="HubFeatureGate"/> with a time-aware evaluator and optional in-memory host pause reader (tests).</summary>
+    /// <param name="policyEvaluator">Time-aware Hub policy evaluator.</param>
+    /// <param name="pauseStatePathResolver">Optional base state file path resolver.</param>
+    /// <param name="hostPauseReader">Optional in-memory host-pause list supplier.</param>
+    /// <param name="subscribeToDeveloperHub">Whether to subscribe weakly to <see cref="DeveloperHub.FeaturePolicyChanged"/>.</param>
+    /// <param name="realmResolver">Optional active realm resolver (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</param>
+    public HubFeatureGate(
+        Func<DateTime?, EffectiveFeaturePolicyState> policyEvaluator,
+        Func<string?>? pauseStatePathResolver = null,
+        Func<IReadOnlyList<string>>? hostPauseReader = null,
+        bool subscribeToDeveloperHub = true,
+        Func<string>? realmResolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(policyEvaluator);
+        this._policyEvaluator = policyEvaluator;
+        this._hostPauseStatePathProvider = pauseStatePathResolver;
+        this._hostPauseReader = hostPauseReader;
+        this._realmResolver = realmResolver;
+        if (subscribeToDeveloperHub)
+        {
+            DeveloperHubWeakBridge.Register(this);
+        }
+    }
+
+    /// <inheritdoc />
+    public event EventHandler? FeatureAvailabilityChanged;
 
     /// <summary>Gets or sets a test override for the default host pause state path (<c>save/hnmo-state.json</c>).</summary>
     internal static string? HostPauseStatePathOverrideForTests
@@ -136,14 +211,80 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
     }
 
-    /// <inheritdoc />
-    public event EventHandler? FeatureAvailabilityChanged;
+    /// <summary>Optional <c>hnmo-state.json</c> path resolver override for isolated tests exercising <see cref="Default"/>.</summary>
+    internal static Func<string?>? DefaultPauseStatePathOverrideForTests
+    {
+        get => Volatile.Read(ref _defaultPauseStatePathOverrideForTests);
+        set
+        {
+            Volatile.Write(ref _defaultPauseStatePathOverrideForTests, value);
+            Default.NotifyChanged();
+        }
+    }
+
+    /// <summary>Resolves the default <c>save/hnmo-state.json</c> path used for host-wide local feature pauses.</summary>
+    /// <returns>The resolved path.</returns>
+    public static string? ResolveDefaultPauseStatePath()
+    {
+        if (Volatile.Read(ref _hostPauseStatePathOverrideForTests) is { } directPath)
+        {
+            return directPath;
+        }
+
+        if (Volatile.Read(ref _defaultPauseStatePathOverrideForTests) is { } overrideFn)
+        {
+            return overrideFn();
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+    }
+
+    /// <summary>Normalizes and deduplicates raw feature identifiers, canonicalizing known aliases (e.g. <c>boss-alerts</c> -&gt; <c>boss-focus</c>).</summary>
+    /// <param name="rawFeatures">Raw feature identifiers.</param>
+    /// <returns>Normalized unique identifiers capped at <see cref="SecurityLicenseParser.MaxFeatureCount"/>.</returns>
+    public static IReadOnlyList<string> NormalizeFeatureList(IEnumerable<string?>? rawFeatures)
+    {
+        if (rawFeatures is null)
+        {
+            return [];
+        }
+
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in rawFeatures)
+        {
+            if (result.Count >= SecurityLicenseParser.MaxFeatureCount)
+            {
+                break;
+            }
+
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(raw);
+            if (normalized is not null && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
 
     /// <inheritdoc />
-    public EffectiveFeaturePolicyState CurrentPolicy => this._policyProvider();
+    public EffectiveFeaturePolicyState CurrentPolicy => this._policyEvaluator(null);
+
+    /// <inheritdoc />
+    public EffectiveFeaturePolicyState EvaluatePolicy(DateTime? nowUtc = null)
+        => this._policyEvaluator(nowUtc);
 
     /// <inheritdoc />
     public bool IsFeatureAllowed(string? featureId)
+        => this.IsFeatureAllowedForRealm(featureId, realm: null, nowUtc: null);
+
+    /// <inheritdoc />
+    public bool IsFeatureAllowed(string? featureId, DateTime? nowUtc)
+        => this.IsFeatureAllowedForRealm(featureId, realm: null, nowUtc);
+
+    /// <inheritdoc />
+    public bool IsFeatureAllowedForRealm(string? featureId, string? realm, DateTime? nowUtc = null)
     {
         var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
         if (canonical is null)
@@ -151,31 +292,17 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return false;
         }
 
-        if (!this.CurrentPolicy.IsFeatureAllowed(canonical))
+        if (!this._policyEvaluator(nowUtc).IsFeatureAllowed(canonical))
         {
             return false;
         }
 
-        return !this.IsPausedLocally(canonical);
+        return !this.IsPausedLocally(canonical, realm);
     }
 
     /// <inheritdoc />
     public bool IsGroupExplicitlyDisabled(string? groupId)
-    {
-        var canonical = FeatureGateCatalog.NormalizeFeatureId(groupId);
-        if (canonical is null || canonical.Contains(':', StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        var policy = this.CurrentPolicy;
-        if (ContainsNormalized(policy.GlobalDisable, canonical) || ContainsNormalized(policy.DisabledFeatures, canonical))
-        {
-            return true;
-        }
-
-        return this.IsPausedLocally(canonical);
-    }
+        => this.IsGroupExplicitlyDisabled(groupId, realm: null, nowUtc: null);
 
     /// <inheritdoc />
     public bool IsPlugInAllowed(Guid plugInId)
@@ -204,23 +331,15 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     /// <inheritdoc />
     public bool IsRouteAllowed(string? routeOrUrl)
-        => this.ResolveRouteFeatureId(routeOrUrl) is null;
+        => this.ResolveRouteFeatureId(routeOrUrl, nowUtc: null) is null;
+
+    /// <inheritdoc />
+    public bool IsRouteAllowed(string? routeOrUrl, DateTime? nowUtc)
+        => this.ResolveRouteFeatureId(routeOrUrl, nowUtc) is null;
 
     /// <inheritdoc />
     public string? ResolveRouteFeatureId(string? routeOrUrl)
-    {
-        if (!FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId, out var requiresExplicitGroupDisable))
-        {
-            return null;
-        }
-
-        if (requiresExplicitGroupDisable)
-        {
-            return this.IsGroupExplicitlyDisabled(featureId) ? featureId : null;
-        }
-
-        return this.IsFeatureAllowed(featureId) ? null : featureId;
-    }
+        => this.ResolveRouteFeatureId(routeOrUrl, nowUtc: null);
 
     /// <inheritdoc />
     public bool IsOperationAllowed(string? operation)
@@ -235,7 +354,70 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     /// <inheritdoc />
     public IReadOnlyList<string> GetHostPausedFeatures()
-        => this.ReadPausedState().List;
+        => this.ReadPausedState(realm: null).List;
+
+    /// <inheritdoc />
+    public IReadOnlyList<string> GetHostPausedFeatures(string? realm)
+        => this.ReadPausedState(realm).List;
+
+    /// <inheritdoc />
+    public void SetHostPausedFeatures(IEnumerable<string> rawFeatures, string? stateFilePath = null)
+        => this.SetHostPausedFeatures(rawFeatures, stateFilePath, realm: null);
+
+    /// <summary>Saves host-wide (when <paramref name="realm"/> is <c>null</c>) or realm-scoped (<c>s6</c>/<c>s9</c>/<c>classic</c>/<c>arena</c>) disable-only pauses.</summary>
+    /// <param name="rawFeatures">Feature or sub-feature identifiers to pause.</param>
+    /// <param name="stateFilePath">Optional base state file path override.</param>
+    /// <param name="realm">Optional target realm; <c>null</c> updates host-wide pauses.</param>
+    public void SetHostPausedFeatures(IEnumerable<string> rawFeatures, string? stateFilePath, string? realm)
+    {
+        var normalized = NormalizeFeatureList(rawFeatures).ToList();
+        var path = string.IsNullOrWhiteSpace(stateFilePath) ? this.ResolvePauseStatePath() : stateFilePath;
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            if (string.IsNullOrWhiteSpace(realm))
+            {
+                var sharedStore = HnmoStateStore.OpenShared(path);
+                if (sharedStore is not null)
+                {
+                    lock (sharedStore.SyncRoot)
+                    {
+                        var existing = sharedStore.ReadSection<HostPauseState>(HostPauseSection, ReadJsonOptions) ?? new HostPauseState();
+                        existing.PauseFeatures = normalized;
+                        sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                    }
+                }
+            }
+            else
+            {
+                var normalizedRealm = HnmoStateStore.NormalizeRealmKey(realm);
+                var sharedStore = HnmoStateStore.OpenShared(path);
+                if (sharedStore is not null)
+                {
+                    lock (sharedStore.SyncRoot)
+                    {
+                        var existing = sharedStore.ReadSection<HostPauseState>(HostPauseSection, ReadJsonOptions) ?? new HostPauseState();
+                        existing.PauseFeaturesByRealm ??= new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+                        if (normalized.Count == 0)
+                        {
+                            existing.PauseFeaturesByRealm.Remove(normalizedRealm);
+                        }
+                        else
+                        {
+                            existing.PauseFeaturesByRealm[normalizedRealm] = normalized;
+                        }
+
+                        sharedStore.WriteSection(HostPauseSection, existing, JsonSerializerOptions.Default);
+                    }
+                }
+            }
+        }
+
+        this.NotifyChanged();
+        if (!ReferenceEquals(this, Default) && string.Equals(path, ResolveDefaultPauseStatePath(), StringComparison.OrdinalIgnoreCase))
+        {
+            Default.NotifyChanged();
+        }
+    }
 
     /// <summary>Invalidates cached pause state and notifies listeners that feature availability changed.</summary>
     public void NotifyChanged()
@@ -257,9 +439,41 @@ public sealed class HubFeatureGate : IHubFeatureGate
         return new PlugInManagerBinding(this, plugInManager);
     }
 
-    private bool IsPausedLocally(string canonicalFeatureId)
+    private string? ResolveRouteFeatureId(string? routeOrUrl, DateTime? nowUtc)
     {
-        var paused = this.ReadPausedState().Set;
+        if (!FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId, out var requiresExplicitGroupDisable))
+        {
+            return null;
+        }
+
+        if (requiresExplicitGroupDisable)
+        {
+            return this.IsGroupExplicitlyDisabled(featureId, realm: null, nowUtc) ? featureId : null;
+        }
+
+        return this.IsFeatureAllowed(featureId, nowUtc) ? null : featureId;
+    }
+
+    private bool IsGroupExplicitlyDisabled(string? groupId, string? realm, DateTime? nowUtc)
+    {
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(groupId);
+        if (canonical is null || canonical.Contains(':', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var policy = this._policyEvaluator(nowUtc);
+        if (ContainsNormalized(policy.GlobalDisable, canonical) || ContainsNormalized(policy.DisabledFeatures, canonical))
+        {
+            return true;
+        }
+
+        return this.IsPausedLocally(canonical, realm);
+    }
+
+    private bool IsPausedLocally(string canonicalFeatureId, string? realm)
+    {
+        var paused = this.ReadPausedState(realm).Set;
         if (paused.Count == 0)
         {
             return false;
@@ -273,60 +487,154 @@ public sealed class HubFeatureGate : IHubFeatureGate
         return FeatureGateCatalog.TryGetGroupId(canonicalFeatureId, out var groupId) && paused.Contains(groupId);
     }
 
-    private (IReadOnlyList<string> List, HashSet<string> Set) ReadPausedState()
+    private (IReadOnlyList<string> List, HashSet<string> Set) ReadPausedState(string? realmOverride)
     {
-        var path = this.ResolvePauseStatePath();
-        var generation = Volatile.Read(ref this._generation);
+        if (this._hostPauseReader is { } reader)
+        {
+            var overridden = NormalizeFeatureList(reader());
+            return (overridden, new HashSet<string>(overridden, StringComparer.Ordinal));
+        }
 
-        bool exists;
-        long writeTicks = 0;
-        long length = 0;
+        var realm = HnmoStateStore.NormalizeRealmKey(realmOverride ?? this._realmResolver?.Invoke());
+        var basePath = this.ResolvePauseStatePath();
+        var sharedPath = HnmoStateStore.ResolveSharedStateFilePath(basePath);
+        var realmPath = HnmoStateStore.ResolveRealmStateFilePath(basePath, realm);
+        var samePath = string.Equals(sharedPath, realmPath, StringComparison.OrdinalIgnoreCase);
+
+        var (sharedExists, sharedWriteTicks, sharedLength) = ProbeFile(sharedPath);
+        var (realmExists, realmWriteTicks, realmLength) = samePath ? (false, 0L, 0L) : ProbeFile(realmPath);
+
+        if (string.IsNullOrWhiteSpace(realmOverride))
+        {
+            var generation = Volatile.Read(ref this._generation);
+            lock (this._pauseCacheLock)
+            {
+                if (string.Equals(this._cachedPath, sharedPath, StringComparison.Ordinal)
+                    && string.Equals(this._cachedRealm, realm, StringComparison.Ordinal)
+                    && this._cachedSharedExists == sharedExists
+                    && this._cachedSharedWriteTicks == sharedWriteTicks
+                    && this._cachedSharedLength == sharedLength
+                    && this._cachedRealmExists == realmExists
+                    && this._cachedRealmWriteTicks == realmWriteTicks
+                    && this._cachedRealmLength == realmLength
+                    && this._cachedGeneration == generation)
+                {
+                    return (this._cachedPausedList, this._cachedPausedSet);
+                }
+
+                var loaded = LoadMergedHostPausedFeatures(sharedPath, sharedExists, realmPath, realmExists, realm);
+                var loadedSet = new HashSet<string>(loaded, StringComparer.Ordinal);
+                this._cachedPath = sharedPath;
+                this._cachedRealm = realm;
+                this._cachedSharedExists = sharedExists;
+                this._cachedSharedWriteTicks = sharedWriteTicks;
+                this._cachedSharedLength = sharedLength;
+                this._cachedRealmExists = realmExists;
+                this._cachedRealmWriteTicks = realmWriteTicks;
+                this._cachedRealmLength = realmLength;
+                this._cachedGeneration = generation;
+                this._cachedPausedList = loaded;
+                this._cachedPausedSet = loadedSet;
+                return (loaded, loadedSet);
+            }
+        }
+
+        var uncached = LoadMergedHostPausedFeatures(sharedPath, sharedExists, realmPath, realmExists, realm);
+        return (uncached, new HashSet<string>(uncached, StringComparer.Ordinal));
+    }
+
+    private static (bool Exists, long WriteTicks, long Length) ProbeFile(string? path)
+    {
         if (string.IsNullOrWhiteSpace(path))
         {
-            exists = false;
+            return (false, 0L, 0L);
         }
-        else
+
+        try
         {
-            try
+            var info = new FileInfo(path);
+            return info.Exists ? (true, info.LastWriteTimeUtc.Ticks, info.Length) : (false, 0L, 0L);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (false, 0L, 0L);
+        }
+    }
+
+    private static IReadOnlyList<string> LoadMergedHostPausedFeatures(
+        string? sharedPath,
+        bool sharedExists,
+        string? realmPath,
+        bool realmExists,
+        string realm)
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        if (sharedExists && !string.IsNullOrWhiteSpace(sharedPath))
+        {
+            AppendPausedFromFile(sharedPath, realm, result, seen);
+        }
+
+        if (realmExists && !string.IsNullOrWhiteSpace(realmPath))
+        {
+            AppendPausedFromFile(realmPath, realm, result, seen);
+        }
+
+        return result;
+    }
+
+    private static void AppendPausedFromFile(string path, string realm, List<string> target, HashSet<string> seen)
+    {
+        try
+        {
+            var sections = HnmoStateStore.TryReadSections(path);
+            if (sections is null || !sections.TryGetValue(HostPauseSection, out var section) || section.ValueKind != JsonValueKind.Object)
             {
-                var info = new FileInfo(path);
-                exists = info.Exists;
-                if (exists)
+                return;
+            }
+
+            foreach (var prop in section.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "PauseFeatures", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.Array)
                 {
-                    writeTicks = info.LastWriteTimeUtc.Ticks;
-                    length = info.Length;
+                    AddArrayEntries(prop.Value, target, seen);
+                }
+                else if (string.Equals(prop.Name, "PauseFeaturesByRealm", StringComparison.OrdinalIgnoreCase)
+                         && prop.Value.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var realmEntry in prop.Value.EnumerateObject())
+                    {
+                        if (string.Equals(HnmoStateStore.NormalizeRealmKey(realmEntry.Name), realm, StringComparison.Ordinal)
+                            && realmEntry.Value.ValueKind == JsonValueKind.Array)
+                        {
+                            AddArrayEntries(realmEntry.Value, target, seen);
+                        }
+                    }
                 }
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                exists = false;
-            }
         }
-
-        lock (this._pauseCacheLock)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
-            if (string.Equals(this._cachedPath, path, StringComparison.Ordinal)
-                && this._cachedExists == exists
-                && this._cachedLastWriteTicks == writeTicks
-                && this._cachedLength == length
-                && this._cachedGeneration == generation)
+            // Corrupted/locked local pause state must fail open to existing Hub policy rather than crash requests.
+        }
+    }
+
+    private static void AddArrayEntries(JsonElement listElement, List<string> target, HashSet<string> seen)
+    {
+        foreach (var item in listElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String)
             {
-                return (this._cachedPausedList, this._cachedPausedSet);
+                continue;
             }
 
-            var parsed = exists && !string.IsNullOrWhiteSpace(path)
-                ? LoadHostPausedFeatures(path)
-                : [];
-            var set = new HashSet<string>(parsed, StringComparer.Ordinal);
-
-            this._cachedPath = path;
-            this._cachedExists = exists;
-            this._cachedLastWriteTicks = writeTicks;
-            this._cachedLength = length;
-            this._cachedGeneration = generation;
-            this._cachedPausedList = parsed;
-            this._cachedPausedSet = set;
-            return (parsed, set);
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(item.GetString());
+            if (normalized is not null && seen.Add(normalized))
+            {
+                target.Add(normalized);
+            }
         }
     }
 
@@ -337,69 +645,7 @@ public sealed class HubFeatureGate : IHubFeatureGate
             return this._hostPauseStatePathProvider();
         }
 
-        if (HostPauseStatePathOverrideForTests is { } testPath)
-        {
-            return testPath;
-        }
-
-        return Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
-    }
-
-    private static IReadOnlyList<string> LoadHostPausedFeatures(string path)
-    {
-        try
-        {
-            var sections = HnmoStateStore.TryReadSections(path);
-            if (sections is null || !sections.TryGetValue(HostPauseSection, out var section))
-            {
-                return [];
-            }
-
-            if (section.ValueKind != JsonValueKind.Object)
-            {
-                return [];
-            }
-
-            JsonElement listElement = default;
-            var found = false;
-            foreach (var prop in section.EnumerateObject())
-            {
-                if (string.Equals(prop.Name, "PauseFeatures", StringComparison.OrdinalIgnoreCase)
-                    && prop.Value.ValueKind == JsonValueKind.Array)
-                {
-                    listElement = prop.Value;
-                    found = true;
-                    break;
-                }
-            }
-
-            if (!found)
-            {
-                return [];
-            }
-
-            var result = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in listElement.EnumerateArray())
-            {
-                if (item.ValueKind != JsonValueKind.String)
-                {
-                    continue;
-                }
-
-                var normalized = FeatureGateCatalog.NormalizeFeatureId(item.GetString());
-                if (normalized is not null && seen.Add(normalized))
-                {
-                    result.Add(normalized);
-                }
-            }
-
-            return result;
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return [];
-        }
+        return ResolveDefaultPauseStatePath();
     }
 
     private static bool ContainsNormalized(IReadOnlyList<string> items, string canonical)
@@ -413,6 +659,13 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
 
         return false;
+    }
+
+    private sealed class HostPauseState
+    {
+        public List<string> PauseFeatures { get; set; } = [];
+
+        public Dictionary<string, List<string>>? PauseFeaturesByRealm { get; set; }
     }
 
     private sealed class PlugInManagerBinding : IDisposable

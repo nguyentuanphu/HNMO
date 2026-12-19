@@ -14,8 +14,8 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
-[Route("api/website/catchup")]
 [RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
+[Route("api/website/catchup")]
 public sealed class WebsiteCatchupController(IPersistenceContextProvider persistence) : ControllerBase
 {
     /// <summary>Gets today's Catch-up Level &amp; Daily Reset cap.</summary>

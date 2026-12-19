@@ -19,7 +19,8 @@ using Microsoft.Extensions.Logging;
 /// <param name="users">The admin users, to find the host of an install from before K3 (K3 gift check).</param>
 /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
 /// <param name="featureGateCheck">Optional custom operation feature-gate check returning a blocking feature id or <c>null</c>.</param>
-public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings, IAdminUserRepository? users = null, IHubFeatureGate? featureGate = null, Func<string, string?>? featureGateCheck = null)
+/// <param name="disabledFeatureLookup">Optional operation-to-disabled-feature resolver override (tests).</param>
+public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings, IAdminUserRepository? users = null, IHubFeatureGate? featureGate = null, Func<string, string?>? featureGateCheck = null, Func<string, string?>? disabledFeatureLookup = null)
 {
     /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
     internal IAdminAuditRepository Audit => audit;
@@ -99,7 +100,7 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
     public async ValueTask<T> ExecuteAsync<T>(string role, string operation, object arguments, Func<AdminActor, ValueTask<T>> action, CancellationToken cancellationToken, Func<T, bool>? succeeded = null)
     {
         var actor = await this.RequireAsync(role, cancellationToken).ConfigureAwait(false);
-        var customDeniedFeature = featureGateCheck?.Invoke(operation);
+        var customDeniedFeature = featureGateCheck?.Invoke(operation) ?? disabledFeatureLookup?.Invoke(operation);
         if (!string.IsNullOrWhiteSpace(customDeniedFeature))
         {
             throw new AdminOperationException($"This operation is disabled by Hub feature policy ({customDeniedFeature}).", AdminOperationErrorKind.Forbidden);
