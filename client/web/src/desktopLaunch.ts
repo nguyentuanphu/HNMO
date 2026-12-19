@@ -20,7 +20,7 @@ export interface DesktopLaunchTarget {
 const DEFAULT_SEASON = 's6';
 const DEFAULT_CONNECT_PORT = 44406;
 const SAFE_SEASON_ID = /^[a-z0-9_-]{1,16}$/;
-const FALLBACK_SEASONS = new Set(['s6', 's9']);
+const FALLBACK_SEASONS = new Set(['s6', 's9', 'arena', 'classic']);
 
 function readValidPort(value: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535
@@ -70,4 +70,22 @@ export function resolveDesktopLaunchTarget(search: string, info: LauncherInfoSum
 
   const season = requested && FALLBACK_SEASONS.has(requested) ? requested : DEFAULT_SEASON;
   return { season, port: basePort };
+}
+
+export function buildClientDownloadHref(search: string, info: LauncherInfoSummary | null | undefined): string {
+  const { season } = resolveDesktopLaunchTarget(search, info);
+  return `/download/client?season=${encodeURIComponent(season)}`;
+}
+
+export interface DesktopDownloadLinkRoot {
+  getElementById(id: string): { setAttribute(name: string, value: string): void } | null;
+  querySelector(selector: string): { setAttribute(name: string, value: string): void } | null;
+}
+
+/** Rewrites both desktop-client download links on the account page to preserve the active season. */
+export function applyDesktopDownloadLinks(root: DesktopDownloadLinkRoot, season: string): string {
+  const href = `/download/client?season=${encodeURIComponent(season)}`;
+  root.getElementById('downloadDesktopLink')?.setAttribute('href', href);
+  root.querySelector('#desktopFallbackNotice a')?.setAttribute('href', href);
+  return href;
 }

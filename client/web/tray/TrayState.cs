@@ -271,4 +271,180 @@ public static class TrayState
 
     public static string FormatRecentEntry(DateTime timestamp, string message) =>
         $"[{timestamp:HH:mm:ss}] {TruncateNotice(message, 120)}";
+
+    public const string LastShutdownFileName = "last-shutdown.json";
+
+    public sealed record TrayLastShutdown(
+        bool Ok,
+        string State,
+        bool RealmsSaved,
+        bool AllRealmsExited,
+        bool DatabaseStopped,
+        IReadOnlyList<string> ForceKilledRealms,
+        string? Error,
+        string SummaryEn,
+        string SummaryVi,
+        DateTimeOffset CompletedUtc);
+
+    public static TrayLastShutdown? ReadLastShutdown(string rootDir, DateTimeOffset? minCompletedUtc = null)
+    {
+        try
+        {
+            var path = Path.Combine(rootDir, "save", LastShutdownFileName);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            var parsed = TryParseLastShutdownJson(File.ReadAllText(path));
+            if (parsed is not null && minCompletedUtc is { } min && parsed.CompletedUtc < min)
+            {
+                return null;
+            }
+
+            return parsed;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    public static TrayLastShutdown? TryParseLastShutdownJson(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            static bool GetBoolProp(JsonElement el, string camel, string pascal, bool fallback = false)
+            {
+                if (el.TryGetProperty(camel, out var c) && c.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    return c.GetBoolean();
+                }
+
+                if (el.TryGetProperty(pascal, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                {
+                    return p.GetBoolean();
+                }
+
+                return fallback;
+            }
+
+            static string? GetStrProp(JsonElement el, string camel, string pascal)
+            {
+                if (el.TryGetProperty(camel, out var c) && c.ValueKind == JsonValueKind.String)
+                {
+                    return c.GetString();
+                }
+
+                if (el.TryGetProperty(pascal, out var p) && p.ValueKind == JsonValueKind.String)
+                {
+                    return p.GetString();
+                }
+
+                return null;
+            }
+
+            var killed = new List<string>();
+            if ((root.TryGetProperty("forceKilledRealms", out var fk) || root.TryGetProperty("ForceKilledRealms", out fk))
+                && fk.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in fk.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } name)
+                    {
+                        killed.Add(name);
+                    }
+                }
+            }
+
+            var ok = GetBoolProp(root, "ok", "Ok");
+            var state = GetStrProp(root, "state", "State") ?? (ok ? "done" : "failed");
+            var realmsSaved = GetBoolProp(root, "realmsSaved", "RealmsSaved", fallback: ok);
+            var allExited = GetBoolProp(root, "allRealmsExited", "AllRealmsExited", fallback: true);
+            var dbStopped = GetBoolProp(root, "databaseStopped", "DatabaseStopped", fallback: ok);
+            var error = GetStrProp(root, "error", "Error") ?? GetStrProp(root, "message", "Message");
+            var summaryEn = GetStrProp(root, "summaryEn", "SummaryEn") ?? (error ?? string.Empty);
+            var summaryVi = GetStrProp(root, "summaryVi", "SummaryVi") ?? (error ?? string.Empty);
+            var completedUtc = DateTimeOffset.UtcNow;
+            if ((root.TryGetProperty("completedUtc", out var cu) || root.TryGetProperty("CompletedUtc", out cu))
+                && cu.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(cu.GetString(), out var parsedTs))
+            {
+                completedUtc = parsedTs;
+            }
+
+            return new TrayLastShutdown(ok, state, realmsSaved, allExited, dbStopped, killed, error, summaryEn, summaryVi, completedUtc);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, string? language = null)
+    {
+        if (outcome is null || outcome.Ok)
+        {
+            return null;
+        }
+
+        var isVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+        var parts = new List<string>();
+        var summary = isVi
+            ? (string.IsNullOrWhiteSpace(outcome.SummaryVi) ? outcome.SummaryEn : outcome.SummaryVi)
+            : (string.IsNullOrWhiteSpace(outcome.SummaryEn) ? outcome.SummaryVi : outcome.SummaryEn);
+        if (!string.IsNullOrWhiteSpace(summary))
+        {
+            parts.Add(summary);
+        }
+
+        if (outcome.ForceKilledRealms.Count > 0)
+        {
+            var killed = string.Join(", ", outcome.ForceKilledRealms);
+            var killedMsg = isVi
+                ? $"Cụm bị buộc dừng: {killed} (có thể mất dữ liệu người chơi chưa lưu)."
+                : $"Force-killed realm(s): {killed} (unsaved progress may be lost).";
+            if (!summary.Contains(killed, StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(killedMsg);
+            }
+        }
+
+        if (!outcome.DatabaseStopped)
+        {
+            var dbMsg = isVi
+                ? "PostgreSQL chưa dừng an toàn."
+                : "PostgreSQL did not stop cleanly.";
+            if (!summary.Contains("PostgreSQL", StringComparison.OrdinalIgnoreCase))
+            {
+                parts.Add(dbMsg);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(outcome.Error)
+            && !parts.Any(p => p.Contains(outcome.Error, StringComparison.OrdinalIgnoreCase)))
+        {
+            parts.Add(outcome.Error);
+        }
+
+        var header = isVi
+            ? "HNMO tắt nhưng gặp lỗi:"
+            : "HNMO stopped with errors:";
+        return parts.Count > 0 ? $"{header}\n{string.Join("\n", parts)}" : header;
+    }
+
+    public static string? FormatLastShutdownNotice(TrayLastShutdown? outcome, CultureInfo? culture) =>
+        FormatLastShutdownNotice(outcome, culture?.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) == true ? "vi" : "en");
 }
