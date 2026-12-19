@@ -582,7 +582,7 @@ public abstract class BaseInvasionPlugIn<TConfiguration> : PeriodicTaskBasePlugI
             {
                 m.Died -= Handler;
                 var mapDefinition = m.CurrentMap?.Definition;
-                _ = Task.Run(() => BroadcastMonsterDeathAsync(m, mapDefinition, e, context));
+                _ = DetachedTask.Run(() => BroadcastMonsterDeathAsync(m, mapDefinition, e, context));
             }
         }
 

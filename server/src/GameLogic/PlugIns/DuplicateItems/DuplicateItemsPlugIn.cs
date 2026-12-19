@@ -146,7 +146,7 @@ public sealed class DuplicateItemsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChan
 
         _nextScanUtc = now.AddMinutes(Math.Max(5, cfg.ScanIntervalMinutes));
         var logger = gameContext.LoggerFactory.CreateLogger<DuplicateItemsPlugIn>();
-        _ = Task.Run(() =>
+        _ = DetachedTask.Run(() =>
         {
             try
             {

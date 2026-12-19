@@ -10,7 +10,9 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -115,7 +117,7 @@ public sealed class JewelBankPlugIn :
         var masterSpent = ResetApplier.CountSpentMasterPoints(player.SelectedCharacter);
         await this.ImportJsonOnceAsync(player).ConfigureAwait(false);
         var (balances, pending) = await ReadBankAsync(player.PersistenceContext, player.Account!.GetId()).ConfigureAwait(false);
-        var json = JewelBankStateWriter.WriteAccountState(engine, balances, pending, masterFree, masterSpent, bagJewels, actionResult, messageEn, messageVi);
+        var json = JewelBankStateWriter.WriteAccountState(engine, balances, pending, masterFree, masterSpent, bagJewels, actionResult, messageEn, messageVi, login);
         await player.InvokeViewPlugInAsync<IHnmoJewelBankViewPlugIn>(p => p.ShowJewelBankAsync(json, requested)).ConfigureAwait(false);
     }
 
@@ -129,6 +131,12 @@ public sealed class JewelBankPlugIn :
         var login = player.Account?.LoginName;
         if (string.IsNullOrWhiteSpace(login) || player.Inventory is null)
         {
+            return;
+        }
+
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
+        {
+            await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Jewel Bank.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Ngân Hàng Ngọc.").ConfigureAwait(false);
             return;
         }
 
@@ -149,6 +157,12 @@ public sealed class JewelBankPlugIn :
             return;
         }
 
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
+        {
+            await this.NotifyAsync(player, "BusyState", "Finish trading, NPC dialog, or duel before using Jewel Bank.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi dùng Ngân Hàng Ngọc.").ConfigureAwait(false);
+            return;
+        }
+
         await player.RunPersistenceExclusiveAsync(() => this.WithdrawLockedAsync(player, jewelKey, quantity)).ConfigureAwait(false);
     }
 
@@ -162,6 +176,12 @@ public sealed class JewelBankPlugIn :
         var character = player.SelectedCharacter;
         if (string.IsNullOrWhiteSpace(login) || character is null || player.Account is null)
         {
+            return;
+        }
+
+        if (!MarketPlugIn.IsReadyForAccountFeatureAction(player))
+        {
+            await this.SendNoticeAsync(player, fromPanel, "BusyState", "Finish trading, NPC dialog, or duel before resetting master skills.", "Vui lòng đóng giao dịch, NPC hoặc đấu trường trước khi tẩy điểm master.").ConfigureAwait(false);
             return;
         }
 
@@ -243,6 +263,16 @@ public sealed class JewelBankPlugIn :
         }
 
         engine.RecordClearMaster(login, character.Name, refunded, "game", DateTime.UtcNow);
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"jb-clr-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = login,
+            Character = character.Name,
+            ZenDelta = -zen,
+            Details = $"Cleared {refunded} master point(s) via Jewel Bank (fee: {zen:N0} Zen, {coins} {coinType}).",
+        });
         await this.SendNoticeAsync(
             player,
             fromPanel,
@@ -606,6 +636,18 @@ public sealed class JewelBankPlugIn :
         }
 
         var depositedCount = jewels.Sum(j => j.Value);
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"jb-dep-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = player.Account!.LoginName,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            ZenDelta = -fee,
+            ItemSummary = string.Join(", ", jewels.Select(j => $"{j.Value}x {j.Key}")),
+            Details = $"Deposited {depositedCount} jewel(s) into Jewel Bank (fee {fee:N0} Zen).",
+        });
+
         await this.NotifyAsync(player, "Deposited", $"Deposited {depositedCount} jewel(s) into your Jewel Bank.", $"Đã gửi {depositedCount} viên ngọc vào Ngân hàng ngọc.").ConfigureAwait(false);
     }
 
@@ -691,6 +733,18 @@ public sealed class JewelBankPlugIn :
             return;
         }
 
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"jb-wd-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = player.Account!.LoginName,
+            Character = player.SelectedCharacter?.Name ?? string.Empty,
+            ZenDelta = -fee,
+            ItemSummary = $"{given}x {bankKey}",
+            Details = $"Withdrew {given}x {cfg.NameEn} from Jewel Bank (fee {fee:N0} Zen).",
+        });
+
         await this.NotifyAsync(
             player,
             "Withdrawn",
@@ -700,7 +754,7 @@ public sealed class JewelBankPlugIn :
 
     private async ValueTask ClaimPendingAndSendAsync(Player player, bool requested)
     {
-        if (player.Account is not null && player.Inventory is not null)
+        if (player.Account is not null && player.Inventory is not null && MarketPlugIn.IsReadyForAccountFeatureAction(player, requireAlive: false))
         {
             await player.RunPersistenceExclusiveAsync(() => this.DeliverPendingLockedAsync(player)).ConfigureAwait(false);
         }
@@ -755,6 +809,19 @@ public sealed class JewelBankPlugIn :
             if (status != AssetCommitStatus.Committed)
             {
                 await TakeBackAsync(player, before).ConfigureAwait(false);
+            }
+            else
+            {
+                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                {
+                    Id = $"jb-del-{Guid.NewGuid():N}",
+                    TimestampUtc = DateTime.UtcNow,
+                    Kind = ActivityKind.Grant,
+                    Account = player.Account!.LoginName,
+                    Character = player.SelectedCharacter?.Name ?? string.Empty,
+                    ItemSummary = $"{delivered}x {key}",
+                    Details = $"Delivered {delivered}x {key} from website Jewel Bank withdrawal ({waiting.Id:N}).",
+                });
             }
         }
     }

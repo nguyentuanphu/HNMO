@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.Views.CashShop;
 using HNMO.Persistence;
 
@@ -280,6 +281,16 @@ public class CashShopActions
         {
             await delivery.DeliveredAsync(player, deliveredProduct).ConfigureAwait(false);
             player.Logger.LogInformation("Player {player} used the cash shop storage item with the price option {priceSequence}.", player, priceSequence);
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"cs-use-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = ActivityKind.Consume,
+                Account = player.Account?.LoginName ?? string.Empty,
+                Character = player.SelectedCharacter?.Name ?? string.Empty,
+                ItemSummary = $"CashShop storage item (product #{deliveredProduct.ProductSequence}, qty {deliveredProduct.Quantity})",
+                Details = $"Used CashShop storage item (priceSequence={priceSequence}).",
+            });
         }
 
         await player.InvokeViewPlugInAsync<ICashShopViewPlugIn>(p => p.ShowUseResultAsync(result)).ConfigureAwait(false);
@@ -398,10 +409,26 @@ public class CashShopActions
             return PurchaseResult.SaveFailed;
         }).ConfigureAwait(false);
 
-        if (boughtPackage is not null
-            && player.GameContext.PlugInManager.GetPlugInPoint<ICashShopPackageBoughtPlugIn>() is { } boughtPlugIns)
+        if (boughtPackage is not null)
         {
-            await boughtPlugIns.PackageBoughtAsync(player, boughtPackage, boughtProducts, paidPrice, giftRecipientName).ConfigureAwait(false);
+            ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+            {
+                Id = $"cs-buy-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = ActivityKind.PersonalStore,
+                Account = account.LoginName,
+                Character = player.SelectedCharacter?.Name ?? string.Empty,
+                PartnerAccount = giftRecipientName ?? string.Empty,
+                ItemSummary = $"CashShop package #{boughtPackage.PackageSequence} ({paidPrice} {boughtPackage.CoinType})",
+                Details = string.IsNullOrWhiteSpace(giftRecipientName)
+                    ? $"Purchased CashShop package #{boughtPackage.PackageSequence} for {paidPrice} {boughtPackage.CoinType}."
+                    : $"Gifted CashShop package #{boughtPackage.PackageSequence} to {giftRecipientName} for {paidPrice} {boughtPackage.CoinType}.",
+            });
+
+            if (player.GameContext.PlugInManager.GetPlugInPoint<ICashShopPackageBoughtPlugIn>() is { } boughtPlugIns)
+            {
+                await boughtPlugIns.PackageBoughtAsync(player, boughtPackage, boughtProducts, paidPrice, giftRecipientName).ConfigureAwait(false);
+            }
         }
 
         return result;

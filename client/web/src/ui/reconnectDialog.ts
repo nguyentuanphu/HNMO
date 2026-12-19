@@ -48,8 +48,8 @@ export function boxPlace(width: number, height: number, scale: number): { x: num
 }
 
 /** Opens reconnect_dialog.rml as a full-window layer (above every other window, as the game draws it last). */
-export async function openReconnectDocument(model: RmlModel, zIndex: number): Promise<RmlDocument> {
-  const doc = await openDocument('reconnect_dialog', model, { parent: document.body });
+export async function openReconnectDocument(model: RmlModel, zIndex: number, passive = false): Promise<RmlDocument> {
+  const doc = await openDocument('reconnect_dialog', model, { parent: document.body, passive });
   Object.assign(doc.host.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: String(zIndex) });
   Object.assign(doc.root.style, { width: '100vw', height: '100vh' });
   // The lines are laid out inside the scaled box here (not counter-scaled out of it): a box's width each.

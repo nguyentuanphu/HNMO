@@ -32,6 +32,75 @@ public sealed class ServerSeasonOption
 }
 
 /// <summary>
+/// A structured news or announcement item returned by <c>/api/website/launcher-info</c>.
+/// </summary>
+public sealed class ServerNoticeItem
+{
+    /// <summary>Gets or sets the notice kind in English.</summary>
+    public string Kind { get; set; } = "News";
+
+    /// <summary>Gets or sets the notice kind in Vietnamese.</summary>
+    public string KindVi { get; set; } = "Tin tức";
+
+    /// <summary>Gets or sets the notice headline in English.</summary>
+    public string Title { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the notice headline in Vietnamese.</summary>
+    public string TitleVi { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the notice summary in English.</summary>
+    public string Summary { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the notice summary in Vietnamese.</summary>
+    public string SummaryVi { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the ISO 8601 publish timestamp.</summary>
+    public string PublishedAt { get; set; } = string.Empty;
+
+    /// <summary>Gets the localized kind label for the given language.</summary>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>The localized kind text.</returns>
+    public string GetKind(string language) =>
+        string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(this.KindVi)
+            ? this.KindVi
+            : (string.IsNullOrWhiteSpace(this.Kind) ? "News" : this.Kind);
+
+    /// <summary>Gets the localized headline for the given language.</summary>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>The localized headline.</returns>
+    public string GetTitle(string language) =>
+        string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(this.TitleVi)
+            ? this.TitleVi
+            : this.Title;
+
+    /// <summary>Gets the localized summary for the given language.</summary>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <returns>The localized summary.</returns>
+    public string GetSummary(string language) =>
+        string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(this.SummaryVi)
+            ? this.SummaryVi
+            : this.Summary;
+}
+
+/// <summary>
+/// Sanitized support and community URLs advertised by a server.
+/// </summary>
+public sealed class ServerSupportLinks
+{
+    /// <summary>Gets or sets the external HTTPS website link.</summary>
+    public string WebsiteUrl { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the Discord invite URL.</summary>
+    public string DiscordUrl { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the Zalo group/contact URL.</summary>
+    public string ZaloUrl { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the Facebook page URL.</summary>
+    public string FacebookUrl { get; set; } = string.Empty;
+}
+
+/// <summary>
 /// A server entry shown in the launcher's server list.
 /// </summary>
 public sealed class SavedServerEntry
@@ -60,6 +129,15 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets recent news lines.</summary>
     public List<string> News { get; set; } = new();
 
+    /// <summary>Gets or sets structured news/notice feed items.</summary>
+    public List<ServerNoticeItem> Notices { get; set; } = new();
+
+    /// <summary>Gets or sets the server theme identifier.</summary>
+    public string Theme { get; set; } = "classic";
+
+    /// <summary>Gets or sets sanitized support and community links.</summary>
+    public ServerSupportLinks Support { get; set; } = new();
+
     /// <summary>Gets or sets status: <c>online</c>, <c>maintenance</c>, or <c>offline</c>.</summary>
     public string Status { get; set; } = "offline";
 
@@ -74,6 +152,9 @@ public sealed class SavedServerEntry
 
     /// <summary>Gets or sets when the player last launched this server.</summary>
     public DateTimeOffset? LastPlayedUtc { get; set; }
+
+    /// <summary>Gets or sets the season id last launched on this server.</summary>
+    public string? LastPlayedSeason { get; set; }
 
     /// <summary>Gets or sets the selected season id (<c>s6</c> / <c>s9</c>).</summary>
     public string SelectedSeason { get; set; } = "s6";
@@ -91,6 +172,31 @@ public sealed class SavedServerEntry
     public string Key => !string.IsNullOrWhiteSpace(this.ServerId)
         ? this.ServerId
         : $"{this.Host.ToLowerInvariant()}:{this.Port}";
+
+    /// <summary>
+    /// Returns structured notices, falling back to synthesized items from <see cref="News"/> when cached offline.
+    /// </summary>
+    /// <returns>The list of notice items.</returns>
+    public IReadOnlyList<ServerNoticeItem> GetEffectiveNotices()
+    {
+        if (this.Notices.Count > 0)
+        {
+            return this.Notices;
+        }
+
+        return this.News
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .Select(line => new ServerNoticeItem
+            {
+                Kind = "News",
+                KindVi = "Tin tức",
+                Title = line.Trim(),
+                TitleVi = line.Trim(),
+                Summary = line.Trim(),
+                SummaryVi = line.Trim(),
+            })
+            .ToArray();
+    }
 }
 
 /// <summary>
@@ -251,6 +357,53 @@ public static class ServerCatalog
             }
         }
 
+        if (root.TryGetProperty("notices", out var noticesArr) && noticesArr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in noticesArr.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object)
+                {
+                    continue;
+                }
+
+                var title = item.TryGetProperty("title", out var tEl) ? tEl.GetString() ?? string.Empty : string.Empty;
+                var titleVi = item.TryGetProperty("titleVi", out var tvEl) ? tvEl.GetString() ?? title : title;
+                var summary = item.TryGetProperty("summary", out var sEl) ? sEl.GetString() ?? title : title;
+                var summaryVi = item.TryGetProperty("summaryVi", out var svEl) ? svEl.GetString() ?? summary : summary;
+                if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(titleVi))
+                {
+                    continue;
+                }
+
+                entry.Notices.Add(new ServerNoticeItem
+                {
+                    Kind = item.TryGetProperty("kind", out var kEl) ? kEl.GetString() ?? "News" : "News",
+                    KindVi = item.TryGetProperty("kindVi", out var kvEl) ? kvEl.GetString() ?? "Tin tức" : "Tin tức",
+                    Title = title,
+                    TitleVi = titleVi,
+                    Summary = summary,
+                    SummaryVi = summaryVi,
+                    PublishedAt = item.TryGetProperty("publishedAt", out var paEl) ? paEl.GetString() ?? string.Empty : string.Empty,
+                });
+            }
+        }
+
+        if (root.TryGetProperty("theme", out var themeEl) && themeEl.ValueKind == JsonValueKind.String)
+        {
+            entry.Theme = themeEl.GetString() ?? "classic";
+        }
+
+        if (root.TryGetProperty("support", out var supEl) && supEl.ValueKind == JsonValueKind.Object)
+        {
+            entry.Support = new ServerSupportLinks
+            {
+                WebsiteUrl = SafeHttps(supEl, "websiteUrl"),
+                DiscordUrl = SafeHttps(supEl, "discordUrl"),
+                ZaloUrl = SafeHttps(supEl, "zaloUrl"),
+                FacebookUrl = SafeHttps(supEl, "facebookUrl"),
+            };
+        }
+
         if (root.TryGetProperty("seasons", out var seasonsArr) && seasonsArr.ValueKind == JsonValueKind.Array)
         {
             foreach (var item in seasonsArr.EnumerateArray())
@@ -344,5 +497,21 @@ public static class ServerCatalog
         {
             return null;
         }
+    }
+
+    private static string SafeHttps(JsonElement obj, string prop)
+    {
+        if (!obj.TryGetProperty(prop, out var val) || val.ValueKind != JsonValueKind.String)
+        {
+            return string.Empty;
+        }
+
+        var raw = val.GetString()?.Trim();
+        return !string.IsNullOrWhiteSpace(raw)
+            && Uri.TryCreate(raw, UriKind.Absolute, out var uri)
+            && uri.Scheme == Uri.UriSchemeHttps
+            && string.IsNullOrEmpty(uri.UserInfo)
+            ? uri.AbsoluteUri
+            : string.Empty;
     }
 }
