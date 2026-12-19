@@ -15,7 +15,7 @@
 
 namespace Core::Platform
 {
-inline constexpr std::string_view kDefaultWindowTitle = "MU Online";
+inline constexpr std::string_view kDefaultWindowTitle = "HNMO";
 inline constexpr const char* kHostNameEnvVar = "HNMO_HOST_NAME";
 inline constexpr std::size_t kMaxWindowTitleBytes = 128;
 
