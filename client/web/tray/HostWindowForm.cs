@@ -1715,6 +1715,7 @@ internal sealed class HostWindowForm : Form
         }
 
         if (res.Body is { } doc && doc.TryGetProperty("message", out var msg))
+        {
             MessageBox.Show(this, msg.GetString(), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         else

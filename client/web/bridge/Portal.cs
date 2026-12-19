@@ -1106,7 +1106,7 @@ internal sealed class Portal(
         {
             serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
             name = brand.EffectiveName,
-            description = string.IsNullOrWhiteSpace(brand.EffectiveShortDescription) ? "MU Online Season 6.3 & Season 9" : brand.EffectiveShortDescription,
+            description = string.IsNullOrWhiteSpace(brand.EffectiveShortDescription) ? "HNMO — Season 6.3, Season 9, Arena, and Classic 0.97d" : brand.EffectiveShortDescription,
             news = Array.Empty<string>(),
             logoUrl = brand.EffectiveWebsiteLogoUrl,
             accentColor = brand.AccentColor,
