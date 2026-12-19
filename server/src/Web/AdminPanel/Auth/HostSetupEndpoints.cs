@@ -92,8 +92,9 @@ public static class HostSetupEndpoints
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-                    var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
-                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService));
+                    // Owner rule K1 (11 Dec): never force a 3rd setup step on first run;
+                    // the optional Finish setup wizard opens only from the Dashboard checklist.
+                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService: null));
                 })
             .AllowAnonymous();
 
@@ -542,13 +543,17 @@ public static class HostSetupEndpoints
     }
 
     /// <summary>
-    /// Resolves the post-auto-signin destination: routes directly into the guided <c>/finish-setup</c> wizard
-    /// while initial host setup is incomplete and undismissed; otherwise opens the Dashboard (<c>/</c>).
+    /// Resolves the post-auto-signin destination: always opens the Dashboard (<c>/</c>).
+    /// Per owner rule K1 (11 Dec), the optional <c>/finish-setup</c> wizard is never forced on first run
+    /// and opens only from the Dashboard checklist entry.
     /// </summary>
-    /// <param name="wizardService">Optional setup wizard state service.</param>
-    /// <returns>The local redirect URL.</returns>
+    /// <param name="wizardService">Unused; kept for signature compatibility.</param>
+    /// <returns>The local redirect URL (<c>/</c>).</returns>
     internal static string GetRedirectAfterAutoSignIn(ISetupWizardService? wizardService)
-        => wizardService?.LoadChecklist().ShouldPromptWizard == true ? "/finish-setup" : "/";
+    {
+        _ = wizardService;
+        return "/";
+    }
 
     /// <summary>
     /// The cookie principal of the one-time sign-in after the first host account: the same claims as a password login

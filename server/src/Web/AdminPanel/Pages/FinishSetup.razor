@@ -5,7 +5,7 @@
 @using HNMO.GameLogic.PlugIns
 @using HNMO.Web.AdminPanel.Services
 
-<AdminPageTitle>@L("Finish setup", "Hoàn tất thiết lập")</AdminPageTitle>
+<AdminPageTitle>@L("Finish setup (3 steps)", "Hoàn tất thiết lập (3 bước)")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Finish setup", "Hoàn tất thiết lập")" />
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -28,16 +28,14 @@
 else
 {
     <nav class="wizard-stepper mb-3" id="wizard-stepper" aria-label="@L("Setup steps", "Các bước thiết lập")">
-        @for (var stepIndex = 1; stepIndex <= 5; stepIndex++)
+        @for (var stepIndex = 1; stepIndex <= 3; stepIndex++)
         {
             var step = stepIndex;
             var active = this._currentStep == step;
             var done = step switch
             {
-                1 => this._snapshot.Checklist.GameName,
-                2 => this._snapshot.Checklist.WebAddress || this._snapshot.Checklist.Email,
-                3 => this._snapshot.Checklist.Seasons,
-                4 => this._snapshot.Checklist.Payments,
+                1 => this._snapshot.Checklist.GameName && this._snapshot.Checklist.WebAddress,
+                2 => this._snapshot.Checklist.Seasons,
                 _ => this._snapshot.Checklist.WizardCompleted,
             };
             <button type="button"
@@ -73,37 +71,222 @@ else
     {
         <section class="card" id="wizard-step-1" aria-labelledby="wizard-step-1-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-1-title">@L("Step 1 — Brand & Identity", "Bước 1 — Thương hiệu & Nhận diện")</h2>
-                <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">
-                    @L("Full Host Profile & Logo", "Hồ sơ máy chủ & Logo")
-                </a>
+                <h2 class="h5 mb-0" id="wizard-step-1-title">@L("Step 1 of 3 — Name, Address & Email", "Bước 1 / 3 — Tên, Địa chỉ & Email")</h2>
+                <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-outline-secondary" id="wizard-brand-link" href="host-profile">@L("Host profile & Logo", "Hồ sơ máy chủ & Logo")</a>
+                    <a class="btn btn-sm btn-outline-secondary" id="wizard-host-settings-link" href="host-settings">@L("Advanced Host settings", "Cài đặt Host nâng cao")</a>
+                </div>
             </div>
             <div class="card-body">
-                <p class="text-body-secondary small mb-3">
-                    @L("Set your server name and short description shown across the Admin Panel, Website, Web Game, and Launcher. Logo upload, community links, and theme colors live on Host profile.", "Đặt tên máy chủ và mô tả ngắn hiển thị trên Trang quản trị, Website, Game Web và Launcher. Tải logo, liên kết cộng đồng và màu sắc nằm ở Hồ sơ máy chủ.")
-                </p>
-
-                <div class="mb-3">
-                    <label class="form-label fw-semibold" for="wizard-brand-name">@L("Server name", "Tên máy chủ")</label>
-                    <input id="wizard-brand-name"
-                           class="form-control"
-                           maxlength="60"
-                           placeholder="@SetupWizardBrandDraft.DefaultDisplayName"
-                           @bind="this._snapshot.Brand.Name"
-                           @bind:event="oninput" />
-                    <div class="form-text">@L("1–60 characters; no <, > or \\.", "1–60 ký tự; không chứa <, > hoặc \\.")</div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="wizard-brand-name">@L("Server name", "Tên máy chủ")</label>
+                        <input id="wizard-brand-name"
+                               class="form-control"
+                               maxlength="60"
+                               placeholder="@SetupWizardBrandDraft.DefaultDisplayName"
+                               @bind="this._snapshot.Brand.Name"
+                               @bind:event="oninput" />
+                        <div class="form-text">@L("1–60 characters; no <, > or \\.", "1–60 ký tự; không chứa <, > hoặc \\.")</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label fw-semibold" for="wizard-brand-description">@L("Short description", "Mô tả ngắn")</label>
+                        <input id="wizard-brand-description"
+                               class="form-control"
+                               maxlength="200"
+                               placeholder="@L("Classic & modern MU realms for friends.", "Các cụm máy chủ MU dành cho cộng đồng.")"
+                               @bind="this._snapshot.Brand.ShortDescription"
+                               @bind:event="oninput" />
+                        <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
+                    </div>
                 </div>
 
+                <hr />
+
+                @if (!this._snapshot.IsHostComputer)
+                {
+                    <div class="alert alert-warning py-2" id="wizard-network-host-only" role="alert">
+                        @L("Public address can only be changed directly on the host computer. Email settings remain editable here.", "Địa chỉ công khai chỉ có thể đổi trực tiếp trên máy chủ. Cài đặt email vẫn chỉnh sửa được tại đây.")
+                    </div>
+                }
+
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="wizard-brand-description">@L("Short description", "Mô tả ngắn")</label>
-                    <textarea id="wizard-brand-description"
-                              class="form-control"
-                              rows="2"
-                              maxlength="200"
-                              placeholder="@L("Classic & modern MU realms for friends.", "Các cụm máy chủ MU dành cho cộng đồng.")"
-                              @bind="this._snapshot.Brand.ShortDescription"
-                              @bind:event="oninput"></textarea>
-                    <div class="form-text">@L("Up to 200 plain-text characters.", "Tối đa 200 ký tự văn bản thuần.")</div>
+                    <label class="form-label fw-semibold" for="wizard-public-address">@L("Public address (auto-detected)", "Địa chỉ công khai (tự động nhận diện)")</label>
+                    <div class="input-group">
+                        <input id="wizard-public-address"
+                               class="form-control"
+                               disabled="@(!this._snapshot.IsHostComputer)"
+                               placeholder="@L("e.g. play.example.com", "vd. play.example.com")"
+                               @bind="this._snapshot.NetworkAndMail.PublicAddress" />
+                        <button type="button"
+                                class="btn btn-outline-primary"
+                                id="wizard-address-check-btn"
+                                disabled="@this._busy"
+                                title="@L("Check website reachability and enabled season game ports", "Kiểm tra kết nối website và các cổng game của mùa giải đang bật")"
+                                @onclick="this.CheckAddressAsync">
+                            @L("Check", "Kiểm tra")
+                        </button>
+                    </div>
+                    <div class="form-text">
+                        @L($"Checks website port {this._snapshot.NetworkAndMail.WebPort} and each enabled season's game port (S6.3, S9, Arena, Classic).", $"Kiểm tra cổng website {this._snapshot.NetworkAndMail.WebPort} và cổng game của từng mùa giải đang bật (S6.3, S9, Arena, Classic).")
+                    </div>
+                </div>
+
+                @if (this._addressCheckResult is { } check)
+                {
+                    var alertClass = check.Blocked
+                        ? "alert-danger"
+                        : check.WebsiteReachable && check.SeasonPorts.All(p => p.IsOpen)
+                            ? "alert-success"
+                            : "alert-warning";
+                    <div class="alert @alertClass py-2 mb-3" id="wizard-address-check-status" role="status">
+                        <div class="fw-semibold small">@(IsVi ? check.SummaryVi : check.SummaryEn)</div>
+                        <ul class="small mb-0 mt-1 ps-3">
+                            <li id="wizard-check-website">
+                                @L($"Website (:{check.WebsitePort}):", $"Website (:{check.WebsitePort}):")
+                                <strong>@(check.WebsiteReachable ? L("Reachable", "Kết nối tốt") : L("Unreachable", "Không kết nối được"))</strong>
+                            </li>
+                            @foreach (var portCheck in check.SeasonPorts)
+                            {
+                                <li id="wizard-check-port-@portCheck.SeasonKey">
+                                    @($"{portCheck.Label} (:{portCheck.Port}): ")
+                                    <strong>@(portCheck.IsOpen ? L("Open", "Mở") : L("Closed", "Đóng"))</strong>
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
+
+                <div class="card border mb-3" id="wizard-email-section">
+                    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="form-check form-switch mb-0">
+                            <input id="wizard-smtp-enabled"
+                                   type="checkbox"
+                                   class="form-check-input"
+                                   @bind="this._snapshot.NetworkAndMail.SmtpEnabled"
+                                   @bind:after="this.OnSmtpEnabledChanged" />
+                            <label class="form-check-label fw-semibold" for="wizard-smtp-enabled">
+                                @L("Outbound email (optional, off by default)", "Gửi email xác nhận (tùy chọn, mặc định tắt)")
+                            </label>
+                        </div>
+                        <a class="btn btn-sm btn-link p-0" id="wizard-email-settings-link" href="email-settings">@L("Email settings", "Cài đặt Email")</a>
+                    </div>
+
+                    @if (this._emailExpanded)
+                    {
+                        <div class="card-body" id="wizard-email-body">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="wizard-smtp-provider">@L("Email provider", "Nhà cung cấp email")</label>
+                                <select id="wizard-smtp-provider"
+                                        class="form-select"
+                                        @bind="this._snapshot.NetworkAndMail.SmtpProvider"
+                                        @bind:after="this.OnSmtpProviderChanged">
+                                    <option value="@SetupWizardSmtpProviders.Gmail">@("Gmail")</option>
+                                    <option value="@SetupWizardSmtpProviders.Outlook">@("Outlook")</option>
+                                    <option value="@SetupWizardSmtpProviders.Other">@L("Other (custom SMTP)", "Khác (SMTP tùy chỉnh)")</option>
+                                </select>
+                                @if (!this.IsCustomSmtpProvider)
+                                {
+                                    <div class="form-text" id="wizard-smtp-preset-hint">
+                                        @(this._snapshot.NetworkAndMail.SmtpProvider == SetupWizardSmtpProviders.Outlook
+                                            ? L("Auto-filled: smtp.office365.com (port 587, STARTTLS). Enter your email and app password.", "Tự điền: smtp.office365.com (cổng 587, STARTTLS). Nhập email và mật khẩu ứng dụng.")
+                                            : L("Auto-filled: smtp.gmail.com (port 587, STARTTLS). Enter your Gmail address and app password.", "Tự điền: smtp.gmail.com (cổng 587, STARTTLS). Nhập địa chỉ Gmail và mật khẩu ứng dụng."))
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label" for="wizard-smtp-from">@L("Email address", "Địa chỉ email")</label>
+                                    <input id="wizard-smtp-from"
+                                           type="email"
+                                           class="form-control"
+                                           maxlength="254"
+                                           placeholder="@L("e.g. you@gmail.com", "vd. you@gmail.com")"
+                                           @bind="this._snapshot.NetworkAndMail.SmtpFrom" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="wizard-smtp-password">
+                                        @(this.IsCustomSmtpProvider ? L("SMTP password", "Mật khẩu SMTP") : L("App password", "Mật khẩu ứng dụng"))
+                                    </label>
+                                    <input id="wizard-smtp-password"
+                                           type="password"
+                                           class="form-control"
+                                           maxlength="1024"
+                                           autocomplete="new-password"
+                                           @bind="this._snapshot.NetworkAndMail.SmtpPassword" />
+                                    @if (this._snapshot.NetworkAndMail.SmtpHasSavedPassword)
+                                    {
+                                        <div class="form-text" id="wizard-smtp-password-saved">
+                                            @L("An encrypted password is already saved (leave blank to keep it).", "Mật khẩu mã hóa đã được lưu (để trống nếu muốn giữ nguyên).")
+                                        </div>
+                                    }
+                                </div>
+
+                                @if (this.IsCustomSmtpProvider)
+                                {
+                                    <div class="col-md-5" id="wizard-smtp-other-fields">
+                                        <label class="form-label" for="wizard-smtp-host">@L("SMTP host", "Máy chủ SMTP")</label>
+                                        <input id="wizard-smtp-host"
+                                               class="form-control"
+                                               maxlength="253"
+                                               placeholder="@L("e.g. smtp.example.com", "vd. smtp.example.com")"
+                                               @bind="this._snapshot.NetworkAndMail.SmtpHost" />
+                                    </div>
+                                    <div class="col-md-2">
+                                        <label class="form-label" for="wizard-smtp-port">@L("SMTP port", "Cổng SMTP")</label>
+                                        <input id="wizard-smtp-port"
+                                               type="number"
+                                               min="1"
+                                               max="65535"
+                                               class="form-control"
+                                               @bind="this._snapshot.NetworkAndMail.SmtpPort" />
+                                    </div>
+                                    <div class="col-md-5">
+                                        <label class="form-label" for="wizard-smtp-user">@L("SMTP username (optional)", "Tên đăng nhập SMTP (tùy chọn)")</label>
+                                        <input id="wizard-smtp-user"
+                                               class="form-control"
+                                               maxlength="254"
+                                               autocomplete="off"
+                                               @bind="this._snapshot.NetworkAndMail.SmtpUserName" />
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="card bg-body-tertiary border" id="wizard-smtp-test-box">
+                                <div class="card-body py-2">
+                                    <div class="row g-2 align-items-end">
+                                        <div class="col-md-7">
+                                            <label class="form-label small fw-semibold mb-1" for="wizard-smtp-test-email">
+                                                @L("Verify SMTP delivery (send a test code)", "Kiểm tra gửi SMTP (gửi thử một mã)")
+                                            </label>
+                                            <input id="wizard-smtp-test-email"
+                                                   type="email"
+                                                   class="form-control form-control-sm"
+                                                   placeholder="@L("Enter your inbox address", "Nhập địa chỉ email nhận thử")"
+                                                   @bind="this._snapshot.NetworkAndMail.TestRecipientEmail" />
+                                        </div>
+                                        <div class="col-md-auto">
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-primary"
+                                                    id="wizard-smtp-test-btn"
+                                                    disabled="@this._busy"
+                                                    title="@L("Send one test verification email using saved SMTP settings", "Gửi một email kiểm tra bằng cài đặt SMTP đã lưu")"
+                                                    @onclick="this.TestSmtpAsync">
+                                                @L("Send test email", "Gửi email thử")
+                                            </button>
+                                        </div>
+                                    </div>
+                                    @if (this._smtpTestResult is { } smtpTest)
+                                    {
+                                        <div class="small mt-2 @(smtpTest.Succeeded ? "text-success" : "text-danger")" id="wizard-smtp-test-status" role="status">
+                                            @(IsVi ? smtpTest.MessageVi : smtpTest.MessageEn)
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    }
                 </div>
 
                 <div class="d-flex flex-wrap gap-2">
@@ -111,7 +294,7 @@ else
                             class="btn btn-outline-primary"
                             id="wizard-save-step-1"
                             disabled="@this._busy"
-                            title="@L("Save brand name and description", "Lưu tên và mô tả thương hiệu")"
+                            title="@L("Save name, address, and email settings", "Lưu tên, địa chỉ và cài đặt email")"
                             @onclick="() => this.SaveStep1Async(advance: false)">
                         @L("Save step", "Lưu bước này")
                     </button>
@@ -119,7 +302,7 @@ else
                             class="btn btn-primary"
                             id="wizard-next-1"
                             disabled="@this._busy"
-                            title="@L("Save brand settings and continue to Step 2", "Lưu thương hiệu và tiếp tục sang Bước 2")"
+                            title="@L("Save Step 1 and continue to Step 2", "Lưu Bước 1 và tiếp tục sang Bước 2")"
                             @onclick="() => this.SaveStep1Async(advance: true)">
                         @L("Save & Continue", "Lưu & Tiếp tục")
                     </button>
@@ -138,186 +321,7 @@ else
     {
         <section class="card" id="wizard-step-2" aria-labelledby="wizard-step-2-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-2-title">@L("Step 2 — Public Address & Outbound Email (SMTP)", "Bước 2 — Địa chỉ Công khai & Email Gửi đi (SMTP)")</h2>
-                <div class="d-flex gap-2">
-                    <a class="btn btn-sm btn-outline-secondary" id="wizard-host-settings-link" href="host-settings">@L("Host settings", "Cài đặt Host")</a>
-                    <a class="btn btn-sm btn-outline-secondary" id="wizard-email-settings-link" href="email-settings">@L("Email settings", "Cài đặt Email")</a>
-                </div>
-            </div>
-            <div class="card-body">
-                @if (!this._snapshot.IsHostComputer)
-                {
-                    <div class="alert alert-warning py-2" id="wizard-network-host-only" role="alert">
-                        @L("Public address and web port can only be changed directly on the host computer. SMTP email settings remain editable here.", "Địa chỉ công khai và cổng web chỉ có thể đổi trực tiếp trên máy chủ. Cài đặt email SMTP vẫn chỉnh sửa được tại đây.")
-                    </div>
-                }
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-5">
-                        <label class="form-label fw-semibold" for="wizard-public-address">@L("Public domain or IP address", "Tên miền hoặc IP công khai")</label>
-                        <input id="wizard-public-address"
-                               class="form-control"
-                               disabled="@(!this._snapshot.IsHostComputer)"
-                               placeholder="@L("e.g. play.example.com", "vd. play.example.com")"
-                               @bind="this._snapshot.NetworkAndMail.PublicAddress" />
-                    </div>
-                    <div class="col-md-3">
-                        <label class="form-label fw-semibold" for="wizard-web-port">@L("Web port", "Cổng web")</label>
-                        <input id="wizard-web-port"
-                               type="number"
-                               min="1"
-                               max="65535"
-                               class="form-control"
-                               disabled="@(!this._snapshot.IsHostComputer)"
-                               @bind="this._snapshot.NetworkAndMail.WebPort" />
-                    </div>
-                    <div class="col-md-4">
-                        <label class="form-label fw-semibold" for="wizard-game-address">@L("Game address (NAT/gateway, optional)", "Địa chỉ game (sau NAT/router, tùy chọn)")</label>
-                        <input id="wizard-game-address"
-                               class="form-control"
-                               disabled="@(!this._snapshot.IsHostComputer)"
-                               placeholder="@L("empty, public, DNS, or IPv4", "trống, public, tên miền hoặc IPv4")"
-                               @bind="this._snapshot.NetworkAndMail.GameAddress" />
-                    </div>
-                </div>
-
-                <hr />
-
-                <div class="form-check form-switch mb-3">
-                    <input id="wizard-smtp-enabled"
-                           type="checkbox"
-                           class="form-check-input"
-                           @bind="this._snapshot.NetworkAndMail.SmtpEnabled" />
-                    <label class="form-check-label fw-semibold" for="wizard-smtp-enabled">
-                        @L("Enable outbound account email (SMTP with STARTTLS)", "Bật gửi email tài khoản (SMTP qua STARTTLS)")
-                    </label>
-                </div>
-
-                <div class="row g-3 mb-3">
-                    <div class="col-md-5">
-                        <label class="form-label" for="wizard-smtp-host">@L("SMTP host", "Máy chủ SMTP")</label>
-                        <input id="wizard-smtp-host"
-                               class="form-control"
-                               maxlength="253"
-                               placeholder="@L("e.g. smtp.example.com", "vd. smtp.example.com")"
-                               @bind="this._snapshot.NetworkAndMail.SmtpHost" />
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label" for="wizard-smtp-port">@L("SMTP port", "Cổng SMTP")</label>
-                        <input id="wizard-smtp-port"
-                               type="number"
-                               min="1"
-                               max="65535"
-                               class="form-control"
-                               @bind="this._snapshot.NetworkAndMail.SmtpPort" />
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label" for="wizard-smtp-from">@L("Sender email (From)", "Email người gửi (From)")</label>
-                        <input id="wizard-smtp-from"
-                               type="email"
-                               class="form-control"
-                               maxlength="254"
-                               placeholder="@L("e.g. noreply@example.com", "vd. noreply@example.com")"
-                               @bind="this._snapshot.NetworkAndMail.SmtpFrom" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="wizard-smtp-user">@L("SMTP username (optional)", "Tên đăng nhập SMTP (tùy chọn)")</label>
-                        <input id="wizard-smtp-user"
-                               class="form-control"
-                               maxlength="254"
-                               autocomplete="off"
-                               @bind="this._snapshot.NetworkAndMail.SmtpUserName" />
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="wizard-smtp-password">@L("SMTP password", "Mật khẩu SMTP")</label>
-                        <input id="wizard-smtp-password"
-                               type="password"
-                               class="form-control"
-                               maxlength="1024"
-                               autocomplete="new-password"
-                               @bind="this._snapshot.NetworkAndMail.SmtpPassword" />
-                        @if (this._snapshot.NetworkAndMail.SmtpHasSavedPassword)
-                        {
-                            <div class="form-text" id="wizard-smtp-password-saved">
-                                @L("An encrypted SMTP password is already stored (leave blank to keep it).", "Mật khẩu SMTP mã hóa đã được lưu (để trống nếu muốn giữ nguyên).")
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <div class="card bg-body-tertiary border mb-3" id="wizard-smtp-test-box">
-                    <div class="card-body py-2">
-                        <div class="row g-2 align-items-end">
-                            <div class="col-md-7">
-                                <label class="form-label small fw-semibold mb-1" for="wizard-smtp-test-email">
-                                    @L("Verify SMTP delivery (send a test code)", "Kiểm tra gửi SMTP (gửi thử một mã)")
-                                </label>
-                                <input id="wizard-smtp-test-email"
-                                       type="email"
-                                       class="form-control form-control-sm"
-                                       placeholder="@L("Enter your inbox address", "Nhập địa chỉ email nhận thử")"
-                                       @bind="this._snapshot.NetworkAndMail.TestRecipientEmail" />
-                            </div>
-                            <div class="col-md-auto">
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-primary"
-                                        id="wizard-smtp-test-btn"
-                                        disabled="@this._busy"
-                                        title="@L("Send one test verification email using saved SMTP settings", "Gửi một email kiểm tra bằng cài đặt SMTP đã lưu")"
-                                        @onclick="this.TestSmtpAsync">
-                                    @L("Send test email", "Gửi email thử")
-                                </button>
-                            </div>
-                        </div>
-                        @if (this._smtpTestResult is { } smtpTest)
-                        {
-                            <div class="small mt-2 @(smtpTest.Succeeded ? "text-success" : "text-danger")" id="wizard-smtp-test-status" role="status">
-                                @(IsVi ? smtpTest.MessageVi : smtpTest.MessageEn)
-                            </div>
-                        }
-                    </div>
-                </div>
-
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button"
-                            class="btn btn-outline-secondary"
-                            id="wizard-prev-2"
-                            title="@L("Return to Step 1", "Quay lại Bước 1")"
-                            @onclick="() => this.GoToStep(1)">
-                        @L("Back", "Quay lại")
-                    </button>
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="wizard-save-step-2"
-                            disabled="@this._busy"
-                            title="@L("Save public address and SMTP settings", "Lưu địa chỉ công khai và cài đặt SMTP")"
-                            @onclick="() => this.SaveStep2Async(advance: false)">
-                        @L("Save step", "Lưu bước này")
-                    </button>
-                    <button type="button"
-                            class="btn btn-primary"
-                            id="wizard-next-2"
-                            disabled="@this._busy"
-                            title="@L("Save Step 2 and continue to Step 3", "Lưu Bước 2 và tiếp tục sang Bước 3")"
-                            @onclick="() => this.SaveStep2Async(advance: true)">
-                        @L("Save & Continue", "Lưu & Tiếp tục")
-                    </button>
-                    <button type="button"
-                            class="btn btn-link ms-auto"
-                            id="wizard-skip-step-2"
-                            title="@L("Move to Step 3 without saving changes here", "Chuyển sang Bước 3 mà chưa lưu thay đổi")"
-                            @onclick="() => this.GoToStep(3)">
-                        @L("Next without saving", "Bỏ qua bước này")
-                    </button>
-                </div>
-            </div>
-        </section>
-    }
-    else if (this._currentStep == 3)
-    {
-        <section class="card" id="wizard-step-3" aria-labelledby="wizard-step-3-title">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-3-title">@L("Step 3 — Who can play", "Bước 3 — Ai có thể chơi")</h2>
+                <h2 class="h5 mb-0" id="wizard-step-2-title">@L("Step 2 of 3 — Who can play", "Bước 2 / 3 — Ai có thể chơi")</h2>
                 <div class="d-flex gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-website-plugin-link" href="plugins">@L("Website Plug-in", "Plug-in Website")</a>
@@ -663,44 +667,47 @@ else
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
-                            id="wizard-prev-3"
-                            title="@L("Return to Step 2", "Quay lại Bước 2")"
-                            @onclick="() => this.GoToStep(2)">
+                            id="wizard-prev-2"
+                            title="@L("Return to Step 1", "Quay lại Bước 1")"
+                            @onclick="() => this.GoToStep(1)">
                         @L("Back", "Quay lại")
                     </button>
                     <button type="button"
                             class="btn btn-outline-primary"
-                            id="wizard-save-step-3"
+                            id="wizard-save-step-2"
                             disabled="@this._busy"
                             title="@L("Save active season choices", "Lưu lựa chọn các mùa giải")"
-                            @onclick="() => this.SaveStep3Async(advance: false)">
+                            @onclick="() => this.SaveStep2Async(advance: false)">
                         @L("Save step", "Lưu bước này")
                     </button>
                     <button type="button"
                             class="btn btn-primary"
-                            id="wizard-next-3"
+                            id="wizard-next-2"
                             disabled="@this._busy"
-                            title="@L("Save seasons and continue to Step 4", "Lưu các mùa giải và tiếp tục sang Bước 4")"
-                            @onclick="() => this.SaveStep3Async(advance: true)">
+                            title="@L("Save seasons and continue to Step 3", "Lưu các mùa giải và tiếp tục sang Bước 3")"
+                            @onclick="() => this.SaveStep2Async(advance: true)">
                         @L("Save & Continue", "Lưu & Tiếp tục")
                     </button>
                     <button type="button"
                             class="btn btn-link ms-auto"
-                            id="wizard-skip-step-3"
-                            title="@L("Move to Step 4 without saving changes here", "Chuyển sang Bước 4 mà chưa lưu thay đổi")"
-                            @onclick="() => this.GoToStep(4)">
+                            id="wizard-skip-step-2"
+                            title="@L("Move to Step 3 without saving changes here", "Chuyển sang Bước 3 mà chưa lưu thay đổi")"
+                            @onclick="() => this.GoToStep(3)">
                         @L("Next without saving", "Bỏ qua bước này")
                     </button>
                 </div>
             </div>
         </section>
     }
-    else if (this._currentStep == 4)
+    else
     {
-        <section class="card" id="wizard-step-4" aria-labelledby="wizard-step-4-title">
+        <section class="card" id="wizard-step-3" aria-labelledby="wizard-step-3-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-4-title">@L("Step 4 — Payments, Bank QR & VIP", "Bước 4 — Thanh toán, VietQR & VIP")</h2>
-                <div class="d-flex gap-2">
+                <h2 class="h5 mb-0" id="wizard-step-3-title">@L("Step 3 of 3 — Payments, Bank QR & Finish", "Bước 3 / 3 — Thanh toán, VietQR & Hoàn tất")</h2>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <span class="badge @(this._snapshot.Checklist.CompletedCount == 5 ? "text-bg-success" : "text-bg-info")" id="wizard-summary-checklist">
+                        @L($"Checklist: {this._snapshot.Checklist.CompletedCount} / 5", $"Danh sách: {this._snapshot.Checklist.CompletedCount} / 5")
+                    </span>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-bank-link" href="bank-topups">@L("Bank top-ups", "Nạp qua ngân hàng")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-vip-link" href="vip">@L("VIP Tiers & Coins", "Gói VIP & Xu")</a>
                 </div>
@@ -817,88 +824,23 @@ else
                     </div>
                 </div>
 
-                <div class="d-flex flex-wrap gap-2">
-                    <button type="button"
-                            class="btn btn-outline-secondary"
-                            id="wizard-prev-4"
-                            title="@L("Return to Step 3", "Quay lại Bước 3")"
-                            @onclick="() => this.GoToStep(3)">
-                        @L("Back", "Quay lại")
-                    </button>
-                    <button type="button"
-                            class="btn btn-outline-primary"
-                            id="wizard-save-step-4"
-                            disabled="@this._busy"
-                            title="@L("Save VietQR and VIP toggles", "Lưu cài đặt VietQR và VIP")"
-                            @onclick="() => this.SaveStep4Async(advance: false)">
-                        @L("Save step", "Lưu bước này")
-                    </button>
-                    <button type="button"
-                            class="btn btn-primary"
-                            id="wizard-next-4"
-                            disabled="@this._busy"
-                            title="@L("Save payments and VIP settings and continue to Step 5", "Lưu thanh toán và VIP rồi tiếp tục sang Bước 5")"
-                            @onclick="() => this.SaveStep4Async(advance: true)">
-                        @L("Save & Continue", "Lưu & Tiếp tục")
-                    </button>
-                    <button type="button"
-                            class="btn btn-link ms-auto"
-                            id="wizard-skip-step-4"
-                            title="@L("Move to Step 5 without saving changes here", "Chuyển sang Bước 5 mà chưa lưu thay đổi")"
-                            @onclick="() => this.GoToStep(5)">
-                        @L("Next without saving", "Bỏ qua bước này")
-                    </button>
-                </div>
-            </div>
-        </section>
-    }
-    else
-    {
-        <section class="card" id="wizard-step-5" aria-labelledby="wizard-step-5-title">
-            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <h2 class="h5 mb-0" id="wizard-step-5-title">@L("Step 5 — Finish & Checklist Sync", "Bước 5 — Hoàn tất & Đồng bộ Danh sách")</h2>
-                <span class="badge @(this._snapshot.Checklist.CompletedCount == 5 ? "text-bg-success" : "text-bg-info")" id="wizard-summary-checklist">
-                    @L($"Checklist: {this._snapshot.Checklist.CompletedCount} / 5", $"Danh sách: {this._snapshot.Checklist.CompletedCount} / 5")
-                </span>
-            </div>
-            <div class="card-body">
-                <p class="text-body-secondary small mb-3">
-                    @L("Review your 5 setup areas below. Finishing updates your Dashboard checklist immediately and closes the first-time prompt.", "Kiểm tra lại 5 mục thiết lập bên dưới. Hoàn tất sẽ cập nhật ngay danh sách trên Bảng điều khiển và đóng lời nhắc ban đầu.")
-                </p>
+                <hr />
 
                 <ul class="list-group mb-3" id="wizard-summary-list">
                     <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" id="wizard-summary-1">
                         <div>
-                            <strong>@L("1. Brand & Identity", "1. Thương hiệu & Nhận diện")</strong>
-                            <div class="small text-body-secondary">@this._snapshot.Brand.EffectiveName</div>
+                            <strong>@L("1. Name, Address & Email", "1. Tên, Địa chỉ & Email")</strong>
+                            <div class="small text-body-secondary">
+                                @this._snapshot.Brand.EffectiveName · @this._snapshot.NetworkAndMail.PublicAddress ·
+                                @(this._snapshot.NetworkAndMail.SmtpEnabled ? L("Email on", "Email đang bật") : L("Email off", "Email đang tắt"))
+                            </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge @(this._snapshot.Checklist.GameName ? "text-bg-success" : "text-bg-secondary")">
-                                @(this._snapshot.Checklist.GameName ? L("Ready", "Đã xong") : L("Default", "Mặc định"))
-                            </span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-1" title="@L("Edit Step 1", "Sửa Bước 1")" @onclick="() => this.GoToStep(1)">@L("Edit", "Sửa")</button>
-                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-1" title="@L("Edit Step 1", "Sửa Bước 1")" @onclick="() => this.GoToStep(1)">@L("Edit", "Sửa")</button>
                     </li>
 
                     <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" id="wizard-summary-2">
                         <div>
-                            <strong>@L("2. Public Address & Outbound Email", "2. Địa chỉ Công khai & Email")</strong>
-                            <div class="small text-body-secondary">
-                                @($"{this._snapshot.NetworkAndMail.PublicAddress}:{this._snapshot.NetworkAndMail.WebPort}") ·
-                                @(this._snapshot.NetworkAndMail.SmtpEnabled ? L("SMTP on", "SMTP đang bật") : L("SMTP off", "SMTP đang tắt"))
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge @(this._snapshot.Checklist.WebAddress && this._snapshot.Checklist.Email ? "text-bg-success" : "text-bg-secondary")">
-                                @(this._snapshot.Checklist.WebAddress || this._snapshot.Checklist.Email ? L("Configured", "Đã cấu hình") : L("Pending", "Chưa xong"))
-                            </span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-2" title="@L("Edit Step 2", "Sửa Bước 2")" @onclick="() => this.GoToStep(2)">@L("Edit", "Sửa")</button>
-                        </div>
-                    </li>
-
-                    <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" id="wizard-summary-3">
-                        <div>
-                            <strong>@L("3. Who can play (Hub, Seasons & Player Google)", "3. Ai có thể chơi (Hub, Mùa giải & Google người chơi)")</strong>
+                            <strong>@L("2. Who can play", "2. Ai có thể chơi")</strong>
                             <div class="small text-body-secondary">
                                 @(this._snapshot.HubLink.IsLinked
                                     ? L($"Hub linked ({this._snapshot.HubLink.MaskedEmail ?? "Google"})", $"Đã liên kết Hub ({this._snapshot.HubLink.MaskedEmail ?? "Google"})")
@@ -909,38 +851,25 @@ else
                                     : L("Player Google skipped", "Bỏ qua Google người chơi"))
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge @(this._snapshot.Checklist.Seasons ? "text-bg-success" : "text-bg-secondary")">
-                                @(this._snapshot.Checklist.Seasons ? L("Ready", "Đã xong") : L("Default", "Mặc định"))
-                            </span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-3" title="@L("Edit Step 3", "Sửa Bước 3")" @onclick="() => this.GoToStep(3)">@L("Edit", "Sửa")</button>
-                        </div>
-                    </li>
-
-                    <li class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2" id="wizard-summary-4">
-                        <div>
-                            <strong>@L("4. Payments, Bank QR & VIP", "4. Thanh toán, VietQR & VIP")</strong>
-                            <div class="small text-body-secondary">
-                                @(this._snapshot.Payments.BankTopUpsEnabled ? L("VietQR on", "VietQR đang bật") : L("VietQR off", "VietQR đang tắt")) ·
-                                @(this._snapshot.Payments.VipEnabled ? L("VIP on", "VIP đang bật") : L("VIP off", "VIP đang tắt"))
-                            </div>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span class="badge @(this._snapshot.Checklist.Payments ? "text-bg-success" : "text-bg-secondary")">
-                                @(this._snapshot.Checklist.Payments ? L("Ready", "Đã xong") : L("Optional", "Tùy chọn"))
-                            </span>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-4" title="@L("Edit Step 4", "Sửa Bước 4")" @onclick="() => this.GoToStep(4)">@L("Edit", "Sửa")</button>
-                        </div>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="wizard-jump-step-2" title="@L("Edit Step 2", "Sửa Bước 2")" @onclick="() => this.GoToStep(2)">@L("Edit", "Sửa")</button>
                     </li>
                 </ul>
 
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button"
                             class="btn btn-outline-secondary"
-                            id="wizard-prev-5"
-                            title="@L("Return to Step 4", "Quay lại Bước 4")"
-                            @onclick="() => this.GoToStep(4)">
+                            id="wizard-prev-3"
+                            title="@L("Return to Step 2", "Quay lại Bước 2")"
+                            @onclick="() => this.GoToStep(2)">
                         @L("Back", "Quay lại")
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-primary"
+                            id="wizard-save-step-3"
+                            disabled="@this._busy"
+                            title="@L("Save VietQR and VIP toggles", "Lưu cài đặt VietQR và VIP")"
+                            @onclick="this.SaveStep3PaymentsAsync">
+                        @L("Save payments & VIP", "Lưu thanh toán & VIP")
                     </button>
                     <button type="button"
                             class="btn btn-success"
@@ -952,7 +881,7 @@ else
                     </button>
                     <button type="button"
                             class="btn btn-outline-secondary ms-auto"
-                            id="wizard-skip-step-5"
+                            id="wizard-skip-step-3"
                             title="@L("Skip without marking all items finished yet", "Bỏ qua mà chưa đánh dấu hoàn tất toàn bộ")"
                             @onclick="this.SkipWizard">
                         @L("Skip for now", "Bỏ qua lúc này")

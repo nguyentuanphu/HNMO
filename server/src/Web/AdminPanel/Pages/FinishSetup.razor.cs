@@ -18,9 +18,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.JSInterop;
 
 /// <summary>
-/// Post-login 5-step Finish Setup Wizard (<c>/finish-setup</c>) covering Brand &amp; Identity,
-/// Public Address &amp; Outbound Email, Hub Account Link &amp; 4-Season Picker, Payments/VietQR/VIP,
-/// and Checklist Synchronization.
+/// Optional 3-step Finish Setup Wizard (<c>/finish-setup</c>) covering Name, Address &amp; optional Email,
+/// Who can play (Hub Account Link, 4-Season Picker &amp; optional player Google sign-up),
+/// and Payments/VietQR/VIP &amp; Finish. Opened from the Dashboard checklist (never forced on first run).
 /// </summary>
 public partial class FinishSetup : ComponentBase, IDisposable
 {
@@ -32,16 +32,18 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private bool _loading = true;
     private bool _busy;
     private bool _hubBusy;
+    private bool _emailExpanded;
     private string? _hubSessionId;
     private string? _hubStartUrl;
     private string? _hubMessage;
     private string? _statusMessage;
+    private SetupWizardAddressCheckResult? _addressCheckResult;
     private SetupWizardSmtpTestResult? _smtpTestResult;
     private SetupWizardPlayerGoogleTestResult? _playerGoogleTestResult;
     private string? _playerGoogleCopyMessage;
     private bool _disposed;
 
-    /// <summary>Gets or sets an optional 1-based step override from the query string.</summary>
+    /// <summary>Gets or sets an optional 1-based step override from the query string (1–3).</summary>
     [Parameter]
     [SupplyParameterFromQuery(Name = "step")]
     public int? StepQuery { get; set; }
@@ -68,9 +70,12 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this._snapshot.NetworkAndMail.PublicAddress,
             this._snapshot.NetworkAndMail.WebPort);
 
+    private bool IsCustomSmtpProvider =>
+        string.Equals(this._snapshot.NetworkAndMail.SmtpProvider, SetupWizardSmtpProviders.Other, StringComparison.Ordinal);
+
     private string PageHelpText => L(
-        "Finish setting up your HNMO server step by step after database initialization. Configure your server brand, public web address and outbound SMTP email, choose who can play (link your Google / HNMO Hub account to unlock all 4 seasons on the Free plan and optionally add your own Google OAuth Client ID for player sign-up), set up VietQR bank top-ups and VIP tiers, and sync everything with your Dashboard checklist. You can skip and resume from the Dashboard at any time.",
-        "Hoàn tất thiết lập máy chủ HNMO từng bước sau khi khởi tạo cơ sở dữ liệu. Cấu hình thương hiệu máy chủ, địa chỉ web công khai và email SMTP, chọn ai có thể chơi (liên kết tài khoản Google / HNMO Hub để mở khóa cả 4 mùa giải ở gói Miễn phí và tùy chọn thêm Google OAuth Client ID riêng cho người chơi), bật nạp ngân hàng VietQR và gói VIP, đồng bộ với danh sách kiểm tra trên Bảng điều khiển. Bạn có thể bỏ qua và tiếp tục bất cứ lúc nào.");
+        "Optional 3-step setup wizard opened from the Dashboard checklist. Set your server name, check your public address and optional email (Gmail, Outlook, or Other), choose who can play (link your Google / HNMO Hub account to unlock all 4 seasons and optionally add your own Google OAuth Client ID for players), then review optional VietQR/VIP payments and finish.",
+        "Trình hướng dẫn thiết lập 3 bước tùy chọn mở từ danh sách kiểm tra trên Bảng điều khiển. Đặt tên máy chủ, kiểm tra địa chỉ công khai và email tùy chọn (Gmail, Outlook hoặc Khác), chọn ai có thể chơi (liên kết tài khoản Google / HNMO Hub để mở khóa cả 4 mùa giải và tùy chọn Google OAuth riêng cho người chơi), sau đó xem lại thanh toán VietQR/VIP và hoàn tất.");
 
     /// <inheritdoc />
     public void Dispose()
@@ -91,12 +96,28 @@ public partial class FinishSetup : ComponentBase, IDisposable
         try
         {
             var accessor = this.Services.GetService<IHttpContextAccessor>();
-            var isHostComputer = accessor is null || HostComputerRequest.IsFromHostComputer(accessor.HttpContext);
+            var httpContext = accessor?.HttpContext;
+            var isHostComputer = accessor is null || HostComputerRequest.IsFromHostComputer(httpContext);
             this._snapshot = await this.WizardService.LoadAsync(isHostComputer).ConfigureAwait(true);
 
-            var initialStep = this.StepQuery is >= 1 and <= 5
+            // Auto-detect public address from the current request host only when settings still hold the default localhost value.
+            var currentAddr = (this._snapshot.NetworkAndMail.PublicAddress ?? string.Empty).Trim();
+            var requestHost = httpContext?.Request.Host.Host;
+            if ((string.IsNullOrWhiteSpace(currentAddr) || currentAddr.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+                && !string.IsNullOrWhiteSpace(requestHost)
+                && !requestHost.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                && !requestHost.Equals("127.0.0.1", StringComparison.Ordinal)
+                && !requestHost.Equals("::1", StringComparison.Ordinal))
+            {
+                this._snapshot.NetworkAndMail.PublicAddress = requestHost.Trim();
+            }
+
+            // Email starts OFF and collapsed by default unless already enabled in saved settings.
+            this._emailExpanded = this._snapshot.NetworkAndMail.SmtpEnabled;
+
+            var initialStep = this.StepQuery is >= 1 and <= 3
                 ? this.StepQuery.Value
-                : Math.Clamp(this._snapshot.Checklist.CurrentStep, 1, 5);
+                : Math.Clamp(this._snapshot.Checklist.CurrentStep, 1, 3);
             this._currentStep = initialStep;
         }
         finally
@@ -109,19 +130,60 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
     private string StepTitle(int step) => step switch
     {
-        1 => L("1. Brand & Identity", "1. Thương hiệu & Nhận diện"),
-        2 => L("2. Web Address & Email", "2. Địa chỉ Web & Email"),
-        3 => L("3. Who can play", "3. Ai có thể chơi"),
-        4 => L("4. Payments, Bank QR & VIP", "4. Thanh toán, VietQR & VIP"),
-        _ => L("5. Finish & Sync", "5. Hoàn tất & Đồng bộ"),
+        1 => L("1. Name & Address", "1. Tên & Địa chỉ"),
+        2 => L("2. Who can play", "2. Ai có thể chơi"),
+        _ => L("3. Payments & Finish", "3. Thanh toán & Hoàn tất"),
     };
 
     private void GoToStep(int step)
     {
         this._errors.Clear();
         this._statusMessage = null;
-        this._currentStep = Math.Clamp(step, 1, 5);
+        this._currentStep = Math.Clamp(step, 1, 3);
         this._snapshot.Checklist = this.WizardService.SetCurrentStep(this._currentStep);
+    }
+
+    private void OnSmtpEnabledChanged()
+    {
+        if (this._snapshot.NetworkAndMail.SmtpEnabled)
+        {
+            this._emailExpanded = true;
+            SetupWizardSmtpProviders.ApplyPreset(this._snapshot.NetworkAndMail);
+        }
+        else
+        {
+            this._emailExpanded = false;
+        }
+    }
+
+    private void OnSmtpProviderChanged()
+    {
+        if (this._snapshot.NetworkAndMail.SmtpProvider is SetupWizardSmtpProviders.Gmail or SetupWizardSmtpProviders.Outlook)
+        {
+            SetupWizardSmtpProviders.ApplyPreset(this._snapshot.NetworkAndMail);
+        }
+    }
+
+    private async Task CheckAddressAsync()
+    {
+        if (this._busy)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._addressCheckResult = null;
+        try
+        {
+            this._addressCheckResult = await this.WizardService.CheckAddressReachabilityAsync(
+                this._snapshot.NetworkAndMail,
+                this._snapshot.Seasons,
+                IsVi).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._busy = false;
+        }
     }
 
     private async Task SaveStep1Async(bool advance)
@@ -136,57 +198,28 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._statusMessage = null;
         try
         {
-            var errors = await this.WizardService.SaveStep1BrandAsync(this._snapshot.Brand, IsVi).ConfigureAwait(true);
-            if (errors.Count > 0)
+            var brandErrors = await this.WizardService.SaveStep1BrandAsync(this._snapshot.Brand, IsVi).ConfigureAwait(true);
+            var networkErrors = await this.WizardService.SaveStep2NetworkAndMailAsync(
+                this._snapshot.NetworkAndMail,
+                this._snapshot.IsHostComputer,
+                IsVi).ConfigureAwait(true);
+
+            this._errors.AddRange(brandErrors);
+            this._errors.AddRange(networkErrors);
+            if (this._errors.Count > 0)
             {
-                this._errors.AddRange(errors);
                 return;
             }
 
+            // Ensure password field is never retained in memory after saving.
+            this._snapshot.NetworkAndMail.SmtpPassword = string.Empty;
             this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = L("Brand & Identity saved.", "Đã lưu Thương hiệu & Nhận diện.");
+            this._statusMessage = L("Name, address, and email settings saved.", "Đã lưu tên, địa chỉ và cài đặt email.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
                 this._currentStep = 2;
                 this._snapshot.Checklist = this.WizardService.SetCurrentStep(2);
-            }
-        }
-        finally
-        {
-            this._busy = false;
-        }
-    }
-
-    private async Task SaveStep2Async(bool advance)
-    {
-        if (this._busy)
-        {
-            return;
-        }
-
-        this._busy = true;
-        this._errors.Clear();
-        this._statusMessage = null;
-        try
-        {
-            var errors = await this.WizardService.SaveStep2NetworkAndMailAsync(
-                this._snapshot.NetworkAndMail,
-                this._snapshot.IsHostComputer,
-                IsVi).ConfigureAwait(true);
-            if (errors.Count > 0)
-            {
-                this._errors.AddRange(errors);
-                return;
-            }
-
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
-            this._statusMessage = L("Public address & outbound email saved.", "Đã lưu địa chỉ công khai & email gửi đi.");
-            this.ToastService?.ShowSuccess(this._statusMessage);
-            if (advance)
-            {
-                this._currentStep = 3;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(3);
             }
         }
         finally
@@ -432,7 +465,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
     }
 
-    private async Task SaveStep3Async(bool advance)
+    private async Task SaveStep2Async(bool advance)
     {
         if (this._busy)
         {
@@ -474,8 +507,8 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
             {
-                this._currentStep = 4;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(4);
+                this._currentStep = 3;
+                this._snapshot.Checklist = this.WizardService.SetCurrentStep(3);
             }
         }
         finally
@@ -489,7 +522,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this.WizardService.RefreshVietQrPreview(this._snapshot.Payments);
     }
 
-    private async Task SaveStep4Async(bool advance)
+    private async Task SaveStep3PaymentsAsync()
     {
         if (this._busy)
         {
@@ -511,11 +544,6 @@ public partial class FinishSetup : ComponentBase, IDisposable
             this._snapshot.Checklist = this.WizardService.LoadChecklist();
             this._statusMessage = L("Payments, VietQR & VIP settings saved.", "Đã lưu cài đặt Thanh toán, VietQR & VIP.");
             this.ToastService?.ShowSuccess(this._statusMessage);
-            if (advance)
-            {
-                this._currentStep = 5;
-                this._snapshot.Checklist = this.WizardService.SetCurrentStep(5);
-            }
         }
         finally
         {

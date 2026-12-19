@@ -5,11 +5,8 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.ComponentModel.DataAnnotations;
-using System.Security.Claims;
-using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Properties;
-using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -386,19 +383,9 @@ public partial class Login : IAsyncDisposable
         // so it has to be loaded from the server.
         var returnUrl = ReturnUrlValidator.GetSafeReturnUrl(this.ReturnUrl, this.NavigationManager.BaseUri);
 
-        // Without a page to return to: if first-time admin setup is still incomplete/undismissed,
-        // auto-route straight into the guided /finish-setup wizard; otherwise open the Dashboard.
-        if (returnUrl.Length == 0
-            && claims.Any(c => string.Equals(c.Type, ClaimTypes.Role, StringComparison.Ordinal)
-                && string.Equals(c.Value, AdminRoles.Administrator, StringComparison.Ordinal))
-            && this.ServiceProvider.GetService<ISetupWizardService>()?.LoadChecklist().ShouldPromptWizard == true)
-        {
-            this.NavigationManager.NavigateTo("finish-setup");
-            return;
-        }
-
         // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
         // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
+        // Per owner rule K1 (11 Dec), /finish-setup is never forced on login — it opens only from the Dashboard checklist.
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 

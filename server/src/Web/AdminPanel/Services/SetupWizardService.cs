@@ -9,8 +9,10 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Mail;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
@@ -70,7 +72,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 var parsed = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson);
                 if (parsed is not null)
                 {
-                    parsed.CurrentStep = Math.Clamp(parsed.CurrentStep, 1, 5);
+                    parsed.CurrentStep = Math.Clamp(parsed.CurrentStep, 1, 3);
                     return parsed;
                 }
             }
@@ -87,7 +89,7 @@ public sealed class SetupWizardService : ISetupWizardService
     public void SaveChecklist(SetupWizardChecklistState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
+        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 3);
         try
         {
             var backend = this.ResolveChecklistBackend();
@@ -151,7 +153,7 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             var state = this.LoadChecklist();
             state.GameName = true;
-            state.CurrentStep = Math.Max(state.CurrentStep, 2);
+            state.CurrentStep = Math.Max(state.CurrentStep, 1);
             this.SaveChecklist(state);
         }
 
@@ -197,9 +199,20 @@ public sealed class SetupWizardService : ISetupWizardService
             }
         }
 
+        if (draft.SmtpEnabled)
+        {
+            SetupWizardSmtpProviders.ApplyPreset(draft);
+        }
+
         var smtpHost = (draft.SmtpHost ?? string.Empty).Trim();
         var smtpFrom = (draft.SmtpFrom ?? string.Empty).Trim();
         var smtpUser = (draft.SmtpUserName ?? string.Empty).Trim();
+        if (draft.SmtpEnabled && draft.SmtpProvider is SetupWizardSmtpProviders.Gmail or SetupWizardSmtpProviders.Outlook)
+        {
+            smtpUser = smtpFrom;
+            draft.SmtpUserName = smtpUser;
+        }
+
         if (draft.SmtpPort is < 1 or > 65535)
         {
             validationErrors.Add(L(
@@ -258,29 +271,45 @@ public sealed class SetupWizardService : ISetupWizardService
 
         if (this._services.GetService<WebsiteMailSettingsStore>() is { } mailStore)
         {
-            try
+            var existingMail = mailStore.Read();
+            if (draft.SmtpEnabled
+                || existingMail.Enabled
+                || !string.IsNullOrWhiteSpace(draft.SmtpPassword)
+                || !string.IsNullOrWhiteSpace(smtpFrom))
             {
-                var nextMail = new WebsiteMailSettings
+                try
                 {
-                    Enabled = draft.SmtpEnabled,
-                    Host = smtpHost,
-                    Port = draft.SmtpPort,
-                    From = smtpFrom,
-                    UserName = smtpUser,
-                };
-                mailStore.Save(nextMail, draft.SmtpPassword);
-                draft.SmtpPassword = string.Empty;
-                draft.SmtpHasSavedPassword = mailStore.Read().HasPassword;
+                    var nextMail = new WebsiteMailSettings
+                    {
+                        Enabled = draft.SmtpEnabled,
+                        Host = smtpHost,
+                        Port = draft.SmtpPort,
+                        From = smtpFrom,
+                        UserName = smtpUser,
+                    };
+                    mailStore.Save(nextMail, draft.SmtpPassword);
+                    draft.SmtpPassword = string.Empty;
+                    draft.SmtpHasSavedPassword = mailStore.Read().HasPassword;
+                }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or CryptographicException)
+                {
+                    draft.SmtpPassword = string.Empty;
+                    this._logger.LogWarning(ex, "Couldn't save outbound SMTP settings from wizard.");
+                    validationErrors.Add(L(
+                        isVi,
+                        "Could not save SMTP settings. Check host, port, sender email, and disk permissions.",
+                        "Không thể lưu cài đặt SMTP. Hãy kiểm tra máy chủ, cổng, email gửi và quyền ghi tệp."));
+                    return validationErrors;
+                }
             }
-            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or CryptographicException)
+            else
             {
-                this._logger.LogWarning(ex, "Couldn't save outbound SMTP settings from wizard.");
-                validationErrors.Add(L(
-                    isVi,
-                    "Could not save SMTP settings. Check host, port, sender email, and disk permissions.",
-                    "Không thể lưu cài đặt SMTP. Hãy kiểm tra máy chủ, cổng, email gửi và quyền ghi tệp."));
-                return validationErrors;
+                draft.SmtpPassword = string.Empty;
             }
+        }
+        else
+        {
+            draft.SmtpPassword = string.Empty;
         }
 
         var checklist = this.LoadChecklist();
@@ -294,9 +323,67 @@ public sealed class SetupWizardService : ISetupWizardService
             checklist.Email = true;
         }
 
-        checklist.CurrentStep = Math.Max(checklist.CurrentStep, 3);
+        checklist.CurrentStep = Math.Max(checklist.CurrentStep, 1);
         this.SaveChecklist(checklist);
         return [];
+    }
+
+    /// <inheritdoc />
+    public async Task<SetupWizardAddressCheckResult> CheckAddressReachabilityAsync(
+        SetupWizardNetworkAndMailDraft network,
+        SetupWizardSeasonsDraft seasons,
+        bool isVi,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(network);
+        ArgumentNullException.ThrowIfNull(seasons);
+
+        var target = (network.PublicAddress ?? string.Empty).Trim();
+        var webPort = network.WebPort is >= 1 and <= 65535 ? network.WebPort : 8080;
+        var baseConnectPort = 44406;
+        if (this._services.GetService<IHostSettingsService>() is { } settingsService)
+        {
+            try
+            {
+                var host = settingsService.Load();
+                if (host.ConnectServerPort is >= 1 and <= 65535)
+                {
+                    baseConnectPort = host.ConnectServerPort;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Fall back to default ConnectServer port.
+            }
+        }
+
+        var seasonPorts = new List<(string SeasonKey, string Label, int Port)>();
+        if (seasons.SeasonSixEnabled)
+        {
+            seasonPorts.Add((HnmoSeasonInstance.SeasonSix, "Season 6.3", baseConnectPort));
+        }
+
+        if (seasons.SeasonNineEnabled)
+        {
+            seasonPorts.Add((HnmoSeasonInstance.SeasonNine, "Season 9", baseConnectPort + HnmoSeasonInstance.SeasonNinePortOffset));
+        }
+
+        if (seasons.ArenaEnabled)
+        {
+            seasonPorts.Add((HnmoSeasonInstance.Arena, "Arena", baseConnectPort + HnmoSeasonInstance.ArenaPortOffset));
+        }
+
+        if (seasons.ClassicEnabled)
+        {
+            seasonPorts.Add((HnmoSeasonInstance.Classic, "Classic 0.97d", baseConnectPort + HnmoSeasonInstance.ClassicPortOffset));
+        }
+
+        if (this._services.GetService<ISetupWizardReachabilityProber>() is { } prober)
+        {
+            return await prober.CheckAsync(target, webPort, seasonPorts, isVi, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await ProbeReachabilitySafelyAsync(target, webPort, seasonPorts, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -320,8 +407,8 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             return new SetupWizardSmtpTestResult(
                 false,
-                L(false, "Save Step 2 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 2 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."),
-                L(true, "Save Step 2 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 2 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."));
+                L(false, "Save Step 1 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 1 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."),
+                L(true, "Save Step 1 with outbound email (SMTP) enabled before sending a test.", "Hãy lưu Bước 1 với chế độ gửi email (SMTP) đang bật trước khi gửi thử."));
         }
 
         var mailSender = this._services.GetService<IWebsiteConfirmationMail>();
@@ -746,7 +833,7 @@ public sealed class SetupWizardService : ISetupWizardService
     public SetupWizardChecklistState SetCurrentStep(int step)
     {
         var state = this.LoadChecklist();
-        state.CurrentStep = Math.Clamp(step, 1, 5);
+        state.CurrentStep = Math.Clamp(step, 1, 3);
         this.SaveChecklist(state);
         return state;
     }
@@ -766,7 +853,7 @@ public sealed class SetupWizardService : ISetupWizardService
 
         state.WizardCompleted = true;
         state.WizardDismissed = false;
-        state.CurrentStep = 5;
+        state.CurrentStep = 3;
         state.CompletedAtUtc ??= DateTime.UtcNow;
         this.SaveChecklist(state);
         return state;
@@ -787,7 +874,7 @@ public sealed class SetupWizardService : ISetupWizardService
     {
         var state = this.LoadChecklist();
         state.WizardDismissed = false;
-        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 5);
+        state.CurrentStep = Math.Clamp(state.CurrentStep, 1, 3);
         this.SaveChecklist(state);
         return state;
     }
@@ -865,6 +952,238 @@ public sealed class SetupWizardService : ISetupWizardService
         }
 
         return null;
+    }
+
+    private static async Task<SetupWizardAddressCheckResult> ProbeReachabilitySafelyAsync(
+        string publicAddress,
+        int webPort,
+        IReadOnlyList<(string SeasonKey, string Label, int Port)> seasonPorts,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(publicAddress)
+            || publicAddress.Length > 253
+            || publicAddress.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '/' or '\\' or '?' or '#' or '@')
+            || Uri.CheckHostName(publicAddress) == UriHostNameType.Unknown)
+        {
+            return new SetupWizardAddressCheckResult(
+                publicAddress,
+                WebsiteReachable: false,
+                WebsitePort: webPort,
+                Blocked: true,
+                SummaryEn: "Enter a valid domain name or IP address (without http:// or paths) before checking.",
+                SummaryVi: "Hãy nhập tên miền hoặc địa chỉ IP hợp lệ (không kèm http:// hoặc đường dẫn) trước khi kiểm tra.",
+                SeasonPorts: []);
+        }
+
+        IPAddress? targetIp = null;
+        if (publicAddress.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            targetIp = IPAddress.Loopback;
+        }
+        else if (IPAddress.TryParse(publicAddress, out var parsedIp))
+        {
+            var normalized = parsedIp.IsIPv4MappedToIPv6 ? parsedIp.MapToIPv4() : parsedIp;
+            if (IPAddress.IsLoopback(normalized))
+            {
+                targetIp = IPAddress.Loopback;
+            }
+            else if (IsAllowedPublicIp(normalized))
+            {
+                targetIp = normalized;
+            }
+            else
+            {
+                return new SetupWizardAddressCheckResult(
+                    publicAddress,
+                    WebsiteReachable: false,
+                    WebsitePort: webPort,
+                    Blocked: true,
+                    SummaryEn: "For security, only localhost or a public IP/domain can be probed (private, link-local, and metadata addresses are blocked).",
+                    SummaryVi: "Vì lý do bảo mật, chỉ kiểm tra localhost hoặc IP/tên miền công khai (chặn địa chỉ nội bộ, link-local và metadata).",
+                    SeasonPorts: []);
+            }
+        }
+        else
+        {
+            try
+            {
+                using var dnsCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                dnsCts.CancelAfter(TimeSpan.FromSeconds(2));
+                var resolved = await Dns.GetHostAddressesAsync(publicAddress, dnsCts.Token).ConfigureAwait(false);
+                if (resolved.Length == 0)
+                {
+                    return new SetupWizardAddressCheckResult(
+                        publicAddress,
+                        WebsiteReachable: false,
+                        WebsitePort: webPort,
+                        Blocked: false,
+                        SummaryEn: $"Could not resolve DNS for {publicAddress}.",
+                        SummaryVi: $"Không thể phân giải DNS cho {publicAddress}.",
+                        SeasonPorts: []);
+                }
+
+                foreach (var address in resolved)
+                {
+                    var normalized = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+                    if (!IsAllowedPublicIp(normalized))
+                    {
+                        return new SetupWizardAddressCheckResult(
+                            publicAddress,
+                            WebsiteReachable: false,
+                            WebsitePort: webPort,
+                            Blocked: true,
+                            SummaryEn: "Blocked: hostname resolves to a private, loopback, link-local, or reserved address.",
+                            SummaryVi: "Bị chặn: tên miền trỏ tới địa chỉ nội bộ, loopback, link-local hoặc dành riêng.",
+                            SeasonPorts: []);
+                    }
+                }
+
+                targetIp = resolved[0].IsIPv4MappedToIPv6 ? resolved[0].MapToIPv4() : resolved[0];
+            }
+            catch (Exception ex) when (ex is SocketException or OperationCanceledException or ArgumentException)
+            {
+                return new SetupWizardAddressCheckResult(
+                    publicAddress,
+                    WebsiteReachable: false,
+                    WebsitePort: webPort,
+                    Blocked: false,
+                    SummaryEn: $"DNS lookup timed out or failed for {publicAddress}.",
+                    SummaryVi: $"Tra cứu DNS thất bại hoặc quá thời gian cho {publicAddress}.",
+                    SeasonPorts: []);
+            }
+        }
+
+        var ipLiteral = targetIp.AddressFamily == AddressFamily.InterNetworkV6 ? $"[{targetIp}]" : targetIp.ToString();
+        var websiteReachable = false;
+        try
+        {
+            using var handler = new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseProxy = false,
+            };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(2) };
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{Uri.UriSchemeHttp}://{ipLiteral}:{webPort}/");
+            request.Headers.Host = publicAddress;
+            using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            websiteReachable = (int)response.StatusCode is >= 100 and < 500;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            websiteReachable = false;
+        }
+
+        var portResults = new List<SetupWizardPortCheckResult>(seasonPorts.Count);
+        foreach (var (seasonKey, label, port) in seasonPorts)
+        {
+            var isOpen = await ProbeTcpPortAsync(targetIp, port, cancellationToken).ConfigureAwait(false);
+            portResults.Add(new SetupWizardPortCheckResult(
+                seasonKey,
+                label,
+                port,
+                isOpen,
+                isOpen ? $"Port {port} is open." : $"Port {port} is closed or unreachable.",
+                isOpen ? $"Cổng {port} đang mở." : $"Cổng {port} đang đóng hoặc không thể kết nối."));
+        }
+
+        var allPortsOpen = portResults.All(p => p.IsOpen);
+        var summaryEn = websiteReachable && allPortsOpen
+            ? $"Website (:{webPort}) and all {portResults.Count} enabled season port(s) are reachable on {publicAddress}."
+            : !websiteReachable
+                ? $"Website (:{webPort}) did not answer on {publicAddress}. Check firewall/port forwarding."
+                : "Website responded, but one or more enabled season game ports appear closed.";
+        var summaryVi = websiteReachable && allPortsOpen
+            ? $"Website (:{webPort}) và cả {portResults.Count} cổng mùa giải đang bật đều kết nối được trên {publicAddress}."
+            : !websiteReachable
+                ? $"Website (:{webPort}) không phản hồi trên {publicAddress}. Hãy kiểm tra tường lửa/mở cổng."
+                : "Website đã phản hồi nhưng một hoặc nhiều cổng game của mùa giải đang bật bị đóng.";
+
+        return new SetupWizardAddressCheckResult(
+            publicAddress,
+            websiteReachable,
+            webPort,
+            Blocked: false,
+            summaryEn,
+            summaryVi,
+            portResults);
+    }
+
+    private static async Task<bool> ProbeTcpPortAsync(IPAddress targetIp, int port, CancellationToken cancellationToken)
+    {
+        if (port is < 1 or > 65535)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
+            using var client = new TcpClient(targetIp.AddressFamily);
+            await client.ConnectAsync(targetIp, port, timeoutCts.Token).ConfigureAwait(false);
+            return client.Connected;
+        }
+        catch (Exception ex) when (ex is SocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsAllowedPublicIp(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6)
+        {
+            address = address.MapToIPv4();
+        }
+
+        if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any))
+        {
+            return false;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = address.GetAddressBytes();
+            if (b[0] is 0 or 10 or 127 || b[0] >= 224)
+            {
+                return false;
+            }
+
+            if (b[0] == 100 && b[1] is >= 64 and <= 127)
+            {
+                return false;
+            }
+
+            if (b[0] == 169 && b[1] == 254)
+            {
+                return false;
+            }
+
+            if (b[0] == 172 && b[1] is >= 16 and <= 31)
+            {
+                return false;
+            }
+
+            if (b[0] == 192 && b[1] == 168)
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6Multicast || address.IsIPv6Teredo)
+            {
+                return false;
+            }
+
+            var b = address.GetAddressBytes();
+            return (b[0] & 0xFE) != 0xFC;
+        }
+
+        return false;
     }
 
     private static string BuildVipSummary(VipConfiguration vip)
@@ -1033,6 +1352,8 @@ public sealed class SetupWizardService : ISetupWizardService
                 draft.SmtpPort = mail.Port;
                 draft.SmtpFrom = mail.From;
                 draft.SmtpUserName = mail.UserName;
+                draft.SmtpProvider = SetupWizardSmtpProviders.InferFromHost(mail.Host);
+                draft.SmtpPassword = string.Empty;
                 draft.SmtpHasSavedPassword = mail.HasPassword;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)

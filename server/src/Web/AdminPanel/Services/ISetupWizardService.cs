@@ -26,20 +26,20 @@ public interface ISetupWizardService
     /// <param name="state">The state to save.</param>
     void SaveChecklist(SetupWizardChecklistState state);
 
-    /// <summary>Loads the full 5-step wizard snapshot.</summary>
+    /// <summary>Loads the full 3-step wizard snapshot.</summary>
     /// <param name="isHostComputer">Whether the request originates directly from the host computer.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The loaded wizard snapshot.</returns>
     Task<SetupWizardSnapshot> LoadAsync(bool isHostComputer, CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 1 (Brand &amp; Identity) and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 1 (Name &amp; Identity) and updates the checklist.</summary>
     /// <param name="draft">The brand draft.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Validation errors, or empty when saved.</returns>
     Task<IReadOnlyList<string>> SaveStep1BrandAsync(SetupWizardBrandDraft draft, bool isVi, CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 2 (Public Address &amp; Outbound Email) and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 1 (Public Address &amp; optional Outbound Email) and updates the checklist.</summary>
     /// <param name="draft">The network and SMTP draft.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
@@ -51,35 +51,50 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Sends a Step 2 SMTP verification test email to <paramref name="recipientEmail"/>.</summary>
+    /// <summary>
+    /// Safely checks website reachability and whether each enabled season's game port is open
+    /// for the configured address (strictly SSRF-safe, bounded timeouts, no proxy/redirects).
+    /// </summary>
+    /// <param name="network">Step 1 network settings (public address and internal web port).</param>
+    /// <param name="seasons">Active season flags determining which game ports to check.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be used.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Website and per-season port check results.</returns>
+    Task<SetupWizardAddressCheckResult> CheckAddressReachabilityAsync(
+        SetupWizardNetworkAndMailDraft network,
+        SetupWizardSeasonsDraft seasons,
+        bool isVi,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends a Step 1 optional SMTP verification test email to <paramref name="recipientEmail"/>.</summary>
     /// <param name="recipientEmail">The destination email address.</param>
     /// <param name="isVi">Whether Vietnamese messages should be used.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The test send outcome.</returns>
     Task<SetupWizardSmtpTestResult> TestStep2SmtpAsync(string recipientEmail, bool isVi, CancellationToken cancellationToken = default);
 
-    /// <summary>Refreshes Step 3 Hub account link status.</summary>
+    /// <summary>Refreshes Step 2 Hub account link status.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The latest link status.</returns>
     Task<SetupWizardHubLinkStatus> RefreshHubLinkStatusAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Starts a Step 3 Hub account PKCE sign-in flow.</summary>
+    /// <summary>Starts a Step 2 Hub account PKCE sign-in flow.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The start result.</returns>
     Task<SetupWizardHubLinkStartResult> StartHubLinkAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Polls an active Step 3 Hub account link session.</summary>
+    /// <summary>Polls an active Step 2 Hub account link session.</summary>
     /// <param name="sessionId">The session identifier.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The poll result.</returns>
     Task<SetupWizardHubLinkPollResult> PollHubLinkAsync(string sessionId, CancellationToken cancellationToken = default);
 
-    /// <summary>Unlinks the Step 3 Hub account from this folder.</summary>
+    /// <summary>Unlinks the Step 2 Hub account from this folder.</summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The unlink result.</returns>
     Task<SetupWizardHubLinkUnlinkResult> UnlinkHubLinkAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 3 active seasons and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 2 active seasons and updates the checklist.</summary>
     /// <param name="draft">The seasons draft.</param>
     /// <param name="hubLink">Current Hub account link status.</param>
     /// <param name="isHostComputer">Whether the caller is on the host computer.</param>
@@ -93,7 +108,7 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Validates and saves Step 4 (Payments, Bank QR &amp; VIP) and updates the checklist.</summary>
+    /// <summary>Validates and saves Step 3 (Payments, Bank QR &amp; VIP) and updates the checklist.</summary>
     /// <param name="draft">The payments draft.</param>
     /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -142,8 +157,8 @@ public interface ISetupWizardService
         bool isVi,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Persists the current wizard step (1–5) for resume support.</summary>
-    /// <param name="step">The step index (1–5).</param>
+    /// <summary>Persists the current wizard step (1–3) for resume support.</summary>
+    /// <param name="step">The step index (1–3).</param>
     /// <returns>The updated checklist state.</returns>
     SetupWizardChecklistState SetCurrentStep(int step);
 
@@ -244,7 +259,7 @@ public interface ISetupWizardSeasonsAdapter
 }
 
 /// <summary>
-/// Adapter seam for Step 4 Payments, Bank QR &amp; VIP settings.
+/// Adapter seam for Step 3 Payments, Bank QR &amp; VIP settings.
 /// </summary>
 public interface ISetupWizardPaymentsAdapter
 {
@@ -280,7 +295,27 @@ public interface ISetupWizardPlayerGoogleTester
 }
 
 /// <summary>
-/// Persisted state for the Dashboard <c>#finish-setup-checklist</c> and the post-login
+/// Adapter seam for safely probing website reachability and enabled season game ports.
+/// </summary>
+public interface ISetupWizardReachabilityProber
+{
+    /// <summary>Probes website reachability and the supplied season game ports for <paramref name="publicAddress"/>.</summary>
+    /// <param name="publicAddress">Configured public host name or IP address.</param>
+    /// <param name="webPort">Configured website port.</param>
+    /// <param name="seasonPorts">Enabled season keys paired with their game TCP ports.</param>
+    /// <param name="isVi">Whether Vietnamese messages should be used.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The reachability check result.</returns>
+    Task<SetupWizardAddressCheckResult> CheckAsync(
+        string publicAddress,
+        int webPort,
+        IReadOnlyList<(string SeasonKey, string Label, int Port)> seasonPorts,
+        bool isVi,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// Persisted state for the Dashboard <c>#finish-setup-checklist</c> and the
 /// <c>/finish-setup</c> wizard (<c>host.setupChecklist</c> / <c>default</c>).
 /// </summary>
 public sealed class SetupWizardChecklistState
@@ -300,13 +335,13 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets a value indicating whether outbound SMTP email has been configured.</summary>
     public bool Email { get; set; }
 
-    /// <summary>Gets or sets a value indicating whether the 5-step setup wizard was finished.</summary>
+    /// <summary>Gets or sets a value indicating whether the 3-step setup wizard was finished.</summary>
     public bool WizardCompleted { get; set; }
 
     /// <summary>Gets or sets a value indicating whether the host skipped or dismissed the setup wizard prompt.</summary>
     public bool WizardDismissed { get; set; }
 
-    /// <summary>Gets or sets the last visited wizard step (1–5) for resume support.</summary>
+    /// <summary>Gets or sets the last visited wizard step (1–3) for resume support.</summary>
     public int CurrentStep { get; set; } = 1;
 
     /// <summary>
@@ -351,7 +386,7 @@ public sealed class SetupWizardChecklistState
         Email = this.Email,
         WizardCompleted = this.WizardCompleted,
         WizardDismissed = this.WizardDismissed,
-        CurrentStep = Math.Clamp(this.CurrentStep, 1, 5),
+        CurrentStep = Math.Clamp(this.CurrentStep, 1, 3),
         ClassicSelected = this.ClassicSelected,
         PlayerGoogleSkipped = this.PlayerGoogleSkipped,
         PlayerGoogleConfigured = this.PlayerGoogleConfigured,
@@ -386,20 +421,87 @@ public sealed class SetupWizardBrandDraft
     public string EffectiveName => string.IsNullOrWhiteSpace(this.Name) ? DefaultDisplayName : this.Name.Trim();
 }
 
-/// <summary>Step 2 draft model for Public Address &amp; Outbound Email (SMTP).</summary>
+/// <summary>SMTP provider presets for the simplified optional email picker.</summary>
+public static class SetupWizardSmtpProviders
+{
+    /// <summary>Gmail SMTP preset (<c>smtp.gmail.com:587</c>).</summary>
+    public const string Gmail = "gmail";
+
+    /// <summary>Outlook / Microsoft 365 SMTP preset (<c>smtp.office365.com:587</c>).</summary>
+    public const string Outlook = "outlook";
+
+    /// <summary>Custom SMTP server (expands all SMTP fields).</summary>
+    public const string Other = "other";
+
+    /// <summary>Infers the picker choice from a saved SMTP host name.</summary>
+    /// <param name="host">The saved SMTP host name.</param>
+    /// <returns><see cref="Gmail"/>, <see cref="Outlook"/>, or <see cref="Other"/>.</returns>
+    public static string InferFromHost(string? host)
+    {
+        var normalized = (host ?? string.Empty).Trim();
+        if (normalized.Length == 0 || normalized.Equals("smtp.gmail.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return Gmail;
+        }
+
+        if (normalized.Equals("smtp.office365.com", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("smtp-mail.outlook.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return Outlook;
+        }
+
+        return Other;
+    }
+
+    /// <summary>Auto-fills SMTP host, port, and username for <see cref="Gmail"/> and <see cref="Outlook"/> presets.</summary>
+    /// <param name="draft">The network/mail draft to normalize.</param>
+    public static void ApplyPreset(SetupWizardNetworkAndMailDraft draft)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        switch (draft.SmtpProvider)
+        {
+            case Gmail:
+                draft.SmtpHost = "smtp.gmail.com";
+                draft.SmtpPort = 587;
+                if (!string.IsNullOrWhiteSpace(draft.SmtpFrom))
+                {
+                    draft.SmtpUserName = draft.SmtpFrom.Trim();
+                }
+
+                break;
+            case Outlook:
+                draft.SmtpHost = "smtp.office365.com";
+                draft.SmtpPort = 587;
+                if (!string.IsNullOrWhiteSpace(draft.SmtpFrom))
+                {
+                    draft.SmtpUserName = draft.SmtpFrom.Trim();
+                }
+
+                break;
+            default:
+                draft.SmtpProvider = Other;
+                break;
+        }
+    }
+}
+
+/// <summary>Step 1 draft model for Public Address &amp; optional Outbound Email (SMTP).</summary>
 public sealed class SetupWizardNetworkAndMailDraft
 {
     /// <summary>Gets or sets the public host name or IP address players use.</summary>
     public string PublicAddress { get; set; } = "localhost";
 
-    /// <summary>Gets or sets the web game port.</summary>
+    /// <summary>Gets or sets the web game port (preserved from host settings).</summary>
     public int WebPort { get; set; } = 8080;
 
-    /// <summary>Gets or sets the optional ConnectServer/GameServer gateway host setting.</summary>
+    /// <summary>Gets or sets the optional ConnectServer/GameServer gateway host setting (preserved from host settings).</summary>
     public string GameAddress { get; set; } = string.Empty;
 
     /// <summary>Gets or sets a value indicating whether outbound account verification email is enabled.</summary>
     public bool SmtpEnabled { get; set; }
+
+    /// <summary>Gets or sets the SMTP provider preset (<c>gmail</c>, <c>outlook</c>, or <c>other</c>).</summary>
+    public string SmtpProvider { get; set; } = SetupWizardSmtpProviders.Gmail;
 
     /// <summary>Gets or sets the SMTP server host name.</summary>
     public string SmtpHost { get; set; } = string.Empty;
@@ -472,7 +574,7 @@ public sealed class SetupWizardSeasonsDraft
         + (this.ClassicEnabled ? 1 : 0);
 }
 
-/// <summary>Step 4 draft model for Bank Top-Ups (VietQR) and VIP Tiers.</summary>
+/// <summary>Step 3 draft model for Bank Top-Ups (VietQR) and VIP Tiers.</summary>
 public sealed class SetupWizardPaymentsDraft
 {
     /// <summary>Gets or sets a value indicating whether bank transfer top-ups (VietQR) are active.</summary>
@@ -539,18 +641,50 @@ public sealed class SetupWizardSnapshot
     /// <summary>Gets or sets Step 3 optional player Google Sign-Up settings.</summary>
     public SetupWizardPlayerGoogleDraft PlayerGoogle { get; set; } = new();
 
-    /// <summary>Gets or sets Step 4 payments, VietQR, and VIP settings.</summary>
+    /// <summary>Gets or sets Step 3 payments, VietQR, and VIP settings.</summary>
     public SetupWizardPaymentsDraft Payments { get; set; } = new();
 
     /// <summary>Gets or sets a value indicating whether the request came directly from the host computer.</summary>
     public bool IsHostComputer { get; set; }
 }
 
-/// <summary>Result of sending a Step 2 SMTP verification test message.</summary>
+/// <summary>Result of sending an optional SMTP verification test message.</summary>
 /// <param name="Succeeded">Whether the SMTP send succeeded.</param>
 /// <param name="MessageEn">English summary message.</param>
 /// <param name="MessageVi">Vietnamese summary message.</param>
 public sealed record SetupWizardSmtpTestResult(bool Succeeded, string MessageEn, string MessageVi);
+
+/// <summary>Port reachability check outcome for a single enabled season.</summary>
+/// <param name="SeasonKey">Canonical season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+/// <param name="Label">Display label (e.g. <c>Season 6.3</c>).</param>
+/// <param name="Port">Checked TCP game port.</param>
+/// <param name="IsOpen">Whether a TCP connection succeeded within the timeout.</param>
+/// <param name="MessageEn">English status message.</param>
+/// <param name="MessageVi">Vietnamese status message.</param>
+public sealed record SetupWizardPortCheckResult(
+    string SeasonKey,
+    string Label,
+    int Port,
+    bool IsOpen,
+    string MessageEn,
+    string MessageVi);
+
+/// <summary>Combined result of checking website reachability and enabled season game ports.</summary>
+/// <param name="TargetAddress">Normalized target host/IP checked.</param>
+/// <param name="WebsiteReachable">Whether the website port responded cleanly.</param>
+/// <param name="WebsitePort">Website port checked.</param>
+/// <param name="Blocked">Whether the check was refused for safety (e.g. private/internal/invalid host).</param>
+/// <param name="SummaryEn">English summary message.</param>
+/// <param name="SummaryVi">Vietnamese summary message.</param>
+/// <param name="SeasonPorts">Per-season TCP port probe outcomes for enabled seasons.</param>
+public sealed record SetupWizardAddressCheckResult(
+    string TargetAddress,
+    bool WebsiteReachable,
+    int WebsitePort,
+    bool Blocked,
+    string SummaryEn,
+    string SummaryVi,
+    IReadOnlyList<SetupWizardPortCheckResult> SeasonPorts);
 
 /// <summary>
 /// Safe offline-verifiable summary of the HNMO Hub account link shown in Step 3.
