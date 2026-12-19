@@ -17,6 +17,8 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     private weak var originalUiDelegate: WKUIDelegate?
     private var savedHttpsOrigins: Set<String> = []
     private var pendingDeepLinkUrl: String?
+    private let unifiedNativeScriptMarker = "/* __HNMO_UNIFIED_NATIVE_BRIDGE__ */"
+    private var currentUnifiedNativeScript: WKUserScript?
 
     // Keep accounts.google.com out of SFSafariViewController until external PKCE + hnmo:// ticket handoff lands.
     private let externalHosts = [
@@ -284,8 +286,21 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
     }
 
     private func refreshUserScripts(on ucc: WKUserContentController) {
+        // WKUserContentController only exposes removeAllUserScripts(); preserve Capacitor's
+        // and any other non-HNMO scripts in original order before re-adding our updated script.
+        let preservedScripts = ucc.userScripts.filter { script in
+            if let current = currentUnifiedNativeScript, script === current {
+                return false
+            }
+            return !script.source.contains(unifiedNativeScriptMarker)
+        }
+        let nextScript = buildUnifiedNativeUserScript()
+        currentUnifiedNativeScript = nextScript
         ucc.removeAllUserScripts()
-        ucc.addUserScript(buildUnifiedNativeUserScript())
+        for script in preservedScripts {
+            ucc.addUserScript(script)
+        }
+        ucc.addUserScript(nextScript)
     }
 
     override func webViewConfiguration(for instanceConfiguration: CAPInstanceConfiguration) -> WKWebViewConfiguration {
@@ -638,6 +653,21 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         case "hideKeyboard":
             view.endEditing(true)
 
+        case "exitApp":
+            // Apple HIG / App Store Review disallows exit(0); in store mode return cleanly to the
+            // bundled launcher, and in non-store builds gracefully suspend to background via public selector.
+            view.endEditing(true)
+            UIApplication.shared.isIdleTimerDisabled = false
+            if storeMode {
+                presentedViewController?.dismiss(animated: true, completion: nil)
+                if !isAuthorizedLauncherOrigin(webView?.url?.absoluteString),
+                   let target = URL(string: "\(launcherOrigin())/launcher.html") {
+                    webView?.load(URLRequest(url: target))
+                }
+            } else {
+                UIControl().sendAction(#selector(URLSessionTask.suspend), to: UIApplication.shared, for: nil)
+            }
+
         default:
             break
         }
@@ -652,6 +682,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
         let launchersJson = (try? String(data: JSONSerialization.data(withJSONObject: Array(launchers).sorted()), encoding: .utf8)) ?? "[\"capacitor://app.hnmo.local\"]"
 
         let js = """
+        \(unifiedNativeScriptMarker)
         (function(){
           var allowedOrigins = \(originsJson);
           var launcherOrigins = \(launchersJson);
@@ -686,6 +717,7 @@ final class HnmoBridgeViewController: CAPBridgeViewController, WKScriptMessageHa
             setOrientationMode: function(m){ post({ action: 'setOrientationMode', mode: String(m) }); },
             hideKeyboard: function(){ post({ action: 'hideKeyboard' }); },
             goToLauncher: function(){ post({ action: 'goToLauncher' }); },
+            exitApp: function(){ post({ action: 'exitApp' }); },
             getSafeAreaInsets: function(){ return window.__hnmoSafeArea; }
           };
           if (launcherOrigins.indexOf(window.location.origin) !== -1) {
