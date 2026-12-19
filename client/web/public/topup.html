@@ -50,9 +50,11 @@
 <body data-website-page="topup">
   <main>
     <header>
-      <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> · <span data-t="title">Top up coins</span></h1>
+      <h1><img data-brand-logo alt="" width="48" height="48" hidden><span data-game-name></span> · <span data-t="title">Top up coins</span> <span class="hn-beta-badge" id="paymentsBetaBadge" data-beta-badge="payments">Beta</span></h1>
       <div class="lang"><button type="button" data-lang="en">EN</button><button type="button" data-lang="vi">VN</button> <a href="/account.html?play=1" data-enter-game data-t="play">Play the game →</a></div>
     </header>
+
+    <div class="hn-payments-beta-notice" id="paymentsBetaNotice" role="note" data-beta-notice="payments"><span class="hn-beta-badge">Beta</span><span data-t="betaNotice">Payments are in beta. This server's host runs and is responsible for them; contact the host about any payment.</span></div>
 
     <section class="panel off" id="off" hidden><p data-t="off">Top-up by bank transfer isn't open yet. Ask the host.</p></section>
     <section class="panel off" id="storeModeTopupNotice" hidden><p data-t="storeModeOff">Coin top-up is unavailable inside this store app.</p></section>

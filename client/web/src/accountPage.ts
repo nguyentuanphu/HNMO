@@ -14,6 +14,7 @@ import { appendStoredItemHistory } from './accountStoredItemHistory.js';
 import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
+import { createPaymentsBetaBadge, createPaymentsBetaNotice } from './paymentsBetaNotice.js';
 import { AccountTransactionHistory } from './accountHistory.js';
 
 interface Credentials { loginName: string; password: string }
@@ -323,8 +324,10 @@ function showStoredItem(dialog: HTMLDialogElement, location: AccountTextKey, nam
 function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
+  const heading = node('h2', t('coins'));
+  heading.append(' ', createPaymentsBetaBadge(language));
   const topupLink = link('topup', 'topupHint', '/topup.html'); topupLink.dataset.hnmoTopupEntry = '1';
-  root.replaceChildren(node('h2', t('coins')), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
+  root.replaceChildren(heading, createPaymentsBetaNotice(language, 'accountCoinsBetaNotice'), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
   root.append(snapshot.history.length ? table([t('date'), t('coins'), t('amount'), t('reason'), t('status')], snapshot.history.map(g =>
     [sydney(g.createdAt), g.coinType, String(g.amount), historyReason(g), t(g.pending ? 'pending' : 'applied')])) : node('p', t('noHistory')));
   const actions = node('div'); actions.className = 'account-actions';

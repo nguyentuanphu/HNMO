@@ -88,9 +88,11 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     expired: 'Hết hạn (nếu đã chuyển, chủ server vẫn cộng được)',
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
     storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
+    betaNotice: 'Tính năng thanh toán đang ở giai đoạn beta. Chủ máy chủ này vận hành và chịu trách nhiệm về thanh toán; hãy liên hệ chủ máy chủ khi có vấn đề về thanh toán.',
   },
   en: {
     storeModeOff: 'Coin top-up is unavailable inside this store app.',
+    betaNotice: "Payments are in beta. This server's host runs and is responsible for them; contact the host about any payment.",
     create: 'Get my transfer code',
     creating: 'Creating…',
     errAccountNotFound: 'There is no such account. Check your login name.',

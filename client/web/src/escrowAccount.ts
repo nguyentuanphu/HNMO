@@ -2,6 +2,7 @@
 // Does not modify the core account HTML shell; callers mount via mountEscrowContractsSection(el, options).
 
 import { currentLanguage, onLanguageChange } from './i18n.js';
+import { createPaymentsBetaBadge, createPaymentsBetaNotice } from './paymentsBetaNotice.js';
 
 export interface EscrowAccountMountOptions {
   loginName: string;
@@ -106,6 +107,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     const title = document.createElement('h3');
     title.className = 'hnmo-escrow-title';
     title.textContent = t('Escrow Contracts (Shift+F6)', 'Hợp đồng Ký gửi (Shift+F6)');
+    title.append(' ', createPaymentsBetaBadge(lang()));
 
     const controls = document.createElement('div');
     controls.className = 'account-actions';
@@ -128,7 +130,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
     });
     controls.append(refreshBtn, helpBtn);
     head.append(title, controls);
-    wrap.append(head);
+    wrap.append(head, createPaymentsBetaNotice(lang(), 'accountEscrowBetaNotice'));
 
     if (showHelp) {
       const help = document.createElement('p');

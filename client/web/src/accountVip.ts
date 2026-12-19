@@ -1,6 +1,7 @@
 import type { VipCoinType, VipOfferView, VipOperation, VipStateView } from './vipModels.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { vipText, type VipTextKey } from './vipTexts.js';
+import { createPaymentsBetaBadge, createPaymentsBetaNotice } from './paymentsBetaNotice.js';
 
 export interface VipRealmOption {
   id: string;
@@ -235,7 +236,9 @@ export class AccountVip {
   private render(): void {
     this.root.hidden = !this.authenticated;
     if (!this.authenticated) { this.root.replaceChildren(); return; }
-    this.root.replaceChildren(this.node('h3', this.t('title')));
+    const heading = this.node('h3', this.t('title'));
+    heading.append(' ', createPaymentsBetaBadge(this.options.language()));
+    this.root.replaceChildren(heading, createPaymentsBetaNotice(this.options.language(), 'accountVipBetaNotice'));
     if (this.options.realms?.length) {
       const bar = this.node('div');
       bar.className = 'vip-realms';
