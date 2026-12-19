@@ -23,24 +23,35 @@ public class CashShopCoinService
     /// </summary>
     internal const int SummaryGrantCount = 50;
 
-    private readonly IPersistenceContextProvider _persistenceContextProvider;
+    private readonly IPersistenceContextProvider? _persistenceContextProvider;
     private readonly ISharedPersistenceContextProvider? _sharedPersistence;
-    private readonly IDataSource<GameConfiguration> _gameConfigurationSource;
+    private readonly IDataSource<GameConfiguration>? _gameConfigurationSource;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CashShopCoinService"/> class.
     /// </summary>
-    /// <param name="persistenceContextProvider">The persistence context provider.</param>
-    /// <param name="gameConfigurationSource">The game configuration source.</param>
+    /// <param name="persistenceContextProvider">The persistence context provider (optional when <paramref name="sharedPersistence"/> is supplied for world-free shared mode).</param>
+    /// <param name="gameConfigurationSource">The game configuration source (optional when <paramref name="sharedPersistence"/> is supplied for world-free shared mode).</param>
     /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
     public CashShopCoinService(
-        IPersistenceContextProvider persistenceContextProvider,
-        IDataSource<GameConfiguration> gameConfigurationSource,
+        IPersistenceContextProvider? persistenceContextProvider,
+        IDataSource<GameConfiguration>? gameConfigurationSource,
         ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         this._persistenceContextProvider = persistenceContextProvider;
         this._sharedPersistence = sharedPersistence;
         this._gameConfigurationSource = gameConfigurationSource;
+    }
+
+    /// <summary>
+    /// Creates a <see cref="CashShopCoinService"/> bound exclusively to a shared account provider without requiring a seeded world <see cref="GameConfiguration"/>.
+    /// </summary>
+    /// <param name="sharedPersistence">The shared persistence context provider.</param>
+    /// <returns>The world-free <see cref="CashShopCoinService"/>.</returns>
+    public static CashShopCoinService CreateSharedOnly(ISharedPersistenceContextProvider sharedPersistence)
+    {
+        ArgumentNullException.ThrowIfNull(sharedPersistence);
+        return new CashShopCoinService(null, null, sharedPersistence);
     }
 
     /// <summary>
@@ -220,7 +231,27 @@ public class CashShopCoinService
 
     private async ValueTask<IPlayerContext> CreateContextAsync(CancellationToken cancellationToken)
     {
+        if (this._gameConfigurationSource is null)
+        {
+            if (this._sharedPersistence is null)
+            {
+                throw new InvalidOperationException("Neither a shared persistence provider nor a world GameConfiguration source is available.");
+            }
+
+            return this._sharedPersistence.CreateSharedPlayerContext(null);
+        }
+
         var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateNewPlayerContext(gameConfiguration);
+        if (this._persistenceContextProvider is null)
+        {
+            if (this._sharedPersistence is null)
+            {
+                throw new InvalidOperationException("Neither a shared persistence provider nor a local persistence provider is available.");
+            }
+
+            return this._sharedPersistence.CreateSharedPlayerContext(gameConfiguration);
+        }
+
+        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateSharedPlayerContext(gameConfiguration);
     }
 }

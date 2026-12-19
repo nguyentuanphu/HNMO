@@ -86,6 +86,12 @@ public static class PostgresBootstrap
             text TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS ix_hnmo_chat_log_time_utc ON hnmo.chat_log (time_utc);
+        CREATE TABLE IF NOT EXISTS hnmo.shared_plugin_setting (
+            type_id UUID PRIMARY KEY,
+            is_active BOOLEAN NOT NULL,
+            custom_configuration TEXT NULL,
+            updated_utc TIMESTAMPTZ NOT NULL
+        );
         DO $$
         BEGIN
             IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'account') THEN

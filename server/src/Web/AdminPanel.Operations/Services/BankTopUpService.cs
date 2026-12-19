@@ -11,6 +11,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using Microsoft.Extensions.Logging;
@@ -93,6 +94,7 @@ public class BankTopUpService
     private readonly ILogger<BankTopUpService> _logger;
     private readonly BankTopUpPendingStore? _pendingStore;
     private readonly IPersistenceContextProvider? _persistence;
+    private readonly ISharedPlugInSettingsStore? _sharedPlugInSettings;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BankTopUpService"/> class.
@@ -101,12 +103,19 @@ public class BankTopUpService
     /// <param name="logger">The logger.</param>
     /// <param name="pending">The waiting top-ups; null for the server's state file.</param>
     /// <param name="persistence">Optional persistence provider used to read customized <see cref="TopUpMilestonesConfiguration.FileName"/>.</param>
-    public BankTopUpService(CashShopCoinService coins, ILogger<BankTopUpService> logger, BankTopUpPendingStore? pending = null, IPersistenceContextProvider? persistence = null)
+    /// <param name="sharedPlugInSettings">Optional shared plug-in settings store consulted first for <see cref="TopUpMilestonesPlugIn"/>.</param>
+    public BankTopUpService(
+        CashShopCoinService coins,
+        ILogger<BankTopUpService> logger,
+        BankTopUpPendingStore? pending = null,
+        IPersistenceContextProvider? persistence = null,
+        ISharedPlugInSettingsStore? sharedPlugInSettings = null)
     {
         this._coins = coins;
         this._logger = logger;
         this._pendingStore = pending;
         this._persistence = persistence;
+        this._sharedPlugInSettings = sharedPlugInSettings;
     }
 
     /// <summary>Gets the waiting top-ups.</summary>
@@ -368,27 +377,41 @@ public class BankTopUpService
     private async ValueTask RecordMilestoneAsync(string login, long amountVnd, string reference, string source, CancellationToken cancellationToken)
     {
         var milestoneCfg = new TopUpMilestonesConfiguration();
-        if (this._persistence is not null)
+        var rawConfig = default(string);
+        var sharedStore = this._sharedPlugInSettings ?? SharedPlugInSettingsRegistry.Current;
+        if (sharedStore is not null)
+        {
+            var sharedRow = await sharedStore.GetAsync(typeof(TopUpMilestonesPlugIn).GUID, cancellationToken).ConfigureAwait(false);
+            if (sharedRow is not null)
+            {
+                rawConfig = sharedRow.CustomConfiguration;
+            }
+        }
+
+        if (rawConfig is null && this._persistence is not null)
         {
             using var context = this._persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
             var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
             var saved = configs.SingleOrDefault(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID);
-            if (!string.IsNullOrWhiteSpace(saved?.CustomConfiguration))
+            rawConfig = saved?.CustomConfiguration;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rawConfig))
+        {
+            try
             {
-                try
+                var wrapper = new PlugInConfiguration { CustomConfiguration = rawConfig };
+                if (wrapper.GetConfiguration<TopUpMilestonesConfiguration>(null) is { } parsed)
                 {
-                    if (saved.GetConfiguration<TopUpMilestonesConfiguration>(null) is { } parsed)
-                    {
-                        milestoneCfg = parsed;
-                    }
+                    milestoneCfg = parsed;
                 }
-                catch
+            }
+            catch
+            {
+                if (JsonNode.Parse(rawConfig) is JsonObject obj
+                    && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
                 {
-                    if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
-                        && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
-                    {
-                        milestoneCfg.FileName = customFile;
-                    }
+                    milestoneCfg.FileName = customFile;
                 }
             }
         }
