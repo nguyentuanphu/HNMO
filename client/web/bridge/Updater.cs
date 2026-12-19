@@ -3496,7 +3496,9 @@ internal static class UpdateApplier
     /// <returns>Whether the restore succeeded, its database included.</returns>
     internal static async Task<bool> PostRollbackRestoreAsync(HttpClient http, int webPort, string zip)
     {
-        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup" }).ConfigureAwait(false);
+        // i273: the way back restores the backup from before the update even when the new version made a realm database
+        // that backup lacks (the old version never uses it), so it never stops on the missing-realm question.
+        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup", AllowMissingRealms = true }).ConfigureAwait(false);
         if (!restore.IsSuccessStatusCode)
         {
             return false;
