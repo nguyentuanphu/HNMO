@@ -4,6 +4,8 @@
 // Only progress is exposed: a percentage, a step name, the elapsed time and where to go next. The error text and the
 // log folder's name go to the host's own computer only (HostOnly), as the control page does.
 
+using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 
 /// <summary>Where the launcher is: not launching (or a stop was asked), starting, ready, or failed.</summary>
@@ -95,7 +97,67 @@ internal static class StartingPage
             (int)Math.Max(0, snapshot.Elapsed.TotalSeconds));
     }
 
-    public static void Map(WebApplication app, GameLauncher launcher, string webRoot, Func<string>? expectedHostToken = null)
+    internal static string? TryReadSetupGameName(string? saveDir)
+    {
+        if (string.IsNullOrWhiteSpace(saveDir))
+        {
+            return null;
+        }
+
+        var path = Path.Combine(saveDir, "setup-complete.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Name.Equals("gameName", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.String)
+                {
+                    return NormalizeRealmName(prop.Value.GetString());
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // Ignore malformed or concurrently rotated setup marker and fall back to generic HNMO heading.
+        }
+
+        return null;
+    }
+
+    internal static string? NormalizeRealmName(string? rawName)
+    {
+        if (string.IsNullOrWhiteSpace(rawName))
+        {
+            return null;
+        }
+
+        var clean = rawName.Trim();
+        if (clean.Equals("HNMO", StringComparison.OrdinalIgnoreCase)
+            || clean.Equals("HenryN Mu Online", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return clean;
+    }
+
+    public static void Map(
+        WebApplication app,
+        GameLauncher launcher,
+        string webRoot,
+        Func<string>? expectedHostToken = null,
+        Func<string?>? resolveRealmName = null)
     {
         app.MapGet(PagePath, async (HttpContext context) =>
         {
@@ -108,7 +170,21 @@ internal static class StartingPage
             context.Response.Headers.CacheControl = "no-store";
             context.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
             context.Response.ContentType = "text/html; charset=utf-8";
-            await context.Response.SendFileAsync(file, context.RequestAborted).ConfigureAwait(false);
+
+            var cleanRealm = NormalizeRealmName(resolveRealmName?.Invoke())
+                ?? TryReadSetupGameName(launcher.SaveFullPath);
+            if (cleanRealm is null)
+            {
+                await context.Response.SendFileAsync(file, context.RequestAborted).ConfigureAwait(false);
+                return Results.Empty;
+            }
+
+            var heading = WebUtility.HtmlEncode($"HNMO \u2014 {cleanRealm} is starting");
+            var html = await File.ReadAllTextAsync(file, context.RequestAborted).ConfigureAwait(false);
+            html = html
+                .Replace("<title>HNMO is starting</title>", $"<title>{heading}</title>", StringComparison.Ordinal)
+                .Replace("<h1 id=\"title\">HNMO is starting</h1>", $"<h1 id=\"title\">{heading}</h1>", StringComparison.Ordinal);
+            await context.Response.WriteAsync(html, context.RequestAborted).ConfigureAwait(false);
             return Results.Empty;
         });
 

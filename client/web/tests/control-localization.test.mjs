@@ -4,19 +4,26 @@ import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
 const control = readFileSync(new URL('../public/control.html', import.meta.url), 'utf8');
-const script = control.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script = readFileSync(new URL('../public/js/controlPage.js', import.meta.url), 'utf8');
 const { i18n, consoleCopy, dynamicCopy, locales } = runInNewContext(
-  script.slice(0, script.indexOf('    let lang =')) + '\n({ i18n, consoleCopy, dynamicCopy, locales })',
+  script.slice(script.indexOf('const i18n ='), script.indexOf('const locales =')) +
+    script.slice(script.indexOf('const locales ='), script.indexOf('function copy(')) +
+    '\n({ i18n, consoleCopy, dynamicCopy, locales })',
 );
 
 function placeholders(copy) {
   return [...copy.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 }
 
-test('all control labels, actions and runtime messages have four complete translations', () => {
+test('control page exposes English and Vietnamese translations only', () => {
   const englishKeys = Object.keys(i18n.en).sort();
   const usedKeys = [...control.matchAll(/data-i18n="([^"]+)"/g)].map(match => match[1]);
-  for (const locale of ['en', 'vi', 'de', 'zh']) {
+  assert.deepEqual([...locales], ['en', 'vi']);
+  assert.deepEqual(Object.keys(i18n).sort(), ['en', 'vi']);
+  assert.deepEqual(Object.keys(consoleCopy).sort(), ['en', 'vi']);
+  assert.doesNotMatch(control, /\bid="lang(?:De|Zh)"/);
+
+  for (const locale of ['en', 'vi']) {
     assert.deepEqual(Object.keys(i18n[locale]).sort(), englishKeys, locale);
     assert.equal(consoleCopy[locale].length, consoleCopy.en.length, locale);
 
@@ -31,11 +38,10 @@ test('all control labels, actions and runtime messages have four complete transl
     }
   }
 
-  const dynamicKeys = [...control.matchAll(/(?:data-copy(?:-title)?="|\bcopy\(\s*')([\w]+)/g)].map(match => match[1]);
+  const dynamicKeys = [...(control + '\n' + script).matchAll(/(?:data-copy(?:-title)?="|\bcopy\(\s*')([\w]+)/g)].map(match => match[1]);
   for (const key of dynamicKeys) {
     assert.ok(Object.hasOwn(dynamicCopy, key), `missing runtime key ${key}`);
   }
-  assert.deepEqual([...locales], ['en', 'vi', 'de', 'zh']);
   for (const [key, translations] of Object.entries(dynamicCopy)) {
     assert.equal(translations.length, locales.length, key);
     for (const [index, text] of translations.entries()) {

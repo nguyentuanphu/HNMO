@@ -141,11 +141,13 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
   });
 });
 
-for (const [language, disk, log, backup, error] of [
-  ['de', 'Laufwerk', 'Alle Protokolle', 'Sicherung erstellt: fictional.zip', 'Das Startprogramm ist deaktiviert.'],
-  ['zh-CN', '磁盘', '所有日志', '已创建备份：fictional.zip', '启动器已禁用。'],
+for (const [language, expectedLang, disk, log, backup, error] of [
+  ['en', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
+  ['vi', 'vi', 'Ổ đĩa (', 'Tất cả nhật ký', 'Đã tạo bản sao lưu: fictional.zip', 'Trình khởi chạy đang tắt.'],
+  ['de', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
+  ['zh-CN', 'en', 'Drive (', 'All logs', 'Backup created: fictional.zip', 'Launcher is disabled.'],
 ]) {
-  test(`control runtime messages stay localized in ${language}`, async ({ page }) => {
+  test(`control runtime messages expose EN/VI only (lang=${language})`, async ({ page }) => {
     await page.route('**/api/control/host-account', route => route.fulfill({
       json: { adminReachable: false, needsFirstAccount: false, databaseReady: true, setupComplete: true },
     }));
@@ -164,7 +166,10 @@ for (const [language, disk, log, backup, error] of [
     }));
 
     await page.goto(`/control?lang=${language}`);
-    await expect(page.locator('html')).toHaveAttribute('lang', language);
+    await expect(page.locator('.lang-btns button')).toHaveCount(2);
+    await expect(page.locator('#langEn')).toBeVisible();
+    await expect(page.locator('#langVi')).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('lang', expectedLang);
     await expect(page.locator('#diskSummary')).toContainText(disk);
     await expect(page.locator('#crashBannerDetail')).toContainText(/17.*12/);
     await expect(page.locator('#logFileSelect option').first()).toHaveText(log);

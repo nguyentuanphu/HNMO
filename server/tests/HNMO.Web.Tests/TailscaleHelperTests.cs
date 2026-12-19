@@ -51,9 +51,15 @@ public sealed class TailscaleHelperTests
         Assert.That(TailscaleHelper.IsRelayOriginAllowed(tailscaleCtx), Is.True);
 
         var tsNetCtx = new DefaultHttpContext();
-        tsNetCtx.Request.Host = new HostString("localhost", 8080);
+        tsNetCtx.Request.Scheme = "https";
+        tsNetCtx.Request.Host = new HostString("phone.tail1234.ts.net");
         tsNetCtx.Request.Headers.Origin = "https://phone.tail1234.ts.net";
         Assert.That(TailscaleHelper.IsRelayOriginAllowed(tsNetCtx), Is.True);
+
+        var crossOriginTsCtx = new DefaultHttpContext();
+        crossOriginTsCtx.Request.Host = new HostString("localhost", 8080);
+        crossOriginTsCtx.Request.Headers.Origin = "https://phone.tail1234.ts.net";
+        Assert.That(TailscaleHelper.IsRelayOriginAllowed(crossOriginTsCtx), Is.False);
 
         var evilCtx = new DefaultHttpContext();
         evilCtx.Request.Host = new HostString("100.80.1.2", 8080);

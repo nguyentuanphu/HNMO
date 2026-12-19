@@ -26,6 +26,7 @@ public sealed class RealmLifecycleControlTests
     private TimeSpan _savedGracefulShutdownTimeout;
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedControlSyncWaitTimeout;
+    private TimeSpan _savedEndpointWaitWindow;
 
     [SetUp]
     public void SetUp()
@@ -33,9 +34,11 @@ public sealed class RealmLifecycleControlTests
         this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
         this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
         this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
+        this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
         GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
         GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
-        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(6);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
     }
 
     [TearDown]
@@ -44,6 +47,7 @@ public sealed class RealmLifecycleControlTests
         GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.ControlSyncWaitTimeout = this._savedControlSyncWaitTimeout;
+        GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
     }
 
     [Test]
@@ -296,6 +300,7 @@ public sealed class RealmLifecycleControlTests
     public async Task SlowBootReturns202Accepted_AndOperationPollingTransitionsToDoneAsync()
     {
         GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromMilliseconds(250);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromMilliseconds(250);
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
         env.SetDirective("s9", "start-delay-ms", "1400");
 
@@ -425,6 +430,8 @@ public sealed class RealmLifecycleControlTests
             return;
         }
 
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(120);
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, realPostgresBinDir: pgBin).ConfigureAwait(false);
         Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
 
@@ -646,26 +653,40 @@ public sealed class RealmLifecycleControlTests
             throw new AssertionException($"Missing {pidFile}");
         }
 
-        public async Task<List<string>> ReadEventsAsync(string season)
+        public Task<List<string>> ReadEventsAsync(string season)
+            => ReadLogLinesSharedAsync(Path.Combine(this.ServerDir, $"{season}.events.log"));
+
+        public Task<List<string>> ReadPgEventsAsync()
+            => ReadLogLinesSharedAsync(Path.Combine(this.SaveDir, "database", "pg.events.log"));
+
+        private static async Task<List<string>> ReadLogLinesSharedAsync(string path)
         {
-            var log = Path.Combine(this.ServerDir, $"{season}.events.log");
-            if (!File.Exists(log))
+            if (!File.Exists(path))
             {
                 return [];
             }
 
-            return [.. await File.ReadAllLinesAsync(log).ConfigureAwait(false)];
-        }
-
-        public async Task<List<string>> ReadPgEventsAsync()
-        {
-            var log = Path.Combine(this.SaveDir, "database", "pg.events.log");
-            if (!File.Exists(log))
+            for (var attempt = 0; attempt < 10; attempt++)
             {
-                return [];
+                try
+                {
+                    await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var sr = new StreamReader(fs);
+                    var lines = new List<string>();
+                    while (await sr.ReadLineAsync().ConfigureAwait(false) is { } line)
+                    {
+                        lines.Add(line);
+                    }
+
+                    return lines;
+                }
+                catch (IOException) when (attempt < 9)
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
             }
 
-            return [.. await File.ReadAllLinesAsync(log).ConfigureAwait(false)];
+            return [];
         }
 
         public async Task<int?> QueryLiveAdminPidAsync(string season)

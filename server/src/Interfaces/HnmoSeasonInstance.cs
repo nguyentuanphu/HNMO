@@ -65,14 +65,38 @@ public static class HnmoSeasonInstance
             return SeasonSix;
         }
 
-        var normalized = value.Trim().ToLowerInvariant();
-        return normalized switch
+        return TryParse(value, out var season)
+            ? season
+            : throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', or 'arena'.", nameof(value));
+    }
+
+    /// <summary>Tries to read an explicit non-empty season key (<c>s6</c>, <c>s9</c>, or <c>arena</c>).</summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="season">When this method returns <see langword="true"/>, the canonical season key.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> matches a known season key; otherwise <see langword="false"/>.</returns>
+    public static bool TryParse(string? value, out string season)
+    {
+        if (string.IsNullOrWhiteSpace(value))
         {
-            SeasonSix => SeasonSix,
-            SeasonNine => SeasonNine,
-            Arena => Arena,
-            _ => throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', or 'arena'.", nameof(value)),
-        };
+            season = string.Empty;
+            return false;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case SeasonSix:
+                season = SeasonSix;
+                return true;
+            case SeasonNine:
+                season = SeasonNine;
+                return true;
+            case Arena:
+                season = Arena;
+                return true;
+            default:
+                season = string.Empty;
+                return false;
+        }
     }
 
     /// <summary>The database of a season: Season 6.3 keeps the configured name, Season 9 adds <c>_s9</c>, the Arena <c>_arena</c>.</summary>

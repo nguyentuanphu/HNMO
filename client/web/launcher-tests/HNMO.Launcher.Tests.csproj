@@ -6,6 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <DefaultItemExcludes>$(DefaultItemExcludes);FakeRealmHost/**</DefaultItemExcludes>
+    <!-- Stub-exe helpers (csc.exe) and NTFS hardlink checks target Windows; tested on Windows in hnmo-package.yml. EnableLinuxLauncherTests allows Linux CI real-PG runs. -->
+    <IsTestProject Condition="!$([MSBuild]::IsOSPlatform('Windows')) and '$(EnableLinuxLauncherTests)' != 'true'">false</IsTestProject>
+    <!-- Keep Release configuration when HNMO.Launcher.Tests builds via server/src/HNMO.sln (HNMO.Web is outside HNMO.sln). -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
