@@ -181,6 +181,7 @@ public static class FeatureGateCatalog
                 ["api-keys"] = "enterprise-security:rbac-audit",
                 ["audit"] = "enterprise-security:rbac-audit",
                 ["worlds"] = "enterprise-security:multi-world",
+                ["brand"] = "whitelabel-classic:whitelabel-client",
             });
 
     private static readonly IReadOnlyDictionary<string, string> ExactGroupKillRoutes =

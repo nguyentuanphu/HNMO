@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -158,6 +159,24 @@ public sealed record HostBrandSnapshot(
 /// </summary>
 public static class HostBrandResolver
 {
+    /// <summary>Canonical Hub feature identifier controlling host white-label branding and logo customization.</summary>
+    internal const string WhiteLabelFeatureId = "whitelabel-classic:whitelabel-client";
+
+    /// <summary>Creates the neutral non-white-label brand snapshot returned when white-labeling is disabled.</summary>
+    /// <returns>Neutral HNMO default brand snapshot.</returns>
+    internal static HostBrandSnapshot CreateNeutralSnapshot()
+    {
+        var neutralBrand = new HostBrandSettings();
+        return new(
+            Settings: new HostSettings { Brand = neutralBrand },
+            Brand: neutralBrand,
+            EffectiveName: HostBrandSettings.DefaultName,
+            Monogram: "H",
+            AdminLogoUrl: string.Empty,
+            WebsiteLogoUrl: string.Empty,
+            MigratedFromSeasonSix: false);
+    }
+
     /// <summary>Resolves the active settings file path.</summary>
     /// <param name="hostSettingsService">Optional registered settings service.</param>
     /// <returns>The full settings JSON file path.</returns>
@@ -178,7 +197,7 @@ public static class HostBrandResolver
         IHostSettingsService? hostSettingsService,
         IPersistenceContextProvider? persistence,
         CancellationToken cancellationToken = default) =>
-        LoadAsync(hostSettingsService, persistence, cache: null, cancellationToken);
+        LoadAsync(hostSettingsService, persistence, cache: null, featureGate: null, cancellationToken);
 
     /// <summary>
     /// Loads unified host brand settings, reusing <paramref name="cache"/> across renders and API calls
@@ -189,12 +208,35 @@ public static class HostBrandResolver
     /// <param name="cache">Optional shared singleton brand cache.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved <see cref="HostBrandSnapshot"/>.</returns>
+    public static Task<HostBrandSnapshot> LoadAsync(
+        IHostSettingsService? hostSettingsService,
+        IPersistenceContextProvider? persistence,
+        HostBrandState? cache,
+        CancellationToken cancellationToken = default) =>
+        LoadAsync(hostSettingsService, persistence, cache, featureGate: null, cancellationToken);
+
+    /// <summary>
+    /// Loads unified host brand settings while enforcing <paramref name="featureGate"/> for
+    /// <c>whitelabel-classic:whitelabel-client</c>, returning neutral HNMO defaults when disabled.
+    /// </summary>
+    /// <param name="hostSettingsService">Optional settings service.</param>
+    /// <param name="persistence">Optional database persistence provider.</param>
+    /// <param name="cache">Optional shared singleton brand cache.</param>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The resolved <see cref="HostBrandSnapshot"/>.</returns>
     public static async Task<HostBrandSnapshot> LoadAsync(
         IHostSettingsService? hostSettingsService,
         IPersistenceContextProvider? persistence,
         HostBrandState? cache,
+        IHubFeatureGate? featureGate,
         CancellationToken cancellationToken = default)
     {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(WhiteLabelFeatureId))
+        {
+            return CreateNeutralSnapshot();
+        }
+
         var hasHostSettings = hostSettingsService is not null;
         var settingsPath = hasHostSettings ? ResolveSettingsPath(hostSettingsService) : string.Empty;
 

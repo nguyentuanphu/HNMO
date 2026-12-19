@@ -98,8 +98,8 @@ internal static class StartupIntegrityGate
                 Allowed: false,
                 TelemetryStatus: "modified",
                 RefusalReason:
-                    $"HNMO integrity: required developer credit or fixed theme files were modified or removed; startup refused. Files: {creditFiles}. "
-                    + $"HNMO integrity: các tệp ghi công nhà phát triển hoặc giao diện cố định đã bị sửa hoặc xóa; từ chối khởi động. Tệp: {creditFiles}.");
+                    $"HNMO integrity: required developer credit or fixed theme files were modified or removed; startup refused. Please restore or reinstall HNMO. Files: {creditFiles}. "
+                    + $"HNMO integrity: các tệp ghi công nhà phát triển hoặc giao diện cố định đã bị sửa hoặc xóa; từ chối khởi động. Vui lòng khôi phục hoặc cài đặt lại HNMO. Tệp: {creditFiles}.");
         }
 
         var refuseStartup = result.Status != IntegrityStatus.FileMismatch && result.ShouldRefuseStartup(allowOnMismatch, packaged);

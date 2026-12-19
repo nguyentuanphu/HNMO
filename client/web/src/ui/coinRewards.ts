@@ -5,5 +5,5 @@
 
 /** Whether this season's windows show coin rewards (its cash shop is on). */
 export function coinRewardsShown(): boolean {
-  return typeof document === 'undefined' || !document.body.classList.contains('hnmo-no-cash-shop');
+  return typeof document === 'undefined' || !document.body?.classList?.contains('hnmo-no-cash-shop');
 }

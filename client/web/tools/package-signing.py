@@ -215,8 +215,6 @@ def is_credit_file(rel: str) -> bool:
     if len(parts) == 3 and parts[0] == 'server' and parts[1] not in ('wwwroot', 'runtimes'):
         return parts[2].startswith('HNMO.') and parts[2].endswith('.resources.dll')
     if parts[0] == 'launcher':
-        if len(parts) == 2:
-            return parts[1].lower().endswith(LAUNCHER_SUFFIXES)
         if len(parts) == 3:
             return parts[2] == 'Start HNMO.resources.dll'
     if len(parts) == 4 and norm.startswith('web/wwwroot/js/') and parts[3].endswith('.js'):

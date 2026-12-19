@@ -835,6 +835,11 @@ internal sealed class Portal(
         var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
             ? options.SettingsFilePath
             : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+        {
+            return result;
+        }
+
         var brand = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath)?.Brand;
         if (brand is null)
         {
@@ -1092,7 +1097,8 @@ internal sealed class Portal(
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
 
-        var brand = hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings();
+        var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+        var brand = whiteLabelAllowed ? (hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings()) : new HNMO.Interfaces.HostBrandSettings();
         var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
             HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
             hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);

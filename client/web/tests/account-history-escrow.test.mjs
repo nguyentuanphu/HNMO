@@ -334,6 +334,66 @@ test('Transaction History ledger tab renders VIP, shop purchases, gifts, Coin tr
   }
 });
 
+test('Transaction History hides Coins/VIP ledger tab and VND->WCoin bank lines when Cash Shop is off', async () => {
+  const env = setupEnv();
+  try {
+    const { AccountTransactionHistory } = await import('../public/js/accountHistory.js');
+    const calls = [];
+    let allowLedger = false;
+    const widget = new AccountTransactionHistory({
+      language: () => 'en',
+      loginName: () => 'TestAcc',
+      request: async (reqPath) => {
+        calls.push(reqPath);
+        if (reqPath === '/portal/market/account') {
+          return { v: 1, state: { enabled: true, pendingZen: 0, deliveries: [], listings: [] } };
+        }
+        return {};
+      },
+      accountHistory: () => [
+        { id: '1', coinType: 'WCoinC', amount: -500, reason: null, createdAt: '2026-12-17T08:00:00Z', pending: false, vipPurchase: { nameEn: 'Gold VIP', nameVi: 'VIP Vàng', days: 30 } },
+      ],
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+      showCoinLedger: () => allowLedger,
+    });
+
+    await widget.open('ledger');
+    const offTabs = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(offTabs, ['market', 'jewels']);
+    const offTxt = widget.root.collectText();
+    assert.doesNotMatch(offTxt, /Coins, VIP & Purchases|HNMOABC12|100,000 VND -> 1,000 WCoin/);
+    assert.deepEqual(calls, ['/portal/market/account']);
+
+    // Body class hnmo-no-cash-shop also hides the ledger tab via default coinRewardsShown() when no override is supplied.
+    globalThis.document.body = {
+      classList: { contains: (c) => c === 'hnmo-no-cash-shop' },
+    };
+    const defaultWidget = new AccountTransactionHistory({
+      language: () => 'en',
+      loginName: () => 'TestAcc',
+      request: async () => ({ v: 1, state: { enabled: true, pendingZen: 0, deliveries: [], listings: [] } }),
+      accountHistory: () => [],
+      accountBankRequests: () => [
+        { id: 'b1', code: 'HNMOABC12', amountVnd: 100000, coins: 1000, status: 'Pending', createdUtc: '2026-12-17T09:10:00Z', expiresUtc: '2026-12-17T10:10:00Z', doneUtc: null },
+      ],
+    });
+    await defaultWidget.open('ledger');
+    const defaultOffTabs = defaultWidget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(defaultOffTabs, ['market', 'jewels']);
+
+    // Negative control: Cash Shop ON exposes ledger tab cleanly.
+    allowLedger = true;
+    await widget.open('ledger');
+    const onTabs = widget.root.findAll((n) => n.tagName === 'BUTTON' && typeof n.dataset.historyTab === 'string').map((b) => b.dataset.historyTab);
+    assert.deepEqual(onTabs, ['market', 'jewels', 'ledger']);
+    assert.match(widget.root.collectText(), /HNMOABC12/);
+  } finally {
+    env.restore();
+  }
+});
+
 test('escrowAccount renders Trade Credit summary, cash-out requests, and ledger entries', async () => {
   const env = setupEnv();
   try {

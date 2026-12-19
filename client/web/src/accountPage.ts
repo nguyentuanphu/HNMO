@@ -15,6 +15,7 @@ import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
 import { AccountTransactionHistory } from './accountHistory.js';
+import { coinRewardsShown } from './ui/coinRewards.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -35,6 +36,7 @@ interface AccountSnapshot {
   balances: { wCoinC: number; wCoinP: number; goblinPoints: number };
   vipLevel: number;
   vipEnabled?: boolean;
+  cashShopEnabled?: boolean;
   vipNameEn?: string;
   vipNameVi?: string;
   storedItems?: { inventory: StoredItems; vault: StoredItems };
@@ -95,6 +97,7 @@ const txHistory = new AccountTransactionHistory({
   request,
   accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
   accountBankRequests: () => (Array.isArray(snapshot?.bankRequests) ? snapshot.bankRequests : []),
+  showCoinLedger: () => snapshot?.cashShopEnabled !== false && coinRewardsShown(),
 });
 
 function element<T extends HTMLElement>(id: string): T {
@@ -457,6 +460,7 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    document.body?.classList?.toggle('hnmo-no-cash-shop', data.cashShopEnabled === false);
     const vipDisabled = data.vipEnabled === false;
     for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
       vipTab.hidden = vipDisabled;
@@ -575,6 +579,7 @@ function logOut(): void {
   giftBox.reset();
   escrow?.reset();
   txHistory.reset();
+  document.body?.classList?.remove('hnmo-no-cash-shop');
   credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }

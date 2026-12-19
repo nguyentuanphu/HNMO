@@ -119,6 +119,10 @@ public sealed class WebsiteAccountController(
         var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
+        var (cashShopExists, cashShopStoredActive, _) = await PlugInSettings.ReadStoredAsync<CashShopSettings>(persistence, typeof(CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
+        var cashShopInConfig = configuration.PlugInConfigurations.FirstOrDefault(p => p.TypeId == typeof(CashShopFeaturePlugIn).GUID);
+        var cashShopEnabled = (cashShopExists ? cashShopStoredActive : cashShopInConfig?.IsActive ?? false)
+            && HubFeatureGate.Default.IsFeatureAllowed("payments-vip:cashshop");
         var (marketHistory, jewelBankHistory, giftCodeHistory, bankRequests) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
@@ -127,6 +131,7 @@ public sealed class WebsiteAccountController(
             balances = new { wCoinC, wCoinP, goblinPoints },
             vipLevel,
             vipEnabled = vipConfig is { Enabled: true },
+            cashShopEnabled,
             vipNameEn = vipTier?.NameEn ?? string.Empty,
             vipNameVi = vipTier?.NameVi ?? string.Empty,
             storedItems = realmAccount is null ? EmptyStoredItems() : StoredItemRows(realmAccount),

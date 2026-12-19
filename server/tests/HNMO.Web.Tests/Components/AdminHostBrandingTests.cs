@@ -177,7 +177,7 @@ public sealed class AdminHostBrandingTests
         Assert.That(apiDesc.Any(HostBrandSettings.IsDisallowedHiddenUnicode), Is.False);
     }
 
-    private async Task<BunitContext> CreateLayoutContextAsync()
+    private async Task<BunitContext> CreateLayoutContextAsync(IHubFeatureGate? featureGate = null)
     {
         var persistence = new InMemoryPersistenceContextProvider();
         GameConfiguration config;
@@ -212,6 +212,10 @@ public sealed class AdminHostBrandingTests
         services.AddSingleton(migratableMock.Object);
         services.AddSingleton<IHostSettingsService>(new HostSettingsService(this._tempDir));
         services.AddSingleton<HostBrandState>();
+        if (featureGate is not null)
+        {
+            services.AddSingleton(featureGate);
+        }
         services.AddSingleton(new AdminNavigationPreferences());
         services.AddScoped<HNMO.Web.Shared.Services.NavigationHistory>();
         services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
@@ -233,5 +237,53 @@ public sealed class AdminHostBrandingTests
 
         ctx.Renderer.SetRendererInfo(new RendererInfo("Server", isInteractive: true));
         return ctx;
+    }
+
+    /// <summary>
+    /// Must-fix #1: <see cref="MainLayout"/>, <see cref="NavMenu"/>, and <see cref="LoginLayout"/> hide custom host
+    /// name/logo and <c>/brand</c> nav link when <c>whitelabel-classic:whitelabel-client</c> is disabled, and restore them when enabled.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WhiteLabelGate_OffNeutralizesMainLayoutNavMenuAndLoginLayout_AndOnRestoresThemAsync()
+    {
+        var allowed = true;
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed(It.IsAny<string?>()))
+            .Returns<string?>(id => allowed || !string.Equals(id, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase));
+        gate.Setup(g => g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Returns<string?, DateTime?>((id, _) => allowed || !string.Equals(id, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase));
+        gate.Setup(g => g.IsRouteAllowed(It.IsAny<string?>()))
+            .Returns<string?>(route => !FeatureGateCatalog.TryGetFeatureIdForRoute(route, out var f) || allowed || !string.Equals(f, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase));
+        gate.Setup(g => g.IsRouteAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Returns<string?, DateTime?>((route, _) => !FeatureGateCatalog.TryGetFeatureIdForRoute(route, out var f) || allowed || !string.Equals(f, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase));
+        gate.Setup(g => g.ResolveRouteFeatureId(It.IsAny<string?>()))
+            .Returns<string?>(route => !allowed && FeatureGateCatalog.TryGetFeatureIdForRoute(route, out var f) && string.Equals(f, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase) ? f : null);
+        gate.Setup(g => g.IsPlugInAllowed(It.IsAny<Guid>())).Returns(true);
+        gate.Setup(g => g.IsRealmAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>())).Returns(true);
+        gate.Setup(g => g.IsGroupExplicitlyDisabled(It.IsAny<string?>())).Returns(false);
+        using var ctx = await this.CreateLayoutContextAsync(gate.Object);
+
+        // First disable white-label: layouts + NavMenu must show neutral HNMO and hide /brand nav link.
+        allowed = false;
+        var mainOff = ctx.Render<MainLayout>(p => p.Add(c => c.Body, (RenderFragment)(b => b.AddContent(0, "Body"))));
+        mainOff.WaitForState(() => mainOff.FindAll("#admin-footer").Count == 1, TimeSpan.FromSeconds(10));
+        Assert.That(mainOff.Find(".hn-brand__text").TextContent, Does.Contain(HostBrandSettings.DefaultName).And.Not.Contain("Titan MU"));
+        Assert.That(mainOff.Markup, Does.Not.Contain("/api/website/brand-logo"));
+        Assert.That(mainOff.Markup, Does.Not.Contain("href=\"brand\""));
+
+        var loginOff = ctx.Render<LoginLayout>(p => p.Add(c => c.Body, (RenderFragment)(b => b.AddContent(0, "LoginBody"))));
+        Assert.That(loginOff.Find("h1").TextContent, Is.EqualTo(HostBrandSettings.DefaultName));
+        Assert.That(loginOff.Markup, Does.Not.Contain("/api/website/brand-logo"));
+
+        // Live event turns white-label back ON: layouts & NavMenu restore Titan MU & uploaded logo.
+        allowed = true;
+        gate.Raise(g => g.FeatureAvailabilityChanged += null, EventArgs.Empty);
+        mainOff.WaitForState(() => mainOff.Markup.Contains("Titan MU", StringComparison.Ordinal), TimeSpan.FromSeconds(10));
+        Assert.That(mainOff.Markup, Does.Contain("/api/website/brand-logo?v=v108"));
+
+        var loginOn = ctx.Render<LoginLayout>(p => p.Add(c => c.Body, (RenderFragment)(b => b.AddContent(0, "LoginBody"))));
+        Assert.That(loginOn.Find("h1").TextContent, Is.EqualTo("Titan MU"));
+        Assert.That(loginOn.Markup, Does.Contain("/api/website/brand-logo?v=v108"));
     }
 }

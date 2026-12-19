@@ -293,7 +293,8 @@ public class CashShopCatalogPageTests
     }
 
     /// <summary>
-    /// When Classic 0.97d is selected and active, only 0.97d-or-earlier items are allowed in ItemPicker and validation flags S6/S9 items.
+    /// When Classic 0.97d is selected and active, 0.97d-or-earlier and custom Unknown-version items stay allowed
+    /// in ItemPicker while S6/S9 items remain excluded and flagged by validation.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -314,20 +315,23 @@ public class CashShopCatalogPageTests
         this._gameConfiguration.Items.Add(s4Item);
 
         var pandaPackage = CreatePackage(50, "Panda Pack", isForSale: true, panda, TimeSpan.Zero);
+        var customPackage = CreatePackage(60, "Mystery Pack", isForSale: true, unknown, TimeSpan.Zero);
         this._gameConfiguration.CashShopConfiguration!.Packages.Add(pandaPackage);
+        this._gameConfiguration.CashShopConfiguration!.Packages.Add(customPackage);
 
         var cut = this._context.Render<CashShopCatalog>();
 
         cut.WaitForAssertion(() => Assert.That(cut.FindAll("#cashshop-classic-filter-notice"), Has.Count.EqualTo(1)));
         Assert.That(cut.Find("[data-package-seq='50'] .cashshop-issues").TextContent, Does.Contain("0.97d"));
+        Assert.That(cut.FindAll("[data-package-seq='60'] .cashshop-issues"), Is.Empty);
 
         cut.Find("button[data-package-seq='50'].cashshop-edit-btn").Click();
         var picker = cut.FindComponent<ItemPicker>();
         Assert.That(picker.Markup, Does.Contain("Jewel of Bless"));
         Assert.That(picker.Markup, Does.Contain("Kris"));
+        Assert.That(picker.Markup, Does.Contain("Mystery Coin"));
         Assert.That(picker.Markup, Does.Not.Contain("Pet Panda"));
         Assert.That(picker.Markup, Does.Not.Contain("Seed Sphere"));
-        Assert.That(picker.Markup, Does.Not.Contain("Mystery Coin"));
     }
 
     /// <summary>

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -59,7 +60,8 @@ public partial class WebsiteAppearance : ComponentBase
             var snapshot = await HostBrandResolver.LoadAsync(
                 this.Services.GetService<IHostSettingsService>(),
                 this.ContextProvider,
-                this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
+                this.Services.GetService<HostBrandState>(),
+                this.Services.GetService<IHubFeatureGate>()).ConfigureAwait(true);
             this._serverName = snapshot.EffectiveName;
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)

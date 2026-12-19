@@ -1,5 +1,6 @@
 @inherits LayoutComponentBase
 @using System.Globalization
+@using HNMO.GameLogic
 @using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.Web.AdminPanel.Properties
@@ -38,7 +39,8 @@
         var snapshot = await HostBrandResolver.LoadAsync(
             this.Services.GetService<IHostSettingsService>(),
             this.Services.GetService<IPersistenceContextProvider>(),
-            this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
+            this.Services.GetService<HostBrandState>(),
+            this.Services.GetService<IHubFeatureGate>()).ConfigureAwait(true);
         this._gameName = snapshot.EffectiveName;
         this._logoUrl = snapshot.AdminLogoUrl;
     }

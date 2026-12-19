@@ -51,7 +51,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private bool _showAllPackages;
     private int _pageIndex;
     private bool _isLoading = true;
-    private bool _isCashShopEnabled = true;
+    private bool _isCashShopEnabled;
 
     private string? _confirmDeletePackageKey;
     private string? _confirmDeleteProductKey;
@@ -518,7 +518,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             return inConfig.IsActive;
         }
 
-        return provider is null && !this.IsClassicSeason;
+        return false;
     }
 
     private async Task OnCashShopActiveChangedAsync(bool enabled)

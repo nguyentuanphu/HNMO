@@ -271,7 +271,8 @@ public partial class NavMenu : IDisposable
         var snapshot = await HostBrandResolver.LoadAsync(
             this.ServiceProvider.GetService<IHostSettingsService>(),
             this.ServiceProvider.GetService<IPersistenceContextProvider>(),
-            this._brandState).ConfigureAwait(false);
+            this._brandState,
+            this.FeatureGate).ConfigureAwait(false);
         this._gameName = snapshot.EffectiveName;
         this._brandInitial = snapshot.Monogram;
         this._logoUrl = snapshot.AdminLogoUrl;
@@ -433,7 +434,21 @@ public partial class NavMenu : IDisposable
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
-        _ = this.RenderIfAliveAsync(static () => { });
+        if (this._isDisposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(async () =>
+        {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
+            await this.RefreshHostBrandAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        });
     }
 
     private void ToggleNavMenu()

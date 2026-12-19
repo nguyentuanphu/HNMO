@@ -887,12 +887,15 @@ internal static class ControlEndpoints
             var backups = ControlOperations.ListBackups(saveDir);
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
             var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
-            var hostBrand = hostSettings?.Brand ?? new HostBrandSettings();
-            var gameName = !string.IsNullOrWhiteSpace(hostBrand.Name)
-                ? hostBrand.EffectiveName
-                : (TryReadConfiguredGameName(setupMarker) is { Length: > 0 } legacyName
-                    ? legacyName
-                    : hostBrand.EffectiveName);
+            var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", saveDir);
+            var hostBrand = whiteLabelAllowed ? (hostSettings?.Brand ?? new HostBrandSettings()) : new HostBrandSettings();
+            var gameName = !whiteLabelAllowed
+                ? HostBrandSettings.DefaultName
+                : !string.IsNullOrWhiteSpace(hostBrand.Name)
+                    ? hostBrand.EffectiveName
+                    : (TryReadConfiguredGameName(setupMarker) is { Length: > 0 } legacyName
+                        ? legacyName
+                        : hostBrand.EffectiveName);
 
             return Results.Ok(new
             {

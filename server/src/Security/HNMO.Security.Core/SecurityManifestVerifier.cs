@@ -95,7 +95,7 @@ public static class SecurityManifestVerifier
             {
                 var detail = entry.Path + " (missing)";
                 mismatches.Add(detail);
-                if (entry.IsCredit)
+                if (entry.IsCredit && !IsLauncherScriptPath(entry.Path))
                 {
                     creditMismatches.Add(detail);
                 }
@@ -134,6 +134,11 @@ public static class SecurityManifestVerifier
             buildStamp,
             entries.Count);
     }
+
+    private static bool IsLauncherScriptPath(string path) =>
+        path.StartsWith("launcher/", StringComparison.OrdinalIgnoreCase)
+        && (path.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)
+            || path.EndsWith(".vbs", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Parses a manifest JSON payload using zero-reflection <see cref="Utf8JsonReader"/>.

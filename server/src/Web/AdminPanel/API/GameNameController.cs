@@ -24,6 +24,7 @@ public class GameNameController : Controller
     private readonly IPersistenceContextProvider _contextProvider;
     private readonly IHostSettingsService? _hostSettings;
     private readonly HostBrandState? _brandState;
+    private readonly IHubFeatureGate? _featureGate;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameNameController"/> class.
@@ -31,11 +32,13 @@ public class GameNameController : Controller
     /// <param name="contextProvider">The persistence context provider.</param>
     /// <param name="hostSettings">Optional host settings service.</param>
     /// <param name="brandState">Optional shared brand cache.</param>
-    public GameNameController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null, HostBrandState? brandState = null)
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    public GameNameController(IPersistenceContextProvider contextProvider, IHostSettingsService? hostSettings = null, HostBrandState? brandState = null, IHubFeatureGate? featureGate = null)
     {
         this._contextProvider = contextProvider;
         this._hostSettings = hostSettings;
         this._brandState = brandState;
+        this._featureGate = featureGate;
     }
 
     /// <summary>
@@ -51,7 +54,7 @@ public class GameNameController : Controller
             this.Response.Headers.CacheControl = "no-cache";
         }
 
-        if (!HubFeatureGate.Default.IsFeatureAllowed("whitelabel-classic:whitelabel-client"))
+        if (!(this._featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
         {
             return this.Json(new
             {
@@ -69,7 +72,7 @@ public class GameNameController : Controller
             });
         }
 
-        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
+        var snapshot = await HostBrandResolver.LoadAsync(this._hostSettings, this._contextProvider, this._brandState, this._featureGate, this.HttpContext?.RequestAborted ?? default).ConfigureAwait(false);
         var b = snapshot.Brand;
         return this.Json(new
         {

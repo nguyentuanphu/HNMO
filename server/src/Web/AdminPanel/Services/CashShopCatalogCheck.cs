@@ -81,12 +81,11 @@ public static class CashShopCatalogCheck
     /// Determines whether an item definition is permitted in the Classic 0.97d catalog mode.
     /// </summary>
     /// <param name="item">The item definition.</param>
-    /// <returns><c>true</c>, when active and introduced in version 0.97d or earlier.</returns>
+    /// <returns><c>true</c>, when active and introduced in version 0.97d, earlier, or <see cref="GameVersion.Unknown"/>.</returns>
     public static bool IsAllowedInClassic097d(ItemDefinition? item) =>
         item is not null
         && item.IsActive
-        && item.IntroducedIn != GameVersion.Unknown
-        && item.IntroducedIn <= GameVersion.Version097d;
+        && (item.IntroducedIn == GameVersion.Unknown || item.IntroducedIn <= GameVersion.Version097d);
 
     /// <summary>
     /// Determines whether a player can buy the package: it's for sale, and its products can be

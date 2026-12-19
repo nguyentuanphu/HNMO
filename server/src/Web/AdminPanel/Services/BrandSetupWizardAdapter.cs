@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
@@ -35,6 +36,7 @@ public sealed class BrandSetupWizardAdapter : ISetupWizardBrandAdapter
             this._services.GetService<IHostSettingsService>(),
             this._services.GetService<IPersistenceContextProvider>(),
             this._services.GetService<HostBrandState>(),
+            this._services.GetService<IHubFeatureGate>(),
             cancellationToken).ConfigureAwait(false);
 
         return ToDraft(snapshot);
@@ -64,8 +66,9 @@ public sealed class BrandSetupWizardAdapter : ISetupWizardBrandAdapter
         var persistence = this._services.GetService<IPersistenceContextProvider>();
         var pluginOps = this._services.GetService<PluginWriteOperations>();
         var brandState = this._services.GetService<HostBrandState>();
+        var featureGate = this._services.GetService<IHubFeatureGate>();
 
-        var current = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, cancellationToken).ConfigureAwait(false);
+        var current = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
         var updatedBrand = current.Brand.Clone();
         updatedBrand.Name = candidate.Name;
         updatedBrand.ShortDescription = candidate.ShortDescription;

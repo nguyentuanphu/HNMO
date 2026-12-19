@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -22,6 +23,7 @@ using NUnit.Framework;
 /// <c>/api/control/host-window/summary</c>, and Setup Wizard brand persistence).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class BrandBridgeTests
 {
     private static readonly string Secret = string.Concat(Enumerable.Repeat("0123456789abcdef", 4));
@@ -344,6 +346,109 @@ public sealed class BrandBridgeTests
         }
         finally
         {
+            if (Directory.Exists(webRoot))
+            {
+                Directory.Delete(webRoot, recursive: true);
+            }
+        }
+    }
+
+    [Test]
+    public async Task WebsiteBrandEndpointsHonorWhiteLabelKillSwitchAcrossBrandLogoSettingsInfoAndSummaryAsync()
+    {
+        var webRoot = Path.Combine(Path.GetTempPath(), "hnmo-bridge-wl-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(webRoot, "save");
+        Directory.CreateDirectory(saveDir);
+        var whiteLabelAllowed = false;
+        BridgeRuntimeFeaturePolicy.OverrideIsFeatureAllowedForTests = featureId =>
+            whiteLabelAllowed || !string.Equals(featureId, "whitelabel-classic:whitelabel-client", StringComparison.OrdinalIgnoreCase);
+
+        try
+        {
+            var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
+            var png = BuildMinimalPng();
+            var savedLogoName = HostBrandLogoProcessor.SaveProcessedLogo(settingsPath, "host-logo.png", png);
+            var settings = new HostSettings
+            {
+                WebPort = 8080,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                DatabasePort = 5432,
+                ClassicEnabled = true,
+                Brand = new HostBrandSettings
+                {
+                    Name = "Emerald MU",
+                    ShortDescription = "Unified emerald realm.",
+                    LogoFileName = savedLogoName,
+                    LogoVersion = "1",
+                    AccentColor = "#2aa876",
+                },
+            };
+            HostSettingsStore.Save(settingsPath, settings);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(o => o.AddPolicy("per-visitor", _ => RateLimitPartition.GetNoLimiter("test")));
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            using var http = app.Services.GetRequiredService<IHttpClientFactory>().CreateClient();
+            var options = new LauncherOptions
+            {
+                HostSetupToken = Secret,
+                SavePath = saveDir,
+                SettingsFilePath = settingsPath,
+                AdminUrl = "http://127.0.0.1:1",
+            };
+            var portalOptions = new PortalOptions
+            {
+                ApiBaseUrl = "http://127.0.0.1:1",
+                SettingsFilePath = settingsPath,
+            };
+            var clients = app.Services.GetRequiredService<IHttpClientFactory>();
+            var portal = new Portal(portalOptions, webRoot, http, Microsoft.Extensions.Logging.Abstractions.NullLogger<Portal>.Instance);
+            Portal.Map(app, portal);
+            Website.Map(app, portalOptions, clients);
+            ControlEndpoints.Map(app, null, null, options, webRoot, webRoot, http, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance, portalOptions);
+
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            // 1. White-label gate OFF: local logo returns 404 and fallback endpoints serve neutral HNMO defaults.
+            Assert.That((await client.GetAsync("/website/brand-logo")).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            using var infoOff = JsonDocument.Parse(await client.GetStringAsync("/api/website/launcher-info"));
+            Assert.That(infoOff.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            Assert.That(infoOff.RootElement.GetProperty("logoUrl").GetString(), Is.Empty);
+            Assert.That(infoOff.RootElement.GetProperty("accentColor").GetString(), Is.Empty);
+
+            using var settingsOff = JsonDocument.Parse(await client.GetStringAsync("/website/settings"));
+            Assert.That(settingsOff.RootElement.GetProperty("brand").EnumerateObject().Count(), Is.EqualTo(0));
+
+            using var summaryReqOff = new HttpRequestMessage(HttpMethod.Get, "/api/control/host-window/summary");
+            summaryReqOff.Headers.Add(HostSetupSecret.HeaderName, Secret);
+            using var summaryOff = JsonDocument.Parse(await (await client.SendAsync(summaryReqOff)).Content.ReadAsStringAsync());
+            Assert.That(summaryOff.RootElement.GetProperty("gameName").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            Assert.That(summaryOff.RootElement.GetProperty("logoUrl").GetString(), Is.Empty);
+            Assert.That(summaryOff.RootElement.GetProperty("accentColor").GetString(), Is.Empty);
+
+            // 2. White-label gate ON (negative control): logo serves 200 PNG and custom brand surfaces restore cleanly.
+            whiteLabelAllowed = true;
+            Assert.That((await client.GetAsync("/website/brand-logo")).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            using var infoOn = JsonDocument.Parse(await client.GetStringAsync("/api/website/launcher-info"));
+            Assert.That(infoOn.RootElement.GetProperty("name").GetString(), Is.EqualTo("Emerald MU"));
+            Assert.That(infoOn.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo("/website/brand-logo?v=1"));
+            Assert.That(infoOn.RootElement.GetProperty("accentColor").GetString(), Is.EqualTo("#2aa876"));
+
+            using var settingsOn = JsonDocument.Parse(await client.GetStringAsync("/website/settings"));
+            Assert.That(settingsOn.RootElement.GetProperty("brand").GetProperty("logoUrl").GetString(), Is.EqualTo("/website/brand-logo?v=1"));
+        }
+        finally
+        {
+            BridgeRuntimeFeaturePolicy.OverrideIsFeatureAllowedForTests = null;
             if (Directory.Exists(webRoot))
             {
                 Directory.Delete(webRoot, recursive: true);

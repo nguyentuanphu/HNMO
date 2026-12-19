@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
 /// <param name="hostSettingsService">Optional host settings service for active season toggles, shared brand &amp; logo.</param>
 /// <param name="brandState">Optional shared brand cache.</param>
+/// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
@@ -32,13 +33,19 @@ public sealed class WebsiteController(
     WorldRegistryService? worldRegistry = null,
     IPersistenceContextProvider? persistence = null,
     IHostSettingsService? hostSettingsService = null,
-    HostBrandState? brandState = null) : ControllerBase
+    HostBrandState? brandState = null,
+    IHubFeatureGate? featureGate = null) : ControllerBase
 {
     /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
-    /// <returns>The sanitized logo image, or 404 when no uploaded logo exists.</returns>
+    /// <returns>The sanitized logo image, or 404 when white-labeling is disabled or no uploaded logo exists.</returns>
     [HttpGet("brand-logo")]
     public IActionResult GetBrandLogo()
     {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return this.NotFound();
+        }
+
         var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
         var settings = HostSettingsStore.TryLoad(settingsPath);
         var loaded = HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
@@ -150,19 +157,24 @@ public sealed class WebsiteController(
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, ct).ConfigureAwait(false);
+        var whiteLabelAllowed = (featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, ct).ConfigureAwait(false);
         var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
-        var fallbackServerName = started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description;
-        var name = hasBrandName
-            ? snapshot.EffectiveName
-            : (fallbackServerName is { Length: > 0 } runningDesc
-                ? HostBrandSettings.SanitizeName(runningDesc) is { Length: > 0 } cleanDesc ? cleanDesc : snapshot.EffectiveName
-                : snapshot.EffectiveName);
-        var description = !string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
-            ? snapshot.Brand.EffectiveShortDescription
-            : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
-                ? HostBrandSettings.SanitizeDescription(siteConfig!.ContentAboutEn!)
-                : "MU Online Season 6.3 & Season 9";
+        var fallbackServerName = whiteLabelAllowed ? (started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description) : null;
+        var name = !whiteLabelAllowed
+            ? HostBrandSettings.DefaultName
+            : (hasBrandName
+                ? snapshot.EffectiveName
+                : (fallbackServerName is { Length: > 0 } runningDesc
+                    ? HostBrandSettings.SanitizeName(runningDesc) is { Length: > 0 } cleanDesc ? cleanDesc : snapshot.EffectiveName
+                    : snapshot.EffectiveName));
+        var description = !whiteLabelAllowed
+            ? string.Empty
+            : (!string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
+                ? snapshot.Brand.EffectiveShortDescription
+                : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
+                    ? HostBrandSettings.SanitizeDescription(siteConfig!.ContentAboutEn!)
+                    : "MU Online Season 6.3 & Season 9");
         var logoUrl = snapshot.WebsiteLogoUrl;
 
         string[] news = [];

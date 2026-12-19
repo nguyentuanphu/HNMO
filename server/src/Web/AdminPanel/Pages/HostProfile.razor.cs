@@ -94,6 +94,8 @@ public partial class HostProfile : ComponentBase, IDisposable
 
     private bool IsDirectoryListingAllowed => this.FeatureGate.IsFeatureAllowed("directory:listing");
 
+    private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
+
     /// <summary>
     /// Checks the public fields the same way the website does.
     /// </summary>
@@ -156,7 +158,7 @@ public partial class HostProfile : ComponentBase, IDisposable
             this._gameAddressRefreshSeconds = settings.GameAddressRefreshSeconds;
             this._webPort = settings.WebPort > 0 ? settings.WebPort : 8080;
             this.LoadPhoneReach();
-            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>(), this.FeatureGate).ConfigureAwait(true);
             this._brand = snapshot.Brand;
             this._brandName = snapshot.EffectiveName;
             this._brandMonogram = snapshot.Monogram;
@@ -190,10 +192,20 @@ public partial class HostProfile : ComponentBase, IDisposable
             return;
         }
 
-        _ = this.InvokeAsync(() =>
+        _ = this.InvokeAsync(async () =>
         {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            var snapshot = await HostBrandResolver.LoadAsync(this.SettingsService, this.ContextProvider, this.Services.GetService<HostBrandState>(), this.FeatureGate).ConfigureAwait(true);
             if (!this._disposed)
             {
+                this._brand = snapshot.Brand;
+                this._brandName = snapshot.EffectiveName;
+                this._brandMonogram = snapshot.Monogram;
+                this._brandLogoUrl = snapshot.AdminLogoUrl;
                 this.RefreshQrSvg();
                 this.StateHasChanged();
             }

@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Runtime.CompilerServices;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -80,12 +81,18 @@ internal static class AdminHostBranding
     /// <returns>The sanitized non-empty display name of the host server.</returns>
     public static async Task<string> ResolveHostNameAsync(IServiceProvider? services, CancellationToken cancellationToken = default)
     {
+        var featureGate = services?.GetService(typeof(IHubFeatureGate)) as IHubFeatureGate ?? HubFeatureGate.Default;
+        if (!featureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return GameNameConfiguration.DefaultName;
+        }
+
         var persistence = services?.GetService(typeof(IPersistenceContextProvider)) as IPersistenceContextProvider;
         var brandState = services?.GetService(typeof(HostBrandState)) as HostBrandState;
         if (services?.GetService(typeof(IHostSettingsService)) is IHostSettingsService hostSettings
             && HasConfiguredHostSettings(hostSettings))
         {
-            var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, cancellationToken).ConfigureAwait(false);
+            var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, featureGate, cancellationToken).ConfigureAwait(false);
             return SanitizeHostName(snapshot.EffectiveName);
         }
 

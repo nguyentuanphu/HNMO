@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using Bunit;
 using Bunit.TestDoubles;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
@@ -164,6 +165,7 @@ public sealed class BrandPageTests
         Assert.That(enText, Does.Contain("0.97d"));
         Assert.That(enText, Does.Contain("Powered by HNMO, developed by HenryN"));
         Assert.That(enText, Does.Contain("saved and included in backups"));
+        Assert.That(enText, Does.Contain("PNG, JPEG, or WebP"));
         Assert.That(enText, Does.Not.Contain("save/brand/"));
         Assert.That(enText, Does.Not.Contain("hnmo-settings.json"));
         Assert.That(enText, Does.Not.Contain("brand-logo-url"));
@@ -175,6 +177,7 @@ public sealed class BrandPageTests
         var viText = pageVi.Markup;
         Assert.That(viText, Does.Contain("Vận hành bởi HNMO, phát triển bởi HenryN"));
         Assert.That(viText, Does.Contain("đã lưu và được gộp vào bản sao lưu"));
+        Assert.That(viText, Does.Contain("PNG, JPEG hoặc WebP"));
         Assert.That(viText, Does.Not.Contain("save/brand/"));
         Assert.That(viText, Does.Not.Contain("hnmo-settings.json"));
     }
@@ -514,5 +517,165 @@ public sealed class BrandPageTests
         var synced = (await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(this._provider, typeof(GameNamePlugIn), default).ConfigureAwait(false)).Settings;
         Assert.That(synced?.Name, Is.EqualTo("Aether MU"));
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo("Aether MU"));
+    }
+
+    /// <summary>
+    /// Must-fix #1: When <c>whitelabel-classic:whitelabel-client</c> is disabled, every white-label surface
+    /// (<see cref="HostBrandResolver"/> incl. warm cache, <see cref="WebsiteController"/> info &amp; brand-logo,
+    /// <see cref="WebsiteSettingsController"/>, <see cref="GameNameController"/>, <see cref="AdminHostBranding"/>,
+    /// <see cref="AdminNavAccess"/>, and <c>/brand</c>) falls back to neutral HNMO defaults, and restores custom branding when ON.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task WhiteLabelGate_OffNeutralizesBrandAcrossAllSurfaces_AndGateOnRestoresCustomBrandAsync()
+    {
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00 };
+        var savedName = HostBrandLogoProcessor.SaveProcessedLogo(this._settingsPath, "host-logo.png", png);
+        this._storedSettings.Brand.LogoFileName = savedName;
+        this._storedSettings.Brand.LogoVersion = "v77";
+        HostSettingsStore.Save(this._settingsPath, this._storedSettings);
+
+        var settingsService = new HostSettingsService(this._tempDir);
+        var brandState = new HostBrandState();
+        var gate = new ToggleWhiteLabelGate();
+
+        // Warm cache first while gate is ON, proving gate OFF must bypass cached custom brand too.
+        var warm = await HostBrandResolver.LoadAsync(settingsService, this._provider, brandState, gate).ConfigureAwait(false);
+        Assert.That(warm.EffectiveName, Is.EqualTo("Titan MU"));
+
+        // 1. Gate OFF -> every surface returns neutral HNMO defaults and blocks /brand.
+        gate.SetAllowed(false);
+
+        var offSnapshot = await HostBrandResolver.LoadAsync(settingsService, this._provider, brandState, gate).ConfigureAwait(false);
+        Assert.That(offSnapshot.EffectiveName, Is.EqualTo(HostBrandSettings.DefaultName));
+        Assert.That(offSnapshot.Brand.EffectiveShortDescription, Is.Empty);
+        Assert.That(offSnapshot.WebsiteLogoUrl, Is.Empty);
+        Assert.That(offSnapshot.AdminLogoUrl, Is.Empty);
+        Assert.That(offSnapshot.Brand.AccentColor, Is.Empty);
+
+        var websiteController = new WebsiteController(
+            new Dictionary<int, IGameServer>(),
+            null,
+            this._provider,
+            settingsService,
+            brandState,
+            gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        Assert.That(websiteController.GetBrandLogo(), Is.InstanceOf<NotFoundResult>());
+        var infoOff = await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        Assert.That(infoOff, Is.Not.Null);
+        using (var infoDoc = JsonDocument.Parse(JsonSerializer.Serialize(infoOff!.Value)))
+        {
+            Assert.That(infoDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            Assert.That(infoDoc.RootElement.GetProperty("description").GetString(), Is.Empty);
+            Assert.That(infoDoc.RootElement.GetProperty("logoUrl").GetString(), Is.Empty);
+            Assert.That(infoDoc.RootElement.GetProperty("accentColor").GetString(), Is.Empty);
+        }
+
+        var settingsController = new WebsiteSettingsController(this._provider, settingsService, brandState, gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var publicOff = await settingsController.PublicAsync().ConfigureAwait(false) as JsonResult;
+        using (var pubDoc = JsonDocument.Parse(JsonSerializer.Serialize(publicOff!.Value)))
+        {
+            Assert.That(pubDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            var brandObj = pubDoc.RootElement.GetProperty("brand");
+            Assert.That(brandObj.EnumerateObject().All(p => p.Value.ValueKind == JsonValueKind.Null), Is.True);
+        }
+
+        var gameNameController = new GameNameController(this._provider, settingsService, brandState, gate)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var gameNameOff = await gameNameController.GetGameNameAsync().ConfigureAwait(false) as JsonResult;
+        using (var gnDoc = JsonDocument.Parse(JsonSerializer.Serialize(gameNameOff!.Value)))
+        {
+            Assert.That(gnDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo(HostBrandSettings.DefaultName));
+            Assert.That(gnDoc.RootElement.GetProperty("logoUrl").GetString(), Is.Empty);
+            Assert.That(gnDoc.RootElement.GetProperty("accentColor").GetString(), Is.Empty);
+            Assert.That(gnDoc.RootElement.GetProperty("links").GetProperty("discord").GetString(), Is.Empty);
+        }
+
+        this._context.Services.AddSingleton(brandState);
+        this._context.Services.AddSingleton<IHubFeatureGate>(gate);
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo(HostBrandSettings.DefaultName));
+
+        Assert.That(FeatureGateCatalog.TryGetFeatureIdForRoute("/brand", out var brandFeatureId), Is.True);
+        Assert.That(brandFeatureId, Is.EqualTo(HostBrandResolver.WhiteLabelFeatureId));
+        var brandNavEntry = AdminNavCatalog.FindByRoute("brand")!;
+        Assert.That(AdminNavAccess.IsVisible(brandNavEntry, new HashSet<string>([AdminPolicies.Administrator]), networkAnalyzerAvailable: false, season: "s6", featureGate: gate), Is.False);
+
+        var blockedBrandPage = this._context.Render<Brand>();
+        blockedBrandPage.WaitForState(() => blockedBrandPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        Assert.That(blockedBrandPage.FindAll("#brand-save"), Is.Empty);
+
+        // 2. Negative control: turning the gate back ON restores custom name, description, logo, colors, and /brand.
+        gate.SetAllowed(true);
+        Assert.That(AdminNavAccess.IsVisible(brandNavEntry, new HashSet<string>([AdminPolicies.Administrator]), networkAnalyzerAvailable: false, season: "s6", featureGate: gate), Is.True);
+        Assert.That(websiteController.GetBrandLogo(), Is.InstanceOf<FileContentResult>());
+        var infoOn = await websiteController.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
+        using (var infoOnDoc = JsonDocument.Parse(JsonSerializer.Serialize(infoOn!.Value)))
+        {
+            Assert.That(infoOnDoc.RootElement.GetProperty("name").GetString(), Is.EqualTo("Titan MU"));
+            Assert.That(infoOnDoc.RootElement.GetProperty("description").GetString(), Is.EqualTo("One shared identity across all four realms."));
+            Assert.That(infoOnDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo("/website/brand-logo?v=v77"));
+            Assert.That(infoOnDoc.RootElement.GetProperty("accentColor").GetString(), Is.EqualTo("#c98b32"));
+        }
+
+        Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo("Titan MU"));
+        var restoredBrandPage = this._context.Render<Brand>();
+        restoredBrandPage.WaitForState(() => restoredBrandPage.FindAll("#brand-save").Count == 1, Timeout);
+    }
+
+    private sealed class ToggleWhiteLabelGate : IHubFeatureGate
+    {
+        private bool _allowed = true;
+
+        public event EventHandler? FeatureAvailabilityChanged;
+
+        public HNMO.Integrity.EffectiveFeaturePolicyState CurrentPolicy => HubFeatureGate.Default.CurrentPolicy;
+
+        public HNMO.Integrity.EffectiveFeaturePolicyState EvaluatePolicy(DateTime? nowUtc = null) =>
+            HubFeatureGate.Default.EvaluatePolicy(nowUtc);
+
+        public void SetAllowed(bool allowed)
+        {
+            this._allowed = allowed;
+            this.FeatureAvailabilityChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        public bool IsFeatureAllowed(string? featureId) => this.IsFeatureAllowed(featureId, null);
+
+        public bool IsFeatureAllowed(string? featureId, DateTime? nowUtc) =>
+            this._allowed || !string.Equals(FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId, HostBrandResolver.WhiteLabelFeatureId, StringComparison.OrdinalIgnoreCase);
+
+        public bool IsFeatureAllowedForRealm(string? featureId, string? realm, DateTime? nowUtc = null) => this.IsFeatureAllowed(featureId, nowUtc);
+
+        public bool IsRealmAllowed(string? realm, DateTime? nowUtc = null) => true;
+
+        public bool IsGroupExplicitlyDisabled(string? groupId) => false;
+
+        public bool IsPlugInAllowed(Guid plugInId) => true;
+
+        public bool IsRouteAllowed(string? routeOrUrl) => this.IsRouteAllowed(routeOrUrl, null);
+
+        public bool IsRouteAllowed(string? routeOrUrl, DateTime? nowUtc) =>
+            !FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId) || this.IsFeatureAllowed(featureId, nowUtc);
+
+        public bool IsOperationAllowed(string? operation) => true;
+
+        public string? ResolveRouteFeatureId(string? routeOrUrl) =>
+            !this.IsRouteAllowed(routeOrUrl) && FeatureGateCatalog.TryGetFeatureIdForRoute(routeOrUrl, out var featureId) ? featureId : null;
+
+        public IReadOnlyList<string> GetHostPausedFeatures() => [];
+
+        public IReadOnlyList<string> GetHostPausedFeatures(string? realm) => [];
+
+        public void SetHostPausedFeatures(IEnumerable<string> rawFeatures, string? stateFilePath = null)
+        {
+        }
     }
 }

@@ -718,7 +718,10 @@ StartingPage.Map(
     startingLauncher,
     webRoot,
     () => launcherOptions.HostSetupToken,
-    () => StartingPage.NormalizeRealmName(gameInfo.Item1));
+    () => StartingPage.NormalizeRealmName(
+        HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
+            ? gameInfo.Item1
+            : HostBrandSettings.DefaultName));
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
@@ -727,7 +730,8 @@ app.MapGet("/", (HttpContext context) =>
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
 {
-    if (DateTime.UtcNow < gameInfo.Item3)
+    var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+    if (whiteLabelAllowed && DateTime.UtcNow < gameInfo.Item3)
     {
         return;
     }
@@ -735,6 +739,14 @@ async Task RefreshGameInfoAsync(HttpContext context)
     await gameInfoLock.WaitAsync(context.RequestAborted).ConfigureAwait(false);
     try
     {
+        whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+        if (!whiteLabelAllowed)
+        {
+            gameLogoUrl = string.Empty;
+            gameInfo = Tuple.Create(HostBrandSettings.DefaultName, new Dictionary<string, string>(), DateTime.MinValue);
+            return;
+        }
+
         if (DateTime.UtcNow < gameInfo.Item3)
         {
             return;

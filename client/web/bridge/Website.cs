@@ -219,6 +219,11 @@ internal static class Website
             var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
                 ? options.SettingsFilePath
                 : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+            {
+                return Results.NotFound();
+            }
+
             var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
             var localLogo = HNMO.Interfaces.HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
             if (localLogo is { } stored)

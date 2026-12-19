@@ -364,6 +364,7 @@ public class CreditEnforcementTests
         var packagedRefuse = StartupIntegrityGate.Evaluate(creditTampered, "warn", isPackagedBuild: true);
         Assert.That(packagedRefuse.Allowed, Is.False);
         Assert.That(packagedRefuse.RefusalReason, Does.Contain("website-themes.css"));
+        Assert.That(packagedRefuse.RefusalReason, Does.Contain("restore or reinstall").And.Contain("khôi phục hoặc cài đặt lại"));
 
         var unpackagedAllow = StartupIntegrityGate.Evaluate(creditTampered, "warn", isPackagedBuild: false);
         Assert.That(unpackagedAllow.Allowed, Is.True);
@@ -409,6 +410,59 @@ public class CreditEnforcementTests
         Assert.That(nonCreditOutcome.CreditTamperConfirmed, Is.False);
         Assert.That(nonCreditOutcome.ShouldScheduleCleanShutdown, Is.False);
         Assert.That(nonCreditOutcome.TelemetryStatus, Is.EqualTo("modified"));
+    }
+
+    /// <summary>
+    /// Missing or antivirus-quarantined <c>.ps1</c>/<c>.vbs</c> launcher scripts must never brick startup as a credit tamper,
+    /// while <c>package-signing.py</c> excludes them from <c>credit</c> role and modified real credit files still refuse.
+    /// </summary>
+    [Test]
+    public void StartupIntegrityGate_DoesNotRefuseOnMissingLauncherScripts_WhileModifiedCreditStillRefuses()
+    {
+        var files = new Dictionary<string, byte[]>
+        {
+            ["launcher/hnmo-tray.ps1"] = Encoding.UTF8.GetBytes("# tray"),
+            ["launcher/start-hidden.vbs"] = Encoding.UTF8.GetBytes("' hidden"),
+            ["web/wwwroot/website-themes.css"] = Encoding.UTF8.GetBytes("theme"),
+        };
+
+        var sb = new StringBuilder();
+        sb.Append("{\n  \"projectId\": \"test\",\n");
+        sb.Append($"  \"buildStamp\": \"{HnmoBuildStamp.Stamp}\",\n");
+        sb.Append("  \"created\": \"2026-12-17T00:00:00Z\",\n  \"algorithm\": \"SHA-256\",\n  \"files\": [\n");
+        sb.Append($"    {{ \"path\": \"launcher/hnmo-tray.ps1\", \"sha256\": \"{Convert.ToHexString(SHA256.HashData(files["launcher/hnmo-tray.ps1"])).ToLowerInvariant()}\", \"role\": \"credit\" }},\n");
+        sb.Append($"    {{ \"path\": \"launcher/start-hidden.vbs\", \"sha256\": \"{Convert.ToHexString(SHA256.HashData(files["launcher/start-hidden.vbs"])).ToLowerInvariant()}\", \"role\": \"credit\" }},\n");
+        sb.Append($"    {{ \"path\": \"web/wwwroot/website-themes.css\", \"sha256\": \"{Convert.ToHexString(SHA256.HashData(files["web/wwwroot/website-themes.css"])).ToLowerInvariant()}\", \"role\": \"credit\" }}\n");
+        sb.Append("  ]\n}\n");
+        var manifest = Encoding.UTF8.GetBytes(sb.ToString());
+        var signer = new Ed25519Signer();
+        signer.Init(true, (Ed25519PrivateKeyParameters)this._keyPair.Private);
+        signer.BlockUpdate(manifest, 0, manifest.Length);
+        var sig = signer.GenerateSignature();
+
+        // Quarantined/missing launcher scripts must NOT brick the host even under packaged "refuse".
+        var missingScriptsResult = IntegrityVerifier.Verify(
+            manifest,
+            sig,
+            this._publicKeyPem,
+            p => p is "launcher/hnmo-tray.ps1" or "launcher/start-hidden.vbs" ? null : files.GetValueOrDefault(p));
+        Assert.That(missingScriptsResult.Status, Is.EqualTo(IntegrityStatus.FileMismatch));
+        Assert.That(missingScriptsResult.HasCreditMismatch, Is.False);
+        Assert.That(missingScriptsResult.ShouldRefuseStartup(allowOnMismatch: true, isPackagedBuild: true), Is.False);
+
+        var missingScriptsDecision = StartupIntegrityGate.Evaluate(missingScriptsResult, "refuse", isPackagedBuild: true);
+        Assert.That(missingScriptsDecision.Allowed, Is.True);
+
+        // Negative control: modified real credit file STILL triggers credit tamper refusal with restore/reinstall wording.
+        var tamperedCreditResult = IntegrityVerifier.Verify(
+            manifest,
+            sig,
+            this._publicKeyPem,
+            p => p == "web/wwwroot/website-themes.css" ? Encoding.UTF8.GetBytes("modified") : files.GetValueOrDefault(p));
+        Assert.That(tamperedCreditResult.HasCreditMismatch, Is.True);
+        var tamperedDecision = StartupIntegrityGate.Evaluate(tamperedCreditResult, "warn", isPackagedBuild: true);
+        Assert.That(tamperedDecision.Allowed, Is.False);
+        Assert.That(tamperedDecision.RefusalReason, Does.Contain("restore or reinstall").And.Contain("khôi phục hoặc cài đặt lại"));
     }
 
     private static object InvokeGateEvaluate(Type gateType, object result, string onMismatchConfig)

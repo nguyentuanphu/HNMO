@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Operations;
@@ -44,6 +45,10 @@ public partial class Brand : ComponentBase
     private IToastService ToastService { get; set; } = null!;
 
     private bool IsVi => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private IHubFeatureGate FeatureGate => this.Services.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
 
     private string PreviewDisplayName => string.IsNullOrWhiteSpace(this._brand.Name) ? HostBrandSettings.DefaultName : this._brand.Name.Trim();
 
@@ -109,7 +114,7 @@ public partial class Brand : ComponentBase
             var settingsService = this.Services.GetService<IHostSettingsService>();
             var persistence = this.Services.GetService<IPersistenceContextProvider>();
             var brandState = this.Services.GetService<HostBrandState>();
-            var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState).ConfigureAwait(true);
+            var snapshot = await HostBrandResolver.LoadAsync(settingsService, persistence, brandState, this.FeatureGate).ConfigureAwait(true);
             this._brand = snapshot.Brand.Clone();
             if (string.IsNullOrWhiteSpace(this._brand.Name))
             {
@@ -218,6 +223,17 @@ public partial class Brand : ComponentBase
     {
         if (this._saving)
         {
+            return;
+        }
+
+        if (!this.IsWhiteLabelAllowed)
+        {
+            var disabledMsg = L(
+                "Custom host white-labeling is disabled by your server feature policy.",
+                "Tính năng tùy biến thương hiệu đang bị tắt bởi chính sách tính năng.");
+            this._errors.Clear();
+            this._errors.Add(disabledMsg);
+            this.ToastService.ShowError(disabledMsg);
             return;
         }
 

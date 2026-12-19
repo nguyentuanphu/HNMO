@@ -1,3 +1,4 @@
+@using HNMO.GameLogic
 @using HNMO.GameLogic.PlugIns
 @using HNMO.Persistence
 @using Microsoft.Extensions.DependencyInjection
@@ -33,7 +34,8 @@
         var snapshot = await HostBrandResolver.LoadAsync(
             hostSettings,
             persistence,
-            this.Services.GetService<HostBrandState>()).ConfigureAwait(true);
+            this.Services.GetService<HostBrandState>(),
+            this.Services.GetService<IHubFeatureGate>()).ConfigureAwait(true);
         this._name = snapshot.EffectiveName;
         this._logoUrl = snapshot.AdminLogoUrl;
         this._brand = HostBrandResolver.ToWebsiteBrand(snapshot.Brand, snapshot.WebsiteLogoUrl);

@@ -1,4 +1,5 @@
 import { getHostTimeZone } from './hostTimeZone.js';
+import { coinRewardsShown } from './ui/coinRewards.js';
 
 export type HistoryCategory = 'market' | 'jewels' | 'ledger';
 
@@ -93,6 +94,8 @@ export interface TransactionHistoryOptions {
   accountHistory: () => readonly AccountLedgerEntry[];
   /** Optional authenticated bank transfer request rows from overview snapshot. */
   accountBankRequests?: () => readonly AccountBankRequestEntry[];
+  /** Optional check controlling whether the Coins/VIP/Purchases ledger tab is shown (defaults to Cash Shop active). */
+  showCoinLedger?: () => boolean;
 }
 
 function asList<T>(value: readonly T[] | null | undefined): readonly T[] {
@@ -148,8 +151,13 @@ export class AccountTransactionHistory {
     }).format(d);
   }
 
+  private isCoinLedgerVisible(): boolean {
+    return this.options.showCoinLedger ? this.options.showCoinLedger() : coinRewardsShown();
+  }
+
   async open(category?: HistoryCategory): Promise<void> {
-    if (category) this.category = category;
+    const requested = category ?? this.category;
+    this.category = requested === 'ledger' && !this.isCoinLedgerVisible() ? 'market' : requested;
     await this.loadActive();
   }
 
@@ -248,11 +256,18 @@ export class AccountTransactionHistory {
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', this.t('Transaction history categories', 'Danh mục lịch sử giao dịch'));
 
-    const defs: readonly { id: HistoryCategory; en: string; vi: string }[] = [
+    const showLedger = this.isCoinLedgerVisible();
+    if (!showLedger && this.category === 'ledger') {
+      this.category = 'market';
+    }
+
+    const defs: { id: HistoryCategory; en: string; vi: string }[] = [
       { id: 'market', en: 'Item Market (Listings & Coins)', vi: 'Chợ Vật Phẩm (Đang treo & Coin)' },
       { id: 'jewels', en: 'Jewel Bank', vi: 'Ngân Hàng Ngọc' },
-      { id: 'ledger', en: 'Coins, VIP & Purchases', vi: 'Coin, VIP & Mua sắm' },
     ];
+    if (showLedger) {
+      defs.push({ id: 'ledger', en: 'Coins, VIP & Purchases', vi: 'Coin, VIP & Mua sắm' });
+    }
 
     for (const def of defs) {
       const btn = this.node('button', this.t(def.en, def.vi));
@@ -295,7 +310,8 @@ export class AccountTransactionHistory {
 
     if (this.category === 'market') this.renderMarket(panel);
     else if (this.category === 'jewels') this.renderJewels(panel);
-    else this.renderLedger(panel);
+    else if (showLedger) this.renderLedger(panel);
+    else this.renderMarket(panel);
 
     this.root.append(panel);
   }
