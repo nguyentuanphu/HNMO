@@ -358,7 +358,7 @@ export class EscrowWindow {
         this.pendingRequestIds.clear();
       }
       this.state = next;
-      if (typeof document !== 'undefined' && document.body) {
+      if (typeof document !== 'undefined' && document.body?.classList) {
         document.body.classList.toggle('hnmo-no-escrow', !next.enabled);
       }
       if (next.prefillTarget && next.prefillTarget.trim().length > 0) {
@@ -701,7 +701,7 @@ export class EscrowWindow {
 
       const btns = document.createElement('div');
       btns.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;';
-      const isMine = c.sellerLogin.toLowerCase() === s.accountLogin.toLowerCase();
+      const isMine = !!c.sellerLogin && !!s.accountLogin && c.sellerLogin.toLowerCase() === s.accountLogin.toLowerCase();
       if (isHost) {
         if (isMine && st === 'Open') {
           const cancelBtn = document.createElement('button');

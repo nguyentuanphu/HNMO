@@ -178,7 +178,7 @@ test('A4 runtime: AccountVip switches realm query, isolates pending storage keys
     await vip.open();
     assert.deepEqual(requests[0], {
       reqPath: '/portal/account/vip/state',
-      body: { operationId: '00000000-0000-0000-0000-000000000001' },
+      body: { operationId: '00000000-0000-0000-0000-000000000001', realm: 's6' },
     });
     assert.equal(errors.length, 0);
 
@@ -189,7 +189,7 @@ test('A4 runtime: AccountVip switches realm query, isolates pending storage keys
 
     assert.deepEqual(requests[1], {
       reqPath: '/portal/account/vip/state?season=s9',
-      body: { operationId: '00000000-0000-0000-0000-000000000009' },
+      body: { operationId: '00000000-0000-0000-0000-000000000009', realm: 's9' },
     });
     assert.equal(errors.length, 0);
     assert.match(flattenText(vip.root), /Website VIP for Season 9 is not connected to this portal yet/);
