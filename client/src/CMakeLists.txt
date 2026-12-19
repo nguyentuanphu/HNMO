@@ -327,6 +327,8 @@ target_include_directories(MuClient PRIVATE "${CMAKE_BINARY_DIR}/Generated")
 target_compile_features(MuClient PUBLIC cxx_std_20)
 option(MU_RELEASE_DEBUG_SYMBOLS
   "Emit debug info and linker maps in Release builds (use RelWithDebInfo for symbolized crash builds)" OFF)
+option(MU_RELEASE_SEPARATE_SYMBOLS
+  "Emit separate symbol artifacts (PDB/MAP) for Release crash symbolization while keeping shipped binaries stripped" ON)
 
 if(MSVC)
   target_compile_options(MuClient PRIVATE /utf-8 /we4828)
@@ -524,6 +526,17 @@ if (MSVC)
       $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
     )
   endif()
+endif()
+
+if (MSVC AND MU_RELEASE_SEPARATE_SYMBOLS AND NOT MU_RELEASE_DEBUG_SYMBOLS)
+  # Generate separate Main.pdb and Main.map for Release crash-dump symbolization without
+  # embedding symbols in Main.exe or leaking local build paths (/PDBALTPATH:%_PDB%).
+  target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
+  target_link_options(Main PRIVATE
+    $<$<CONFIG:Release>:/DEBUG>
+    $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
+    $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+  )
 endif()
 
 # Dead-code evidence from the real build: /OPT:REF discards every COMDAT nothing

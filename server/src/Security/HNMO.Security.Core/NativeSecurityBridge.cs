@@ -61,6 +61,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     public static NativeSecurityBridge Create(string? nativeLibraryPath, bool requireNative)
     {
         nint handle = 0;
+        var sawInvalidCandidate = false;
         if (!string.IsNullOrWhiteSpace(nativeLibraryPath))
         {
             if (NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
@@ -68,24 +69,42 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
                 handle = loaded;
             }
         }
-        else if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
-        {
-            handle = adjacent;
-        }
         else
         {
-            foreach (var candidate in GetDefaultCandidatePaths())
+            if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
             {
-                if (File.Exists(candidate) && NativeLibrary.TryLoad(candidate, out var candidateHandle))
+                if (HasRequiredExports(adjacent))
                 {
-                    handle = candidateHandle;
-                    break;
+                    handle = adjacent;
                 }
+                else
+                {
+                    NativeLibrary.Free(adjacent);
+                    sawInvalidCandidate = true;
+                }
+            }
+
+            if (handle == 0)
+            {
+                handle = ProbeLibraryWithRequiredExports(
+                    GetDefaultCandidatePaths(),
+                    File.Exists,
+                    static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
+                    NativeLibrary.Free,
+                    HasRequiredExports,
+                    out var sawInvalidDefault);
+                sawInvalidCandidate |= sawInvalidDefault;
             }
         }
 
         if (requireNative && handle == 0)
         {
+            if (sawInvalidCandidate)
+            {
+                throw new EntryPointNotFoundException(
+                    $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports.");
+            }
+
             throw new DllNotFoundException(
                 string.IsNullOrWhiteSpace(nativeLibraryPath)
                     ? $"Required native security library '{NativeLibraryName}' could not be loaded."
@@ -100,6 +119,52 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         }
 
         return new NativeSecurityBridge(handle, requireNative);
+    }
+
+    /// <summary>
+    /// Probes candidate native library paths in order, releasing and skipping any loaded library
+    /// that does not export every required C-ABI entry point so stale libraries earlier in the probe
+    /// order fall through to newer candidates.
+    /// </summary>
+    /// <param name="candidates">Ordered candidate file paths.</param>
+    /// <param name="exists">Predicate checking whether a candidate exists.</param>
+    /// <param name="tryLoad">Delegate attempting to load a candidate and returning a handle or <c>0</c>.</param>
+    /// <param name="free">Delegate releasing a rejected library handle.</param>
+    /// <param name="hasRequiredExports">Predicate validating all required C-ABI exports.</param>
+    /// <param name="sawInvalidCandidate">Outputs <see langword="true"/> if at least one candidate loaded without required exports.</param>
+    /// <returns>The first valid loaded handle, or <c>0</c> if none satisfied all required exports.</returns>
+    public static nint ProbeLibraryWithRequiredExports(
+        IEnumerable<string> candidates,
+        Func<string, bool> exists,
+        Func<string, nint> tryLoad,
+        Action<nint> free,
+        Func<nint, bool> hasRequiredExports,
+        out bool sawInvalidCandidate)
+    {
+        sawInvalidCandidate = false;
+        foreach (var candidate in candidates)
+        {
+            if (!exists(candidate))
+            {
+                continue;
+            }
+
+            var candidateHandle = tryLoad(candidate);
+            if (candidateHandle == 0)
+            {
+                continue;
+            }
+
+            if (hasRequiredExports(candidateHandle))
+            {
+                return candidateHandle;
+            }
+
+            free(candidateHandle);
+            sawInvalidCandidate = true;
+        }
+
+        return 0;
     }
 
     /// <summary>Queries the C-ABI version exported by the native library, or <c>1</c> in managed fallback mode.</summary>

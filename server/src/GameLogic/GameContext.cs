@@ -324,6 +324,24 @@ public class GameContext : AsyncDisposable, IGameContext
     }
 
     /// <summary>
+    /// Resets the stopped flag and restarts the periodic task and recovery timers so a stopped context
+    /// resumes periodic plug-in execution cleanly after a restart.
+    /// </summary>
+    public void ResumePeriodicTasks()
+    {
+        if (this.IsDisposed || this.IsDisposing)
+        {
+            return;
+        }
+
+        if (Interlocked.Exchange(ref this._periodicTasksStopped, 0) != 0)
+        {
+            this._tasksTimer.Change(1000, 1000);
+            this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+        }
+    }
+
+    /// <summary>
     /// Gets the initialized maps which are hosted on this context.
     /// </summary>
     public async ValueTask<IEnumerable<GameMap>> GetMapsAsync()
