@@ -3775,12 +3775,13 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const syncClassicRealmUi = () => {
     const f = realmFeatures();
     document.body.classList.toggle('hnmo-classic-realm', f.isClassic);
-    document.body.classList.toggle(NO_CASH_SHOP_CLASS, !f.cashShop && !(state.cashShop?.available ?? false));
+    const cashShopEnabled = f.cashShop && (state.cashShop?.available ?? false);
+    document.body.classList.toggle(NO_CASH_SHOP_CLASS, !cashShopEnabled);
     document.body.classList.toggle('hnmo-no-mu-helper', !f.muHelper);
     document.body.classList.toggle('hnmo-no-master-level', !f.masterLevel);
     document.body.classList.toggle('hnmo-no-sd-shield', !f.sdShield);
     document.body.classList.toggle('hnmo-no-gens', !f.gens);
-    hud.setClassicGating({ sdShield: f.sdShield, cashShop: f.cashShop || (state.cashShop?.available ?? false) });
+    hud.setClassicGating({ sdShield: f.sdShield, cashShop: cashShopEnabled });
     autoPlayBar.setEnabled(f.muHelper);
     if (!f.muHelper) {
       settingsWindow.close();

@@ -421,3 +421,42 @@ test('C5-mobile-visibility: mobileHud sets data-menu-event and touchControls hid
     );
   }
 });
+
+test('e2e(3): syncClassicRealmUi requires both f.cashShop and state.cashShop.available, and calculatorEndpoint omits ?season=s6', () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const mainSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/main.ts'), 'utf8');
+  const calcSrc = fs.readFileSync(path.join(repoRoot, 'client/web/src/calculator.ts'), 'utf8');
+
+  const syncMatch = mainSrc.match(/const\s+syncClassicRealmUi\s*=\s*\([^)]*\)\s*=>\s*\{[\s\S]*?\r?\n  \};/);
+  assert.ok(syncMatch, 'Expected syncClassicRealmUi() in client/web/src/main.ts');
+  const syncBody = syncMatch[0];
+  assert.match(
+    syncBody,
+    /const\s+cashShopEnabled\s*=\s*f\.cashShop\s*&&\s*\(state\.cashShop\?\.available\s*\?\?\s*false\);/,
+    'Expected syncClassicRealmUi to require both f.cashShop and state.cashShop?.available',
+  );
+  assert.match(
+    syncBody,
+    /document\.body\.classList\.toggle\(NO_CASH_SHOP_CLASS,\s*!cashShopEnabled\);/,
+    'Expected NO_CASH_SHOP_CLASS to toggle off !cashShopEnabled',
+  );
+  assert.match(
+    syncBody,
+    /hud\.setClassicGating\(\{\s*sdShield:\s*f\.sdShield,\s*cashShop:\s*cashShopEnabled\s*\}\);/,
+    'Expected hud.setClassicGating to pass cashShop: cashShopEnabled',
+  );
+  assert.doesNotMatch(
+    syncBody,
+    /!f\.cashShop\s*&&|f\.cashShop\s*\|\|/,
+    'syncClassicRealmUi must not use inverted !f.cashShop && or f.cashShop || logic',
+  );
+
+  const calcMatch = calcSrc.match(/function\s+calculatorEndpoint\s*\([^)]*\)\s*:\s*string\s*\{[\s\S]*?\r?\n\}/);
+  assert.ok(calcMatch, 'Expected calculatorEndpoint() in client/web/src/calculator.ts');
+  const calcBody = calcMatch[0];
+  assert.match(
+    calcBody,
+    /season\s*===\s*'s6'\s*\?\s*'\/website\/build-calculator'/,
+    'Expected calculatorEndpoint() to omit ?season=s6 for default s6 route compatibility',
+  );
+});

@@ -287,7 +287,8 @@ function activeSeasonParam(): string {
 }
 
 function calculatorEndpoint(): string {
-  return `/website/build-calculator?season=${encodeURIComponent(activeSeasonParam())}`;
+  const season = activeSeasonParam();
+  return season === 's6' ? '/website/build-calculator' : `/website/build-calculator?season=${encodeURIComponent(season)}`;
 }
 
 async function runCalculation(): Promise<void> {
