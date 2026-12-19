@@ -4,7 +4,7 @@
 
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using HNMO.AttributeSystem;
 using HNMO.GameLogic.Attributes;
@@ -23,17 +23,17 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// The happy hour extra multipliers by game context: one element per context, so
     /// concurrent runs in different contexts never share a value.
     /// </summary>
-    private readonly ConcurrentDictionary<IGameContext, SimpleElement> _happyHourExtraMultipliers = new();
+    private readonly ConditionalWeakTable<IGameContext, SimpleElement> _happyHourExtraMultipliers = new();
 
     /// <summary>
     /// The item drop multipliers of the running happy hours, by game context.
     /// </summary>
-    private static readonly ConcurrentDictionary<IGameContext, double> ActiveItemDropMultipliers = new();
+    private static readonly ConditionalWeakTable<IGameContext, StrongBox<double>> ActiveItemDropMultipliers = new();
 
     /// <summary>
     /// The extra excellent drop chances of the running happy hours, by game context.
     /// </summary>
-    private static readonly ConcurrentDictionary<IGameContext, double> ActiveExcellentDropBonuses = new();
+    private static readonly ConditionalWeakTable<IGameContext, StrongBox<double>> ActiveExcellentDropBonuses = new();
 
     /// <inheritdoc />
     public object CreateDefaultConfig() => HappyHourConfiguration.Default;
@@ -81,7 +81,7 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// <param name="gameContext">The game context.</param>
     /// <returns>The item drop multiplier.</returns>
     public static double GetItemDropMultiplier(IGameContext gameContext)
-        => ActiveItemDropMultipliers.TryGetValue(gameContext, out var multiplier) ? multiplier : 1.0;
+        => ActiveItemDropMultipliers.TryGetValue(gameContext, out var multiplier) ? multiplier.Value : 1.0;
 
     /// <summary>
     /// Gets the extra chance of the common excellent item drop of a running happy hour of the game context (0 when none runs).
@@ -89,7 +89,7 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// <param name="gameContext">The game context.</param>
     /// <returns>The extra chance (0.0005 for 5/10000).</returns>
     public static double GetExcellentDropBonus(IGameContext gameContext)
-        => ActiveExcellentDropBonuses.TryGetValue(gameContext, out var bonus) ? bonus : 0;
+        => ActiveExcellentDropBonuses.TryGetValue(gameContext, out var bonus) ? bonus.Value : 0;
 
     /// <summary>
     /// Gets the multiplier element of the specified game context, creating a neutral one on demand.
@@ -97,7 +97,7 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     /// <param name="gameContext">The game context.</param>
     internal SimpleElement GetMultiplierElement(IGameContext gameContext)
     {
-        return this._happyHourExtraMultipliers.GetOrAdd(gameContext, _ => new SimpleElement(1.0f, AggregateType.Multiplicate));
+        return this._happyHourExtraMultipliers.GetValue(gameContext, static _ => new SimpleElement(1.0f, AggregateType.Multiplicate));
     }
 
     /// <inheritdoc/>
@@ -122,8 +122,8 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     protected override ValueTask OnStartedAsync(PeriodicTaskGameServerState state)
     {
         this.GetMultiplierElement(state.Context).Value = this.Configuration?.ExperienceMultiplier ?? 1;
-        ActiveItemDropMultipliers[state.Context] = 1 + (Math.Max(0, this.Configuration?.ItemDropBonusPercent ?? 0) / 100.0);
-        ActiveExcellentDropBonuses[state.Context] = Math.Max(0, this.Configuration?.ExcellentDropBonusPerTenThousand ?? 0) / 10000.0;
+        ActiveItemDropMultipliers.AddOrUpdate(state.Context, new StrongBox<double>(1 + (Math.Max(0, this.Configuration?.ItemDropBonusPercent ?? 0) / 100.0)));
+        ActiveExcellentDropBonuses.AddOrUpdate(state.Context, new StrongBox<double>(Math.Max(0, this.Configuration?.ExcellentDropBonusPerTenThousand ?? 0) / 10000.0));
 
         return ValueTask.CompletedTask;
     }
@@ -132,8 +132,8 @@ public class HappyHourPlugIn : PeriodicTaskBasePlugIn<HappyHourConfiguration, Pe
     protected override ValueTask OnFinishedAsync(PeriodicTaskGameServerState state)
     {
         this.GetMultiplierElement(state.Context).Value = 1;
-        ActiveItemDropMultipliers.TryRemove(state.Context, out _);
-        ActiveExcellentDropBonuses.TryRemove(state.Context, out _);
+        ActiveItemDropMultipliers.Remove(state.Context);
+        ActiveExcellentDropBonuses.Remove(state.Context);
 
         return ValueTask.CompletedTask;
     }

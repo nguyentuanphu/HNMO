@@ -122,6 +122,59 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
+    /// game listeners. False only when running S6.3 as background AdminPanel + shared ConnectServer with S6.3 disabled.
+    /// </summary>
+    /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
+    /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
+    public static bool ShouldStartGameServersForCurrentSeason(
+        HNMO.Interfaces.HostSettings? settings = null,
+        string? season = null,
+        bool? isHubLinked = null)
+    {
+        var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        bool linked;
+        if (isHubLinked.HasValue)
+        {
+            linked = isHubLinked.Value;
+        }
+        else if (settings is null)
+        {
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
+            linked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        }
+        else
+        {
+            linked = false;
+        }
+
+        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+    }
+
+    /// <summary>
+    /// Validates <c>HNMO_SEASON</c> before touching <see cref="HnmoSeasonInstance.Current"/> so an invalid typo exits
+    /// with a clear localized error message instead of throwing <see cref="TypeInitializationException"/>.
+    /// </summary>
+    /// <param name="rawSeason">Raw <c>HNMO_SEASON</c> value.</param>
+    /// <param name="errorMessage">Clear human-readable failure message when invalid.</param>
+    /// <returns><see langword="true"/> when empty or canonical; otherwise <see langword="false"/>.</returns>
+    internal static bool TryValidateRequestedSeason(string? rawSeason, out string errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(rawSeason) || HNMO.Interfaces.HnmoSeasonInstance.TryParse(rawSeason, out _))
+        {
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        var trimmed = rawSeason.Trim();
+        errorMessage = $"Invalid {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}'. Supported values: 's6', 's9', 'arena', or 'classic'. / "
+            + $"Giá trị {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}' không hợp lệ. Chỉ hỗ trợ: 's6', 's9', 'arena', hoặc 'classic'.";
+        return false;
+    }
+
+    /// <summary>
     /// The main method.
     /// </summary>
     /// <param name="args">The command line args.</param>
@@ -134,6 +187,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         catch (IOException)
         {
             // Keep default encoding if the host does not permit changing console output encoding.
+        }
+
+        if (!TryValidateRequestedSeason(
+                Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName),
+                out var invalidSeasonError))
+        {
+            await Console.Error.WriteLineAsync(invalidSeasonError).ConfigureAwait(false);
+            Environment.ExitCode = 1;
+            return;
         }
 
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
@@ -215,11 +277,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
         }
 
+        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        {
+            throw new StartupCancelledException(
+                $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
+        }
+
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
-            await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            if (ShouldStartGameServersForCurrentSeason())
+            {
+                await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+            }
         }
     }
 

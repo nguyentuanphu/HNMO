@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel;
 
 using System.IO;
 using HNMO.DataModel.Entities;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
 using HNMO.Web.AdminPanel.Operations;
@@ -88,6 +89,15 @@ public class Startup
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
         services.AddScoped<CastleSiegeManagementService>();
+        services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
+        services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<ISeasonAdmissionService>(sp =>
+        {
+            var settings = sp.GetRequiredService<IHostSettingsService>();
+            var hubLink = sp.GetRequiredService<IHostHubLinkService>();
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath)) ?? ".";
+            return new HNMO.Integrity.SeasonAdmissionService(saveDir, linkStatusReader: () => hubLink.GetOfflineStatus());
+        });
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton<HostBrandState>();

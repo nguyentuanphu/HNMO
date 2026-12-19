@@ -273,6 +273,8 @@ public class EveryAdminPageHelpTests
         var mapInit = new MapInitializer(gameConfig, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
         var mediator = new ConfigurationChangeMediator();
         var gameContext = new GameContext(gameConfig, provider, mapInit, NullLoggerFactory.Instance, plugInManager, NullDropGenerator.Instance, mediator);
+        gameContext.StopPeriodicTasks();
+        services.AddSingleton(gameContext);
         mapInit.PlugInManager = plugInManager;
         mapInit.PathFinderPool = gameContext.PathFinderPool;
 
@@ -280,7 +282,7 @@ public class EveryAdminPageHelpTests
         gameServerMock.Setup(s => s.Id).Returns(0);
         gameServerMock.Setup(s => s.Description).Returns("Main");
         var providerServerMock = gameServerMock.As<IGameServerContextProvider>();
-        providerServerMock.Setup(s => s.Context).Returns(new HNMO.GameServer.GameServerContext(
+        var serverContext = new HNMO.GameServer.GameServerContext(
             gameServerDef,
             new Mock<IGuildServer>().Object,
             new Mock<IEventPublisher>().Object,
@@ -291,7 +293,10 @@ public class EveryAdminPageHelpTests
             NullLoggerFactory.Instance,
             plugInManager,
             NullDropGenerator.Instance,
-            mediator));
+            mediator);
+        serverContext.StopPeriodicTasks();
+        services.AddSingleton(serverContext);
+        providerServerMock.Setup(s => s.Context).Returns(serverContext);
 
         var manageableList = new List<IManageableServer> { gameServerMock.Object };
         services.AddSingleton<IList<IManageableServer>>(manageableList);

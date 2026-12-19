@@ -288,16 +288,25 @@ public class HostSettingsPageTests
 
     private sealed class FakeHostSettingsService : IHostSettingsService
     {
-        private readonly HostSettings _current = new() { DatabasePassword = "super-secret-db-pw" };
+        private readonly HostSettings _current;
+
+        public FakeHostSettingsService(HostSettings? initial = null)
+        {
+            this._current = initial ?? new HostSettings { DatabasePassword = "super-secret-db-pw" };
+        }
+
+        public bool IsHubLinked { get; set; }
 
         public string SettingsFilePath => "save/hnmo-settings.json";
 
         public HostSettings? SavedSettings { get; private set; }
 
+        public bool IsHubAccountLinked() => this.IsHubLinked;
+
         public HostSettings Load() => this._current;
 
         public IReadOnlyList<string> Validate(HostSettings settings, IReadOnlySet<int>? currentlyBoundPorts = null) =>
-            HostSettingsValidator.Validate(settings, checkPortAvailability: false, currentlyBoundPorts: currentlyBoundPorts);
+            HostSettingsValidator.Validate(settings, checkPortAvailability: false, currentlyBoundPorts: currentlyBoundPorts, isHubLinked: this.IsHubLinked);
 
         public Task SaveAsync(HostSettings settings, string? newDatabasePassword, CancellationToken cancellationToken = default)
         {
@@ -411,6 +420,85 @@ public class HostSettingsPageTests
             {
                 Assert.That(notice, Does.Contain("Restart"));
             }
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Unlinked hosts see the Hub-link limit notice on Host Settings, have secondary season switches disabled
+    /// (Season 9, Arena, Classic when Season 6.3 is active), and cannot save multi-season configs until unlinking extras or linking Hub.
+    /// </summary>
+    /// <param name="culture">The admin UI culture.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void UnlinkedHostDisablesSecondSeasonAndBlocksMultiSeasonSave(string culture)
+    {
+        var previous = System.Globalization.CultureInfo.CurrentUICulture;
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            using var ctx = new BunitContext();
+            var fakeService = new FakeHostSettingsService { IsHubLinked = false };
+            ctx.Services.AddSingleton<IHostSettingsService>(fakeService);
+            ctx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            ctx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var cut = ctx.Render<HostSettingsPage>();
+            Assert.Multiple(() =>
+            {
+                Assert.That(cut.FindAll("#host-settings-hub-season-limit"), Has.Count.EqualTo(1));
+                Assert.That(cut.Find("#host-settings-hub-link-cta").GetAttribute("href"), Is.EqualTo("login"));
+                Assert.That(cut.Find("#season-six-enabled").HasAttribute("disabled"), Is.False);
+                Assert.That(cut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.True);
+                Assert.That(cut.Find("#arena-enabled").HasAttribute("disabled"), Is.True);
+                Assert.That(cut.Find("#classic-enabled").HasAttribute("disabled"), Is.True);
+            });
+
+            using var downgradeCtx = new BunitContext();
+            var downgradeSettings = new HostSettings
+            {
+                DatabasePassword = "super-secret-db-pw",
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+            };
+            var downgradeService = new FakeHostSettingsService(downgradeSettings) { IsHubLinked = false };
+            downgradeCtx.Services.AddSingleton<IHostSettingsService>(downgradeService);
+            downgradeCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            downgradeCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var downgradeCut = downgradeCtx.Render<HostSettingsPage>();
+            Assert.That(downgradeCut.Find("#season-nine-enabled").HasAttribute("disabled"), Is.False);
+            downgradeCut.Find("#save-host-settings-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(downgradeService.SavedSettings, Is.Null);
+                Assert.That(downgradeCut.Find("#host-settings-errors").TextContent, Does.Contain("HNMO Hub"));
+            });
+
+            downgradeCut.Find("#season-nine-enabled").Change(false);
+            downgradeCut.Find("#save-host-settings-btn").Click();
+            Assert.That(downgradeService.SavedSettings?.SeasonNineEnabled, Is.False);
+
+            using var linkedCtx = new BunitContext();
+            var linkedService = new FakeHostSettingsService { IsHubLinked = true };
+            linkedCtx.Services.AddSingleton<IHostSettingsService>(linkedService);
+            linkedCtx.Services.AddSingleton<IServerRestartService>(new FakeRestartService());
+            linkedCtx.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(HostRequest(forwarded: false));
+
+            var linkedCut = linkedCtx.Render<HostSettingsPage>();
+            Assert.That(linkedCut.FindAll("#host-settings-hub-season-limit"), Is.Empty);
+            linkedCut.Find("#season-nine-enabled").Change(true);
+            linkedCut.Find("#arena-enabled").Change(true);
+            linkedCut.Find("#classic-enabled").Change(true);
+            linkedCut.Find("#save-host-settings-btn").Click();
+            Assert.Multiple(() =>
+            {
+                Assert.That(linkedService.SavedSettings?.ArenaEnabled, Is.True);
+                Assert.That(linkedService.SavedSettings?.ClassicEnabled, Is.True);
+            });
         }
         finally
         {

@@ -231,6 +231,120 @@ public class ClientDownloadPageTests
     }
 
     [Test]
+    public async Task ResolveDownloadStatusAsync_ResolvesReadyMacosClientWithAllowlistAndFallbackAsync()
+    {
+        var hubOrigin = string.Concat(Uri.UriSchemeHttps, "://hnmo.au");
+        var macClientDlUrl = string.Concat(Uri.UriSchemeHttps, "://download.hnmo.au/releases/1.0.8/HNMO-client-macos.zip");
+        var evilUrl = string.Concat(Uri.UriSchemeHttps, "://evil.example/HNMO-client-macos.zip");
+
+        // 1) /api/download-status reports clientMacos=true + /api/latest returns allowed client_macos_url.
+        using (var readyClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? JsonReply(HttpStatusCode.OK, """{"client":true,"clientMacos":true,"clientMacosComingSoon":false,"clientMacosTag":"1.0.8","server":true,"windows":true,"macos":true,"macosComingSoon":false,"macosTag":"1.0.8","linux":true,"autoUpdates":true}""")
+                : JsonReply(HttpStatusCode.OK, $$"""{"tag_name":"1.0.8","client_url":"{{hubOrigin}}/download?os=client","client_macos_url":"{{macClientDlUrl}}","client_macos_available":true,"client_macos_coming_soon":false,"client_macos_tag_name":"1.0.8"}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                readyClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+
+            Assert.That(ok, Is.True);
+            Assert.That(status.Client, Is.True);
+            Assert.That(status.ClientMacos, Is.True);
+            Assert.That(status.ClientMacosComingSoon, Is.False);
+            Assert.That(status.ClientMacosTag, Is.EqualTo("1.0.8"));
+            Assert.That(status.ClientMacosUrl, Is.EqualTo(macClientDlUrl));
+        }
+
+        // 2) Untrusted client_macos_url falls back strictly to allowlisted hub endpoint.
+        using (var untrustedClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? JsonReply(HttpStatusCode.OK, """{"client":true,"clientMacos":true,"clientMacosComingSoon":false,"clientMacosTag":"1.0.8","server":true,"windows":true,"macos":true,"macosComingSoon":false,"linux":true,"autoUpdates":true}""")
+                : JsonReply(HttpStatusCode.OK, $$"""{"client_macos_url":"{{evilUrl}}","client_macos_available":true}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                untrustedClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+
+            Assert.That(ok, Is.True);
+            Assert.That(status.ClientMacos, Is.True);
+            Assert.That(status.ClientMacosUrl, Is.EqualTo(hubOrigin + "/download?os=client-macos"));
+        }
+
+        // 3) Fallback to /api/latest alone when /api/download-status fails preserves client_macos_coming_soon.
+        using (var latestOnlyClient = new HttpClient(new RoutingHandler(req =>
+            req.RequestUri!.AbsolutePath == "/api/download-status"
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : JsonReply(HttpStatusCode.OK, """{"tag_name":"1.0.8","client_url":"https://hnmo.au/download?os=client","client_macos_url":"","client_macos_available":false,"client_macos_coming_soon":true,"macos_available":true,"macos_coming_soon":false}"""))))
+        {
+            var (status, ok) = await ClientDownloadPage.ResolveDownloadStatusAsync(
+                latestOnlyClient,
+                hubOrigin,
+                hubOrigin + "/api/download-status",
+                hubOrigin + "/api/latest",
+                CancellationToken.None);
+
+            Assert.That(ok, Is.True);
+            Assert.That(status.Client, Is.True);
+            Assert.That(status.ClientMacos, Is.False);
+            Assert.That(status.ClientMacosComingSoon, Is.True);
+            Assert.That(status.ClientMacosUrl, Is.Null);
+            Assert.That(status.MacosComingSoon, Is.False);
+        }
+    }
+
+    [Test]
+    public void RenderHtml_RendersReadyMacosClientLinkAndHidesWhenComingSoonOrClientPaused()
+    {
+        var winUrl = string.Concat(Uri.UriSchemeHttps, "://download.hnmo.au/releases/1.0.8/HNMO-client.zip");
+        var macUrl = string.Concat(Uri.UriSchemeHttps, "://download.hnmo.au/releases/1.0.8/HNMO-client-macos.zip");
+
+        var ready = new HubDownloadStatus(
+            Client: true,
+            Server: true,
+            Windows: true,
+            Macos: true,
+            MacosComingSoon: false,
+            MacosMessage: null,
+            MacosTag: "1.0.8",
+            Linux: true,
+            AutoUpdates: true,
+            ClientUrl: winUrl,
+            ClientMacos: true,
+            ClientMacosComingSoon: false,
+            ClientMacosMessage: null,
+            ClientMacosTag: "1.0.8",
+            ClientMacosUrl: macUrl);
+        var readyHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, winUrl, ready);
+        Assert.That(readyHtml, Does.Contain("id=\"clientMacosDownloadLink\""));
+        Assert.That(readyHtml, Does.Contain($"href=\"{macUrl}\""));
+        Assert.That(readyHtml, Does.Contain("HNMO-client-macos.zip"));
+        Assert.That(readyHtml, Does.Not.Contain("data-macos-coming-soon=\"true\""));
+
+        var macClientComingSoon = ready with
+        {
+            ClientMacos = false,
+            ClientMacosComingSoon = true,
+            ClientMacosMessage = "macOS version coming soon",
+            ClientMacosUrl = null,
+        };
+        var comingSoonHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, winUrl, macClientComingSoon);
+        Assert.That(comingSoonHtml, Does.Contain("data-macos-coming-soon=\"true\""));
+        Assert.That(comingSoonHtml, Does.Not.Contain("id=\"clientMacosDownloadLink\""));
+
+        var clientPaused = ready with { Client = false, ClientUrl = null, ClientMacos = false, ClientMacosUrl = null };
+        var pausedHtml = ClientDownloadPage.RenderHtml("HNMO", "play.example.com", 44406, winUrl, clientPaused);
+        Assert.That(pausedHtml, Does.Contain("data-client-paused=\"true\""));
+        Assert.That(pausedHtml, Does.Not.Contain("id=\"clientDownloadLink\""));
+        Assert.That(pausedHtml, Does.Not.Contain("id=\"clientMacosDownloadLink\""));
+    }
+
+    [Test]
     public void T34_BuildServerProfileJson_SelectsSeasonPortAndProfileForS6S9AndClassic()
     {
         ClientDownloadSeason[] seasons =

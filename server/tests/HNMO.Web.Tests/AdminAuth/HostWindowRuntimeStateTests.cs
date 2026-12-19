@@ -119,14 +119,15 @@ public sealed class HostWindowRuntimeStateTests
         using var scope = HostWindowRuntimeState.OverrideDefaultStateFileForTests(this._stateFile);
         var config = new GameConfiguration { ExperienceRate = 3.0f, MasterExperienceRate = 5.0f };
         var persistence = new InMemoryPersistenceContextProvider();
-        using var gameContext = new GameContext(
+        await using var gameContext = new GameContext(
             config,
             persistence,
             Mock.Of<IMapInitializer>(),
             NullLoggerFactory.Instance,
-            new PlugInManager([], NullLoggerFactory.Instance, null, null!),
+            new PlugInManager(null, NullLoggerFactory.Instance, null, null!),
             Mock.Of<IDropGenerator>(),
-            Mock.Of<IConfigurationChangeMediator>());
+            new ConfigurationChangeMediator());
+        gameContext.StopPeriodicTasks();
 
         Assert.That(gameContext.ExperienceRate, Is.EqualTo(3.0f));
         Assert.That(gameContext.MasterExperienceRate, Is.EqualTo(5.0f));
@@ -158,14 +159,15 @@ public sealed class HostWindowRuntimeStateTests
         using var scope = HostWindowRuntimeState.OverrideDefaultStateFileForTests(this._stateFile);
         var config = new GameConfiguration { ExperienceRate = 3.0f, MasterExperienceRate = 5.0f };
         var persistence = new InMemoryPersistenceContextProvider();
-        using var gameContext = new GameContext(
+        await using var gameContext = new GameContext(
             config,
             persistence,
             Mock.Of<IMapInitializer>(),
             NullLoggerFactory.Instance,
-            new PlugInManager([], NullLoggerFactory.Instance, null, null!),
+            new PlugInManager(null, NullLoggerFactory.Instance, null, null!),
             Mock.Of<IDropGenerator>(),
-            Mock.Of<IConfigurationChangeMediator>());
+            new ConfigurationChangeMediator());
+        gameContext.StopPeriodicTasks();
 
         static long MeasureHotReads(GameContext ctx)
         {

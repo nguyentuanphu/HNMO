@@ -5904,4 +5904,40 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Account security</value>
   </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Classic 4-class progression (0.97d)</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Classic 0.97d is turned off</value>
+  </data>
+  <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
+    <value>When Season 6.3 is disabled, it stays in the background for the admin panel and shared services only with game ports closed.</value>
+  </data>
+  <data name="SeasonsBackgroundBadge" xml:space="preserve">
+    <value>Background</value>
+  </data>
+  <data name="SeasonsHubLinkBannerLabel" xml:space="preserve">
+    <value>HNMO Hub (Google):</value>
+  </data>
+  <data name="SeasonsHubLinkStatusLinked" xml:space="preserve">
+    <value>Linked — all 4 seasons unlocked free.</value>
+  </data>
+  <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
+    <value>Not linked — offline or unlinked hosts can run 1 playable season at a time. Sign in with Google via HNMO Hub to unlock all 4 seasons free.</value>
+  </data>
+  <data name="SeasonsHubLinkManageCta" xml:space="preserve">
+    <value>Manage Hub link</value>
+  </data>
+  <data name="SeasonsHubLinkSignInCta" xml:space="preserve">
+    <value>Sign in with Google (HNMO Hub)</value>
+  </data>
+  <data name="SeasonsHubLimitToggleHint" xml:space="preserve">
+    <value>Offline or unlinked limit: turn off other enabled seasons first or link your HNMO Hub (Google) account to unlock all 4 seasons free.</value>
+  </data>
+  <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
+    <value>Arena requires both Season 6.3 and Season 9. Link your HNMO Hub (Google) account to unlock multi-season play free.</value>
+  </data>
 </root>

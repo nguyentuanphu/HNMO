@@ -39,6 +39,7 @@
     private static string OffTitle(string season) => season switch
     {
         HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.Classic => Resources.ClassicOff,
         HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
         _ => Resources.SeasonNineOff,
     };
@@ -47,15 +48,8 @@
     {
         HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
         HnmoSeasonInstance.Arena => Resources.ArenaButton,
-        HnmoSeasonInstance.Classic => "Classic 0.97d",
+        HnmoSeasonInstance.Classic => Resources.ClassicButton,
         _ => Resources.SeasonSixButton,
-    };
-
-    private static string OffTitle(string season) => season switch
-    {
-        HnmoSeasonInstance.Arena => Resources.ArenaOff,
-        HnmoSeasonInstance.Classic => L("Off. Switch Classic 0.97d on in Seasons settings, then restart HNMO.", "Đang tắt. Bật Classic 0.97d trong trang Các Season, rồi khởi động lại HNMO."),
-        _ => Resources.SeasonNineOff,
     };
 
     /// <inheritdoc />

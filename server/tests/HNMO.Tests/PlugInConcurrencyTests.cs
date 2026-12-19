@@ -4,13 +4,18 @@
 
 namespace HNMO.Tests;
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GiftCodes;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -225,6 +230,174 @@ public class PlugInConcurrencyTests
         await CollectibleAssert.IsCollectedAsync(weakRealContext, "disposed GameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Verifies that <see cref="HappyHourPlugIn"/> does not strongly pin disposed
+    /// <see cref="IGameContext"/> instances in its instance or static multiplier tables.
+    /// </summary>
+    [Test]
+    public async Task HappyHourPlugIn_DisposedGameContext_IsGarbageCollectedAsync()
+    {
+        var plugIn = new TestHappyHourPlugIn();
+        var weakContext = CreateAndTrackHappyHourContext(plugIn);
+        await CollectibleAssert.IsCollectedAsync(weakContext, "HappyHourPlugIn mock IGameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="MiniGameStartBasePlugIn{TConfiguration,TGameState}"/> does not strongly pin disposed
+    /// <see cref="IGameContext"/> instances in its static announcement table.
+    /// </summary>
+    [Test]
+    public async Task MiniGameStartBasePlugIn_DisposedGameContext_IsGarbageCollectedAsync()
+    {
+        var plugIn = new TestMiniGameStartPlugIn();
+        var weakContext = await CreateAndTrackMiniGameStartContextAsync(plugIn).ConfigureAwait(false);
+        await CollectibleAssert.IsCollectedAsync(weakContext, "MiniGameStartBasePlugIn mock IGameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="GiftCodesPlugIn"/> refuses to register a stopped or disposed
+    /// <see cref="GameContext"/> in <see cref="GiftCodesPlugIn.ExecuteTaskAsync"/> and prunes
+    /// stopped or disposed entries from <see cref="GiftCodesPlugIn.KnownContexts"/>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task GiftCodesPlugIn_StoppedOrDisposedGameContext_IsRejectedAndPrunedFromKnownContextsAsync()
+    {
+        await using var stoppedContext = CreateMinimalGameContext(stopPeriodicTasks: true);
+        var giftCodes = new GiftCodesPlugIn();
+        await giftCodes.ExecuteTaskAsync(stoppedContext).ConfigureAwait(false);
+        Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(stoppedContext), "Stopped GameContext must not register in GiftCodesPlugIn.KnownContexts().");
+
+        await using (var runningThenStopped = CreateMinimalGameContext(stopPeriodicTasks: false))
+        {
+            await giftCodes.ExecuteTaskAsync(runningThenStopped).ConfigureAwait(false);
+            Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Contain(runningThenStopped));
+
+            runningThenStopped.StopPeriodicTasks();
+            Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(runningThenStopped), "Stopped GameContext must be pruned from GiftCodesPlugIn.KnownContexts().");
+        }
+
+        var disposedContext = CreateMinimalGameContext(stopPeriodicTasks: false);
+        await giftCodes.ExecuteTaskAsync(disposedContext).ConfigureAwait(false);
+        await disposedContext.DisposeAsync().ConfigureAwait(false);
+        Assert.That(GiftCodesPlugIn.KnownContexts(), Does.Not.Contain(disposedContext), "Disposed GameContext must be pruned from GiftCodesPlugIn.KnownContexts().");
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ResetOptionsPlugIn"/> refuses to register stopped contexts and prunes
+    /// stopped or disposed entries from <see cref="ResetOptionsPlugIn.KnownContexts"/>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    [NonParallelizable]
+    public async Task ResetOptionsPlugIn_StoppedOrDisposedGameContext_IsRejectedAndPrunedFromKnownContextsAsync()
+    {
+        await using var stoppedContext = CreateMinimalGameContext(stopPeriodicTasks: true);
+        var resetOptions = new ResetOptionsPlugIn();
+        await resetOptions.ExecuteTaskAsync(stoppedContext).ConfigureAwait(false);
+        Assert.That(ResetOptionsPlugIn.KnownContexts(), Does.Not.Contain(stoppedContext));
+
+        var disposedContext = CreateMinimalGameContext(stopPeriodicTasks: false);
+        await resetOptions.ExecuteTaskAsync(disposedContext).ConfigureAwait(false);
+        Assert.That(ResetOptionsPlugIn.KnownContexts(), Does.Contain(disposedContext));
+        await disposedContext.DisposeAsync().ConfigureAwait(false);
+        Assert.That(ResetOptionsPlugIn.KnownContexts(), Does.Not.Contain(disposedContext));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="KnownGameContextRegistry"/> replaces inactive entries on <c>TryAddIfActive</c>
+    /// and skips inactive lower server ids when computing <c>MinActiveServerId</c>.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task KnownGameContextRegistry_ReplacesInactiveEntriesAndSkipsStoppedMinServerIdAsync()
+    {
+        var map = new ConcurrentDictionary<byte, IGameContext>();
+        var first = CreateMinimalGameContext(stopPeriodicTasks: false);
+        await using var replacement = CreateMinimalGameContext(stopPeriodicTasks: false);
+        Assert.That(KnownGameContextRegistry.TryAddIfActive(map, first), Is.True);
+
+        first.StopPeriodicTasks();
+        Assert.That(KnownGameContextRegistry.MinActiveServerId(map), Is.Null);
+        Assert.That(KnownGameContextRegistry.TryAddIfActive(map, replacement), Is.True);
+        Assert.That(KnownGameContextRegistry.SnapshotActive(map), Is.EqualTo(new IGameContext[] { replacement }));
+
+        var serverTwoMock = new Mock<IGameContext>();
+        map[0] = first;
+        map[2] = serverTwoMock.Object;
+        Assert.That(KnownGameContextRegistry.MinActiveServerId(map), Is.EqualTo((byte)2));
+        Assert.That(KnownGameContextRegistry.SnapshotActive(map), Is.EqualTo(new IGameContext[] { serverTwoMock.Object }));
+        await first.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that synchronous <see cref="GameContext.Dispose"/> stops periodic timers, unregisters configuration
+    /// change handlers, allows garbage collection even while the mediator remains alive, and is idempotent.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GameContext_SyncDispose_StopsTimersUnregistersMediatorAndAllowsGcAsync()
+    {
+        var (weakContext, mediator, gameConfig) = await CreateAndSynchronouslyDisposeGameContextAsync(recoveryIntervalMs: 25).ConfigureAwait(false);
+
+        await mediator.HandleConfigurationChangedAsync(typeof(BasicModel.GameConfiguration), gameConfig.Id, gameConfig).ConfigureAwait(false);
+        await CollectibleAssert.IsCollectedAsync(weakContext, "synchronously disposed GameContext", TimeSpan.FromSeconds(3)).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="GameContext.StopPeriodicTasks"/> prevents configuration-change callbacks from
+    /// re-arming timers, null mediator registrations dispose cleanly, and <see cref="IGameContext.TryReserveLoginPlace"/>
+    /// reservations release idempotently on double-dispose.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GameContext_StopAndNullRegistration_PreventTimerRearmAndDisposeIdempotentlyAsync()
+    {
+        var gameConfig = new BasicModel.GameConfiguration
+        {
+            Id = Guid.NewGuid(),
+            RecoveryInterval = 25,
+            DuelConfiguration = new BasicModel.DuelConfiguration(),
+        };
+        var mediator = new ConfigurationChangeMediator();
+
+        await using var stoppedContext = CreateMinimalGameContext(gameConfig, mediator, stopPeriodicTasks: false);
+        stoppedContext.StopPeriodicTasks();
+        Assert.That(stoppedContext.ArePeriodicTasksStopped, Is.True);
+        Assert.That(stoppedContext.ShouldExecutePeriodicTasks, Is.False);
+
+        await mediator.HandleConfigurationChangedAsync(typeof(BasicModel.GameConfiguration), gameConfig.Id, gameConfig).ConfigureAwait(false);
+        Assert.That(stoppedContext.ArePeriodicTasksStopped, Is.True);
+        Assert.That(stoppedContext.ShouldExecutePeriodicTasks, Is.False);
+        await Task.Delay(60).ConfigureAwait(false);
+
+        var (reservation, occupied) = stoppedContext.TryReserveLoginPlace(10, null);
+        Assert.That(reservation, Is.Not.Null);
+        Assert.That(occupied, Is.EqualTo(0));
+        reservation!.Dispose();
+        reservation.Dispose();
+        var (secondReservation, secondOccupied) = stoppedContext.TryReserveLoginPlace(10, null);
+        Assert.That(secondOccupied, Is.EqualTo(0));
+        secondReservation?.Dispose();
+
+        using var nullMediatorSync = CreateMinimalGameContext(
+            new BasicModel.GameConfiguration { RecoveryInterval = int.MaxValue, DuelConfiguration = new BasicModel.DuelConfiguration() },
+            Mock.Of<IConfigurationChangeMediator>(),
+            stopPeriodicTasks: false);
+        nullMediatorSync.Dispose();
+        Assert.That(nullMediatorSync.IsDisposed, Is.True);
+        Assert.That(nullMediatorSync.ArePeriodicTasksStopped, Is.True);
+
+        await using var nullMediatorAsync = CreateMinimalGameContext(
+            new BasicModel.GameConfiguration { RecoveryInterval = int.MaxValue, DuelConfiguration = new BasicModel.DuelConfiguration() },
+            Mock.Of<IConfigurationChangeMediator>(),
+            stopPeriodicTasks: false);
+        await nullMediatorAsync.DisposeAsync().ConfigureAwait(false);
+        Assert.That(nullMediatorAsync.IsDisposed, Is.True);
+        Assert.That(nullMediatorAsync.ArePeriodicTasksStopped, Is.True);
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference CreateAndTrackStateWithMockContext(TestPeriodicTaskPlugIn plugIn)
     {
@@ -236,24 +409,7 @@ public class PlugInConcurrencyTests
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static async ValueTask<WeakReference> CreateRunAndDisposeGameContextAsync()
     {
-        var gameConfig = new BasicModel.GameConfiguration
-        {
-            RecoveryInterval = int.MaxValue,
-            DuelConfiguration = new BasicModel.DuelConfiguration(),
-        };
-        gameConfig.Maps.Add(new BasicModel.GameMapDefinition { Number = 0, TerrainData = new byte[ushort.MaxValue + 3] });
-
-        var mapInitializer = new MapInitializer(gameConfig, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
-        var gameContext = new GameContext(
-            gameConfig,
-            new InMemoryPersistenceContextProvider(),
-            mapInitializer,
-            NullLoggerFactory.Instance,
-            new PlugInManager(new List<PlugInConfiguration>(), NullLoggerFactory.Instance, null, null),
-            NullDropGenerator.Instance,
-            new ConfigurationChangeMediator());
-        mapInitializer.PlugInManager = gameContext.PlugInManager;
-        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        var gameContext = CreateMinimalGameContext(stopPeriodicTasks: false);
 
         var invasion = new GoldenInvasionPlugIn();
         invasion.ForceStart();
@@ -262,6 +418,62 @@ public class PlugInConcurrencyTests
         var weakRef = new WeakReference(gameContext);
         await gameContext.DisposeAsync().ConfigureAwait(false);
         return weakRef;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async ValueTask<(WeakReference WeakContext, ConfigurationChangeMediator Mediator, BasicModel.GameConfiguration Config)> CreateAndSynchronouslyDisposeGameContextAsync(int recoveryIntervalMs)
+    {
+        var gameConfig = new BasicModel.GameConfiguration
+        {
+            Id = Guid.NewGuid(),
+            RecoveryInterval = recoveryIntervalMs,
+            DuelConfiguration = new BasicModel.DuelConfiguration(),
+        };
+        var mediator = new ConfigurationChangeMediator();
+        var gameContext = CreateMinimalGameContext(gameConfig, mediator, stopPeriodicTasks: false);
+        var weakRef = new WeakReference(gameContext);
+
+        gameContext.Dispose();
+        Assert.That(gameContext.IsDisposed, Is.True);
+        Assert.That(gameContext.ArePeriodicTasksStopped, Is.True);
+        Assert.That(gameContext.ShouldExecutePeriodicTasks, Is.False);
+
+        gameContext.Dispose();
+        await gameContext.DisposeAsync().ConfigureAwait(false);
+        return (weakRef, mediator, gameConfig);
+    }
+
+    private static GameContext CreateMinimalGameContext(bool stopPeriodicTasks)
+        => CreateMinimalGameContext(
+            new BasicModel.GameConfiguration
+            {
+                RecoveryInterval = int.MaxValue,
+                DuelConfiguration = new BasicModel.DuelConfiguration(),
+            },
+            new ConfigurationChangeMediator(),
+            stopPeriodicTasks);
+
+    private static GameContext CreateMinimalGameContext(BasicModel.GameConfiguration gameConfig, IConfigurationChangeMediator changeMediator, bool stopPeriodicTasks)
+    {
+        gameConfig.Maps.Add(new BasicModel.GameMapDefinition { Number = 0, TerrainData = new byte[ushort.MaxValue + 3] });
+
+        var mapInitializer = new MapInitializer(gameConfig, NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var gameContext = new GameContext(
+            gameConfig,
+            new InMemoryPersistenceContextProvider(),
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            new PlugInManager(null, NullLoggerFactory.Instance, null, null),
+            NullDropGenerator.Instance,
+            changeMediator);
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        if (stopPeriodicTasks)
+        {
+            gameContext.StopPeriodicTasks();
+        }
+
+        return gameContext;
     }
 
     private sealed class TestPeriodicTaskPlugIn : PeriodicTaskBasePlugIn<PeriodicTaskConfiguration, PeriodicTaskGameServerState>
@@ -277,5 +489,79 @@ public class PlugInConcurrencyTests
         protected override ValueTask OnStartedAsync(PeriodicTaskGameServerState state) => ValueTask.CompletedTask;
 
         protected override ValueTask OnFinishedAsync(PeriodicTaskGameServerState state) => ValueTask.CompletedTask;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference CreateAndTrackHappyHourContext(TestHappyHourPlugIn plugIn)
+    {
+        var context = new Mock<IGameContext>().Object;
+        plugIn.TriggerStart(context);
+        return new WeakReference(context);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static async ValueTask<WeakReference> CreateAndTrackMiniGameStartContextAsync(TestMiniGameStartPlugIn plugIn)
+    {
+        var definition = new MiniGameDefinition
+        {
+            Type = MiniGameType.BloodCastle,
+            MapCreationPolicy = MiniGameMapCreationPolicy.Shared,
+            EnterDuration = TimeSpan.FromSeconds(30),
+            IsActive = true,
+            Entrance = new ExitGate
+            {
+                Map = new GameMapDefinition { IsActive = true },
+            },
+        };
+
+        var configMock = new Mock<GameConfiguration>();
+        configMock.SetupGet(c => c.MiniGameDefinitions).Returns(new List<MiniGameDefinition> { definition });
+
+        var miniGamesMock = new Mock<IMiniGameManager>();
+        miniGamesMock.Setup(m => m.GetRunningMiniGames(It.IsAny<MiniGameType>()))
+            .Returns(Array.Empty<MiniGameContext>());
+        miniGamesMock.Setup(m => m.GetOrCreateAsync(It.IsAny<MiniGameDefinition>(), It.IsAny<Player>()))
+            .Returns(ValueTask.FromResult<MiniGameContext>(null!));
+
+        var contextMock = new Mock<IGameContext>();
+        contextMock.SetupGet(c => c.Configuration).Returns(configMock.Object);
+        contextMock.SetupGet(c => c.MiniGames).Returns(miniGamesMock.Object);
+
+        var context = contextMock.Object;
+        await plugIn.TriggerStartAsync(context).ConfigureAwait(false);
+        return new WeakReference(context);
+    }
+
+    private sealed class TestHappyHourPlugIn : HappyHourPlugIn
+    {
+        public void TriggerStart(IGameContext gameContext)
+        {
+            this.Configuration = HappyHourConfiguration.Default;
+            _ = this.GetMultiplierElement(gameContext);
+            var task = this.OnStartedAsync(new PeriodicTaskGameServerState(gameContext));
+            if (!task.IsCompletedSuccessfully)
+            {
+                task.AsTask().GetAwaiter().GetResult();
+            }
+        }
+    }
+
+    private sealed class TestMiniGameStartConfiguration : MiniGameStartConfiguration
+    {
+    }
+
+    private sealed class TestMiniGameStartPlugIn : MiniGameStartBasePlugIn<TestMiniGameStartConfiguration, PeriodicTaskGameServerState>
+    {
+        public override MiniGameType Key => MiniGameType.BloodCastle;
+
+        public override object CreateDefaultConfig() => new TestMiniGameStartConfiguration();
+
+        public ValueTask TriggerStartAsync(IGameContext gameContext)
+        {
+            this.Configuration = new TestMiniGameStartConfiguration();
+            return this.OnStartedAsync(new PeriodicTaskGameServerState(gameContext));
+        }
+
+        protected override PeriodicTaskGameServerState CreateState(IGameContext gameContext) => new(gameContext);
     }
 }

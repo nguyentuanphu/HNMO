@@ -4,6 +4,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 /// <summary>
 /// Which program listens on a port, so "another program uses port 44406" can say which one and where it is: the host
@@ -11,6 +12,29 @@ using System.Globalization;
 /// </summary>
 internal static class PortOwner
 {
+    /// <summary>Gets the PID of the process listening on TCP <paramref name="port"/> across Windows, Linux, and macOS.</summary>
+    /// <param name="port">The TCP port.</param>
+    /// <returns>The positive listening process ID, or <c>null</c> when unavailable.</returns>
+    public static int? ListeningPid(int port)
+    {
+        if (port is <= 0 or > 65535)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pid = OperatingSystem.IsWindows() ? ListeningPidFromNetstat(Run("netstat", "-ano -p TCP"), port)
+                : OperatingSystem.IsLinux() ? ListeningPidFromProc(port)
+                : ListeningPidFromLsof(Run("lsof", $"-nP -iTCP:{port} -sTCP:LISTEN -t"));
+            return pid is > 0 ? pid : null;
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>Describes the program listening on a TCP port, e.g. <c>HNMO.Startup (PID 1234, &lt;install-dir&gt;/server/HNMO.Startup.exe)</c>.</summary>
     /// <param name="port">The port.</param>
     /// <returns>The description; <c>null</c> when it can't be found out.</returns>
@@ -18,24 +42,13 @@ internal static class PortOwner
     {
         try
         {
-            var pid = OperatingSystem.IsWindows() ? ListeningPidFromNetstat(Run("netstat", "-ano -p TCP"), port)
-                : OperatingSystem.IsLinux() ? ListeningPidFromProc(port)
-                : int.TryParse(Run("lsof", $"-nP -iTCP:{port} -sTCP:LISTEN -t").Split('\n')[0].Trim(), out var macPid) ? macPid : null;
-            if (pid is not { } id)
+            if (ListeningPid(port) is not { } id)
             {
                 return null;
             }
 
             using var process = Process.GetProcessById(id);
-            string? path = null;
-            try
-            {
-                path = process.MainModule?.FileName;
-            }
-            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
-            {
-                // Another user's program: the name and id are enough.
-            }
+            var path = TryGetExecutablePath(process, id);
 
             return path is null
                 ? $"{process.ProcessName} (PID {id})"
@@ -47,21 +60,176 @@ internal static class PortOwner
         }
     }
 
+    /// <summary>Determines whether <paramref name="pid"/> belongs to an HNMO executable or runtime hosted under <paramref name="root"/> (excluding launcher/save/postgres).</summary>
+    /// <param name="pid">The process ID.</param>
+    /// <param name="root">The HNMO root folder.</param>
+    /// <returns><c>true</c> if verified inside <paramref name="root"/>; otherwise <c>false</c>.</returns>
+    internal static bool IsPidOwnedByFolder(int pid, string root)
+    {
+        if (pid <= 0 || string.IsNullOrWhiteSpace(root))
+        {
+            return false;
+        }
+
+        string folder;
+        try
+        {
+            folder = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+
+        string[] excluded =
+        [
+            Path.Combine(folder, "launcher") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "save") + Path.DirectorySeparatorChar,
+            Path.Combine(folder, "postgres") + Path.DirectorySeparatorChar,
+        ];
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+        bool MatchesFolderPath(string? rawPath)
+        {
+            if (string.IsNullOrWhiteSpace(rawPath))
+            {
+                return false;
+            }
+
+            var candidate = rawPath.Trim().Trim('"');
+            if (candidate.Length == 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                candidate = Path.GetFullPath(candidate);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException or PathTooLongException)
+            {
+                return false;
+            }
+
+            return candidate.StartsWith(folder, comparison) && !excluded.Any(ex => candidate.StartsWith(ex, comparison));
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            var mainModule = TryGetExecutablePath(process, pid);
+
+            if (MatchesFolderPath(mainModule))
+            {
+                return true;
+            }
+
+            var moduleName = Path.GetFileName(mainModule ?? process.ProcessName);
+            var sharedRuntimeHost = string.Equals(moduleName, "dotnet", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(moduleName, "dotnet.exe", StringComparison.OrdinalIgnoreCase);
+
+            if (!string.IsNullOrEmpty(mainModule) && !sharedRuntimeHost)
+            {
+                return false;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                var exeLink = new FileInfo($"/proc/{pid}/exe").LinkTarget;
+                if (MatchesFolderPath(exeLink))
+                {
+                    return true;
+                }
+
+                var cmdlinePath = $"/proc/{pid}/cmdline";
+                if (File.Exists(cmdlinePath))
+                {
+                    var cmdline = File.ReadAllText(cmdlinePath);
+                    foreach (var arg in cmdline.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        if (MatchesFolderPath(arg))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return false;
+            }
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            try
+            {
+                var args = Run("ps", $"-ww -p {pid} -o args=");
+                foreach (var token in args.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                {
+                    if (MatchesFolderPath(token))
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The process id listening on a port, from the output of <c>netstat -ano -p TCP</c> (Windows).</summary>
     /// <param name="netstat">The output.</param>
     /// <param name="port">The port.</param>
     /// <returns>The process id, if a line listens on that port.</returns>
     internal static int? ListeningPidFromNetstat(string netstat, int port)
     {
+        if (string.IsNullOrWhiteSpace(netstat) || port <= 0)
+        {
+            return null;
+        }
+
         foreach (var line in netstat.Split('\n'))
         {
             // "  TCP    0.0.0.0:44406          0.0.0.0:0              LISTENING       1234"
-            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             if (parts.Length >= 5
                 && parts[0].Equals("TCP", StringComparison.OrdinalIgnoreCase)
                 && parts[1].EndsWith(":" + port.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
                 && parts[3].Equals("LISTENING", StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid))
+                && int.TryParse(parts[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid)
+                && pid > 0)
+            {
+                return pid;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The process id listening on a port, from the output of <c>lsof -nP -iTCP:&lt;port&gt; -sTCP:LISTEN -t</c> (macOS).</summary>
+    /// <param name="lsofOutput">The stdout from <c>lsof -t</c>.</param>
+    /// <returns>The first positive process id, or <c>null</c>.</returns>
+    internal static int? ListeningPidFromLsof(string? lsofOutput)
+    {
+        if (string.IsNullOrWhiteSpace(lsofOutput))
+        {
+            return null;
+        }
+
+        foreach (var line in lsofOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (int.TryParse(line, NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) && pid > 0)
             {
                 return pid;
             }
@@ -121,6 +289,74 @@ internal static class PortOwner
 
         return null;
     }
+
+    private static string? TryGetExecutablePath(Process process, int pid)
+    {
+        try
+        {
+            if (process.MainModule?.FileName is { Length: > 0 } fileName)
+            {
+                return fileName;
+            }
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
+        {
+            // Protected, initializing, or another user's process: try OS-specific query below.
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return TryQueryWindowsProcessImageName(pid);
+        }
+
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                return new FileInfo($"/proc/{pid}/exe").LinkTarget;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TryQueryWindowsProcessImageName(int pid)
+    {
+        const uint processQueryLimitedInformation = 0x1000;
+        var handle = OpenProcess(processQueryLimitedInformation, bInheritHandle: false, pid);
+        if (handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var buffer = new char[1024];
+            var size = buffer.Length;
+            return QueryFullProcessImageNameW(handle, 0, buffer, ref size) && size > 0
+                ? new string(buffer, 0, size)
+                : null;
+        }
+        finally
+        {
+            _ = CloseHandle(handle);
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, int dwProcessId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, int dwFlags, [Out] char[] lpExeName, ref int lpdwSize);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr hObject);
 
     private static string Run(string fileName, string arguments)
     {

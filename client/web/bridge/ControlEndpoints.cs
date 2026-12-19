@@ -382,6 +382,11 @@ internal static class ControlEndpoints
             {
                 yield return UrlAt(opts.AdminUrl, 2, live?.AdminPort);
             }
+
+            if (live?.ClassicEnabled ?? opts.ClassicEnabled)
+            {
+                yield return opts.ClassicAdminUrl;
+            }
         }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
@@ -452,7 +457,11 @@ internal static class ControlEndpoints
             var primaryAdminUrl = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
             var primarySeason = (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled)
                 ? HnmoSeasonInstance.SeasonSix
-                : HnmoSeasonInstance.SeasonNine;
+                : (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled)
+                    ? HnmoSeasonInstance.SeasonNine
+                    : (launcher?.IsClassicEnabled() ?? options.ClassicEnabled)
+                        ? HnmoSeasonInstance.Classic
+                        : HnmoSeasonInstance.SeasonSix;
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
@@ -486,12 +495,16 @@ internal static class ControlEndpoints
             var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
+            var hubLinked = launcher?.IsHubAccountLinked()
+                ?? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
             return Results.Ok(new
             {
                 webGame = s6Readiness?.WebReady ?? true,
                 webGameState = s6Readiness?.State,
                 webGameReason = s6Readiness?.Reason,
                 desktopReady = s6Readiness?.DesktopReady,
+                hubLinked,
+                maxConcurrentSeasons = SeasonAdmissionRules.MaxPlayableSeasons(hubLinked),
                 realms = readiness?.All() ?? [],
                 realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
                 tailscaleUrl,
@@ -660,7 +673,26 @@ internal static class ControlEndpoints
             }
 
             // Do not bind secondary realm sync to ctx.RequestAborted so closing the tab never leaves enabled realms half-stopped.
-            var sync = await launcher.SyncSecondaryProgramsAsync(hostStopping).ConfigureAwait(false);
+            var sync = await launcher.SyncSecondaryProgramsDetailedAsync(hostStopping).ConfigureAwait(false);
+            if (!sync.Accepted)
+            {
+                return Results.Json(
+                    new
+                    {
+                        ok = false,
+                        accepted = false,
+                        started = sync.Started,
+                        stopped = sync.Stopped,
+                        message = $"{sync.MessageEn} / {sync.MessageVi}",
+                        messageEn = sync.MessageEn,
+                        messageVi = sync.MessageVi,
+                        messageKey = sync.MessageKey,
+                        realms = readiness?.All() ?? [],
+                        realmStatuses = launcher.RealmStatusSnapshots(),
+                    },
+                    statusCode: sync.StatusCode);
+            }
+
             if (portalOptions is not null)
             {
                 portalOptions.ApiBaseUrl = launcher.PrimaryAdminUrl;
@@ -671,9 +703,15 @@ internal static class ControlEndpoints
                 _ = Task.Run(() => readiness.ProbeAllAsync(CancellationToken.None));
             }
 
-            // ok: the settings are applied. Whether a started Realm is playable yet is its readiness (it starts as
-            // "starting" and isn't offered to web players until its probe passes).
-            return Results.Ok(new { ok = true, started = sync.Started, stopped = sync.Stopped, realms = readiness?.All() ?? [], realmStatuses = launcher.RealmStatusSnapshots() });
+            return Results.Ok(new
+            {
+                ok = true,
+                accepted = true,
+                started = sync.Started,
+                stopped = sync.Stopped,
+                realms = readiness?.All() ?? [],
+                realmStatuses = launcher.RealmStatusSnapshots(),
+            });
         });
 
         app.MapPost("/api/control/realms/{season}/restart", async (string season, HttpContext ctx) =>
@@ -688,8 +726,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var normalized = season.Trim().ToLowerInvariant();
-            if (!launcher.HasRealm(normalized))
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -714,8 +751,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var normalized = season.Trim().ToLowerInvariant();
-            if (!launcher.HasRealm(normalized))
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -740,8 +776,7 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var normalized = season.Trim().ToLowerInvariant();
-            if (!launcher.HasRealm(normalized))
+            if (!HnmoSeasonInstance.TryParse(season, out var normalized))
             {
                 return Results.BadRequest(new { status = "failed", ok = false, message = "Unknown realm.", messageKey = "unknownRealm" });
             }
@@ -779,6 +814,7 @@ internal static class ControlEndpoints
             var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
             var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
             var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
+            var classicOn = hostSettings?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
             var snapshots = new List<JsonElement>();
             var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var adminUrls = new List<(string Season, string Url)>();
@@ -795,6 +831,11 @@ internal static class ControlEndpoints
             if (arenaOn)
             {
                 adminUrls.Add((HnmoSeasonInstance.Arena, options.ArenaAdminUrl));
+            }
+
+            if (classicOn)
+            {
+                adminUrls.Add((HnmoSeasonInstance.Classic, options.ClassicAdminUrl));
             }
             foreach (var (sName, baseUrl) in adminUrls)
             {
@@ -835,7 +876,13 @@ internal static class ControlEndpoints
             var settings = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
-            var primaryHostSeason = s6On ? HnmoSeasonInstance.SeasonSix : HnmoSeasonInstance.SeasonNine;
+            var primaryHostSeason = s6On
+                ? HnmoSeasonInstance.SeasonSix
+                : s9On
+                    ? HnmoSeasonInstance.SeasonNine
+                    : classicOn
+                        ? HnmoSeasonInstance.Classic
+                        : HnmoSeasonInstance.SeasonSix;
             var s6Readiness = readiness?.Get(primaryHostSeason);
             var backups = ControlOperations.ListBackups(saveDir);
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
@@ -882,10 +929,13 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
             var targets = new List<string>();
             if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s6", StringComparison.OrdinalIgnoreCase))
             {
-                if (launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled)
+                if (launcher?.IsSeasonSixEnabled() ?? hostSettings?.SeasonSixEnabled ?? options.SeasonSixEnabled)
                 {
                     targets.Add(options.AdminUrl);
                 }
@@ -893,7 +943,7 @@ internal static class ControlEndpoints
 
             if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("s9", StringComparison.OrdinalIgnoreCase))
             {
-                if (launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled)
+                if (launcher?.IsSeasonNineEnabled() ?? hostSettings?.SeasonNineEnabled ?? options.SeasonNineEnabled)
                 {
                     targets.Add(options.SeasonNineAdminUrl);
                 }
@@ -901,9 +951,17 @@ internal static class ControlEndpoints
 
             if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("arena", StringComparison.OrdinalIgnoreCase))
             {
-                if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled))
+                if (launcher?.IsArenaEnabled() ?? ((options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)))
                 {
                     targets.Add(options.ArenaAdminUrl);
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("classic", StringComparison.OrdinalIgnoreCase))
+            {
+                if (launcher?.IsClassicEnabled() ?? hostSettings?.ClassicEnabled ?? options.ClassicEnabled)
+                {
+                    targets.Add(options.ClassicAdminUrl);
                 }
             }
 
@@ -942,10 +1000,11 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var target = (body.Season ?? "s6").ToLowerInvariant() switch
+            var target = (body.Season ?? "s6").Trim().ToLowerInvariant() switch
             {
                 "s9" => options.SeasonNineAdminUrl,
                 "arena" => options.ArenaAdminUrl,
+                "classic" => options.ClassicAdminUrl,
                 _ => options.AdminUrl,
             };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"{target.TrimEnd('/')}/api/internal/host-window/kick")
@@ -1202,7 +1261,9 @@ internal static class ControlEndpoints
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
         var hostUpdate = HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
-        HubLinkEndpoints.Map(app, options, hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort));
+        var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);
+        HubLinkEndpoints.Map(app, options, activeHubLink);
+        app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -2033,6 +2094,60 @@ internal static class ControlEndpoints
     /// <param name="ex">The failure.</param>
     /// <param name="logger">The log.</param>
     /// <returns>The answer.</returns>
+    /// <summary>Builds the <c>/data/seasons.json</c> payload from live settings and readiness without exposing disabled S6.3 gameplay.</summary>
+    internal static object BuildSeasonsPayload(
+        LauncherOptions options,
+        GameLauncher? launcher,
+        RealmReadiness? readiness,
+        bool seasonNineDataAvailable = true)
+    {
+        _ = launcher;
+        var settingsPath = options.SettingsFilePath;
+        var live = !string.IsNullOrWhiteSpace(settingsPath) && File.Exists(settingsPath)
+            ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
+            : null;
+
+        var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+        var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && s6Enabled && s9Enabled;
+        var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
+
+        var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
+        var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
+        var arenaPort = connectBase + HnmoSeasonInstance.ArenaPortOffset;
+        var classicPort = connectBase + HnmoSeasonInstance.ClassicPortOffset;
+
+        var s6 = readiness?.Get(HnmoSeasonInstance.SeasonSix);
+        var s9 = readiness?.Get(HnmoSeasonInstance.SeasonNine);
+        var arena = readiness?.Get(HnmoSeasonInstance.Arena);
+        var classic = readiness?.Get(HnmoSeasonInstance.Classic);
+
+        var s9Ready = readiness is null ? s9Enabled : (s9Enabled && (s9?.WebReady ?? false));
+        var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
+        var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
+
+        return new
+        {
+            s6 = s6Enabled,
+            s9 = seasonNineDataAvailable,
+            classic = classicEnabled,
+            connect = new
+            {
+                s6 = s6Enabled ? connectBase : (int?)null,
+                s9 = s9Ready ? s9Port : (int?)null,
+                arena = arenaReady ? arenaPort : (int?)null,
+                classic = classicReady ? classicPort : (int?)null,
+            },
+            realms = new
+            {
+                s6 = new { state = s6Enabled ? (s6?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s6Enabled && (s6?.WebReady ?? false) },
+                s9 = new { state = s9Enabled ? (s9?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s9Ready },
+                arena = new { state = arenaEnabled ? (arena?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = arenaReady },
+                classic = new { state = classicEnabled ? (classic?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = classicReady },
+            },
+        };
+    }
+
     internal static IResult RestoreFailure(Exception ex, ILogger logger)
     {
         if (ex is InstallIdChoiceRequiredException)

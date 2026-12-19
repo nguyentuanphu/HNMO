@@ -32,28 +32,28 @@ public static class SeasonPanels
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
         var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
-        var panels = new List<SeasonPanel>
+        var list = new List<SeasonPanel>
         {
-            new(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort) : null, current == HnmoSeasonInstance.SeasonSix),
-            new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
-            new(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
+            new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort) : null, current == HnmoSeasonInstance.SeasonSix),
+            new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
+            new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
         };
         if (classicOn)
         {
-            panels.Add(new(HnmoSeasonInstance.Classic, Url(settings.AdminPort + 3), current == HnmoSeasonInstance.Classic));
+            list.Add(new SeasonPanel(HnmoSeasonInstance.Classic, Url(settings.AdminPort + 3), current == HnmoSeasonInstance.Classic));
         }
 
-        return panels;
+        return list;
     }
 
     /// <summary>
     /// The panels through the website's admin path (owner, 2026-11-21): one path for all of them, Season 6.3's at the
-    /// path itself, Season 9's under "s9/", the Arena's under "arena/", and Classic under "classic/".
+    /// path itself, Season 9's under "s9/", the Arena's under "arena/", Classic under "classic/".
     /// </summary>
     /// <param name="current">The season of this panel.</param>
     /// <param name="settings">The host settings (Season 9, Arena, and Classic switches).</param>
     /// <param name="baseUri">This panel's base address (e.g. "https://site/admin-x/s9/").</param>
-    /// <returns>The active season panels.</returns>
+    /// <returns>The active panels.</returns>
     public static IReadOnlyList<SeasonPanel> ForWebsite(string current, HostSettings settings, string baseUri)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -71,18 +71,18 @@ public static class SeasonPanels
         var seasonNineOn = settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine;
         var arenaOn = settings.ArenaEnabled || current == HnmoSeasonInstance.Arena;
         var classicOn = settings.ClassicEnabled || current == HnmoSeasonInstance.Classic;
-        var panels = new List<SeasonPanel>
+        var list = new List<SeasonPanel>
         {
-            new(HnmoSeasonInstance.SeasonSix, seasonSixOn ? root : null, current == HnmoSeasonInstance.SeasonSix),
-            new(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
-            new(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
+            new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? root : null, current == HnmoSeasonInstance.SeasonSix),
+            new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? root + "s9/" : null, current == HnmoSeasonInstance.SeasonNine),
+            new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? root + "arena/" : null, current == HnmoSeasonInstance.Arena),
         };
         if (classicOn)
         {
-            panels.Add(new(HnmoSeasonInstance.Classic, root + "classic/", current == HnmoSeasonInstance.Classic));
+            list.Add(new SeasonPanel(HnmoSeasonInstance.Classic, root + "classic/", current == HnmoSeasonInstance.Classic));
         }
 
-        return panels;
+        return list;
     }
 
     /// <summary>

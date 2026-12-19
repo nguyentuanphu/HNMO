@@ -355,6 +355,12 @@ internal static class ClientDownloadPage
         return baseUrl + "/download?os=client";
     }
 
+    public static string FallbackClientMacosUrl(string? hubBaseUrl)
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(hubBaseUrl) ? FallbackHubUrl : hubBaseUrl.Trim().TrimEnd('/');
+        return baseUrl + "/download?os=client-macos";
+    }
+
     public static async Task<string> ResolveClientUrlAsync(HttpClient http, string? hubBaseUrl, string? latestReleaseUrl, CancellationToken cancellationToken)
     {
         var fallback = FallbackClientUrl(hubBaseUrl);
@@ -398,6 +404,7 @@ internal static class ClientDownloadPage
         CancellationToken cancellationToken)
     {
         var fallback = FallbackClientUrl(hubBaseUrl);
+        var fallbackMac = FallbackClientMacosUrl(hubBaseUrl);
         if (string.IsNullOrWhiteSpace(downloadStatusUrl) && string.IsNullOrWhiteSpace(latestReleaseUrl))
         {
             return (HubDownloadStatus.FailOpen with { ClientUrl = fallback }, true);
@@ -419,7 +426,7 @@ internal static class ClientDownloadPage
         if (!string.IsNullOrWhiteSpace(latestReleaseUrl) && (status.Client || !statusOk))
         {
             var rawLatest = await TryReadStringAsync(http, latestReleaseUrl, cancellationToken).ConfigureAwait(false);
-            if (rawLatest is not null && TryApplyLatestOverlay(status, rawLatest, fallback, out var overlaid))
+            if (rawLatest is not null && TryApplyLatestOverlay(status, rawLatest, fallback, fallbackMac, out var overlaid))
             {
                 status = overlaid;
                 latestOk = true;
@@ -433,6 +440,15 @@ internal static class ClientDownloadPage
         else if (!status.Client)
         {
             status = status with { ClientUrl = null };
+        }
+
+        if (status.Client && status.ClientMacos && string.IsNullOrWhiteSpace(status.ClientMacosUrl))
+        {
+            status = status with { ClientMacosUrl = fallbackMac };
+        }
+        else if (!status.Client || !status.ClientMacos)
+        {
+            status = status with { ClientMacos = false, ClientMacosUrl = null };
         }
 
         return (status, statusOk || latestOk);
@@ -455,17 +471,27 @@ internal static class ClientDownloadPage
                     ? prop.GetBoolean()
                     : defaultValue;
 
+            var client = Flag("client", true);
+            var server = Flag("server", true);
+            var macosFlag = Flag("macos", true);
             var macosComingSoon = Flag("macosComingSoon", false);
             var macosMessage = macosComingSoon
                 ? CleanSingleLine(root.TryGetProperty("macosMessage", out var msgProp) && msgProp.ValueKind == JsonValueKind.String ? msgProp.GetString() : null, 200)
                     ?? "macOS version coming soon"
                 : null;
             var macosTag = CleanSingleLine(root.TryGetProperty("macosTag", out var tagProp) && tagProp.ValueKind == JsonValueKind.String ? tagProp.GetString() : null, 64);
-            var server = Flag("server", true);
-            var macos = Flag("macos", true) && server && !macosComingSoon;
+            var macos = macosFlag && server && !macosComingSoon;
+
+            var clientMacosComingSoon = Flag("clientMacosComingSoon", false);
+            var clientMacosMessage = clientMacosComingSoon
+                ? CleanSingleLine(root.TryGetProperty("clientMacosMessage", out var cmMsgProp) && cmMsgProp.ValueKind == JsonValueKind.String ? cmMsgProp.GetString() : null, 200)
+                    ?? "macOS version coming soon"
+                : null;
+            var clientMacosTag = CleanSingleLine(root.TryGetProperty("clientMacosTag", out var cmTagProp) && cmTagProp.ValueKind == JsonValueKind.String ? cmTagProp.GetString() : null, 64);
+            var clientMacos = Flag("clientMacos", false) && client && macosFlag && !clientMacosComingSoon;
 
             status = new HubDownloadStatus(
-                Client: Flag("client", true),
+                Client: client,
                 Server: server,
                 Windows: Flag("windows", true) && server,
                 Macos: macos,
@@ -474,7 +500,12 @@ internal static class ClientDownloadPage
                 MacosTag: macosTag,
                 Linux: Flag("linux", true) && server,
                 AutoUpdates: Flag("autoUpdates", true),
-                ClientUrl: null);
+                ClientUrl: null,
+                ClientMacos: clientMacos,
+                ClientMacosComingSoon: clientMacosComingSoon,
+                ClientMacosMessage: clientMacosMessage,
+                ClientMacosTag: clientMacosTag,
+                ClientMacosUrl: null);
             return true;
         }
         catch (JsonException)
@@ -484,6 +515,9 @@ internal static class ClientDownloadPage
     }
 
     internal static bool TryApplyLatestOverlay(HubDownloadStatus current, string latestJson, string fallbackClientUrl, out HubDownloadStatus updated)
+        => TryApplyLatestOverlay(current, latestJson, fallbackClientUrl, FallbackClientMacosUrl(null), out updated);
+
+    internal static bool TryApplyLatestOverlay(HubDownloadStatus current, string latestJson, string fallbackClientUrl, string fallbackClientMacosUrl, out HubDownloadStatus updated)
     {
         updated = current;
         try
@@ -531,6 +565,46 @@ internal static class ClientDownloadPage
             var macosTag = current.MacosTag
                 ?? CleanSingleLine(root.TryGetProperty("macos_tag_name", out var tagProp) && tagProp.ValueKind == JsonValueKind.String ? tagProp.GetString() : null, 64);
 
+            var clientMacosComingSoon = current.ClientMacosComingSoon
+                || (root.TryGetProperty("client_macos_coming_soon", out var cmComingProp) && cmComingProp.ValueKind == JsonValueKind.True);
+            var clientMacos = current.ClientMacos && client && !clientMacosComingSoon;
+            var clientMacosUrl = client && clientMacos ? current.ClientMacosUrl : null;
+            if (root.TryGetProperty("client_macos_available", out var cmAvailProp) && cmAvailProp.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                clientMacos = cmAvailProp.ValueKind == JsonValueKind.True && client && !clientMacosComingSoon;
+            }
+
+            if (root.TryGetProperty("client_macos_url", out var cmUrlProp) && cmUrlProp.ValueKind == JsonValueKind.String)
+            {
+                var rawMacUrl = cmUrlProp.GetString() ?? string.Empty;
+                if (rawMacUrl.Length == 0)
+                {
+                    clientMacos = false;
+                    clientMacosUrl = null;
+                }
+                else if (clientMacos)
+                {
+                    clientMacosUrl = Uri.TryCreate(rawMacUrl, UriKind.Absolute, out var cmUri) && IsAllowedClientDownloadUri(cmUri)
+                        ? cmUri.ToString()
+                        : fallbackClientMacosUrl;
+                }
+            }
+
+            if (!client || !clientMacos)
+            {
+                clientMacos = false;
+                clientMacosUrl = null;
+            }
+
+            var clientMacosMessage = current.ClientMacosMessage;
+            if (clientMacosComingSoon && string.IsNullOrWhiteSpace(clientMacosMessage))
+            {
+                clientMacosMessage = "macOS version coming soon";
+            }
+
+            var clientMacosTag = current.ClientMacosTag
+                ?? CleanSingleLine(root.TryGetProperty("client_macos_tag_name", out var cmTagProp) && cmTagProp.ValueKind == JsonValueKind.String ? cmTagProp.GetString() : null, 64);
+
             updated = current with
             {
                 Client = client,
@@ -539,6 +613,11 @@ internal static class ClientDownloadPage
                 MacosMessage = macosMessage,
                 MacosTag = macosTag,
                 ClientUrl = clientUrl,
+                ClientMacos = clientMacos,
+                ClientMacosComingSoon = clientMacosComingSoon,
+                ClientMacosMessage = clientMacosMessage,
+                ClientMacosTag = clientMacosTag,
+                ClientMacosUrl = clientMacosUrl,
             };
             return true;
         }
@@ -638,14 +717,21 @@ internal static class ClientDownloadPage
             : string.Empty;
 
         var clientEnabled = downloadStatus?.Client ?? true;
-        var macosComingSoon = downloadStatus?.MacosComingSoon ?? false;
+        var clientMacosEnabled = clientEnabled
+            && (downloadStatus?.ClientMacos ?? false)
+            && !string.IsNullOrWhiteSpace(downloadStatus?.ClientMacosUrl);
+        var macosComingSoon = !clientMacosEnabled
+            && ((downloadStatus?.ClientMacosComingSoon ?? false) || (downloadStatus?.MacosComingSoon ?? false));
         var macosNoteHtml = macosComingSoon
             ? "\n    <p class=\"os-note\" data-macos-coming-soon=\"true\"><strong>macOS:</strong> macOS version coming soon · Phiên bản macOS sắp ra mắt</p>"
+            : string.Empty;
+        var macosButtonHtml = clientMacosEnabled
+            ? $"\n      <a id=\"clientMacosDownloadLink\" class=\"btn secondary\" href=\"{WebUtility.HtmlEncode(SanitizeClientUrl(downloadStatus!.ClientMacosUrl))}\" rel=\"noopener\" data-i18n=\"btnDownloadMacosClient\">Download HNMO-client-macos.zip</a>"
             : string.Empty;
         var actionsHtml = clientEnabled
             ? $"""
     <div class="actions">
-      <a id="clientDownloadLink" class="btn primary" href="{safeClientUrl}" rel="noopener" data-i18n="btnDownloadClient">Download HNMO-client.zip</a>
+      <a id="clientDownloadLink" class="btn primary" href="{safeClientUrl}" rel="noopener" data-i18n="btnDownloadClient">Download HNMO-client.zip</a>{macosButtonHtml}
       <a id="profileDownloadLink" class="btn secondary" href="{safeProfileHref}" download="hnmo-server.json" data-i18n="btnDownloadProfile">Download hnmo-server.json</a>
     </div>
 """
@@ -887,6 +973,7 @@ internal static class ClientDownloadPage
       pageSubtitle: 'Desktop client (Windows x64)',
       serverLabel: 'Server',
       btnDownloadClient: 'Download HNMO-client.zip',
+      btnDownloadMacosClient: 'Download HNMO-client-macos.zip',
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
@@ -900,6 +987,7 @@ internal static class ClientDownloadPage
       pageSubtitle: 'Phiên bản máy tính (Windows x64)',
       serverLabel: 'Máy chủ',
       btnDownloadClient: 'Tải HNMO-client.zip',
+      btnDownloadMacosClient: 'Tải HNMO-client-macos.zip',
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',

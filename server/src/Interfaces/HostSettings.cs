@@ -197,13 +197,14 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
-    /// JSON property name for the standalone Classic realm switch (used by stacked Classic releases while
-    /// preserving forward compatibility across upgrades).
+    /// <summary>
+    /// JSON property name for the standalone Classic realm switch.
     /// </summary>
     public const string ClassicEnabledKey = "ClassicEnabled";
 
     /// <summary>
-    /// Gets or sets a value indicating whether the Season 6.3 game server program runs.
+    /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.
+    /// When <c>false</c> (S9-only or Classic-only host), S6.3 game ports are closed and hidden.
     /// Defaults to <see langword="true"/> so existing host settings keep Season 6.3 enabled.
     /// </summary>
     public bool SeasonSixEnabled { get; set; } = true;
@@ -222,34 +223,35 @@ public sealed class HostSettings
     public bool ArenaEnabled { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the launcher also starts a Classic 0.97d game server program
-    /// (backed by <see cref="ExtensionData"/> so <see cref="ExtensionData"/> retains <c>ClassicEnabled</c> JSON round-trips).
+    /// Gets or sets a value indicating whether the launcher also starts the Classic 0.97d game server program
+    /// (its own database, ports 300 higher, admin panel three ports up; accounts and coins shared).
     /// </summary>
-    [JsonIgnore]
-    public bool ClassicEnabled
-    {
-        get => this.HasClassicExtensionEnabled();
-        set
-        {
-            if (this.ExtensionData is not null)
-            {
-                foreach (var key in this.ExtensionData.Keys.Where(k => string.Equals(k, ClassicEnabledKey, StringComparison.OrdinalIgnoreCase)).ToList())
-                {
-                    this.ExtensionData.Remove(key);
-                }
-            }
-
-            if (value)
-            {
-                this.ExtensionData ??= new Dictionary<string, JsonElement>(StringComparer.Ordinal);
-                this.ExtensionData[ClassicEnabledKey] = JsonSerializer.SerializeToElement(true);
-            }
-        }
-    }
+    public bool ClassicEnabled { get; set; }
 
     /// <summary>
-    /// Gets or sets unrecognized JSON extension properties (such as <see cref="ClassicEnabledKey"/>)
-    /// so save/load round-trips preserve switches owned by stacked feature branches.
+    /// Gets or sets a value indicating whether this install already configured multiple concurrent seasons before 1.0.8
+    /// and is grandfathered to continue running and re-saving without requiring an HNMO Hub link (requires valid HMAC signature).
+    /// </summary>
+    public bool GrandfatheredMultiSeason { get; set; }
+
+    /// <summary>Gets or sets the grandfather migration schema version stamped at first 1.0.8+ load.</summary>
+    public int GrandfatheredVersion { get; set; }
+
+    /// <summary>Gets or sets the sealed canonical season set admitted by pre-1.0.8 grandfathering.</summary>
+    public string[]? GrandfatheredSeasons { get; set; }
+
+    /// <summary>Gets or sets the HMAC-SHA256 signature protecting <see cref="GrandfatheredVersion"/> and <see cref="GrandfatheredSeasons"/>.</summary>
+    public string? GrandfatheredSignature { get; set; }
+
+    /// <summary>
+    /// Gets the verified grandfathered season set populated only after <see cref="HostSettingsStore"/> validates
+    /// the HMAC signature and folder migration seal (never deserialized directly from JSON).
+    /// </summary>
+    [JsonIgnore]
+    public IReadOnlySet<string>? VerifiedGrandfatheredSeasons { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets unrecognized JSON extension properties so save/load round-trips preserve future flags.
     /// </summary>
     [JsonExtensionData]
     public IDictionary<string, JsonElement>? ExtensionData { get; set; }
@@ -269,7 +271,7 @@ public sealed class HostSettings
     public bool HasEnabledPlayableRealm =>
         this.SeasonSixEnabled
         || this.SeasonNineEnabled
-        || (HnmoSeasonInstance.SupportsClassicStandalone && this.HasClassicExtensionEnabled());
+        || (HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled()));
 
     /// <summary>
     /// Gets or sets the player license file path (relative to the package root or server directory).
@@ -460,15 +462,32 @@ public sealed class HostSettings
         ["UTC"] = "UTC",
     };
 
-    /// <summary>Gets the active primary regular season key (<c>s6</c> when Season 6.3 is enabled, otherwise <c>s9</c>).</summary>
+    /// <summary>Creates a season-admission snapshot copying enabled flags and verified grandfather metadata.</summary>
+    /// <returns>The copied <see cref="HostSettings"/> instance.</returns>
+    public HostSettings CloneAdmissionSnapshot() => new()
+    {
+        SeasonSixEnabled = this.SeasonSixEnabled,
+        SeasonNineEnabled = this.SeasonNineEnabled,
+        ArenaEnabled = this.ArenaEnabled,
+        ClassicEnabled = this.ClassicEnabled,
+        GrandfatheredMultiSeason = this.GrandfatheredMultiSeason,
+        GrandfatheredVersion = this.GrandfatheredVersion,
+        GrandfatheredSeasons = this.GrandfatheredSeasons is { } gs ? [.. gs] : null,
+        GrandfatheredSignature = this.GrandfatheredSignature,
+        VerifiedGrandfatheredSeasons = this.VerifiedGrandfatheredSeasons is { } vs
+            ? new HashSet<string>(vs, StringComparer.OrdinalIgnoreCase)
+            : null,
+    };
+
+    /// <summary>Gets the active primary regular season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
     /// <returns>The primary season key.</returns>
     public string GetPrimarySeason() =>
         this.SeasonSixEnabled
             ? HnmoSeasonInstance.SeasonSix
             : this.SeasonNineEnabled
                 ? HnmoSeasonInstance.SeasonNine
-                : HnmoSeasonInstance.SupportsClassicStandalone && this.HasClassicExtensionEnabled()
-                    ? "classic"
+                : HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
+                    ? HnmoSeasonInstance.Classic
                     : HnmoSeasonInstance.SeasonSix;
 
     /// <summary>Checks whether a boolean JSON extension flag (such as <see cref="ClassicEnabledKey"/>) is enabled.</summary>
@@ -495,17 +514,23 @@ public sealed class HostSettings
 
     private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled ? this.AdminPort + 1 : this.AdminPort;
+        !this.SeasonSixEnabled && this.SeasonNineEnabled
+            ? this.AdminPort + 1
+            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
+                ? this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
+                : this.AdminPort;
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's port when enabled, otherwise Season 9's).</summary>
+    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
         !this.SeasonSixEnabled && this.SeasonNineEnabled
             ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
-            : this.ConnectServerPort;
+            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
+                ? this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset
+                : this.ConnectServerPort;
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers
