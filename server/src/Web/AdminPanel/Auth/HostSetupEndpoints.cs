@@ -92,7 +92,9 @@ public static class HostSetupEndpoints
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-                    return Results.Redirect("/");
+                    // Owner rule K1 (11 Dec): never force a 3rd setup step on first run;
+                    // the optional Finish setup wizard opens only from the Dashboard checklist.
+                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService: null));
                 })
             .AllowAnonymous();
 
@@ -538,6 +540,19 @@ public static class HostSetupEndpoints
         }
 
         return (players, saved, text);
+    }
+
+    /// <summary>
+    /// Resolves the post-auto-signin destination: always opens the Dashboard (<c>/</c>).
+    /// Per owner rule K1 (11 Dec), the optional <c>/finish-setup</c> wizard is never forced on first run
+    /// and opens only from the Dashboard checklist entry.
+    /// </summary>
+    /// <param name="wizardService">Unused; kept for signature compatibility.</param>
+    /// <returns>The local redirect URL (<c>/</c>).</returns>
+    internal static string GetRedirectAfterAutoSignIn(ISetupWizardService? wizardService)
+    {
+        _ = wizardService;
+        return "/";
     }
 
     /// <summary>

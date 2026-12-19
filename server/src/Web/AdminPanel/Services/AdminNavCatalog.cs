@@ -23,6 +23,7 @@ public static class AdminNavCatalog
                 new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "server-control", "servers", "worlds"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
+                new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 3-step setup wizard: name, address and optional email; who can play (Hub link, seasons and optional player Google sign-up); payments, VIP and finish.", "Trình hướng dẫn thiết lập 3 bước: tên, địa chỉ và email tùy chọn; ai có thể chơi (liên kết Hub, các mùa và tùy chọn Google cho người chơi); thanh toán, VIP và hoàn tất.", "host-profile", "host-settings", "seasons"),
             ]),
         new(
             "profile",
@@ -222,6 +223,7 @@ public static class AdminNavCatalog
     private static readonly Dictionary<string, AdminNavScope> ScopeOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
         ["server-control"] = AdminNavScope.Shared,
+        ["finish-setup"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["crash-watch"] = AdminNavScope.Shared,
