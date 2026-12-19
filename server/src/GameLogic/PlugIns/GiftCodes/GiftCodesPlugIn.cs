@@ -50,7 +50,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// Gets the game contexts of this process which run the plug-in (for the website's redemptions).
     /// </summary>
     /// <returns>The contexts.</returns>
-    public static IReadOnlyCollection<IGameContext> KnownContexts() => Contexts.Values.Distinct().ToList();
+    public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
     /// <summary>
     /// The text of a redemption's result for the player (English or Vietnamese).
@@ -270,7 +270,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         {
             // K4: the weekly gift summary counts the coins a player really got.
             GiftCodeClaimAudit.Record(new GiftCodeClaim(coins.Reference, coins.Code ?? string.Empty, coins.GrantedBy, coins.Reason, coins.Login, null, 0, coins.Amount, DateTime.UtcNow));
-            foreach (var context in Contexts.Values.Append(gameContext).Distinct())
+            foreach (var context in KnownGameContextRegistry.SnapshotActive(Contexts).Append(gameContext).Distinct())
             {
                 var player = (await context.GetPlayersAsync().ConfigureAwait(false))
                     .FirstOrDefault(p => p is not OfflinePlayer && string.Equals(p.Account?.LoginName, coins.Login, StringComparison.OrdinalIgnoreCase));
@@ -288,9 +288,12 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
+        if (!KnownGameContextRegistry.TryRegister(Contexts, gameContext, out var serverId))
+        {
+            return;
+        }
+
         var now = DateTime.UtcNow;
-        var serverId = (gameContext as IGameServerContext)?.Id ?? 0;
-        Contexts[serverId] = gameContext;
         if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;
@@ -300,7 +303,7 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
         {
             this._nextTickUtc = now + TickInterval;
             var engine = this.GetEngine();
-            if (serverId == Contexts.Keys.Min())
+            if (KnownGameContextRegistry.MinActiveServerId(Contexts) == serverId)
             {
                 foreach (var coins in engine.PendingCoins())
                 {

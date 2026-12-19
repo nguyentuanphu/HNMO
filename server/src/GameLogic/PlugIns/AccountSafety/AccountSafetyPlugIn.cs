@@ -57,7 +57,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
     /// Gets the game contexts of this process which run the plug-in (for the website and the admin panel).
     /// </summary>
     /// <returns>The contexts.</returns>
-    public static IReadOnlyCollection<IGameContext> KnownContexts() => Contexts.Values.Distinct().ToList();
+    public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
     /// <summary>
     /// Describes an item for the lists, e.g. "Excellent Kris +7 +Skill +Luck".
@@ -590,7 +590,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             return;
         }
 
-        Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
+        KnownGameContextRegistry.TryAddIfActive(Contexts, player.GameContext);
         var engine = this.GetEngine();
         var address = (player as IHasIpAddress)?.IpAddress;
         engine.RecordLogin(login, address, "game", true, DateTime.UtcNow);
@@ -662,7 +662,7 @@ public class AccountSafetyPlugIn : IPlayerStateChangedPlugIn, IItemDropPlugIn, I
             return;
         }
 
-        Contexts.TryAdd(player.GameContext is IGameServerContext server ? server.Id : (byte)0, player.GameContext);
+        KnownGameContextRegistry.TryAddIfActive(Contexts, player.GameContext);
 
         if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection)
         {

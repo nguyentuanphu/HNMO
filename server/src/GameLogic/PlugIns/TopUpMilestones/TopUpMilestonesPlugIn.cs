@@ -42,7 +42,7 @@ public class TopUpMilestonesPlugIn :
 
     /// <summary>Gets the active game contexts running this plug-in.</summary>
     /// <returns>The active game contexts.</returns>
-    public static IReadOnlyCollection<IGameContext> KnownContexts() => Contexts.Values.Distinct().ToList();
+    public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
     /// <summary>Lookup helper for neutral item names.</summary>
     /// <param name="configuration">The game configuration.</param>
@@ -149,8 +149,7 @@ public class TopUpMilestonesPlugIn :
     /// <inheritdoc />
     public ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        var serverId = (player.GameContext as IGameServerContext)?.Id ?? 0;
-        Contexts[serverId] = player.GameContext;
+        KnownGameContextRegistry.TryRegister(Contexts, player.GameContext, out _);
         if (currentState != PlayerState.EnteredWorld || previousState != PlayerState.CharacterSelection || AccountLoginOf(player) is null)
         {
             return ValueTask.CompletedTask;
