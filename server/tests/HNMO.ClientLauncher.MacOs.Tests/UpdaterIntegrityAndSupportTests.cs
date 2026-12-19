@@ -419,6 +419,109 @@ public sealed class UpdaterIntegrityAndSupportTests
         }
     }
 
+    [Test]
+    public async Task ExecuteUpdateAsync_UpdatesAndRollsBackClientVersionTxtAlongsideVersionMarkersAsync()
+    {
+        var (priv, pubPem) = CreateEphemeralEd25519Pair();
+        Directory.CreateDirectory(Path.Combine(_tempDir, "Data"));
+        await File.WriteAllBytesAsync(Path.Combine(_tempDir, "Data", "patch.bin"), "OLD-DATA"u8.ToArray());
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "version.txt"), "1.0.7\n");
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "release-version.txt"), "1.0.7\n");
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "client-version.txt"), "1.0.7\n");
+
+        var newPayload = "NEW-DATA-108"u8.ToArray();
+        var newSha = Convert.ToHexString(SHA256.HashData(newPayload)).ToLowerInvariant();
+        var manifest108 = SignJsonObject(
+            PakRepairAndUpdater.ClientManifestDomain,
+            new JsonObject
+            {
+                ["version"] = "1.0.8",
+                ["generationId"] = "g108",
+                ["files"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["relativePath"] = "Data/patch.bin",
+                        ["sha256"] = newSha,
+                        ["size"] = newPayload.Length,
+                        ["url"] = "https://cdn.example/Data/patch.bin",
+                    },
+                },
+            },
+            priv);
+
+        var plan108 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest108, requireSignature: true, publicKeyPem: pubPem);
+        using var http108 = new HttpClient(new RangeStubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(newPayload),
+        }));
+        var ok = await PakRepairAndUpdater.ExecuteUpdateAsync(_tempDir, plan108, http108);
+        Assert.That(ok, Is.True);
+        Assert.Multiple(() =>
+        {
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "version.txt")).Trim(), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "release-version.txt")).Trim(), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "client-version.txt")).Trim(), Is.EqualTo("1.0.8"));
+            Assert.That(PakRepairAndUpdater.ReadInstalledClientVersion(_tempDir), Is.EqualTo("1.0.8"));
+        });
+
+        // Verify rollback restores client-version.txt backup alongside version.txt and release-version.txt.
+        var payload109 = "NEW-DATA-109"u8.ToArray();
+        var sha109 = Convert.ToHexString(SHA256.HashData(payload109)).ToLowerInvariant();
+        var manifest109 = SignJsonObject(
+            PakRepairAndUpdater.ClientManifestDomain,
+            new JsonObject
+            {
+                ["version"] = "1.0.9",
+                ["generationId"] = "g109",
+                ["files"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["relativePath"] = "Data/patch.bin",
+                        ["sha256"] = sha109,
+                        ["size"] = payload109.Length,
+                        ["url"] = "https://cdn.example/Data/patch.bin",
+                    },
+                },
+            },
+            priv);
+
+        var plan109 = await PakRepairAndUpdater.PlanUpdateAsync(_tempDir, manifest109, requireSignature: true, publicKeyPem: pubPem);
+        var sawClientVersionBackup = false;
+        using var httpRollback = new HttpClient(new RangeStubHandler(_ =>
+        {
+            var journal = ClientUpdateTransactionStore.TryReadJournal(_tempDir);
+            sawClientVersionBackup = journal?.VersionBackups.Any(v =>
+                v.TargetPath.EndsWith("client-version.txt", StringComparison.OrdinalIgnoreCase)) == true;
+            File.WriteAllText(Path.Combine(_tempDir, "version.txt"), "1.0.9\n");
+            File.WriteAllText(Path.Combine(_tempDir, "release-version.txt"), "1.0.9\n");
+            File.WriteAllText(Path.Combine(_tempDir, "client-version.txt"), "1.0.9\n");
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        }));
+
+        Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await PakRepairAndUpdater.ExecuteUpdateAsync(_tempDir, plan109, httpRollback));
+        Assert.Multiple(() =>
+        {
+            Assert.That(sawClientVersionBackup, Is.True);
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "version.txt")).Trim(), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "release-version.txt")).Trim(), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(_tempDir, "client-version.txt")).Trim(), Is.EqualTo("1.0.8"));
+        });
+
+        // Verify rollback deletes client-version.txt if it did not exist prior to the failed update (!ExistedBefore).
+        File.Delete(Path.Combine(_tempDir, "client-version.txt"));
+        using var httpDeleteOnRollback = new HttpClient(new RangeStubHandler(_ =>
+        {
+            File.WriteAllText(Path.Combine(_tempDir, "client-version.txt"), "1.0.9\n");
+            return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+        }));
+        Assert.ThrowsAsync<HttpRequestException>(async () =>
+            await PakRepairAndUpdater.ExecuteUpdateAsync(_tempDir, plan109, httpDeleteOnRollback));
+        Assert.That(File.Exists(Path.Combine(_tempDir, "client-version.txt")), Is.False);
+    }
+
     private static (Ed25519PrivateKeyParameters Private, byte[] PublicPem) CreateEphemeralEd25519Pair()
     {
         var gen = new Ed25519KeyPairGenerator();

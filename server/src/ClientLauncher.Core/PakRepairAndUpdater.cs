@@ -40,6 +40,7 @@ public static class PakRepairAndUpdater
     private const long MaxSingleFileDownloadBytes = 2L * 1024 * 1024 * 1024;
 
     private static readonly JsonSerializerOptions PrettyJson = new() { WriteIndented = true };
+    private static readonly string[] VersionMarkerFiles = ["version.txt", "release-version.txt", "client-version.txt"];
 
     /// <summary>
     /// Compares two semantic version strings (ignoring leading <c>v</c> and pre-release/build suffixes for numeric parts).
@@ -172,7 +173,7 @@ public static class PakRepairAndUpdater
     public static string ReadInstalledClientVersion(string clientRoot)
     {
         var fullRoot = Path.GetFullPath(clientRoot);
-        foreach (var file in new[] { "version.txt", "release-version.txt", "client-version.txt" })
+        foreach (var file in VersionMarkerFiles)
         {
             var path = Path.Combine(fullRoot, file);
             if (!File.Exists(path))
@@ -545,10 +546,9 @@ public static class PakRepairAndUpdater
 
             if (string.IsNullOrWhiteSpace(url) ||
                 !Uri.TryCreate(url, UriKind.Absolute, out var parsedUrl) ||
-                (!string.Equals(parsedUrl.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-                 !string.Equals(parsedUrl.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+                !ClientHostUpdater.IsTrustedUpdateTransportUri(parsedUrl))
             {
-                throw new InvalidOperationException($"Manifest download URL must be http or https: {relPath}");
+                throw new InvalidDataException($"Manifest download URL must use https (or loopback http for local testing): {relPath}");
             }
 
             var upToDate = false;
@@ -781,7 +781,7 @@ public static class PakRepairAndUpdater
         }
 
         var versionBackups = new List<ClientVersionBackupEntry>();
-        foreach (var marker in new[] { "version.txt", "release-version.txt" })
+        foreach (var marker in VersionMarkerFiles)
         {
             var target = Path.Combine(fullRoot, marker);
             var backup = Path.Combine(versionBackupDir, marker + ".bak");
@@ -867,8 +867,13 @@ public static class PakRepairAndUpdater
                 journalFiles[i] = jf with { AppliedToTarget = true };
             }
 
-            await File.WriteAllTextAsync(Path.Combine(fullRoot, "version.txt"), plan.TargetVersion + "\n", cancellationToken).ConfigureAwait(false);
-            await File.WriteAllTextAsync(Path.Combine(fullRoot, "release-version.txt"), plan.TargetVersion + "\n", cancellationToken).ConfigureAwait(false);
+            foreach (var marker in VersionMarkerFiles)
+            {
+                var markerPath = Path.Combine(fullRoot, marker);
+                var markerTmpPath = markerPath + ".tmp";
+                await File.WriteAllTextAsync(markerTmpPath, plan.TargetVersion + "\n", cancellationToken).ConfigureAwait(false);
+                File.Move(markerTmpPath, markerPath, overwrite: true);
+            }
 
             journal = journal with { State = ClientUpdateState.Committed, UpdatedUtc = DateTimeOffset.UtcNow };
             ClientUpdateTransactionStore.WriteJournalAtomic(fullRoot, journal);

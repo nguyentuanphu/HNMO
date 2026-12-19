@@ -191,6 +191,7 @@ public static class ServerCatalog
     /// <param name="season">Season key.</param>
     /// <param name="websiteUrl">Optional http/https website URL.</param>
     /// <param name="serverId">Optional server ID.</param>
+    /// <param name="clientUpdatePublicKeyPem">Optional pinned Ed25519 SPKI PEM public key.</param>
     /// <returns>Matched or newly added <see cref="SavedServerEntry"/>.</returns>
     public static SavedServerEntry UpsertServer(
         IList<SavedServerEntry> servers,
@@ -199,13 +200,23 @@ public static class ServerCatalog
         string name,
         string season = "s6",
         string? websiteUrl = null,
-        string? serverId = null)
+        string? serverId = null,
+        string? clientUpdatePublicKeyPem = null)
     {
         ArgumentNullException.ThrowIfNull(servers);
         var validHost = GameLauncher.ValidateClientHost(host)
             ?? throw new ArgumentException("Invalid host.", nameof(host));
         var normalizedSeason = UriSchemeRegistrar.NormalizeSeason(season);
         var normalizedWebsite = NormalizeWebsiteOrigin(websiteUrl);
+        string? validatedKeyPem = null;
+        if (!string.IsNullOrWhiteSpace(clientUpdatePublicKeyPem) &&
+            ClientUpdateKeyPinStore.TryValidatePublicKeyPem(
+                System.Text.Encoding.UTF8.GetBytes(clientUpdatePublicKeyPem),
+                out var normalizedKeyPem,
+                out _))
+        {
+            validatedKeyPem = normalizedKeyPem;
+        }
 
         var existing = servers.FirstOrDefault(s =>
             (!string.IsNullOrWhiteSpace(serverId) && string.Equals(s.ServerId, serverId, StringComparison.OrdinalIgnoreCase)) ||
@@ -228,6 +239,11 @@ public static class ServerCatalog
                 existing.ServerId = serverId.Trim();
             }
 
+            if (string.IsNullOrWhiteSpace(existing.ClientUpdatePublicKeyPem) && validatedKeyPem is not null)
+            {
+                existing.ClientUpdatePublicKeyPem = validatedKeyPem;
+            }
+
             existing.SelectedSeason = normalizedSeason;
             EnsureSeasonOptionPort(existing, normalizedSeason, port);
             return existing;
@@ -240,6 +256,7 @@ public static class ServerCatalog
             Host = validHost,
             Port = Math.Clamp(port, 1, 65535),
             WebsiteUrl = normalizedWebsite,
+            ClientUpdatePublicKeyPem = validatedKeyPem,
             SelectedSeason = normalizedSeason,
             Seasons = BuildOfflineFallbackSeasons(port, normalizedSeason, "unknown"),
         };
@@ -639,6 +656,15 @@ public static class ServerCatalog
         server.WebPlayUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "webPlayUrl")) ?? server.WebPlayUrl;
         server.ClientManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "clientManifestUrl")) ?? server.ClientManifestUrl;
         server.PakManifestUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "pakManifestUrl")) ?? server.PakManifestUrl;
+        if (string.IsNullOrWhiteSpace(server.ClientUpdatePublicKeyPem) &&
+            GetOptionalString(root, "clientUpdatePublicKeyPem") is { } advertisedKeyPem &&
+            Uri.TryCreate(origin, UriKind.Absolute, out var originUri) &&
+            ClientHostUpdater.IsTrustedUpdateTransportUri(originUri) &&
+            !ClientHostUpdater.IsOfficialUpdateOrigin(originUri) &&
+            ClientUpdateKeyPinStore.TryValidatePublicKeyPem(System.Text.Encoding.UTF8.GetBytes(advertisedKeyPem), out var normalizedKeyPem, out _))
+        {
+            server.ClientUpdatePublicKeyPem = normalizedKeyPem;
+        }
 
         if (root.TryGetProperty("connectPort", out var cpEl) &&
             cpEl.TryGetInt32(out var connectPortVal) &&

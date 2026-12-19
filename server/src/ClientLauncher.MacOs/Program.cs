@@ -132,7 +132,13 @@ public static class Program
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            var plan = await ClientHostUpdater.FetchAndPlanAsync(clientRoot, manifestUrl, http, cancellationToken: CancellationToken.None)
+            var pinDirectory = HostProfileLoader.GetUserDataDirectory(GetFlagValue(args, "--pin-dir"));
+            var plan = await ClientHostUpdater.FetchAndPlanAsync(
+                    clientRoot,
+                    manifestUrl,
+                    http,
+                    cancellationToken: CancellationToken.None,
+                    pinDirectory: pinDirectory)
                 .ConfigureAwait(false);
             if (plan.FilesToUpdate.Count > 0)
             {

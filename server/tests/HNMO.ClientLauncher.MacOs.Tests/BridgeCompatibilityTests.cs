@@ -200,7 +200,7 @@ public sealed class BridgeCompatibilityTests
         };
 
         var manifestUrl = ClientHostUpdater.BuildManifestUrl(server)!;
-        var plan = await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, http);
+        var plan = await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, http, pinDirectory: _tempDir);
         Assert.Multiple(() =>
         {
             Assert.That(plan.TargetVersion, Is.EqualTo("1.0.9"));
@@ -227,7 +227,11 @@ public sealed class BridgeCompatibilityTests
         }));
         var genRoot = Path.Combine(_tempDir, "gen-client");
         Directory.CreateDirectory(genRoot);
-        var genPlan = await ClientHostUpdater.FetchAndPlanAsync(genRoot, "https://live.hnmo.example/api/client-update/generations/g42/manifest.json", genHttp);
+        var genPlan = await ClientHostUpdater.FetchAndPlanAsync(
+            genRoot,
+            "https://live.hnmo.example/api/client-update/generations/g42/manifest.json",
+            genHttp,
+            pinDirectory: Path.Combine(_tempDir, "gen-pins"));
         Assert.That(genPlan.FilesToUpdate[0].Url, Is.EqualTo("https://live.hnmo.example/api/client-update/generations/g42/files/Data/hnmo.pak"));
 
         // Tampered manifest body must fail detached signature check.
@@ -240,7 +244,7 @@ public sealed class BridgeCompatibilityTests
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         }));
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, tamperedHttp));
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, tamperedHttp, pinDirectory: _tempDir));
 
         // Signature from a mismatched private key must be rejected.
         var wrongKeySig = BuildBridgeDetachedSig(manifestBytes, otherPriv, pubPem);
@@ -252,7 +256,7 @@ public sealed class BridgeCompatibilityTests
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         }));
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, wrongKeyHttp));
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, wrongKeyHttp, pinDirectory: _tempDir));
 
         // Mismatched keyId paired with other key must be rejected even if otherPriv signs the manifest.
         var mismatchedKeyIdSig = BuildBridgeDetachedSig(manifestBytes, otherPriv, otherPub);
@@ -264,7 +268,7 @@ public sealed class BridgeCompatibilityTests
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         }));
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, mismatchedKeyIdHttp, requireSignature: true));
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, mismatchedKeyIdHttp, requireSignature: true, pinDirectory: _tempDir));
 
         // Missing detached signature with requireSignature: true must throw InvalidOperationException.
         using var missingSigHttp = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
@@ -273,7 +277,7 @@ public sealed class BridgeCompatibilityTests
             _ => new HttpResponseMessage(HttpStatusCode.NotFound),
         }));
         Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, missingSigHttp, requireSignature: true));
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, missingSigHttp, requireSignature: true, pinDirectory: _tempDir));
     }
 
     [Test]
@@ -344,6 +348,493 @@ public sealed class BridgeCompatibilityTests
         }));
         var rejected = await ServerCatalog.RedeemDesktopTicketAsync(server, "knight", "bad-tok", errHttp);
         Assert.That(rejected, Is.Null);
+    }
+
+    [Test]
+    public void FetchAndPlanAsync_OfficialOrigins_NeverFetchRemotePublicKeyAndFailClosed()
+    {
+        var (roguePriv, roguePubPem) = CreateEd25519Pair();
+        var payload = "OFFICIAL-FAKE-PAK"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+
+        var manifestJson = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version = "1.0.99",
+            generationId = "rogue-gen",
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                },
+            },
+        });
+        var manifestBytes = new UTF8Encoding(false).GetBytes(manifestJson);
+        var rogueSig = BuildBridgeDetachedSig(manifestBytes, roguePriv, roguePubPem);
+
+        var officialOrigins = new[]
+        {
+            "https://hnmo.au",
+            "https://download.hnmo.au",
+            "https://hnmobug.netlify.app",
+            "https://preview--hnmobug.netlify.app",
+        };
+
+        // Even with a rogue file in Data/trusted-host-keys/*.pem, official origins ignore dir pins & TOFU.
+        var roguePinDir = ClientUpdateKeyPinStore.GetDistributionKeysDirectory(_tempDir);
+        Directory.CreateDirectory(roguePinDir);
+        File.WriteAllBytes(Path.Combine(roguePinDir, "rogue.pem"), roguePubPem);
+
+        foreach (var origin in officialOrigins)
+        {
+            var requestedPaths = new System.Collections.Generic.List<string>();
+            using var http = new HttpClient(new StubHttpHandler(req =>
+            {
+                requestedPaths.Add(req.RequestUri!.AbsolutePath);
+                return req.RequestUri.AbsolutePath switch
+                {
+                    "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+                    "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(rogueSig) },
+                    "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(roguePubPem) },
+                    _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+                };
+            }));
+
+            Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await ClientHostUpdater.FetchAndPlanAsync(
+                    _tempDir,
+                    $"{origin}/api/client-update/manifest.json",
+                    http,
+                    pinDirectory: _tempDir),
+                $"Official origin {origin} must fail closed against non-embedded keys.");
+            Assert.That(
+                requestedPaths,
+                Does.Not.Contain("/api/client-update/public-key.pem"),
+                $"Official origin {origin} must never fetch remote public-key.pem.");
+        }
+    }
+
+    [Test]
+    public async Task FetchAndPlanAsync_AndPlanUpdateAsync_EnforceHttpsOrLoopbackTransportAsync()
+    {
+        var (priv, pubPem) = CreateEd25519Pair();
+        var payload = "HTTP-TRANSPORT-CHECK"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+        var manifestJson = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version = "1.0.9",
+            generationId = "g-http",
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                },
+            },
+        });
+        var manifestBytes = new UTF8Encoding(false).GetBytes(manifestJson);
+        var sigBytes = BuildBridgeDetachedSig(manifestBytes, priv, pubPem);
+
+        var networkAttempted = false;
+        using var noCallHttp = new HttpClient(new StubHttpHandler(_ =>
+        {
+            networkAttempted = true;
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, "http://live.hnmo.example/api/client-update/manifest.json", noCallHttp, pinDirectory: _tempDir));
+        Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, "http://hnmo.au/api/client-update/manifest.json", noCallHttp, pinDirectory: _tempDir));
+        Assert.That(networkAttempted, Is.False);
+
+        // Non-loopback http:// download URL inside manifest must be rejected by PlanUpdateAsync.
+        var evilUrlManifest = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version = "1.0.9",
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                    url = "http://cdn.evil.example/Data/hnmo.pak",
+                },
+            },
+        }));
+        var evilUrlSig = BuildBridgeDetachedSig(evilUrlManifest, priv, pubPem);
+        Assert.ThrowsAsync<InvalidDataException>(async () =>
+            await PakRepairAndUpdater.PlanUpdateAsync(
+                _tempDir,
+                evilUrlManifest,
+                requireSignature: true,
+                publicKeyPem: pubPem,
+                detachedSignatureBytes: evilUrlSig));
+
+        // Loopback http:// remains supported for local dev / self-hosted testing.
+        using var loopbackHttp = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigBytes) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubPem) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        var loopbackPlan = await ClientHostUpdater.FetchAndPlanAsync(_tempDir, "http://127.0.0.1:18080/api/client-update/manifest.json", loopbackHttp, pinDirectory: _tempDir);
+        Assert.That(loopbackPlan.FilesToUpdate[0].Url, Is.EqualTo("http://127.0.0.1:18080/api/client-update/files/Data/hnmo.pak"));
+    }
+
+    [Test]
+    public async Task FetchAndPlanAsync_ThirdPartyHost_EnforcesTofuPinAgainstSilentKeyRotationAsync()
+    {
+        var (privA, pubA) = CreateEd25519Pair();
+        var (privB, pubB) = CreateEd25519Pair();
+        ClientUpdateKeyPinStore.TryValidatePublicKeyPem(pubA, out _, out var keyIdA);
+        ClientUpdateKeyPinStore.TryValidatePublicKeyPem(pubB, out _, out var keyIdB);
+
+        var payload = "TOFU-PINNED-PAK"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+
+        byte[] BuildManifest(string version) => new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version,
+            generationId = "gen-" + version,
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                },
+            },
+        }));
+
+        const string manifestUrl = "https://guild-tofu.example/api/client-update/manifest.json";
+        var expectedPinFile = Path.Combine(_tempDir, "trusted-host-keys.json");
+        Assert.That(
+            ClientUpdateKeyPinStore.GetPinFilePath(),
+            Is.EqualTo(Path.Combine(HostProfileLoader.GetUserDataDirectory(), "trusted-host-keys.json")));
+        Assert.That(
+            ClientUpdateKeyPinStore.NormalizeOriginKey(new Uri(manifestUrl)),
+            Is.EqualTo("https://guild-tofu.example:443"));
+
+        // Invalid signature during first visit MUST verify-before-pin (nothing persisted).
+        var manifestV0 = BuildManifest("1.0.8");
+        var badSigV0 = BuildBridgeDetachedSig(manifestV0, privB, pubA);
+        using var httpBadFirst = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestV0) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(badSigV0) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubA) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, httpBadFirst, pinDirectory: _tempDir));
+        Assert.That(File.Exists(expectedPinFile), Is.False);
+
+        // 1. First contact establishes TOFU pin for Key A in trusted-host-keys.json with shared schema.
+        var manifestV1 = BuildManifest("1.0.9");
+        var sigV1 = BuildBridgeDetachedSig(manifestV1, privA, pubA);
+        using var httpFirst = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestV1) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigV1) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubA) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        var firstPlan = await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, httpFirst, pinDirectory: _tempDir);
+        Assert.That(firstPlan.TargetVersion, Is.EqualTo("1.0.9"));
+        Assert.That(File.Exists(expectedPinFile), Is.True);
+
+        using (var storeDoc = JsonDocument.Parse(await File.ReadAllTextAsync(expectedPinFile)))
+        {
+            Assert.That(storeDoc.RootElement.GetProperty("schemaVersion").GetInt32(), Is.EqualTo(1));
+            var hostEntry = storeDoc.RootElement.GetProperty("hosts").GetProperty("https://guild-tofu.example:443");
+            Assert.Multiple(() =>
+            {
+                Assert.That(hostEntry.GetProperty("keyId").GetString(), Is.EqualTo(keyIdA));
+                Assert.That(hostEntry.GetProperty("publicKeyPem").GetString(), Does.Contain("BEGIN PUBLIC KEY"));
+                Assert.That(hostEntry.GetProperty("source").GetString(), Is.EqualTo("tofu"));
+                Assert.That(hostEntry.TryGetProperty("firstSeenUtc", out _), Is.True);
+                Assert.That(hostEntry.TryGetProperty("lastVerifiedUtc", out _), Is.True);
+            });
+        }
+
+        // 2. Subsequent update signed by pinned Key A still verifies without touching network public-key.pem.
+        var manifestV2 = BuildManifest("1.0.10");
+        var sigV2 = BuildBridgeDetachedSig(manifestV2, privA, pubA);
+        var touchedNetworkKey = false;
+        using var httpSecond = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/client-update/public-key.pem")
+            {
+                touchedNetworkKey = true;
+            }
+
+            return req.RequestUri.AbsolutePath switch
+            {
+                "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestV2) },
+                "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigV2) },
+                _ => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+            };
+        }));
+        var secondPlan = await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, httpSecond, pinDirectory: _tempDir);
+        Assert.That(secondPlan.TargetVersion, Is.EqualTo("1.0.10"));
+        Assert.That(touchedNetworkKey, Is.False);
+
+        // 3. Silent key rotation to Key B (both .sig and public-key.pem swapped) MUST fail closed with keyIds + path.
+        var manifestV3 = BuildManifest("1.0.11");
+        var sigV3Rogue = BuildBridgeDetachedSig(manifestV3, privB, pubB);
+        using var httpRotated = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestV3) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigV3Rogue) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubB) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        var mismatchEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, httpRotated, pinDirectory: _tempDir));
+        Assert.Multiple(() =>
+        {
+            Assert.That(mismatchEx!.Message, Does.Contain(keyIdA));
+            Assert.That(mismatchEx.Message, Does.Contain(keyIdB));
+            Assert.That(mismatchEx.Message, Does.Contain("trusted-host-keys.json"));
+        });
+    }
+
+    [Test]
+    public async Task FetchAndPlanAsync_DistributionKeyDirectoryPins_VerifyBeforeNetworkAndFailClosedAsync()
+    {
+        var (privA, pubA) = CreateEd25519Pair();
+        var (privB, pubB) = CreateEd25519Pair();
+        ClientUpdateKeyPinStore.TryValidatePublicKeyPem(pubA, out _, out var keyIdA);
+        ClientUpdateKeyPinStore.TryValidatePublicKeyPem(pubB, out _, out var keyIdB);
+
+        var payload = "DIST-PIN-PAK"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+        var manifestBytes = new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version = "1.0.9",
+            generationId = "g-dist",
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                },
+            },
+        }));
+        var sigA = BuildBridgeDetachedSig(manifestBytes, privA, pubA);
+        var sigB = BuildBridgeDetachedSig(manifestBytes, privB, pubB);
+
+        var dirPins = ClientUpdateKeyPinStore.GetDistributionKeysDirectory(_tempDir);
+        Directory.CreateDirectory(dirPins);
+        await File.WriteAllBytesAsync(Path.Combine(dirPins, "guild.pem"), pubA);
+
+        var touchedNetworkKey = false;
+        using var okHttp = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/client-update/public-key.pem")
+            {
+                touchedNetworkKey = true;
+            }
+
+            return req.RequestUri.AbsolutePath switch
+            {
+                "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+                "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigA) },
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+            };
+        }));
+
+        var pinDir = Path.Combine(_tempDir, "user-data");
+        var plan = await ClientHostUpdater.FetchAndPlanAsync(
+            _tempDir,
+            "https://dist-host.example/api/client-update/manifest.json",
+            okHttp,
+            pinDirectory: pinDir);
+        Assert.That(plan.TargetVersion, Is.EqualTo("1.0.9"));
+        Assert.That(touchedNetworkKey, Is.False);
+        Assert.That(File.Exists(ClientUpdateKeyPinStore.GetPinFilePath(pinDir)), Is.False);
+
+        using var badHttp = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigB) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubB) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        var distMismatchEx = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(
+                _tempDir,
+                "https://dist-host.example/api/client-update/manifest.json",
+                badHttp,
+                pinDirectory: pinDir));
+        Assert.Multiple(() =>
+        {
+            Assert.That(distMismatchEx!.Message, Does.Contain(keyIdA));
+            Assert.That(distMismatchEx.Message, Does.Contain(keyIdB));
+            Assert.That(distMismatchEx.Message, Does.Contain("trusted-host-keys"));
+        });
+    }
+
+    [Test]
+    public async Task FetchAndPlanAsync_ConfiguredPinDirectoryLauncherInfoAndHostProfile_EnforceImmutableKeyPinsAsync()
+    {
+        var (privA, pubA) = CreateEd25519Pair();
+        var (privB, pubB) = CreateEd25519Pair();
+        var pemA = Encoding.UTF8.GetString(pubA);
+        var pemB = Encoding.UTF8.GetString(pubB);
+
+        var payload = "PINNED-SERVER-PAK"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payload)).ToLowerInvariant();
+        var manifestBytes = new UTF8Encoding(false).GetBytes(JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            version = "1.0.9",
+            generationId = "g-pin",
+            files = new[]
+            {
+                new
+                {
+                    path = "Data/hnmo.pak",
+                    sha256 = payloadSha,
+                    size = (long)payload.Length,
+                },
+            },
+        }));
+        var sigA = BuildBridgeDetachedSig(manifestBytes, privA, pubA);
+        var sigB = BuildBridgeDetachedSig(manifestBytes, privB, pubB);
+
+        var pinDir = Path.Combine(_tempDir, "user-data");
+        Directory.CreateDirectory(pinDir);
+
+        // 1. RefreshLauncherInfoAsync captures key on first discovery over HTTPS, never overwrites later.
+        var infoCallCount = 0;
+        using var discoveryHttp = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/website/launcher-info")
+            {
+                infoCallCount++;
+                var advertisedPem = infoCallCount == 1 ? pemA : pemB;
+                var infoJson = JsonSerializer.Serialize(new
+                {
+                    serverId = "srv-pinned",
+                    name = "Pinned Guild",
+                    clientUpdatePublicKeyPem = advertisedPem,
+                });
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(infoJson, Encoding.UTF8, "application/json"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var server = new SavedServerEntry
+        {
+            ServerId = "srv-pinned",
+            Name = "Pinned Guild",
+            Host = "127.0.0.1",
+            Port = 44406,
+            WebsiteUrl = "https://pinned-host.example",
+        };
+        Assert.That(await ServerCatalog.RefreshLauncherInfoAsync(server, discoveryHttp), Is.True);
+        Assert.That(server.ClientUpdatePublicKeyPem, Is.Not.Null.And.Contains("BEGIN PUBLIC KEY"));
+        var pinnedFirstPem = server.ClientUpdatePublicKeyPem;
+
+        Assert.That(await ServerCatalog.RefreshLauncherInfoAsync(server, discoveryHttp), Is.True);
+        Assert.That(server.ClientUpdatePublicKeyPem, Is.EqualTo(pinnedFirstPem));
+
+        // 2. Explicit server.ClientUpdatePublicKeyPem skips remote public-key.pem fetch cleanly.
+        var fetchedPublicKeyEndpoint = false;
+        using var pinnedUpdateHttp = new HttpClient(new StubHttpHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/client-update/public-key.pem")
+            {
+                fetchedPublicKeyEndpoint = true;
+            }
+
+            return req.RequestUri.AbsolutePath switch
+            {
+                "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+                "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigA) },
+                _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+            };
+        }));
+
+        var manifestUrl = ClientHostUpdater.BuildManifestUrl(server)!;
+        var pinnedPlan = await ClientHostUpdater.FetchAndPlanAsync(
+            _tempDir,
+            manifestUrl,
+            pinnedUpdateHttp,
+            server: server,
+            pinDirectory: pinDir);
+        Assert.That(pinnedPlan.TargetVersion, Is.EqualTo("1.0.9"));
+        Assert.That(fetchedPublicKeyEndpoint, Is.False);
+        Assert.That(File.Exists(ClientUpdateKeyPinStore.GetPinFilePath(pinDir)), Is.True);
+
+        // 3. Signature by rogue Key B fails closed even if public-key.pem serves pubB.
+        using var rogueUpdateHttp = new HttpClient(new StubHttpHandler(req => req.RequestUri!.AbsolutePath switch
+        {
+            "/api/client-update/manifest.json" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(manifestBytes) },
+            "/api/client-update/manifest.json.sig" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(sigB) },
+            "/api/client-update/public-key.pem" => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(pubB) },
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        }));
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, rogueUpdateHttp, server: server, pinDirectory: pinDir));
+
+        // 4. Corrupted pin store file must fail closed (never reset and accept a rogue key).
+        var pinFilePath = ClientUpdateKeyPinStore.GetPinFilePath(pinDir);
+        await File.WriteAllTextAsync(pinFilePath, "{corrupt-json");
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await ClientHostUpdater.FetchAndPlanAsync(_tempDir, manifestUrl, rogueUpdateHttp, server: new SavedServerEntry
+            {
+                ServerId = "srv-pinned",
+                Host = "127.0.0.1",
+                Port = 44406,
+                WebsiteUrl = "https://pinned-host.example",
+            }, pinDirectory: pinDir));
+
+        // 5. hnmo-server.json cleanly carries valid clientUpdatePublicKeyPem and rejects malformed PEM.
+        var validProfilePath = Path.Combine(_tempDir, "hnmo-server.json");
+        await File.WriteAllTextAsync(validProfilePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            host = "play.guild.example",
+            port = 44406,
+            displayName = "Guild Server",
+            websiteUrl = "https://guild.example",
+            clientUpdatePublicKeyPem = pemA,
+        }));
+        var loadedProfile = HostProfileLoader.LoadFromFile(validProfilePath);
+        Assert.That(loadedProfile.Status, Is.EqualTo(HostProfileStatus.Loaded));
+        Assert.That(loadedProfile.Profile!.ClientUpdatePublicKeyPem, Is.Not.Null.And.Contains("BEGIN PUBLIC KEY"));
+
+        await File.WriteAllTextAsync(validProfilePath, JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            host = "play.guild.example",
+            port = 44406,
+            displayName = "Guild Server",
+            clientUpdatePublicKeyPem = "not-a-valid-pem",
+        }));
+        var badProfile = HostProfileLoader.LoadFromFile(validProfilePath);
+        Assert.That(badProfile.Status, Is.EqualTo(HostProfileStatus.Invalid));
     }
 
     private static (Ed25519PrivateKeyParameters Private, byte[] PublicPem) CreateEd25519Pair()

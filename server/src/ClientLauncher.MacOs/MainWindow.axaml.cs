@@ -486,7 +486,8 @@ public sealed partial class MainWindow : Window
                 profile.DisplayName,
                 profile.Season ?? "s6",
                 profile.WebsiteUrl,
-                profile.ServerId);
+                profile.ServerId,
+                profile.ClientUpdatePublicKeyPem);
             this._selectedServer = entry;
         }
 
@@ -1106,7 +1107,13 @@ public sealed partial class MainWindow : Window
 
         try
         {
-            var plan = await ClientHostUpdater.FetchAndPlanAsync(this._clientRoot, manifestUrl, this._httpClient, cancellationToken: cancellationToken)
+            var plan = await ClientHostUpdater.FetchAndPlanAsync(
+                this._clientRoot,
+                manifestUrl,
+                this._httpClient,
+                cancellationToken: cancellationToken,
+                server: this._selectedServer,
+                pinDirectory: this._userDataDir)
                 .ConfigureAwait(true);
             if (plan.FilesToUpdate.Count == 0)
             {

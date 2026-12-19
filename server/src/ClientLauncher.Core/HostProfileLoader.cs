@@ -240,7 +240,34 @@ public static class HostProfileLoader
                 season = UriSchemeRegistrar.NormalizeSeason(seasonProp.GetString());
             }
 
-            var profile = new HostProfile(host, port, displayName, serverId, websiteUrl, season, Path.GetFullPath(filePath));
+            string? clientUpdatePublicKeyPem = null;
+            if (root.TryGetProperty("clientUpdatePublicKeyPem", out var keyPemProp) &&
+                keyPemProp.ValueKind == JsonValueKind.String &&
+                !string.IsNullOrWhiteSpace(keyPemProp.GetString()))
+            {
+                if (!ClientUpdateKeyPinStore.TryValidatePublicKeyPem(
+                        System.Text.Encoding.UTF8.GetBytes(keyPemProp.GetString()!),
+                        out var normalizedPem,
+                        out _))
+                {
+                    return new HostProfileResult(
+                        HostProfileStatus.Invalid,
+                        null,
+                        "hnmo-server.json clientUpdatePublicKeyPem is not a valid Ed25519 SPKI public key.");
+                }
+
+                clientUpdatePublicKeyPem = normalizedPem;
+            }
+
+            var profile = new HostProfile(
+                host,
+                port,
+                displayName,
+                serverId,
+                websiteUrl,
+                season,
+                Path.GetFullPath(filePath),
+                clientUpdatePublicKeyPem);
             return new HostProfileResult(HostProfileStatus.Loaded, profile);
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)

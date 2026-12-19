@@ -81,6 +81,13 @@ public sealed class SavedServerEntry
     [JsonPropertyName("pakManifestUrl")]
     public string? PakManifestUrl { get; set; }
 
+    /// <summary>
+    /// Gets or sets the optional pinned Ed25519 SPKI PEM public key used to verify this server's
+    /// remote client update manifests.
+    /// </summary>
+    [JsonPropertyName("clientUpdatePublicKeyPem")]
+    public string? ClientUpdatePublicKeyPem { get; set; }
+
     /// <summary>Gets or sets the list of seasons published by this server.</summary>
     [JsonPropertyName("seasons")]
     public List<ServerSeasonOption> Seasons { get; set; } = new();

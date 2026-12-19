@@ -14,6 +14,7 @@ namespace HNMO.ClientLauncher.Core;
 /// <param name="WebsiteUrl">Optional http/https website URL.</param>
 /// <param name="Season">Optional default season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</param>
 /// <param name="SourcePath">File path from which the profile was loaded.</param>
+/// <param name="ClientUpdatePublicKeyPem">Optional pinned Ed25519 SPKI PEM public key for client updates.</param>
 public sealed record HostProfile(
     string Host,
     int Port,
@@ -21,4 +22,5 @@ public sealed record HostProfile(
     string? ServerId = null,
     string? WebsiteUrl = null,
     string? Season = null,
-    string? SourcePath = null);
+    string? SourcePath = null,
+    string? ClientUpdatePublicKeyPem = null);
