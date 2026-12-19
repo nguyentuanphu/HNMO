@@ -448,6 +448,11 @@ public sealed class WebsiteJewelBankController(
         }
     }
 
+    private static bool IsContextUnavailable(IGameContext context) =>
+        context is GameContext { ArePeriodicTasksStopped: true }
+            or AsyncDisposable { IsDisposing: true }
+            or Disposable { IsDisposed: true };
+
     private static CoinBalances CoinDelta(CashShopCoinType coinType, int amount) => coinType switch
     {
         CashShopCoinType.WCoinC => new CoinBalances(amount, 0, 0),
@@ -692,7 +697,7 @@ public sealed class WebsiteJewelBankController(
             .Concat(ResetOptionsPlugIn.KnownContexts())
             .Distinct())
         {
-            if (ctx is GameContext { ShouldExecutePeriodicTasks: false } or Disposable { IsDisposed: true })
+            if (IsContextUnavailable(ctx))
             {
                 continue;
             }
@@ -758,7 +763,7 @@ public sealed class WebsiteJewelBankController(
     {
         foreach (var ctx in serverProvider.Servers.OfType<IGameServerContextProvider>().Select(s => s.Context).Distinct())
         {
-            if (ctx is GameContext { ShouldExecutePeriodicTasks: false } or Disposable { IsDisposed: true })
+            if (IsContextUnavailable(ctx))
             {
                 continue;
             }

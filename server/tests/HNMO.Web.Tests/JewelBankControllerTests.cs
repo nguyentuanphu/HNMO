@@ -626,6 +626,8 @@ public class JewelBankControllerTests
         Assert.That(coordinatedStore.PreparedGids, Is.Empty);
 
         var conflictProvider = new Mock<IPersistenceContextProvider>();
+        conflictProvider.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>()))
+            .Returns((Type editType, bool useCache, GameConfiguration? cfg) => localInner.CreateNewTypedContext(editType, useCache, cfg));
         var conflictCtx = new Mock<IPlayerContext>();
         conflictCtx.Setup(c => c.GetAccountByLoginNameAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AccountLoginCaseConflictException("dup"));
@@ -633,6 +635,7 @@ public class JewelBankControllerTests
         var conflictController = CreateController(conflictProvider.Object, configSource.Object, loginServer.Object, serverProvider.Object);
         Assert.That(await conflictController.AccountAsync(new JewelBankAccountRequest("dup", "pass123")).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
         Assert.That(await conflictController.WithdrawAsync(new JewelBankWithdrawRequest("dup", "pass123", "bless", 1)).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
+        Assert.That(await conflictController.ClearMasterAsync(new JewelBankClearMasterRequest("dup", "pass123", "Char")).ConfigureAwait(false), Is.InstanceOf<ConflictObjectResult>());
     }
 
     private static WebsiteJewelBankController CreateController(
