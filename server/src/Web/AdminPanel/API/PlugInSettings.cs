@@ -8,6 +8,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Threading;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -48,6 +50,12 @@ internal static class PlugInSettings
     public static async Task<T?> ReadActiveAsync<T>(IPersistenceContextProvider contextProvider, Type plugInType, Func<T>? defaults, CancellationToken cancellationToken)
         where T : class
     {
+        if (FeaturePolicyMap.TryGetFeatureId(plugInType.GUID, out var featureId)
+            && !HubFeatureGate.Default.IsFeatureAllowed(featureId))
+        {
+            return null;
+        }
+
         try
         {
             using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);

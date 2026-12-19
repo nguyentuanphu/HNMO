@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 
 using System.Globalization;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
@@ -37,6 +38,8 @@ public partial class NavMenu : IDisposable
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
 
     private AdminNavigationPreferences? _prefs;
+
+    private IHubFeatureGate? _featureGate;
 
     private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
 
@@ -137,9 +140,12 @@ public partial class NavMenu : IDisposable
 
     /// <summary>Whether a menu page is shown: the person may open it (i128), it exists in this deployment,
     /// and it works in the current state (no database yet: only the pages that need none).</summary>
+    private IHubFeatureGate FeatureGate =>
+        this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
     private bool IsVisible(AdminNavEntry entry)
     {
-        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season))
+        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season, this.FeatureGate))
         {
             return false;
         }
@@ -219,6 +225,10 @@ public partial class NavMenu : IDisposable
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled -= this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged -= this.OnLocationChanged;
+        if (this._featureGate is not null)
+        {
+            this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+        }
     }
 
     /// <inheritdoc />
@@ -234,6 +244,7 @@ public partial class NavMenu : IDisposable
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
+        this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         _ = Task.Run(async () =>
         {
             await this.LoadGameConfigurationAsync().ConfigureAwait(false);
@@ -379,6 +390,11 @@ public partial class NavMenu : IDisposable
         {
             // The connection was closed while the background loading was running.
         }
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        _ = this.RenderIfAliveAsync(static () => { });
     }
 
     private void ToggleNavMenu()

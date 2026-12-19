@@ -45,13 +45,24 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        if (disabled.Contains(featureId, StringComparer.OrdinalIgnoreCase))
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(canonical))
         {
-            return true;
+            return false;
         }
 
-        var sep = featureId.IndexOf(':');
-        return sep > 0 && disabled.Contains(featureId[..sep], StringComparer.OrdinalIgnoreCase);
+        FeatureGateCatalog.TryGetGroupId(canonical, out var groupId);
+        for (int i = 0; i < disabled.Count; i++)
+        {
+            var entry = FeatureGateCatalog.NormalizeFeatureId(disabled[i]) ?? disabled[i].Trim().ToLowerInvariant();
+            if (string.Equals(entry, canonical, StringComparison.Ordinal)
+                || (groupId.Length > 0 && string.Equals(entry, groupId, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
@@ -73,6 +84,11 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
+        if (package.IsFeatureDisabled)
+        {
+            return false;
+        }
+
         if (!this.IsFeatureLinkedAddon(package))
         {
             return true;
@@ -104,14 +120,27 @@ internal sealed class HubFeaturePolicySnapshot
     private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
     {
         var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         void AddKey(string? raw)
         {
-            var trimmed = raw?.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                keys.Add(trimmed);
+                return;
+            }
+
+            var canonical = FeatureGateCatalog.NormalizeFeatureId(raw) ?? raw.Trim().ToLowerInvariant();
+            if (canonical.Length > 0 && seen.Add(canonical))
+            {
+                keys.Add(canonical);
+            }
+        }
+
+        if (package.Features is not null)
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
             }
         }
 

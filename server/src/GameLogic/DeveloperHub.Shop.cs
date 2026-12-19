@@ -270,6 +270,8 @@ public static partial class DeveloperHub
                     remaining);
             case "addon-provider":
                 return new HubCheckout(null, null, "Add-ons are paid by card or bank transfer; PayOS is not offered for them yet.", "Gói thêm chỉ trả bằng thẻ hoặc chuyển khoản ngân hàng; chưa dùng được PayOS cho gói thêm.", code);
+            case "feature-disabled":
+                return new HubCheckout(null, null, "That feature add-on is temporarily disabled and cannot be purchased right now.", "Tính năng mở rộng này đang tạm tắt, hiện chưa thể mua.", code);
             case "busy":
                 return new HubCheckout(null, null, "The shop is busy; try again in a moment.", "Cửa hàng đang bận; hãy thử lại sau giây lát.", code);
             case "checkout-closed":
@@ -592,7 +594,7 @@ public static partial class DeveloperHub
         var durationDays = p["durationDays"] is JsonValue d && d.TryGetValue<int>(out var days) && days > 0 ? days : (int?)null;
         var addon = Text(p["addon"]);
         var features = ReadPackageFeatures(p, addon);
-        return new HubLicencePackage(
+        var package = new HubLicencePackage(
             id,
             kind,
             FirstNonEmpty(Text(name?["en"]), id),
@@ -610,6 +612,7 @@ public static partial class DeveloperHub
             addon,
             Number(p["addFolders"]) is var folders && folders is > 0 and <= 50 ? folders : 0,
             features);
+        return package with { IsFeatureDisabled = package.HasKilledFeature(EvaluateFeaturePolicy()) };
     }
 
     private static List<string> ReadPackageFeatures(JsonObject p, string addon)
@@ -624,7 +627,7 @@ public static partial class DeveloperHub
                 return;
             }
 
-            var normalized = HNMO.Security.Core.SecurityLicenseParser.NormalizeFeatureId(raw);
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(raw);
             if (normalized is not null && seen.Add(normalized))
             {
                 result.Add(normalized);

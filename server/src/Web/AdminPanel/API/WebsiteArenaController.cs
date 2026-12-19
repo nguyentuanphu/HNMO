@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [Route("api/website/arena")]
 [AllowAnonymous]
+[RequiresHubFeature("studio-content:arena", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteArenaController(IPersistenceContextProvider contextProvider) : Controller
 {
     /// <summary>The leaderboards.</summary>

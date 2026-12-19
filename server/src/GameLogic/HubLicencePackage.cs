@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.Integrity;
+
 /// <summary>A licence package of the HNMO developer's hub (<c>GET /api/licence-packages</c>).</summary>
 /// <param name="Id">The package id.</param>
 /// <param name="Kind">plan, trial or addon.</param>
@@ -23,6 +25,7 @@ namespace HNMO.GameLogic;
 /// computer's id, upgrade the package to move up to; folders adds folders).</param>
 /// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
 /// <param name="Features">Normalized feature or sub-feature identifiers unlocked or gated by this package.</param>
+/// <param name="IsFeatureDisabled">Whether one or more features linked to this add-on are disabled/killed under current policy.</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -40,7 +43,78 @@ public sealed record HubLicencePackage(
     int Order,
     string Addon = "",
     int AddFolders = 0,
-    IReadOnlyList<string>? Features = null);
+    IReadOnlyList<string>? Features = null,
+    bool IsFeatureDisabled = false)
+{
+    /// <summary>Returns all distinct canonical feature identifiers linked to this package.</summary>
+    /// <returns>Canonical feature identifiers.</returns>
+    public IReadOnlyList<string> GetEffectiveFeatures()
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (this.Features is not null)
+        {
+            foreach (var raw in this.Features)
+            {
+                var normalized = FeatureGateCatalog.NormalizeFeatureId(raw);
+                if (normalized is not null && seen.Add(normalized))
+                {
+                    result.Add(normalized);
+                }
+            }
+        }
+
+        if (this.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(this.Addon["feature:".Length..]);
+            if (normalized is not null && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Determines whether any linked feature on this add-on is killed in <paramref name="policyState"/>.</summary>
+    /// <param name="policyState">The effective policy state.</param>
+    /// <returns><see langword="true"/> if any linked feature (or its parent group) appears in <c>GlobalDisable</c> or <c>DisabledFeatures</c>.</returns>
+    public bool HasKilledFeature(EffectiveFeaturePolicyState policyState)
+    {
+        ArgumentNullException.ThrowIfNull(policyState);
+        foreach (var feature in this.GetEffectiveFeatures())
+        {
+            if (ContainsFeatureOrParent(policyState.GlobalDisable, feature)
+                || ContainsFeatureOrParent(policyState.DisabledFeatures, feature))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsFeatureOrParent(IReadOnlyList<string> list, string canonicalFeatureId)
+    {
+        FeatureGateCatalog.TryGetGroupId(canonicalFeatureId, out var groupId);
+        for (int i = 0; i < list.Count; i++)
+        {
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(list[i]);
+            if (normalized is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(normalized, canonicalFeatureId, StringComparison.Ordinal)
+                || (groupId.Length > 0 && string.Equals(normalized, groupId, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+}
 
 /// <summary>The hub's packages and which payment ways it offers.</summary>
 /// <param name="Ok">Whether the hub answered.</param>

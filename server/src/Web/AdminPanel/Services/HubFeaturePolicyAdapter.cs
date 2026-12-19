@@ -9,6 +9,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Read-only adapter over Hub-controlled feature policy state plus optional host-side local pause (disable-only).
@@ -20,22 +22,24 @@ internal static class HubFeaturePolicyAdapter
     internal const string HostPauseSection = "hostFeaturePauses";
 
     /// <summary>Canonical Hub feature catalog identifiers.</summary>
-    internal static readonly IReadOnlyList<string> CatalogFeatureIds =
-    [
-        "payments-vip",
-        "ultimate-autoplay",
-        "studio-content",
-        "scale-bots",
-        "enterprise-security",
-        "whitelabel-classic",
-        "directory",
-    ];
+    internal static IReadOnlyList<string> CatalogFeatureIds => FeatureGateCatalog.AllGroupIds;
 
-    /// <summary>Reads Hub feature policy state from cached packages JSON and optional host-side pause settings.</summary>
+    /// <summary>Reads Hub feature policy state from verified <see cref="DeveloperHub.EvaluateFeaturePolicy"/>, cached packages JSON, and host-side pauses.</summary>
     /// <param name="packagesJson">Cached Hub packages/policy JSON from <see cref="DeveloperHub.ReadState"/>.</param>
     /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
     /// <returns>The normalized read-only policy snapshot.</returns>
     internal static HubFeaturePolicySnapshot Read(string? packagesJson, string? hostPauseStatePath = null)
+        => Read(packagesJson, hostPauseStatePath, null);
+
+    /// <summary>Reads Hub feature policy state using verified/evaluated policy state (falling back to cached JSON only when unlinked/missing).</summary>
+    /// <param name="packagesJson">Cached Hub packages/policy JSON.</param>
+    /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
+    /// <param name="evaluatedPolicyProvider">Optional evaluated policy override (tests only).</param>
+    /// <returns>The normalized read-only policy snapshot.</returns>
+    internal static HubFeaturePolicySnapshot Read(
+        string? packagesJson,
+        string? hostPauseStatePath,
+        Func<EffectiveFeaturePolicyState>? evaluatedPolicyProvider)
     {
         var enforceGates = false;
         var globalDisable = new List<string>();
@@ -45,37 +49,55 @@ internal static class HubFeaturePolicyAdapter
         var addOnFeatureKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var addOnFeatureKeyLists = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
+        var evaluated = (evaluatedPolicyProvider ?? (() => DeveloperHub.EvaluateFeaturePolicy()))();
+        var hasEvaluatedPolicy = evaluated.Status != FeaturePolicyStatus.Missing
+            || evaluated.IsVerified
+            || evaluated.EnforceFeatureGates
+            || evaluated.GlobalDisable.Count > 0
+            || evaluated.DisabledFeatures.Count > 0
+            || evaluated.EnabledFeatures.Count > 0;
+
+        if (hasEvaluatedPolicy)
+        {
+            enforceGates = evaluated.EnforceFeatureGates;
+            AddNormalizedRange(evaluated.GlobalDisable, globalDisable);
+            AddNormalizedRange(evaluated.DisabledFeatures, hubDisabled);
+            AddNormalizedRange(evaluated.EnabledFeatures, hubEnabled);
+        }
+
         if (!string.IsNullOrWhiteSpace(packagesJson))
         {
             try
             {
                 if (JsonNode.Parse(packagesJson) is JsonObject root)
                 {
-                    // Future verified DeveloperHub.FeaturePolicy plugs in here.
-                    if (root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
+                    if (!hasEvaluatedPolicy)
                     {
-                        if (fpNode is JsonObject policyObj)
+                        if (root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
                         {
-                            if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
+                            if (fpNode is JsonObject policyObj)
                             {
-                                enforceGates = enforced;
+                                if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
+                                {
+                                    enforceGates = enforced;
+                                }
+
+                                ReadStringArray(policyObj["globalDisable"], globalDisable);
+                                ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
+                                ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
+                            }
+                        }
+                        else
+                        {
+                            if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
+                            {
+                                enforceGates = rootEnforced;
                             }
 
-                            ReadStringArray(policyObj["globalDisable"], globalDisable);
-                            ReadStringArray(policyObj["disabledFeatures"], hubDisabled);
-                            ReadStringArray(policyObj["enabledFeatures"], hubEnabled);
+                            ReadStringArray(root["globalDisable"], globalDisable);
+                            ReadStringArray(root["disabledFeatures"], hubDisabled);
+                            ReadStringArray(root["enabledFeatures"], hubEnabled);
                         }
-                    }
-                    else
-                    {
-                        if (root["enforceFeatureGates"] is JsonValue rootEnforcedVal && rootEnforcedVal.TryGetValue<bool>(out var rootEnforced))
-                        {
-                            enforceGates = rootEnforced;
-                        }
-
-                        ReadStringArray(root["globalDisable"], globalDisable);
-                        ReadStringArray(root["disabledFeatures"], hubDisabled);
-                        ReadStringArray(root["enabledFeatures"], hubEnabled);
                     }
 
                     if (root["packages"] is JsonArray arr)
@@ -141,13 +163,14 @@ internal static class HubFeaturePolicyAdapter
     internal static HostFeaturePauseSettings SaveHostPauses(string? hostPauseStatePath, IEnumerable<string> rawKeys)
     {
         var normalized = rawKeys
-            .Select(k => k.Trim())
+            .Select(CanonicalizeKey)
             .Where(k => k.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         var settings = new HostFeaturePauseSettings { PauseFeatures = normalized };
         var path = ResolvePath(hostPauseStatePath);
         HnmoStateStore.Open(path)?.WriteSection(HostPauseSection, settings, JsonSerializerOptions.Default);
+        HubFeatureGate.Default.NotifyChanged();
         return settings;
     }
 
@@ -156,12 +179,36 @@ internal static class HubFeaturePolicyAdapter
         try
         {
             var path = ResolvePath(hostPauseStatePath);
-            return HnmoStateStore.Open(path)?.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
+            var settings = HnmoStateStore.Open(path)?.ReadSection<HostFeaturePauseSettings>(HostPauseSection, JsonSerializerOptions.Default)
                 ?? new HostFeaturePauseSettings();
+            settings.PauseFeatures = settings.PauseFeatures
+                .Select(CanonicalizeKey)
+                .Where(k => k.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return settings;
         }
         catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
         {
             return new HostFeaturePauseSettings();
+        }
+    }
+
+    private static string CanonicalizeKey(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        return FeatureGateCatalog.NormalizeFeatureId(raw) ?? raw.Trim().ToLowerInvariant();
+    }
+
+    private static void AddNormalizedRange(IReadOnlyList<string> source, List<string> target)
+    {
+        for (int i = 0; i < source.Count; i++)
+        {
+            AddUniqueFeatureKey(target, source[i]);
         }
     }
 
@@ -182,11 +229,7 @@ internal static class HubFeaturePolicyAdapter
         {
             if (entry is JsonValue val && val.TryGetValue<string>(out var text))
             {
-                var trimmed = text.Trim();
-                if (trimmed.Length > 0 && seen.Add(trimmed))
-                {
-                    target.Add(trimmed);
-                }
+                AddUniqueFeatureKey(target, text);
             }
         }
     }
@@ -196,10 +239,10 @@ internal static class HubFeaturePolicyAdapter
 
     private static void AddUniqueFeatureKey(List<string> target, string? rawKey)
     {
-        var trimmed = rawKey?.Trim();
-        if (!string.IsNullOrEmpty(trimmed) && !target.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+        var canonical = CanonicalizeKey(rawKey);
+        if (canonical.Length > 0 && !target.Contains(canonical, StringComparer.OrdinalIgnoreCase))
         {
-            target.Add(trimmed);
+            target.Add(canonical);
         }
     }
 }

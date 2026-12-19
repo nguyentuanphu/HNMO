@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [AllowAnonymous]
 [Route("api/website/season-plan")]
+[RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteSeasonPlanController(IPersistenceContextProvider persistence) : ControllerBase
 {
     /// <summary>Gets the Season Plan stages, unlock conditions, and live feature gates.</summary>

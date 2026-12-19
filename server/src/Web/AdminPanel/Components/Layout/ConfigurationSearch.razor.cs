@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
@@ -35,6 +36,8 @@ public partial class ConfigurationSearch : IDisposable
     private IReadOnlyList<ConfigurationSearchEntry> _searchEntries = Array.Empty<ConfigurationSearchEntry>();
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
     private bool _networkAnalyzerAvailable;
+    private IHubFeatureGate? _featureGate;
+    private bool _disposed;
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
@@ -63,7 +66,13 @@ public partial class ConfigurationSearch : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        this._disposed = true;
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
+        if (this._featureGate is not null)
+        {
+            this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+        }
+
         this._searchDebouncer.Dispose();
     }
 
@@ -71,6 +80,8 @@ public partial class ConfigurationSearch : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
+        this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this._networkAnalyzerAvailable = this.ServiceProvider.GetService<IPacketCaptureService>() is not null;
         if (this.AuthenticationStateTask is { } stateTask
             && this.ServiceProvider.GetService<IAuthorizationService>() is { } authorization)
@@ -220,7 +231,7 @@ public partial class ConfigurationSearch : IDisposable
         // 1. Admin Panel Pages (EN & VI titles + one-line descriptions): only those the menu shows this person.
         var pageTag = L("Page", "Trang");
         var season = AdminPanelSeason.Of(this.ServiceProvider);
-        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season)))
+        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season, this._featureGate)))
         {
             var url = string.IsNullOrEmpty(page.Route) ? "/" : page.Route;
             this._searchResults.Add(new ConfigurationSearchEntry(
@@ -315,7 +326,26 @@ public partial class ConfigurationSearch : IDisposable
         }
     }
 
-    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies);
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(async () =>
+        {
+            if (this._disposed)
+            {
+                return;
+            }
+
+            await this.UpdateSearchResultsAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        });
+    }
+
+    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies, this._featureGate);
 
     private void NavigateToResult(ConfigurationSearchEntry entry)
     {

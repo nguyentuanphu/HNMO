@@ -17,14 +17,18 @@ using HNMO.GameLogic.PlugIns.Arena;
 using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.GameLogic.PlugIns.BufferNpc;
 using HNMO.GameLogic.PlugIns.CatchupCap;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.ChatCommands;
+using HNMO.GameLogic.PlugIns.CombiningLeftovers;
 using HNMO.GameLogic.PlugIns.CustomRanks;
 using HNMO.GameLogic.PlugIns.DuplicateItems;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.FixedItemOptions;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.ItemRegistration;
 using HNMO.GameLogic.PlugIns.ItemStacks;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.LuckyNumber;
 using HNMO.GameLogic.PlugIns.MountChain;
 using HNMO.GameLogic.PlugIns.SeasonPlan;
@@ -33,6 +37,7 @@ using HNMO.GameLogic.PlugIns.TeleportNpc;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.UltimateAutoPlay;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.PlugIns.WanderingMerchants;
 using HNMO.Integrity;
 using HNMO.PlugIns;
 using HNMO.Security.Core;
@@ -44,99 +49,16 @@ using HNMO.Security.Core;
 public static class FeaturePolicyMap
 {
     /// <summary>All 7 canonical top-level Hub feature group identifiers.</summary>
-    public static IReadOnlyList<string> AllGroupIds { get; } =
-    [
-        "payments-vip",
-        "ultimate-autoplay",
-        "studio-content",
-        "scale-bots",
-        "enterprise-security",
-        "whitelabel-classic",
-        "directory",
-    ];
+    public static IReadOnlyList<string> AllGroupIds => FeatureGateCatalog.AllGroupIds;
 
     /// <summary>Canonical sub-feature identifiers indexed by top-level Hub group identifier.</summary>
-    public static IReadOnlyDictionary<string, IReadOnlyList<string>> SubFeaturesByGroup { get; } =
-        new ReadOnlyDictionary<string, IReadOnlyList<string>>(
-            new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal)
-            {
-                ["payments-vip"] =
-                [
-                    "payments-vip:bank-topups",
-                    "payments-vip:topup-milestones",
-                    "payments-vip:stripe",
-                    "payments-vip:test-topup",
-                    "payments-vip:vip",
-                    "payments-vip:cashshop",
-                    "payments-vip:market",
-                    "payments-vip:escrow",
-                    "payments-vip:lucky-number",
-                ],
-                ["ultimate-autoplay"] =
-                [
-                    "ultimate-autoplay:plug-in",
-                    "ultimate-autoplay:sparkle-guide",
-                    "ultimate-autoplay:extras-town",
-                    "ultimate-autoplay:mana-sd",
-                    "ultimate-autoplay:jewel-deposit",
-                    "ultimate-autoplay:target-priority",
-                    "ultimate-autoplay:patrol",
-                    "ultimate-autoplay:survival",
-                    "ultimate-autoplay:boss-focus",
-                    "ultimate-autoplay:presets-stats",
-                    "ultimate-autoplay:offlevel",
-                ],
-                ["studio-content"] =
-                [
-                    "studio-content:world-editor",
-                    "studio-content:map-editor",
-                    "studio-content:terrain-editor",
-                    "studio-content:item-defs",
-                    "studio-content:mounts",
-                    "studio-content:custom-ranks",
-                    "studio-content:vault-chaos",
-                    "studio-content:npcs",
-                    "studio-content:rules-balance",
-                    "studio-content:arena",
-                    "studio-content:import-server",
-                ],
-                ["scale-bots"] =
-                [
-                    "scale-bots:ai-bots",
-                    "scale-bots:test-bots",
-                ],
-                ["enterprise-security"] =
-                [
-                    "enterprise-security:anti-cheat",
-                    "enterprise-security:duplicate-freeze",
-                    "enterprise-security:item-trace",
-                    "enterprise-security:account-safety",
-                    "enterprise-security:banned-words",
-                    "enterprise-security:connection-limits",
-                    "enterprise-security:shield",
-                    "enterprise-security:rbac-audit",
-                    "enterprise-security:multi-world",
-                ],
-                ["whitelabel-classic"] =
-                [
-                    "whitelabel-classic:classic",
-                    "whitelabel-classic:whitelabel-client",
-                    "whitelabel-classic:auto-tunnel",
-                ],
-                ["directory"] =
-                [
-                    "directory:listing",
-                    "directory:join-links",
-                ],
-            });
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> SubFeaturesByGroup => FeatureGateCatalog.SubFeaturesByGroup;
 
     /// <summary>Flattened list of all canonical sub-feature identifiers across all 7 Hub groups.</summary>
-    public static IReadOnlyList<string> AllSubFeatureIds { get; } =
-        SubFeaturesByGroup.Values.SelectMany(items => items).ToList().AsReadOnly();
+    public static IReadOnlyList<string> AllSubFeatureIds => FeatureGateCatalog.AllSubFeatureIds;
 
     /// <summary>All canonical Hub feature identifiers (7 group IDs plus all 47 sub-feature IDs).</summary>
-    public static IReadOnlyList<string> AllCanonicalFeatureIds { get; } =
-        AllGroupIds.Concat(AllSubFeatureIds).ToList().AsReadOnly();
+    public static IReadOnlyList<string> AllCanonicalFeatureIds => FeatureGateCatalog.AllCanonicalFeatureIds;
 
     /// <summary>Mapping from <see cref="PlugInAttribute"/> plugin GUIDs to canonical Hub feature identifiers.</summary>
     public static IReadOnlyDictionary<Guid, string> PlugInFeatureIds { get; } = BuildPlugInFeatureMap();
@@ -162,7 +84,7 @@ public static class FeaturePolicyMap
     /// <returns>Matching plugin GUIDs.</returns>
     public static IReadOnlyList<Guid> GetPlugInIdsForFeature(string? featureId)
     {
-        var normalized = SecurityLicenseParser.NormalizeFeatureId(featureId);
+        var normalized = FeatureGateCatalog.NormalizeFeatureId(featureId);
         if (normalized is null)
         {
             return [];
@@ -205,6 +127,11 @@ public static class FeaturePolicyMap
     public static IDisposable BindToDeveloperHub(PlugInManager plugInManager, Func<EffectiveFeaturePolicyState>? policyProvider = null)
     {
         ArgumentNullException.ThrowIfNull(plugInManager);
+        if (policyProvider is null)
+        {
+            return HubFeatureGate.Default.BindPlugInManager(plugInManager);
+        }
+
         plugInManager.SetRuntimePolicyGate(CreateRuntimePolicyGate(policyProvider));
         return new PolicySubscription(plugInManager);
     }
@@ -244,6 +171,7 @@ public static class FeaturePolicyMap
             [new Guid("7F2E8D6C-49A1-4B38-8C10-9B64E2D5F1A7")] = "payments-vip:market", // HnmoMarketViewPlugIn
             [new Guid("ED74E1F8-85EC-42E8-BC03-07CB7221E767")] = "payments-vip:market", // ShowShopCurrenciesExtendedPlugIn
             [typeof(EscrowContractsPlugIn).GUID] = "payments-vip:escrow",
+            [typeof(ContractChatCommandPlugIn).GUID] = "payments-vip:escrow",
             [new Guid("3C5D7E9F-2A4B-4C6D-8E1F-3B5C7D9E1F2A")] = "payments-vip:escrow", // HnmoEscrowCommandHandlerPlugIn
             [new Guid("2B4C6D8E-1F3A-4B5C-9D0E-2A4B6C8D0E1F")] = "payments-vip:escrow", // HnmoEscrowViewPlugIn
             [typeof(LuckyNumberPlugIn).GUID] = "payments-vip:lucky-number",
@@ -257,18 +185,22 @@ public static class FeaturePolicyMap
             [typeof(OfflineLevelingChatCommandPlugIn).GUID] = "ultimate-autoplay:offlevel",
 
             // studio-content:*
+            [typeof(ItemRegistrationFeaturePlugIn).GUID] = "studio-content:item-defs",
             [typeof(MountChainPlugIn).GUID] = "studio-content:mounts",
             [new Guid("5B1D4A82-7E93-46F1-92A0-3C7E8D4B1954")] = "studio-content:mounts", // HnmoMountChainCommandHandlerPlugIn
             [new Guid("6C8E2B41-3F9A-4012-A7C4-5D8E9B2F1042")] = "studio-content:mounts", // HnmoMountChainViewPlugIn
             [typeof(CustomRanksPlugIn).GUID] = "studio-content:custom-ranks",
+            [typeof(CustomRankChatCommandPlugIn).GUID] = "studio-content:custom-ranks",
             [new Guid("D6A13C40-8E2B-4B79-9C42-6F1D0E3A8B92")] = "studio-content:custom-ranks", // HnmoCustomRanksCommandHandlerPlugIn
             [new Guid("C4E78B12-3D95-4F62-8A10-5B3E9D2C4F81")] = "studio-content:custom-ranks", // HnmoCustomRanksViewPlugIn
             [typeof(MultiVaultPlugIn).GUID] = "studio-content:vault-chaos",
             [typeof(ChaosRatesPlugIn).GUID] = "studio-content:vault-chaos",
+            [typeof(VaultChatCommandPlugIn).GUID] = "studio-content:vault-chaos",
             [new Guid("4A7C2E95-1D3B-4F68-9E0A-5B2C8D7F1E36")] = "studio-content:vault-chaos", // HnmoVaultPageCommandHandlerPlugIn
             [new Guid("8D3F1A62-5B7E-4C09-A2D4-6E91B0C3F7A5")] = "studio-content:vault-chaos", // HnmoVaultPageViewPlugIn
             [typeof(BufferNpcPlugIn).GUID] = "studio-content:npcs",
             [typeof(TeleportNpcPlugIn).GUID] = "studio-content:npcs",
+            [typeof(WanderingMerchantsPlugIn).GUID] = "studio-content:npcs",
             [new Guid("E4A7C320-5D91-4B68-8F02-9C4E1A7D2B83")] = "studio-content:npcs", // HnmoTeleportNpcCommandHandlerPlugIn
             [new Guid("B9E4A210-6F38-4C7A-8B15-4D2E9C7A1F60")] = "studio-content:npcs", // HnmoTeleportNpcViewPlugIn
             [typeof(BonusEventsPlugIn).GUID] = "studio-content:rules-balance",
@@ -281,6 +213,13 @@ public static class FeaturePolicyMap
             [typeof(SeasonPlanPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(CatchupCapPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(ItemStackPlugIn).GUID] = "studio-content:rules-balance",
+            [typeof(CombiningLeftoversPlugIn).GUID] = "studio-content:rules-balance",
+            [new Guid("2F4B8A91-3C12-47D0-95E8-1A7C6D4E2B03")] = "studio-content:rules-balance", // HnmoLeftoversCommandHandlerPlugIn
+            [new Guid("9D7A2E14-5B81-4A63-9F02-8C4D1E72A310")] = "studio-content:rules-balance", // HnmoLeftoversViewPlugIn
+            [typeof(JewelBankPlugIn).GUID] = "studio-content:rules-balance",
+            [typeof(ClearMasterCommandPlugIn).GUID] = "studio-content:rules-balance",
+            [new Guid("3C8A9F42-5E1B-47D0-9A63-11D2C87B40E5")] = "studio-content:rules-balance", // HnmoJewelBankCommandHandlerPlugIn
+            [new Guid("D7E41F82-6B29-4C1E-A895-3C01E6D2F940")] = "studio-content:rules-balance", // HnmoJewelBankViewPlugIn
             [typeof(MonsterAmountPlugIn).GUID] = "studio-content:rules-balance",
             [typeof(MonsterAttributeScaler).GUID] = "studio-content:rules-balance",
             [new Guid("9A4B2E5C-1D6F-43A8-B7E2-5F0C1A3D9E41")] = "studio-content:rules-balance", // HnmoCatchupCapRequestHandlerPlugIn
@@ -294,6 +233,8 @@ public static class FeaturePolicyMap
             [typeof(ArenaHeraldPlugIn).GUID] = "studio-content:arena",
             [typeof(ArenaScheduleNoticesPlugIn).GUID] = "studio-content:arena",
             [typeof(ArenaTeamRulesPlugIn).GUID] = "studio-content:arena",
+            [typeof(StartGuildWarChatCommandPlugIn).GUID] = "studio-content:arena",
+            [typeof(StartRoyaleChatCommandPlugIn).GUID] = "studio-content:arena",
             [new Guid("D4B71E2A-5C96-4F83-9E0B-6A3F8C1D7E25")] = "studio-content:arena", // HnmoArenaTravelRequestHandlerPlugIn
             [new Guid("6A2D9F14-8C3B-4E71-B5A0-1F7E3C9D2B86")] = "studio-content:arena", // HnmoArenaTravelViewPlugIn
 
@@ -313,7 +254,9 @@ public static class FeaturePolicyMap
             [new Guid("6D2F8A14-93B7-4E5C-A1D0-58E3C7B92F46")] = "enterprise-security:account-safety", // HnmoAccountSafetyRequestHandlerPlugIn
             [new Guid("F17B4D38-6C2A-49E5-8B93-0D5A2E71C6B4")] = "enterprise-security:account-safety", // HnmoAccountSafetyViewPlugIn
             [typeof(BannedWordsPlugIn).GUID] = "enterprise-security:banned-words",
+            [typeof(ChatSpamGuardPlugIn).GUID] = "enterprise-security:banned-words",
             [typeof(MaximumConnectionsPerIpPlugIn).GUID] = "enterprise-security:connection-limits",
+            [typeof(LoginTimeoutPlugIn).GUID] = "enterprise-security:connection-limits",
 
             // whitelabel-classic:*
             [typeof(GameNamePlugIn).GUID] = "whitelabel-classic:whitelabel-client",
@@ -342,7 +285,11 @@ public static class FeaturePolicyMap
 
         private void OnFeaturePolicyChanged(object? sender, EffectiveFeaturePolicyState state)
         {
-            Volatile.Read(ref this._plugInManager)?.ApplyRuntimePolicy();
+            if (Volatile.Read(ref this._plugInManager) is { } manager)
+            {
+                manager.ApplyRuntimePolicy();
+                manager.NotifyObservedConfigurationRefresh(typeof(UltimateAutoPlayPlugIn));
+            }
         }
     }
 }
