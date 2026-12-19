@@ -204,8 +204,12 @@ test('progression & train: combat numbers, skill visuals, monster kill, EXP, lev
   const skillPage = await skillCtx.newPage();
   skillPage.on('pageerror', (e) => errors.push(`skillCast: ${e.message}`));
   try {
-    const skillAccount = process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase() === 'classic' ? 'test300' : 'test400';
-    await enterSeasonAccount(skillPage, skillAccount, 0);
+    await enterSeasonAccount(skillPage, 'test300', 0);
+    const skillCompat = await detectTargetCompatibility(skillPage);
+    if (skillCompat.seasonColumn !== 'classic') {
+      await enterSeasonAccount(skillPage, 'test400', 0);
+    }
+    const skillAccount = skillCompat.seasonColumn === 'classic' ? 'test300' : 'test400';
     await moveAndSettle(skillPage, 'lorencia');
     await walkOutLorenciaEastGate(skillPage);
     await installCombatObserver(skillPage);
@@ -535,7 +539,7 @@ test('chat channels deliver real normal, whisper, global /post, party, and guild
   await expectNoPageErrors(errors);
 });
 
-test('Chaos Machine mixes a real Jewel recipe (100% rate -> Potion of Bless/Soul) and returns result + Zen deduction', async ({ page }) => {
+test('Chaos Machine mixes a real Jewel recipe (Bless/Soul 100% on S6/S9, Fruit 90% on Classic 0.97d) and returns result + Zen deduction', async ({ page }) => {
   test.setTimeout(8 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -543,6 +547,11 @@ test('Chaos Machine mixes a real Jewel recipe (100% rate -> Potion of Bless/Soul
   await enterSeasonAccount(page, 'test1', 0);
   const compat = await detectTargetCompatibility(page);
   base.skip(compat.seasonColumn === 'arena', 'Arena realm focuses on PvP rather than Noria Chaos Machine mixes.');
+
+  if (compat.seasonColumn === 'classic') {
+    // Classic 0.97d removes Potion of Bless/Soul (mixes 15/16) and supports Fruit (mix 6: Chaos + Creation -> Fruits, 90% rate, 3M Zen).
+    await enterSeasonAccount(page, 'test5', 2);
+  }
   const bagBefore = await bagSnapshot(page);
   try {
     await moveAndSettle(page, 'noria');
@@ -551,37 +560,89 @@ test('Chaos Machine mixes a real Jewel recipe (100% rate -> Potion of Bless/Soul
     await page.click('.mix-method-dialog .choose-option-0');
     await expect(page.locator('.mix-method-dialog')).toBeHidden();
 
-    const jewel = bagBefore.find((i) => i.group === 14 && (i.number === 13 || i.number === 14));
-    expect(jewel, 'test1 must hold a Jewel of Bless or Soul for Potion mix').toBeDefined();
-    const expectedPotionNumber = jewel!.number === 13 ? 7 : 8; // 14:7 Potion of bless, 14:8 Potion of soul
+    let expectedResultItem: { group: number; number: number; countBefore: number };
 
-    await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, jewel!.slot));
-    await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX_GRID, MIX_GRID_ORIGIN.left, MIX_GRID_ORIGIN.top, 0));
+    if (compat.seasonColumn === 'classic') {
+      const countFruitsBefore = await page.evaluate(() => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        return [...g.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 13 && it.number === 15).length;
+      });
+      let createdFruit = false;
+      for (let attempt = 0; attempt < 3 && !createdFruit; attempt++) {
+        if (attempt > 0) {
+          await page.keyboard.press('Escape');
+          await expect(page.locator('.rml-mix_inventory')).toHaveCount(0, { timeout: 30_000 });
+          await walkAndTalkNpc(page, { x: 180, y: 103 }, CHAOS_GOBLIN, '.rml-mix_inventory #panel');
+          await expect(page.locator('.mix-method-dialog')).toBeVisible({ timeout: 30_000 });
+          await page.click('.mix-method-dialog .choose-option-0');
+          await expect(page.locator('.mix-method-dialog')).toBeHidden();
+        }
+        const currentBag = await bagSnapshot(page);
+        const chaos = currentBag.find((i) => i.group === 12 && i.number === 15);
+        const creation = currentBag.find((i) => i.group === 14 && i.number === 22);
+        expect(chaos, 'test5 Elf must hold a Jewel of Chaos (12:15) for Classic Fruit mix').toBeDefined();
+        expect(creation, 'test5 Elf must hold a Jewel of Creation (14:22) for Classic Fruit mix').toBeDefined();
 
-    await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.readyToMix ?? false), { timeout: 30_000 })
-      .toBe(true);
-    expect(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.successRate ?? 0)).toBe(100);
-    await expect(page.locator('.rml-mix_inventory .mix-success')).toContainText('100%', { timeout: 20_000 });
+        await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, chaos!.slot));
+        await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX_GRID, MIX_GRID_ORIGIN.left, MIX_GRID_ORIGIN.top, 0));
+        await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, creation!.slot));
+        await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX_GRID, MIX_GRID_ORIGIN.left, MIX_GRID_ORIGIN.top, 1));
 
-    const countBeforePotion = await page.evaluate((num) => {
-      const g = (window as unknown as LiveGameWindow).__game;
-      return [...g.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 14 && it.number === num).length;
-    }, expectedPotionNumber);
+        await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.readyToMix ?? false), { timeout: 30_000 })
+          .toBe(true);
+        expect(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.successRate ?? 0)).toBe(90);
+        await expect(page.locator('.rml-mix_inventory .mix-success')).toContainText('90%', { timeout: 20_000 });
 
-    const moneyBefore = await moneyOf(page);
-    await page.locator('.rml-mix_inventory #btn_mix').click();
-    await confirmPrimaryDialog(page, 30_000);
+        const moneyBefore = await moneyOf(page);
+        await page.locator('.rml-mix_inventory #btn_mix').click();
+        await confirmPrimaryDialog(page, 30_000);
 
-    await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.state), { timeout: 60_000 })
-      .toBe(2); // MixState.FINISHED
-    await expect.poll(() => moneyOf(page), { timeout: 30_000 }).toBeLessThan(moneyBefore);
+        await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.state), { timeout: 60_000 })
+          .toBe(2); // MixState.FINISHED
+        await expect.poll(() => moneyOf(page), { timeout: 30_000 }).toBeLessThan(moneyBefore);
 
-    await expect.poll(() => page.evaluate((num) => {
-      const g = (window as unknown as LiveGameWindow).__game;
-      return [...g.inventory.mix.values()].some((it) => it.group === 14 && it.number === num);
-    }, expectedPotionNumber), { timeout: 30_000 }).toBe(true);
+        createdFruit = await page.evaluate(() => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          return [...g.inventory.mix.values()].some((it) => it.group === 13 && it.number === 15);
+        });
+      }
+      expect(createdFruit, 'Classic 0.97d Fruit mix (90%) must produce Fruits (13:15) within 3 tries').toBe(true);
+      expectedResultItem = { group: 13, number: 15, countBefore: countFruitsBefore };
+    } else {
+      const jewel = bagBefore.find((i) => i.group === 14 && (i.number === 13 || i.number === 14));
+      expect(jewel, 'test1 must hold a Jewel of Bless or Soul for Potion mix').toBeDefined();
+      const expectedPotionNumber = jewel!.number === 13 ? 7 : 8; // 14:7 Potion of bless, 14:8 Potion of soul
 
-    // Move Potion of Bless/Soul out of Chaos Machine back into inventory before closing.
+      await clickAt(page, await gridSlotPoint(page, 'my_inventory', BAG, BAG_GRID_ORIGIN.left, BAG_GRID_ORIGIN.top, jewel!.slot));
+      await clickAt(page, await gridSlotPoint(page, 'mix_inventory', MIX_GRID, MIX_GRID_ORIGIN.left, MIX_GRID_ORIGIN.top, 0));
+
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.readyToMix ?? false), { timeout: 30_000 })
+        .toBe(true);
+      expect(await page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.recipes?.successRate ?? 0)).toBe(100);
+      await expect(page.locator('.rml-mix_inventory .mix-success')).toContainText('100%', { timeout: 20_000 });
+
+      const countBeforePotion = await page.evaluate((num) => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        return [...g.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 14 && it.number === num).length;
+      }, expectedPotionNumber);
+
+      const moneyBefore = await moneyOf(page);
+      await page.locator('.rml-mix_inventory #btn_mix').click();
+      await confirmPrimaryDialog(page, 30_000);
+
+      await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.chaosMachine?.window.state), { timeout: 60_000 })
+        .toBe(2); // MixState.FINISHED
+      await expect.poll(() => moneyOf(page), { timeout: 30_000 }).toBeLessThan(moneyBefore);
+
+      await expect.poll(() => page.evaluate((num) => {
+        const g = (window as unknown as LiveGameWindow).__game;
+        return [...g.inventory.mix.values()].some((it) => it.group === 14 && it.number === num);
+      }, expectedPotionNumber), { timeout: 30_000 }).toBe(true);
+
+      expectedResultItem = { group: 14, number: expectedPotionNumber, countBefore: countBeforePotion };
+    }
+
+    // Move mix output out of Chaos Machine back into inventory before closing.
     const mixResultSlots = await page.evaluate(() => [...(window as unknown as LiveGameWindow).__game.inventory.mix.keys()]);
     for (const mSlot of mixResultSlots) {
       await page.evaluate((fromSlot) => {
@@ -593,10 +654,10 @@ test('Chaos Machine mixes a real Jewel recipe (100% rate -> Potion of Bless/Soul
       }, mSlot);
     }
     await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.mix.size), { timeout: 30_000 }).toBe(0);
-    await expect.poll(() => page.evaluate((num) => {
+    await expect.poll(() => page.evaluate((exp) => {
       const g = (window as unknown as LiveGameWindow).__game;
-      return [...g.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === 14 && it.number === num).length;
-    }, expectedPotionNumber), { timeout: 30_000 }).toBeGreaterThan(countBeforePotion);
+      return [...g.inventory.items.entries()].filter(([s, it]) => s >= 12 && it.group === exp.group && it.number === exp.number).length;
+    }, expectedResultItem), { timeout: 30_000 }).toBeGreaterThan(expectedResultItem.countBefore);
 
     await page.keyboard.press('Escape');
     await expect(page.locator('.rml-mix_inventory')).toHaveCount(0, { timeout: 30_000 });
@@ -878,9 +939,11 @@ test('Group 40 Trial quest (QuestRewardType.Skill) rewards real skill on S6/S9',
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await enterSeasonAccount(page, 'testgm', 0);
+  await enterSeasonAccount(page, 'test0', 0);
   const compat = await detectTargetCompatibility(page);
   base.skip(compat.seasonColumn === 'classic' || compat.seasonColumn === 'arena', 'Group 40 Skill Trial Quest requires Lv 250+ on S6.3/S9.');
+
+  await enterSeasonAccount(page, 'testgm', 0);
 
   await setQuestMonsterKillRequirementForTest(browser, serverConfig, 'Iron Rider', 1);
   const bagBefore = await bagSnapshot(page);

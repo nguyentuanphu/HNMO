@@ -262,6 +262,19 @@ test('Classic VIP gating honors /website/settings?season= and hnmo-no-vip across
   }
 });
 
+test('resolveLiveEventPlan maps Classic 0.97d away from post-0.97d tiers and maps', () => {
+  const liveHelpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  assert.ok(liveHelpersSrc.includes('export function resolveLiveEventPlan'));
+  assert.ok(liveHelpersSrc.includes("miniGameName: 'Blood Castle 6'"));
+  assert.ok(liveHelpersSrc.includes("miniGameName: 'Devil Square 4'"));
+  assert.ok(liveHelpersSrc.includes('expectedMaps: [16]'));
+  assert.ok(liveHelpersSrc.includes('expectedMaps: [9]'));
+
+  const gameplaySrc = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  assert.ok(gameplaySrc.includes("compat.seasonColumn === 'classic'"), 'Chaos Machine and progression must branch for Classic 0.97d');
+  assert.ok(gameplaySrc.includes('Fruit'), 'Classic Chaos Machine test must target 0.97d Fruit mix (mix 6)');
+});
+
 test('live E2E and soak files use genuine server play (zero packet feed(), zero any, zero @ts-ignore)', () => {
   const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
   assert.ok(helpersSrc.includes('export function evaluateEventCompatibility'), 'compatibility export missing');

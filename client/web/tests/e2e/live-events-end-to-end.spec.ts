@@ -7,6 +7,7 @@ import { BAG, expectNoPageErrors, moveAndLand } from './helpers.js';
 import {
   bagSnapshot,
   collectMatchingDrops,
+  configureClassicDevilSquareForTest,
   confirmPrimaryDialog,
   countChatMatches,
   detectTargetCompatibility,
@@ -17,11 +18,13 @@ import {
   installCombatObserver,
   moveAndSettle,
   readCombatMetrics,
+  resolveLiveEventPlan,
   restoreBagExtras,
   sayLine,
   setMiniGameDurationForTest,
   walkAndTalkNpc,
   walkTowardCell,
+  withdrawVaultItem,
   type BagSnapshotItem,
   type LiveCell,
   type LiveEventKey,
@@ -72,18 +75,21 @@ async function grantTicketItem(page: Page, group: number, number: number, level 
   }, { g: group, n: number, lv: level }), { timeout: 30_000 }).toBe(true);
 }
 
-async function assertEventSupportedOrSkip(page: Page, eventKey: LiveEventKey): Promise<void> {
+async function assertEventSupportedOrSkip(page: Page, eventKey: LiveEventKey) {
   const report = await detectTargetCompatibility(page);
   const verdict = evaluateEventCompatibility(report.seasonColumn, eventKey);
   base.skip(!verdict.supported, verdict.reason ?? `Event ${eventKey} unsupported on ${report.seasonColumn}`);
+  return report;
 }
 
-async function skipEventWaitUntilStarted(page: Page, predicate: () => Promise<boolean>, timeoutMs = 60_000): Promise<void> {
+async function skipEventWaitUntilStarted(page: Page, predicate: () => Promise<boolean>, timeoutMs = 60_000, useSkipWait = true): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await predicate()) return;
-    await sayLine(page, '/skipwait');
-    if (await predicate()) return;
+    if (useSkipWait) {
+      await sayLine(page, '/skipwait');
+      if (await predicate()) return;
+    }
     await page.waitForTimeout(2_000);
   }
   expect(await predicate(), 'event did not transition into active play phase').toBe(true);
@@ -93,21 +99,39 @@ test.beforeEach(() => {
   requireIsolatedDemo();
 });
 
-test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue + weapon delivery -> score table', async ({ page }) => {
+test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue + weapon delivery -> score table', async ({ browser, page, serverConfig }) => {
   test.setTimeout(12 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await enterSeasonAccount(page, 'testgm', 0);
-  await assertEventSupportedOrSkip(page, 'bloodCastle');
+  await enterSeasonAccount(page, 'test0', 0);
+  const compat = await assertEventSupportedOrSkip(page, 'bloodCastle');
+  const plan = resolveLiveEventPlan(compat.seasonColumn, 'bloodCastle');
+
+  let gmCtx: Awaited<ReturnType<typeof browser.newContext>> | null = null;
+  if (plan.useClassicVaultFlow) {
+    await setMiniGameDurationForTest(browser, serverConfig, plan.miniGameName, 300, 15);
+    await enterSeasonAccount(page, plan.account, 0);
+    await withdrawVaultItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
+    gmCtx = await browser.newContext();
+  } else {
+    await enterSeasonAccount(page, plan.account, 0);
+  }
+
   const bagBefore = await bagSnapshot(page);
+  const gmPage = gmCtx ? await gmCtx.newPage() : page;
+  if (gmCtx) gmPage.on('pageerror', (e) => errors.push(`bcGm: ${e.message}`));
 
   try {
     await moveAndSettle(page, 'devias');
-    await grantTicketItem(page, 13, 18, 8); // Cloak of Invisibility +8 for Master BC 8
+    if (plan.useClassicVaultFlow) {
+      await enterSeasonAccount(gmPage, 'testgm', 0);
+    } else {
+      await grantTicketItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
+    }
 
     const openBefore = (await countChatMatches(page, /Blood Castle/i)).count;
-    await sayLine(page, '/startbc');
+    await sayLine(gmPage, '/startbc');
     await expect.poll(async () => (await countChatMatches(page, /Blood Castle/i)).count, { timeout: 30_000 })
       .toBeGreaterThan(openBefore);
 
@@ -116,11 +140,11 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     await expect(enabledBtn).toBeVisible({ timeout: 20_000 });
     await enabledBtn.click({ force: true });
 
-    await expect.poll(() => page.evaluate(() => {
+    await expect.poll(() => page.evaluate((allowed) => {
       const g = (window as unknown as LiveGameWindow).__game;
       const m = g.mapNumber;
-      return m !== null && ((m >= 11 && m <= 17) || m === 52) && !g.online.changingMap;
-    }), { timeout: 60_000 }).toBe(true);
+      return m !== null && allowed.includes(m) && !g.online.changingMap;
+    }, [...plan.expectedMaps]), { timeout: 60_000 }).toBe(true);
 
     const beforeRewardState = await readMoneyAndExp(page);
 
@@ -129,7 +153,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
       const type = g.events?.matches.match?.type ?? 0;
       const liveMonsters = [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead && c.monsterNumber !== 131);
       return type >= 1 || liveMonsters;
-    }), 60_000);
+    }), 60_000, !plan.useClassicVaultFlow);
 
     await installCombatObserver(page);
 
@@ -142,15 +166,16 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     const bridgeMetrics = await readCombatMetrics(page);
     expect(bridgeMetrics.damageCount + bridgeMetrics.overlayNumbers.length, 'BC bridge monsters must take real damage').toBeGreaterThan(0);
 
+    const useCombatWaves = USE_FULL_COMBAT_WAVES || plan.useClassicVaultFlow;
     const bridgeClearPattern = /Castle Gate|bridge|demolish|subdued/i;
-    for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 40 : 4); i++) {
-      if (USE_FULL_COMBAT_WAVES) {
+    for (let i = 0; i < (useCombatWaves ? 60 : 4); i++) {
+      if (useCombatWaves) {
         await findAndAttackMonster(page, {
           waypoints: [{ x: 14, y: 38 }, { x: 14, y: 52 }, { x: 14, y: 64 }],
           killTimeoutMs: 25_000,
         }).catch(() => undefined);
       } else {
-        await sayLine(page, '/killall');
+        await sayLine(gmPage, '/killall');
         await page.waitForTimeout(1_200);
       }
       const canCross = await page.evaluate(() => {
@@ -173,7 +198,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
 
     // Cross into Courtyard, clear Spirit Sorcerers, then destroy Crystal Statue (132 at (14, 95)).
     await walkTowardCell(page, { x: 14, y: 82 }, 3, 60_000);
-    for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 20 : 4); i++) {
+    for (let i = 0; i < (useCombatWaves ? 20 : 4); i++) {
       const hasStatue = await page.evaluate((id) => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.monsterNumber === id && !c.dead), BC_STATUE_NPC);
       if (hasStatue) break;
       await findAndAttackMonster(page, {
@@ -181,8 +206,8 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
         waypoints: [{ x: 14, y: 82 }, { x: 14, y: 88 }],
         killTimeoutMs: 20_000,
       }).catch(() => undefined);
-      if (!USE_FULL_COMBAT_WAVES) {
-        await sayLine(page, '/killall');
+      if (!useCombatWaves) {
+        await sayLine(gmPage, '/killall');
         await page.waitForTimeout(1_000);
       }
     }
@@ -225,6 +250,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
   } finally {
     await moveAndLand(page, 'lorencia').catch(() => undefined);
     await restoreBagExtras(page, bagBefore);
+    if (gmCtx) await gmCtx.close();
   }
   await expectNoPageErrors(errors);
 });
@@ -234,18 +260,35 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
-  await enterSeasonAccount(page, 'testgm', 0);
-  await assertEventSupportedOrSkip(page, 'devilSquare');
-  const bagBefore = await bagSnapshot(page);
+  await enterSeasonAccount(page, 'test0', 0);
+  const compat = await assertEventSupportedOrSkip(page, 'devilSquare');
+  const plan = resolveLiveEventPlan(compat.seasonColumn, 'devilSquare');
 
-  await setMiniGameDurationForTest(browser, serverConfig, 'Devil Square 7', 40);
+  let gmCtx: Awaited<ReturnType<typeof browser.newContext>> | null = null;
+  if (plan.useClassicVaultFlow) {
+    await configureClassicDevilSquareForTest(browser, serverConfig);
+    await enterSeasonAccount(page, plan.account, 0);
+    await withdrawVaultItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
+    gmCtx = await browser.newContext();
+  } else {
+    await enterSeasonAccount(page, plan.account, 0);
+    await setMiniGameDurationForTest(browser, serverConfig, plan.miniGameName, 40);
+  }
+
+  const bagBefore = await bagSnapshot(page);
+  const gmPage = gmCtx ? await gmCtx.newPage() : page;
+  if (gmCtx) gmPage.on('pageerror', (e) => errors.push(`dsGm: ${e.message}`));
 
   try {
     await moveAndSettle(page, 'noria');
-    await grantTicketItem(page, 14, 19, 7); // Devil's Invitation +7 for Master DS 7
+    if (plan.useClassicVaultFlow) {
+      await enterSeasonAccount(gmPage, 'testgm', 0);
+    } else {
+      await grantTicketItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
+    }
 
     const openBefore = (await countChatMatches(page, /Devil Square/i)).count;
-    await sayLine(page, '/startds');
+    await sayLine(gmPage, '/startds');
     await expect.poll(async () => (await countChatMatches(page, /Devil Square/i)).count, { timeout: 30_000 })
       .toBeGreaterThan(openBefore);
 
@@ -254,17 +297,17 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
     await expect(enabledBtn).toBeVisible({ timeout: 20_000 });
     await enabledBtn.click({ force: true });
 
-    await expect.poll(() => page.evaluate(() => {
+    await expect.poll(() => page.evaluate((allowed) => {
       const g = (window as unknown as LiveGameWindow).__game;
-      return (g.mapNumber === 9 || g.mapNumber === 32) && !g.online.changingMap;
-    }), { timeout: 60_000 }).toBe(true);
+      return g.mapNumber !== null && allowed.includes(g.mapNumber) && !g.online.changingMap;
+    }, [...plan.expectedMaps]), { timeout: 60_000 }).toBe(true);
 
     const dsBeforeState = await readMoneyAndExp(page);
 
     await skipEventWaitUntilStarted(page, () => page.evaluate(() => {
       const g = (window as unknown as LiveGameWindow).__game;
       return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
-    }), 60_000);
+    }), 60_000, !plan.useClassicVaultFlow);
 
     await installCombatObserver(page);
     const killRes = await findAndAttackMonster(page, {
@@ -294,6 +337,7 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
   } finally {
     await moveAndLand(page, 'lorencia').catch(() => undefined);
     await restoreBagExtras(page, bagBefore);
+    if (gmCtx) await gmCtx.close();
   }
   await expectNoPageErrors(errors);
 });
@@ -312,8 +356,9 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
   let bagB0: BagSnapshotItem[] = [];
 
   try {
-    await enterSeasonAccount(pageA, 'testgm', 0);
+    await enterSeasonAccount(pageA, 'test0', 0);
     await assertEventSupportedOrSkip(pageA, 'chaosCastle');
+    await enterSeasonAccount(pageA, 'testgm', 0);
     await enterSeasonAccount(pageB, 'testgm2', 0);
 
     bagA0 = await bagSnapshot(pageA);
@@ -455,11 +500,12 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
   let bagA0: BagSnapshotItem[] = [];
   let bagB0: BagSnapshotItem[] = [];
 
-  await enterSeasonAccount(pageA, 'testgm', 0);
+  await enterSeasonAccount(pageA, 'test0', 0);
   await assertEventSupportedOrSkip(pageA, 'illusionTemple');
   await setMiniGameDurationForTest(browser, serverConfig, 'Illusion Temple 6', 135);
 
   try {
+    await enterSeasonAccount(pageA, 'testgm', 0);
     await enterSeasonAccount(pageB, 'testgm2', 0);
     bagA0 = await bagSnapshot(pageA);
     bagB0 = await bagSnapshot(pageB);

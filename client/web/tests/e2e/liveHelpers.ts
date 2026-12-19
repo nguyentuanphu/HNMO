@@ -175,6 +175,7 @@ export interface LiveGameState {
     shop: Map<number, LiveItem>;
     mix: Map<number, LiveItem>;
     trade: Map<number, LiveItem>;
+    vault: Map<number, LiveItem>;
     money: number;
     openWindow: number | null;
     firstEmptySlot(storage: Map<number, LiveItem>, grid: { firstSlot: number; columns: number; rows: number }, item: LiveItem): number | null;
@@ -321,6 +322,70 @@ export function evaluateEventCompatibility(
     };
   }
   return { supported: true };
+}
+
+export interface LiveEventPlan {
+  account: string;
+  miniGameName: string;
+  ticketGroup: number;
+  ticketNumber: number;
+  ticketLevel: number;
+  expectedMaps: readonly number[];
+  useClassicVaultFlow: boolean;
+}
+
+/**
+ * Resolves the realm-compatible account, mini-game tier, ticket item, and map numbers for Blood Castle
+ * and Devil Square so Classic (0.97d) targets BC 6 / DS 4 instead of post-0.97d tiers (BC 8 / DS 7).
+ */
+export function resolveLiveEventPlan(
+  seasonColumn: SeasonColumn,
+  eventKey: 'bloodCastle' | 'devilSquare',
+): LiveEventPlan {
+  if (seasonColumn === 'classic') {
+    if (eventKey === 'bloodCastle') {
+      return {
+        account: 'ancient',
+        miniGameName: 'Blood Castle 6',
+        ticketGroup: 13,
+        ticketNumber: 18,
+        ticketLevel: 6,
+        expectedMaps: [16],
+        useClassicVaultFlow: true,
+      };
+    }
+    return {
+      account: 'quest2',
+      miniGameName: 'Devil Square 4',
+      ticketGroup: 14,
+      ticketNumber: 19,
+      ticketLevel: 4,
+      expectedMaps: [9],
+      useClassicVaultFlow: true,
+    };
+  }
+
+  if (eventKey === 'bloodCastle') {
+    return {
+      account: 'testgm',
+      miniGameName: 'Blood Castle 8',
+      ticketGroup: 13,
+      ticketNumber: 18,
+      ticketLevel: 8,
+      expectedMaps: [11, 12, 13, 14, 15, 16, 17, 52],
+      useClassicVaultFlow: false,
+    };
+  }
+
+  return {
+    account: 'testgm',
+    miniGameName: 'Devil Square 7',
+    ticketGroup: 14,
+    ticketNumber: 19,
+    ticketLevel: 7,
+    expectedMaps: [9, 32],
+    useClassicVaultFlow: false,
+  };
 }
 
 /** Resolves the target server column from explicit environment flags, website metadata, or server level cap. */
@@ -818,15 +883,16 @@ export async function ensureDemoWCoinBalance(browser: Browser, loginName: string
 }
 
 /**
- * Temporarily adjusts Devil Square 7 GameDuration via Admin Panel so an end-to-end match
- * spawns mobs, scores real kills, and finishes with a real ranking table within Playwright timeouts,
- * then restores the exact original duration via `serverConfig.register`.
+ * Temporarily adjusts a MiniGameDefinition GameDuration (and optionally EnterDuration) via Admin Panel
+ * so an end-to-end match starts, spawns mobs, scores real kills, and finishes cleanly within Playwright timeouts,
+ * then restores the exact original durations via `serverConfig.register`.
  */
 export async function setMiniGameDurationForTest(
   browser: Browser,
   serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
   gameSearchText: string,
   durationSeconds: number,
+  enterDurationSeconds?: number,
 ): Promise<void> {
   const targetUrl = await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', 'input[type="search"]');
@@ -840,11 +906,17 @@ export async function setMiniGameDurationForTest(
 
   let origAmount = '20';
   let origUnit = 'min';
+  let origEnterAmount = '5';
+  let origEnterUnit = 'min';
 
   await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, `${targetUrl}/hide-collections`, '#GameDuration');
     origAmount = await admin.locator('#GameDuration').inputValue();
     origUnit = await admin.locator('#GameDuration-unit').inputValue();
+    if (enterDurationSeconds !== undefined) {
+      origEnterAmount = await admin.locator('#EnterDuration').inputValue();
+      origEnterUnit = await admin.locator('#EnterDuration-unit').inputValue();
+    }
   });
 
   serverConfig.register(async () => {
@@ -853,6 +925,11 @@ export async function setMiniGameDurationForTest(
       await admin.locator('#GameDuration-unit').selectOption(origUnit);
       await admin.locator('#GameDuration').fill(origAmount);
       await admin.locator('#GameDuration').dispatchEvent('change');
+      if (enterDurationSeconds !== undefined) {
+        await admin.locator('#EnterDuration-unit').selectOption(origEnterUnit);
+        await admin.locator('#EnterDuration').fill(origEnterAmount);
+        await admin.locator('#EnterDuration').dispatchEvent('change');
+      }
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
     });
   });
@@ -863,7 +940,95 @@ export async function setMiniGameDurationForTest(
       await admin.locator('#GameDuration-unit').selectOption('s');
       await admin.locator('#GameDuration').fill(String(durationSeconds));
       await admin.locator('#GameDuration').dispatchEvent('change');
+      if (enterDurationSeconds !== undefined) {
+        await admin.locator('#EnterDuration-unit').selectOption('s');
+        await admin.locator('#EnterDuration').fill(String(enterDurationSeconds));
+        await admin.locator('#EnterDuration').dispatchEvent('change');
+      }
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+    });
+  });
+}
+
+/**
+ * Configures Classic Devil Square 4 (EnterDuration=15s, GameDuration=40s) and sets offline `quest2Dk` to level 250
+ * (inside the 231-280 DS 4 bracket) under a single combined `serverConfig.register` rollback.
+ */
+export async function configureClassicDevilSquareForTest(
+  browser: Browser,
+  serverConfig: { register(rollback: () => Promise<void>): void; write(op: () => Promise<void>): Promise<void> },
+): Promise<void> {
+  const dsUrl = await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', 'input[type="search"]');
+    await admin.locator('input[type="search"]').fill('Devil Square 4');
+    const row = admin.locator('tr', { hasText: 'Devil Square 4' }).first();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    const href = await row.locator('a', { hasText: /Edit/i }).first().getAttribute('href');
+    if (!href) throw new Error('Missing edit link for Devil Square 4');
+    return href.startsWith('/') ? href : `/${href}`;
+  });
+
+  let origGameAmount = '20';
+  let origGameUnit = 'min';
+  let origEnterAmount = '5';
+  let origEnterUnit = 'min';
+  let origQuest2Level = '220';
+
+  await withAdminPage(browser, async (admin) => {
+    await openAdmin(admin, `${dsUrl}/hide-collections`, '#GameDuration');
+    origGameAmount = await admin.locator('#GameDuration').inputValue();
+    origGameUnit = await admin.locator('#GameDuration-unit').inputValue();
+    origEnterAmount = await admin.locator('#EnterDuration').inputValue();
+    origEnterUnit = await admin.locator('#EnterDuration-unit').inputValue();
+
+    await openAdmin(admin, '/character-tools', '#charToolsLookupName');
+    await admin.locator('#charToolsLookupName').fill('quest2Dk');
+    await admin.locator('button', { hasText: /Load character|Tải nhân vật/i }).first().click();
+    await expect(admin.locator('#editLevel')).toBeVisible({ timeout: 20_000 });
+    origQuest2Level = await admin.locator('#editLevel').inputValue();
+  });
+
+  serverConfig.register(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, `${dsUrl}/hide-collections`, '#GameDuration');
+      await admin.locator('#GameDuration-unit').selectOption(origGameUnit);
+      await admin.locator('#GameDuration').fill(origGameAmount);
+      await admin.locator('#GameDuration').dispatchEvent('change');
+      await admin.locator('#EnterDuration-unit').selectOption(origEnterUnit);
+      await admin.locator('#EnterDuration').fill(origEnterAmount);
+      await admin.locator('#EnterDuration').dispatchEvent('change');
+      await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+
+      await openAdmin(admin, '/character-tools', '#charToolsLookupName');
+      await admin.locator('#charToolsLookupName').fill('quest2Dk');
+      await admin.locator('button', { hasText: /Load character|Tải nhân vật/i }).first().click();
+      await expect(admin.locator('#editLevel')).toBeEnabled({ timeout: 30_000 });
+      await admin.locator('#editLevel').fill(origQuest2Level);
+      await admin.locator('#editReason').fill('Restore live E2E Classic Devil Square 4 character level');
+      await admin.locator('button', { hasText: /Save offline changes|Lưu thay đổi ngoại tuyến/i }).first().click();
+      await expect(admin.locator('.alert-success')).toBeVisible({ timeout: 20_000 });
+    });
+  });
+
+  await serverConfig.write(async () => {
+    await withAdminPage(browser, async (admin) => {
+      await openAdmin(admin, `${dsUrl}/hide-collections`, '#GameDuration');
+      await admin.locator('#GameDuration-unit').selectOption('s');
+      await admin.locator('#GameDuration').fill('40');
+      await admin.locator('#GameDuration').dispatchEvent('change');
+      await admin.locator('#EnterDuration-unit').selectOption('s');
+      await admin.locator('#EnterDuration').fill('15');
+      await admin.locator('#EnterDuration').dispatchEvent('change');
+      await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+
+      await openAdmin(admin, '/character-tools', '#charToolsLookupName');
+      await admin.locator('#charToolsLookupName').fill('quest2Dk');
+      await admin.locator('button', { hasText: /Load character|Tải nhân vật/i }).first().click();
+      await expect(admin.locator('#editLevel')).toBeEnabled({ timeout: 30_000 });
+      await admin.locator('#editLevel').fill('250');
+      await admin.locator('#editReason').fill('Live E2E Classic Devil Square 4 tier alignment');
+      await admin.locator('button', { hasText: /Save offline changes|Lưu thay đổi ngoại tuyến/i }).first().click();
+      await expect(admin.locator('.alert-success')).toBeVisible({ timeout: 20_000 });
     });
   });
 }
@@ -1019,4 +1184,38 @@ export async function configureBotsForTest(
       await saveAdmin(admin, '#bots-save', /saved/i);
     });
   });
+}
+
+/** Ensures a required ticket item exists in the hero bag by withdrawing from Lorencia Vault NPC (240) if needed. */
+export async function withdrawVaultItem(page: Page, group: number, number: number, level: number): Promise<void> {
+  const inBag = await page.evaluate(({ g, n, lv }) => {
+    const items = (window as unknown as LiveGameWindow).__game.inventory.items;
+    return [...items.entries()].some(([s, it]) => s >= 12 && it.group === g && it.number === n && it.level === lv && it.durability > 0);
+  }, { g: group, n: number, lv: level });
+  if (inBag) return;
+
+  await moveAndSettle(page, 'lorencia');
+  await walkAndTalkNpc(page, { x: 144, y: 113 }, 240, '.rml-storage #panel');
+  await expect.poll(() => page.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.vault.size), { timeout: 30_000 })
+    .toBeGreaterThan(0);
+
+  const moved = await page.evaluate(({ g, n, lv, bagGrid }) => {
+    const game = (window as unknown as LiveGameWindow).__game;
+    const found = [...game.inventory.vault.entries()].find(([, it]) => it.group === g && it.number === n && it.level === lv && it.durability > 0);
+    if (!found) return { ok: false, reason: 'missing_in_vault' };
+    const [vSlot, item] = found;
+    const freeSlot = game.inventory.firstEmptySlot(game.inventory.items, bagGrid, item);
+    if (freeSlot === null) return { ok: false, reason: 'bag_full' };
+    game.inventory.move(2, vSlot, 0, freeSlot);
+    return { ok: true, reason: '' };
+  }, { g: group, n: number, lv: level, bagGrid: BAG });
+
+  expect(moved.ok, `failed to withdraw vault ticket ${group}:${number}+${level}: ${moved.reason}`).toBe(true);
+  await expect.poll(() => page.evaluate(({ g, n, lv }) => {
+    const items = (window as unknown as LiveGameWindow).__game.inventory.items;
+    return [...items.entries()].some(([s, it]) => s >= 12 && it.group === g && it.number === n && it.level === lv && it.durability > 0);
+  }, { g: group, n: number, lv: level }), { timeout: 30_000 }).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.rml-storage')).toHaveCount(0, { timeout: 20_000 });
 }

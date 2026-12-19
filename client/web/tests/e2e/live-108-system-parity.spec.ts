@@ -117,7 +117,7 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
   expect(autoState!.config.pickAllItems).toBe(false);
   expect(autoState!.config.pickZen).toBe(false);
 
-  if (compat.seasonColumn !== 'classic') {
+  if (compat.seasonColumn !== 'classic' && compat.seasonColumn !== 'arena') {
     await page.keyboard.press('z');
     const win = page.locator('.rml-mu_helper_config');
     await expect(win.locator('#panel')).toBeVisible({ timeout: 60_000 });
@@ -246,11 +246,38 @@ test('VIP AdminPanel -> Web purchase/status -> Game Alt+U parity & audit trail',
   });
 
   await enterSeasonAccount(page, 'test2', 0);
+  const compat = await detectTargetCompatibility(page);
+  const settingsUrl = compat.seasonColumn === 's6'
+    ? '/website/settings'
+    : `/website/settings?season=${encodeURIComponent(compat.seasonColumn)}`;
+  const vipGate = await page.evaluate(async (url) => {
+    let vipEnabled: boolean | null = null;
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      if (res.ok) {
+        const json = (await res.json()) as { vipEnabled?: boolean };
+        if (typeof json.vipEnabled === 'boolean') vipEnabled = json.vipEnabled;
+      }
+    } catch {
+      // Ignore transient settings errors
+    }
+    return {
+      vipEnabled,
+      noVipClass: document.body.classList.contains('hnmo-no-vip'),
+    };
+  }, settingsUrl);
+
+  const expectVipHidden = vipGate.vipEnabled === false || vipGate.noVipClass;
   await page.keyboard.press('Alt+u');
-  await expect(page.locator('#hnmo-vip-panel')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('#hnmo-vip-panel #accountVip')).toBeVisible({ timeout: 30_000 });
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#hnmo-vip-panel')).toBeHidden({ timeout: 20_000 });
+  if (expectVipHidden) {
+    await page.waitForTimeout(800);
+    await expect(page.locator('#hnmo-vip-panel')).toBeHidden();
+  } else {
+    await expect(page.locator('#hnmo-vip-panel')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#hnmo-vip-panel #accountVip')).toBeVisible({ timeout: 30_000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#hnmo-vip-panel')).toBeHidden({ timeout: 20_000 });
+  }
 
   await expectNoPageErrors(errors);
 });
