@@ -33,8 +33,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(main.getByText('Sydney', { exact:false })).toBeVisible();
     await expect(main.getByText(vi ? '30 ngày' : '30 days', { exact:false })).toBeVisible();
     expect(await main.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/item-history', { recursive: true });
-    await main.screenshot({ path: `docs/screenshots/item-history/tracker-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/item-history', { recursive: true });
+    await main.screenshot({ path: `test-results/screenshots/item-history/tracker-${language}-${viewport.width}.png` });
     await lookup.fill('11111111111111111111111111111111');
     await search.click();
     await expect(main.getByRole('status')).toContainText(vi ? 'Chưa có bản ghi công khai' : 'No public records');

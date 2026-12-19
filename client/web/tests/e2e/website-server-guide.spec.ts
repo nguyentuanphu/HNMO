@@ -36,7 +36,7 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     const rules = page.locator('#realm-rules');
     await expect(rules).toContainText(language === 'vi' ? 'Lập bang hội yêu cầu cấp 117.' : 'Guild creation requires level 117.');
     await expect(rules).toContainText(language === 'vi' ? 'từ 9 phút đến 12 phút' : 'from 9 minutes to 12 minutes');
-    await page.locator('#realm-rules-box').screenshot({ path: `docs/screenshots/realm-rules/home-${language}-${width}.png` });
+    await page.locator('#realm-rules-box').screenshot({ path: `test-results/screenshots/realm-rules/home-${language}-${width}.png` });
     await expect(guide).toContainText(language === 'vi' ? 'Tùy nguyên liệu' : 'Depends on ingredients');
     await expect(guide).toContainText(language === 'vi' ? 'Thăng lớp' : 'Promotion');
     await expect(guide).toContainText('80%');
@@ -45,7 +45,7 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     await expect(guide.locator('img')).toHaveCount(0);
     await expect(guide).not.toContainText(language === 'vi' ? 'Zen rơi thêm' : 'Dropped zen +');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await guide.screenshot({ path: `docs/screenshots/server-guide/home-${language}-${width}.png` });
+    await guide.screenshot({ path: `test-results/screenshots/server-guide/home-${language}-${width}.png` });
     await page.locator('#server').selectOption('8'); await expect(page.locator('#server-guide-season')).toHaveText('S9'); await expect(guide).not.toContainText('111 WCoinC');
     await expect(guide).toContainText(language === 'vi' ? 'chưa công bố gói VIP' : 'No paid VIP offer');
     await expect(rules).toContainText(language === 'vi' ? 'Lập bang hội không yêu cầu cấp tối thiểu.' : 'Guild creation has no minimum level.');

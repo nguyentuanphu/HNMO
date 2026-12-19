@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/website/lucky-number")]
+[RequiresHubFeature("payments-vip:lucky-number", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteLuckyNumberController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,

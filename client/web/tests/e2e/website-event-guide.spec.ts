@@ -70,8 +70,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(questCard).toContainText(vi ? 'Tỷ lệ nhóm rơi theo cấu hình 15%' : 'Configured drop group chance 15%');
     await expect(questCard).toContainText('24–34');
     expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/event-guide', { recursive: true });
-    await guide.screenshot({ path: `docs/screenshots/event-guide/guide-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/event-guide', { recursive: true });
+    await guide.screenshot({ path: `test-results/screenshots/event-guide/guide-${language}-${viewport.width}.png` });
     await guide.getByLabel(vi ? 'Máy chủ' : 'Server', { exact: true }).selectOption('7');
     await expect(guide).toContainText(vi ? 'Máy chủ này chưa công bố sự kiện theo lịch.' : 'This server reports no scheduled events.');
     await expect(event).toHaveCount(0);

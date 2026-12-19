@@ -29,8 +29,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(info.locator('#information-body')).toContainText(vi ? 'Lộ trình mẫu' : 'Sample roadmap');
     await expect(info.getByRole('link', { name: vi ? 'Danh mục cửa hàng' : 'Shop catalogue' })).toHaveAttribute('href', '/home.html#server-guide');
     expect(await info.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/website-information', { recursive: true });
-    await info.screenshot({ path: `docs/screenshots/website-information/roadmap-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/website-information', { recursive: true });
+    await info.screenshot({ path: `test-results/screenshots/website-information/roadmap-${language}-${viewport.width}.png` });
     await info.getByRole('link', { name: vi ? 'Điều khoản sử dụng' : 'Terms of use' }).click();
     await expect(info.locator('#information-body')).toContainText(vi ? '<b>Chỉ là văn bản</b>' : '<b>Plain text only</b>');
     await expect(info.locator('#information-body b')).toHaveCount(0);

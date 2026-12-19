@@ -40,14 +40,14 @@ for (const width of [390, 1440]) for (const language of ['en', 'vi'] as const) {
     await expect(page.locator('#accountLoginPanel')).toBeVisible();
     for (const id of ['accountDashboard', 'accountPanels', 'accountRegistration', 'gift', 'resets', 'safety', 'play']) await expect(page.locator('#' + id)).toBeHidden();
     await expect(page.getByRole('button', { name: /Apple/i })).toHaveCount(0);
-    await page.screenshot({ path: `docs/screenshots/account-flow/sign-in-${language}-${width}.png` });
+    await page.screenshot({ path: `test-results/screenshots/account-flow/sign-in-${language}-${width}.png` });
     await page.locator('#accountCreateButton').click(); await expect(page.locator('#registerForm')).toBeVisible();
-    await page.screenshot({ path: `docs/screenshots/account-flow/register-${language}-${width}.png` });
+    await page.screenshot({ path: `test-results/screenshots/account-flow/register-${language}-${width}.png` });
     await expect(page.locator('#accountPanels')).toBeHidden();
     await page.locator('#accountReturnSignIn').click();
     await page.locator('#accountUser').fill('ann'); await page.locator('#accountSecret').fill('secret');
     await page.locator('#accountSignInButton').click(); await expect(page.locator('#account-overview')).toBeVisible();
-    await page.screenshot({ path: `docs/screenshots/account-flow/profile-${language}-${width}.png` });
+    await page.screenshot({ path: `test-results/screenshots/account-flow/profile-${language}-${width}.png` });
     await expect(page.locator('#playLogin')).toBeHidden(); await expect(page.locator('#playNowButton')).toBeVisible();
     expect(fixture.calls.filter(x => x === 'POST')).toHaveLength(1);
     await page.goto('/home.html');

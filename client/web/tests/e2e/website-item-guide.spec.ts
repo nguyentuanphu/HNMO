@@ -61,8 +61,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(recipePanel).toContainText('444 Zen');
     await expect(recipePanel).toContainText(vi ? 'Thuộc tính thử nghiệm' : 'Test option');
     expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/item-guide', { recursive: true });
-    await guide.screenshot({ path: `docs/screenshots/item-guide/guide-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/item-guide', { recursive: true });
+    await guide.screenshot({ path: `test-results/screenshots/item-guide/guide-${language}-${viewport.width}.png` });
     await recipePanel.getByLabel(vi ? 'Công thức' : 'Recipe', { exact: true }).selectOption('1');
     await expect(recipePanel).toContainText(vi ? 'Xem báo giá của công thức này trong game.' : 'Get this recipe’s quote in game.');
     await expect(recipePanel).not.toContainText('61%');

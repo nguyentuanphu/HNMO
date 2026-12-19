@@ -1,4 +1,6 @@
 @using System.Globalization
+@using HNMO.GameLogic
+@using HNMO.GameLogic.PlugIns
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.Extensions.DependencyInjection
 @using HelpResources = HNMO.Web.AdminPanel.Properties.Resources
@@ -21,6 +23,9 @@
 
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
+    private bool _isRouteFeatureDisabled;
+    private string? _disabledRouteFeatureId;
+    private IHubFeatureGate? _featureGate;
 
     private AdminNavigationPreferences? _prefs;
 
@@ -43,6 +48,30 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        try
+        {
+            this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+        }
+        catch (ObjectDisposedException)
+        {
+            this._featureGate ??= HubFeatureGate.Default;
+        }
+
+        var routeKey = this.CurrentRouteKey;
+        var coreSafe = string.IsNullOrEmpty(routeKey)
+            || string.Equals(routeKey, "server-plan", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(routeKey, "licence", StringComparison.OrdinalIgnoreCase)
+            || routeKey.StartsWith("account/security", StringComparison.OrdinalIgnoreCase);
+        if (!coreSafe && FeaturePolicyMap.TryGetRouteFeatureId(routeKey, out var featureId) && !this._featureGate.IsFeatureAllowed(featureId))
+        {
+            this._isRouteFeatureDisabled = true;
+            this._disabledRouteFeatureId = featureId;
+        }
+        else
+        {
+            this._isRouteFeatureDisabled = false;
+            this._disabledRouteFeatureId = null;
+        }
     }
 
     private async Task<bool> IsAdministratorAsync()
@@ -200,6 +229,18 @@
                     <h2 class="h5">@Resources.TwoFactorRequiredTitle</h2>
                     <p class="mb-2">@Resources.TwoFactorRequiredDescription</p>
                     <a title="@HelpResources.PageHelpHintNavigate" class="btn btn-primary btn-sm" href="account/security">@Resources.SetUpAuthenticator</a>
+                </div>
+            }
+            else if (this._isRouteFeatureDisabled)
+            {
+                <div class="alert alert-warning" role="alert" id="feature-gate-route-guard">
+                    <h2 class="h5">@L("Feature currently disabled", "Tính năng hiện đang tạm tắt")</h2>
+                    <p class="mb-2">
+                        @L(
+                            $"This page ({this._disabledRouteFeatureId}) is disabled by server plan policy or paused locally on this host.",
+                            $"Trang này ({this._disabledRouteFeatureId}) hiện bị tắt theo chính sách gói máy chủ hoặc đã được tạm dừng trên máy chủ.")
+                    </p>
+                    <a class="btn btn-primary btn-sm" href="server-plan">@L("Open Server plan", "Mở Gói máy chủ")</a>
                 </div>
             }
             else
