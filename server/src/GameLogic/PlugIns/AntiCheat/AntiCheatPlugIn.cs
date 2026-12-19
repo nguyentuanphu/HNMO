@@ -75,7 +75,7 @@ public sealed class AntiCheatPlugIn :
             new AntiCheatViolationEntry
             {
                 OccurredAtUtc = instance._timeProvider.GetUtcNow().UtcDateTime,
-                Account = player.Account?.LoginName ?? string.Empty,
+                Account = player.Account?.LoginName ?? player.LoginServerRegistration ?? string.Empty,
                 Character = player.SelectedCharacter?.Name ?? string.Empty,
                 IpAddress = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress),
                 ViolationType = "SafeZoneAttack",
@@ -121,7 +121,7 @@ public sealed class AntiCheatPlugIn :
         await player.GameContext.ForEachPlayerAsync(other =>
         {
             if (!ReferenceEquals(other, player)
-                && other.Account is not null
+                && (other.Account is not null || other.LoginServerRegistration is not null)
                 && other.PlayerState.CurrentState != PlayerState.Initial
                 && other.PlayerState.CurrentState != PlayerState.LoginScreen
                 && other.PlayerState.CurrentState != PlayerState.Disconnected
@@ -153,7 +153,7 @@ public sealed class AntiCheatPlugIn :
             new AntiCheatViolationEntry
             {
                 OccurredAtUtc = this._timeProvider.GetUtcNow().UtcDateTime,
-                Account = player.Account?.LoginName ?? string.Empty,
+                Account = player.Account?.LoginName ?? player.LoginServerRegistration ?? string.Empty,
                 Character = string.Empty,
                 IpAddress = ip,
                 ViolationType = isPcLimit ? "PcLimit" : "IpLimit",
@@ -259,7 +259,7 @@ public sealed class AntiCheatPlugIn :
             new AntiCheatViolationEntry
             {
                 OccurredAtUtc = nowUtc,
-                Account = player.Account?.LoginName ?? string.Empty,
+                Account = player.Account?.LoginName ?? player.LoginServerRegistration ?? string.Empty,
                 Character = player.SelectedCharacter?.Name ?? string.Empty,
                 IpAddress = AntiCheatEngine.NormalizeIp((player as IHasIpAddress)?.IpAddress),
                 ViolationType = eval.ViolationType,

@@ -42,12 +42,13 @@ using Moq;
 [NonParallelizable]
 public sealed class HostDisclaimerTests
 {
-    /// <summary>Verifies that <see cref="MainLayout"/> renders the localized footer disclaimer in EN and VI.</summary>
+    /// <summary>Verifies that <see cref="MainLayout"/> renders the localized footer credit and disclaimer in EN and VI.</summary>
     /// <param name="cultureName">The UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="expectedCredit">The expected developer credit fragment.</param>
     /// <param name="expectedText">The expected disclaimer fragment.</param>
-    [TestCase("en", "HNMO Developments only develops the software; this server is run by its host.")]
-    [TestCase("vi", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
-    public void MainLayoutFooterRendersDisclaimer(string cultureName, string expectedText)
+    [TestCase("en", "Powered by HNMO, developed by HenryN", "HNMO Developments only develops the software; this server is run by its host.")]
+    [TestCase("vi", "Vận hành bởi HNMO, phát triển bởi HenryN", "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.")]
+    public void MainLayoutFooterRendersDisclaimer(string cultureName, string expectedCredit, string expectedText)
     {
         var previous = CultureInfo.CurrentUICulture;
         try
@@ -58,7 +59,9 @@ public sealed class HostDisclaimerTests
 
             using var ctx = BuildBunitContext();
             var cut = ctx.Render<MainLayout>(p => p.Add(x => x.Body, (RenderFragment)(_ => { })));
-            Assert.That(cut.Find("#admin-footer").TextContent, Does.Contain(expectedText));
+            var footer = cut.Find("#admin-footer").TextContent;
+            Assert.That(footer, Does.Contain(expectedCredit));
+            Assert.That(footer, Does.Contain(expectedText));
         }
         finally
         {
@@ -121,6 +124,48 @@ public sealed class HostDisclaimerTests
             httpContext.Response.Body.Position = 0;
             using var doc = await JsonDocument.ParseAsync(httpContext.Response.Body);
             Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("DisclaimerRequired"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, previousToken);
+        }
+    }
+
+    /// <summary>Verifies that <c>POST /api/host-setup/first-account</c> rejects invalid optional <c>GameAddress</c> inputs.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task FirstAccountEndpointRejectsInvalidGameAddressAsync()
+    {
+        var previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, null);
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            var httpContext = new DefaultHttpContext
+            {
+                RequestServices = services.BuildServiceProvider(),
+            };
+            httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+            httpContext.Request.Host = new HostString("127.0.0.1:8095");
+            httpContext.Response.Body = new MemoryStream();
+
+            var result = await HostSetupEndpoints.HandleFirstAccountAsync(
+                httpContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "admin",
+                    "host@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true,
+                    GameAddress: "http://evil.example"),
+                null!);
+            await result.ExecuteAsync(httpContext);
+
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+            httpContext.Response.Body.Position = 0;
+            using var doc = await JsonDocument.ParseAsync(httpContext.Response.Body);
+            Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("InvalidGameAddress"));
         }
         finally
         {

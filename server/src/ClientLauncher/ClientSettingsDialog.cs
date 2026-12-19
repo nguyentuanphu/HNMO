@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
 
@@ -18,6 +19,8 @@ using System.Windows.Forms;
 internal partial class ClientSettingsDialog : Form
 {
     private readonly string _language;
+    private Icon? _ownedIcon;
+    private IntPtr _iconHandle;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
@@ -36,7 +39,9 @@ internal partial class ClientSettingsDialog : Form
             LauncherLocalization.Get("Medium", this._language),
             LauncherLocalization.Get("High", this._language),
         });
-        this.Icon = Icon.FromHandle(Properties.Resources.Settings_16x.GetHicon());
+        this._iconHandle = Properties.Resources.Settings_16x.GetHicon();
+        this._ownedIcon = Icon.FromHandle(this._iconHandle);
+        this.Icon = this._ownedIcon;
         this.ApplyLocalization();
 
         var config = new ClientSettings();
@@ -45,9 +50,7 @@ internal partial class ClientSettingsDialog : Form
         this.LoadIniOverrides();
     }
 
-    /// <summary>
-    /// Gets or sets the available client resolutions.
-    /// </summary>
+    /// <summary>Gets or sets the available client resolutions.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public BindingList<ClientResolution>? Resolutions
     {
@@ -65,6 +68,73 @@ internal partial class ClientSettingsDialog : Form
             }
         }
     }
+
+    /// <summary>Gets a value indicating whether the native window icon handle is still live (for tests).</summary>
+    internal bool HasLiveIconHandleForTests => this._iconHandle != IntPtr.Zero;
+
+    /// <summary>Clamps dialog bounds to fit within the supplied screen working area while preserving AutoScroll reachability.</summary>
+    internal void ApplyResponsiveBounds(Rectangle workingArea, bool clampPosition = false)
+    {
+        if (workingArea.Width <= 0 || workingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var maxWidth = workingArea.Width;
+        var maxHeight = workingArea.Height;
+        if (this.MinimumSize != Size.Empty)
+        {
+            this.MinimumSize = new Size(Math.Min(this.MinimumSize.Width, maxWidth), Math.Min(this.MinimumSize.Height, maxHeight));
+        }
+
+        var targetW = Math.Min(this.Width, maxWidth);
+        var targetH = Math.Min(this.Height, maxHeight);
+        if (targetW != this.Width || targetH != this.Height)
+        {
+            this.Size = new Size(targetW, targetH);
+        }
+
+        if (clampPosition && this.Left > -10000 && this.Top > -10000)
+        {
+            var x = Math.Clamp(this.Left, workingArea.Left, Math.Max(workingArea.Left, workingArea.Right - this.Width));
+            var y = Math.Clamp(this.Top, workingArea.Top, Math.Max(workingArea.Top, workingArea.Bottom - this.Height));
+            if (x != this.Left || y != this.Top)
+            {
+                this.Location = new Point(x, y);
+            }
+        }
+    }
+
+    internal void ReleaseIconResources(bool disposing)
+    {
+        if (disposing)
+        {
+            this._ownedIcon?.Dispose();
+        }
+
+        this._ownedIcon = null;
+        if (this._iconHandle != IntPtr.Zero)
+        {
+            DestroyIcon(this._iconHandle);
+            this._iconHandle = IntPtr.Zero;
+        }
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+    }
+
+    protected override void OnDpiChangedAfterParent(EventArgs e)
+    {
+        base.OnDpiChangedAfterParent(e);
+        this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: false);
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     private void ApplyLocalization()
     {

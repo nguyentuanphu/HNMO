@@ -322,7 +322,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         }
 
         var finished = this.GetEngine().AddProgress(characterId, MissionKind.LevelUp, 1, null, DateTime.UtcNow);
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {
@@ -419,7 +419,7 @@ public class MissionsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, I
         }
 
         this._lastTick[player] = DateTime.UtcNow;
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

@@ -31,6 +31,7 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     }.AsReadOnly();
 
     private readonly IDataSource<GameConfiguration> _gameConfigurationSource;
+    private readonly ISharedPersistenceContextProvider _sharedPersistence;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountDataSource"/> class.
@@ -38,13 +39,16 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     /// <param name="logger">The logger.</param>
     /// <param name="persistenceContextProvider">The persistence context provider.</param>
     /// <param name="gameConfigurationSource">The game configuration source.</param>
+    /// <param name="sharedPersistence">Optional shared persistence provider targeting the shared <c>hnmo</c> DB.</param>
     public AccountDataSource(
         ILogger<DataSourceBase<Account>> logger,
         IPersistenceContextProvider persistenceContextProvider,
-        IDataSource<GameConfiguration> gameConfigurationSource)
+        IDataSource<GameConfiguration> gameConfigurationSource,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
         : base(logger, persistenceContextProvider)
     {
         this._gameConfigurationSource = gameConfigurationSource;
+        this._sharedPersistence = SharedPersistenceResolver.Resolve(persistenceContextProvider, sharedPersistence);
     }
 
     /// <summary>Gets the game configuration source used by this account data source.</summary>
@@ -60,6 +64,6 @@ public sealed class AccountDataSource : DataSourceBase<Account>
     protected override async ValueTask<IContext> CreateNewContextAsync()
     {
         var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(false);
-        return this.ContextProvider.CreateNewPlayerContext(gameConfiguration);
+        return this._sharedPersistence.CreateNewPlayerContext(gameConfiguration);
     }
 }

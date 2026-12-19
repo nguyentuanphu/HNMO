@@ -27,6 +27,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="mail">The SMTP sender.</param>
 /// <param name="clock">The UTC clock.</param>
 /// <param name="logger">The security event logger, which receives no email, code or password.</param>
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/account/email")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -38,8 +39,10 @@ public sealed class WebsiteAccountEmailController(
     WebsiteEmailChallengeStore challenges,
     IWebsiteConfirmationMail mail,
     TimeProvider clock,
-    ILogger<WebsiteAccountEmailController> logger) : ControllerBase
+    ILogger<WebsiteAccountEmailController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
     /// <summary>Reads the player's own current email and whether confirmations are configured.</summary>
     /// <param name="request">The current credentials.</param>
     /// <returns>The secret-free settings.</returns>
@@ -67,7 +70,7 @@ public sealed class WebsiteAccountEmailController(
     private async ValueTask<bool> IsAddressTakenAsync(Account account, string address, CancellationToken cancellationToken)
     {
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var (accounts, _) = await context.SearchAccountPageAsync(address, null, 0, 100, cancellationToken).ConfigureAwait(false);
         return (accounts ?? []).Any(other => !string.Equals(other.LoginName, account.LoginName, StringComparison.OrdinalIgnoreCase)
             && string.Equals(other.EMail?.Trim(), address, StringComparison.OrdinalIgnoreCase));
@@ -84,7 +87,7 @@ public sealed class WebsiteAccountEmailController(
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(this.HttpContext.RequestAborted);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, timeout.Token).ConfigureAwait(false);
-        using var authentication = persistence.CreateNewPlayerContext(configuration);
+        using var authentication = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, timeout.Token).ConfigureAwait(false);
         if (!Allowed(account))
         {
@@ -119,7 +122,7 @@ public sealed class WebsiteAccountEmailController(
 
     private async ValueTask<IActionResult> ChangeUnderReservationAsync(GameConfiguration configuration, WebsiteEmailRequest request, string operation, CancellationToken cancellationToken)
     {
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(request.LoginName!.Trim(), request.Password!, cancellationToken).ConfigureAwait(false);
         if (!Allowed(account))
         {
@@ -130,7 +133,7 @@ public sealed class WebsiteAccountEmailController(
         var current = challenges.Read(account!.GetId());
         return operation == "request"
             ? await this.SendAsync(account, request, current, now, cancellationToken).ConfigureAwait(false)
-            : await this.ApplyAsync(context, account, request, current, now, cancellationToken).ConfigureAwait(false);
+            : await this.ApplyAsync(configuration, context, account, request, current, now, cancellationToken).ConfigureAwait(false);
     }
 
     private async ValueTask<IActionResult> SendAsync(Account account, WebsiteEmailRequest request, WebsiteEmailChallenge? current, DateTime now, CancellationToken cancellationToken)
@@ -167,7 +170,7 @@ public sealed class WebsiteAccountEmailController(
         return this.Ok(new { sent = true, expiresAt = challenge.ExpiresAtUtc });
     }
 
-    private async ValueTask<IActionResult> ApplyAsync(IPlayerContext context, Account account, WebsiteEmailRequest request, WebsiteEmailChallenge? current, DateTime now, CancellationToken cancellationToken)
+    private async ValueTask<IActionResult> ApplyAsync(GameConfiguration configuration, IPlayerContext context, Account account, WebsiteEmailRequest request, WebsiteEmailChallenge? current, DateTime now, CancellationToken cancellationToken)
     {
         var email = current is null ? null : challenges.Verify(account, current, request.Code?.Trim() ?? string.Empty, now);
         if (email is null)
@@ -198,6 +201,14 @@ public sealed class WebsiteAccountEmailController(
                 account.EMail = previous;
                 return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "server" });
             }
+
+            await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                persistence,
+                this.SharedPersistence,
+                configuration,
+                account.LoginName,
+                shadow => shadow.EMail = email,
+                cancellationToken).ConfigureAwait(false);
         }
 
         challenges.Write(account.GetId(), applying with { State = "consumed" }, now);

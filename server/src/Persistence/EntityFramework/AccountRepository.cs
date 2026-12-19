@@ -17,14 +17,28 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal class AccountRepository : CachingGenericRepository<Account>
 {
+    private readonly Func<string, string, bool> _passwordVerifier;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountRepository" /> class.
     /// </summary>
     /// <param name="repositoryProvider">The repository provider.</param>
     /// <param name="loggerFactory">The logger factory.</param>
     public AccountRepository(IContextAwareRepositoryProvider repositoryProvider, ILoggerFactory loggerFactory)
+        : this(repositoryProvider, loggerFactory, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AccountRepository" /> class with an optional password verifier seam.
+    /// </summary>
+    /// <param name="repositoryProvider">The repository provider.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="passwordVerifier">Optional BCrypt verifier delegate for testing.</param>
+    internal AccountRepository(IContextAwareRepositoryProvider repositoryProvider, ILoggerFactory loggerFactory, Func<string, string, bool>? passwordVerifier)
         : base(repositoryProvider, loggerFactory)
     {
+        this._passwordVerifier = passwordVerifier ?? DefaultPasswordVerifier;
     }
 
     /// <inheritdoc />
@@ -117,20 +131,13 @@ internal class AccountRepository : CachingGenericRepository<Account>
         using var context = this.GetContext();
         cancellationToken.ThrowIfCancellationRequested();
 
-        var lowered = loginName.ToLowerInvariant();
-        var matches = await context.Context.Set<Account>()
-            .Where(a => a.LoginName.ToLower() == lowered)
-            .Select(a => new { a.LoginName, a.PasswordHash, a.State })
-            .AsNoTracking()
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? (matches.Count == 1 ? matches[0] : null);
-
-        if (accountInfo is not null && BCrypt.Verify(password, accountInfo.PasswordHash))
+        var accountInfo = await FindUniqueMatchAsync(context, loginName, cancellationToken).ConfigureAwait(false);
+        if (!this.VerifyCredentials(password, accountInfo?.PasswordHash) || accountInfo is null)
         {
-            return accountInfo.State;
+            return null;
         }
 
-        return null;
+        return accountInfo.State;
     }
 
     /// <summary>
@@ -144,15 +151,7 @@ internal class AccountRepository : CachingGenericRepository<Account>
     internal async ValueTask<DataModel.Entities.Account?> GetAccountByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
     {
         using var context = this.GetContext();
-
-        var lowered = loginName.ToLowerInvariant();
-        var matches = await context.Context.Set<Account>()
-           .Where(a => a.LoginName.ToLower() == lowered)
-           .Select(a => new { a.Id, a.LoginName })
-           .AsNoTracking()
-           .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? matches.FirstOrDefault();
-
+        var accountInfo = await FindUniqueMatchAsync(context, loginName, cancellationToken).ConfigureAwait(false);
         if (accountInfo != null)
         {
             return await this.GetByIdAsync(accountInfo.Id, cancellationToken).ConfigureAwait(false);
@@ -161,23 +160,64 @@ internal class AccountRepository : CachingGenericRepository<Account>
         return null;
     }
 
+    private static bool DefaultPasswordVerifier(string password, string hash) =>
+        BCrypt.Verify(password, hash);
+
+    private static async ValueTask<LoginMatch?> FindUniqueMatchAsync(EntityFrameworkContextBase context, string loginName, CancellationToken cancellationToken)
+    {
+        if (SharedAccountHealth.IsCaseConflictLogin(loginName))
+        {
+            throw new AccountLoginCaseConflictException(loginName);
+        }
+
+        var normalizedLogin = loginName.ToLowerInvariant();
+        var matches = await context.Context.Set<Account>()
+            .Where(a => a.LoginName.ToLower() == normalizedLogin)
+            .Select(a => new LoginMatch(a.Id, a.LoginName, a.PasswordHash, a.State, a.IsTemplate, a.IsBot))
+            .AsNoTracking()
+            .Take(4)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+
+        var liveMatches = matches.Where(m => !m.IsTemplate && !m.IsBot).ToList();
+        if (liveMatches.Count > 1)
+        {
+            throw new AccountLoginCaseConflictException(loginName, liveMatches.Count);
+        }
+
+        if (liveMatches.Count == 1)
+        {
+            return liveMatches[0];
+        }
+
+        return matches.Count == 1
+            ? matches[0]
+            : matches.FirstOrDefault(m => string.Equals(m.LoginName, loginName, StringComparison.Ordinal));
+    }
+
     private async ValueTask<Account?> LoadAccountByLoginNameByJsonQueryAsync(string loginName, string password, EntityFrameworkContextBase context, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var lowered = loginName.ToLowerInvariant();
-        var matches = await context.Context.Set<Account>()
-            .Where(a => a.LoginName.ToLower() == lowered)
-            .Select(a => new { a.Id, a.LoginName, a.PasswordHash })
-            .AsNoTracking()
-            .ToListAsync(cancellationToken).ConfigureAwait(false);
-        var accountInfo = matches.FirstOrDefault(a => a.LoginName == loginName) ?? (matches.Count == 1 ? matches[0] : null);
-
-        if (accountInfo != null && BCrypt.Verify(password, accountInfo.PasswordHash))
+        var accountInfo = await FindUniqueMatchAsync(context, loginName, cancellationToken).ConfigureAwait(false);
+        if (!this.VerifyCredentials(password, accountInfo?.PasswordHash) || accountInfo is null)
         {
-            return await this.GetByIdAsync(accountInfo.Id, cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
-        return null;
+        return await this.GetByIdAsync(accountInfo.Id, cancellationToken).ConfigureAwait(false);
+    }
+
+    private sealed record LoginMatch(Guid Id, string LoginName, string PasswordHash, DataModel.Entities.AccountState State, bool IsTemplate, bool IsBot);
+
+    private bool VerifyCredentials(string password, string? storedPasswordHash)
+    {
+        if (string.IsNullOrWhiteSpace(storedPasswordHash))
+        {
+            // Run BCrypt at default cost against a static dummy hash so missing/empty-hash accounts do not leak via timing.
+            _ = this._passwordVerifier(password ?? string.Empty, PasswordVerificationDefaults.DummyBCryptHash);
+            return false;
+        }
+
+        return this._passwordVerifier(password ?? string.Empty, storedPasswordHash);
     }
 }

@@ -338,6 +338,14 @@ public static class ConnectionConfigurator
         // see https://github.com/dotnet/efcore/issues/34431
         optionsBuilder.ConfigureWarnings(a => a.Ignore(RelationalEventId.PendingModelChangesWarning));
 
+        if (context is EntityDataContext { ConnectionStringOverride: { Length: > 0 } connectionOverride })
+        {
+            optionsBuilder.UseNpgsql(connectionOverride);
+            optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
+            optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
+            return;
+        }
+
         // The subclasses of the TypedContext, which just exist to have a compiled model, use its connection settings.
         var type = context is TypedContext ? typeof(TypedContext) : context.GetType();
         if (type.IsGenericType)

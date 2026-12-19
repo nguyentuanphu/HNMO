@@ -22,6 +22,25 @@
 }
 else
 {
+    @if (o.ArenaDisabledByRuleNotice)
+    {
+        <div class="alert alert-warning" role="alert" id="host-arena-rule-notice">
+            @L("Legacy 1.0.7 settings had Arena enabled while Season 6.3 or Season 9 was off. Per the 1.0.8 rule (\"Arena requires both Season 6.3 and Season 9 to be enabled.\"), Arena is held off until you enable both seasons or save Host Settings.", "Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi Season 6.3 hoặc Season 9 đang tắt. Theo quy tắc 1.0.8 (\"Đấu trường yêu cầu bật cả Season 6.3 và Season 9.\"), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật cả hai hoặc lưu lại Cài đặt máy chủ.")
+        </div>
+    }
+    @if (o.SharedAccountOutage is { } outage)
+    {
+        <div class="alert alert-danger" role="alert" id="host-shared-account-outage">
+            @L($"Shared account database verification failed at {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Secondary realm logins fail closed until the shared database recovers.", $"Không xác minh được cơ sở dữ liệu tài khoản dùng chung lúc {outage.OccurredAtUtc:HH:mm:ss} UTC ({outage.Detail}). Đăng nhập tại các máy chủ phụ bị từ chối an toàn cho đến khi cơ sở dữ liệu dùng chung khôi phục.")
+        </div>
+    }
+    @if (o.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } caseConflicts)
+    {
+        <div class="alert alert-warning" role="alert" id="host-account-case-conflicts">
+            <div>@string.Format(CultureInfo.CurrentCulture, HNMO.Web.AdminPanel.Properties.Resources.AccountCaseConflictNotice, caseConflicts.ClashingLogins.Count, caseConflicts.GroupCount)</div>
+            <div class="mt-1 small"><strong>@HNMO.Web.AdminPanel.Properties.Resources.AccountCaseConflictAccountsLabel</strong> <code>@string.Join(", ", caseConflicts.ClashingLogins)</code> · <a href="accounts">@L("Open Accounts", "Mở trang Tài khoản")</a></div>
+        </div>
+    }
     <div class="row g-3">
         <section class="col-12 col-lg-6" id="host-status" aria-labelledby="host-status-title">
             <div class="card h-100"><div class="card-body">

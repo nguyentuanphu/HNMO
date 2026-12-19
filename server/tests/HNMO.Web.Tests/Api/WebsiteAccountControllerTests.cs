@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests.Api;
 
+using System.IO;
 using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -11,6 +12,9 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.GiftBox;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -456,6 +460,162 @@ public class WebsiteAccountControllerTests
         var snapshot = await this.ReadAsync(0).ConfigureAwait(false);
         var balances = snapshot.GetProperty("balances");
         Assert.That(balances.GetProperty("wCoinC").GetInt32(), Is.EqualTo(1150));
+    }
+
+    /// <summary>Overview projects bounded newest-first market, jewel bank, and gift code histories strictly isolated per account.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task OverviewProjectsBoundedPerAccountMarketJewelBankAndGiftCodeHistoriesAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-hist-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var stateFile = Path.Combine(tempDir, "hnmo-state.json");
+            var giftFile = Path.Combine(tempDir, "gift-history.json");
+
+            var mktCfg = new MarketConfiguration { FileName = stateFile, AllowWebsite = true, MaxAuditEntries = 200 };
+            var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowWebsite = true };
+            var gcCfg = new GiftCodesConfiguration { FileName = giftFile, AllowWebsite = true };
+
+            using (var plugCtx = this._persistence.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), true))
+            {
+                var mkt = plugCtx.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                mkt.TypeId = typeof(MarketPlugIn).GUID;
+                mkt.IsActive = true;
+                mkt.CustomConfiguration = JsonSerializer.Serialize(mktCfg);
+
+                var jb = plugCtx.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                jb.TypeId = typeof(JewelBankPlugIn).GUID;
+                jb.IsActive = true;
+                jb.CustomConfiguration = JsonSerializer.Serialize(jbCfg);
+
+                var gc = plugCtx.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+                gc.TypeId = typeof(GiftCodesPlugIn).GUID;
+                gc.IsActive = true;
+                gc.CustomConfiguration = JsonSerializer.Serialize(gcCfg);
+                await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var baseTime = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+            MarketStore.Open(stateFile).Mutate(d =>
+            {
+                for (var i = 0; i < 55; i++)
+                {
+                    var asCounterparty = i % 2 == 0;
+                    d.AuditLog.Insert(0, new MarketAuditEntry
+                    {
+                        AtUtc = baseTime.AddMinutes(i),
+                        Action = asCounterparty ? "Buy" : "List",
+                        ActorLogin = asCounterparty ? "bob" : "ann",
+                        CounterpartyLogin = asCounterparty ? "ann" : "bob",
+                        ListingId = $"m-{i}",
+                        ItemName = $"MItem {i}",
+                        Currency = "Zen",
+                        GrossAmount = 100 + i,
+                        Source = "game",
+                    });
+                }
+
+                d.AuditLog.Insert(0, new MarketAuditEntry
+                {
+                    AtUtc = baseTime.AddMinutes(99),
+                    Action = "Buy",
+                    ActorLogin = "bob",
+                    CounterpartyLogin = "carol",
+                    ListingId = "m-bob",
+                    ItemName = "Bob Private Item",
+                    Currency = "WCoinC",
+                    GrossAmount = 777,
+                    Source = "website",
+                });
+                return (true, true);
+            });
+
+            JewelBankStore.Open(stateFile).Mutate(d =>
+            {
+                for (var i = 0; i < 55; i++)
+                {
+                    d.Log.Insert(0, new JewelBankLogEntry
+                    {
+                        AtUtc = baseTime.AddMinutes(i),
+                        LoginName = "ann",
+                        Action = "Deposit",
+                        Detail = "bless",
+                        Amount = i + 1,
+                        Source = "game",
+                    });
+                }
+
+                d.Log.Insert(0, new JewelBankLogEntry
+                {
+                    AtUtc = baseTime.AddMinutes(99),
+                    LoginName = "bob",
+                    Action = "Withdraw",
+                    Detail = "soul",
+                    Amount = 9,
+                    Source = "website",
+                });
+                return (true, true);
+            });
+
+            var gcStore = GiftCodeStore.Open(giftFile);
+            lock (gcStore.Lock)
+            {
+                for (var i = 0; i < 55; i++)
+                {
+                    gcStore.Data.Log.Insert(0, new GiftCodeLogEntry
+                    {
+                        AtUtc = baseTime.AddMinutes(i),
+                        CodeId = $"c-{i}",
+                        Code = $"ANN{i}",
+                        Login = "ann",
+                        CharacterName = "AnnKnight",
+                        Source = "website",
+                        Reference = $"ref-{i}",
+                    });
+                }
+
+                gcStore.Data.Log.Insert(0, new GiftCodeLogEntry
+                {
+                    AtUtc = baseTime.AddMinutes(99),
+                    CodeId = "cbob",
+                    Code = "BOBPRIVATE",
+                    Login = "bob",
+                    CharacterName = "BobHero",
+                    Source = "game",
+                    Reference = "bobref",
+                });
+                gcStore.Changed();
+                gcStore.SaveIfChanged();
+            }
+
+            var snapshot = await this.ReadAsync(0).ConfigureAwait(false);
+            var raw = snapshot.GetRawText();
+            Assert.That(raw, Does.Not.Contain("Bob Private Item").And.Not.Contain("BOBPRIVATE").And.Not.Contain("carol").And.Not.Contain(gcStore.Data.IdentitySalt));
+
+            var marketHistory = snapshot.GetProperty("marketHistory");
+            Assert.That(marketHistory.GetArrayLength(), Is.EqualTo(50));
+            Assert.That(marketHistory[0].GetProperty("listingId").GetString(), Is.EqualTo("m-54"));
+            Assert.That(marketHistory[49].GetProperty("listingId").GetString(), Is.EqualTo("m-5"));
+
+            var jewelHistory = snapshot.GetProperty("jewelBankHistory");
+            Assert.That(jewelHistory.GetArrayLength(), Is.EqualTo(50));
+            Assert.That(jewelHistory[0].GetProperty("amount").GetInt32(), Is.EqualTo(55));
+            Assert.That(jewelHistory[49].GetProperty("amount").GetInt32(), Is.EqualTo(6));
+
+            var giftHistory = snapshot.GetProperty("giftCodeHistory");
+            Assert.That(giftHistory.GetArrayLength(), Is.EqualTo(50));
+            Assert.That(giftHistory[0].GetProperty("code").GetString(), Is.EqualTo("ANN54"));
+            Assert.That(giftHistory[49].GetProperty("code").GetString(), Is.EqualTo("ANN5"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private async ValueTask<JsonElement> ReadAsync(int page)

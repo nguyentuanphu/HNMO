@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "rootDir": "..",
+    "outDir": ".."
+  },
+  "include": [
+    "../Dapr/GameServer.Host/Layout/ReconnectModal.razor.ts",
+    "AdminPanel/**/*.razor.ts",
+    "Shared/**/*.razor.ts"
+  ],
+  "exclude": [
+    "**/bin",
+    "**/obj",
+    "**/node_modules"
+  ]
+}

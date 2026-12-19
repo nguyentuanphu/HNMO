@@ -62,4 +62,7 @@ public sealed class ActivityLogEntry
 
     /// <summary>Gets or sets extra structured context (map name, mix result, market ID, etc.).</summary>
     public string Details { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether the activity involves a bot account.</summary>
+    public bool IsBot { get; set; }
 }

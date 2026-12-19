@@ -197,6 +197,16 @@ if (launcherOptions.WebPort == 8080 && builder.Configuration["Urls"] is { } urls
 }
 var portalOptions = builder.Configuration.GetSection("Portal").Get<PortalOptions>() ?? new PortalOptions();
 
+builder.WebHost.ConfigureKestrel(kestrel =>
+{
+    kestrel.Limits.MaxConcurrentConnections = 2000;
+    kestrel.Limits.MaxConcurrentUpgradedConnections = 1000;
+    kestrel.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(5);
+    kestrel.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(60);
+    kestrel.Limits.MinRequestBodyDataRate = new Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate(240, TimeSpan.FromSeconds(5));
+    kestrel.Limits.MaxRequestBodySize = 1_100_000;
+});
+
 bool HasArg(string prefix) => args.Any(a => a.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
 
 static async Task<bool> AlreadyRunningHnmoAsync(int webPort)
@@ -243,12 +253,14 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.ServerProgram = hostSettings.ServerProgram;
     launcherOptions.AdminUrl = $"http://127.0.0.1:{hostSettings.AdminPort}";
     launcherOptions.ConnectServerPort = hostSettings.ConnectServerPort;
+    launcherOptions.SeasonSixEnabled = hostSettings.SeasonSixEnabled;
     launcherOptions.SeasonNineEnabled = hostSettings.SeasonNineEnabled;
     launcherOptions.ArenaEnabled = hostSettings.ArenaEnabled;
     launcherOptions.GameAddress = hostSettings.GameAddress;
     launcherOptions.GameAddressRefreshSeconds = hostSettings.GameAddressRefreshSeconds;
     launcherOptions.OpenBrowserUrl = hostSettings.OpenBrowserUrl;
-    portalOptions.ApiBaseUrl = launcherOptions.AdminUrl;
+    portalOptions.ApiBaseUrl = launcherOptions.PrimaryAdminUrl;
+    portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
     var hasCliUrls = HasArg("--urls");
     var hasEnvUrls = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"));
@@ -267,7 +279,54 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 }
 
-portalOptions.ConnectServerPort = launcherOptions.ConnectServerPort;
+portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
+
+HostSettings? LoadLiveSettings() => File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+
+string AdminAt(int offset, int? overridePort = null)
+{
+    var adminPort = overridePort ?? (Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var adminAddress) ? adminAddress.Port : 8095);
+    return new UriBuilder(launcherOptions.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
+}
+
+string ResolvePrimaryAdminUrl()
+{
+    if (HasArg("--Launcher:AdminUrl") || HasArg("--Portal:ApiBaseUrl"))
+    {
+        return portalOptions.ApiBaseUrl;
+    }
+
+    var live = LoadLiveSettings();
+    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    return AdminAt(!s6 && s9 ? 1 : 0, live?.AdminPort);
+}
+
+int ResolvePrimaryConnectPort()
+{
+    var live = LoadLiveSettings();
+    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+    return !s6 && s9 ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : connectPort;
+}
+
+portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
+portalOptions.ResolveSecondaryApiBaseUrl = season =>
+{
+    var l = LoadLiveSettings();
+    var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9;
+    return season switch
+    {
+        HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, l?.AdminPort) : null,
+        HnmoSeasonInstance.SeasonNine => s9 ? AdminAt(1, l?.AdminPort) : null,
+        HnmoSeasonInstance.Arena => arena ? AdminAt(2, l?.AdminPort) : null,
+        _ => null,
+    };
+};
+portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
@@ -335,7 +394,7 @@ if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
     launcherOptions.OpenBrowserUrl = null;
 }
 
-builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(5));
+builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
@@ -343,19 +402,8 @@ builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)
 builder.Services.AddHttpClient(HubLinkService.HttpClientName)
     .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpForwarder();
-// Request rates per visitor address for the account and payment endpoints (VisitorLimits.cs covers the game connections).
-builder.Services.AddRateLimiter(limiter =>
-{
-    limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    limiter.AddPolicy("per-visitor", context => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        context.Connection.RemoteIpAddress is { } address && !IPAddress.IsLoopback(address) ? address.ToString() : "local",
-        key => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = key == "local" ? 1000 : 30,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-        }));
-});
+// Request rates per visitor address / account for the website, relay upgrade, read and payment endpoints (VisitorLimits.cs covers active game connections).
+builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
 if (launcherOptions.Enabled)
 {
     // The secret between this program and the admin panel it starts; the host's reset command reads it from the save folder.
@@ -396,15 +444,17 @@ builder.Services.AddHostedService<RealmReadinessService>();
 
 IReadOnlyList<RealmSource> RealmSources()
 {
-    var live = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    var live = LoadLiveSettings();
     var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    var adminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var adminAddress) ? adminAddress.Port : 8095;
-    string AdminAt(int offset) => new UriBuilder(launcherOptions.AdminUrl) { Port = (live?.AdminPort ?? adminPort) + offset }.Uri.ToString().TrimEnd('/');
+    var adminPort = live?.AdminPort;
+    var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6Enabled && s9Enabled;
     return
     [
-        new RealmSource(HnmoSeasonInstance.SeasonSix, launcherOptions.AdminUrl, true, connectPort),
-        new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1), live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
-        new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2), live?.ArenaEnabled ?? launcherOptions.ArenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
+        new RealmSource(HnmoSeasonInstance.SeasonSix, AdminAt(0, adminPort), s6Enabled, connectPort),
+        new RealmSource(HnmoSeasonInstance.SeasonNine, AdminAt(1, adminPort), s9Enabled, connectPort + HnmoSeasonInstance.SeasonNinePortOffset),
+        new RealmSource(HnmoSeasonInstance.Arena, AdminAt(2, adminPort), arenaEnabled, connectPort + HnmoSeasonInstance.ArenaPortOffset),
     ];
 }
 
@@ -429,7 +479,8 @@ app.Lifetime.ApplicationStarted.Register(() =>
 // installer runs, it confirms the update itself, so a later start never goes back from a good update (and its save game).
 if (!isToolCommand)
 {
-    var confirmAdminPort = Uri.TryCreate(launcherOptions.AdminUrl, UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
+    var primary = ResolvePrimaryAdminUrl();
+    var confirmAdminPort = Uri.TryCreate(primary, UriKind.Absolute, out var confirmAdmin) ? confirmAdmin.Port : 8095;
     app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => UpdateApplier.ConfirmWhenHealthyAsync(hnmoFolder, launcherOptions.WebPort, confirmAdminPort, app.Lifetime.ApplicationStopping)));
 }
 var contentRoot = app.Environment.ContentRootPath;
@@ -473,75 +524,84 @@ if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
 {
     foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
     {
-        if (IPAddress.TryParse(entry.Trim(), out var proxyIp))
+        var trimmed = entry.Trim();
+        if (trimmed.Contains('/') && System.Net.IPNetwork.TryParse(trimmed, out var network))
+        {
+            forwardedHeaders.KnownIPNetworks.Add(network);
+        }
+        else if (IPAddress.TryParse(trimmed, out var proxyIp))
         {
             forwardedHeaders.KnownProxies.Add(proxyIp);
         }
     }
 }
 
+var trustCloudflare = string.Equals(
+    Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"],
+    "1",
+    StringComparison.OrdinalIgnoreCase)
+    || string.Equals(Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"], "true", StringComparison.OrdinalIgnoreCase);
+if (trustCloudflare)
+{
+    string[] cloudflareCidrs =
+    [
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+        "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+    ];
+    foreach (var cidr in cloudflareCidrs)
+    {
+        if (System.Net.IPNetwork.TryParse(cidr, out var cfNet))
+        {
+            forwardedHeaders.KnownIPNetworks.Add(cfNet);
+        }
+    }
+}
+
 app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
+
+// Password guessing on the website, per account (audit 2.8) + strict 64 KB bounded JSON guard before buffering/parsing:
+// any /portal/* or /website/* POST exceeding its route cap fails closed with 413 regardless of X-HNMO-Session or chunked encoding.
+// Runs before UseRateLimiter so auth-strict can partition by parsed loginName under shared NAT IPs.
+app.Use((context, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(context, next, app.Logger));
 app.UseRateLimiter();
-
-// Password guessing on the website, per account (audit 2.8): a website request names its account (loginName); after
-// ten refused passwords in 15 minutes the account's requests are refused for 15 minutes, from every address.
-app.Use(async (context, next) =>
-{
-    var path = context.Request.Path.Value ?? string.Empty;
-    if (!HttpMethods.IsPost(context.Request.Method)
-        || !(path.StartsWith("/portal/", StringComparison.OrdinalIgnoreCase) || path.StartsWith("/website/", StringComparison.OrdinalIgnoreCase))
-        || context.Request.ContentType?.Contains("json", StringComparison.OrdinalIgnoreCase) != true
-        || context.Request.ContentLength is > 65_536)
-    {
-        await next(context).ConfigureAwait(false);
-        return;
-    }
-
-    context.Request.EnableBuffering();
-    string? login = null;
-    try
-    {
-        using var document = await System.Text.Json.JsonDocument.ParseAsync(context.Request.Body, cancellationToken: context.RequestAborted).ConfigureAwait(false);
-        if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-            && document.RootElement.TryGetProperty("loginName", out var name) && name.ValueKind == System.Text.Json.JsonValueKind.String)
-        {
-            login = name.GetString();
-        }
-    }
-    catch (System.Text.Json.JsonException)
-    {
-        // Not ours to judge: the endpoint answers it.
-    }
-
-    context.Request.Body.Position = 0;
-    if (string.IsNullOrWhiteSpace(login))
-    {
-        await next(context).ConfigureAwait(false);
-        return;
-    }
-
-    if (AccountGuessGuard.Shared.IsLocked(login))
-    {
-        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        await context.Response.WriteAsJsonAsync(new { error = "locked", message = "Too many wrong passwords for this account. Try again in 15 minutes.", messageVi = "Nhập sai mật khẩu quá nhiều lần. Hãy thử lại sau 15 phút." }).ConfigureAwait(false);
-        return;
-    }
-
-    await next(context).ConfigureAwait(false);
-    if (context.Response.StatusCode == StatusCodes.Status401Unauthorized)
-    {
-        if (AccountGuessGuard.Shared.RecordFailure(login))
-        {
-            app.Logger.LogWarning("Website requests for an account are locked for 15 minutes after too many wrong passwords.");
-        }
-    }
-    else if (context.Response.StatusCode is >= 200 and < 300)
-    {
-        AccountGuessGuard.Shared.RecordSuccess(login);
-    }
-});
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
+
+string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)
+{
+    var live = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    if (!(live is not null ? enabledSelector(live) : fallbackEnabled))
+    {
+        return null;
+    }
+
+    if (live is { AdminPort: > 0 })
+    {
+        return new UriBuilder(launcherOptions.AdminUrl) { Port = live.AdminPort + offset }.Uri.ToString().TrimEnd('/');
+    }
+
+    return fallbackUrl;
+}
+
+string? LiveSeasonNineAdminUrl() => LiveSeasonAdminUrl(1, s => s!.SeasonNineEnabled, launcherOptions.SeasonNineEnabled, launcherOptions.SeasonNineAdminUrl);
+string? LiveArenaAdminUrl()
+{
+    var live = LoadLiveSettings();
+    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    if (!(s6 && s9))
+    {
+        return null;
+    }
+
+    return LiveSeasonAdminUrl(2, s => s!.ArenaEnabled, launcherOptions.ArenaEnabled, launcherOptions.ArenaAdminUrl);
+}
+portalOptions.SeasonNineApiBaseUrl = LiveSeasonNineAdminUrl;
+portalOptions.ArenaApiBaseUrl = LiveArenaAdminUrl;
 
 // The admin panel at the website's secret admin path (AdminGateway.cs); before everything else.
 AdminGateway.Use(app, new AdminGateway(
@@ -549,8 +609,9 @@ AdminGateway.Use(app, new AdminGateway(
     app.Services.GetRequiredService<Yarp.ReverseProxy.Forwarder.IHttpForwarder>(),
     app.Services.GetRequiredService<IHttpClientFactory>(),
     app.Services.GetRequiredService<ILogger<AdminGateway>>(),
-    () => launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null,
-    () => launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null));
+    LiveSeasonNineAdminUrl,
+    LiveArenaAdminUrl,
+    ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
 
@@ -620,30 +681,51 @@ app.MapGet("/download", async (HttpContext ctx, IHttpClientFactory clients) =>
     }
 
     return Results.Redirect("/home.html");
-});
+}).RequireRateLimiting("website-read");
 var startingLauncher = app.Services.GetRequiredService<GameLauncher>();
 startingLauncher.WebReadiness = realmReadiness;
-StartingPage.Map(app, startingLauncher, webRoot, () => launcherOptions.HostSetupToken);
+// The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
+// endpoint and kept for 30 seconds; falls back to setup-complete.json or the default while the admin panel doesn't answer.
+const string DefaultGameName = "HenryN Mu Online";
+var configuredGameNameAdmin = app.Configuration["GameName:AdminUrl"];
+string ResolveGameNameBaseUrl() =>
+    (configuredGameNameAdmin
+        ?? (HasArg("--Launcher:AdminUrl") ? app.Configuration["Launcher:AdminUrl"] : null)
+        ?? ResolvePrimaryAdminUrl()).TrimEnd('/');
+string CurrentGameNameSource() => ResolveGameNameBaseUrl() + "/api/game-name";
+var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+var gameInfoLock = new SemaphoreSlim(1, 1);
+var gameInfo = Tuple.Create(StartingPage.TryReadSetupGameName(startingLauncher.SaveFullPath) ?? DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
+StartingPage.Map(
+    app,
+    startingLauncher,
+    webRoot,
+    () => launcherOptions.HostSetupToken,
+    () => StartingPage.NormalizeRealmName(gameInfo.Item1));
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
     return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
 });
-
-// The game's name players see: set in the admin panel (the "Game name" plug-in), asked from its public
-// endpoint and kept for 30 seconds; the default while the admin panel doesn't answer.
-const string DefaultGameName = "HenryN Mu Online";
-var gameNameSource = (app.Configuration["GameName:AdminUrl"] ?? app.Configuration["Launcher:AdminUrl"] ?? "http://127.0.0.1:8095").TrimEnd('/') + "/api/game-name";
-var gameNameClient = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
-var gameInfo = Tuple.Create(DefaultGameName, new Dictionary<string, string>(), DateTime.MinValue); // swapped whole
 async Task RefreshGameInfoAsync(HttpContext context)
 {
-    if (DateTime.UtcNow >= gameInfo.Item3)
+    if (DateTime.UtcNow < gameInfo.Item3)
     {
+        return;
+    }
+
+    await gameInfoLock.WaitAsync(context.RequestAborted).ConfigureAwait(false);
+    try
+    {
+        if (DateTime.UtcNow < gameInfo.Item3)
+        {
+            return;
+        }
+
         var (name, links) = (gameInfo.Item1, gameInfo.Item2);
         try
         {
-            using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(gameNameSource, context.RequestAborted));
+            using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(CurrentGameNameSource(), context.RequestAborted).ConfigureAwait(false));
             var root = document.RootElement;
             if (root.TryGetProperty("name", out var value) && value.GetString() is { Length: > 0 } fetched) name = fetched.Trim();
             links = new Dictionary<string, string>();
@@ -663,6 +745,10 @@ async Task RefreshGameInfoAsync(HttpContext context)
 
         gameInfo = Tuple.Create(name, links, DateTime.UtcNow.AddSeconds(30));
     }
+    finally
+    {
+        gameInfoLock.Release();
+    }
 }
 
 app.MapGet("/game-name.json", async (HttpContext context) =>
@@ -670,26 +756,81 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
     await RefreshGameInfoAsync(context).ConfigureAwait(false);
     context.Response.Headers.CacheControl = "no-cache";
     return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
-});
-app.MapGet("/download/hnmo-server.json", async (HttpContext ctx) =>
+}).RequireRateLimiting("website-read");
+List<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata, int basePort)
+{
+    var liveDownloadSettings = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
+    var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
+    var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
+    var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6On && s9On;
+    var baseConnectPort = liveDownloadSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
+
+    var list = metadata.Seasons.Where(s =>
+        (string.Equals(s.Id, "s6", StringComparison.OrdinalIgnoreCase) && s6On)
+        || (string.Equals(s.Id, "s9", StringComparison.OrdinalIgnoreCase) && s9On)
+        || (string.Equals(s.Id, "arena", StringComparison.OrdinalIgnoreCase) && arenaOn)
+        || (!string.Equals(s.Id, "s6", StringComparison.OrdinalIgnoreCase) && !string.Equals(s.Id, "s9", StringComparison.OrdinalIgnoreCase) && !string.Equals(s.Id, "arena", StringComparison.OrdinalIgnoreCase))).ToList();
+    if (s6On && !list.Any(s => string.Equals(s.Id, "s6", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Insert(0, new ClientDownloadSeason("s6", "Season 6.3", basePort, realmReadiness.Get(HnmoSeasonInstance.SeasonSix).WebReady));
+    }
+
+    if (s9On && !list.Any(s => string.Equals(s.Id, "s9", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Add(new ClientDownloadSeason("s9", "Season 9", baseConnectPort + HnmoSeasonInstance.SeasonNinePortOffset, realmReadiness.Get(HnmoSeasonInstance.SeasonNine).WebReady));
+    }
+
+    if (arenaOn && !list.Any(s => string.Equals(s.Id, "arena", StringComparison.OrdinalIgnoreCase)))
+    {
+        list.Add(new ClientDownloadSeason("arena", "Arena", baseConnectPort + HnmoSeasonInstance.ArenaPortOffset, realmReadiness.Get(HnmoSeasonInstance.Arena).WebReady));
+    }
+
+    return list;
+}
+
+app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var metadata = await ClientDownloadPage.FetchMetadataAsync(http, portalOptions.EffectiveApiBaseUrl, ctx.RequestAborted).ConfigureAwait(false);
+    var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
     var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
-    var json = ClientDownloadPage.BuildServerProfileJson(gameInfo.Item1, safeHost, launcherOptions.ConnectServerPort);
+    var season = ctx.Request.Query["season"].ToString();
+    var json = ClientDownloadPage.BuildServerProfileJson(displayName, safeHost, basePort, season, seasons);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
-});
+}).RequireRateLimiting("website-read");
 app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory clients) =>
 {
     await RefreshGameInfoAsync(ctx).ConfigureAwait(false);
-    var status = await GetHubDownloadStatusAsync(clients).ConfigureAwait(false);
+    var http = clients.CreateClient();
+    var statusTask = GetHubDownloadStatusAsync(clients);
+    var metadataTask = ClientDownloadPage.FetchMetadataAsync(http, portalOptions.EffectiveApiBaseUrl, ctx.RequestAborted);
+    await Task.WhenAll(statusTask, metadataTask).ConfigureAwait(false);
+    var status = await statusTask.ConfigureAwait(false);
+    var metadata = await metadataTask.ConfigureAwait(false);
     var clientUrl = status.ClientUrl ?? ClientDownloadPage.FallbackClientUrl(HNMO.Interfaces.DeveloperHubAddress.Url);
+    var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
+    var seasons = BuildDownloadSeasons(metadata, basePort);
+    var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var season = ctx.Request.Query["season"].ToString();
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
-        ClientDownloadPage.RenderHtml(gameInfo.Item1, ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host), launcherOptions.ConnectServerPort, clientUrl, status),
+        ClientDownloadPage.RenderHtml(
+            displayName,
+            ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host),
+            basePort,
+            clientUrl,
+            season,
+            seasons,
+            metadata.LogoUrl,
+            metadata.Theme,
+            status),
         "text/html; charset=utf-8");
-});
+}).RequireRateLimiting("website-read");
 
 // The web app manifest: the game can be put on a phone's home screen and opens full screen, landscape,
 // with the game's name.
@@ -722,11 +863,11 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
 // SePay), the player's waiting top-ups and their status go to the admin panel, which only listens on this computer.
 // Only these five paths pass, with
 // the body and the webhooks' key headers; the admin panel checks the keys.
-var topUpBase = (app.Configuration["GameName:AdminUrl"] ?? app.Configuration["Launcher:AdminUrl"] ?? "http://127.0.0.1:8095").TrimEnd('/') + "/api/topup/";
+string CurrentTopUpBase() => ResolveGameNameBaseUrl() + "/api/topup/";
 var topUpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
 async Task ForwardTopUpAsync(HttpContext context, string action)
 {
-    using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + action);
+    using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), CurrentTopUpBase() + action);
     if (HttpMethods.IsPost(context.Request.Method))
     {
         using var reader = new StreamReader(context.Request.Body);
@@ -759,7 +900,7 @@ async Task ForwardTopUpAsync(HttpContext context, string action)
     }
 }
 
-app.MapGet("/topup/info", (HttpContext context) => ForwardTopUpAsync(context, "info"));
+app.MapGet("/topup/info", (HttpContext context) => ForwardTopUpAsync(context, "info")).RequireRateLimiting("website-read");
 app.MapPost("/topup/pending", (HttpContext context) => ForwardTopUpAsync(context, "pending")).RequireRateLimiting("per-visitor");
 app.MapGet("/topup/status", (HttpContext context) => ForwardTopUpAsync(context, "status" + context.Request.QueryString.Value)).RequireRateLimiting("per-visitor");
 app.MapPost("/topup/casso", (HttpContext context) => ForwardTopUpAsync(context, "casso")).RequireRateLimiting("per-visitor");
@@ -851,11 +992,11 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     // Never kept: the page asks again while the server choice or the Arena window is open, and a kept answer would send
     // a player to a realm that has stopped (or hide one that started).
     context.Response.Headers.CacheControl = "no-store";
-    var liveSettings = File.Exists(settingsPath)
-        ? HostSettingsStore.LoadOrMigrate(settingsPath, null, null)
-        : null;
+    var liveSettings = LoadLiveSettings();
+    var s6Enabled = liveSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9Enabled = liveSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var arenaEnabled = liveSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled;
+    var arenaEnabled = (liveSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6Enabled && s9Enabled;
+    var connectPort = liveSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
     // Each season's connect server: Season 9's program (when it runs) answers 100 ports above Season 6.3's, the Arena's 200.
     // A Season 9 or Arena connect port is only given once that Realm is web ready (RealmReadiness: its server list, its
     // game servers' greetings through /relay): not while it starts, fails or stops. "s9" stays the asset pack's flag.
@@ -864,17 +1005,18 @@ app.MapGet("/data/seasons.json", (HttpContext context) =>
     var s6 = realmReadiness.Get(HnmoSeasonInstance.SeasonSix);
     return Results.Json(new
     {
-        s6 = true,
+        s6 = s6Enabled,
         s9 = s9Files is not null,
+        arena = arenaEnabled,
         connect = new
         {
-            s6 = launcherOptions.ConnectServerPort,
-            s9 = s9Enabled && s9.WebReady ? launcherOptions.SeasonNineConnectServerPort : (int?)null,
-            arena = arenaEnabled && arena.WebReady ? launcherOptions.ArenaConnectServerPort : (int?)null,
+            s6 = s6Enabled ? connectPort : (int?)null,
+            s9 = s9Enabled && s9.WebReady ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset : (int?)null,
+            arena = arenaEnabled && arena.WebReady ? connectPort + HnmoSeasonInstance.ArenaPortOffset : (int?)null,
         },
         realms = new
         {
-            s6 = new { state = s6.State, ready = s6.WebReady },
+            s6 = new { state = s6Enabled ? s6.State : ReadinessStates.Off, ready = s6Enabled && s6.WebReady },
             s9 = new { state = s9Enabled ? s9.State : ReadinessStates.Off, ready = s9Enabled && s9.WebReady },
             arena = new { state = arenaEnabled ? arena.State : ReadinessStates.Off, ready = arenaEnabled && arena.WebReady },
         },
@@ -957,10 +1099,11 @@ Website.Map(
     app,
     portalOptions,
     app.Services.GetRequiredService<IHttpClientFactory>(),
-    launcherOptions.SeasonNineEnabled ? launcherOptions.SeasonNineAdminUrl : null,
-    launcherOptions.ArenaEnabled ? launcherOptions.ArenaAdminUrl : null,
-    app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null);
-Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>()));
+    LiveSeasonNineAdminUrl,
+    LiveArenaAdminUrl,
+    () => app.Configuration.GetValue<bool>("Launcher:ClassicEnabled") ? app.Configuration["Launcher:ClassicAdminUrl"] : null,
+    readPolicy: "website-read");
+Portal.Map(app, new Portal(portalOptions, contentRoot, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), app.Services.GetRequiredService<ILogger<Portal>>(), realmReadiness), authPolicy: "auth-strict");
 ControlEndpoints.Map(
     app,
     app.Services.GetRequiredService<GameLauncher>(),
@@ -977,7 +1120,7 @@ ControlEndpoints.Map(
         () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
         app.Logger,
         loopbackPortProvider: () => launcherOptions.WebPort));
-HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)));
+HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",
     webRoot,
@@ -1043,7 +1186,7 @@ app.Map("/relay", async context =>
     using var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false);
     var browser = context.Connection.RemoteIpAddress is { } remoteAddress ? new IPEndPoint(remoteAddress, context.Connection.RemotePort) : null;
     await RelayAsync(socket, decision, encrypted, browser, context.RequestAborted).ConfigureAwait(false);
-});
+}).RequireRateLimiting("relay-upgrade");
 
 // Liveness (/health) only says this web server runs. Readiness: per Realm, whether a browser's way through /relay works
 // now (RealmReadiness). 200 when every enabled Realm is web ready, 503 otherwise; ?probe=1 checks now. This computer only.
@@ -1131,9 +1274,10 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
         }
     }
 
+    using var sessionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
     var encryptor = encrypted ? new PipelinedXor32Encryptor(new PipelinedSimpleModulusEncryptor(pipe.Output, PipelinedSimpleModulusEncryptor.DefaultClientKey).Writer) : null;
     var decryptor = encrypted ? new PipelinedSimpleModulusDecryptor(pipe.Input, PipelinedSimpleModulusDecryptor.DefaultClientKey) : null;
-    var connection = new Connection(pipe, decryptor, encryptor, NullLogger<Connection>.Instance);
+    var connection = new Connection(pipe, decryptor, encryptor, NullLogger<Connection>.Instance, remoteEndPoint: null, idleTimeout: TimeSpan.FromMinutes(3));
     var sendLock = new SemaphoreSlim(1, 1);
 
     connection.PacketReceived += packet => SendToBrowserAsync(packet.ToArray());
@@ -1141,24 +1285,48 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
 
     async ValueTask SendToBrowserAsync(byte[] bytes)
     {
-        await sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (socket.State == WebSocketState.Open)
+            await sendLock.WaitAsync(sessionCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (ObjectDisposedException)
+        {
+            return;
+        }
+
+        try
+        {
+            if (socket.State == WebSocketState.Open && !sessionCts.IsCancellationRequested)
             {
-                await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, cancellationToken).ConfigureAwait(false);
+                using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(sessionCts.Token);
+                sendTimeout.CancelAfter(TimeSpan.FromSeconds(15));
+                await socket.SendAsync(bytes, WebSocketMessageType.Binary, true, sendTimeout.Token).ConfigureAwait(false);
             }
+        }
+        catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
+        {
+            sessionCts.Cancel();
         }
         finally
         {
-            sendLock.Release();
+            try
+            {
+                sendLock.Release();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
     }
 
     var receiving = connection.BeginReceiveAsync();
     try
     {
-        await ForwardBrowserPacketsAsync(socket, connection, cancellationToken).ConfigureAwait(false);
+        await ForwardBrowserPacketsAsync(socket, connection, sessionCts.Token).ConfigureAwait(false);
     }
     catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or InvalidOperationException)
     {
@@ -1166,55 +1334,79 @@ async Task RelayAsync(WebSocket socket, RelayDecision decision, bool encrypted, 
     }
     finally
     {
+        sessionCts.Cancel();
         await connection.DisconnectAsync().ConfigureAwait(false);
         await receiving.ConfigureAwait(false);
         await CloseQuietlyAsync(socket, WebSocketCloseStatus.NormalClosure, "relay closed").ConfigureAwait(false);
+        pipe.Dispose();
+        sendLock.Dispose();
     }
 }
 
 async Task ForwardBrowserPacketsAsync(WebSocket socket, Connection connection, CancellationToken cancellationToken)
 {
-    var buffer = new byte[MaximumPacketSize];
+    const int MaxFramesPerMessage = 64;
+    var buffer = ArrayPool<byte>.Shared.Rent(MaximumPacketSize);
     var budget = visitorLimits.NewBucket();
-    while (socket.State == WebSocketState.Open && connection.Connected)
+    try
     {
-        var length = 0;
-        ValueWebSocketReceiveResult result;
-        do
+        while (socket.State == WebSocketState.Open && connection.Connected && !cancellationToken.IsCancellationRequested)
         {
-            if (length >= buffer.Length)
+            var length = 0;
+            var frames = 0;
+            ValueWebSocketReceiveResult result;
+            using var assemblyTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            assemblyTimeout.CancelAfter(TimeSpan.FromSeconds(30));
+            do
             {
-                throw new InvalidOperationException("Packet too large.");
+                if (length >= MaximumPacketSize)
+                {
+                    throw new InvalidOperationException("Packet too large.");
+                }
+
+                if (++frames > MaxFramesPerMessage)
+                {
+                    throw new InvalidOperationException("Too many WebSocket fragments in one packet.");
+                }
+
+                // Charge rate budget per WebSocket frame to block 1-byte/0-byte frame floods.
+                if (!budget.TryTake())
+                {
+                    app.Logger.LogWarning("Closed a game connection: it sent frames/packets too fast (more than {Rate} a second).", visitorLimits.Options.PacketsPerSecond);
+                    throw new InvalidOperationException("The browser sent packets too fast.");
+                }
+
+                result = await socket.ReceiveAsync(buffer.AsMemory(length, MaximumPacketSize - length), assemblyTimeout.Token).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    return;
+                }
+
+                if (result.Count == 0 && !result.EndOfMessage)
+                {
+                    throw new InvalidOperationException("Zero-byte non-terminating WebSocket frame.");
+                }
+
+                length += result.Count;
+            }
+            while (!result.EndOfMessage);
+
+            if (!IsWholePacket(buffer.AsSpan(0, length)))
+            {
+                throw new InvalidOperationException("The browser sent a malformed packet.");
             }
 
-            result = await socket.ReceiveAsync(buffer.AsMemory(length), cancellationToken).ConfigureAwait(false);
-            if (result.MessageType == WebSocketMessageType.Close)
+            using (await connection.OutputLock.LockAsync().ConfigureAwait(false))
             {
-                return;
+                buffer.AsSpan(0, length).CopyTo(connection.Output.GetSpan(length));
+                connection.Output.Advance(length);
+                await connection.Output.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
-
-            length += result.Count;
         }
-        while (!result.EndOfMessage);
-
-        if (!IsWholePacket(buffer.AsSpan(0, length)))
-        {
-            throw new InvalidOperationException("The browser sent a malformed packet.");
-        }
-
-        // A flood of packets (far more than playing sends) ends the connection.
-        if (!budget.TryTake())
-        {
-            app.Logger.LogWarning("Closed a game connection: it sent packets too fast (more than {Rate} a second).", visitorLimits.Options.PacketsPerSecond);
-            throw new InvalidOperationException("The browser sent packets too fast.");
-        }
-
-        using (await connection.OutputLock.LockAsync().ConfigureAwait(false))
-        {
-            buffer.AsSpan(0, length).CopyTo(connection.Output.GetSpan(length));
-            connection.Output.Advance(length);
-            await connection.Output.FlushAsync(cancellationToken).ConfigureAwait(false);
-        }
+    }
+    finally
+    {
+        ArrayPool<byte>.Shared.Return(buffer);
     }
 }
 
@@ -1242,7 +1434,7 @@ static async ValueTask CloseQuietlyAsync(WebSocket socket, WebSocketCloseStatus 
             await socket.CloseAsync(status, reason, CancellationToken.None).ConfigureAwait(false);
         }
     }
-    catch (WebSocketException)
+    catch (Exception ex) when (ex is WebSocketException or OperationCanceledException or ObjectDisposedException)
     {
         // The browser is already gone.
     }

@@ -146,7 +146,7 @@ public sealed class EscrowEngine
             return true;
         }
 
-        if (priceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints
+        if (priceCurrency is EscrowCurrency.WCoinC or EscrowCurrency.WCoinP or EscrowCurrency.GoblinPoints or EscrowCurrency.TradeCredit
             && this._cfg.HighValueThresholdCoins > 0
             && priceAmount >= this._cfg.HighValueThresholdCoins)
         {
@@ -174,21 +174,23 @@ public sealed class EscrowEngine
     /// <param name="number">Item number.</param>
     /// <param name="level">Item level.</param>
     /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="serial">Optional unique item serial to isolate the lock to that specific item.</param>
     /// <returns>Lock expiry UTC timestamp if locked; otherwise <c>null</c>.</returns>
-    public DateTime? GetItemTradeLockUntil(string login, byte group, short number, byte level, DateTime utcNow)
+    public DateTime? GetItemTradeLockUntil(string login, byte group, short number, byte level, DateTime utcNow, Guid? serial = null)
     {
         if (string.IsNullOrWhiteSpace(login) || this._cfg.PostEscrowTradeCooldownHours <= 0)
         {
             return null;
         }
 
+        var hasSerial = serial is { } s && s != Guid.Empty;
         return this._store.Read(data =>
             data.ItemTradeCooldowns
                 .Where(c => string.Equals(c.LoginName, login, StringComparison.OrdinalIgnoreCase)
-                    && c.Group == group
-                    && c.Number == number
-                    && c.Level == level
-                    && c.LockedUntilUtc > utcNow)
+                    && c.LockedUntilUtc > utcNow
+                    && (hasSerial
+                        ? (c.Serial == serial || (c.Serial is null && c.Group == group && c.Number == number && c.Level == level))
+                        : (c.Group == group && c.Number == number && c.Level == level)))
                 .OrderByDescending(c => c.LockedUntilUtc)
                 .Select(c => (DateTime?)c.LockedUntilUtc)
                 .FirstOrDefault());
@@ -424,6 +426,7 @@ public sealed class EscrowEngine
                         Group = it.Group,
                         Number = it.Number,
                         Level = it.Level,
+                        Serial = it.Serial,
                         ItemName = it.NameEn,
                         LockedUntilUtc = lockUntil,
                     });
@@ -458,7 +461,7 @@ public sealed class EscrowEngine
 
             if (contract.FeeAmount > 0)
             {
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = ToSydneyText(utcNow),
@@ -467,10 +470,6 @@ public sealed class EscrowEngine
                     Currency = contract.PriceCurrency.ToString(),
                     FeeAmount = contract.FeeAmount,
                 });
-                if (data.FeeLedger.Count > MaxFeeLedgerEntries)
-                {
-                    data.FeeLedger = data.FeeLedger.Take(MaxFeeLedgerEntries).ToList();
-                }
             }
 
             UpdateReputationLocked(data, contract.SellerLogin, completedDelta: 1, cancelledDelta: 0);
@@ -502,7 +501,10 @@ public sealed class EscrowEngine
                 return (false, ("NotFound", (EscrowContract?)null));
             }
 
-            if (contract.Status != EscrowContractStatus.Open && !(isAdmin && contract.Status == EscrowContractStatus.Frozen))
+            var canAdminCancelFrozen = isAdmin
+                && (contract.Status == EscrowContractStatus.Frozen
+                    || (contract.FrozenByAdmin && contract.Status is not (EscrowContractStatus.Completed or EscrowContractStatus.Cancelled or EscrowContractStatus.Expired)));
+            if (contract.Status != EscrowContractStatus.Open && !canAdminCancelFrozen)
             {
                 return (false, ("NotOpen", (EscrowContract?)null));
             }
@@ -519,6 +521,7 @@ public sealed class EscrowEngine
 
             contract.Status = EscrowContractStatus.Cancelled;
             contract.FrozenByAdmin = false;
+            contract.StatusBeforeFreeze = null;
             contract.AdminReason = reason;
             contract.ClosedAtUtc = utcNow;
 
@@ -568,6 +571,7 @@ public sealed class EscrowEngine
             }
 
             data.Contracts.Remove(contract);
+            RemoveFeeLedgerLocked(data, contract.ContractId);
             return (true, true);
         });
     }
@@ -587,8 +591,23 @@ public sealed class EscrowEngine
                 return (false, false);
             }
 
-            contract.FrozenByAdmin = freeze;
-            contract.Status = freeze ? EscrowContractStatus.Frozen : EscrowContractStatus.Open;
+            if (freeze)
+            {
+                if (contract.Status != EscrowContractStatus.Frozen)
+                {
+                    contract.StatusBeforeFreeze = contract.Status;
+                }
+
+                contract.FrozenByAdmin = true;
+                contract.Status = EscrowContractStatus.Frozen;
+            }
+            else
+            {
+                contract.FrozenByAdmin = false;
+                contract.Status = contract.StatusBeforeFreeze ?? EscrowContractStatus.Open;
+                contract.StatusBeforeFreeze = null;
+            }
+
             contract.AdminReason = reason;
             return (true, true);
         });
@@ -687,6 +706,12 @@ public sealed class EscrowEngine
         }
 
         contract.FrozenByAdmin = true;
+        if (contract.Status != EscrowContractStatus.Frozen)
+        {
+            contract.StatusBeforeFreeze ??= contract.Status;
+            contract.Status = EscrowContractStatus.Frozen;
+        }
+
         contract.BoundAlertCode = "CompletionRefused";
         contract.BoundAlertAtUtc = utcNow;
         contract.AdminReason = $"K3: {how} was refused, an item is bound ({ToSydneyText(utcNow)}).";
@@ -1160,6 +1185,8 @@ public sealed class EscrowEngine
                     Group = it.Group,
                     Number = it.Number,
                     Level = it.Level,
+                    Serial = it.Serial,
+                    ItemName = it.NameEn,
                     LockedUntilUtc = until,
                 });
             }
@@ -1280,6 +1307,69 @@ public sealed class EscrowEngine
         contract.BoundAlertCode = reasonCode;
         contract.BoundAlertAtUtc = utcNow;
         contract.AdminReason = $"K3: an item was bound after the sale; frozen for an admin, nothing refunded ({reasonCode}, {ToSydneyText(utcNow)}).";
+    }
+
+    /// <summary>Returns cumulative host fees grouped by currency without dropping entries trimmed past the 500-row ledger cap.</summary>
+    /// <returns>Currency-keyed total fees.</returns>
+    public Dictionary<string, long> GetCumulativeFeeTotals() => this._store.Read(data =>
+    {
+        EnsureFeeTotalsSeededLocked(data);
+        return new Dictionary<string, long>(data.CumulativeFeeTotals, StringComparer.OrdinalIgnoreCase);
+    });
+
+    internal static void RecordFeeLedgerLocked(EscrowStoreData data, EscrowFeeLedgerEntry entry)
+    {
+        EnsureFeeTotalsSeededLocked(data);
+        if (entry.FeeAmount > 0 && !string.IsNullOrWhiteSpace(entry.Currency))
+        {
+            var current = data.CumulativeFeeTotals.GetValueOrDefault(entry.Currency);
+            data.CumulativeFeeTotals[entry.Currency] = checked(current + entry.FeeAmount);
+        }
+
+        data.FeeLedger.Insert(0, entry);
+        if (data.FeeLedger.Count > MaxFeeLedgerEntries)
+        {
+            data.FeeLedger = data.FeeLedger.Take(MaxFeeLedgerEntries).ToList();
+        }
+    }
+
+    internal static void RemoveFeeLedgerLocked(EscrowStoreData data, string contractId)
+    {
+        if (string.IsNullOrWhiteSpace(contractId))
+        {
+            return;
+        }
+
+        EnsureFeeTotalsSeededLocked(data);
+        for (var i = data.FeeLedger.Count - 1; i >= 0; i--)
+        {
+            var entry = data.FeeLedger[i];
+            if (!string.Equals(entry.ContractId, contractId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (entry.FeeAmount > 0 && !string.IsNullOrWhiteSpace(entry.Currency) && data.CumulativeFeeTotals.TryGetValue(entry.Currency, out var current))
+            {
+                data.CumulativeFeeTotals[entry.Currency] = Math.Max(0, current - entry.FeeAmount);
+            }
+
+            data.FeeLedger.RemoveAt(i);
+        }
+    }
+
+    private static void EnsureFeeTotalsSeededLocked(EscrowStoreData data)
+    {
+        if (data.FeeTotalsInitialized)
+        {
+            return;
+        }
+
+        data.CumulativeFeeTotals = data.FeeLedger
+            .Where(f => f.FeeAmount > 0 && !string.IsNullOrWhiteSpace(f.Currency))
+            .GroupBy(f => f.Currency, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.FeeAmount), StringComparer.OrdinalIgnoreCase);
+        data.FeeTotalsInitialized = true;
     }
 
     private static void UpdateReputationLocked(EscrowStoreData data, string login, int completedDelta, int cancelledDelta) =>

@@ -54,7 +54,7 @@ public sealed record HostAddresses(
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
             $"http://localhost:{settings.WebPort}/control",
-            $"http://127.0.0.1:{settings.AdminPort}/",
+            $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",
             local,
@@ -93,6 +93,9 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
+/// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
@@ -106,6 +109,9 @@ public sealed record HostOverview(
     string Version,
     BackupInfo? LastBackup,
     IReadOnlyList<HostProblem> Problems,
+    bool ArenaDisabledByRuleNotice = false,
+    SharedAccountOutage? SharedAccountOutage = null,
+    LoginCaseConflictReport? AccountLoginCaseConflicts = null,
     IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
 
 /// <summary>
@@ -165,12 +171,12 @@ public sealed class HostOverviewService
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
         var database = ProbeAsync(settings.DatabaseHost, settings.DatabasePort, cancellationToken);
-        var connect = ProbeAsync("127.0.0.1", settings.ConnectServerPort, cancellationToken);
+        var connect = ProbeAsync("127.0.0.1", settings.GetPrimaryConnectServerPort(), cancellationToken);
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var six = current == HnmoSeasonInstance.SeasonSix
             ? Task.FromResult(localRunning)
-            : ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken);
+            : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
         var nine = current == HnmoSeasonInstance.SeasonNine
             ? Task.FromResult(localRunning)
             : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
@@ -185,11 +191,14 @@ public sealed class HostOverviewService
             .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
             .Select(e => e.AdvertisedHost)
             .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
+        var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
+        var sharedOutage = SharedAccountHealth.CurrentOutage;
+        var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
             [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, true, await six.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix, await six.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
             ],
@@ -201,6 +210,9 @@ public sealed class HostOverviewService
             DeveloperHub.Version,
             backup,
             [],
+            arenaNotice,
+            sharedOutage,
+            caseConflicts,
             this._readNameDuplicates());
         return result with { Problems = Problems(result, incidents) };
     }
@@ -226,7 +238,7 @@ public sealed class HostOverviewService
             problems.Add(new HostProblem("The connect server doesn't answer, so nobody can log in.", "Connect server không trả lời nên không ai đăng nhập được.", "servers"));
         }
 
-        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Running: false })
+        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Enabled: true, Running: false })
         {
             problems.Add(new HostProblem("No Season 6.3 game server is running.", "Không có game server Season 6.3 nào đang chạy.", "servers"));
         }
@@ -247,6 +259,14 @@ public sealed class HostOverviewService
                 "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
                 "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
                 ServerPlanText.Route));
+        }
+
+        if (overview.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } conflicts)
+        {
+            problems.Add(new HostProblem(
+                $"{conflicts.ClashingLogins.Count} accounts have duplicate login names ignoring case ({conflicts.GroupCount} group(s)); rename them manually.",
+                $"{conflicts.ClashingLogins.Count} tài khoản trùng tên đăng nhập khi bỏ phân biệt hoa/thường ({conflicts.GroupCount} nhóm); cần đổi tên thủ công.",
+                "accounts"));
         }
 
         if (overview.Licence is { IsValid: false, Exists: true, Message.Length: > 0 } bad)

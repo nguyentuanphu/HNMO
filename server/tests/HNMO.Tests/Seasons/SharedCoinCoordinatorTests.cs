@@ -228,6 +228,54 @@ public class SharedCoinCoordinatorTests
         });
     }
 
+    /// <summary>
+    /// Minor 5b: When <see cref="SharedCoinCoordinator.ExecuteAsync"/> hits an already-committed local receipt during
+    /// pre-check, it must call <see cref="IPlayerContext.AcceptChangesOfCommittedOperation"/> so a retried context
+    /// does not retain stale Added entities.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task PreCheckAlreadyCommittedCallsAcceptChangesOfCommittedOperationAsync()
+    {
+        var canonical = new FakeCoordinatedStore(new CoinBalances(100, 0, 0));
+        using var backing = this._provider.CreateNewPlayerContext(this._configuration);
+        var account = CreateLocalAccount(backing, "retry-accept", 100);
+        var opId = Guid.NewGuid();
+        var op = backing.CreateNew<AssetOperation>();
+        op.Id = opId;
+        op.AccountId = account.GetId();
+        op.Kind = "vip-purchase";
+        op.PayloadHash = "hash-same";
+        op.Source = "game";
+        op.Detail = string.Empty;
+        op.PendingKey = string.Empty;
+        op.CreatedAt = DateTime.UtcNow;
+        await backing.SaveChangesAsync().ConfigureAwait(false);
+
+        var spyLocal = new Mock<IPlayerContext>();
+        spyLocal.Setup(c => c.AcceptChangesOfCommittedOperation());
+        spyLocal.Setup(c => c.GetAssetOperationAsync(opId, It.IsAny<CancellationToken>()))
+            .Returns((Guid id, CancellationToken ct) => backing.GetAssetOperationAsync(id, ct));
+        var preCheck = new Mock<IPlayerContext>();
+        preCheck.Setup(c => c.GetAssetOperationAsync(opId, It.IsAny<CancellationToken>()))
+            .Returns((Guid id, CancellationToken ct) => backing.GetAssetOperationAsync(id, ct));
+
+        var result = await SharedCoinCoordinator.ExecuteAsync(
+            canonical,
+            spyLocal.Object,
+            () => preCheck.Object,
+            account,
+            opId,
+            new CoinBalances(-40, 0, 0),
+            "vip-purchase",
+            "game",
+            "hash-same",
+            "s9").ConfigureAwait(false);
+
+        Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.AlreadyCommitted));
+        spyLocal.Verify(c => c.AcceptChangesOfCommittedOperation(), Times.Once);
+    }
+
     private static Account CreateLocalAccount(IPlayerContext context, string login, int wCoinC)
     {
         var acc = context.CreateNew<Account>();

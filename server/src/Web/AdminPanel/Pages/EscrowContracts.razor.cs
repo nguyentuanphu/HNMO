@@ -73,6 +73,9 @@ public partial class EscrowContracts : ComponentBase
     [Inject]
     private ILogger<EscrowContracts> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
     /// <inheritdoc />
     protected override Task OnInitializedAsync() => this.LoadAsync();
 
@@ -173,9 +176,22 @@ public partial class EscrowContracts : ComponentBase
             this._contracts = engine.Store.Read(d => d.Contracts.OrderByDescending(x => x.CreatedAtUtc).Take(100).ToList());
             this._reputations = engine.Store.Read(d => d.Reputations.Values.OrderByDescending(r => r.Score).ThenBy(r => r.LoginName).Take(50).ToList());
             this._feeLedger = engine.Store.Read(d => d.FeeLedger.Take(50).ToList());
-            this._feeTotalsByCurrency = engine.Store.Read(d => d.FeeLedger
+            var cumulativeFeeTotals = engine.GetCumulativeFeeTotals();
+            var recentFeeCounts = engine.Store.Read(d => d.FeeLedger
                 .GroupBy(f => string.IsNullOrWhiteSpace(f.Currency) ? "Unknown" : f.Currency, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => (TotalFee: g.Sum(x => x.FeeAmount), Count: g.Count()), StringComparer.OrdinalIgnoreCase));
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase));
+            var mergedFeeTotals = new Dictionary<string, (long TotalFee, int Count)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (currency, totalFee) in cumulativeFeeTotals)
+            {
+                mergedFeeTotals[currency] = (totalFee, recentFeeCounts.GetValueOrDefault(currency));
+            }
+
+            foreach (var (currency, count) in recentFeeCounts)
+            {
+                mergedFeeTotals.TryAdd(currency, (0L, count));
+            }
+
+            this._feeTotalsByCurrency = mergedFeeTotals;
             this._stuckBound = engine.PeekStuckBoundItems().ToList();
             this._frozenBound = engine.PeekFrozenBoundDeliveries().ToList();
             this._payoutBeingClaimed = engine.ContractsWithPayoutBeingClaimed();
@@ -287,15 +303,21 @@ public partial class EscrowContracts : ComponentBase
             : this._adminReason.Trim();
         if (engine.SetFrozen(contractId, freeze, note))
         {
+            var admin = await this.AdminNameAsync().ConfigureAwait(true);
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
             {
                 Id = $"esc-adm-frz-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = ActivityKind.Trade,
-                Account = "ADMIN",
+                Account = admin,
                 ItemSummary = $"{(freeze ? "Froze" : "Unfroze")} escrow {contractId}",
                 Details = note,
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                freeze ? "escrow.freeze" : "escrow.unfreeze",
+                new { contractId, freeze, note }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(freeze
                 ? L("Contract frozen.", "Đã đóng băng hợp đồng.")
                 : L("Contract unfrozen.", "Đã mở khóa hợp đồng."));
@@ -313,7 +335,8 @@ public partial class EscrowContracts : ComponentBase
             engine.SetFrozen(contractId, true, note);
         }
 
-        var (err, _) = engine.CancelContract("ADMIN", contractId, isAdmin: true, note, DateTime.UtcNow);
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
+        var (err, _) = engine.CancelContract(admin, contractId, isAdmin: true, note, DateTime.UtcNow);
         if (err == "Ok")
         {
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
@@ -321,10 +344,15 @@ public partial class EscrowContracts : ComponentBase
                 Id = $"esc-adm-can-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = ActivityKind.Trade,
-                Account = "ADMIN",
+                Account = admin,
                 ItemSummary = $"Admin cancelled escrow {contractId}",
                 Details = note,
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.cancel",
+                new { contractId, seller = existing?.SellerLogin, note }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Contract cancelled and goods returned to owed deliveries.", "Đã hủy hợp đồng và hoàn hàng về hộp quà."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -349,6 +377,11 @@ public partial class EscrowContracts : ComponentBase
             var admin = await this.AdminNameAsync().ConfigureAwait(true);
             this.Logger.LogWarning("Escrow: admin {Admin} returned the bound held items of {DeliveryId} (contract {ContractId}) to {Login}.", admin, stuck.DeliveryId, stuck.ContractId, login);
             RecordBoundAction(admin, login, $"Returned the set-aside bound items of {stuck.DeliveryId} (contract {stuck.ContractId}) to {login}.");
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.bound_return_stuck",
+                new { deliveryId = stuck.DeliveryId, contractId = stuck.ContractId, recipient = login }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -393,6 +426,11 @@ public partial class EscrowContracts : ComponentBase
         RecordBoundAction(admin, login, alsoHasPayout
             ? $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}, who ALSO has the payout of this sale by their own claim; confirmed by the admin."
             : $"Returned the frozen goods of contract {frozen.ContractId} ({frozen.DeliveryId}) to {login}.");
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "escrow.bound_return_frozen",
+            new { deliveryId = frozen.DeliveryId, contractId = frozen.ContractId, recipient = login, alsoHasPayout }).ConfigureAwait(true);
         this.ToastService.ShowSuccess(L($"Returned to {login}: it claims them in Contracts (F9).", $"Đã trả về {login}: tài khoản này nhận ở Hợp đồng (F9)."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -411,6 +449,11 @@ public partial class EscrowContracts : ComponentBase
         var admin = await this.AdminNameAsync().ConfigureAwait(true);
         this.Logger.LogWarning("Escrow: admin {Admin} released the frozen payout {DeliveryId} of contract {ContractId} to {Seller}.", admin, frozen.DeliveryId, frozen.ContractId, frozen.RecipientLogin);
         RecordBoundAction(admin, frozen.RecipientLogin, $"Released the frozen payout of contract {frozen.ContractId} ({frozen.Zen:N0} Zen, {frozen.Jewels.Sum(j => j.Quantity):N0} jewels) to {frozen.RecipientLogin}.");
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "escrow.bound_release_payout",
+            new { deliveryId = frozen.DeliveryId, contractId = frozen.ContractId, recipient = frozen.RecipientLogin, zen = frozen.Zen }).ConfigureAwait(true);
         this.ToastService.ShowSuccess(L($"Released to {frozen.RecipientLogin}.", $"Đã giải phóng cho {frozen.RecipientLogin}."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -426,6 +469,11 @@ public partial class EscrowContracts : ComponentBase
         {
             this.Logger.LogWarning("Escrow: admin {Admin} marked the bound alert of contract {ContractId} settled ({Code}).", admin, contract.ContractId, contract.BoundAlertCode);
             RecordBoundAction(admin, contract.AcceptedByLogin, $"Marked the bound alert of contract {contract.ContractId} settled ({contract.BoundAlertCode}; buyer {contract.AcceptedByLogin}, seller {contract.SellerLogin}, {contract.BuyerTotalDebit:N0} {contract.PriceCurrency}).");
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.bound_settle_alert",
+                new { contractId = contract.ContractId, alertCode = contract.BoundAlertCode, buyer = contract.AcceptedByLogin, seller = contract.SellerLogin }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Marked settled.", "Đã đánh dấu đã xử lý."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -468,15 +516,21 @@ public partial class EscrowContracts : ComponentBase
             }
         }
 
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
         {
             Id = $"esc-res-{Guid.NewGuid():N}",
             TimestampUtc = DateTime.UtcNow,
             Kind = ActivityKind.Trade,
-            Account = "ADMIN",
+            Account = admin,
             PartnerAccount = loser,
             Details = $"Resolved dispute {contractId} (awardToBuyer={awardToBuyer}, banLoser={this._banLosingAccount}): {note}",
         });
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "escrow.resolve_direct_dispute",
+            new { contractId, awardToBuyer, banLoser = this._banLosingAccount, loser, note }).ConfigureAwait(true);
 
         this.ToastService.ShowSuccess(awardToBuyer
             ? L("Dispute resolved for buyer (seller bond forfeited).", "Đã xử lý giao hàng cho người mua (tịch thu cọc người bán).")
@@ -498,15 +552,21 @@ public partial class EscrowContracts : ComponentBase
 
         if (err == "Ok")
         {
+            var admin = await this.AdminNameAsync().ConfigureAwait(true);
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
             {
                 Id = $"esc-hvman-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = ActivityKind.Trade,
-                Account = "ADMIN",
+                Account = admin,
                 PartnerAccount = contract.AcceptedByLogin,
                 Details = $"Admin confirmed host VND payment {contract.ContractId} ({contract.PriceAmount:N0} VND); item released, payout queued.",
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.confirm_host_vnd_payment",
+                new { contractId = contract.ContractId, buyer = contract.AcceptedByLogin, amountVnd = contract.PriceAmount, txId }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Confirmed Host VND payment; item released & payout queued.", "Đã xác nhận tiền vào TK chủ server; đã giao đồ & xếp hàng chờ trả người bán."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -524,15 +584,21 @@ public partial class EscrowContracts : ComponentBase
         var (err, updated) = host.MarkPayoutPaid(contractId, this._hostPayoutRef, DateTime.UtcNow);
         if (err == "Ok" && updated is not null)
         {
+            var admin = await this.AdminNameAsync().ConfigureAwait(true);
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
             {
                 Id = $"esc-hvpout-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = ActivityKind.Trade,
-                Account = "ADMIN",
+                Account = admin,
                 PartnerAccount = updated.SellerLogin,
                 Details = $"Marked Host VND payout paid for {contractId} ({updated.HostVnd?.NetSellerPayoutVnd:N0} VND, ref={updated.HostVnd?.PayoutReference})",
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.mark_host_payout_paid",
+                new { contractId, seller = updated.SellerLogin, netPayoutVnd = updated.HostVnd?.NetSellerPayoutVnd, payoutRef = updated.HostVnd?.PayoutReference }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Marked seller payout paid.", "Đã đánh dấu đã thanh toán cho người bán."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -557,15 +623,21 @@ public partial class EscrowContracts : ComponentBase
             return;
         }
 
+        var admin = await this.AdminNameAsync().ConfigureAwait(true);
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
         {
             Id = $"esc-hvres-{Guid.NewGuid():N}",
             TimestampUtc = DateTime.UtcNow,
             Kind = ActivityKind.Trade,
-            Account = "ADMIN",
+            Account = admin,
             PartnerAccount = loser,
             Details = $"Resolved Host VND dispute {contractId} (releasePayoutToSeller={releasePayoutToSeller}): {note}",
         });
+        await BoundItemAdmin.RecordAdminAuditAsync(
+            this.ServiceProvider,
+            this.AuthenticationState,
+            "escrow.resolve_host_dispute",
+            new { contractId, releasePayoutToSeller, loser, note }).ConfigureAwait(true);
         this.ToastService.ShowSuccess(L("Host VND dispute resolved.", "Đã xử lý tranh chấp VND hệ thống."));
         await this.LoadAsync().ConfigureAwait(true);
     }
@@ -591,7 +663,9 @@ public partial class EscrowContracts : ComponentBase
     {
         var cfg = this._configuration ?? new EscrowConfiguration();
         var tc = new EscrowTradeCreditEngine(cfg, this.ResolveEngine().Store);
-        var (err, _) = tc.TopUpCredit(this._tcTopUpLogin.Trim(), this._tcTopUpUnits, string.IsNullOrWhiteSpace(this._tcTopUpRef) ? $"ADM-{DateTime.UtcNow:yyyyMMddHHmmss}" : this._tcTopUpRef.Trim(), DateTime.UtcNow);
+        var targetLogin = this._tcTopUpLogin.Trim();
+        var topUpRef = string.IsNullOrWhiteSpace(this._tcTopUpRef) ? $"ADM-{DateTime.UtcNow:yyyyMMddHHmmss}" : this._tcTopUpRef.Trim();
+        var (err, _) = tc.TopUpCredit(targetLogin, this._tcTopUpUnits, topUpRef, DateTime.UtcNow);
         if (err == "Ok")
         {
             ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
@@ -599,9 +673,14 @@ public partial class EscrowContracts : ComponentBase
                 Id = $"esc-tctop-{Guid.NewGuid():N}",
                 TimestampUtc = DateTime.UtcNow,
                 Kind = ActivityKind.Trade,
-                Account = this._tcTopUpLogin.Trim(),
+                Account = targetLogin,
                 Details = $"Admin issued {this._tcTopUpUnits} Trade Credit top-up units",
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.trade_credit_topup",
+                new { targetLogin, units = this._tcTopUpUnits, topUpRef }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Issued Trade Credit top-up.", "Đã nạp Tín dụng giao dịch."));
             await this.LoadAsync().ConfigureAwait(true);
         }
@@ -626,6 +705,11 @@ public partial class EscrowContracts : ComponentBase
                 Account = req.AccountLogin,
                 Details = $"Marked Trade Credit cash-out paid {requestId} ({req.NetVnd:N0} VND)",
             });
+            await BoundItemAdmin.RecordAdminAuditAsync(
+                this.ServiceProvider,
+                this.AuthenticationState,
+                "escrow.trade_credit_cashout_paid",
+                new { requestId, account = req.AccountLogin, netVnd = req.NetVnd, payoutRef = req.PayoutReference }).ConfigureAwait(true);
             this.ToastService.ShowSuccess(L("Marked Trade Credit cash-out paid.", "Đã chi trả yêu cầu rút Tín dụng."));
             await this.LoadAsync().ConfigureAwait(true);
         }

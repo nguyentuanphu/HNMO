@@ -24,7 +24,10 @@
     <Compile Include="..\..\..\client\web\bridge\SeasonData.cs" Link="Bridge\SeasonData.cs" />
     <Compile Include="..\..\..\client\web\bridge\RelayPorts.cs" Link="Bridge\RelayPorts.cs" />
     <Compile Include="..\..\..\client\web\bridge\AccountGuessGuard.cs" Link="Bridge\AccountGuessGuard.cs" />
+    <Compile Include="..\..\..\client\web\bridge\WebsiteSessions.cs" Link="Bridge\WebsiteSessions.cs" />
     <Compile Include="..\..\..\client\web\bridge\TailscaleHelper.cs" Link="Bridge\TailscaleHelper.cs" />
+    <Compile Include="..\..\..\client\web\bridge\OwnerOnlyPermissions.cs" Link="Bridge\OwnerOnlyPermissions.cs" />
+    <Compile Include="..\..\..\client\web\bridge\DatabaseRestoreCoordinator.cs" Link="Bridge\DatabaseRestoreCoordinator.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -54,9 +57,11 @@
     <ProjectReference Include="..\..\src\Persistence\HNMO.Persistence.csproj" />
     <ProjectReference Include="..\..\src\Persistence\InMemory\HNMO.Persistence.InMemory.csproj" />
     <ProjectReference Include="..\..\src\DataModel\HNMO.DataModel.csproj" />
+    <ProjectReference Include="..\..\src\GameServer\HNMO.GameServer.csproj" />
     <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
     <ProjectReference Include="..\..\src\GameLogic\HNMO.GameLogic.csproj" />
     <ProjectReference Include="..\..\src\Integrity\HNMO.Integrity.csproj" />
+    <ProjectReference Include="..\..\src\LoginServer\HNMO.LoginServer.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="Mcp/tools.json" CopyToOutputDirectory="PreserveNewest" />

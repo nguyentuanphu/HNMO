@@ -73,7 +73,7 @@ public static class HostSettingsStore
             return DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath);
+        return TryLoadFile(settingsPath, out _);
     }
 
     /// <summary>
@@ -105,8 +105,9 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
     {
+        migrated = false;
         if (!File.Exists(settingsPath))
         {
             return null;
@@ -117,7 +118,9 @@ public static class HostSettingsStore
             try
             {
                 using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                return JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+                var settings = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+                migrated = NormalizeLoadedSettings(settings);
+                return settings;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
             {
@@ -133,6 +136,50 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
+    /// with <c>ArenaEnabled = true</c> while Season 6.3 or Season 9 is disabled, meaning <c>LoadOrMigrate</c>
+    /// is holding Arena off in memory without silently rewriting the file on disk.
+    /// </summary>
+    /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
+    /// <returns><c>true</c> if a pending auto-disable notice should be shown in the UI.</returns>
+    public static bool HasPendingArenaAutoDisableNotice(string? settingsPath)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath) || !File.Exists(settingsPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var raw = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+            return raw is not null && raw.ArenaEnabled && (!raw.SeasonSixEnabled || !raw.SeasonNineEnabled);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool NormalizeLoadedSettings(HostSettings? settings)
+    {
+        if (settings is null)
+        {
+            return false;
+        }
+
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true before SeasonSixEnabled/SeasonNineEnabled existed or were enabled.
+        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        {
+            settings.ArenaEnabled = false;
+            settings.ArenaAutoDisabledOnLoad = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, migrating from legacy
     /// <c>appsettings.json</c> and <c>ConnectionSettings.xml</c> on first run.
     /// </summary>
@@ -145,9 +192,11 @@ public static class HostSettingsStore
         string? webAppSettingsPath = null,
         string? connectionSettingsXmlPath = null)
     {
-        var existing = TryLoadFile(settingsPath);
+        var existing = TryLoadFile(settingsPath, out _);
         if (existing is not null)
         {
+            // N4: Never silently rewrite the host's existing file on load; legacy 1.0.7 ArenaEnabled
+            // normalization is kept in memory and surfaced in the UI until the host saves explicitly.
             return existing;
         }
 

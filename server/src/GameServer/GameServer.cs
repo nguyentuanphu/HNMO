@@ -143,10 +143,10 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
 
     /// <inheritdoc/>
     /// <remarks>
-    /// These are the logged in players, which are limited by <see cref="MaximumConnections"/>.
-    /// Connections which are still at the login screen are not included.
+    /// Reflects the logged-in player connections reported to ConnectServer load indicators
+    /// (<see cref="IGameContext.LoadIndicatorPlayerCount"/>), honoring <c>IncludeBotsInLoadIndicators</c>.
     /// </remarks>
-    public int CurrentConnections => this.Context.LoggedInPlayerCount;
+    public int CurrentConnections => this.Context.LoadIndicatorPlayerCount;
 
     /// <inheritdoc/>
     int IManageableServer.Id => this.Id;
@@ -375,9 +375,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
 
         if (this._gameContext.OfflinePlayerManager.IsActive(accountName))
         {
-            if (blockMinutes > 0 && BanManagerService.Default.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
+            if (blockMinutes > 0 && BanManagerService.SharedDefault.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
             {
-                BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
+                BanManagerService.SharedDefault.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
             }
 
             await this._gameContext.OfflinePlayerManager.StopAsync(accountName).ConfigureAwait(false);
@@ -388,9 +388,9 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
         var player = players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, accountName, StringComparison.OrdinalIgnoreCase));
         if (player != null)
         {
-            if (blockMinutes > 0 && BanManagerService.Default.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
+            if (blockMinutes > 0 && BanManagerService.SharedDefault.FindActiveLoginBlock(accountName, null, null, DateTime.UtcNow) is null)
             {
-                BanManagerService.Default.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
+                BanManagerService.SharedDefault.Issue(BanTargetKind.AccountBan, accountName, reasonEn, reasonVi, "Host", DateTime.UtcNow, DateTime.UtcNow.AddMinutes(blockMinutes));
             }
 
             if (player is RemotePlayer { Connection: { Connected: true } connection })
