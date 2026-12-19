@@ -202,6 +202,12 @@ public sealed class HostSettings
     /// </summary>
     public const string ClassicEnabledKey = "ClassicEnabled";
 
+    /// <summary>Gets or sets a value indicating whether pinned standalone Shared Host mode is enabled (<c>HNMO_HOST_MODE=shared</c> owning <see cref="AdminPort"/> and <see cref="ConnectServerPort"/> with split per-realm databases).</summary>
+    public bool StandaloneSharedHostMode { get; set; }
+
+    /// <summary>Gets or sets the shared host database name (default <c>hnmo</c>).</summary>
+    public string SharedHostDatabaseName { get; set; } = "hnmo";
+
     /// <summary>
     /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.
     /// When <c>false</c> (S9-only or Classic-only host), S6.3 game ports are closed and hidden.
@@ -469,23 +475,37 @@ public sealed class HostSettings
 
     private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary AdminPanel HTTP port (pinned <see cref="AdminPort"/> in <see cref="StandaloneSharedHostMode"/>; otherwise Season 6.3, Season 9, or Classic).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.AdminPort + 1
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
-                ? this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
-                : this.AdminPort;
+        this.StandaloneSharedHostMode
+            ? this.AdminPort
+            : !this.SeasonSixEnabled && this.SeasonNineEnabled
+                ? this.AdminPort + 1
+                : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
+                    ? this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
+                    : this.AdminPort;
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary ConnectServer TCP port (pinned <see cref="ConnectServerPort"/> in <see cref="StandaloneSharedHostMode"/>; otherwise Season 6.3, Season 9, or Classic).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
-                ? this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset
-                : this.ConnectServerPort;
+        this.StandaloneSharedHostMode
+            ? this.ConnectServerPort
+            : !this.SeasonSixEnabled && this.SeasonNineEnabled
+                ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
+                : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
+                    ? this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset
+                    : this.ConnectServerPort;
+
+    /// <summary>Gets the owner identifier of the AdminPanel host (<c>shared</c> in <see cref="StandaloneSharedHostMode"/>; otherwise <see cref="GetPrimarySeason"/>).</summary>
+    /// <returns>The AdminPanel host identifier.</returns>
+    public string GetAdminPanelHostSeason() =>
+        this.StandaloneSharedHostMode ? "shared" : this.GetPrimarySeason();
+
+    /// <summary>Gets the ConnectServer host mode (<see cref="HnmoHostMode.Shared"/> in <see cref="StandaloneSharedHostMode"/>; otherwise <see cref="HnmoHostMode.AllInOne"/>).</summary>
+    /// <returns>The ConnectServer host mode.</returns>
+    public HnmoHostMode GetConnectServerHostMode() =>
+        this.StandaloneSharedHostMode ? HnmoHostMode.Shared : HnmoHostMode.AllInOne;
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers

@@ -2065,9 +2065,10 @@ internal static class ControlEndpoints
     }
 
     internal static int ResolvePrimaryConnectServerPort(GameLauncher? launcher, LauncherOptions options, HostSettings? hostSettings = null) =>
-        hostSettings?.GetPrimaryConnectServerPort()
-        ?? launcher?.PrimaryConnectServerPort
-        ?? options.PrimaryConnectServerPort;
+        hostSettings is not null
+            ? GameLauncher.ResolveHostConnectPort(options, hostSettings)
+            : launcher?.PrimaryConnectServerPort
+              ?? GameLauncher.ResolveHostConnectPort(options, null);
 
     /// <summary>
     /// The answer to a restore that failed. A backup that turns out to need the host's choice of install id only once the

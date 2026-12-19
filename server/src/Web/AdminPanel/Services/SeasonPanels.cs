@@ -119,4 +119,122 @@ public static class SeasonPanels
             ?? panels.FirstOrDefault(p => p.Url is not null);
         return primary is null || primary.IsCurrent ? "accounts" : primary.Url + "accounts";
     }
+
+    private static readonly HashSet<string> SharedHostSettingRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "accounts",
+        "host",
+        "host-overview",
+        "host-settings",
+        "website",
+        "news",
+        "bank-top-up",
+        "top-up-milestones",
+        "vip",
+        "activity-log",
+        "community",
+        "account-safety",
+        "gift-codes",
+        "event-alerts",
+        "plugins/shared",
+        "admin-users",
+        "roles",
+        "audit",
+    };
+
+    /// <summary>
+    /// Returns the pinned Shared Host AdminPanel base URL (always <see cref="HostSettings.AdminPort"/> in
+    /// <see cref="HostSettings.StandaloneSharedHostMode"/>; never promotes Season 9 or Classic).
+    /// </summary>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="scheme">The request scheme.</param>
+    /// <param name="host">The request host name.</param>
+    /// <returns>The Shared Host base URL ending with <c>/</c>.</returns>
+    public static string SharedHostUrl(HostSettings settings, string scheme, string host)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return $"{scheme}://{host}:{settings.GetPrimaryAdminPort()}/";
+    }
+
+    /// <summary>
+    /// Returns the explicit AdminPanel URL for a specific realm (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>)
+    /// without assuming Season 6.3 is the primary host.
+    /// </summary>
+    /// <param name="realmSeason">The target canonical season key.</param>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="scheme">The request scheme.</param>
+    /// <param name="host">The request host name.</param>
+    /// <returns>The realm AdminPanel base URL ending with <c>/</c>.</returns>
+    public static string RealmAdminUrl(string realmSeason, HostSettings settings, string scheme, string host)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(realmSeason);
+        return $"{scheme}://{host}:{settings.AdminPort + offset}/";
+    }
+
+    /// <summary>
+    /// Resolves where shared host/website settings should be edited. In standalone Shared Host mode,
+    /// always routes to the pinned Shared Host panel unless already on the Shared Host panel itself.
+    /// </summary>
+    /// <param name="current">Current panel identifier (<c>shared</c>, <c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="scheme">The request scheme.</param>
+    /// <param name="host">The request host name.</param>
+    /// <param name="relativeRoute">Target shared settings route (default <c>accounts</c>).</param>
+    /// <returns>A relative route when already on the owner panel, or a full URL targeting the pinned Shared Host.</returns>
+    public static string SharedHostSettingsUrl(string current, HostSettings settings, string scheme, string host, string relativeRoute = "accounts")
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var cleanRoute = (relativeRoute ?? "accounts").Trim().TrimStart('/');
+        if (settings.StandaloneSharedHostMode)
+        {
+            return string.Equals(current, "shared", StringComparison.OrdinalIgnoreCase)
+                ? cleanRoute
+                : SharedHostUrl(settings, scheme, host) + cleanRoute;
+        }
+
+        var legacy = SharedSettingsUrl(For(current, settings, scheme, host));
+        return cleanRoute == "accounts"
+            ? legacy
+            : legacy.EndsWith("accounts", StringComparison.OrdinalIgnoreCase)
+                ? legacy[..^"accounts".Length] + cleanRoute
+                : legacy;
+    }
+
+    /// <summary>
+    /// Returns whether <paramref name="route"/> belongs to the pinned Shared Host settings surface
+    /// rather than a per-realm gameplay editor.
+    /// </summary>
+    /// <param name="route">Relative AdminPanel route or path.</param>
+    /// <returns><see langword="true"/> for shared host/account/website plug-in routes; otherwise <see langword="false"/>.</returns>
+    public static bool IsSharedHostSettingsRoute(string? route)
+    {
+        if (string.IsNullOrWhiteSpace(route))
+        {
+            return false;
+        }
+
+        var normalized = route.Trim();
+        var queryIndex = normalized.IndexOfAny(['?', '#']);
+        if (queryIndex >= 0)
+        {
+            normalized = normalized[..queryIndex];
+        }
+
+        normalized = normalized.Trim('/');
+        if (SharedHostSettingRoutes.Contains(normalized))
+        {
+            return true;
+        }
+
+        foreach (var prefix in SharedHostSettingRoutes)
+        {
+            if (normalized.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

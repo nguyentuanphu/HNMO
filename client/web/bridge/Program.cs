@@ -297,24 +297,11 @@ string ResolvePrimaryAdminUrl()
         return portalOptions.ApiBaseUrl;
     }
 
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    return AdminAt(!s6 && s9 ? 1 : (!s6 && !s9 && classic ? 3 : 0), live?.AdminPort);
+    return GameLauncher.ResolveHostAdminUrl(launcherOptions, LoadLiveSettings());
 }
 
-int ResolvePrimaryConnectPort()
-{
-    var live = LoadLiveSettings();
-    var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
-    var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
-    var connectPort = live?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
-    return !s6 && s9
-        ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset
-        : (!s6 && !s9 && classic ? connectPort + HnmoSeasonInstance.ClassicPortOffset : connectPort);
-}
+int ResolvePrimaryConnectPort() =>
+    GameLauncher.ResolveHostConnectPort(launcherOptions, LoadLiveSettings());
 
 portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = season =>

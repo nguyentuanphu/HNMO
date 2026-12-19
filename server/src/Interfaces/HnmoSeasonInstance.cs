@@ -199,6 +199,60 @@ public static class HnmoSeasonInstance
             : databaseName + "_" + canonical;
     }
 
+    /// <summary>
+    /// Returns whether pinned standalone Shared Host mode is enabled from <paramref name="settings"/> or <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.
+    /// </summary>
+    /// <param name="settings">Optional host settings.</param>
+    /// <param name="rawHostMode">Optional raw host mode environment value.</param>
+    /// <returns><see langword="true"/> when standalone Shared Host mode is enabled.</returns>
+    public static bool IsStandaloneSharedHostEnabled(HostSettings? settings = null, string? rawHostMode = null)
+    {
+        if (settings?.StandaloneSharedHostMode == true)
+        {
+            return true;
+        }
+
+        var modeValue = rawHostMode ?? Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        return string.Equals(modeValue?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Resolves a realm's database name symmetrically (<c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, <c>hnmo_classic</c>)
+    /// when <paramref name="standaloneSharedHost"/> is <see langword="true"/>; otherwise preserves legacy <see cref="DatabaseNameFor(string, string)"/>.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="baseDatabaseName">The base database name (e.g. <c>hnmo</c>).</param>
+    /// <param name="standaloneSharedHost">Whether standalone Shared Host mode is active.</param>
+    /// <returns>The resolved database name for the realm.</returns>
+    public static string ResolveRealmDatabaseName(string season, string baseDatabaseName, bool standaloneSharedHost)
+        => DatabaseNameFor(season, baseDatabaseName, splitSeasonSix: standaloneSharedHost);
+
+    /// <summary>
+    /// Returns the required PostgreSQL databases for <paramref name="settings"/>.
+    /// In standalone Shared Host mode, returns the shared DB (<c>hnmo</c>) plus only enabled realm DBs
+    /// (so S9-only never requires <c>hnmo_s6</c>, and Classic-only never requires <c>hnmo_s6</c>).
+    /// </summary>
+    /// <param name="settings">The host settings.</param>
+    /// <param name="standaloneSharedHost">Optional override for <see cref="HostSettings.StandaloneSharedHostMode"/>.</param>
+    /// <returns>Deduplicated ordered list of required database names.</returns>
+    public static IReadOnlyList<string> RequiredDatabasesFor(HostSettings settings, bool? standaloneSharedHost = null)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var sharedMode = standaloneSharedHost ?? settings.StandaloneSharedHostMode;
+        var baseDb = string.IsNullOrWhiteSpace(settings.DatabaseName) ? "hnmo" : settings.DatabaseName.Trim();
+        var list = new List<string>(5) { baseDb };
+        foreach (var season in EnabledPlayableSeasons(settings))
+        {
+            var db = ResolveRealmDatabaseName(season, baseDb, sharedMode);
+            if (!string.IsNullOrWhiteSpace(db) && !list.Contains(db, StringComparer.OrdinalIgnoreCase))
+            {
+                list.Add(db);
+            }
+        }
+
+        return list;
+    }
+
     /// <summary>The shared database of a season's database: <c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
     /// <param name="databaseName">A season's database name.</param>
     /// <returns>The shared database name.</returns>

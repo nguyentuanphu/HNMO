@@ -56,6 +56,9 @@ internal sealed class LauncherOptions
     /// <summary>Gets or sets a value indicating whether the Season 9 data pack is present in this package.</summary>
     public bool SeasonNineDataAvailable { get; set; } = true;
 
+    /// <summary>Gets or sets a value indicating whether pinned standalone Shared Host mode is enabled (no floating primary promotion).</summary>
+    public bool StandaloneSharedHostMode { get; set; }
+
     /// <summary>Gets or sets a value indicating whether the Season 6.3 game server program runs (when false, S6 runs background AdminPanel &amp; services only).</summary>
     public bool SeasonSixEnabled { get; set; } = true;
 
@@ -86,21 +89,25 @@ internal sealed class LauncherOptions
     /// <summary>Gets the Classic 0.97d program's admin panel: three ports after Season 6.3's.</summary>
     public string ClassicAdminUrl => new UriBuilder(this.AdminUrl) { Port = new Uri(this.AdminUrl).Port + 3 }.Uri.ToString().TrimEnd('/');
 
-    /// <summary>Gets the active primary AdminPanel URL (Season 6.3 when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary AdminPanel URL (pinned <see cref="AdminUrl"/> in <see cref="StandaloneSharedHostMode"/>; otherwise Season 6.3, Season 9, or Classic).</summary>
     public string PrimaryAdminUrl =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.SeasonNineAdminUrl
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
-                ? this.ClassicAdminUrl
-                : this.AdminUrl;
+        this.StandaloneSharedHostMode
+            ? this.AdminUrl
+            : !this.SeasonSixEnabled && this.SeasonNineEnabled
+                ? this.SeasonNineAdminUrl
+                : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
+                    ? this.ClassicAdminUrl
+                    : this.AdminUrl;
 
-    /// <summary>Gets the active primary ConnectServer port (Season 6.3 when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary ConnectServer port (pinned <see cref="ConnectServerPort"/> in <see cref="StandaloneSharedHostMode"/>; otherwise Season 6.3, Season 9, or Classic).</summary>
     public int PrimaryConnectServerPort =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.SeasonNineConnectServerPort
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
-                ? this.ClassicConnectServerPort
-                : this.ConnectServerPort;
+        this.StandaloneSharedHostMode
+            ? this.ConnectServerPort
+            : !this.SeasonSixEnabled && this.SeasonNineEnabled
+                ? this.SeasonNineConnectServerPort
+                : !this.SeasonSixEnabled && !this.SeasonNineEnabled && this.ClassicEnabled
+                    ? this.ClassicConnectServerPort
+                    : this.ConnectServerPort;
 }
 
 internal sealed record RealmActionOutcome(
@@ -196,35 +203,100 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal bool IsClassicEnabled() => LoadLiveHostSettings(options)?.ClassicEnabled ?? options.ClassicEnabled;
 
-    internal string PrimaryAdminUrl =>
-        !this.IsSeasonSixEnabled() && this.IsSeasonNineEnabled()
-            ? SecondaryAdminUrl(options, 1)
-            : !this.IsSeasonSixEnabled() && !this.IsSeasonNineEnabled() && this.IsClassicEnabled()
-                ? SecondaryAdminUrl(options, 3)
-                : this.SeasonSixAdminUrl();
+    internal string PrimaryAdminUrl => ResolveHostAdminUrl(options, LoadLiveHostSettings(options));
 
-    internal int PrimaryConnectServerPort
+    internal int PrimaryConnectServerPort => ResolveHostConnectPort(options, LoadLiveHostSettings(options));
+
+    /// <summary>
+    /// Resolves the AdminPanel base URL for host-wide operations. In standalone Shared Host mode, the pinned
+    /// <see cref="HostSettings.AdminPort"/> is always returned (never promoting Season 9 or Classic).
+    /// </summary>
+    internal static string ResolveHostAdminUrl(LauncherOptions options, HostSettings? live)
     {
-        get
+        var standalone = live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
+        if (standalone)
         {
-            var live = LoadLiveHostSettings(options);
-            var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
-            var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
-            var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
-            var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
-            return !s6 && s9
-                ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset
-                : !s6 && !s9 && classic
-                    ? connectPort + HnmoSeasonInstance.ClassicPortOffset
-                    : connectPort;
+            return SecondaryAdminUrl(options, 0, live);
         }
+
+        var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
+        var offset = !s6 && s9 ? 1 : (!s6 && !s9 && classic ? 3 : 0);
+        return SecondaryAdminUrl(options, offset, live);
+    }
+
+    /// <summary>
+    /// Resolves the ConnectServer TCP port for host-wide discovery. In standalone Shared Host mode, the pinned
+    /// <see cref="HostSettings.ConnectServerPort"/> is always returned (never promoting Season 9 or Classic).
+    /// </summary>
+    internal static int ResolveHostConnectPort(LauncherOptions options, HostSettings? live)
+    {
+        var connectPort = live?.ConnectServerPort ?? options.ConnectServerPort;
+        var standalone = live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
+        if (standalone)
+        {
+            return connectPort;
+        }
+
+        var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
+        return !s6 && s9
+            ? connectPort + HnmoSeasonInstance.SeasonNinePortOffset
+            : !s6 && !s9 && classic
+                ? connectPort + HnmoSeasonInstance.ClassicPortOffset
+                : connectPort;
+    }
+
+    /// <summary>Builds environment variables for the pinned standalone Shared Host process (0 playable seasons).</summary>
+    internal static IReadOnlyDictionary<string, string> BuildSharedHostEnvironment(string hostSetupToken, string? sharedHostDatabaseName = null)
+    {
+        var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [HnmoHostModeParser.EnvironmentVariableName] = "shared",
+            [HnmoSeasonInstance.EnvironmentVariableName] = HnmoSeasonInstance.SeasonSix,
+            ["HNMO_HOST_SETUP_TOKEN"] = hostSetupToken,
+        };
+        if (!string.IsNullOrWhiteSpace(sharedHostDatabaseName))
+        {
+            env["HNMO_SHARED_DB_NAME"] = sharedHostDatabaseName.Trim();
+        }
+
+        return env;
+    }
+
+    /// <summary>Builds environment variables for a standalone realm process registering with the pinned Shared Host.</summary>
+    internal static IReadOnlyDictionary<string, string> BuildRealmProcessEnvironment(
+        string seasonKey,
+        string sharedHostUrl,
+        string hostSetupToken,
+        bool splitSeasonSixDatabase = true)
+    {
+        var canonical = HnmoSeasonInstance.Parse(seasonKey);
+        var env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [HnmoHostModeParser.EnvironmentVariableName] = "realm",
+            [HnmoSeasonInstance.EnvironmentVariableName] = canonical,
+            ["HNMO_SHARED_HOST_URL"] = sharedHostUrl.TrimEnd('/'),
+            ["HNMO_HOST_SETUP_TOKEN"] = hostSetupToken,
+        };
+        if (splitSeasonSixDatabase)
+        {
+            env[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar] = "1";
+        }
+
+        return env;
     }
 
     private string SeasonSixAdminUrl() => SecondaryAdminUrl(options, 0);
 
     private static string SecondaryAdminUrl(LauncherOptions options, int offset)
+        => SecondaryAdminUrl(options, offset, LoadLiveHostSettings(options));
+
+    private static string SecondaryAdminUrl(LauncherOptions options, int offset, HostSettings? live)
     {
-        var adminPort = LoadLiveHostSettings(options)?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        var adminPort = live?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
         return new UriBuilder(options.AdminUrl) { Port = adminPort + offset }.Uri.ToString().TrimEnd('/');
     }
 
