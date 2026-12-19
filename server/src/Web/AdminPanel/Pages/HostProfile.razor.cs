@@ -80,6 +80,13 @@ public partial class HostProfile : ComponentBase
     [Inject]
     private ILogger<HostProfile> Logger { get; set; } = null!;
 
+    private IHubFeatureGate FeatureGate =>
+        this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
+    private bool IsAutoTunnelAllowed => this.FeatureGate.IsFeatureAllowed("whitelabel-classic:auto-tunnel");
+
+    private bool IsDirectoryListingAllowed => this.FeatureGate.IsFeatureAllowed("directory:listing");
+
     /// <summary>
     /// Checks the public fields the same way the website does.
     /// </summary>
@@ -250,7 +257,7 @@ public partial class HostProfile : ComponentBase
     private void LoadPhoneReach()
     {
         var path = ResolvePhoneReachStatePath();
-        var stored = HnmoStateStore.Open(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
+        var stored = HnmoStateStore.OpenShared(path)?.ReadSection<HostPhoneReachSettings>(PhoneReachSection, JsonSerializerOptions.Default);
         if (stored is not null)
         {
             this._tunnelUrl = stored.TunnelUrl ?? string.Empty;
@@ -264,7 +271,7 @@ public partial class HostProfile : ComponentBase
     private string BuildEffectivePhonePlayUrl()
     {
         var tunnel = this._tunnelUrl.Trim();
-        if (tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
+        if (this.IsAutoTunnelAllowed && tunnel.Length > 0 && TryValidateHttpUrl(tunnel, out var normalizedTunnel))
         {
             return normalizedTunnel;
         }
@@ -326,6 +333,22 @@ public partial class HostProfile : ComponentBase
         var tunnel = this._tunnelUrl.Trim();
         var label = this._directoryLabel.Trim();
         this._phoneReachError = null;
+        if (!this.IsAutoTunnelAllowed && tunnel.Length > 0)
+        {
+            this._phoneReachError = L(
+                "Custom or auto-tunnel URLs are disabled by current Hub feature policy or local pause (whitelabel-classic:auto-tunnel).",
+                "URL tunnel hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).");
+            return Task.CompletedTask;
+        }
+
+        if (!this.IsDirectoryListingAllowed && this._directoryOptIn)
+        {
+            this._phoneReachError = L(
+                "Public directory listing is disabled by current Hub feature policy or local pause (directory:listing).",
+                "Hiển thị danh bạ công khai hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (directory:listing).");
+            return Task.CompletedTask;
+        }
+
         if (tunnel.Length > 0 && !TryValidateHttpUrl(tunnel, out tunnel))
         {
             this._phoneReachError = L("The tunnel URL must be a valid http:// or https:// URL without credentials or spaces.", "URL tunnel phải là địa chỉ http:// hoặc https:// hợp lệ, không chứa tài khoản hay khoảng trắng.");
@@ -338,7 +361,7 @@ public partial class HostProfile : ComponentBase
             this._tunnelUrl = tunnel;
             this._directoryLabel = label.Length > 40 ? label[..40] : label;
             var payload = new HostPhoneReachSettings(this._tunnelUrl, this._directoryOptIn, this._directoryLabel);
-            HnmoStateStore.Open(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
+            HnmoStateStore.OpenShared(ResolvePhoneReachStatePath())?.WriteSection(PhoneReachSection, payload, JsonSerializerOptions.Default);
             this.RefreshQrSvg();
             this.ToastService.ShowSuccess(L("Phone-reach & directory settings saved.", "Đã lưu cài đặt điện thoại & danh bạ."));
         }

@@ -51,6 +51,12 @@ public interface IHubFeatureGate
     /// <returns><see langword="true"/> when allowed in <paramref name="realm"/>; otherwise <see langword="false"/>.</returns>
     bool IsFeatureAllowedForRealm(string? featureId, string? realm, DateTime? nowUtc = null);
 
+    /// <summary>Determines whether a target <paramref name="realm"/> (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>) is permitted (gating Classic on <c>whitelabel-classic:classic</c>).</summary>
+    /// <param name="realm">Target realm key.</param>
+    /// <param name="nowUtc">Optional UTC timestamp override.</param>
+    /// <returns><see langword="true"/> when allowed; otherwise <see langword="false"/>.</returns>
+    bool IsRealmAllowed(string? realm, DateTime? nowUtc = null);
+
     /// <summary>
     /// Determines whether a top-level Hub feature group has been explicitly disabled by Hub kill-switch,
     /// host override, or host-side local pause (as opposed to individual sub-features simply being unentitled).
@@ -298,6 +304,14 @@ public sealed class HubFeatureGate : IHubFeatureGate
         }
 
         return !this.IsPausedLocally(canonical, realm);
+    }
+
+    /// <inheritdoc />
+    public bool IsRealmAllowed(string? realm, DateTime? nowUtc = null)
+    {
+        var normalized = HnmoStateStore.NormalizeRealmKey(realm);
+        return !string.Equals(normalized, "classic", StringComparison.Ordinal)
+            || this.IsFeatureAllowedForRealm("whitelabel-classic:classic", normalized, nowUtc);
     }
 
     /// <inheritdoc />
