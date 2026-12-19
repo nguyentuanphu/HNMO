@@ -94,13 +94,13 @@ public class ClientHostUpdaterTests
             selectedIndex: 0);
 
         Assert.That(form.IsPlayButtonEnabled, Is.True);
-        Assert.That(form.PlayButtonText, Is.EqualTo(LauncherLocalization.Get("Play", "en")));
+        Assert.That(form.PlayButtonText, Is.EqualTo(LauncherLocalization.Get("PlayCta", "en")));
         Assert.That(form.PlayButtonText, Does.Not.Contain("Update and play"));
         Assert.That(form.PlayButtonText, Does.Not.Contain("This server runs"));
 
         form.SetLanguage("vi");
-        Assert.That(form.PlayButtonText, Is.EqualTo(LauncherLocalization.Get("Play", "vi")));
-        Assert.That(form.PlayButtonText, Does.Not.Contain("Cập nhật và chơi"));
+        Assert.That(form.PlayButtonText, Is.EqualTo(LauncherLocalization.Get("PlayCta", "vi")));
+        Assert.That(form.PlayButtonText, Does.Not.Contain("Cập nhật rồi chơi"));
 
         form.SetServersForTest(
             new[]
@@ -117,7 +117,8 @@ public class ClientHostUpdaterTests
             },
             selectedIndex: 0);
 
-        Assert.That(form.PlayButtonText, Is.EqualTo(PakRepairAndUpdater.FormatUpdatePrompt("1.0.9", "vi")));
+        Assert.That(form.PlayButtonText, Is.EqualTo(LauncherLocalization.Get("UpdateAndPlayCta", "vi")));
+        Assert.That(form.HeroBadgeText, Does.Contain("1.0.9"));
     }
 
     /// <summary>
@@ -126,7 +127,7 @@ public class ClientHostUpdaterTests
     [Test]
     public void OnlyClientVersionTxt_ReadsPrimaryVersion()
     {
-        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.VersionFileName), "1.0.7\n");
+        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.LegacyClientVersionFileName), "1.0.7\n");
 
         var warnings = new List<string>();
         var actual = ReadVersionCapturingTrace(this._tempDir, warnings);
@@ -142,7 +143,7 @@ public class ClientHostUpdaterTests
     public void BothFilesPresentAndEqual_ReadsVersionWithoutMismatchWarning()
     {
         File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.VersionFileName), "1.0.7\n");
-        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.FallbackVersionFileName), " 1.0.7 ");
+        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.LegacyClientVersionFileName), " 1.0.7 ");
 
         var sinkWarnings = new List<string>();
         Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, sinkWarnings.Add), Is.EqualTo("1.0.7"));
@@ -156,34 +157,35 @@ public class ClientHostUpdaterTests
     }
 
     /// <summary>
-    /// When both files exist and disagree in either direction, <c>client-version.txt</c> wins and the mismatch is logged.
+    /// When both files exist and disagree in either direction, the conservative lower version wins and the mismatch is logged.
     /// </summary>
-    /// <param name="primaryVersion">The version in <c>client-version.txt</c>.</param>
-    /// <param name="fallbackVersion">The version in <c>version.txt</c>.</param>
-    [TestCase("1.0.6", "1.0.7")]
-    [TestCase("1.0.8", "1.0.7")]
-    public void BothFilesPresentAndDifferent_PrefersClientVersionAndLogsMismatch(string primaryVersion, string fallbackVersion)
+    /// <param name="primaryVersion">The version in <c>version.txt</c>.</param>
+    /// <param name="legacyVersion">The version in <c>client-version.txt</c>.</param>
+    /// <param name="expectedResolved">The conservative version expected without auto-picking unverified higher markers.</param>
+    [TestCase("1.0.6", "1.0.7", "1.0.6")]
+    [TestCase("1.0.8", "1.0.7", "1.0.7")]
+    public void BothFilesPresentAndDifferent_ResolvesConservativelyAndLogsMismatch(string primaryVersion, string legacyVersion, string expectedResolved)
     {
         File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.VersionFileName), primaryVersion);
-        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.FallbackVersionFileName), fallbackVersion);
+        File.WriteAllText(Path.Combine(this._tempDir, ClientHostUpdater.LegacyClientVersionFileName), legacyVersion);
 
         var sinkWarnings = new List<string>();
-        Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, sinkWarnings.Add), Is.EqualTo(primaryVersion));
+        Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, sinkWarnings.Add), Is.EqualTo(expectedResolved));
         Assert.That(sinkWarnings, Has.Count.EqualTo(1));
         Assert.That(sinkWarnings[0], Does.Contain(ClientHostUpdater.VersionFileName));
-        Assert.That(sinkWarnings[0], Does.Contain(ClientHostUpdater.FallbackVersionFileName));
+        Assert.That(sinkWarnings[0], Does.Contain(ClientHostUpdater.LegacyClientVersionFileName));
         Assert.That(sinkWarnings[0], Does.Contain(primaryVersion));
-        Assert.That(sinkWarnings[0], Does.Contain(fallbackVersion));
+        Assert.That(sinkWarnings[0], Does.Contain(legacyVersion));
 
         var warnings = new List<string>();
         var actual = ReadVersionCapturingTrace(this._tempDir, warnings);
 
-        Assert.That(actual, Is.EqualTo(primaryVersion));
+        Assert.That(actual, Is.EqualTo(expectedResolved));
         Assert.That(warnings, Has.Count.EqualTo(1));
         Assert.That(warnings[0], Does.Contain(ClientHostUpdater.VersionFileName));
-        Assert.That(warnings[0], Does.Contain(ClientHostUpdater.FallbackVersionFileName));
+        Assert.That(warnings[0], Does.Contain(ClientHostUpdater.LegacyClientVersionFileName));
         Assert.That(warnings[0], Does.Contain(primaryVersion));
-        Assert.That(warnings[0], Does.Contain(fallbackVersion));
+        Assert.That(warnings[0], Does.Contain(legacyVersion));
     }
 
     /// <summary>
@@ -195,28 +197,28 @@ public class ClientHostUpdaterTests
         // 1. Both files missing -> "0.0.0".
         Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir), Is.EqualTo("0.0.0"));
 
-        // 2. 0-byte version.txt only -> "0.0.0".
-        var fallbackPath = Path.Combine(this._tempDir, ClientHostUpdater.FallbackVersionFileName);
-        File.WriteAllBytes(fallbackPath, Array.Empty<byte>());
+        // 2. 0-byte client-version.txt only -> "0.0.0".
+        var legacyPath = Path.Combine(this._tempDir, ClientHostUpdater.LegacyClientVersionFileName);
+        File.WriteAllBytes(legacyPath, Array.Empty<byte>());
         Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir), Is.EqualTo("0.0.0"));
 
-        // 3. Locked/unreadable version.txt (client-version.txt missing) -> "0.0.0" + logged error.
-        File.WriteAllText(fallbackPath, "1.0.7");
-        using (new FileStream(fallbackPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        // 3. Locked/unreadable client-version.txt (version.txt missing) -> "0.0.0" + logged error.
+        File.WriteAllText(legacyPath, "1.0.7");
+        using (new FileStream(legacyPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            var lockedFallbackWarnings = new List<string>();
-            Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, lockedFallbackWarnings.Add), Is.EqualTo("0.0.0"));
-            Assert.That(lockedFallbackWarnings, Has.Count.EqualTo(1));
+            var lockedLegacyWarnings = new List<string>();
+            Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, lockedLegacyWarnings.Add), Is.EqualTo("0.0.0"));
+            Assert.That(lockedLegacyWarnings, Has.Count.EqualTo(1));
         }
 
-        // 4. 0-byte client-version.txt (even with valid version.txt) -> "0.0.0" + logged warning (never falls back).
+        // 4. 0-byte version.txt (even with valid client-version.txt) -> "0.0.0" + logged warning (never falls back).
         var primaryPath = Path.Combine(this._tempDir, ClientHostUpdater.VersionFileName);
         File.WriteAllBytes(primaryPath, Array.Empty<byte>());
         var emptyPrimaryWarnings = new List<string>();
         Assert.That(ClientHostUpdater.ReadLocalVersion(this._tempDir, emptyPrimaryWarnings.Add), Is.EqualTo("0.0.0"));
         Assert.That(emptyPrimaryWarnings, Has.Count.EqualTo(1));
 
-        // 5. Locked/unreadable client-version.txt (even with valid version.txt) -> "0.0.0" + logged error (never falls back).
+        // 5. Locked/unreadable version.txt (even with valid client-version.txt) -> "0.0.0" + logged error (never falls back).
         File.WriteAllText(primaryPath, "1.0.7");
         using (new FileStream(primaryPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {

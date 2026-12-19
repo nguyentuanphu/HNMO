@@ -37,6 +37,12 @@ public class DuelActions
             return;
         }
 
+        if (target is Offline.OfflinePlayer || Bots.BotFairnessRules.IsBot(target))
+        {
+            await player.InvokeViewPlugInAsync<IShowDuelRequestResultPlugIn>(p => p.ShowDuelRequestResultAsync(DuelStartResult.Refused, target)).ConfigureAwait(false);
+            return;
+        }
+
         if (PlugIns.Qol.QolPlugIn.AreRequestsBlocked(target))
         {
             await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi"
@@ -134,7 +140,7 @@ public class DuelActions
         await duelRoom.Requester.WarpToAsync(duelArea.FirstPlayerGate).ConfigureAwait(false);
         await duelRoom.Opponent.WarpToAsync(duelArea.SecondPlayerGate).ConfigureAwait(false);
 
-        _ = Task.Run(duelRoom.RunDuelAsync);
+        _ = DetachedTask.Run(duelRoom.RunDuelAsync);
     }
 
     /// <summary>

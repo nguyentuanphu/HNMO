@@ -521,7 +521,7 @@ export class AutoPlaySettingsWindow {
     const current = this.options.config();
     this.options.onBeforeOpen?.();
     if (current !== this.loadedFrom) this.load(current);
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     const parent = this.parent;
     const pending = [
       openDocument('mu_helper_config', this.configModel, { parent, scale }),

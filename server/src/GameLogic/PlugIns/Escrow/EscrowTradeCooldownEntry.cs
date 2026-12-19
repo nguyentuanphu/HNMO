@@ -26,6 +26,9 @@ public sealed class EscrowTradeCooldownEntry
     /// <summary>Gets or sets item upgrade level.</summary>
     public byte Level { get; set; }
 
+    /// <summary>Gets or sets optional unique item serial so cooldowns lock the exact escrow-received item instance.</summary>
+    public Guid? Serial { get; set; }
+
     /// <summary>Gets or sets item display name.</summary>
     public string ItemName { get; set; } = string.Empty;
 

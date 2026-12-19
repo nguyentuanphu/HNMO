@@ -86,6 +86,9 @@ public sealed class EscrowContract
     /// <summary>Gets or sets a value indicating whether an admin has frozen this contract.</summary>
     public bool FrozenByAdmin { get; set; }
 
+    /// <summary>Gets or sets the contract status immediately prior to being frozen by admin or bound-item refusal.</summary>
+    public EscrowContractStatus? StatusBeforeFreeze { get; set; }
+
     /// <summary>Gets or sets admin freeze/cancel reason.</summary>
     public string AdminReason { get; set; } = string.Empty;
 

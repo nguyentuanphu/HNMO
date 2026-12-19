@@ -5,6 +5,7 @@
 namespace HNMO.ClientLauncher;
 
 using System.Globalization;
+using System.IO;
 using System.Runtime.Versioning;
 using Microsoft.Win32;
 
@@ -32,33 +33,57 @@ public static class UriSchemeRegistrar
     public const string Scheme = "hnmo";
 
     /// <summary>
+    /// Validates whether <paramref name="exePath"/> represents a real installed launcher executable
+    /// rather than a temporary update-staging / runner copy or <c>dotnet</c> host.
+    /// </summary>
+    /// <param name="exePath">Candidate executable path.</param>
+    /// <returns><c>true</c> if safe to register for <c>hnmo://</c>; otherwise <c>false</c>.</returns>
+    public static bool ShouldRegisterExecutablePath(string? exePath)
+    {
+        if (string.IsNullOrWhiteSpace(exePath))
+        {
+            return false;
+        }
+
+        string fullPath;
+        try
+        {
+            fullPath = Path.GetFullPath(exePath.Trim());
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(fullPath);
+        if (string.IsNullOrWhiteSpace(fileName)
+            || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileName, "dotnet.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var segments = fullPath.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var segment in segments)
+        {
+            if (string.Equals(segment, ".hnmo-update-staging", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(segment, ".hnmo-update", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Registers <c>hnmo://</c> for the current Windows user pointing to <paramref name="exePath"/>.
     /// </summary>
     /// <param name="exePath">Full path to <c>HNMO.exe</c>.</param>
     [SupportedOSPlatform("windows")]
     public static void RegisterPerUser(string exePath)
     {
-        if (string.IsNullOrWhiteSpace(exePath))
-        {
-            return;
-        }
-
-        try
-        {
-            using var root = Registry.CurrentUser.CreateSubKey($@"Software\Classes\{Scheme}");
-            root?.SetValue(string.Empty, "URL:HNMO Protocol");
-            root?.SetValue("URL Protocol", string.Empty);
-
-            using var icon = root?.CreateSubKey("DefaultIcon");
-            icon?.SetValue(string.Empty, $"\"{exePath}\",0");
-
-            using var command = root?.CreateSubKey(@"shell\open\command");
-            command?.SetValue(string.Empty, $"\"{exePath}\" \"%1\"");
-        }
-        catch (Exception)
-        {
-            // Non-fatal if registry access is restricted in a sandbox.
-        }
+        RegisterPerUser(exePath, Registry.CurrentUser, @"Software\Classes");
     }
 
     /// <summary>
@@ -148,6 +173,44 @@ public static class UriSchemeRegistrar
             Username: cleanUser,
             Ticket: cleanTicket);
         return true;
+    }
+
+    /// <summary>
+    /// Registers <c>hnmo://</c> under <paramref name="baseKey"/>\<paramref name="classesSubKeyPath"/> when <paramref name="exePath"/> is a valid launcher path.
+    /// </summary>
+    /// <param name="exePath">Full path to <c>HNMO.exe</c>.</param>
+    /// <param name="baseKey">Target registry hive/root key.</param>
+    /// <param name="classesSubKeyPath">Relative subkey under <paramref name="baseKey"/> where protocol keys live.</param>
+    /// <returns><c>true</c> if registered; otherwise <c>false</c>.</returns>
+    [SupportedOSPlatform("windows")]
+    internal static bool RegisterPerUser(string? exePath, RegistryKey baseKey, string classesSubKeyPath = @"Software\Classes")
+    {
+        ArgumentNullException.ThrowIfNull(baseKey);
+        if (!ShouldRegisterExecutablePath(exePath))
+        {
+            return false;
+        }
+
+        var fullPath = Path.GetFullPath(exePath!.Trim());
+        try
+        {
+            using var classesRoot = baseKey.CreateSubKey(classesSubKeyPath);
+            using var root = classesRoot?.CreateSubKey(Scheme);
+            root?.SetValue(string.Empty, "URL:HNMO Protocol");
+            root?.SetValue("URL Protocol", string.Empty);
+
+            using var icon = root?.CreateSubKey("DefaultIcon");
+            icon?.SetValue(string.Empty, $"\"{fullPath}\",0");
+
+            using var command = root?.CreateSubKey(@"shell\open\command");
+            command?.SetValue(string.Empty, $"\"{fullPath}\" \"%1\"");
+            return true;
+        }
+        catch (Exception)
+        {
+            // Non-fatal if registry access is restricted in a sandbox.
+            return false;
+        }
     }
 
     private static Dictionary<string, string> ParseQueryString(string query)

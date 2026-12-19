@@ -11,6 +11,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.Persistence;
 
 /// <summary>Commits VIP debit, replay proof and owned timed grants in one existing account save.</summary>
@@ -27,6 +28,7 @@ using HNMO.Persistence;
 public sealed class VipWallet(VipConfiguration configuration, VipStateStore store, GameConfiguration gameConfiguration, ILogger logger)
 {
     private const string ReceiptKind = "vip-wallet-v1";
+    private const int MaxAuditEntries = 2000;
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> AccountGates = new();
     private static readonly ConditionalWeakTable<IPlayerContext, Dictionary<Guid, CashShopCoinGrant>> TrackedReceipts = new();
 
@@ -415,7 +417,8 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         var intent = proof.Intent;
         lock (store.SyncRoot)
         {
-            if (!store.Data.Payments.ContainsKey(intent.OperationId))
+            var isNewPayment = !store.Data.Payments.ContainsKey(intent.OperationId);
+            if (isNewPayment)
             {
                 store.Data.Payments[intent.OperationId] = intent.Plan;
                 store.Data.Audit.Add(new(
@@ -424,6 +427,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                     intent.Administration is null ? "purchase" : "grant",
                     intent.Administration?.Actor ?? "wallet",
                     intent.Administration?.Reason ?? intent.OperationId.ToString("N")));
+                TrimAuditLocked(store.Data);
             }
 
             // Rebuild a missing file projection only from an actual active account grant and its paid proof.
@@ -444,6 +448,21 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             {
                 logger.LogError(exception, "VIP payment {OperationId} is committed but its shared-state confirmation needs retry.", intent.OperationId);
                 return new("Pending");
+            }
+
+            if (isNewPayment)
+            {
+                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                {
+                    Id = $"vip-pay-{intent.OperationId:N}",
+                    TimestampUtc = nowUtc,
+                    Kind = ActivityKind.Administration,
+                    Account = intent.Plan.LoginName,
+                    ItemSummary = $"VIP level {intent.Plan.LevelId} ({intent.Plan.Days}d, {intent.Plan.Price} {intent.Plan.CoinType})",
+                    Details = intent.Administration is null
+                        ? $"Self-service VIP purchase (op={intent.OperationId:N})."
+                        : $"Admin VIP grant by {intent.Administration.Actor}: {intent.Administration.Reason}",
+                });
             }
         }
 
@@ -636,9 +655,11 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
     {
         lock (store.SyncRoot)
         {
-            if (store.Data.RemovedOperations.Add(intent.OperationId))
+            var isNewRemoval = store.Data.RemovedOperations.Add(intent.OperationId);
+            if (isNewRemoval)
             {
                 store.Data.Audit.Add(new(nowUtc, intent.LoginName, "remove", intent.Attribution.Actor, intent.Attribution.Reason));
+                TrimAuditLocked(store.Data);
             }
 
             // A late replay confirms the old receipt without erasing a newer subscription's projection.
@@ -658,8 +679,29 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 logger.LogError(exception, "VIP removal {OperationId} is committed but its shared-state projection needs retry.", intent.OperationId);
                 return new("Pending");
             }
+
+            if (isNewRemoval)
+            {
+                ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+                {
+                    Id = $"vip-rem-{intent.OperationId:N}",
+                    TimestampUtc = nowUtc,
+                    Kind = ActivityKind.Administration,
+                    Account = intent.LoginName,
+                    ItemSummary = "VIP removed",
+                    Details = $"VIP removed by {intent.Attribution.Actor}: {intent.Attribution.Reason}",
+                });
+            }
         }
 
         return new("Applied");
+    }
+
+    private static void TrimAuditLocked(VipState state)
+    {
+        if (state.Audit.Count > MaxAuditEntries)
+        {
+            state.Audit.RemoveRange(0, state.Audit.Count - MaxAuditEntries);
+        }
     }
 }

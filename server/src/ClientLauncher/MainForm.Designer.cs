@@ -1,449 +1,765 @@
+// <copyright file="MainForm.Designer.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
 #nullable enable
-namespace HNMO.ClientLauncher
+#pragma warning disable CA1416
+namespace HNMO.ClientLauncher;
+
+using System.Drawing;
+using System.Windows.Forms;
+
+partial class MainForm
 {
-    partial class MainForm
+    private System.ComponentModel.IContainer? components;
+    private Panel _topBarPanel = null!;
+    private Panel _brandTilePanel = null!;
+    private Label _brandLogoGlyphLabel = null!;
+    private Label _brandTitleLabel = null!;
+    private FlowLayoutPanel _topActionsPanel = null!;
+    private Button _settingsButton = null!;
+    private Button _supportButton = null!;
+    private Button _langToggleButton = null!;
+    private Panel _bodyScrollHost = null!;
+    private TableLayoutPanel _shellTable = null!;
+    private Panel _leftColumnPanel = null!;
+    private Panel _heroPanel = null!;
+    private Label _heroBadgeLabel = null!;
+    private Label _heroHeadlineLabel = null!;
+    private Label _heroSubtitleLabel = null!;
+    private FlowLayoutPanel _heroActionsPanel = null!;
+    private Button _viewServerNewsButton = null!;
+    private Button _resumeButton = null!;
+    private Panel _newsPreviewCard = null!;
+    private PictureBox _serverLogoBox = null!;
+    private Label _selectedServerEyebrowLabel = null!;
+    private Label _serverNameLabel = null!;
+    private Label _serverMetaLabel = null!;
+    private Label _serverDescriptionLabel = null!;
+    private Panel _newsDividerPanel = null!;
+    private Label _newsHeaderLabel = null!;
+    private Label _cachedNewsBadgeLabel = null!;
+    private Button _viewAllNewsButton = null!;
+    private Panel _newsPreviewInnerPanel = null!;
+    private Label _newsPreviewKindLabel = null!;
+    private Label _newsPreviewTimeLabel = null!;
+    private Label _newsPreviewTitleLabel = null!;
+    private Label _newsPreviewSummaryLabel = null!;
+    private Panel _playBoxCard = null!;
+    private Label _serversHeaderLabel = null!;
+    private Button _serverMenuButton = null!;
+    private FlowLayoutPanel _serverCardsPanel = null!;
+    private Label _seasonLabel = null!;
+    private FlowLayoutPanel _realmChipsPanel = null!;
+    private Label _offlineHintLabel = null!;
+    private Label _progressLabel = null!;
+    private ProgressBar _updateProgressBar = null!;
+    private Button _playButton = null!;
+    private TableLayoutPanel _secondaryWebTable = null!;
+    private Button _signInWebsiteButton = null!;
+    private Button _playInBrowserButton = null!;
+
+    // Hidden / modal-hosted controls preserved for DPAPI password fallback & support diagnostics.
+    private Panel _passwordRowPanel = null!;
+    private CheckBox _rememberMeCheckBox = null!;
+    private TextBox _usernameTextBox = null!;
+    private TextBox _passwordTextBox = null!;
+    private Button _repairButton = null!;
+    private Button _reportProblemButton = null!;
+    private Panel _footerBarPanel = null!;
+    private Label _developerCreditLabel = null!;
+
+    /// <summary>Releases managed and native resources owned by the form.</summary>
+    protected override void Dispose(bool disposing)
     {
-        private System.ComponentModel.IContainer? components = null;
-
-        private System.Windows.Forms.Panel _sidebarPanel = null!;
-        private System.Windows.Forms.Panel _brandBarPanel = null!;
-        private System.Windows.Forms.Label _brandBadgeLabel = null!;
-        private System.Windows.Forms.Label _brandTitleLabel = null!;
-        private System.Windows.Forms.Label _serversHeaderLabel = null!;
-        private System.Windows.Forms.ListBox _serversListBox = null!;
-        private System.Windows.Forms.Label _lanHeaderLabel = null!;
-        private System.Windows.Forms.ListBox _lanListBox = null!;
-        private System.Windows.Forms.Button _addServerButton = null!;
-        private System.Windows.Forms.Button _settingsButton = null!;
-        private System.Windows.Forms.Button _langToggleButton = null!;
-
-        private System.Windows.Forms.Panel _mainPanel = null!;
-        private System.Windows.Forms.PictureBox _serverLogoBox = null!;
-        private System.Windows.Forms.Label _serverNameLabel = null!;
-        private System.Windows.Forms.Label _serverStatusLabel = null!;
-        private System.Windows.Forms.Label _serverStatsLabel = null!;
-        private System.Windows.Forms.Label _serverDescriptionLabel = null!;
-        private System.Windows.Forms.Label _newsHeaderLabel = null!;
-        private System.Windows.Forms.Panel _newsCardPanel = null!;
-        private System.Windows.Forms.TextBox _newsTextBox = null!;
-        private System.Windows.Forms.Label _seasonLabel = null!;
-        private System.Windows.Forms.FlowLayoutPanel _realmChipsPanel = null!;
-        private System.Windows.Forms.Button _usePasswordToggleButton = null!;
-        private System.Windows.Forms.Panel _passwordRowPanel = null!;
-        private System.Windows.Forms.CheckBox _rememberMeCheckBox = null!;
-        private System.Windows.Forms.Label _usernameLabel = null!;
-        private System.Windows.Forms.TextBox _usernameTextBox = null!;
-        private System.Windows.Forms.Label _passwordLabel = null!;
-        private System.Windows.Forms.TextBox _passwordTextBox = null!;
-        private System.Windows.Forms.ProgressBar _updateProgressBar = null!;
-        private System.Windows.Forms.Label _progressLabel = null!;
-        private System.Windows.Forms.Button _playButton = null!;
-        private System.Windows.Forms.Button _signInWebsiteButton = null!;
-        private System.Windows.Forms.Button _repairButton = null!;
-        private System.Windows.Forms.Button _reportProblemButton = null!;
-        private System.Windows.Forms.LinkLabel _playInBrowserLink = null!;
-        private System.Windows.Forms.Label _developerCreditLabel = null!;
-
-        /// <summary>Clean up any resources being used.</summary>
-        protected override void Dispose(bool disposing)
+        this.CleanupNativeAndAsyncResources(disposing);
+        if (disposing && (this.components is not null))
         {
-            if (disposing && (this.components != null))
-            {
-                this.components.Dispose();
-            }
-
-            base.Dispose(disposing);
+            this.components.Dispose();
         }
 
-        private void InitializeComponent()
+        base.Dispose(disposing);
+    }
+
+    private void InitializeComponent()
+    {
+        this.components = new System.ComponentModel.Container();
+        var windowBg = Color.FromArgb(17, 22, 19);
+        var cardBg = Color.FromArgb(25, 31, 27);
+        var innerBg = Color.FromArgb(29, 37, 31);
+        var btnBg = Color.FromArgb(35, 44, 37);
+        var gold = Color.FromArgb(241, 198, 126);
+        var darkInk = Color.FromArgb(27, 23, 16);
+        var textLight = Color.FromArgb(237, 241, 233);
+        var textMuted = Color.FromArgb(163, 177, 166);
+        var borderMuted = Color.FromArgb(48, 59, 50);
+
+        this.SuspendLayout();
+        this.AutoScaleDimensions = new SizeF(96F, 96F);
+        this.AutoScaleMode = AutoScaleMode.Dpi;
+        this.ClientSize = new Size(980, 684);
+        this.MinimumSize = new Size(760, 420);
+        this.BackColor = windowBg;
+        this.ForeColor = textLight;
+        this.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
+        this.StartPosition = FormStartPosition.CenterScreen;
+        this.Name = "MainForm";
+        this.Text = "HNMO Launcher";
+        this.DoubleBuffered = true;
+
+        // Top Bar
+        this._topBarPanel = new Panel
         {
-            this._sidebarPanel = new System.Windows.Forms.Panel();
-            this._brandBarPanel = new System.Windows.Forms.Panel();
-            this._brandBadgeLabel = new System.Windows.Forms.Label();
-            this._brandTitleLabel = new System.Windows.Forms.Label();
-            this._serversHeaderLabel = new System.Windows.Forms.Label();
-            this._serversListBox = new System.Windows.Forms.ListBox();
-            this._lanHeaderLabel = new System.Windows.Forms.Label();
-            this._lanListBox = new System.Windows.Forms.ListBox();
-            this._addServerButton = new System.Windows.Forms.Button();
-            this._settingsButton = new System.Windows.Forms.Button();
-            this._langToggleButton = new System.Windows.Forms.Button();
+            Dock = DockStyle.Top,
+            Height = 56,
+            BackColor = Color.FromArgb(19, 24, 21),
+            Padding = new Padding(22, 10, 22, 10),
+        };
+        this._topBarPanel.Paint += this.TopBarBottomBorderPaint;
 
-            this._mainPanel = new System.Windows.Forms.Panel();
-            this._serverLogoBox = new System.Windows.Forms.PictureBox();
-            this._serverNameLabel = new System.Windows.Forms.Label();
-            this._serverStatusLabel = new System.Windows.Forms.Label();
-            this._serverStatsLabel = new System.Windows.Forms.Label();
-            this._serverDescriptionLabel = new System.Windows.Forms.Label();
-            this._newsHeaderLabel = new System.Windows.Forms.Label();
-            this._newsCardPanel = new System.Windows.Forms.Panel();
-            this._newsTextBox = new System.Windows.Forms.TextBox();
-            this._seasonLabel = new System.Windows.Forms.Label();
-            this._realmChipsPanel = new System.Windows.Forms.FlowLayoutPanel();
-            this._usePasswordToggleButton = new System.Windows.Forms.Button();
-            this._passwordRowPanel = new System.Windows.Forms.Panel();
-            this._rememberMeCheckBox = new System.Windows.Forms.CheckBox();
-            this._usernameLabel = new System.Windows.Forms.Label();
-            this._usernameTextBox = new System.Windows.Forms.TextBox();
-            this._passwordLabel = new System.Windows.Forms.Label();
-            this._passwordTextBox = new System.Windows.Forms.TextBox();
-            this._updateProgressBar = new System.Windows.Forms.ProgressBar();
-            this._progressLabel = new System.Windows.Forms.Label();
-            this._playButton = new System.Windows.Forms.Button();
-            this._signInWebsiteButton = new System.Windows.Forms.Button();
-            this._repairButton = new System.Windows.Forms.Button();
-            this._reportProblemButton = new System.Windows.Forms.Button();
-            this._playInBrowserLink = new System.Windows.Forms.LinkLabel();
-            this._developerCreditLabel = new System.Windows.Forms.Label();
+        this._brandTilePanel = new Panel
+        {
+            Location = new Point(22, 14),
+            Size = new Size(28, 28),
+            BackColor = gold,
+        };
+        this._brandLogoGlyphLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "H",
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            ForeColor = darkInk,
+            TextAlign = ContentAlignment.MiddleCenter,
+        };
+        this._brandTilePanel.Controls.Add(this._brandLogoGlyphLabel);
 
-            this._sidebarPanel.SuspendLayout();
-            this._brandBarPanel.SuspendLayout();
-            this._mainPanel.SuspendLayout();
-            this._newsCardPanel.SuspendLayout();
-            this._passwordRowPanel.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)this._serverLogoBox).BeginInit();
-            this.SuspendLayout();
+        this._brandTitleLabel = new Label
+        {
+            Location = new Point(60, 14),
+            Size = new Size(280, 28),
+            Text = "HNMO Launcher",
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            ForeColor = textLight,
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
 
-            var bgDark = System.Drawing.Color.FromArgb(18, 22, 31);
-            var bgSide = System.Drawing.Color.FromArgb(25, 31, 44);
-            var bgCard = System.Drawing.Color.FromArgb(31, 39, 55);
-            var borderColor = System.Drawing.Color.FromArgb(46, 56, 77);
-            var gold = System.Drawing.Color.FromArgb(224, 175, 76);
-            var textLight = System.Drawing.Color.FromArgb(229, 231, 235);
-            var textMuted = System.Drawing.Color.FromArgb(148, 163, 184);
+        this._topActionsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            Width = 340,
+            FlowDirection = FlowDirection.RightToLeft,
+            WrapContents = false,
+            Padding = new Padding(0, 2, 0, 2),
+            BackColor = Color.Transparent,
+        };
 
-            // Sidebar
-            this._sidebarPanel.BackColor = bgSide;
-            this._sidebarPanel.Dock = System.Windows.Forms.DockStyle.Left;
-            this._sidebarPanel.Width = 264;
+        this._langToggleButton = new Button
+        {
+            Size = new Size(76, 30),
+            Margin = new Padding(8, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Text = "EN / VI",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._langToggleButton.FlatAppearance.BorderColor = borderMuted;
+        this._langToggleButton.FlatAppearance.BorderSize = 1;
+        this._langToggleButton.Click += this.LangToggleButtonClick;
 
-            this._brandBarPanel.Location = new System.Drawing.Point(14, 14);
-            this._brandBarPanel.Size = new System.Drawing.Size(236, 28);
+        this._supportButton = new Button
+        {
+            Size = new Size(92, 30),
+            Margin = new Padding(8, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Text = "Support",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._supportButton.FlatAppearance.BorderColor = borderMuted;
+        this._supportButton.FlatAppearance.BorderSize = 1;
+        this._supportButton.Click += this.SupportButtonClick;
 
-            this._brandBadgeLabel.BackColor = gold;
-            this._brandBadgeLabel.ForeColor = bgDark;
-            this._brandBadgeLabel.Font = new System.Drawing.Font("Segoe UI", 10F, System.Drawing.FontStyle.Bold);
-            this._brandBadgeLabel.Location = new System.Drawing.Point(0, 2);
-            this._brandBadgeLabel.Size = new System.Drawing.Size(24, 24);
-            this._brandBadgeLabel.Text = "H";
-            this._brandBadgeLabel.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
+        this._settingsButton = new Button
+        {
+            Size = new Size(92, 30),
+            Margin = new Padding(8, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Text = "Settings",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._settingsButton.FlatAppearance.BorderColor = borderMuted;
+        this._settingsButton.FlatAppearance.BorderSize = 1;
+        this._settingsButton.Click += this.SettingsButtonClick;
 
-            this._brandTitleLabel.ForeColor = gold;
-            this._brandTitleLabel.Font = new System.Drawing.Font("Segoe UI", 11F, System.Drawing.FontStyle.Bold);
-            this._brandTitleLabel.Location = new System.Drawing.Point(32, 2);
-            this._brandTitleLabel.Size = new System.Drawing.Size(200, 24);
-            this._brandTitleLabel.Text = "HNMO Launcher";
-            this._brandTitleLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+        this._topActionsPanel.Controls.Add(this._langToggleButton);
+        this._topActionsPanel.Controls.Add(this._supportButton);
+        this._topActionsPanel.Controls.Add(this._settingsButton);
+        this._topBarPanel.Controls.Add(this._topActionsPanel);
+        this._topBarPanel.Controls.Add(this._brandTitleLabel);
+        this._topBarPanel.Controls.Add(this._brandTilePanel);
 
-            this._brandBarPanel.Controls.Add(this._brandBadgeLabel);
-            this._brandBarPanel.Controls.Add(this._brandTitleLabel);
+        // Main two-column shell inside scrollable viewport host
+        this._bodyScrollHost = new Panel
+        {
+            Dock = DockStyle.Fill,
+            AutoScroll = true,
+            BackColor = windowBg,
+        };
+        this._bodyScrollHost.SuspendLayout();
 
-            this._serversHeaderLabel.ForeColor = gold;
-            this._serversHeaderLabel.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this._serversHeaderLabel.Location = new System.Drawing.Point(14, 52);
-            this._serversHeaderLabel.Size = new System.Drawing.Size(236, 20);
-            this._serversHeaderLabel.Text = "Servers";
+        this._shellTable = new TableLayoutPanel
+        {
+            Location = new Point(0, 0),
+            Size = new Size(980, 628),
+            ColumnCount = 2,
+            RowCount = 1,
+            Padding = new Padding(16, 14, 16, 16),
+            BackColor = windowBg,
+        };
+        this._shellTable.SuspendLayout();
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 54F));
+        this._shellTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 46F));
+        this._shellTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-            this._serversListBox.BackColor = bgCard;
-            this._serversListBox.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this._serversListBox.DrawMode = System.Windows.Forms.DrawMode.OwnerDrawFixed;
-            this._serversListBox.ItemHeight = 44;
-            this._serversListBox.ForeColor = textLight;
-            this._serversListBox.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this._serversListBox.Location = new System.Drawing.Point(14, 76);
-            this._serversListBox.Size = new System.Drawing.Size(236, 210);
-            this._serversListBox.DrawItem += this.ServersListBoxDrawItem;
-            this._serversListBox.SelectedIndexChanged += this.ServersListBoxSelectedIndexChanged;
+        // Left column (Hero + Server Profile / News Preview)
+        this._leftColumnPanel = new Panel
+        {
+            Size = new Size(510, 590),
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 12, 0),
+            BackColor = windowBg,
+        };
+        this._leftColumnPanel.SuspendLayout();
 
-            this._lanHeaderLabel.ForeColor = textMuted;
-            this._lanHeaderLabel.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this._lanHeaderLabel.Location = new System.Drawing.Point(14, 296);
-            this._lanHeaderLabel.Size = new System.Drawing.Size(236, 20);
-            this._lanHeaderLabel.Text = "Found on your network";
+        // Hero Panel
+        this._heroPanel = new DoubleBufferedPanel
+        {
+            Location = new Point(0, 0),
+            Size = new Size(510, 310),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = cardBg,
+            Padding = new Padding(24, 22, 24, 22),
+        };
+        this._heroPanel.Paint += this.HeroPanelPaint;
 
-            this._lanListBox.BackColor = bgCard;
-            this._lanListBox.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this._lanListBox.ForeColor = textMuted;
-            this._lanListBox.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this._lanListBox.Location = new System.Drawing.Point(14, 320);
-            this._lanListBox.Size = new System.Drawing.Size(236, 92);
-            this._lanListBox.DoubleClick += this.LanListBoxDoubleClick;
+        this._heroBadgeLabel = new Label
+        {
+            Location = new Point(24, 22),
+            AutoSize = true,
+            MinimumSize = new Size(120, 26),
+            Padding = new Padding(10, 4, 10, 4),
+            BackColor = Color.FromArgb(29, 38, 32),
+            ForeColor = Color.FromArgb(158, 214, 174),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Text = "● Ready to play",
+        };
 
-            this._addServerButton.BackColor = bgSide;
-            this._addServerButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._addServerButton.FlatAppearance.BorderColor = gold;
-            this._addServerButton.ForeColor = gold;
-            this._addServerButton.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
-            this._addServerButton.Location = new System.Drawing.Point(14, 424);
-            this._addServerButton.Size = new System.Drawing.Size(236, 34);
-            this._addServerButton.Text = "+ Add server by URL";
-            this._addServerButton.Click += this.AddServerButtonClick;
+        this._heroHeadlineLabel = new Label
+        {
+            Location = new Point(22, 64),
+            Size = new Size(460, 46),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = Color.Transparent,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 22F, FontStyle.Bold),
+            Text = "Return to HNMO",
+        };
 
-            this._settingsButton.BackColor = bgCard;
-            this._settingsButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._settingsButton.FlatAppearance.BorderColor = borderColor;
-            this._settingsButton.ForeColor = textLight;
-            this._settingsButton.Location = new System.Drawing.Point(14, 466);
-            this._settingsButton.Size = new System.Drawing.Size(156, 34);
-            this._settingsButton.Text = "Settings";
-            this._settingsButton.Click += this.SettingsButtonClick;
+        this._heroSubtitleLabel = new Label
+        {
+            Location = new Point(24, 114),
+            Size = new Size(440, 44),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = Color.Transparent,
+            ForeColor = Color.FromArgb(204, 216, 207),
+            Font = new Font("Segoe UI", 10F, FontStyle.Regular),
+            Text = "Choose a server and season to continue your adventure with friends.",
+        };
 
-            this._langToggleButton.BackColor = bgSide;
-            this._langToggleButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._langToggleButton.FlatAppearance.BorderColor = gold;
-            this._langToggleButton.ForeColor = gold;
-            this._langToggleButton.Location = new System.Drawing.Point(178, 466);
-            this._langToggleButton.Size = new System.Drawing.Size(72, 34);
-            this._langToggleButton.Text = "EN / VI";
-            this._langToggleButton.Click += this.LangToggleButtonClick;
+        this._heroActionsPanel = new FlowLayoutPanel
+        {
+            Location = new Point(24, 242),
+            Size = new Size(462, 40),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            BackColor = Color.Transparent,
+            WrapContents = true,
+            Margin = new Padding(0),
+            Padding = new Padding(0),
+        };
 
-            this._sidebarPanel.Controls.AddRange(new System.Windows.Forms.Control[]
-            {
-                this._brandBarPanel,
-                this._serversHeaderLabel,
-                this._serversListBox,
-                this._lanHeaderLabel,
-                this._lanListBox,
-                this._addServerButton,
-                this._settingsButton,
-                this._langToggleButton,
-            });
+        this._viewServerNewsButton = new Button
+        {
+            AutoSize = true,
+            MinimumSize = new Size(140, 34),
+            Height = 34,
+            Padding = new Padding(12, 0, 12, 0),
+            Margin = new Padding(0, 0, 10, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Text = "View server news ›",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._viewServerNewsButton.FlatAppearance.BorderColor = borderMuted;
+        this._viewServerNewsButton.FlatAppearance.BorderSize = 1;
+        this._viewServerNewsButton.Click += this.ViewNewsButtonClick;
 
-            // Main panel
-            this._mainPanel.BackColor = bgDark;
-            this._mainPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+        this._resumeButton = new Button
+        {
+            AutoSize = true,
+            MinimumSize = new Size(130, 34),
+            Height = 34,
+            Padding = new Padding(12, 0, 12, 0),
+            Margin = new Padding(0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(40, 36, 24),
+            ForeColor = gold,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Text = "↻ Resume Season 6.3",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+            Visible = false,
+        };
+        this._resumeButton.FlatAppearance.BorderColor = Color.FromArgb(124, 101, 61);
+        this._resumeButton.FlatAppearance.BorderSize = 1;
+        this._resumeButton.Click += this.ResumeButtonClick;
 
-            this._serverLogoBox.BackColor = bgCard;
-            this._serverLogoBox.Location = new System.Drawing.Point(24, 18);
-            this._serverLogoBox.Size = new System.Drawing.Size(56, 56);
-            this._serverLogoBox.SizeMode = System.Windows.Forms.PictureBoxSizeMode.Zoom;
+        this._heroActionsPanel.Controls.Add(this._viewServerNewsButton);
+        this._heroActionsPanel.Controls.Add(this._resumeButton);
 
-            this._serverNameLabel.ForeColor = textLight;
-            this._serverNameLabel.Font = new System.Drawing.Font("Segoe UI", 17F, System.Drawing.FontStyle.Bold);
-            this._serverNameLabel.Location = new System.Drawing.Point(92, 16);
-            this._serverNameLabel.Size = new System.Drawing.Size(480, 32);
-            this._serverNameLabel.Text = "HNMO Launcher";
-            this._serverNameLabel.UseMnemonic = false;
+        this._heroPanel.Controls.Add(this._heroActionsPanel);
+        this._heroPanel.Controls.Add(this._heroSubtitleLabel);
+        this._heroPanel.Controls.Add(this._heroHeadlineLabel);
+        this._heroPanel.Controls.Add(this._heroBadgeLabel);
 
-            this._serverStatusLabel.ForeColor = System.Drawing.Color.FromArgb(74, 222, 128);
-            this._serverStatusLabel.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this._serverStatusLabel.Location = new System.Drawing.Point(94, 50);
-            this._serverStatusLabel.Size = new System.Drawing.Size(478, 20);
-            this._serverStatusLabel.Text = "Online";
+        // Selected Server Profile + Top News Preview Card
+        this._newsPreviewCard = new Panel
+        {
+            Location = new Point(0, 324),
+            Size = new Size(510, 266),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = cardBg,
+            Padding = new Padding(18, 16, 18, 16),
+        };
+        this._newsPreviewCard.Paint += this.CardBorderPaint;
 
-            this._serverStatsLabel.ForeColor = textMuted;
-            this._serverStatsLabel.Font = new System.Drawing.Font("Segoe UI", 9F);
-            this._serverStatsLabel.Location = new System.Drawing.Point(24, 84);
-            this._serverStatsLabel.Size = new System.Drawing.Size(548, 20);
-            this._serverStatsLabel.Text = "Players online: 0 | Ping: -- | Last played: Never";
+        this._serverLogoBox = new PictureBox
+        {
+            Location = new Point(18, 16),
+            Size = new Size(46, 46),
+            SizeMode = PictureBoxSizeMode.Zoom,
+            BackColor = innerBg,
+        };
 
-            this._serverDescriptionLabel.ForeColor = textLight;
-            this._serverDescriptionLabel.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this._serverDescriptionLabel.Location = new System.Drawing.Point(24, 108);
-            this._serverDescriptionLabel.Size = new System.Drawing.Size(548, 24);
-            this._serverDescriptionLabel.UseMnemonic = false;
-            this._serverDescriptionLabel.Text = string.Empty;
+        this._selectedServerEyebrowLabel = new Label
+        {
+            Location = new Point(74, 15),
+            Size = new Size(220, 16),
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8F, FontStyle.Regular),
+            Text = "Selected server",
+        };
 
-            this._newsHeaderLabel.ForeColor = gold;
-            this._newsHeaderLabel.Font = new System.Drawing.Font("Segoe UI", 9.5F, System.Drawing.FontStyle.Bold);
-            this._newsHeaderLabel.Location = new System.Drawing.Point(24, 138);
-            this._newsHeaderLabel.Size = new System.Drawing.Size(548, 20);
-            this._newsHeaderLabel.Text = "News";
+        this._serverNameLabel = new Label
+        {
+            Location = new Point(74, 31),
+            Size = new Size(414, 24),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 12F, FontStyle.Bold),
+            Text = "HNMO Launcher",
+            AutoEllipsis = true,
+        };
 
-            this._newsCardPanel.BackColor = bgCard;
-            this._newsCardPanel.Location = new System.Drawing.Point(24, 162);
-            this._newsCardPanel.Size = new System.Drawing.Size(548, 104);
-            this._newsCardPanel.Padding = new System.Windows.Forms.Padding(10, 8, 10, 8);
+        this._serverMetaLabel = new Label
+        {
+            Location = new Point(18, 68),
+            Size = new Size(472, 18),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            AutoEllipsis = true,
+        };
 
-            this._newsTextBox.BackColor = bgCard;
-            this._newsTextBox.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this._newsTextBox.Dock = System.Windows.Forms.DockStyle.Fill;
-            this._newsTextBox.ForeColor = textLight;
-            this._newsTextBox.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this._newsTextBox.Multiline = true;
-            this._newsTextBox.ReadOnly = true;
-            this._newsTextBox.TabStop = false;
-            this._newsCardPanel.Controls.Add(this._newsTextBox);
+        this._serverDescriptionLabel = new Label
+        {
+            Location = new Point(18, 88),
+            Size = new Size(472, 22),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            AutoEllipsis = true,
+        };
 
-            this._seasonLabel.ForeColor = textMuted;
-            this._seasonLabel.Font = new System.Drawing.Font("Segoe UI", 9.5F);
-            this._seasonLabel.Location = new System.Drawing.Point(24, 280);
-            this._seasonLabel.Size = new System.Drawing.Size(78, 28);
-            this._seasonLabel.Text = "Season:";
-            this._seasonLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+        this._newsDividerPanel = new Panel
+        {
+            Location = new Point(18, 114),
+            Size = new Size(474, 1),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = borderMuted,
+        };
 
-            this._realmChipsPanel.BackColor = bgDark;
-            this._realmChipsPanel.Location = new System.Drawing.Point(104, 276);
-            this._realmChipsPanel.Size = new System.Drawing.Size(468, 34);
-            this._realmChipsPanel.WrapContents = false;
+        this._newsHeaderLabel = new Label
+        {
+            Location = new Point(18, 124),
+            AutoSize = true,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "Server news",
+        };
 
-            this._usePasswordToggleButton.BackColor = bgDark;
-            this._usePasswordToggleButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._usePasswordToggleButton.FlatAppearance.BorderSize = 0;
-            this._usePasswordToggleButton.ForeColor = textMuted;
-            this._usePasswordToggleButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._usePasswordToggleButton.Location = new System.Drawing.Point(24, 314);
-            this._usePasswordToggleButton.Size = new System.Drawing.Size(220, 24);
-            this._usePasswordToggleButton.Text = "Use a password instead ▸";
-            this._usePasswordToggleButton.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this._usePasswordToggleButton.Click += this.UsePasswordToggleClick;
+        this._cachedNewsBadgeLabel = new Label
+        {
+            Location = new Point(164, 124),
+            AutoSize = true,
+            AutoEllipsis = true,
+            Padding = new Padding(6, 2, 6, 2),
+            BackColor = Color.FromArgb(42, 36, 22),
+            ForeColor = gold,
+            Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+            Text = "Saved from last connection",
+            Visible = false,
+        };
 
-            this._passwordRowPanel.BackColor = bgSide;
-            this._passwordRowPanel.Location = new System.Drawing.Point(24, 340);
-            this._passwordRowPanel.Size = new System.Drawing.Size(548, 36);
-            this._passwordRowPanel.Visible = false;
+        this._viewAllNewsButton = new Button
+        {
+            Location = new Point(406, 121),
+            Size = new Size(86, 26),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = cardBg,
+            ForeColor = gold,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Text = "View all ›",
+            TextAlign = ContentAlignment.MiddleRight,
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._viewAllNewsButton.FlatAppearance.BorderSize = 0;
+        this._viewAllNewsButton.Click += this.ViewNewsButtonClick;
 
-            this._usernameLabel.ForeColor = textMuted;
-            this._usernameLabel.Location = new System.Drawing.Point(8, 7);
-            this._usernameLabel.Size = new System.Drawing.Size(64, 22);
-            this._usernameLabel.Text = "Account:";
+        this._newsPreviewInnerPanel = new Panel
+        {
+            Location = new Point(18, 152),
+            Size = new Size(474, 94),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            BackColor = innerBg,
+            Padding = new Padding(12, 10, 12, 10),
+            Cursor = Cursors.Hand,
+        };
+        this._newsPreviewInnerPanel.Paint += this.CardBorderPaint;
+        this._newsPreviewInnerPanel.Click += this.ViewNewsButtonClick;
 
-            this._usernameTextBox.BackColor = bgCard;
-            this._usernameTextBox.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this._usernameTextBox.ForeColor = textLight;
-            this._usernameTextBox.Location = new System.Drawing.Point(74, 6);
-            this._usernameTextBox.Size = new System.Drawing.Size(130, 23);
+        this._newsPreviewKindLabel = new Label
+        {
+            Location = new Point(12, 10),
+            AutoSize = true,
+            Padding = new Padding(6, 1, 6, 1),
+            BackColor = Color.FromArgb(38, 48, 40),
+            ForeColor = gold,
+            Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
+            Text = "News",
+            Cursor = Cursors.Hand,
+        };
+        this._newsPreviewKindLabel.Click += this.ViewNewsButtonClick;
 
-            this._passwordLabel.ForeColor = textMuted;
-            this._passwordLabel.Location = new System.Drawing.Point(212, 7);
-            this._passwordLabel.Size = new System.Drawing.Size(68, 22);
-            this._passwordLabel.Text = "Password:";
+        this._newsPreviewTimeLabel = new Label
+        {
+            Location = new Point(120, 11),
+            Size = new Size(340, 16),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8F, FontStyle.Regular),
+            TextAlign = ContentAlignment.MiddleRight,
+            Cursor = Cursors.Hand,
+        };
+        this._newsPreviewTimeLabel.Click += this.ViewNewsButtonClick;
 
-            this._passwordTextBox.BackColor = bgCard;
-            this._passwordTextBox.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
-            this._passwordTextBox.ForeColor = textLight;
-            this._passwordTextBox.UseSystemPasswordChar = true;
-            this._passwordTextBox.Location = new System.Drawing.Point(282, 6);
-            this._passwordTextBox.Size = new System.Drawing.Size(130, 23);
+        this._newsPreviewTitleLabel = new Label
+        {
+            Location = new Point(12, 32),
+            Size = new Size(448, 22),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand,
+        };
+        this._newsPreviewTitleLabel.Click += this.ViewNewsButtonClick;
 
-            this._rememberMeCheckBox.ForeColor = textLight;
-            this._rememberMeCheckBox.Location = new System.Drawing.Point(420, 7);
-            this._rememberMeCheckBox.Size = new System.Drawing.Size(124, 22);
-            this._rememberMeCheckBox.Text = "Remember me";
-            this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
+        this._newsPreviewSummaryLabel = new Label
+        {
+            Location = new Point(12, 54),
+            Size = new Size(448, 34),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            AutoEllipsis = true,
+            Cursor = Cursors.Hand,
+        };
+        this._newsPreviewSummaryLabel.Click += this.ViewNewsButtonClick;
 
-            this._passwordRowPanel.Controls.AddRange(new System.Windows.Forms.Control[]
-            {
-                this._usernameLabel,
-                this._usernameTextBox,
-                this._passwordLabel,
-                this._passwordTextBox,
-                this._rememberMeCheckBox,
-            });
+        this._newsPreviewInnerPanel.Controls.Add(this._newsPreviewSummaryLabel);
+        this._newsPreviewInnerPanel.Controls.Add(this._newsPreviewTitleLabel);
+        this._newsPreviewInnerPanel.Controls.Add(this._newsPreviewTimeLabel);
+        this._newsPreviewInnerPanel.Controls.Add(this._newsPreviewKindLabel);
 
-            this._updateProgressBar.Location = new System.Drawing.Point(24, 382);
-            this._updateProgressBar.Size = new System.Drawing.Size(548, 10);
-            this._updateProgressBar.Visible = false;
+        this._newsPreviewCard.Controls.Add(this._newsPreviewInnerPanel);
+        this._newsPreviewCard.Controls.Add(this._viewAllNewsButton);
+        this._newsPreviewCard.Controls.Add(this._cachedNewsBadgeLabel);
+        this._newsPreviewCard.Controls.Add(this._newsHeaderLabel);
+        this._newsPreviewCard.Controls.Add(this._newsDividerPanel);
+        this._newsPreviewCard.Controls.Add(this._serverDescriptionLabel);
+        this._newsPreviewCard.Controls.Add(this._serverMetaLabel);
+        this._newsPreviewCard.Controls.Add(this._serverNameLabel);
+        this._newsPreviewCard.Controls.Add(this._selectedServerEyebrowLabel);
+        this._newsPreviewCard.Controls.Add(this._serverLogoBox);
 
-            this._progressLabel.ForeColor = textMuted;
-            this._progressLabel.Location = new System.Drawing.Point(24, 394);
-            this._progressLabel.Size = new System.Drawing.Size(548, 18);
-            this._progressLabel.Text = string.Empty;
+        this._leftColumnPanel.Controls.Add(this._newsPreviewCard);
+        this._leftColumnPanel.Controls.Add(this._heroPanel);
 
-            this._playButton.BackColor = gold;
-            this._playButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._playButton.FlatAppearance.BorderSize = 0;
-            this._playButton.ForeColor = bgDark;
-            this._playButton.Font = new System.Drawing.Font("Segoe UI", 10.5F, System.Drawing.FontStyle.Bold);
-            this._playButton.Location = new System.Drawing.Point(24, 416);
-            this._playButton.Size = new System.Drawing.Size(192, 52);
-            this._playButton.Text = "Play";
-            this._playButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this._playButton.Paint += this.PlayButtonPaint;
-            this._playButton.Click += this.PlayButtonClick;
+        // Right column: Play Box
+        this._playBoxCard = new Panel
+        {
+            Size = new Size(394, 590),
+            Dock = DockStyle.Fill,
+            BackColor = cardBg,
+            Padding = new Padding(18),
+        };
+        this._playBoxCard.SuspendLayout();
+        this._playBoxCard.Paint += this.CardBorderPaint;
 
-            this._signInWebsiteButton.BackColor = bgSide;
-            this._signInWebsiteButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._signInWebsiteButton.FlatAppearance.BorderColor = gold;
-            this._signInWebsiteButton.ForeColor = gold;
-            this._signInWebsiteButton.Font = new System.Drawing.Font("Segoe UI", 8.5F, System.Drawing.FontStyle.Bold);
-            this._signInWebsiteButton.Location = new System.Drawing.Point(224, 416);
-            this._signInWebsiteButton.Padding = new System.Windows.Forms.Padding(4, 2, 4, 2);
-            this._signInWebsiteButton.Size = new System.Drawing.Size(186, 52);
-            this._signInWebsiteButton.Text = "Sign in on the website";
-            this._signInWebsiteButton.Click += this.SignInWebsiteButtonClick;
+        this._serversHeaderLabel = new Label
+        {
+            Location = new Point(18, 16),
+            Size = new Size(280, 26),
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            Text = "Servers",
+        };
 
-            this._repairButton.BackColor = bgCard;
-            this._repairButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._repairButton.FlatAppearance.BorderColor = borderColor;
-            this._repairButton.ForeColor = textLight;
-            this._repairButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._repairButton.Location = new System.Drawing.Point(418, 414);
-            this._repairButton.Padding = new System.Windows.Forms.Padding(0);
-            this._repairButton.Size = new System.Drawing.Size(154, 27);
-            this._repairButton.Text = "Repair files";
-            this._repairButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this._repairButton.Click += this.RepairButtonClick;
+        this._serverMenuButton = new Button
+        {
+            Location = new Point(342, 14),
+            Size = new Size(34, 28),
+            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            Text = "⋯",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._serverMenuButton.FlatAppearance.BorderColor = borderMuted;
+        this._serverMenuButton.FlatAppearance.BorderSize = 1;
+        this._serverMenuButton.Click += this.ServerMenuButtonClick;
 
-            this._reportProblemButton.BackColor = bgCard;
-            this._reportProblemButton.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
-            this._reportProblemButton.FlatAppearance.BorderColor = borderColor;
-            this._reportProblemButton.ForeColor = textLight;
-            this._reportProblemButton.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._reportProblemButton.Location = new System.Drawing.Point(418, 445);
-            this._reportProblemButton.Padding = new System.Windows.Forms.Padding(0);
-            this._reportProblemButton.Size = new System.Drawing.Size(154, 27);
-            this._reportProblemButton.Text = "Report a problem";
-            this._reportProblemButton.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
-            this._reportProblemButton.Click += this.ReportProblemButtonClick;
+        this._serverCardsPanel = new FlowLayoutPanel
+        {
+            Location = new Point(18, 50),
+            Size = new Size(358, 288),
+            Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            BackColor = cardBg,
+        };
 
-            this._playInBrowserLink.LinkColor = gold;
-            this._playInBrowserLink.ActiveLinkColor = textLight;
-            this._playInBrowserLink.Location = new System.Drawing.Point(24, 478);
-            this._playInBrowserLink.Size = new System.Drawing.Size(320, 22);
-            this._playInBrowserLink.Text = "Play in the browser instead";
-            this._playInBrowserLink.LinkClicked += this.PlayInBrowserLinkClicked;
+        this._seasonLabel = new Label
+        {
+            Location = new Point(18, 346),
+            Size = new Size(358, 20),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            Text = "Choose season",
+        };
 
-            this._developerCreditLabel.ForeColor = textMuted;
-            this._developerCreditLabel.Font = new System.Drawing.Font("Segoe UI", 8.5F);
-            this._developerCreditLabel.Location = new System.Drawing.Point(24, 504);
-            this._developerCreditLabel.Size = new System.Drawing.Size(548, 22);
-            this._developerCreditLabel.Text = "Powered by HNMO, developed by HenryN";
-            this._developerCreditLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this._developerCreditLabel.UseMnemonic = false;
+        this._realmChipsPanel = new FlowLayoutPanel
+        {
+            Location = new Point(18, 370),
+            Size = new Size(358, 40),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            AutoScroll = false,
+            WrapContents = true,
+            BackColor = cardBg,
+        };
 
-            this._mainPanel.Controls.AddRange(new System.Windows.Forms.Control[]
-            {
-                this._serverLogoBox,
-                this._serverNameLabel,
-                this._serverStatusLabel,
-                this._serverStatsLabel,
-                this._serverDescriptionLabel,
-                this._newsHeaderLabel,
-                this._newsCardPanel,
-                this._seasonLabel,
-                this._realmChipsPanel,
-                this._usePasswordToggleButton,
-                this._passwordRowPanel,
-                this._updateProgressBar,
-                this._progressLabel,
-                this._playButton,
-                this._signInWebsiteButton,
-                this._repairButton,
-                this._reportProblemButton,
-                this._playInBrowserLink,
-                this._developerCreditLabel,
-            });
+        this._offlineHintLabel = new Label
+        {
+            Location = new Point(18, 414),
+            Size = new Size(358, 20),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = Color.FromArgb(245, 166, 143),
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
+            Text = string.Empty,
+            Visible = false,
+            AutoEllipsis = true,
+        };
 
-            this.AutoScaleDimensions = new System.Drawing.SizeF(7F, 15F);
-            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.ClientSize = new System.Drawing.Size(860, 534);
-            this.Controls.Add(this._mainPanel);
-            this.Controls.Add(this._sidebarPanel);
-            this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedSingle;
-            this.MaximizeBox = false;
-            this.Name = "MainForm";
-            this.StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen;
-            this.Text = "HNMO Launcher";
-            this._sidebarPanel.ResumeLayout(false);
-            this._brandBarPanel.ResumeLayout(false);
-            this._mainPanel.ResumeLayout(false);
-            this._newsCardPanel.ResumeLayout(false);
-            this._newsCardPanel.PerformLayout();
-            this._passwordRowPanel.ResumeLayout(false);
-            this._passwordRowPanel.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)this._serverLogoBox).EndInit();
-            this.ResumeLayout(false);
+        this._progressLabel = new Label
+        {
+            Location = new Point(18, 434),
+            Size = new Size(358, 18),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8F, FontStyle.Regular),
+            Text = string.Empty,
+            AutoEllipsis = true,
+        };
+
+        this._updateProgressBar = new ProgressBar
+        {
+            Location = new Point(18, 454),
+            Size = new Size(358, 10),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            Visible = false,
+        };
+
+        this._playButton = new Button
+        {
+            Location = new Point(18, 470),
+            Size = new Size(358, 48),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = gold,
+            ForeColor = darkInk,
+            Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+            Text = "▷ Play",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._playButton.FlatAppearance.BorderColor = gold;
+        this._playButton.FlatAppearance.BorderSize = 1;
+        this._playButton.Click += this.PlayButtonClick;
+        this._playButton.Paint += this.PlayButtonPaint;
+
+        this._secondaryWebTable = new TableLayoutPanel
+        {
+            Location = new Point(18, 528),
+            Size = new Size(358, 36),
+            Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
+            ColumnCount = 2,
+            RowCount = 1,
+            Margin = new Padding(0),
+            BackColor = cardBg,
+        };
+        this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        this._secondaryWebTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        this._secondaryWebTable.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+        this._signInWebsiteButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(0, 0, 5, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            Text = "Web sign in",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._signInWebsiteButton.FlatAppearance.BorderColor = borderMuted;
+        this._signInWebsiteButton.FlatAppearance.BorderSize = 1;
+        this._signInWebsiteButton.Click += this.SignInWebsiteButtonClick;
+
+        this._playInBrowserButton = new Button
+        {
+            Dock = DockStyle.Fill,
+            Margin = new Padding(5, 0, 0, 0),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = btnBg,
+            ForeColor = textLight,
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular),
+            Text = "Play on web ›",
+            UseVisualStyleBackColor = false,
+            Cursor = Cursors.Hand,
+        };
+        this._playInBrowserButton.FlatAppearance.BorderColor = borderMuted;
+        this._playInBrowserButton.FlatAppearance.BorderSize = 1;
+        this._playInBrowserButton.Click += this.PlayInBrowserButtonClick;
+
+        this._secondaryWebTable.Controls.Add(this._signInWebsiteButton, 0, 0);
+        this._secondaryWebTable.Controls.Add(this._playInBrowserButton, 1, 0);
+
+        this._playBoxCard.Controls.Add(this._secondaryWebTable);
+        this._playBoxCard.Controls.Add(this._playButton);
+        this._playBoxCard.Controls.Add(this._updateProgressBar);
+        this._playBoxCard.Controls.Add(this._progressLabel);
+        this._playBoxCard.Controls.Add(this._offlineHintLabel);
+        this._playBoxCard.Controls.Add(this._realmChipsPanel);
+        this._playBoxCard.Controls.Add(this._seasonLabel);
+        this._playBoxCard.Controls.Add(this._serverCardsPanel);
+        this._playBoxCard.Controls.Add(this._serverMenuButton);
+        this._playBoxCard.Controls.Add(this._serversHeaderLabel);
+
+        this._shellTable.Controls.Add(this._leftColumnPanel, 0, 0);
+        this._shellTable.Controls.Add(this._playBoxCard, 1, 0);
+
+        // Hidden auxiliary controls managed for password fallback & support diagnostics
+        this._passwordRowPanel = new Panel { Visible = false, Width = 360, Height = 90 };
+        this._rememberMeCheckBox = new CheckBox { Checked = false };
+        this._rememberMeCheckBox.CheckedChanged += this.RememberMeCheckedChanged;
+        this._usernameTextBox = new TextBox { Width = 240 };
+        this._passwordTextBox = new TextBox { Width = 240, UseSystemPasswordChar = true };
+        this._repairButton = new Button { Text = "Repair files" };
+        this._repairButton.Click += this.RepairButtonClick;
+        this._reportProblemButton = new Button { Text = "Report a problem" };
+        this._reportProblemButton.Click += this.ReportProblemButtonClick;
+
+        this._footerBarPanel = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 26,
+            BackColor = windowBg,
+            Padding = new Padding(22, 0, 22, 4),
+        };
+        this._developerCreditLabel = new Label
+        {
+            Dock = DockStyle.Fill,
+            ForeColor = textMuted,
+            Font = new Font("Segoe UI", 8.5F),
+            Text = "Powered by HNMO, developed by HenryN",
+            TextAlign = ContentAlignment.MiddleLeft,
+            UseMnemonic = false,
+        };
+        this._footerBarPanel.Controls.Add(this._developerCreditLabel);
+
+        this.Controls.Add(this._bodyScrollHost);
+        this._bodyScrollHost.Controls.Add(this._shellTable);
+        this.Controls.Add(this._footerBarPanel);
+        this.Controls.Add(this._topBarPanel);
+        this._playBoxCard.ResumeLayout(false);
+        this._leftColumnPanel.ResumeLayout(false);
+        this._shellTable.ResumeLayout(false);
+        this._bodyScrollHost.ResumeLayout(false);
+        this.ResumeLayout(false);
+        this.PerformLayout();
+    }
+
+    private sealed class DoubleBufferedPanel : Panel
+    {
+        public DoubleBufferedPanel()
+        {
+            this.DoubleBuffered = true;
+            this.ResizeRedraw = true;
         }
+    }
     }
 }

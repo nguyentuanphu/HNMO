@@ -101,6 +101,7 @@ public class GameContext : AsyncDisposable, IGameContext
     /// Changed under <see cref="_loginStateLock"/>, read without it.
     /// </summary>
     private int _loggedInPlayerCount;
+    private int _humanLoggedInPlayerCount;
 
     /// <summary>
     /// The number of entries of <see cref="_waitingPlayers"/>, see <see cref="WaitingForLoginCount"/>.
@@ -239,6 +240,17 @@ public class GameContext : AsyncDisposable, IGameContext
 
     /// <inheritdoc />
     public int LoggedInPlayerCount => Volatile.Read(ref this._loggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int HumanLoggedInPlayerCount => Volatile.Read(ref this._humanLoggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int BotLoggedInPlayerCount => Math.Max(0, this.LoggedInPlayerCount - this.HumanLoggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int LoadIndicatorPlayerCount => Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(this)
+        ? Volatile.Read(ref this._loggedInPlayerCount)
+        : Volatile.Read(ref this._humanLoggedInPlayerCount);
 
     /// <inheritdoc />
     public int WaitingForLoginCount => Volatile.Read(ref this._waitingForLoginCount);
@@ -639,6 +651,7 @@ public class GameContext : AsyncDisposable, IGameContext
                 if (changed)
                 {
                     this._loggedInPlayerCount++;
+                    this._humanLoggedInPlayerCount = this._loggedInPlayers.Count(p => p.Account?.IsBot != true);
                 }
             }
             else
@@ -687,6 +700,7 @@ public class GameContext : AsyncDisposable, IGameContext
         }
 
         this._loggedInPlayerCount--;
+        this._humanLoggedInPlayerCount = this._loggedInPlayers.Count(p => p.Account?.IsBot != true);
         if (this._takeovers.Remove(player, out var takeover))
         {
             // The login which takes over its place needs a place of its own now - in the same step, so

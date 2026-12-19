@@ -187,7 +187,10 @@ internal static class BotJewelHandler
         // 1. Bless - free progress: push the weakest equipped piece towards +6.
         if (blessLeft > 0
             && blessStock.Count > 0
-            && equipped.Where(i => i.CanLevelBeUpgraded() && i.Level <= BlessMaxTargetLevel && StaysWearable(player, i))
+            && equipped.Where(i => i.CanLevelBeUpgraded()
+                                   && i.Level <= BlessMaxTargetLevel
+                                   && BotFairnessRules.IsGearAllowed(player, i, i.Level + 1)
+                                   && StaysWearable(player, i))
                 .OrderBy(i => i.Level)
                 .FirstOrDefault() is { } blessTarget)
         {
@@ -201,6 +204,7 @@ internal static class BotJewelHandler
             && equipped.Where(i => i.CanLevelBeUpgraded()
                                    && i.Level >= SoulMinTargetLevel
                                    && i.Level <= (HasLuck(i) ? SoulMaxTargetLevelLucky : SoulMaxTargetLevelPlain)
+                                   && BotFairnessRules.IsGearAllowed(player, i, i.Level + 1)
                                    && StaysWearable(player, i))
                 .OrderByDescending(HasLuck)
                 .ThenBy(i => i.Level)
@@ -214,7 +218,9 @@ internal static class BotJewelHandler
         // keeps the jewel.
         if (lifeLeft > 0
             && lifeStock.Count >= MinLifeStock
-            && equipped.Where(i => i.IsWearable() && i.Level >= LifeMinTargetLevel)
+            && equipped.Where(i => i.IsWearable()
+                                   && i.Level >= LifeMinTargetLevel
+                                   && BotFairnessRules.IsGearAllowed(player, i))
                 .OrderByDescending(i => i.Level)
                 .FirstOrDefault() is { } lifeTarget)
         {

@@ -110,6 +110,33 @@ public class TrayStateTests
     }
 
     [Test]
+    public void HostWindowV2HelpersFormatCountdownBackupDumpBadgeRestoreAndHostBadgeCorrectly()
+    {
+        Assert.That(TrayState.FormatCountdownClock(295), Is.EqualTo("4:55"));
+        Assert.That(TrayState.FormatCountdownClock(0), Is.EqualTo("0:00"));
+        Assert.That(TrayState.FormatCountdownClock(null), Is.EqualTo("0:00"));
+
+        Assert.That(TrayState.FormatBackupSize(1536), Is.EqualTo("2 KB"));
+        Assert.That(TrayState.FormatBackupSize(2 * 1024 * 1024), Is.EqualTo("2.0 MB"));
+        Assert.That(TrayState.FormatBackupClockTime("2026-12-16 09:42"), Is.EqualTo("09:42"));
+
+        Assert.That(TrayState.FormatBackupDumpBadge(true, "en"), Is.EqualTo("DB dump included"));
+        Assert.That(TrayState.FormatBackupDumpBadge(false, "en"), Is.EqualTo("Config only (no DB)"));
+        Assert.That(TrayState.FormatBackupDumpBadge(true, "vi"), Is.EqualTo("Có sao lưu CSDL"));
+        Assert.That(TrayState.FormatBackupDumpBadge(false, "vi"), Is.EqualTo("Chỉ cấu hình (không CSDL)"));
+
+        Assert.That(TrayState.BuildRestoreConfirmationMessage("b1.zip", "2026-12-16 09:42", 4096, true, "en"), Does.Contain("database.sql"));
+        Assert.That(TrayState.BuildRestoreConfirmationMessage("b2.zip", "2026-12-16 09:42", 4096, false, "en"), Does.Contain("ONLY"));
+
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, desktopReady: true, webGame: true, maintenanceMode: false, "en"), Is.EqualTo(("Host running", "healthy")));
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, desktopReady: true, webGame: false, maintenanceMode: false, "en"), Is.EqualTo(("Check connection", "warn")));
+        Assert.That(TrayState.ResolveHostBadge(TrayStatus.Ready, desktopReady: true, webGame: false, maintenanceMode: true, "en"), Is.EqualTo(("Maintenance", "warn")));
+        Assert.That(TrayState.RealmStateLabel("ready", null, "en"), Is.EqualTo("Running"));
+        Assert.That(TrayState.RealmStateLabel("ready", null, "vi"), Is.EqualTo("Đang chạy"));
+        Assert.That(TrayState.RealmStateLabel("off", null, "en"), Is.EqualTo("Off"));
+    }
+
+    [Test]
     public void ReadsAndFormatsLastShutdownFailureForRealmAndPostgresInEnAndVi()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-shutdown-" + Guid.NewGuid().ToString("N"));

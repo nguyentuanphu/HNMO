@@ -1,16 +1,19 @@
 // The (i) button: the HNMO guide (public/guide.html) over the game — what to play and what each
 // feature does. An HNMO extra; the page loads on first open.
 
+import { syncOpenPanelState } from './rml.js';
+
 export function setUpGuide(): void {
   const button = document.getElementById('guideButton');
   const overlay = document.getElementById('guide');
   const frame = overlay?.querySelector('iframe');
   const close = overlay?.querySelector<HTMLButtonElement>('.close');
   if (!button || !overlay || !frame || !close) return;
-  const hide = () => { overlay.hidden = true; };
+  const hide = () => { overlay.hidden = true; syncOpenPanelState(); };
   const toggle = () => {
     if (frame.getAttribute('src') !== 'guide.html') frame.setAttribute('src', 'guide.html');
     overlay.hidden = !overlay.hidden;
+    syncOpenPanelState();
   };
   button.addEventListener('click', toggle);
   // The login screen links to it too.
