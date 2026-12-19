@@ -5944,4 +5944,40 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Bảo mật tài khoản</value>
   </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Lối chơi cổ điển 4 lớp nhân vật (0.97d)</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Classic 0.97d đang tắt</value>
+  </data>
+  <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
+    <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
+  </data>
+  <data name="SeasonsBackgroundBadge" xml:space="preserve">
+    <value>Chạy nền</value>
+  </data>
+  <data name="SeasonsHubLinkBannerLabel" xml:space="preserve">
+    <value>HNMO Hub (Google):</value>
+  </data>
+  <data name="SeasonsHubLinkStatusLinked" xml:space="preserve">
+    <value>Đã liên kết — mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
+    <value>Chưa liên kết — máy chủ ngoại tuyến hoặc chưa liên kết chỉ chạy được 1 season mỗi lần. Đăng nhập Google qua HNMO Hub để mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLinkManageCta" xml:space="preserve">
+    <value>Quản lý liên kết Hub</value>
+  </data>
+  <data name="SeasonsHubLinkSignInCta" xml:space="preserve">
+    <value>Đăng nhập Google (HNMO Hub)</value>
+  </data>
+  <data name="SeasonsHubLimitToggleHint" xml:space="preserve">
+    <value>Giới hạn chưa liên kết: hãy tắt các season đang bật khác trước hoặc liên kết tài khoản HNMO Hub (Google) để mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
+    <value>Arena cần bật cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
+  </data>
 </root>

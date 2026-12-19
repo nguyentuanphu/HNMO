@@ -24101,6 +24101,22 @@ var BASE_CSS = `
 :where(.rml-body) :where(.counter-scaled) { transform: scale(calc(1 / var(--root-scale, 1))); }
 :where(.rml-body) :where(button, input) { font: inherit; }
 .rml-body .hidden { display: none !important; }
+@media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 820px) {
+  .rml-body:not(.stage):not(.hud-board) #panel {
+    max-width: calc((100vw - 16px) / var(--root-scale, 1));
+    max-height: calc((100vh - 20px) / var(--root-scale, 1));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+@media (max-height: 520px), (max-width: 820px) {
+  .rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel {
+    max-width: calc((100vw - 16px) / var(--root-scale, 1));
+    max-height: calc((100vh - 20px) / var(--root-scale, 1));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
@@ -24156,7 +24172,7 @@ function onSeasonChange(listener) {
   listeners.push(listener);
 }
 function seasonDataUrl(url) {
-  if (season === "s6" || !url.startsWith("/data/") || url.startsWith("/data/s9/")) return url;
+  if (season === "s6" || season === "classic" || !url.startsWith("/data/") || url.startsWith("/data/s9/")) return url;
   return `/data/${season}/${url.slice("/data/".length)}`;
 }
 

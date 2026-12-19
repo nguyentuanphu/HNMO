@@ -14,8 +14,9 @@
         var name = NameOf(panel.Season);
         if (panel.Url is null)
         {
+            var offText = panel.Season switch { HnmoSeasonInstance.Arena => Resources.ArenaOff, HnmoSeasonInstance.Classic => Resources.ClassicOff, _ => Resources.SeasonNineOff };
             <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
-                  title="@OffTitle(panel.Season)">@name</span>
+                  title="@offText">@name</span>
         }
         else if (panel.IsCurrent)
         {
@@ -47,6 +48,7 @@
     {
         HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
         HnmoSeasonInstance.Arena => Resources.ArenaButton,
+        HnmoSeasonInstance.Classic => Resources.ClassicButton,
         _ => Resources.SeasonSixButton,
     };
 
