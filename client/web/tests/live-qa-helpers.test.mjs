@@ -1,0 +1,315 @@
+// Pure logic unit tests and source-hygiene invariants for live real-server E2E & soak suites.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  buildRealmSoakPlan,
+  evaluateMemoryGrowth,
+  parseSoakArgs,
+  scanLogForErrors,
+} from '../../../tools/soak/run-4realm-soak.mjs';
+import {
+  ALL_QA_PHASES,
+  buildLiveQaPlan,
+  parseLiveQaArgs,
+  sanitizeQaReportText,
+  writeQaSummaryReport,
+} from '../../../tools/soak/run-live-108-qa.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '../../..');
+const e2eDir = path.join(__dirname, 'e2e');
+const releaseDir = path.join(__dirname, 'release');
+
+const LIVE_SPEC_FILES = [
+  'live-gameplay-full.spec.ts',
+  'live-events-end-to-end.spec.ts',
+  'mobile-hud-interactive.spec.ts',
+  'live-108-system-parity.spec.ts',
+];
+const WEBSITE_THEME_SPEC_FILES = ['website-all-themes-datapoints.spec.ts'];
+const LIVE_HELPER_FILES = ['liveHelpers.ts', 'mobileHudHelpers.ts'];
+const RELEASE_LIVE_FILES = ['bot-30m-soak.spec.ts'];
+
+function evaluateCompatibility(seasonColumn, eventKey) {
+  if (seasonColumn === 'arena') {
+    return { supported: false, reason: 'Arena realm disables normal S6/S9 events.' };
+  }
+  if (seasonColumn === 'classic' && (eventKey === 'chaosCastle' || eventKey === 'illusionTemple')) {
+    return { supported: false, reason: `Classic omits ${eventKey}.` };
+  }
+  return { supported: true };
+}
+
+function resolveColumn(envColumn, serverVersion, serverTitle, maximumLevel) {
+  const norm = (envColumn ?? '').trim().toLowerCase();
+  if (norm === 's9') return 's9';
+  if (norm === 'arena') return 'arena';
+  if (norm === 'classic' || norm === '097d' || norm === 'v097d') return 'classic';
+  const ver = (serverVersion ?? '').trim().toLowerCase();
+  if (ver === 'classic' || ver === '0.97d' || ver === '097d') return 'classic';
+  if (serverTitle && /\b(classic|0\.97d|v097d)\b/i.test(serverTitle)) return 'classic';
+  if (maximumLevel === 350) return 'classic';
+  return 's6';
+}
+
+function sawHpDropFromBaseline(initialHealth, observedHp, dead) {
+  const baseline = initialHealth >= 0 ? initialHealth : 1;
+  return (observedHp >= 0 && observedHp < baseline) || dead;
+}
+
+test('season and compatibility matrix handles S6.3, S9, Classic (0.97d), and Arena cleanly', () => {
+  assert.equal(resolveColumn(undefined, undefined, 'Season 6.3 World 1', 400), 's6');
+  assert.equal(resolveColumn('s9', undefined, undefined), 's9');
+  assert.equal(resolveColumn('arena', undefined, undefined), 'arena');
+  assert.equal(resolveColumn(undefined, '0.97d', undefined), 'classic');
+  assert.equal(resolveColumn(undefined, undefined, 'Origin (Classic 0.97d)'), 'classic');
+  assert.equal(resolveColumn(undefined, undefined, 'MU Origin', 350), 'classic');
+
+  for (const col of ['s6', 's9']) {
+    for (const ev of ['bloodCastle', 'devilSquare', 'chaosCastle', 'illusionTemple']) {
+      assert.equal(evaluateCompatibility(col, ev).supported, true, `${col} must run ${ev}`);
+    }
+  }
+
+  for (const ev of ['bloodCastle', 'devilSquare', 'chaosCastle', 'illusionTemple']) {
+    assert.equal(evaluateCompatibility('arena', ev).supported, false, `arena must skip ${ev}`);
+  }
+
+  assert.equal(evaluateCompatibility('classic', 'bloodCastle').supported, true);
+  assert.equal(evaluateCompatibility('classic', 'devilSquare').supported, true);
+  assert.equal(evaluateCompatibility('classic', 'chaosCastle').supported, false);
+  assert.equal(evaluateCompatibility('classic', 'illusionTemple').supported, false);
+});
+
+test('HP drop baseline refuses false positives for pre-injured targets and confirms real drops', () => {
+  assert.equal(sawHpDropFromBaseline(-1, -1, false), false);
+  assert.equal(sawHpDropFromBaseline(-1, 0.85, false), true);
+  assert.equal(sawHpDropFromBaseline(0.6, 0.6, false), false);
+  assert.equal(sawHpDropFromBaseline(0.6, 0.4, false), true);
+  assert.equal(sawHpDropFromBaseline(0.6, 0, true), true);
+});
+
+test('4-realm soak orchestrator builds dry-run plans, checks memory growth, and flags log errors', () => {
+  const opts = parseSoakArgs(['--dry-run', '--realms=s6,classic,arena', '--duration-ms=120000', '--with-bot-soak', '--no-killall'], {});
+  const plan = buildRealmSoakPlan(opts);
+  assert.equal(plan.length, 3);
+  assert.equal(plan[0].env.HNMO_SEASON_COLUMN, 's6');
+  assert.equal(plan[1].env.HNMO_SEASON_COLUMN, 'classic');
+  assert.equal(plan[2].env.HNMO_SEASON_COLUMN, 'arena');
+  assert.equal(plan[0].env.HNMO_LIVE_NO_KILLALL, '1');
+  assert.ok(plan[0].command.includes('tests/release/bot-30m-soak.spec.ts'));
+
+  assert.equal(evaluateMemoryGrowth([200, 240, 260], 100).ok, true);
+  assert.equal(evaluateMemoryGrowth([200, 350], 100).ok, false);
+
+  const hits = scanLogForErrors('[Information] ok\n[Error] boom\n[Fatal] halt\n');
+  assert.equal(hits.length, 2);
+});
+
+function findOverlappingRects(rects, minOverlapPx = 1) {
+  const overlaps = [];
+  for (let i = 0; i < rects.length; i++) {
+    for (let j = i + 1; j < rects.length; j++) {
+      const a = rects[i];
+      const b = rects[j];
+      const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (overlapX > minOverlapPx && overlapY > minOverlapPx) {
+        overlaps.push({ a: a.name, b: b.name, overlapX, overlapY });
+      }
+    }
+  }
+  return overlaps;
+}
+
+function isWithinViewport(rect, viewport, tolerancePx = 2) {
+  return (
+    rect.left >= -tolerancePx
+    && rect.top >= -tolerancePx
+    && rect.right <= viewport.width + tolerancePx
+    && rect.bottom <= viewport.height + tolerancePx
+  );
+}
+
+function isInsideCenterPlayArea(rect, viewport) {
+  const center = {
+    left: viewport.width * 0.3,
+    right: viewport.width * 0.7,
+    top: viewport.height * 0.3,
+    bottom: viewport.height * 0.7,
+  };
+  return (
+    rect.left < center.right
+    && rect.right > center.left
+    && rect.top < center.bottom
+    && rect.bottom > center.top
+  );
+}
+
+test('mobile HUD landscape geometry guards detect collisions, clipping, and center obstruction', () => {
+  const cleanCornerHud = [
+    { name: 'hero', left: 8, top: 6, right: 182, bottom: 64, width: 174, height: 58 },
+    { name: 'menu', left: 750, top: 6, right: 790, bottom: 46, width: 40, height: 40 },
+    { name: 'stick', left: 12, top: 282, right: 108, bottom: 378, width: 96, height: 96 },
+    { name: 'fight', left: 770, top: 316, right: 834, bottom: 380, width: 64, height: 64 },
+  ];
+  assert.deepEqual(findOverlappingRects(cleanCornerHud, 1), []);
+  for (const r of cleanCornerHud) {
+    assert.equal(isWithinViewport(r, { width: 844, height: 390 }), true);
+    assert.equal(isInsideCenterPlayArea(r, { width: 844, height: 390 }), false);
+  }
+
+  const collidingSkillArc = [
+    { name: 's2', left: 696, top: 301, right: 736, bottom: 341, width: 40, height: 40 },
+    { name: 's3', left: 718, top: 264, right: 758, bottom: 304, width: 40, height: 40 },
+  ];
+  const detected = findOverlappingRects(collidingSkillArc, 1);
+  assert.equal(detected.length, 1);
+  assert.deepEqual({ overlapX: detected[0].overlapX, overlapY: detected[0].overlapY }, { overlapX: 18, overlapY: 3 });
+
+  assert.equal(isWithinViewport({ name: 'clipped', left: 0, top: 0, right: 200, bottom: 429, width: 200, height: 429 }, { width: 844, height: 390 }), false);
+  assert.equal(isInsideCenterPlayArea({ name: 'centerModal', left: 320, top: 150, right: 500, bottom: 250, width: 180, height: 100 }, { width: 844, height: 390 }), true);
+});
+
+test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and soak modes and parses --summary-out', () => {
+  const quick = parseLiveQaArgs(['--dry-run', '--mode=quick', '--summary-out', 'docs/reference/qa-logs/quick.md'], {});
+  const quickPlan = buildLiveQaPlan(quick);
+  assert.deepEqual(quick.phases, ['unit']);
+  assert.equal(quick.summaryOut, 'docs/reference/qa-logs/quick.md');
+  assert.equal(quickPlan.some((s) => s.id === 'unit:typecheck'), true);
+  assert.equal(quickPlan.some((s) => s.phase === 'soak'), false);
+
+  const soak = parseLiveQaArgs(['--dry-run', '--mode=soak', '--realms=s6,arena,classic', '--duration-ms=1800000', '--summary-out=docs/reference/qa-logs/soak.json'], {});
+  const soakPlan = buildLiveQaPlan(soak);
+  assert.deepEqual(soak.phases, ALL_QA_PHASES);
+  assert.equal(soak.summaryOut, 'docs/reference/qa-logs/soak.json');
+  assert.equal(soakPlan.some((s) => s.id === 'themes:website-all-6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:s6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'events:s6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:arena'), false);
+  assert.equal(soakPlan.some((s) => s.id === 'events:arena'), false);
+  assert.equal(soakPlan.some((s) => s.id === 'mobile:arena'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'gameplay:classic'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'autoplay:window1-s6'), true);
+  assert.equal(soakPlan.some((s) => s.id === 'parity:108-system'), true);
+  const soakStep = soakPlan.find((s) => s.phase === 'soak');
+  assert.ok(soakStep && soakStep.env.BOT_SOAK_DURATION_MS === '1800000');
+  assert.throws(() => parseLiveQaArgs(['--summary-out'], {}));
+});
+
+test('QA summary sanitizer redacts local paths, worktrees, handles, GitHub URLs, secrets, and external IPs for qa-logs', () => {
+  const ghHost = ['github', 'com'].join('.');
+  const wsWord = ['Work', 'Space'].join('');
+  const handle = ['nguyen', 'tuan', 'phu'].join('');
+  const wtName = ['HNMO', '108', 'live', 'qa', 'spec'].join('-');
+  const winPrefix = ['C', ':\\\\Users\\\\', 'ng', 'uye\\\\', wsWord, '\\\\', wtName, '\\\\client'].join('');
+  const msysPrefix = ['/d/', wsWord, '/', wtName, '/log.txt'].join('');
+  const unixHome = ['/Users/', handle, '/src'].join('');
+  const url = `https://${ghHost}/${handle}/HNMO/issues/1`;
+  const token = ['ghp', '_1234567890abcdef123456'].join('');
+  const extIp = [8, 8, 8, 8].join('.');
+
+  const dirty = [
+    `fail at ${winPrefix}`,
+    `msys ${msysPrefix}`,
+    `unix ${unixHome}`,
+    `actor @${handle} url ${url}`,
+    `secret token=${token} ext ${extIp} local 127.0.0.1 private 192.168.1.50 ver Version=1.0.8.0`,
+  ].join('\n');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-qa-summary-'));
+  try {
+    const outPath = path.join(tmpDir, 'summary.md');
+    const written = writeQaSummaryReport(outPath, {
+      status: 'fail',
+      mode: 'standard',
+      realms: ['s6'],
+      phases: ['unit'],
+      startedAtIso: '2026-12-19T00:00:00.000Z',
+      finishedAtIso: '2026-12-19T00:00:05.000Z',
+      durationMs: 5000,
+      rssSamplesMb: [40, 42],
+      rssDeltaMb: 2,
+      steps: [{ id: 'unit:typecheck', phase: 'unit', realm: 'all', status: 'pass', durationMs: 5000, command: 'npm --prefix client/web run typecheck' }],
+      logFindings: [],
+      error: dirty,
+    });
+
+    assert.equal(fs.existsSync(outPath), true);
+    assert.equal(sanitizeQaReportText(dirty).includes(handle), false);
+    assert.equal(written.includes(ghHost), false);
+    assert.equal(written.includes(wsWord), false);
+    assert.equal(written.includes(wtName), false);
+    assert.equal(written.includes(token), false);
+    assert.equal(written.includes(extIp), false);
+    assert.equal(/[A-Za-z]:[\\/]/.test(written), false);
+    assert.equal(written.includes('127.0.0.1'), true);
+    assert.equal(written.includes('192.168.1.50'), true);
+    assert.equal(written.includes('Version=1.0.8.0'), true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Classic VIP gating honors /website/settings?season= and hnmo-no-vip across E2E specs', () => {
+  for (const name of ['live-gameplay-full.spec.ts', 'mobile-hud-interactive.spec.ts', 'live-108-system-parity.spec.ts']) {
+    const src = fs.readFileSync(path.join(e2eDir, name), 'utf8');
+    assert.ok(src.includes('/website/settings?season='), `${name} must scope /website/settings with ?season=`);
+    assert.ok(src.includes('hnmo-no-vip'), `${name} must inspect body.hnmo-no-vip alongside vipEnabled`);
+  }
+});
+
+test('resolveLiveEventPlan maps Classic 0.97d away from post-0.97d tiers and maps', () => {
+  const liveHelpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  assert.ok(liveHelpersSrc.includes('export function resolveLiveEventPlan'));
+  assert.ok(liveHelpersSrc.includes("miniGameName: 'Blood Castle 6'"));
+  assert.ok(liveHelpersSrc.includes("miniGameName: 'Devil Square 4'"));
+  assert.ok(liveHelpersSrc.includes('expectedMaps: [16]'));
+  assert.ok(liveHelpersSrc.includes('expectedMaps: [9]'));
+
+  const gameplaySrc = fs.readFileSync(path.join(e2eDir, 'live-gameplay-full.spec.ts'), 'utf8');
+  assert.ok(gameplaySrc.includes("compat.seasonColumn === 'classic'"), 'Chaos Machine and progression must branch for Classic 0.97d');
+  assert.ok(gameplaySrc.includes('Fruit'), 'Classic Chaos Machine test must target 0.97d Fruit mix (mix 6)');
+});
+
+test('live E2E and soak files use genuine server play (zero packet feed(), zero any, zero @ts-ignore)', () => {
+  const helpersSrc = fs.readFileSync(path.join(e2eDir, 'liveHelpers.ts'), 'utf8');
+  assert.ok(helpersSrc.includes('export function evaluateEventCompatibility'), 'compatibility export missing');
+  assert.ok(helpersSrc.includes('export function resolveSeasonColumn'), 'column resolver missing');
+  assert.ok(helpersSrc.includes('.season-${requested} .choice'), 'enterSeasonAccount & compatibility must support requested season column');
+
+  const mobileHelpersSrc = fs.readFileSync(path.join(e2eDir, 'mobileHudHelpers.ts'), 'utf8');
+  assert.ok(mobileHelpersSrc.includes('MOBILE_LANDSCAPE_VIEWPORTS'));
+  assert.ok(mobileHelpersSrc.includes('844') && mobileHelpersSrc.includes('932') && mobileHelpersSrc.includes('1024'));
+  assert.ok(mobileHelpersSrc.includes('export function findOverlappingRects'));
+  assert.ok(mobileHelpersSrc.includes('export async function inspectRmlArtwork'));
+
+  const themeSpecSrc = fs.readFileSync(path.join(e2eDir, 'website-all-themes-datapoints.spec.ts'), 'utf8');
+  for (const theme of ['classic', 'azure', 'ember', 'jade', 'violet', 'parchment']) {
+    assert.ok(themeSpecSrc.includes(`'${theme}'`), `website-all-themes-datapoints.spec.ts missing theme ${theme}`);
+  }
+
+  const filesToScan = [
+    ...LIVE_SPEC_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: true })),
+    ...WEBSITE_THEME_SPEC_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
+    ...LIVE_HELPER_FILES.map((name) => ({ label: name, fullPath: path.join(e2eDir, name), requireDemo: false })),
+    ...RELEASE_LIVE_FILES.map((name) => ({ label: name, fullPath: path.join(releaseDir, name), requireDemo: true })),
+    { label: 'tools/soak/run-4realm-soak.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-4realm-soak.mjs'), requireDemo: false },
+    { label: 'tools/soak/run-live-108-qa.mjs', fullPath: path.join(repoRoot, 'tools/soak/run-live-108-qa.mjs'), requireDemo: false },
+  ];
+
+  for (const entry of filesToScan) {
+    assert.equal(fs.existsSync(entry.fullPath), true, `Missing expected file ${entry.label}`);
+    const src = fs.readFileSync(entry.fullPath, 'utf8');
+    assert.equal(/\bfeed\s*\(/i.test(src) || /inject\w*packet/i.test(src), false, `${entry.label} must not inject synthetic packets`);
+    assert.equal(/: any\b|\bas any\b|<any>/.test(src), false, `${entry.label} must avoid TypeScript any`);
+    assert.equal(/@ts-ignore|@ts-expect-error|eslint-disable/.test(src), false, `${entry.label} must avoid suppression directives`);
+    if (entry.requireDemo) {
+      assert.equal(src.includes('requireIsolatedDemo'), true, `${entry.label} must require an isolated demo server`);
+    }
+  }
+});
