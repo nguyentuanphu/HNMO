@@ -24,6 +24,11 @@ using Microsoft.Extensions.Logging;
 public sealed class GameServerContainer : ServerContainerBase, IGameServerInstanceManager, IDisposable
 {
     private readonly ILogger<GameServerContainer> _logger;
+    /// <summary>
+    /// Environment variable providing the loopback shared host base URL when running in <see cref="HnmoHostMode.Realm"/> mode.
+    /// </summary>
+    public const string SharedHostUrlEnvVar = "HNMO_SHARED_HOST_URL";
+
     private readonly ILoggerFactory _loggerFactory;
     private readonly IList<IManageableServer> _servers;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
@@ -39,6 +44,7 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     private readonly IMapHostLocator _mapHostLocator;
 
     private readonly IPacketArchive? _packetArchive;
+    private RemoteConnectServerStateObserver? _remoteObserver;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameServerContainer" /> class.
@@ -101,6 +107,8 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     public void Dispose()
     {
+        this._remoteObserver?.Dispose();
+        this._remoteObserver = null;
         foreach (var gameServer in this._gameServers.Values)
         {
             (gameServer as IDisposable)?.Dispose();
@@ -231,6 +239,11 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         }
 
         this._gameServers.Clear();
+        if (this._remoteObserver is { } remoteObserver)
+        {
+            this._remoteObserver = null;
+            await remoteObserver.StopAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private void InitializeGameServer(GameServerDefinition gameServerDefinition)
@@ -240,7 +253,7 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         gameServer.Context.ServerTimeZone = Program.ServerTimeZone;
         foreach (var endpoint in gameServerDefinition.Endpoints)
         {
-            gameServer.AddListener(new DefaultTcpGameServerListener(endpoint, gameServer.CreateServerInfo(), gameServer.Context, this._connectServerContainer.GetObserver(endpoint.Client!), this._ipResolver, this._loggerFactory));
+            gameServer.AddListener(new DefaultTcpGameServerListener(endpoint, gameServer.CreateServerInfo(), gameServer.Context, this.ResolveStateObserver(endpoint.Client!), this._ipResolver, this._loggerFactory));
         }
 
         this._servers.Add(gameServer);
@@ -266,4 +279,21 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
 
     private bool IsGameServerStartAllowed() =>
         this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
+
+    private IGameServerStateObserver ResolveStateObserver(GameClientDefinition client)
+    {
+        if (Program.HostMode == HnmoHostMode.Realm
+            && Environment.GetEnvironmentVariable(SharedHostUrlEnvVar) is { Length: > 0 } rawUrl
+            && Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } token
+            && Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var sharedUri))
+        {
+            this._remoteObserver ??= new RemoteConnectServerStateObserver(
+                sharedUri,
+                token,
+                this._loggerFactory.CreateLogger<RemoteConnectServerStateObserver>());
+            return this._remoteObserver;
+        }
+
+        return this._connectServerContainer.GetObserver(client);
+    }
 }

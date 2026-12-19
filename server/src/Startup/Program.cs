@@ -52,6 +52,22 @@ using Serilog;
 using Serilog.Debugging;
 using Serilog.Extensions.Logging;
 
+/// <summary>Decision returned by <see cref="Program.EvaluateRealmStartGate"/>.</summary>
+internal enum RealmStartGateAction
+{
+    /// <summary>Proceed with normal startup against an already-seeded database.</summary>
+    Proceed,
+
+    /// <summary>Initialize or re-initialize the world database schema and seed data.</summary>
+    Initialize,
+
+    /// <summary>Skip world database initialization/migrations completely (standalone shared host mode).</summary>
+    SkipWorld,
+
+    /// <summary>Refuse startup fail-closed (standalone realm with missing/empty world and no explicit init flag).</summary>
+    Refuse,
+}
+
 /// <summary>
 /// The startup class for an all-in-one game server.
 /// </summary>
@@ -59,6 +75,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 {
     private static bool _confirmExit;
     private static SystemConfiguration? _systemConfiguration;
+
+    /// <summary>Gets or sets the resolved standalone host mode for this process.</summary>
+    internal static HnmoHostMode HostMode { get; set; } = HnmoHostMode.AllInOne;
 
     /// <summary>The connect server's port of a new save (Season 6.3).</summary>
     private const int DefaultConnectServerPort = 44406;
@@ -123,16 +142,24 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
-    /// game listeners. False only when running S6.3 as background AdminPanel + shared ConnectServer with S6.3 disabled.
+    /// game listeners. False in <see cref="HnmoHostMode.Shared"/> mode and when S6.3 runs in background mode.
     /// </summary>
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
-    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
+    /// <param name="isHubLinked">Optional Hub link override.</param>
+    /// <param name="hostMode">Optional host mode override; defaults to <see cref="HostMode"/>.</param>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in shared host or S6 background mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
         string? season = null,
-        bool? isHubLinked = null)
+        bool? isHubLinked = null,
+        HnmoHostMode? hostMode = null)
     {
+        if ((hostMode ?? HostMode) == HnmoHostMode.Shared)
+        {
+            return false;
+        }
+
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
         bool linked;
@@ -151,6 +178,39 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+    }
+
+    /// <summary>
+    /// Evaluates whether startup should proceed, initialize the world database, skip world initialization,
+    /// or fail closed based on host mode, database seed status, and explicit init flags (<c>-reinit</c> / <c>--init-world</c>).
+    /// </summary>
+    /// <param name="status">Detected world database seed status.</param>
+    /// <param name="explicitInitRequested">Whether <c>-reinit</c> or <c>--init-world</c> was passed.</param>
+    /// <param name="mode">The active <see cref="HnmoHostMode"/>.</param>
+    /// <returns>The required <see cref="RealmStartGateAction"/>.</returns>
+    internal static RealmStartGateAction EvaluateRealmStartGate(
+        WorldDatabaseSeedStatus status,
+        bool explicitInitRequested,
+        HnmoHostMode mode)
+    {
+        if (mode == HnmoHostMode.Shared)
+        {
+            return RealmStartGateAction.SkipWorld;
+        }
+
+        if (explicitInitRequested)
+        {
+            return RealmStartGateAction.Initialize;
+        }
+
+        if (status == WorldDatabaseSeedStatus.Seeded)
+        {
+            return RealmStartGateAction.Proceed;
+        }
+
+        return mode == HnmoHostMode.Realm
+            ? RealmStartGateAction.Refuse
+            : RealmStartGateAction.Initialize;
     }
 
     /// <summary>
@@ -245,6 +305,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        HostMode = HnmoHostModeParser.Resolve(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
@@ -839,6 +900,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddCircuitConnectionState()
             .AddSingleton<SetupService>()
             .AddSingleton<IEnumerable<IConnectServer>>(provider => provider.GetService<ConnectServerContainer>() ?? throw new Exception($"{nameof(ConnectServerContainer)} not registered."))
+            .AddSingleton<IRemoteConnectServerRegistry>(provider => new ContainerBackedConnectServerRegistry(provider.GetRequiredService<ConnectServerContainer>()))
             .AddSingleton<IGuildChangePublisher, GuildChangeToGameServerPublisher>()
             .AddSingleton<IFriendNotifier, FriendNotifierToGameServer>()
             .AddSingleton<PlugInManager>()
@@ -1342,7 +1404,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else
         {
-            contextProvider = await this.PrepareRepositoryProviderAsync(args.Contains("-reinit"), version, loggerFactory, changeListener).ConfigureAwait(false);
+            var reinit = args.Contains("-reinit", StringComparer.OrdinalIgnoreCase);
+            var initWorld = args.Contains("--init-world", StringComparer.OrdinalIgnoreCase);
+            contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
@@ -1494,7 +1558,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
     }
 
-    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
+    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
         contextProvider.EnableHnmoRowPersistence();
@@ -1520,7 +1584,37 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
         var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
-        if (reinit || !databaseExists || !configurationExists)
+        var seedStatus = await PersistenceContextProvider.CheckWorldSeededAsync(
+            _ => Task.FromResult(databaseExists),
+            contextProvider.IsExistingDatabaseEmptyAsync,
+            _ => Task.FromResult(configurationExists),
+            CancellationToken.None).ConfigureAwait(false);
+        var gateAction = EvaluateRealmStartGate(seedStatus, reinit || explicitInitWorld, HostMode);
+        if (gateAction == RealmStartGateAction.SkipWorld)
+        {
+            this._logger.Information("Standalone shared host mode: skipping world database seeding/migrations.");
+            if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } sharedConn)
+            {
+                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+                {
+                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                }
+
+                await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
+            }
+
+            return contextProvider;
+        }
+
+        if (gateAction == RealmStartGateAction.Refuse)
+        {
+            throw new StartupCancelledException(
+                $"Standalone realm mode refused to start because the world database status is '{seedStatus}'. " +
+                "Pass '-reinit' or '--init-world' to initialize the realm database explicitly.");
+        }
+
+        if (gateAction == RealmStartGateAction.Initialize)
         {
             // The database can be provisioned externally (e.g. by a Kubernetes operator,
             // infrastructure-as-code, or a managed cloud database), where the connecting role is
@@ -1742,15 +1836,47 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     /// <summary>
     /// Registers the container hosted services exactly once.
+    /// In <see cref="HnmoHostMode.Shared"/> mode, only <see cref="ConnectServerContainer"/> is registered.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The updated service collection.</returns>
     internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
+        => RegisterHostedServerContainers(services, HostMode);
+
+    /// <summary>
+    /// Registers the container hosted services for the specified <paramref name="mode"/>.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="mode">The active host mode.</param>
+    /// <returns>The updated service collection.</returns>
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode)
     {
+        if (mode == HnmoHostMode.Shared)
+        {
+            return services
+                .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+        }
+
         return services
             .AddHostedService<ChatServerContainer>()
             .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
             .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+    }
+
+    private sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
+    {
+        public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
+        {
+            var registry = container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()
+                ?? throw new InvalidOperationException("No active ConnectServer is available to accept registrations.");
+            return registry.Register(request);
+        }
+
+        public bool Heartbeat(ConnectServerHeartbeatRequest request)
+            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Heartbeat(request) ?? false;
+
+        public bool Unregister(ConnectServerUnregisterRequest request)
+            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Unregister(request) ?? false;
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()

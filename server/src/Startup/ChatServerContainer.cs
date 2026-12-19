@@ -69,7 +69,7 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        if (!Program.ShouldStartGameServersForCurrentSeason())
+        if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
         {
             return;
         }
