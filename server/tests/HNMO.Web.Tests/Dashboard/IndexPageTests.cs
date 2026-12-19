@@ -133,7 +133,7 @@ public class IndexPageTests
         Assert.That(navigation.ToBaseRelativePath(navigation.Uri), Is.EqualTo("#host-overview"));
     }
 
-    /// <summary>The finish-setup checklist links the branding step directly to <c>/brand</c> (not legacy <c>game-name</c>).</summary>
+    /// <summary>The finish-setup checklist links the branding step directly to <c>host-profile</c> (not legacy <c>game-name</c>).</summary>
     [Test]
     public void FinishSetupChecklistLinksToBrandPage()
     {
@@ -142,7 +142,7 @@ public class IndexPageTests
         var page = context.Render<Index>();
         var checklistLinks = page.FindAll("#finish-setup-checklist a").Select(a => a.GetAttribute("href")).ToList();
 
-        Assert.That(checklistLinks, Does.Contain("brand"));
+        Assert.That(checklistLinks, Does.Contain("host-profile"));
         Assert.That(checklistLinks, Does.Not.Contain("game-name"));
     }
 

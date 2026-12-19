@@ -88,7 +88,6 @@ public class Startup
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
-        services.TryAddScoped<ISetupWizardBrandAdapter, SetupWizardBrandAdapter>();
         services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
         services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
         services.TryAddScoped<ISetupWizardService, SetupWizardService>();

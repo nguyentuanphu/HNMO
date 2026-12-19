@@ -272,7 +272,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
                         <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
                     </label>
-                    <a href="brand">@(isVi ? "Mở" : "Open")</a>
+                    <a href="host-profile">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <label class="form-check-label d-flex align-items-center gap-2 mb-0">
