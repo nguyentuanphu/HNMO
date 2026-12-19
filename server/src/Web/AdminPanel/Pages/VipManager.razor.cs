@@ -23,8 +23,11 @@ public partial class VipManager
 {
     private const int AuditPageSize = 25;
     private const int MaxAuditEntriesShown = 250;
+    private const int DefaultOfferPrice = 100;
     private static readonly JsonSerializerOptions VipStateJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferDays = new();
+    private readonly Dictionary<(VipLevel Level, int Index), string> _invalidOfferPrices = new();
     private VipAdminSnapshot? _snapshot;
     private VipConfiguration _configuration = new();
     private List<VipAuditEntry> _auditEntries = [];
@@ -41,6 +44,7 @@ public partial class VipManager
     private bool _accessDenied;
     private bool _loadError;
     private bool _disposed;
+    private bool _messageIsWarning;
     private string? _message;
     private ChangeDraft? _change;
     private string? _confirmation;
@@ -81,9 +85,62 @@ public partial class VipManager
             && !string.IsNullOrWhiteSpace(level.NameEn) && level.NameEn.Length <= 60
             && !string.IsNullOrWhiteSpace(level.NameVi) && level.NameVi.Length <= 60
             && level.ExperiencePercent is >= 0 and <= 10000 && level.ZenPercent is >= 0 and <= 10000
-            && level.DailyCoins >= 0 && Enum.IsDefined(level.DailyCoinType) && level.Offers.Count <= 4
+            && level.DailyCoins >= 0 && Enum.IsDefined(level.DailyCoinType) && level.Offers.Count is >= 1 and <= 4
             && level.Offers.Select(offer => offer.Days).Distinct().Count() == level.Offers.Count
-            && level.Offers.All(offer => offer.Days is > 0 and <= 3650 && offer.Price is >= 0 and <= int.MaxValue && Enum.IsDefined(offer.CoinType)));
+            && level.Offers.All(offer => offer.Days is > 0 and <= 3650 && offer.Price is > 0 and <= int.MaxValue && Enum.IsDefined(offer.CoinType)));
+
+    private static void RemoveInvalidEntriesForLevel(Dictionary<(VipLevel Level, int Index), string> map, VipLevel level)
+    {
+        foreach (var key in map.Keys.Where(k => ReferenceEquals(k.Level, level)).ToArray())
+        {
+            map.Remove(key);
+        }
+    }
+
+    private static void ShiftInvalidEntriesAfterRemove(Dictionary<(VipLevel Level, int Index), string> map, VipLevel level, int removedIndex)
+    {
+        map.Remove((level, removedIndex));
+        foreach (var key in map.Keys.Where(k => ReferenceEquals(k.Level, level) && k.Index > removedIndex).OrderBy(k => k.Index).ToArray())
+        {
+            var value = map[key];
+            map.Remove(key);
+            map[(level, key.Index - 1)] = value;
+        }
+    }
+
+    private void SetStatus(string? message, bool isWarning = false)
+    {
+        this._message = message;
+        this._messageIsWarning = isWarning && message is not null;
+    }
+
+    private bool HasOfferInputErrors() => this._invalidOfferDays.Count > 0 || this._invalidOfferPrices.Count > 0;
+
+    private string ValidationErrorMessage()
+    {
+        if (this.HasOfferInputErrors())
+        {
+            return this.Name(
+                $"{Resources.VipManagerInvalid} Enter valid whole numbers for offer days (1–3650) and price (at least 1 coin).",
+                $"{Resources.VipManagerInvalid} Vui lòng nhập số nguyên hợp lệ cho số ngày (1–3650) và giá (tối thiểu 1 coin).");
+        }
+
+        if (this._configuration.Levels.Any(level => level.Offers.Count == 0))
+        {
+            return this.Name(
+                $"{Resources.VipManagerInvalid} Each VIP level must keep 1 to 4 duration offers.",
+                $"{Resources.VipManagerInvalid} Mỗi hạng VIP cần có từ 1 đến 4 gói thời hạn.");
+        }
+
+        if (this._configuration.Levels.Any(level => level.Offers.Any(offer => offer.Price <= 0)))
+        {
+            return this.Name(
+                $"{Resources.VipManagerInvalid} Each offer price must be at least 1 coin.",
+                $"{Resources.VipManagerInvalid} Giá mỗi gói phải từ 1 coin trở lên.");
+        }
+
+        return Resources.VipManagerInvalid;
+    }
 
     private string Name(string english, string vietnamese) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi" ? vietnamese : english;
 
@@ -153,6 +210,9 @@ public partial class VipManager
             {
                 this._configuration.Enabled = false;
             }
+
+            this._invalidOfferDays.Clear();
+            this._invalidOfferPrices.Clear();
         }
 
         if (!this._snapshot.Configuration.Levels.Any(level => level.Id == this._levelId))
@@ -218,13 +278,21 @@ public partial class VipManager
 
     private async Task SaveAsync()
     {
-        if (this._busy || !Valid(this._configuration))
+        if (this._busy)
         {
-            this._message = Resources.VipManagerInvalid;
+            return;
+        }
+
+        if (this.HasOfferInputErrors() || !Valid(this._configuration))
+        {
+            this.SetStatus(this.ValidationErrorMessage(), isWarning: true);
             return;
         }
 
         this._busy = true;
+        var settingsSaved = false;
+        var activationRequested = false;
+        var targetActive = this._configuration.Enabled;
         try
         {
             var serialized = new PlugInConfiguration();
@@ -233,19 +301,53 @@ public partial class VipManager
             var json = serialized.CustomConfiguration!;
             var preview = await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, false, null, default).ConfigureAwait(true);
             await this.Plugins.ReplaceFromPanelAsync(id, this._configuration, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
-            if (this._snapshot?.IsActive != this._configuration.Enabled)
+            settingsSaved = true;
+            if (this._snapshot?.IsActive != targetActive)
             {
-                var activation = await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, false, null, default).ConfigureAwait(true);
-                await this.Plugins.SetActiveAsync(id, this._configuration.Enabled, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
+                activationRequested = true;
+                var activation = await this.Plugins.SetActiveAsync(id, targetActive, false, null, default).ConfigureAwait(true);
+                await this.Plugins.SetActiveAsync(id, targetActive, true, activation["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(true);
             }
 
-            await this.ReadAsync(true).ConfigureAwait(true);
-            this._message = Resources.VipManagerSaved;
+            try
+            {
+                await this.ReadAsync(true).ConfigureAwait(true);
+            }
+            catch (Exception refreshException)
+            {
+                this.Logger.LogWarning(refreshException, "VIP settings were saved, but the page snapshot could not refresh.");
+            }
+
+            this.SetStatus(Resources.VipManagerSaved);
         }
         catch (Exception exception)
         {
             this.Logger.LogError(exception, "VIP settings could not be confirmed.");
-            this._message = Resources.VipManagerUnavailable;
+            if (settingsSaved && activationRequested)
+            {
+                try
+                {
+                    await this.ReadAsync(true).ConfigureAwait(true);
+                }
+                catch (Exception refreshException)
+                {
+                    this.Logger.LogWarning(refreshException, "VIP state refresh failed after partial settings save.");
+                }
+
+                this.SetStatus(
+                    targetActive
+                        ? this.Name(
+                            "Levels and prices were saved, but activating the VIP plug-in failed — new VIP purchases remain turned off until activation succeeds.",
+                            "Các hạng và giá đã được lưu, nhưng việc kích hoạt plug-in VIP thất bại — người chơi vẫn chưa thể mua VIP mới cho tới khi kích hoạt thành công.")
+                        : this.Name(
+                            "Levels and prices were saved, but deactivating the VIP plug-in failed — the plug-in activation state did not change.",
+                            "Các hạng và giá đã được lưu, nhưng việc tắt kích hoạt plug-in VIP thất bại — trạng thái bật/tắt của plug-in chưa thay đổi."),
+                    isWarning: true);
+            }
+            else
+            {
+                this.SetStatus(Resources.VipManagerUnavailable, isWarning: true);
+            }
         }
         finally
         {
@@ -380,8 +482,16 @@ public partial class VipManager
             Id = this._configuration.Levels.Select(level => level.Id).DefaultIfEmpty().Max() + 1,
             NameEn = Resources.ResourceManager.GetString(nameof(Resources.VipManagerNewName), CultureInfo.GetCultureInfo("en"))!,
             NameVi = Resources.ResourceManager.GetString(nameof(Resources.VipManagerNewName), CultureInfo.GetCultureInfo("vi"))!,
-            Offers = [new(7, 0, CashShopCoinType.WCoinC)],
+            Offers = [new(7, DefaultOfferPrice, CashShopCoinType.WCoinC)],
         });
+    }
+
+    private void RemoveLevel(VipLevel level)
+    {
+        RemoveInvalidEntriesForLevel(this._invalidOfferDays, level);
+        RemoveInvalidEntriesForLevel(this._invalidOfferPrices, level);
+        this._configuration.Levels.Remove(level);
+        this.RefreshOfferValidationStatus();
     }
 
     private void AddOffer(VipLevel level)
@@ -389,23 +499,75 @@ public partial class VipManager
         if (level.Offers.Count < 4)
         {
             var days = new[] { 7, 30, 90, 365 }.First(value => level.Offers.All(offer => offer.Days != value));
-            level.Offers.Add(new(days, 0, CashShopCoinType.WCoinC));
+            level.Offers.Add(new(days, DefaultOfferPrice, CashShopCoinType.WCoinC));
+            this.RefreshOfferValidationStatus();
         }
     }
 
+    private void RemoveOffer(VipLevel level, int index)
+    {
+        if (index < 0 || index >= level.Offers.Count)
+        {
+            return;
+        }
+
+        level.Offers.RemoveAt(index);
+        ShiftInvalidEntriesAfterRemove(this._invalidOfferDays, level, index);
+        ShiftInvalidEntriesAfterRemove(this._invalidOfferPrices, level, index);
+        this.RefreshOfferValidationStatus();
+    }
+
+    private string OfferDaysValue(VipLevel level, int index)
+        => this._invalidOfferDays.TryGetValue((level, index), out var raw)
+            ? raw
+            : level.Offers[index].Days.ToString(CultureInfo.InvariantCulture);
+
+    private string OfferPriceValue(VipLevel level, int index)
+        => this._invalidOfferPrices.TryGetValue((level, index), out var raw)
+            ? raw
+            : level.Offers[index].Price.ToString(CultureInfo.InvariantCulture);
+
     private void OfferDays(VipLevel level, int index, ChangeEventArgs change)
     {
-        if (int.TryParse(change.Value?.ToString(), out var days))
+        var raw = change.Value?.ToString()?.Trim() ?? string.Empty;
+        if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days))
         {
+            this._invalidOfferDays.Remove((level, index));
             level.Offers[index] = level.Offers[index] with { Days = days };
         }
+        else
+        {
+            this._invalidOfferDays[(level, index)] = raw;
+        }
+
+        this.RefreshOfferValidationStatus();
     }
 
     private void OfferPrice(VipLevel level, int index, ChangeEventArgs change)
     {
-        if (int.TryParse(change.Value?.ToString(), out var price))
+        var raw = change.Value?.ToString()?.Trim() ?? string.Empty;
+        if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var price))
         {
+            this._invalidOfferPrices.Remove((level, index));
             level.Offers[index] = level.Offers[index] with { Price = price };
+        }
+        else
+        {
+            this._invalidOfferPrices[(level, index)] = raw;
+        }
+
+        this.RefreshOfferValidationStatus();
+    }
+
+    private void RefreshOfferValidationStatus()
+    {
+        if (this.HasOfferInputErrors() || !Valid(this._configuration))
+        {
+            this.SetStatus(this.ValidationErrorMessage(), isWarning: true);
+        }
+        else if (this._messageIsWarning)
+        {
+            this.SetStatus(null);
         }
     }
 

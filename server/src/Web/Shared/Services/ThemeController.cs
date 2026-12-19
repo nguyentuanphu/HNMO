@@ -38,7 +38,7 @@ public class ThemeController : Controller
     /// </summary>
     /// <param name="theme">The theme to set, e.g. dark or light.</param>
     /// <param name="redirectUri">The URI to redirect to after the cookie has been set. Must be a local URL; otherwise the user is sent to the application root.</param>
-    /// <returns>A local redirect to <paramref name="redirectUri"/>, or to &quot;/&quot; if the URI is missing or non-local.</returns>
+    /// <returns>A local redirect to <paramref name="redirectUri"/>, or to &quot;~/&quot; if the URI is missing or non-local.</returns>
     public IActionResult Set(string? theme, string? redirectUri)
     {
         var normalized = NormalizeTheme(theme);
@@ -53,10 +53,10 @@ public class ThemeController : Controller
             });
 
         // LocalRedirect throws InvalidOperationException (-> 500) on empty / non-local URIs.
-        // Fall back to the app root so a malformed request never crashes the response.
+        // Fall back to "~/" (panel base path root) so subpath-hosted panels do not escape to "/".
         if (string.IsNullOrEmpty(redirectUri) || !this.Url.IsLocalUrl(redirectUri))
         {
-            return this.LocalRedirect("/");
+            return this.LocalRedirect("~/");
         }
 
         return this.LocalRedirect(redirectUri);
