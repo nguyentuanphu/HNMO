@@ -724,10 +724,15 @@ internal static class ControlEndpoints
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
             var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
             var hostBrand = hostSettings?.Brand ?? new HostBrandSettings();
+            var gameName = !string.IsNullOrWhiteSpace(hostBrand.Name)
+                ? hostBrand.EffectiveName
+                : (TryReadConfiguredGameName(setupMarker) is { Length: > 0 } legacyName
+                    ? legacyName
+                    : hostBrand.EffectiveName);
 
             return Results.Ok(new
             {
-                gameName = hostBrand.EffectiveName,
+                gameName,
                 logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
                 accentColor = hostBrand.AccentColor,
                 classicEnabled = hostSettings?.ClassicEnabled ?? false,
@@ -1658,11 +1663,11 @@ internal static class ControlEndpoints
         return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
     }
 
-    private static string ReadConfiguredGameName(string setupMarkerPath)
+    private static string? TryReadConfiguredGameName(string setupMarkerPath)
     {
         if (!File.Exists(setupMarkerPath))
         {
-            return "HNMO";
+            return null;
         }
 
         try
@@ -1670,10 +1675,10 @@ internal static class ControlEndpoints
             using var doc = JsonDocument.Parse(File.ReadAllText(setupMarkerPath));
             if (doc.RootElement.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String)
             {
-                var text = gn.GetString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
+                var clean = HostBrandSettings.SanitizeName(gn.GetString());
+                if (clean.Length > 0)
                 {
-                    return text;
+                    return clean;
                 }
             }
         }
@@ -1681,7 +1686,7 @@ internal static class ControlEndpoints
         {
         }
 
-        return "HNMO";
+        return null;
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
