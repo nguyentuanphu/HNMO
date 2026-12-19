@@ -236,7 +236,16 @@ public sealed class JewelBankPlugIn :
             ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
             : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
 
-        if (!await this.TrySaveProgressAsync(player).ConfigureAwait(false))
+        var saveOutcome = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
+        if (saveOutcome == MasterResetSaveOutcome.Uncertain)
+        {
+            // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
+            // because a committed DB transaction would otherwise double-credit the player.
+            await this.NotifyUncertainAsync(player).ConfigureAwait(false);
+            return;
+        }
+
+        if (saveOutcome != MasterResetSaveOutcome.Saved)
         {
             if (player.SkillList is SkillList restoring)
             {
@@ -285,17 +294,51 @@ public sealed class JewelBankPlugIn :
     // the caller then restores the master state and refunds the fee. The context keeps its pending changes, exactly as after a
     // save that returned false: the restored skills are new rows, the cleared rows stay deleted, and the receipt is removed
     // again, so the next successful save writes the restored state once and no row twice.
-    private async ValueTask<bool> TrySaveProgressAsync(Player player)
+    private async ValueTask<MasterResetSaveOutcome> TrySaveProgressAsync(Player player)
     {
         try
         {
-            return await player.SaveProgressAsync().ConfigureAwait(false);
+            return await player.SaveProgressAsync().ConfigureAwait(false)
+                ? MasterResetSaveOutcome.Saved
+                : MasterResetSaveOutcome.FailedDefinitely;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            if (this.IsUncertain(player) || IsAmbiguousCommitException(ex))
+            {
+                player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} had an uncertain outcome; skipping fee refund to prevent double-credit.", player.Name);
+                return MasterResetSaveOutcome.Uncertain;
+            }
+
             player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} failed; the reset is undone.", player.Name);
-            return false;
+            return MasterResetSaveOutcome.FailedDefinitely;
         }
+    }
+
+    /// <summary>
+    /// Classifies whether a save failure may have lost the server's commit acknowledgement
+    /// (transport drop, EOF, or timeout), in which case automatic fee refunds are unsafe.
+    /// </summary>
+    /// <param name="exception">The exception thrown while saving.</param>
+    /// <returns><see langword="true"/> when the commit outcome is ambiguous.</returns>
+    internal static bool IsAmbiguousCommitException(Exception? exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private enum MasterResetSaveOutcome
+    {
+        Saved,
+        FailedDefinitely,
+        Uncertain,
     }
 
     /// <summary>Commits an asset operation of the Jewel Bank (see <see cref="AssetOperationCommitter.CommitAsync"/>).</summary>
