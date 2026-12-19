@@ -87,6 +87,12 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ISO UTC timestamp when the persisted feature policy was stored.</summary>
     public string? FeaturePolicyReceivedUtc { get; set; }
 
+    /// <summary>Gets or sets the globally disabled feature identifiers from the most recent cryptographically verified policy.</summary>
+    public List<string> LastVerifiedGlobalDisable { get; set; } = [];
+
+    /// <summary>Gets or sets the host-disabled feature identifiers from the most recent cryptographically verified policy.</summary>
+    public List<string> LastVerifiedDisabledFeatures { get; set; } = [];
+
     /// <summary>Gets or sets when the last bug-report batch was taken by the hub (UTC).</summary>
     public DateTime? LastBugsUtc { get; set; }
 
@@ -110,6 +116,12 @@ public sealed class DeveloperHubState
 
     /// <summary>Gets or sets the monotonic UTC high-water timestamp for offline Hub link anti-rollback.</summary>
     public DateTimeOffset? HostAccountLinkClockHighWaterUtc { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether this host is currently published in the Hub directory (<c>POST /api/directory</c>).</summary>
+    public bool DirectoryListed { get; set; }
+
+    /// <summary>Gets or sets when the last Hub directory sync completed (UTC).</summary>
+    public DateTime? DirectorySyncedUtc { get; set; }
 }
 
 /// <summary>Reporting cadence and cap settings returned by the developer hub in <c>reports</c>.</summary>

@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using HNMO.GameLogic;
+using HNMO.Security.Core;
 
 /// <summary>Snapshot of Hub-owned feature policy combined with optional host-side local pauses.</summary>
 internal sealed class HubFeaturePolicySnapshot
@@ -34,7 +35,7 @@ internal sealed class HubFeaturePolicySnapshot
     public IReadOnlyDictionary<string, IReadOnlyList<string>> AddOnFeatureKeyLists { get; init; } =
         new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list.</summary>
+    /// <summary>Checks whether a feature ID (or its parent feature prefix before <c>:</c>) is in a disabled list, canonicalizing aliases.</summary>
     /// <param name="featureId">The feature or sub-feature identifier.</param>
     /// <param name="disabled">The list of disabled feature IDs.</param>
     /// <returns><see langword="true"/> if disabled; otherwise <see langword="false"/>.</returns>
@@ -45,13 +46,45 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        if (disabled.Contains(featureId, StringComparer.OrdinalIgnoreCase))
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(canonical))
         {
-            return true;
+            return false;
         }
 
-        var sep = featureId.IndexOf(':');
-        return sep > 0 && disabled.Contains(featureId[..sep], StringComparer.OrdinalIgnoreCase);
+        FeatureGateCatalog.TryGetGroupId(canonical, out var groupId);
+        for (int i = 0; i < disabled.Count; i++)
+        {
+            var entry = FeatureGateCatalog.NormalizeFeatureId(disabled[i]) ?? disabled[i].Trim().ToLowerInvariant();
+            if (string.Equals(entry, canonical, StringComparison.Ordinal)
+                || (groupId.Length > 0 && string.Equals(entry, groupId, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Determines whether <paramref name="featureId"/> is permitted under Hub kills, Hub gates, and host pauses.</summary>
+    /// <param name="featureId">Feature or sub-feature identifier (aliases supported).</param>
+    /// <returns><see langword="true"/> if allowed; otherwise <see langword="false"/>.</returns>
+    internal bool IsFeatureAllowed(string? featureId)
+    {
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
+        if (canonical is null)
+        {
+            return false;
+        }
+
+        if (IsDisabledInSet(canonical, this.HubGlobalDisable)
+            || IsDisabledInSet(canonical, this.HubHostDisabledFeatures)
+            || IsDisabledInSet(canonical, this.HostPausedFeatures))
+        {
+            return false;
+        }
+
+        return !this.EnforceFeatureGates || IsDisabledInSet(canonical, this.HubEnabledFeatures);
     }
 
     /// <summary>Determines whether a package is linked to one or more gated Hub features.</summary>
@@ -73,9 +106,14 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
+        if (package.IsFeatureDisabled)
+        {
+            return false;
+        }
+
         if (!this.IsFeatureLinkedAddon(package))
         {
-            return true;
+            return !package.IsFeatureDisabled;
         }
 
         if (!this.EnforceFeatureGates)
@@ -104,14 +142,35 @@ internal sealed class HubFeaturePolicySnapshot
     private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
     {
         var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         void AddKey(string? raw)
         {
-            var trimmed = raw?.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                keys.Add(trimmed);
+                return;
+            }
+
+            var canonical = FeatureGateCatalog.NormalizeFeatureId(raw) ?? raw.Trim().ToLowerInvariant();
+            if (canonical.Length > 0 && seen.Add(canonical))
+            {
+                keys.Add(canonical);
+            }
+        }
+
+        if (package.Features is not null)
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
+            }
+        }
+
+        if (package.Features is { Count: > 0 })
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
             }
         }
 

@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.Collections.Concurrent;
+using HNMO.Interfaces;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -13,6 +14,7 @@ using HNMO.PlugIns;
 public class FeaturePlugInContainer : PlugInContainerBase<IFeaturePlugIn>, ICustomPlugInContainer<IFeaturePlugIn>
 {
     private readonly ConcurrentDictionary<Type, IFeaturePlugIn> _currentlyEffectivePlugIns = new();
+    private readonly IDisposable? _featureGateBinding;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FeaturePlugInContainer"/> class.
@@ -21,6 +23,13 @@ public class FeaturePlugInContainer : PlugInContainerBase<IFeaturePlugIn>, ICust
     public FeaturePlugInContainer(PlugInManager manager)
         : base(manager)
     {
+        if (!manager.HasRuntimePolicyGate)
+        {
+            this._featureGateBinding = HubFeatureGate.Default.BindPlugInManager(manager);
+        }
+
+        LoginLimitsStore.IsConnectionLimitsFeatureEnabled ??= static () => HubFeatureGate.Default.IsFeatureAllowed("enterprise-security:connection-limits");
+
         foreach (var plugIn in this.Manager.GetActivePlugInsOf<IFeaturePlugIn>())
         {
             if (!this._currentlyEffectivePlugIns.ContainsKey(plugIn.GetType()))
@@ -72,5 +81,16 @@ public class FeaturePlugInContainer : PlugInContainerBase<IFeaturePlugIn>, ICust
         {
             this.AddPlugIn((IFeaturePlugIn)Activator.CreateInstance(plugInType)!, true);
         }
+    }
+
+    /// <inheritdoc />
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this._featureGateBinding?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }
