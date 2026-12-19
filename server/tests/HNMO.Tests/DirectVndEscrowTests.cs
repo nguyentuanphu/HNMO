@@ -262,7 +262,7 @@ public class DirectVndEscrowTests
         Assert.That(core.GetReputation("seller1").DisputesLost, Is.EqualTo(1));
 
         // BondForfeited (100 coins) is recorded in FeeLedger / CumulativeFeeTotals so fee totals reflect forfeited bond.
-        Assert.That(engine.GetFeeLedger(10).Any(f => f.ContractId == c.ContractId && f.FeeAmount == 100 && f.Mode == "DirectVnd-BondForfeit"), Is.True);
+        Assert.That(core.Store.Read(d => d.FeeLedger.Any(f => f.ContractId == c.ContractId && f.FeeAmount == 100 && f.Mode == "DirectVnd-BondForfeit")), Is.True);
         Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.GreaterThanOrEqualTo(100));
     }
 
@@ -304,7 +304,7 @@ public class DirectVndEscrowTests
         Assert.That(engine.ProcessTimeouts(now.AddMinutes(15)), Is.EqualTo(1));
 
         var core = new EscrowEngine(cfg, EscrowStore.Open(this._tempFile));
-        Assert.That(engine.GetFeeLedger(10).Any(f => f.ContractId == c.ContractId && f.FeeAmount == 20), Is.True);
+        Assert.That(core.Store.Read(d => d.FeeLedger.Any(f => f.ContractId == c.ContractId && f.FeeAmount == 20)), Is.True);
         Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.EqualTo(20));
     }
 }
