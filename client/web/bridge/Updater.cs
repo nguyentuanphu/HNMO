@@ -2207,7 +2207,7 @@ internal static class UpdateApplier
             // no ports to look at: the processes still tell
         }
 
-        return (plan is not null && IsListening(plan.WebPort)) || HnmoProcessesOf(root).Count > 0;
+        return (plan is not null && (PortOwner.ListeningPid(plan.WebPort) is > 0 || IsListening(plan.WebPort))) || HnmoProcessesOf(root).Count > 0;
     }
 
     /// <summary>The processes running a program of this HNMO folder, but this one, the tray, an installer copy and the database.</summary>
@@ -2383,8 +2383,14 @@ internal static class UpdateApplier
     {
         var plan = ReadPlan(updateFolder);
         var ours = HnmoProcessesOf(root);
+        var listenerPid = plan is not null ? PortOwner.ListeningPid(plan.WebPort) : null;
+        if (ours.Count == 0 && listenerPid is { } ownedPid && PortOwner.IsPidOwnedByFolder(ownedPid, root))
+        {
+            ours.Add(ownedPid);
+        }
+
         string message;
-        if (ours.Count == 0 && plan is not null && IsListening(plan.WebPort))
+        if (ours.Count == 0 && plan is not null && (listenerPid is > 0 || IsListening(plan.WebPort)))
         {
             var owner = PortOwner.Describe(plan.WebPort);
             message = $"Port {plan.WebPort} (HNMO's web port) is used by another program{(owner is null ? string.Empty : $": {owner}")}, not by this HNMO. Close it, then start HNMO again"

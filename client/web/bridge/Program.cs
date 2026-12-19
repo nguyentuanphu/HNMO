@@ -571,6 +571,10 @@ app.MapGet("/api/download-status", async (HttpContext ctx, IHttpClientFactory cl
     return Results.Json(new
     {
         client = status.Client,
+        clientMacos = status.ClientMacos,
+        clientMacosComingSoon = status.ClientMacosComingSoon,
+        clientMacosMessage = status.ClientMacosMessage,
+        clientMacosTag = status.ClientMacosTag,
         server = status.Server,
         windows = status.Windows,
         macos = status.Macos,
