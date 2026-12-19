@@ -279,6 +279,8 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
         var (priv, pubPem) = CreateEd25519KeyPair();
         DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
         var now = DateTimeOffset.UtcNow;
+        var isolatedPauseFile = Path.Combine(this._tempDir!, "isolated-47x4-hnmo-state.json");
+        var gate = new HubFeatureGate(_ => DeveloperHub.EvaluateFeaturePolicy(), () => isolatedPauseFile, subscribeToDeveloperHub: false);
 
         Assert.That(FeatureGateCatalog.AllSubFeatureIds, Has.Count.EqualTo(47));
 
@@ -289,7 +291,7 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
         {
             foreach (var realm in AllFourRealms)
             {
-                Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm(subFeature, realm), Is.True, $"Unlinked {subFeature} in {realm} should be ON.");
+                Assert.That(gate.IsFeatureAllowedForRealm(subFeature, realm), Is.True, $"Unlinked {subFeature} in {realm} should be ON.");
             }
         }
 
@@ -299,28 +301,28 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
             ApplySignedPolicy(
                 priv,
                 revision: ++rev,
-                issuedAt: now.AddMinutes(-60 + rev),
+                issuedAt: now.AddHours(-3).AddSeconds(rev),
                 expiresAt: now.AddDays(13),
                 enforceFeatureGates: false,
                 disabledFeatures: [subFeature]);
 
             foreach (var realm in AllFourRealms)
             {
-                Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm(subFeature, realm), Is.False, $"Disabled {subFeature} must be OFF in {realm}.");
+                Assert.That(gate.IsFeatureAllowedForRealm(subFeature, realm), Is.False, $"Disabled {subFeature} must be OFF in {realm}.");
             }
 
             // Explicit allowlist ON for just this subFeature under EnforceFeatureGates=true.
             ApplySignedPolicy(
                 priv,
                 revision: ++rev,
-                issuedAt: now.AddMinutes(-60 + rev),
+                issuedAt: now.AddHours(-3).AddSeconds(rev),
                 expiresAt: now.AddDays(13),
                 enforceFeatureGates: true,
                 enabledFeatures: [subFeature]);
 
             foreach (var realm in AllFourRealms)
             {
-                Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm(subFeature, realm), Is.True, $"Entitled {subFeature} must be ON in {realm}.");
+                Assert.That(gate.IsFeatureAllowedForRealm(subFeature, realm), Is.True, $"Entitled {subFeature} must be ON in {realm}.");
             }
         }
 
@@ -328,30 +330,30 @@ public sealed class FeatureGateAllSwitchesAndRealmsTests
         ApplySignedPolicy(priv, revision: ++rev, issuedAt: now, expiresAt: now.AddDays(13), enforceFeatureGates: false);
 
         // 3. Host-wide pause affects all 4 realms simultaneously.
-        HubFeatureGate.Default.SetHostPausedFeatures(["payments-vip:vip", "enterprise-security:shield"], this._pauseStateFile, realm: null);
+        gate.SetHostPausedFeatures(["payments-vip:vip", "enterprise-security:shield"], isolatedPauseFile, realm: null);
         foreach (var realm in AllFourRealms)
         {
-            Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm("payments-vip:vip", realm), Is.False, $"Host-wide pause must block vip in {realm}.");
-            Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm("enterprise-security:shield", realm), Is.False, $"Host-wide pause must block shield in {realm}.");
-            Assert.That(HubFeatureGate.Default.IsFeatureAllowedForRealm("payments-vip:cashshop", realm), Is.True);
+            Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:vip", realm), Is.False, $"Host-wide pause must block vip in {realm}.");
+            Assert.That(gate.IsFeatureAllowedForRealm("enterprise-security:shield", realm), Is.False, $"Host-wide pause must block shield in {realm}.");
+            Assert.That(gate.IsFeatureAllowedForRealm("payments-vip:cashshop", realm), Is.True);
         }
 
-        HubFeatureGate.Default.SetHostPausedFeatures([], this._pauseStateFile, realm: null);
+        gate.SetHostPausedFeatures([], isolatedPauseFile, realm: null);
 
         // 4. Per-realm pause isolates each of s6, s9, classic, arena strictly from its 3 siblings.
         foreach (var targetRealm in AllFourRealms)
         {
-            HubFeatureGate.Default.SetHostPausedFeatures(["payments-vip:vip"], this._pauseStateFile, targetRealm);
+            gate.SetHostPausedFeatures(["payments-vip:vip"], isolatedPauseFile, targetRealm);
             foreach (var checkRealm in AllFourRealms)
             {
                 var expectedAllowed = !string.Equals(checkRealm, targetRealm, StringComparison.Ordinal);
                 Assert.That(
-                    HubFeatureGate.Default.IsFeatureAllowedForRealm("payments-vip:vip", checkRealm),
+                    gate.IsFeatureAllowedForRealm("payments-vip:vip", checkRealm),
                     Is.EqualTo(expectedAllowed),
                     $"Realm pause on {targetRealm} leaked or failed for {checkRealm}.");
             }
 
-            HubFeatureGate.Default.SetHostPausedFeatures([], this._pauseStateFile, targetRealm);
+            gate.SetHostPausedFeatures([], isolatedPauseFile, targetRealm);
         }
     }
 

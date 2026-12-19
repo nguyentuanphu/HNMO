@@ -33,6 +33,7 @@ using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components;
+using HNMO.Web.Shared.Components.Form.Modal;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
@@ -53,6 +54,7 @@ using Microsoft.JSInterop;
 using Moq;
 using NUnit.Framework;
 using Account = HNMO.DataModel.Entities.Account;
+using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
 /// AdminPanel and web bridge tests for the 4 newly wired switches (<c>payments-vip:stripe</c>,
@@ -235,8 +237,8 @@ public sealed class FeatureGateWebSwitchesTests
     [Test]
     public void ClassicSwitch_GatesClassicModeAndAllowsCatalogVersionSafetyCheck()
     {
-        var gameConfig = new GameConfiguration();
-        var lorencia = new GameMapDefinition { Number = 0, Name = "Lorencia", IsActive = true, IntroducedIn = GameVersion.Version097d };
+        var gameConfig = new BasicModel.GameConfiguration();
+        var lorencia = new BasicModel.GameMapDefinition { Number = 0, Name = "Lorencia", IsActive = true, IntroducedIn = GameVersion.Version097d };
         gameConfig.Maps.Add(lorencia);
 
         var gateOn = new HubFeatureGate(_ => AllowAllFree(), () => null, () => [], subscribeToDeveloperHub: false);

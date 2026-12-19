@@ -161,7 +161,7 @@ public class FeatureGateRuntimeLayer2Tests
         Assert.That(reloadedGate.IsRouteAllowed("/server-plan"), Is.True);
         Assert.That(reloadedGate.IsRouteAllowed("/licence"), Is.True);
         Assert.That(reloadedGate.IsRouteAllowed("/account/security"), Is.True);
-        Assert.That(reloadedGate.IsRouteAllowed("/users"), Is.True);
+        Assert.That(reloadedGate.IsRouteAllowed("/host-profile"), Is.True);
         Assert.That(reloadedGate.IsRouteAllowed("/vip"), Is.False);
         Assert.That(reloadedGate.IsRouteAllowed("/escrow-contracts?page=2"), Is.False);
         Assert.That(reloadedGate.IsRouteAllowed("/world-editor"), Is.True);

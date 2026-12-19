@@ -81,6 +81,7 @@ public sealed class FeatureGateVipPaymentsPostgresTests
     private bool _ownsPostgresInstance;
     private ISharedAccountStore? _previousSharedStore;
     private string? _previousRealmEnv;
+    private string? _previousSettingsFileEnv;
     private string? _savedHubStateFile;
     private string _savedMachineId = string.Empty;
     private string _savedLegacyMachineId = string.Empty;
@@ -149,6 +150,7 @@ public sealed class FeatureGateVipPaymentsPostgresTests
     {
         this._previousSharedStore = SharedAccountStore.Current;
         this._previousRealmEnv = Environment.GetEnvironmentVariable(SharedCoinRealm.EnvironmentVariableName);
+        this._previousSettingsFileEnv = Environment.GetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName);
         this._savedHubStateFile = DeveloperHub.StateFile;
         this._savedMachineId = DeveloperHub.MachineId;
         this._savedLegacyMachineId = DeveloperHub.LegacyMachineId;
@@ -158,6 +160,9 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         DeveloperHub.ResetMemoryState();
         this._tempDir = Path.Combine(Path.GetTempPath(), "hnmo-fg-pg-work-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._tempDir);
+        var hostSettingsPath = Path.Combine(this._tempDir, HostSettingsStore.FileName);
+        HostSettingsStore.Save(hostSettingsPath, new HostSettings { HostAdminUserId = "host", HostLoginName = "admin" });
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, hostSettingsPath);
         DeveloperHub.StateFile = Path.Combine(this._tempDir, HubFolderLimits.StateFileName);
         DeveloperHub.MachineId = "mach-fg-pg";
         DeveloperHub.LegacyMachineId = string.Empty;
@@ -178,6 +183,7 @@ public sealed class FeatureGateVipPaymentsPostgresTests
 
         SharedAccountStore.Current = this._previousSharedStore;
         Environment.SetEnvironmentVariable(SharedCoinRealm.EnvironmentVariableName, this._previousRealmEnv);
+        Environment.SetEnvironmentVariable(HostSettingsStore.EnvironmentVariableName, this._previousSettingsFileEnv);
         SeasonSharedAccounts.Reset();
         PostgresBootstrap.ResetCacheForTests();
 
@@ -413,7 +419,7 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         Assert.That(await PlugInSettings.ReadActiveAsync<BankTopUpConfiguration>(env.S9Provider, typeof(BankTopUpPlugIn), CancellationToken.None).ConfigureAwait(false), Is.Null);
         Assert.That((await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(env.S9Provider, typeof(BankTopUpPlugIn), CancellationToken.None).ConfigureAwait(false)).IsActive, Is.True);
 
-        // cashshop POST blocked by MVC filter & AdminOperationExecutor; ZERO PG coin change or grant written.
+        // cashshop POST blocked by MVC filter & AdminOperationExecutor; ZERO PG coin change or pending grant written.
         var csBlocked = await InvokeWithFeatureFilterAsync(
             cashShopCtrl,
             typeof(CashShopController),
@@ -422,9 +428,10 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         Assert.That(((ObjectResult)csBlocked).StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
         Assert.ThrowsAsync<AdminOperationException>(async () =>
             await CreateExecutor().ExecuteAsync(AdminRoles.CashShop, "cashshop_grant", new { login }, _ => ValueTask.FromResult(1), CancellationToken.None).ConfigureAwait(false));
+        Assert.That(await SumPendingCoinGrantsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(0));
         Assert.That(await GetCanonicalCoinsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(100));
 
-        // stripe blocked at HTTP 403 while bank test order still settles and credits real PG Account.
+        // stripe blocked at HTTP 403 while bank test order still settles into pending CashShopCoinGrant and credits real PG Account when applied.
         var stripeBlocked = await InvokeWithFeatureFilterAsync(
             testTopUpCtrl,
             typeof(WebsiteTestTopUpController),
@@ -442,6 +449,9 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         var orderId = orderDoc.RootElement.GetProperty("id").GetGuid();
         var note = orderDoc.RootElement.GetProperty("reference").GetString()!;
         Assert.That(await bankConfirm.ConfirmAsync(orderId, note, package.PriceVnd, CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await SumPendingCoinGrantsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(250));
+        var bankSettled = await env.SharedStore.ApplyPendingGrantsAsync(login, DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(bankSettled?.AppliedCount, Is.EqualTo(1));
         Assert.That(await GetCanonicalCoinsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(350), "Real PG canonical balance must reflect bank test top-up (+250).");
 
         // 2. Restore cashshop & bank-topups ON -> CashShopController GrantAsync writes grant to real PG cleanly.
@@ -453,6 +463,9 @@ public sealed class FeatureGateVipPaymentsPostgresTests
             nameof(CashShopController.GrantAsync),
             () => cashShopCtrl.GrantAsync(login, new CashShopCoinGrantRequest { Amount = 50, CoinType = CashShopCoinType.WCoinC, Reason = "restored", Reference = "ref-ok" }, CancellationToken.None)).ConfigureAwait(false);
         Assert.That(((ObjectResult)csAllowed).StatusCode, Is.EqualTo(StatusCodes.Status201Created));
+        Assert.That(await SumPendingCoinGrantsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(50));
+        var cashShopSettled = await env.SharedStore.ApplyPendingGrantsAsync(login, DateTime.UtcNow).ConfigureAwait(false);
+        Assert.That(cashShopSettled?.AppliedCount, Is.EqualTo(1));
         Assert.That(await GetCanonicalCoinsAsync(env.SharedConn, login).ConfigureAwait(false), Is.EqualTo(400));
     }
 
@@ -557,7 +570,7 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         int wCoinC,
         bool skipCanonicalInsert = false)
     {
-        var hash = BCrypt.Net.BCrypt.HashPassword("secret", 4);
+        var hash = global::BCrypt.Net.BCrypt.HashPassword("secret", 4);
         if (!skipCanonicalInsert)
         {
             await using var conn = new NpgsqlConnection(sharedConn);
@@ -692,6 +705,21 @@ public sealed class FeatureGateVipPaymentsPostgresTests
         return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    private static async Task<int> SumPendingCoinGrantsAsync(string connStr, string login)
+    {
+        await using var conn = new NpgsqlConnection(connStr);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT COALESCE(SUM(g."Amount"), 0)::int
+            FROM data."CashShopCoinGrant" g
+            JOIN data."Account" a ON a."Id" = g."AccountId"
+            WHERE lower(a."LoginName") = lower(@login) AND g."AppliedAt" IS NULL;
+            """;
+        cmd.Parameters.AddWithValue("login", login);
+        return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     private static async Task<int> CountActiveVipGrantsAsync(string connStr, string login)
     {
         await using var conn = new NpgsqlConnection(connStr);
@@ -701,9 +729,10 @@ public sealed class FeatureGateVipPaymentsPostgresTests
             SELECT count(*)::int
             FROM data."AccountAttributeGrant" g
             JOIN data."Account" a ON a."Id" = g."AccountId"
-            WHERE lower(a."LoginName") = lower(@login) AND g."ValidUntil" > @now;
+            WHERE lower(a."LoginName") = lower(@login) AND g."AttributeId" = @attrId AND g."ValidUntil" > @now;
             """;
         cmd.Parameters.AddWithValue("login", login);
+        cmd.Parameters.AddWithValue("attrId", Stats.IsVip.Id);
         cmd.Parameters.AddWithValue("now", NowUtc);
         return Convert.ToInt32(await cmd.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture);
     }

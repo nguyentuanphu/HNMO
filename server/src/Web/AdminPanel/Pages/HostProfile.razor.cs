@@ -30,7 +30,7 @@ using QRCoder;
 /// The host profile: what players see about the server (stored in the Game name plug-in, which the website already
 /// reads) and what stays private (the host account's e-mail, the public address).
 /// </summary>
-public partial class HostProfile : ComponentBase
+public partial class HostProfile : ComponentBase, IDisposable
 {
     private const string PhoneReachSection = "hostPhoneReach";
     private readonly List<string> _errors = [];
@@ -51,6 +51,8 @@ public partial class HostProfile : ComponentBase
     private bool _saving;
     private bool _isHostComputer;
     private bool _hubLinkBusy;
+    private bool _disposed;
+    private IHubFeatureGate? _subscribedGate;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
     [Inject]
@@ -126,10 +128,23 @@ public partial class HostProfile : ComponentBase
     private string EffectivePhonePlayUrl => this.BuildEffectivePhonePlayUrl();
 
     /// <inheritdoc />
+    public void Dispose()
+    {
+        this._disposed = true;
+        if (this._subscribedGate is not null)
+        {
+            this._subscribedGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+            this._subscribedGate = null;
+        }
+    }
+
+    /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         try
         {
+            this._subscribedGate = this.FeatureGate;
+            this._subscribedGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
             var settings = this.SettingsService.Load();
             this._publicAddress = settings.PublicAddress;
             this._gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
@@ -158,6 +173,23 @@ public partial class HostProfile : ComponentBase
         {
             this._isLoading = false;
         }
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        if (this._disposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(() =>
+        {
+            if (!this._disposed)
+            {
+                this.RefreshQrSvg();
+                this.StateHasChanged();
+            }
+        });
     }
 
     private static string L(string en, string vi) =>

@@ -84,8 +84,9 @@ public sealed class OfflinePlayerManager
             return 0;
         }
 
-        var toStop = this._activePlayers.Keys
-            .Where(login => !this._offTradeLogins.ContainsKey(login))
+        var toStop = this._activePlayers
+            .Where(kv => !kv.Value.IsOffTrade && !this._offTradeLogins.ContainsKey(kv.Key))
+            .Select(kv => kv.Key)
             .ToList();
         foreach (var login in toStop)
         {

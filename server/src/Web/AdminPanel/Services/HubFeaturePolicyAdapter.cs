@@ -339,7 +339,6 @@ internal static class HubFeaturePolicyAdapter
             return;
         }
 
-        var seen = new HashSet<string>(target, StringComparer.Ordinal);
         foreach (var entry in array)
         {
             if (entry is JsonValue val && val.TryGetValue<string>(out var text))
@@ -364,6 +363,9 @@ internal static class HubFeaturePolicyAdapter
 
     private static string? ReadTrimmedString(JsonNode? node) =>
         node is JsonValue val && val.TryGetValue<string>(out var text) ? text.Trim() : null;
+
+    private static void AddUniqueFeatureKey(List<string> target, string? rawKey)
+        => AddUniqueRawFeatureKey(target, rawKey);
 
     private static void AddUniqueRawFeatureKey(List<string> target, string? rawKey)
     {
