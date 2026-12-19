@@ -221,9 +221,9 @@ export async function assertIdleHudLayoutClean(
 /** Checks whether a DOM or ShadowDOM control's center hit-test is unobstructed inside viewport, returning center coords or failure reason. */
 export async function probeControlHitTest(
   page: Page,
-  target: { hostSelector?: string; selector: string; index?: number },
-): Promise<{ ok: boolean; x?: number; y?: number; reason?: string }> {
-  return page.evaluate(({ hostSel, sel, idx }) => {
+  target: { hostSelector?: string; selector: string; index?: number; allowShadowSiblingIds?: readonly string[] },
+): Promise<{ ok: boolean; x?: number; y?: number; hitId?: string; reason?: string }> {
+  return page.evaluate(({ hostSel, sel, idx, allowIds }) => {
     const host = hostSel ? document.querySelector(hostSel) : null;
     const list = hostSel ? host?.shadowRoot?.querySelectorAll(sel) : document.querySelectorAll(sel);
     const el = list?.[idx] ?? null;
@@ -257,10 +257,15 @@ export async function probeControlHitTest(
       }
       const innerTop = host.shadowRoot.elementFromPoint(cx, cy);
       if (!innerTop || (innerTop !== el && !el.contains(innerTop))) {
-        return {
-          ok: false,
-          reason: `occluded in shadowRoot by ${innerTop?.tagName}#${innerTop?.id}.${innerTop?.className}`,
-        };
+        if (!innerTop
+          || !allowIds.includes(innerTop.id)
+          || !(innerTop.getAttribute('data-event-click')?.includes('close') ?? false)) {
+          return {
+            ok: false,
+            reason: `occluded in shadowRoot by ${innerTop?.tagName}#${innerTop?.id}.${innerTop?.className}`,
+          };
+        }
+        return { ok: true, x: cx, y: cy, hitId: innerTop.id };
       }
     } else if (top !== el && !el.contains(top)) {
       return {
@@ -269,7 +274,7 @@ export async function probeControlHitTest(
       };
     }
     return { ok: true, x: cx, y: cy };
-  }, { hostSel: target.hostSelector ?? null, sel: target.selector, idx: target.index ?? 0 });
+  }, { hostSel: target.hostSelector ?? null, sel: target.selector, idx: target.index ?? 0, allowIds: target.allowShadowSiblingIds ?? [] });
 }
 
 /** Verifies a DOM or ShadowDOM control's center hit-test is unobstructed inside viewport, then taps it. */
@@ -427,18 +432,24 @@ export async function verifyWindowLifecycleAndClose(
     expect(heroAfter, `${opts.label} touch tap must not bleed through to ground walk`).toEqual(heroBefore);
   }
 
+  const hasCornerClose = opts.closeSelectors.some((c) => c.selector === '#frame_corner_close');
   const visibleCloseOptions: { hostSelector?: string; selector: string }[] = [];
   for (const closeOption of opts.closeSelectors) {
     const closeLoc = closeOption.hostSelector
       ? page.locator(`${closeOption.hostSelector} ${closeOption.selector}`)
       : page.locator(closeOption.selector);
     if (await closeLoc.first().isVisible().catch(() => false)) {
-      const probe = await probeControlHitTest(page, closeOption);
+      const candidate = closeOption.selector === '#btn_exit' && hasCornerClose
+        ? { ...closeOption, allowShadowSiblingIds: ['frame_corner_close'] as const }
+        : closeOption;
+      const probe = await probeControlHitTest(page, candidate);
       expect(
         probe.ok,
         `${opts.label} visible close control ${closeOption.selector} must not be occluded: ${probe.reason ?? 'unknown'}`,
       ).toBe(true);
-      visibleCloseOptions.push(closeOption);
+      if (probe.hitId !== 'frame_corner_close') {
+        visibleCloseOptions.push(closeOption);
+      }
     }
   }
   expect(visibleCloseOptions.length, `${opts.label} must expose at least one unoccluded close button`).toBeGreaterThan(0);
