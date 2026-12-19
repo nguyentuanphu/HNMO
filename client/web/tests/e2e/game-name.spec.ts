@@ -28,7 +28,7 @@ test('a name changed in the admin panel replaces the default everywhere', async 
   await expect(page.locator('#login h1')).toHaveText('Test Realm');
   const credit = page.locator('.website-powered-by');
   await expect(credit).toBeVisible();
-  await expect(credit).toHaveText('Powered by HNMO, made by HenryN');
+  await expect(credit).toHaveText('Powered by HNMO, developed by HenryN');
   const creditText = await credit.innerText();
   await expect.poll(async () => (await page.locator('body').innerText()).replace(creditText, '')).not.toContain('HNMO');
 });
