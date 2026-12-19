@@ -13,6 +13,7 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.Extensions.Logging;
 
@@ -53,7 +54,7 @@ public sealed record HostAddresses(
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
             $"http://localhost:{settings.WebPort}/control",
-            $"http://127.0.0.1:{settings.AdminPort}/",
+            $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
             address,
             path.Length == 0 ? null : $"http://{address}:{settings.WebPort}/{path}/",
             local,
@@ -92,6 +93,9 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="Version">This version.</param>
 /// <param name="LastBackup">The newest backup file, if any.</param>
 /// <param name="Problems">The problems.</param>
+/// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
+/// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
+/// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -103,7 +107,10 @@ public sealed record HostOverview(
     FolderSeatStatus FolderSeat,
     string Version,
     BackupInfo? LastBackup,
-    IReadOnlyList<HostProblem> Problems);
+    IReadOnlyList<HostProblem> Problems,
+    bool ArenaDisabledByRuleNotice = false,
+    SharedAccountOutage? SharedAccountOutage = null,
+    LoginCaseConflictReport? AccountLoginCaseConflicts = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -158,18 +165,21 @@ public sealed class HostOverviewService
         var settings = this._settings.Load();
         var saveDir = Path.GetDirectoryName(Path.GetFullPath(this._settings.SettingsFilePath)) ?? ".";
         var database = ProbeAsync(settings.DatabaseHost, settings.DatabasePort, cancellationToken);
-        var connect = ProbeAsync("127.0.0.1", settings.ConnectServerPort, cancellationToken);
+        var connect = ProbeAsync("127.0.0.1", settings.GetPrimaryConnectServerPort(), cancellationToken);
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var six = current == HnmoSeasonInstance.SeasonSix
-            ? Task.FromResult(localRunning)
-            : ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken);
+            ? Task.FromResult(settings.SeasonSixEnabled && localRunning)
+            : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
         var nine = current == HnmoSeasonInstance.SeasonNine
             ? Task.FromResult(localRunning)
             : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
         var arena = current == HnmoSeasonInstance.Arena
             ? Task.FromResult(localRunning)
             : (settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false));
+        var classic = current == HnmoSeasonInstance.Classic
+            ? Task.FromResult(localRunning)
+            : (settings.ClassicEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 3, cancellationToken) : Task.FromResult(false));
         var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
@@ -178,13 +188,17 @@ public sealed class HostOverviewService
             .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
             .Select(e => e.AdvertisedHost)
             .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
+        var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
+        var sharedOutage = SharedAccountHealth.CurrentOutage;
+        var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
             [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, true, await six.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled, await six.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.Classic, settings.ClassicEnabled || current == HnmoSeasonInstance.Classic, await classic.ConfigureAwait(false)),
             ],
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
@@ -193,7 +207,10 @@ public sealed class HostOverviewService
             seat,
             DeveloperHub.Version,
             backup,
-            []);
+            [],
+            arenaNotice,
+            sharedOutage,
+            caseConflicts);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -218,7 +235,7 @@ public sealed class HostOverviewService
             problems.Add(new HostProblem("The connect server doesn't answer, so nobody can log in.", "Connect server không trả lời nên không ai đăng nhập được.", "servers"));
         }
 
-        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Running: false })
+        if (overview.Seasons.FirstOrDefault(s => s.Season == HnmoSeasonInstance.SeasonSix) is { Enabled: true, Running: false })
         {
             problems.Add(new HostProblem("No Season 6.3 game server is running.", "Không có game server Season 6.3 nào đang chạy.", "servers"));
         }
@@ -239,6 +256,14 @@ public sealed class HostOverviewService
                 "Modified or missing signed program files were detected (for example, quarantined by antivirus). The server is still running, capped at 10 players.",
                 "Phát hiện tệp chương trình đã ký bị sửa đổi hoặc thiếu (ví dụ do phần mềm diệt virus cách ly). Máy chủ vẫn đang chạy nhưng giới hạn tối đa 10 người chơi.",
                 ServerPlanText.Route));
+        }
+
+        if (overview.AccountLoginCaseConflicts is { ClashingLogins.Count: > 0 } conflicts)
+        {
+            problems.Add(new HostProblem(
+                $"{conflicts.ClashingLogins.Count} accounts have duplicate login names ignoring case ({conflicts.GroupCount} group(s)); rename them manually.",
+                $"{conflicts.ClashingLogins.Count} tài khoản trùng tên đăng nhập khi bỏ phân biệt hoa/thường ({conflicts.GroupCount} nhóm); cần đổi tên thủ công.",
+                "accounts"));
         }
 
         if (overview.Licence is { IsValid: false, Exists: true, Message.Length: > 0 } bad)
@@ -301,6 +326,7 @@ public sealed class HostOverviewService
     {
         HnmoSeasonInstance.SeasonNine => "Season 9",
         HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic 0.97d",
         _ => "Season 6.3",
     };
 

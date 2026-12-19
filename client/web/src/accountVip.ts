@@ -108,7 +108,10 @@ export class AccountVip {
       if (!raw || typeof raw !== 'object' || !('operationId' in raw) || !('levelId' in raw) || !('days' in raw) || !('offerToken' in raw)) return null;
       if (typeof raw.operationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(raw.operationId) || typeof raw.levelId !== 'number' || !Number.isSafeInteger(raw.levelId)
         || typeof raw.days !== 'number' || !Number.isSafeInteger(raw.days) || typeof raw.offerToken !== 'string' || !/^[a-f0-9]{64}$/i.test(raw.offerToken)) return null;
-      return { operationId: raw.operationId, levelId: raw.levelId, days: raw.days, offerToken: raw.offerToken };
+      const opRealm = 'realm' in raw && typeof raw.realm === 'string' && raw.realm.trim() ? raw.realm.trim() : undefined;
+      return opRealm
+        ? { operationId: raw.operationId, levelId: raw.levelId, days: raw.days, offerToken: raw.offerToken, realm: opRealm }
+        : { operationId: raw.operationId, levelId: raw.levelId, days: raw.days, offerToken: raw.offerToken };
     } catch { return null; }
   }
 
@@ -135,7 +138,10 @@ export class AccountVip {
     this.busy = true; this.realmErrorState = null; this.render();
     try {
       const saved = this.savedOperation();
-      const state = await this.options.request<VipStateView>(this.endpoint('state'), saved ? { operationId: saved.operationId } : {});
+      const body: Record<string, unknown> = saved ? { operationId: saved.operationId } : {};
+      const hintRealm = this.state?.realm ?? saved?.realm;
+      if (hintRealm) body.realm = hintRealm;
+      const state = await this.options.request<VipStateView>(this.endpoint('state'), body);
       if (generation !== this.generation || !this.authenticated) return;
       this.state = state; this.selected = null; this.remember(state.pending ?? (state.status === 'Pending' ? saved : null));
     } catch (error: unknown) {
@@ -161,7 +167,9 @@ export class AccountVip {
     const operation = this.operation; const generation = ++this.generation;
     this.busy = true; this.render();
     try {
-      const state = await this.options.request<VipStateView>(this.endpoint('purchase'), { ...operation });
+      const targetRealm = operation.realm ?? this.state?.realm;
+      const payload = targetRealm ? { ...operation, realm: targetRealm } : { ...operation };
+      const state = await this.options.request<VipStateView>(this.endpoint('purchase'), payload);
       if (generation !== this.generation || !this.authenticated) return;
       this.state = state; this.selected = null;
       this.remember(state.pending ?? (state.status === 'Pending' ? operation : null));
@@ -177,7 +185,9 @@ export class AccountVip {
     if (this.busy || !this.state?.daily.available) return;
     const generation = ++this.generation; this.busy = true; this.render();
     try {
-      const state = await this.options.request<VipStateView>(this.endpoint('daily'));
+      const state = await this.options.request<VipStateView>(
+        this.endpoint('daily'),
+        this.state.realm ? { realm: this.state.realm } : undefined);
       if (generation !== this.generation || !this.authenticated) return;
       this.state = state;
       if (state.status === 'DailyApplied' || state.status === 'AlreadyClaimed') this.options.changed();
@@ -296,7 +306,10 @@ export class AccountVip {
       const offer = this.selected;
       this.root.append(this.node('p', this.t('review', this.name(offer), offer.days, offer.price, this.coin(offer.coinType))));
       this.root.append(this.button('confirm', 'confirmHint', () => {
-        this.remember({ operationId: crypto.randomUUID(), levelId: offer.levelId, days: offer.days, offerToken: offer.offerToken });
+        const op: VipOperation = this.state?.realm
+          ? { operationId: crypto.randomUUID(), levelId: offer.levelId, days: offer.days, offerToken: offer.offerToken, realm: this.state.realm }
+          : { operationId: crypto.randomUUID(), levelId: offer.levelId, days: offer.days, offerToken: offer.offerToken };
+        this.remember(op);
         void this.purchase();
       }), this.button('cancel', 'cancelHint', () => { this.selected = null; this.render(); })); return;
     }

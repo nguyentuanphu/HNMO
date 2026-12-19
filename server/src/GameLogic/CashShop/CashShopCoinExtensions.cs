@@ -99,8 +99,18 @@ public static class CashShopCoinExtensions
 
         await player.RunPersistenceExclusiveAsync(async () =>
         {
+            var settledShared = 0;
+            if (SharedAccountStore.Current is { } sharedStore)
+            {
+                settledShared = await Seasons.SeasonSharedAccounts.ApplyPendingGrantsAsync(sharedStore, player, DateTime.UtcNow).ConfigureAwait(false);
+                if (settledShared > 0)
+                {
+                    player.Logger.LogInformation("Applied {count} shared pending cash shop coin grant(s) to {player}.", settledShared, player);
+                }
+            }
+
             var grants = await player.PersistenceContext.GetPendingCashShopCoinGrantsAsync(account.GetId()).ConfigureAwait(false);
-            if (grants.Count == 0)
+            if (grants.Count == 0 && settledShared == 0)
             {
                 return;
             }

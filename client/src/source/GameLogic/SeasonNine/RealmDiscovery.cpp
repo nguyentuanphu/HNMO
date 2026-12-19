@@ -677,14 +677,28 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
     {
         return tabs;
     }
-    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena})
+    if (discovery.s6.state != RealmState::Disabled)
     {
-        if (IsRealmSupportedOnDesktop(realm))
-        {
-            tabs.push_back(realm);
-        }
+        tabs.push_back(RealmKey::SeasonSix);
+    }
+    if (discovery.s9.state != RealmState::Disabled || discovery.s6.state != RealmState::Disabled)
+    {
+        tabs.push_back(RealmKey::SeasonNine);
     }
     return tabs;
+}
+
+std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& discovery)
+{
+    if (CanDialRealm(discovery, RealmKey::SeasonSix))
+    {
+        return RealmKey::SeasonSix;
+    }
+    if (CanDialRealm(discovery, RealmKey::SeasonNine))
+    {
+        return RealmKey::SeasonNine;
+    }
+    return std::nullopt;
 }
 
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort)

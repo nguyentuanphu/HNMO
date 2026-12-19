@@ -50,6 +50,9 @@ function makeElement(tagName, attrs = {}) {
 test('parseDownloadStatus fails open on malformed inputs and honors explicit toggles', () => {
   assert.deepEqual(parseDownloadStatus(null), {
     client: true,
+    clientMacos: false,
+    clientMacosComingSoon: false,
+    clientMacosMessage: null,
     server: true,
     windows: true,
     macos: true,
@@ -61,6 +64,8 @@ test('parseDownloadStatus fails open on malformed inputs and honors explicit tog
 
   const parsed = parseDownloadStatus({
     client: false,
+    clientMacos: true,
+    clientMacosComingSoon: false,
     server: true,
     windows: true,
     macos: true,
@@ -70,11 +75,22 @@ test('parseDownloadStatus fails open on malformed inputs and honors explicit tog
     autoUpdates: false,
   });
   assert.equal(parsed.client, false);
+  assert.equal(parsed.clientMacos, false);
   assert.equal(parsed.macos, false);
   assert.equal(parsed.macosComingSoon, true);
   assert.equal(parsed.macosMessage, 'macOS version coming soon');
   assert.equal(parsed.linux, false);
   assert.equal(parsed.autoUpdates, false);
+
+  const macClientReady = parseDownloadStatus({
+    client: true,
+    clientMacos: true,
+    clientMacosComingSoon: false,
+    macos: true,
+    macosComingSoon: false,
+  });
+  assert.equal(macClientReady.clientMacos, true);
+  assert.equal(macClientReady.clientMacosComingSoon, false);
 });
 
 test('formatDownloadStatusNotice formats EN and VI notices for paused client and macosComingSoon', () => {
@@ -86,8 +102,12 @@ test('formatDownloadStatusNotice formats EN and VI notices for paused client and
   assert.match(formatDownloadStatusNotice(paused, 'en').text, /temporarily paused.*macOS version coming soon/);
   assert.match(formatDownloadStatusNotice(paused, 'vi').text, /tạm thời đang tạm dừng.*Phiên bản macOS sắp ra mắt/);
 
-  const allOn = parseDownloadStatus({ client: true, macosComingSoon: false });
+  const allOn = parseDownloadStatus({ client: true, clientMacos: true, clientMacosComingSoon: false, macosComingSoon: false });
   assert.equal(formatDownloadStatusNotice(allOn, 'en').text, '');
+
+  const clientMacSoonOnly = parseDownloadStatus({ client: true, clientMacos: false, clientMacosComingSoon: true, macosComingSoon: false });
+  assert.match(formatDownloadStatusNotice(clientMacSoonOnly, 'en').text, /macOS version coming soon/);
+  assert.match(formatDownloadStatusNotice(clientMacSoonOnly, 'vi').text, /Phiên bản macOS sắp ra mắt/);
 });
 
 test('applyDownloadStatus disables paused client links and restores them when re-enabled', () => {

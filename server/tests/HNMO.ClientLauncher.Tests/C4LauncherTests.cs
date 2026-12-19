@@ -1108,6 +1108,94 @@ public class C4LauncherTests
         Assert.That(entry.Seasons.Count, Is.EqualTo(2));
     }
 
+    [Test]
+    public void ServerCatalog_ApplyLauncherInfoAndSeasonSwitch_KeepsEntryPortSynchronized()
+    {
+        var existing = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO",
+            Host = "127.0.0.1",
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
+            ],
+        };
+
+        // Server switches to S9-only: ApplyLauncherInfo must update SelectedSeason and Port to 44506.
+        var s9Live = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO S9",
+            Status = "online",
+            Port = 44506,
+            SelectedSeason = "s9",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+        var portChanged = ServerCatalog.ApplyLauncherInfo(existing, s9Live);
+        Assert.Multiple(() =>
+        {
+            Assert.That(portChanged, Is.True);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(existing.Port, Is.EqualTo(44506));
+        });
+
+        // Dual-season refresh preserves explicit S9 selection without resetting to S6.
+        var dualLive = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO Dual",
+            Status = "online",
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+        var changedAgain = ServerCatalog.ApplyLauncherInfo(existing, dualLive);
+        Assert.Multiple(() =>
+        {
+            Assert.That(changedAgain, Is.False);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(existing.Port, Is.EqualTo(44506));
+        });
+
+        // User switches chip to S6 -> SynchronizeSelectedSeasonPort updates entry.Port to 44406.
+        existing.SelectedSeason = "s6";
+        var switchedToS6 = ServerCatalog.SynchronizeSelectedSeasonPort(existing);
+        Assert.Multiple(() =>
+        {
+            Assert.That(switchedToS6, Is.True);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s6"));
+            Assert.That(existing.Port, Is.EqualTo(44406));
+        });
+    }
+
+    [Test]
+    public void ServerCatalog_ResolvePreferredSeason_SelectsOnlineSeasonNineWhenSeasonSixIsDisabled()
+    {
+        var entry = new SavedServerEntry
+        {
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+
+        var (seasonId, port) = ServerCatalog.ResolvePreferredSeason(entry);
+        Assert.That(seasonId, Is.EqualTo("s9"));
+        Assert.That(port, Is.EqualTo(44506));
+    }
+
     private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
         private DateTimeOffset _utcNow = initialUtc;

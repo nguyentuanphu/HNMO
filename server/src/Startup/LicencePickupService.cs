@@ -27,6 +27,7 @@ internal sealed class LicencePickupService : BackgroundService
     private readonly TimeProvider _timeProvider;
     private readonly Func<string, LicenceFileState> _readState;
     private readonly Func<string?> _resolveConfiguredPath;
+    private readonly Func<bool> _isPrimaryHub;
     private LicenceFileState? _seenState;
 
     /// <summary>Initializes a new instance of the <see cref="LicencePickupService"/> class.</summary>
@@ -43,18 +44,22 @@ internal sealed class LicencePickupService : BackgroundService
     /// <param name="timeProvider">The clock.</param>
     /// <param name="readState">Reads the current licence file state.</param>
     /// <param name="resolveConfiguredPath">Resolves the configured licence file path, if any.</param>
+    /// <param name="isPrimaryHub">Optional override determining whether this instance owns folder-wide hub tasks.</param>
     internal LicencePickupService(
         IHostLicenseProvider licences,
         ILogger<LicencePickupService> logger,
         TimeProvider timeProvider,
         Func<string, LicenceFileState> readState,
-        Func<string?>? resolveConfiguredPath = null)
+        Func<string?>? resolveConfiguredPath = null,
+        Func<bool>? isPrimaryHub = null)
     {
         this._licences = licences;
         this._logger = logger;
         this._timeProvider = timeProvider;
         this._readState = readState;
         this._resolveConfiguredPath = resolveConfiguredPath ?? (() => null);
+        this._isPrimaryHub = isPrimaryHub ?? (() => HnmoSeasonInstance.IsPrimaryHubInstance(
+            HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))));
     }
 
     /// <summary>One round: the hub when a licence is awaited (main program), then a changed licence file.</summary>
@@ -63,7 +68,7 @@ internal sealed class LicencePickupService : BackgroundService
     internal async Task RunOnceAsync(DateTime nowUtc)
     {
         var installedByHub = false;
-        if (!HnmoSeasonInstance.IsSecondary && DeveloperHub.Url.Length > 0 && DeveloperHub.ReadState().Purchase is not null)
+        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.ReadState().Purchase is not null)
         {
             var licence = await DeveloperHub.PollPurchaseAsync(nowUtc).ConfigureAwait(false);
             if (licence is not null)

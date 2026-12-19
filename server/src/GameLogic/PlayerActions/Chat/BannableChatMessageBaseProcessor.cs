@@ -54,7 +54,10 @@ public abstract class BannableChatMessageBaseProcessor : IChatMessageProcessor
     internal static async ValueTask<bool> RefuseMutedOrSpamAsync(Player sender, string message, BanManagerService? banService = null)
     {
         var nowUtc = DateTime.UtcNow;
-        var activeMute = (banService ?? BanManagerService.Default).FindActiveChatMute(sender.Account?.LoginName, sender.SelectedCharacter?.Name, nowUtc);
+        var primaryMute = (banService ?? BanManagerService.SharedDefault).FindActiveChatMute(sender.Account?.LoginName, sender.SelectedCharacter?.Name, nowUtc);
+        var activeMute = primaryMute ?? (banService is null && !ReferenceEquals(BanManagerService.SharedDefault, BanManagerService.Default)
+            ? BanManagerService.Default.FindActiveChatMute(sender.Account?.LoginName, sender.SelectedCharacter?.Name, nowUtc)
+            : null);
         if (activeMute is not null)
         {
             var isVi = sender.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);

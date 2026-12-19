@@ -324,7 +324,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::YourAccountIsInvalid;
         break;
     case RECEIVE_LOG_IN_FAIL_PASSWORD:
-        lpszMsg = I18N::Game::PasswordIsIncorrect;
+        lpszMsg = I18N::Game::LoginInvalidAccountOrPassword;
         break;
     case RECEIVE_LOG_IN_FAIL_ID_CONNECTED:
         lpszMsg = I18N::Game::YourAccountIsAlreadyConnected;
@@ -334,7 +334,7 @@ void CMsgWin::PopUp(int nMsgCode, wchar_t* pszMsg)
         lpszMsg = I18N::Game::ThisAccountIsBlocked;
         break;
     case RECEIVE_LOG_IN_FAIL_CONNECT:
-        lpszMsg = I18N::Game::ConnectionError;
+        lpszMsg = I18N::Game::LoginServerBusy;
         break;
     case RECEIVE_LOG_IN_FAIL_ERROR:
         lpszMsg = I18N::Game::ConnectionClosedDueTo3FailedAttempts;

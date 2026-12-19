@@ -104,6 +104,7 @@ public sealed class PortalVipRoutingTests
             },
             ResolveSecondaryApiBaseUrl = season => season switch
             {
+                "s6" => "http://s6.test/",
                 "s9" => "http://s9.test/",
                 "arena" => "http://arena.test/",
                 _ => null,
@@ -173,6 +174,7 @@ public sealed class PortalVipRoutingTests
             ApiKeyFile = "key",
             ResolveSecondaryApiBaseUrl = season => season switch
             {
+                "s6" => "http://s6.test/",
                 "s9" => "http://s9.test/",
                 "arena" => "http://arena.test/",
                 _ => null,

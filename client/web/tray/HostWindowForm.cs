@@ -1397,7 +1397,6 @@ internal sealed class HostWindowForm : Form
                 dlg.Close();
             }
         };
-
         var stopBtn = CreateActionButton(this.T("■  Stop realm", "■  Dừng realm"), RedBadgeBg, RedAccent, NoticeBorder, 320, 36);
         stopBtn.Location = new Point(20, 146);
         stopBtn.Click += async (_, _) =>

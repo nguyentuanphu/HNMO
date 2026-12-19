@@ -1198,6 +1198,24 @@ bool CServerSelWin::Update()
                         cache.SetDiscovery(job->discovery);
                         StartLauncherInfoTitleFetch(job->endpoint, cache.Generation());
                     }
+                    else if (!GameLogic::SeasonNine::CanDialRealm(job->discovery, cache.ActiveRealm()))
+                    {
+                        if (const auto preferred = GameLogic::SeasonNine::PreferredDesktopRealm(job->discovery))
+                        {
+                            const uint16_t preferredPort = job->discovery.For(*preferred).port;
+                            const bool portChanged = g_ServerPort != preferredPort;
+                            g_ServerPort = preferredPort;
+                            cache.SwitchRealm(*preferred, preferredPort);
+                            cache.SetDiscovery(job->discovery);
+                            QueueThemeForRealm(*preferred);
+                            if (portChanged && SocketClient != nullptr)
+                            {
+                                DeleteSocket();
+                                g_ServerListManager->Release();
+                                ConnectForLogin(szServerIpAddress, preferredPort, ConnectionKind::ConnectServer);
+                            }
+                        }
+                    }
                 }
                 if (job->snapshot.has_value() && job->snapshot->ok)
                 {

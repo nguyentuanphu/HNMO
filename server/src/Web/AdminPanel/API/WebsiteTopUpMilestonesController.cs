@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.API;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.Missions;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.Persistence;
@@ -24,7 +25,8 @@ using Microsoft.Extensions.Logging;
 public sealed class WebsiteTopUpMilestonesController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    ILogger<WebsiteTopUpMilestonesController> logger) : ControllerBase
+    ILogger<WebsiteTopUpMilestonesController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Gets the public milestone tiers (no account details).</summary>
     /// <returns>The public JSON payload.</returns>
@@ -109,17 +111,31 @@ public sealed class WebsiteTopUpMilestonesController(
 
     private async Task GrantCoinsAsync(GameConfiguration configuration, CoinGrant grant, CancellationToken cancellationToken)
     {
-        foreach (var context in TopUpMilestonesPlugIn.KnownContexts())
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        if (!SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
         {
-            if (TopUpMilestonesPlugIn.Get(context) is not null)
+            foreach (var context in TopUpMilestonesPlugIn.KnownContexts())
             {
-                await MissionCoinGranter.GrantAsync(context, grant, TopUpMilestoneEngine.GrantedBy).ConfigureAwait(false);
-                return;
+                if (TopUpMilestonesPlugIn.Get(context) is not null)
+                {
+                    await MissionCoinGranter.GrantAsync(context, grant, TopUpMilestoneEngine.GrantedBy).ConfigureAwait(false);
+                    return;
+                }
             }
         }
 
-        var coinService = new CashShopCoinService(persistence, gameConfigurationSource);
+        var coinService = new CashShopCoinService(persistence, gameConfigurationSource, shared);
         await coinService.GrantAsync(grant.LoginName, grant.CoinType, grant.Amount, grant.Reason, grant.Reference, TopUpMilestoneEngine.GrantedBy, cancellationToken).ConfigureAwait(false);
+        foreach (var context in TopUpMilestonesPlugIn.KnownContexts())
+        {
+            var players = await context.GetPlayersAsync().ConfigureAwait(false);
+            var player = players.FirstOrDefault(p => string.Equals(p.Account?.LoginName, grant.LoginName, StringComparison.OrdinalIgnoreCase));
+            if (player is not null)
+            {
+                await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+                break;
+            }
+        }
     }
 
     private async Task<Account?> AccountAsync(GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
@@ -129,7 +145,7 @@ public sealed class WebsiteTopUpMilestonesController(
             return null;
         }
 
-        using var context = persistence.CreateNewPlayerContext(configuration);
+        using var context = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
         var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
         return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
     }

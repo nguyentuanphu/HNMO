@@ -26,7 +26,8 @@ using Microsoft.Extensions.Logging;
 public sealed class WebsiteGiftCodesController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    ILogger<WebsiteGiftCodesController> logger) : ControllerBase
+    ILogger<WebsiteGiftCodesController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Gets the public gift codes.</summary>
     /// <returns>The JSON; "enabled": false when the plug-in is off.</returns>
@@ -152,14 +153,15 @@ public sealed class WebsiteGiftCodesController(
 
     private async Task<Account?> AccountAsync(GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
         using var context = persistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
+        return await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(
+            persistence,
+            sharedPersistence,
+            context,
+            configuration,
+            loginName,
+            password,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<GiftCodeEngine?> EngineAsync(CancellationToken cancellationToken)

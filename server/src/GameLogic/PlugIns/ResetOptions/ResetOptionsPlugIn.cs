@@ -54,7 +54,7 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// Gets the game contexts of this process which run the plug-in (for the website).
     /// </summary>
     /// <returns>The contexts.</returns>
-    public static IReadOnlyCollection<IGameContext> KnownContexts() => Contexts.Values.Distinct().ToList();
+    public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
     /// <summary>
     /// The VIP value of a player: the account's "Is VIP" attribute (with its valid grants).
@@ -242,9 +242,12 @@ public class ResetOptionsPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn
     /// <inheritdoc />
     public async ValueTask ExecuteTaskAsync(GameContext gameContext)
     {
+        if (!KnownGameContextRegistry.TryRegister(Contexts, gameContext, out _))
+        {
+            return;
+        }
+
         var now = DateTime.UtcNow;
-        var serverId = (gameContext as IGameServerContext)?.Id ?? 0;
-        Contexts[serverId] = gameContext;
         if (now < this._nextTickUtc || Interlocked.Exchange(ref this._running, 1) == 1)
         {
             return;

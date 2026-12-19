@@ -19,8 +19,16 @@ using HNMO.Web.AdminPanel.API;
 /// <param name="configurations">The shared configuration source.</param>
 /// <param name="login">The login server.</param>
 /// <param name="executor">The authorization and audit service.</param>
-public sealed class AccountWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, ILoginServer login, AdminOperationExecutor executor)
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
+public sealed class AccountWriteOperations(
+    IPersistenceContextProvider persistence,
+    IDataSource<GameConfiguration> configurations,
+    ILoginServer login,
+    AdminOperationExecutor executor,
+    ISharedPersistenceContextProvider? sharedPersistence = null)
 {
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+
     /// <summary>Creates a normal account using the public registration API's validation.</summary>
     /// <param name="loginName">The new login name.</param>
     /// <param name="password">The initial password; never recorded in the audit trail.</param>
@@ -48,7 +56,8 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
                 {
                     return AdminReadResult.From(new { status = "already_exists", loginName });
@@ -66,7 +75,7 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
                 catch
                 {
-                    using var check = persistence.CreateNewPlayerContext(config);
+                    using var check = shared.CreateNewPlayerContext(config);
                     if (await check.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
                     {
                         return AdminReadResult.From(new { status = "already_exists", loginName });
@@ -99,7 +108,9 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     throw new AdminOperationException("Unknown account state.", AdminOperationErrorKind.InvalidInput);
                 }
 
-                using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
                 if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
@@ -115,6 +126,7 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
 
                 account.State = state;
                 await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(persistence, shared, config, account.LoginName, shadow => shadow.State = state, cancellationToken).ConfigureAwait(false);
                 return AdminReadResult.From(new { loginName = account.LoginName, state = state.ToString() });
             },
             cancellationToken);
@@ -139,7 +151,9 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     throw new AdminOperationException($"The {nameof(password)} must contain 3-20 printable ASCII characters.", AdminOperationErrorKind.InvalidInput);
                 }
 
-                using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminOperationException("Account not found.", AdminOperationErrorKind.InvalidInput);
                 if (AccountDeletionStore.FindByLogin(account.LoginName) is not null)
@@ -153,8 +167,10 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
                 }
 
-                account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+                var hash = BCrypt.Net.BCrypt.HashPassword(password);
+                account.PasswordHash = hash;
                 await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(persistence, shared, config, account.LoginName, shadow => shadow.PasswordHash = hash, cancellationToken).ConfigureAwait(false);
                 return AdminReadResult.From(new { loginName = account.LoginName, status = "password_reset" });
             },
             cancellationToken);
@@ -211,7 +227,8 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var now = DateTime.UtcNow;
                 var retention = AccountDeletionStore.GetRetentionDays();
                 var deleted = new List<string>();
@@ -250,6 +267,13 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     await SaveAsync(context, cancellationToken).ConfigureAwait(false);
                     foreach (var rec in pendingRecords)
                     {
+                        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                            persistence,
+                            shared,
+                            config,
+                            rec.LoginName,
+                            shadow => shadow.State = AccountState.Banned,
+                            cancellationToken).ConfigureAwait(false);
                         AccountDeletionStore.Upsert(rec);
                     }
                 }
@@ -274,11 +298,19 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                     ?? throw new AdminOperationException($"Deleted account '{loginName}' was not found.", AdminOperationErrorKind.InvalidInput);
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false)
                     ?? throw new AdminOperationException($"Account '{record.LoginName}' no longer exists in the database.", AdminOperationErrorKind.InvalidInput);
                 account.State = record.PreviousState;
                 await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                    persistence,
+                    shared,
+                    config,
+                    record.LoginName,
+                    shadow => shadow.State = record.PreviousState,
+                    cancellationToken).ConfigureAwait(false);
 
                 AccountDeletionStore.Remove(record.LoginName);
                 return AdminReadResult.From(new { loginName = record.LoginName, status = "restored" });
@@ -307,7 +339,8 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var account = await context.GetAccountByLoginNameAsync(record.LoginName, cancellationToken).ConfigureAwait(false);
                 if (account is not null)
                 {
@@ -347,7 +380,8 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
                 }
 
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var purged = new List<string>();
                 foreach (var record in expired)
                 {
@@ -384,9 +418,10 @@ public sealed class AccountWriteOperations(IPersistenceContextProvider persisten
     {
         var path = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var host = HNMO.Interfaces.HostSettingsStore.TryLoad(path);
-        if (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled)))
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+            || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled || host.ClassicEnabled)))
         {
-            throw new AdminOperationException("Permanent account purge is disabled while Season 9 or Arena is enabled.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException("Permanent account purge is disabled while secondary realms (Season 9, Arena, or Classic) are enabled.", AdminOperationErrorKind.InvalidInput);
         }
     }
 

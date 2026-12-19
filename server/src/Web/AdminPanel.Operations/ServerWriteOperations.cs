@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Operations;
 
+using System.IO;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.Interfaces;
@@ -29,6 +30,21 @@ public sealed class ServerWriteOperations(IServerProvider servers, AdminOperatio
             async _ =>
             {
                 var server = this.Resolve(serverId, serverType);
+                if (serverType is ServerType.GameServer or ServerType.ChatServer)
+                {
+                    var settingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+                    var host = HostSettingsStore.TryLoad(settingsPath);
+                    var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? AppContext.BaseDirectory;
+                    var isHubLinked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+                    if (!HnmoSeasonInstance.IsPlayableSeason(host, isHubLinked: isHubLinked))
+                    {
+                        var reason = host is not null && !HnmoSeasonInstance.IsEnabled(host, HnmoSeasonInstance.Current)
+                            ? "Season gameplay is turned off (running as AdminPanel and shared services only)."
+                            : $"Season '{HnmoSeasonInstance.Current}' is not admitted under the current settings and HNMO Hub link status.";
+                        throw new AdminOperationException(reason, AdminOperationErrorKind.InvalidInput);
+                    }
+                }
+
                 if (server.ServerState is not (ServerState.Started or ServerState.Starting))
                 {
                     await server.StartAsync().ConfigureAwait(false);

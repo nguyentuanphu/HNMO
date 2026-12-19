@@ -114,7 +114,7 @@ public static class MissionCoinGranter
             return CoinGrantResult.Invalid;
         }
 
-        using (var context = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration))
+        using (var context = SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider).CreateNewPlayerContext(gameContext.Configuration))
         {
             if (await context.GetCashShopCoinGrantByReferenceAsync(grant.Reference).ConfigureAwait(false) is not null)
             {
@@ -165,7 +165,7 @@ public static class MissionCoinGranter
     {
         try
         {
-            using var check = gameContext.PersistenceContextProvider.CreateNewPlayerContext(gameContext.Configuration);
+            using var check = SharedPersistenceResolver.Resolve(gameContext.PersistenceContextProvider).CreateNewPlayerContext(gameContext.Configuration);
             return await check.GetCashShopCoinGrantByReferenceAsync(reference).ConfigureAwait(false) is not null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

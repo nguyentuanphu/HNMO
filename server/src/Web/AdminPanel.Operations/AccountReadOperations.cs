@@ -17,8 +17,11 @@ using HNMO.Persistence.AdminAuth;
 public sealed class AccountReadOperations(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
-    ILoginServer loginServer)
+    ILoginServer loginServer,
+    ISharedPersistenceContextProvider? sharedPersistence = null)
 {
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+
     /// <summary>Searches accounts by login, e-mail, character name and optional state.</summary>
     /// <param name="text">The search text.</param>
     /// <param name="state">The optional account state.</param>
@@ -30,7 +33,7 @@ public sealed class AccountReadOperations(
     public async ValueTask<JsonObject> SearchAsync(string text, AccountState? state, int offset, int limit, CancellationToken cancellationToken)
     {
         AdminReadResult.ValidatePage(offset, limit);
-        using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+        using var context = this.SharedPersistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
         var (accounts, total) = await context.SearchAccountPageAsync(text, state, offset, limit, cancellationToken).ConfigureAwait(false);
         return AdminReadResult.Page(accounts.Select(a => new { id = a.GetId(), a.LoginName, a.EMail, state = a.State.ToString(), a.RegistrationDate }), total, offset, limit);
     }
@@ -42,11 +45,19 @@ public sealed class AccountReadOperations(
     [AdminOperation(AdminRole.Viewer)]
     public async ValueTask<JsonObject> GetAsync(string loginName, CancellationToken cancellationToken)
     {
-        using var context = persistence.CreateNewPlayerContext(await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false));
+        var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
             throw new AdminResourceNotFoundException("Account not found. Use accounts_search to find its exact login name.", nameof(loginName));
+        }
+
+        ICollection<Character> characters = account.Characters;
+        using var realmContext = persistence.CreateNewPlayerContext(config);
+        if (await realmContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } realmAccount)
+        {
+            characters = realmAccount.Characters;
         }
 
         var online = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
@@ -61,7 +72,7 @@ public sealed class AccountReadOperations(
             online = online.ContainsKey(account.LoginName),
             serverId = online.TryGetValue(account.LoginName, out var server) ? (int?)server : null,
             balance = new { account.WCoinC, account.WCoinP, account.GoblinPoints },
-            characters = account.Characters.Take(AdminReadResult.MaximumRows).Select(CharacterSummary),
+            characters = characters.Take(AdminReadResult.MaximumRows).Select(CharacterSummary),
         });
     }
 

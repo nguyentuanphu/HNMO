@@ -24172,7 +24172,7 @@ function onSeasonChange(listener) {
   listeners.push(listener);
 }
 function seasonDataUrl(url) {
-  if (season === "s6" || !url.startsWith("/data/") || url.startsWith("/data/s9/")) return url;
+  if (season === "s6" || season === "classic" || !url.startsWith("/data/") || url.startsWith("/data/s9/")) return url;
   return `/data/${season}/${url.slice("/data/".length)}`;
 }
 

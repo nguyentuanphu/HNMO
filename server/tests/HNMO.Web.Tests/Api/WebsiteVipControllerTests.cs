@@ -326,7 +326,7 @@ public class WebsiteVipControllerTests
             NullLogger<WebsiteVipController>.Instance,
             VipStateStore.CreateInMemory(),
             new FixedClock(),
-            sharedStore)
+            sharedAccountStore: sharedStore)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
         };
@@ -374,6 +374,7 @@ public class WebsiteVipControllerTests
     private sealed class InMemoryCoordinatedSharedStore(SharedAccount initial) : ICoordinatedSharedCoinStore
     {
         private readonly Dictionary<string, CoinBalances> _prepared = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _dailyReferences = new(StringComparer.Ordinal);
 
         public SharedAccount Account { get; set; } = initial;
 
@@ -384,7 +385,67 @@ public class WebsiteVipControllerTests
                 string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase) ? this.Account : null);
 
         public ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
-            => ValueTask.FromResult<CoinBalances?>(null);
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                return ValueTask.FromResult<CoinBalances?>(null);
+            }
+
+            var current = this.Account.Coins;
+            var next = new CoinBalances(
+                checked((int)Math.Clamp((long)current.WCoinC + change.WCoinC, 0L, int.MaxValue)),
+                checked((int)Math.Clamp((long)current.WCoinP + change.WCoinP, 0L, int.MaxValue)),
+                checked((int)Math.Clamp((long)current.GoblinPoints + change.GoblinPoints, 0L, int.MaxValue)));
+            this.Account = this.Account with { Coins = next };
+            return ValueTask.FromResult<CoinBalances?>(next);
+        }
+
+        public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
+            string loginName,
+            string hostDay,
+            CashShopCoinType coinType,
+            int amount,
+            DateTime nowUtc,
+            string? grantedBy,
+            string? reason,
+            string? realm = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(hostDay)
+                || amount <= 0
+                || !Enum.IsDefined(coinType))
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(null);
+            }
+
+            var reference = $"vip-daily:{SharedCoinRealm.Resolve(realm)}:{loginName.ToUpperInvariant()}:{hostDay}";
+            if (!this._dailyReferences.Add(reference))
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(this.Account.Coins, 0, false, true, false));
+            }
+
+            var current = this.Account.Coins;
+            var currentBalance = coinType switch
+            {
+                CashShopCoinType.WCoinC => current.WCoinC,
+                CashShopCoinType.WCoinP => current.WCoinP,
+                _ => current.GoblinPoints,
+            };
+            if ((long)currentBalance + amount > int.MaxValue)
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(current, 0, true, false, true));
+            }
+
+            var next = coinType switch
+            {
+                CashShopCoinType.WCoinC => current with { WCoinC = current.WCoinC + amount },
+                CashShopCoinType.WCoinP => current with { WCoinP = current.WCoinP + amount },
+                _ => current with { GoblinPoints = current.GoblinPoints + amount },
+            };
+            this.Account = this.Account with { Coins = next };
+            return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(next, 1, true, true, false));
+        }
 
         public ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(string loginName, CoinBalances change, string gid, long operationLockKey, CancellationToken cancellationToken = default)
         {
