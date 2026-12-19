@@ -11,11 +11,53 @@
 #include <array>
 #include <cstdio>
 #include <random>
+#include <string_view>
 
 namespace mu::ui::hnmo
 {
 namespace
 {
+std::string TruncateUtf8(std::string_view text, std::size_t maxBytes)
+{
+    if (text.size() <= maxBytes)
+        return std::string(text);
+
+    std::size_t end = maxBytes;
+    while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0u) == 0x80u)
+        --end;
+
+    if (end < maxBytes)
+    {
+        const unsigned char lead = static_cast<unsigned char>(text[end]);
+        std::size_t expectedLen = 1;
+        if ((lead & 0xE0u) == 0xC0u)
+            expectedLen = 2;
+        else if ((lead & 0xF0u) == 0xE0u)
+            expectedLen = 3;
+        else if ((lead & 0xF8u) == 0xF0u)
+            expectedLen = 4;
+
+        if (end + expectedLen > maxBytes)
+            return std::string(text.substr(0, end));
+    }
+
+    return std::string(text.substr(0, end));
+}
+
+std::string FormatOfferTitle(std::string_view localizedName, int days, bool vi)
+{
+    const std::string suffix = " (" + std::to_string(days) + (vi ? " ngày)" : " days)");
+    constexpr std::size_t kMaxTitleBytes = 95;
+    if (localizedName.size() + suffix.size() <= kMaxTitleBytes)
+        return std::string(localizedName) + suffix;
+
+    constexpr std::string_view kEllipsis = "...";
+    if (kMaxTitleBytes <= suffix.size() + kEllipsis.size())
+        return TruncateUtf8(localizedName, kMaxTitleBytes);
+
+    const std::size_t maxNameBytes = kMaxTitleBytes - suffix.size() - kEllipsis.size();
+    return TruncateUtf8(localizedName, maxNameBytes) + std::string(kEllipsis) + suffix;
+}
 std::string GenerateUuidV4()
 {
     static thread_local std::mt19937_64 rng(std::random_device{}());
@@ -50,44 +92,58 @@ std::string FormatCoinName(const std::string& raw, bool vi)
     if (raw == "WCoinP" || raw == "WCOIN_P")
         return "WCoinP";
     if (raw == "GoblinPoint" || raw == "GOBLIN_POINT")
-        return vi ? "Diem Goblin" : "Goblin Points";
+        return vi ? "Điểm Goblin" : "Goblin Points";
     return raw.empty() ? "WCoinC" : raw;
 }
 
 Rml::String LocalizeVipStatus(const std::string& status, const std::string& rule, bool vi)
 {
     if (status == "Applied")
-        return vi ? "Da kich hoat VIP." : "VIP membership activated.";
+        return vi ? "Đã kích hoạt VIP." : "VIP membership activated.";
     if (status == "Pending")
-        return vi ? "Giao dich dang cho xac nhan — bam Hoan tat de tiep tuc."
+        return vi ? "Giao dịch đang chờ xác nhận — bấm Hoàn tất để tiếp tục."
                   : "Payment pending confirmation — click Retry Pending to finish.";
     if (status == "PriceChanged")
-        return vi ? "Gia goi VIP da thay doi — vui long xem lai va xac nhan."
+        return vi ? "Giá gói VIP đã thay đổi — vui lòng xem lại và xác nhận."
                   : "Offer updated — review the price and confirm again.";
     if (status == "Conflict")
-        return vi ? "Co giao dich VIP khac dang cho xu ly."
+        return vi ? "Có giao dịch VIP khác đang chờ xử lý."
                   : "Another VIP purchase is currently pending.";
     if (status == "DailyApplied")
-        return vi ? "Da nhan thuong xu VIP hang ngay."
+        return vi ? "Đã nhận thưởng xu VIP hằng ngày."
                   : "Daily VIP coins claimed!";
     if (status == "AlreadyClaimed")
-        return vi ? "Ban da nhan thuong VIP hom nay roi."
+        return vi ? "Bạn đã nhận thưởng VIP hôm nay rồi."
                   : "Daily VIP reward was already claimed today.";
+    if (status == "DailyPending")
+        return vi ? "Thưởng xu VIP hằng ngày đang chờ xác nhận."
+                  : "Daily VIP reward is awaiting confirmation.";
+    if (status == "DailyUnavailable")
+        return vi ? "Thưởng xu VIP hằng ngày hiện không khả dụng."
+                  : "Daily VIP reward is currently unavailable.";
+    if (status == "BalanceFull")
+        return vi ? "Số dư xu đã đầy — hãy dùng bớt xu trước khi nhận."
+                  : "Your coin balance is full — spend some coins first.";
+    if (status == "Online")
+        return vi ? "Tài khoản đang trực tuyến — vui lòng thử lại sau."
+                  : "Account is busy — please try again shortly.";
     if (status == "Refused")
     {
         if (rule == "InsufficientCoins")
-            return vi ? "Khong du xu de mua goi VIP nay." : "Insufficient coins for this VIP offer.";
+            return vi ? "Không đủ xu để mua gói VIP này." : "Insufficient coins for this VIP offer.";
         if (rule == "DifferentActiveLevel")
-            return vi ? "Cap VIP hien tai khac goi da chon."
+            return vi ? "Cấp VIP hiện tại khác gói đã chọn."
                       : "Your active VIP is at a different tier than the selected offer.";
         if (rule == "Disabled")
-            return vi ? "Tinh nang VIP hien dang tam tat." : "VIP shop is currently disabled.";
+            return vi ? "Tính năng VIP hiện đang tạm tắt." : "VIP shop is currently disabled.";
         if (rule == "UnknownLevel" || rule == "UnknownDuration")
-            return vi ? "Goi VIP khong kha dung." : "Selected VIP offer is no longer available.";
-        return vi ? "Yeu cau bi tu choi." : "VIP purchase was refused.";
+            return vi ? "Gói VIP không khả dụng." : "Selected VIP offer is no longer available.";
+        if (rule == "Invalid")
+            return vi ? "Yêu cầu VIP không hợp lệ." : "Invalid VIP request.";
+        return vi ? "Yêu cầu bị từ chối." : "VIP purchase was refused.";
     }
     if (!status.empty())
-        return status;
+        return vi ? "Trạng thái VIP không xác định." : "Unknown VIP status.";
     return {};
 }
 
@@ -144,11 +200,11 @@ void CHnmoSeasonPlanWindow::BindModel(Rml::DataModelConstructor& c, SeasonPlanRm
 void CHnmoSeasonPlanWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &SeasonPlanRmlModel::title, "title", Tx("Season Plan", "Lo trinh mua giai"));
-    SyncField(b, &SeasonPlanRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &SeasonPlanRmlModel::emptyLabel, "empty_label", Tx("No season milestones.", "Chua co moc mua giai."));
-    SyncField(b, &SeasonPlanRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &SeasonPlanRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &SeasonPlanRmlModel::title, "title", Tx("Season Plan", "Lộ trình mùa giải"));
+    SyncField(b, &SeasonPlanRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &SeasonPlanRmlModel::emptyLabel, "empty_label", Tx("No season milestones.", "Chưa có mốc mùa giải."));
+    SyncField(b, &SeasonPlanRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &SeasonPlanRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoSeasonPlanWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -219,10 +275,10 @@ void CHnmoMountChainWindow::BindModel(Rml::DataModelConstructor& c, MountChainRm
 void CHnmoMountChainWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount Chain", "Chuoi thu cuoi"));
-    SyncField(b, &MountChainRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Dang tai..."));
-    SyncField(b, &MountChainRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhan"));
-    SyncField(b, &MountChainRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &MountChainRmlModel::title, "title", Tx("Mount Chain", "Chuỗi thú cưỡi"));
+    SyncField(b, &MountChainRmlModel::loadingLabel, "loading_label", Tx("Loading...", "Đang tải..."));
+    SyncField(b, &MountChainRmlModel::claimLabel, "claim_label", Tx("Claim", "Nhận"));
+    SyncField(b, &MountChainRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -237,7 +293,7 @@ bool CHnmoMountChainWindow::HandlePacket(const std::uint8_t* data, std::size_t s
     if (j.contains("mounts") && j["mounts"].is_array())
     {
         for (const auto& m : j["mounts"])
-            rows.push_back({JsonStr(m, "name"), JsonBool(m, "owned", false) ? Tx("Owned", "Da so huu") : Tx("Locked", "Chua mo")});
+            rows.push_back({JsonStr(m, "name"), JsonBool(m, "owned", false) ? Tx("Owned", "Đã sở hữu") : Tx("Locked", "Chưa mở")});
     }
     SyncField(b, &MountChainRmlModel::loading, "loading", false);
     SyncField(b, &MountChainRmlModel::statusText, "status_text", JsonStr(j, "statusText"));
@@ -271,6 +327,7 @@ void CHnmoVipWindow::Close()
     m_Open = false;
     m_Busy = false;
     m_WaitingRequestIds.clear();
+    m_RequestStartedAt = {};
     UI::RmlBridge::SyncDocumentVisibility(m_View.Document(), false);
 }
 
@@ -286,6 +343,7 @@ void CHnmoVipWindow::ResetSession()
 {
     m_Busy = false;
     m_WaitingRequestIds.clear();
+    m_RequestStartedAt = {};
     m_AccountKey.clear();
     m_Offers.clear();
     m_SelectedOffer = -1;
@@ -318,7 +376,7 @@ bool CHnmoVipWindow::SendVipAction(const std::string& action, const std::string&
         SyncField(b, &VipRmlModel::loading, "loading", false);
         SyncField(b, &VipRmlModel::hasStatus, "has_status", true);
         SyncField(b, &VipRmlModel::statusText, "status_text",
-                  Tx("Not connected to game server.", "Chua ket noi voi may chu game."));
+                  Tx("Not connected to game server.", "Chưa kết nối với máy chủ game."));
         return false;
     }
 
@@ -338,7 +396,7 @@ bool CHnmoVipWindow::SendVipAction(const std::string& action, const std::string&
         auto& b = m_View.Binder();
         SyncField(b, &VipRmlModel::hasStatus, "has_status", true);
         SyncField(b, &VipRmlModel::statusText, "status_text",
-                  Tx("VIP request exceeds size limit.", "Yeu cau VIP vuot qua gioi han."));
+                  Tx("VIP request exceeds size limit.", "Yêu cầu VIP vượt quá giới hạn."));
         return false;
     }
 
@@ -353,6 +411,7 @@ bool CHnmoVipWindow::SendVipAction(const std::string& action, const std::string&
         m_WaitingRequestIds.erase(m_WaitingRequestIds.begin());
     m_WaitingRequestIds.insert(requestId);
     m_Busy = true;
+    m_RequestStartedAt = std::chrono::steady_clock::now();
     SyncInteractiveState();
 
     const std::u16string u16 = Utf8ToU16(utf8);
@@ -500,20 +559,42 @@ void CHnmoVipWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
     SyncField(b, &VipRmlModel::title, "title", Tx("HNMO VIP", "HNMO VIP"));
-    SyncField(b, &VipRmlModel::loadingLabel, "loading_label", Tx("Loading VIP status...", "Dang tai thong tin VIP..."));
+    SyncField(b, &VipRmlModel::loadingLabel, "loading_label", Tx("Loading VIP status...", "Đang tải thông tin VIP..."));
     SyncField(b, &VipRmlModel::disabledText, "disabled_text",
-              Tx("VIP system is currently disabled.", "He thong VIP hien dang tat."));
-    SyncField(b, &VipRmlModel::activeHead, "active_head", Tx("Active Membership", "Goi VIP dang hoat dong"));
-    SyncField(b, &VipRmlModel::retryLabel, "retry_label", Tx("Retry Pending", "Hoan tat giao dich"));
-    SyncField(b, &VipRmlModel::offersHead, "offers_head", Tx("Available VIP Packages", "Cac goi VIP kha dung"));
+              Tx("VIP system is currently disabled.", "Hệ thống VIP hiện đang tắt."));
+    SyncField(b, &VipRmlModel::activeHead, "active_head", Tx("Active Membership", "Gói VIP đang hoạt động"));
+    SyncField(b, &VipRmlModel::retryLabel, "retry_label", Tx("Retry Pending", "Hoàn tất giao dịch"));
+    SyncField(b, &VipRmlModel::offersHead, "offers_head", Tx("Available VIP Packages", "Các gói VIP khả dụng"));
     SyncField(b, &VipRmlModel::emptyOffersLabel, "empty_offers_label",
-              Tx("No VIP packages configured.", "Chua co goi VIP nao."));
-    SyncField(b, &VipRmlModel::dailyHead, "daily_head", Tx("Daily VIP Coins", "Xu VIP hang ngay"));
-    SyncField(b, &VipRmlModel::dailyLabel, "daily_label", Tx("Claim Daily", "Nhan thuong ngay"));
-    SyncField(b, &VipRmlModel::buyLabel, "buy_label", Tx("Purchase VIP", "Mua goi VIP"));
-    SyncField(b, &VipRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Lam moi"));
-    SyncField(b, &VipRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
-    SyncField(b, &VipRmlModel::hotkeyHint, "hotkey_hint", Tx("Hotkey: Alt+U", "Phim tat: Alt+U"));
+              Tx("No VIP packages configured.", "Chưa có gói VIP nào."));
+    SyncField(b, &VipRmlModel::dailyHead, "daily_head", Tx("Daily VIP Coins", "Xu VIP hằng ngày"));
+    SyncField(b, &VipRmlModel::dailyLabel, "daily_label", Tx("Claim Daily", "Nhận thưởng ngày"));
+    SyncField(b, &VipRmlModel::buyLabel, "buy_label", Tx("Purchase VIP", "Mua gói VIP"));
+    SyncField(b, &VipRmlModel::refreshLabel, "refresh_label", Tx("Refresh", "Làm mới"));
+    SyncField(b, &VipRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
+    SyncField(b, &VipRmlModel::hotkeyHint, "hotkey_hint", Tx("Hotkey: Alt+U", "Phím tắt: Alt+U"));
+}
+
+void CHnmoVipWindow::Tick(std::optional<std::chrono::steady_clock::time_point> nowOverride)
+{
+    if (!m_Busy || m_WaitingRequestIds.empty() || m_RequestStartedAt == std::chrono::steady_clock::time_point{})
+        return;
+
+    const auto now = nowOverride.value_or(std::chrono::steady_clock::now());
+    if (now < m_RequestStartedAt || (now - m_RequestStartedAt) < kRequestTimeout)
+        return;
+
+    m_Busy = false;
+    m_WaitingRequestIds.clear();
+    m_RequestStartedAt = {};
+    m_View.Ensure();
+    RefreshLabels();
+    auto& b = m_View.Binder();
+    SyncField(b, &VipRmlModel::loading, "loading", false);
+    SyncField(b, &VipRmlModel::hasStatus, "has_status", true);
+    SyncField(b, &VipRmlModel::statusText, "status_text",
+              Tx("VIP request timed out. Please try again.", "Hết thời gian chờ phản hồi VIP. Vui lòng thử lại."));
+    SyncInteractiveState();
 }
 
 bool CHnmoVipWindow::ParseVipStatePacket(const std::uint8_t* data, std::size_t size, std::uint32_t& outRequestId,
@@ -562,12 +643,16 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         j["accountKey"].get<std::string>().size() > 10)
     {
         if (requestId == m_NextRequestId || m_WaitingRequestIds.empty())
+        {
             m_Busy = false;
+            m_RequestStartedAt = {};
+        }
         SyncInteractiveState();
         return false;
     }
 
     m_Busy = false;
+    m_RequestStartedAt = {};
     m_View.Ensure();
     RefreshLabels();
     auto& b = m_View.Binder();
@@ -588,13 +673,11 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         const int zenPct = JsonInt(a, "zenPercent", 0);
         const int dailyCoins = JsonInt(a, "dailyCoins", 0);
         const std::string dailyCoin = FormatCoinName(JsonStr(a, "dailyCoinType"), vi);
-        char perksBuf[128]{};
-        std::snprintf(perksBuf, sizeof(perksBuf),
-                      vi ? "EXP +%d%% | Zen +%d%% | Hang ngay: %d %s" : "EXP +%d%% | Zen +%d%% | Daily: %d %s",
-                      expPct, zenPct, dailyCoins, dailyCoin.c_str());
-        activePerks = perksBuf;
+        activePerks = "EXP +" + std::to_string(expPct) + "% | Zen +" + std::to_string(zenPct)
+                    + (vi ? "% | Hằng ngày: " : "% | Daily: ")
+                    + std::to_string(dailyCoins) + " " + dailyCoin;
         const std::string until = FormatUtcSummary(JsonStr(a, "untilUtc"));
-        activeUntil = (vi ? "Hieu luc den: " : "Valid until: ") + until;
+        activeUntil = (vi ? "Hiệu lực đến: " : "Valid until: ") + until;
     }
 
     bool hasLegacy = false;
@@ -605,9 +688,7 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         if (lvl > 0)
         {
             hasLegacy = true;
-            char legBuf[64]{};
-            std::snprintf(legBuf, sizeof(legBuf), vi ? "VIP cu: Cap %d" : "Legacy VIP: Level %d", lvl);
-            legacyText = legBuf;
+            legacyText = (vi ? "VIP cũ: Cấp " : "Legacy VIP: Level ") + std::to_string(lvl);
         }
     }
 
@@ -620,12 +701,11 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         m_ServerPending.levelId = JsonInt(p, "levelId", 0);
         m_ServerPending.days = JsonInt(p, "days", 0);
         m_ServerPending.offerToken = JsonStr(p, "offerToken");
-        char pendBuf[128]{};
-        std::snprintf(pendBuf, sizeof(pendBuf),
-                      vi ? "Co giao dich dang cho (Cap %d, %d ngay). Bam Hoan tat de xac nhan."
-                         : "Pending order (Level %d, %d days). Click Retry Pending to settle.",
-                      m_ServerPending.levelId, m_ServerPending.days);
-        pendingText = pendBuf;
+        pendingText = vi
+            ? ("Có giao dịch đang chờ (Cấp " + std::to_string(m_ServerPending.levelId) + ", "
+               + std::to_string(m_ServerPending.days) + " ngày). Bấm Hoàn tất để xác nhận.")
+            : ("Pending order (Level " + std::to_string(m_ServerPending.levelId) + ", "
+               + std::to_string(m_ServerPending.days) + " days). Click Retry Pending to settle.");
     }
     else
     {
@@ -668,22 +748,13 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
         row.price = dataItem.price;
         row.coinType = dataItem.coinType;
         const std::string localizedName = vi && !dataItem.nameVi.empty() ? dataItem.nameVi : dataItem.nameEn;
-        char titleBuf[96]{};
-        std::snprintf(titleBuf, sizeof(titleBuf), vi ? "%s (%d ngay)" : "%s (%d days)",
-                      localizedName.c_str(), dataItem.days);
-        row.name = titleBuf;
-
-        char perksBuf[128]{};
-        std::snprintf(perksBuf, sizeof(perksBuf),
-                      vi ? "EXP +%d%% | Zen +%d%% | +%d %s/ngay" : "EXP +%d%% | Zen +%d%% | +%d %s/day",
-                      dataItem.experiencePercent, dataItem.zenPercent, dataItem.dailyCoins,
-                      FormatCoinName(dataItem.dailyCoinType, vi).c_str());
-        row.perks = perksBuf;
-
-        char priceBuf[64]{};
-        std::snprintf(priceBuf, sizeof(priceBuf), "%d %s", dataItem.price,
-                      FormatCoinName(dataItem.coinType, vi).c_str());
-        row.priceText = priceBuf;
+        row.name = FormatOfferTitle(localizedName, dataItem.days, vi);
+        row.perks = "EXP +" + std::to_string(dataItem.experiencePercent)
+                  + "% | Zen +" + std::to_string(dataItem.zenPercent)
+                  + "% | +" + std::to_string(dataItem.dailyCoins) + " "
+                  + FormatCoinName(dataItem.dailyCoinType, vi)
+                  + (vi ? "/ngày" : "/day");
+        row.priceText = std::to_string(dataItem.price) + " " + FormatCoinName(dataItem.coinType, vi);
 
         m_Offers.push_back(std::move(dataItem));
         tiers.push_back(std::move(row));
@@ -717,11 +788,11 @@ bool CHnmoVipWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
     const bool showDaily = m_Enabled && (m_HasActive || m_DailyAvailable || m_DailyClaimed);
     Rml::String dailyText;
     if (m_DailyAvailable)
-        dailyText = vi ? "Qua xu VIP hang ngay da san sang!" : "Daily VIP coins are ready to claim.";
+        dailyText = vi ? "Quà xu VIP hằng ngày đã sẵn sàng!" : "Daily VIP coins are ready to claim.";
     else if (m_DailyClaimed)
-        dailyText = vi ? "Ban da nhan xu VIP hom nay." : "Today's daily VIP reward is already claimed.";
+        dailyText = vi ? "Bạn đã nhận xu VIP hôm nay." : "Today's daily VIP reward is already claimed.";
     else
-        dailyText = vi ? "Can goi VIP co thuong ngay." : "Requires an active VIP tier with daily coins.";
+        dailyText = vi ? "Cần gói VIP có thưởng ngày." : "Requires an active VIP tier with daily coins.";
 
     const Rml::String localizedStatus = LocalizeVipStatus(status, rule, vi);
 
@@ -783,10 +854,10 @@ void CHnmoBugReportWindow::BindModel(Rml::DataModelConstructor& c, BugReportRmlM
 void CHnmoBugReportWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &BugReportRmlModel::title, "title", Tx("Bug Report", "Bao loi"));
-    SyncField(b, &BugReportRmlModel::promptText, "prompt_text", Tx("Describe the issue you encountered:", "Mo ta loi ban gap phai:"));
-    SyncField(b, &BugReportRmlModel::submitLabel, "submit_label", Tx("Send", "Gui"));
-    SyncField(b, &BugReportRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &BugReportRmlModel::title, "title", Tx("Bug Report", "Báo lỗi"));
+    SyncField(b, &BugReportRmlModel::promptText, "prompt_text", Tx("Describe the issue you encountered:", "Mô tả lỗi bạn gặp phải:"));
+    SyncField(b, &BugReportRmlModel::submitLabel, "submit_label", Tx("Send", "Gửi"));
+    SyncField(b, &BugReportRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoBugReportWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -839,9 +910,9 @@ void CHnmoNewsWindow::BindModel(Rml::DataModelConstructor& c, NewsRmlModel& mode
 void CHnmoNewsWindow::RefreshLabels()
 {
     auto& b = m_View.Binder();
-    SyncField(b, &NewsRmlModel::title, "title", Tx("News & Notices", "Tin tuc & Thong bao"));
-    SyncField(b, &NewsRmlModel::emptyLabel, "empty_label", Tx("No announcements.", "Chua co thong bao."));
-    SyncField(b, &NewsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+    SyncField(b, &NewsRmlModel::title, "title", Tx("News & Notices", "Tin tức & Thông báo"));
+    SyncField(b, &NewsRmlModel::emptyLabel, "empty_label", Tx("No announcements.", "Chưa có thông báo."));
+    SyncField(b, &NewsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 
 bool CHnmoNewsWindow::HandlePacket(const std::uint8_t* data, std::size_t size)
@@ -910,12 +981,12 @@ void CHnmoSettingsWindow::SyncContent()
 {
     auto& b = m_View.Binder();
     const auto& cfg = GameConfig::GetInstance();
-    SyncField(b, &SettingsRmlModel::title, "title", Tx("Settings", "Cai dat"));
+    SyncField(b, &SettingsRmlModel::title, "title", Tx("Settings", "Cài đặt"));
     SyncField(b, &SettingsRmlModel::soundText, "sound_text",
-              cfg.GetSoundVolume() > 0 ? Tx("Sound Effects: ON", "Am thanh: BAT") : Tx("Sound Effects: OFF", "Am thanh: TAT"));
+              cfg.GetSoundVolume() > 0 ? Tx("Sound Effects: ON", "Âm thanh: BẬT") : Tx("Sound Effects: OFF", "Âm thanh: TẮT"));
     SyncField(b, &SettingsRmlModel::musicText, "music_text",
-              cfg.GetMusicVolume() > 0 ? Tx("Background Music: ON", "Nhac nen: BAT") : Tx("Background Music: OFF", "Nhac nen: TAT"));
-    SyncField(b, &SettingsRmlModel::toggleLabel, "toggle_label", Tx("Toggle", "Bat/Tat"));
-    SyncField(b, &SettingsRmlModel::closeLabel, "close_label", Tx("Close", "Dong"));
+              cfg.GetMusicVolume() > 0 ? Tx("Background Music: ON", "Nhạc nền: BẬT") : Tx("Background Music: OFF", "Nhạc nền: TẮT"));
+    SyncField(b, &SettingsRmlModel::toggleLabel, "toggle_label", Tx("Toggle", "Bật/Tắt"));
+    SyncField(b, &SettingsRmlModel::closeLabel, "close_label", Tx("Close", "Đóng"));
 }
 } // namespace mu::ui::hnmo

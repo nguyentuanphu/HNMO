@@ -244,6 +244,42 @@ test('A4 runtime: AccountVip switches realm query, isolates pending storage keys
       assert.equal(requests[4].reqPath, '/portal/account/vip/purchase?season=classic');
       assert.equal(requests[4].body.offerToken, classicOffer.offerToken);
       assert.ok(requests.slice(1).every((r) => r.reqPath.includes('?season=')), 'non-S6 requests must always include ?season=');
+
+      // Unknown realm (?season=s12): shows explicit unknown-realm message in EN & VI, skips network requests,
+      // and recovers cleanly when switching back to a valid realm tab.
+      selectedRealm = 's12';
+      let currentLang = 'en';
+      const unknownRequests = [];
+      const vipUnknown = new AccountVip({
+        language: () => currentLang,
+        accountKey: () => 'hero',
+        request: async (reqPath, body) => {
+          unknownRequests.push({ reqPath, body });
+          return { enabled: true, active: null, offers: [s6Offer], daily: { available: false, claimed: false }, status: '', rule: '' };
+        },
+        changed: () => {},
+        error: () => {},
+        realms: [
+          { id: 's6', labelEn: 'Season 6.3', labelVi: 'Season 6.3' },
+          { id: 's9', labelEn: 'Season 9', labelVi: 'Season 9' },
+          { id: 'arena', labelEn: 'Arena', labelVi: 'Arena' },
+          { id: 'classic', labelEn: 'Classic 0.97d', labelVi: 'Classic 0.97d' },
+        ],
+        selectedRealm: () => selectedRealm,
+        onSelectRealm: (next) => { selectedRealm = next; void vipUnknown.open(); },
+      });
+      await vipUnknown.open();
+      assert.equal(unknownRequests.length, 0, 'unknown realm must not fall back or query VIP endpoint');
+      assert.match(flattenText(vipUnknown.root), /Unknown realm "s12"/);
+      currentLang = 'vi';
+      vipUnknown.refreshLanguage(true);
+      assert.match(flattenText(vipUnknown.root), /Không rõ máy chủ "s12"/);
+      const recoverS6 = findNodes(vipUnknown.root, (n) => n.dataset?.vipRealm === 's6')[0];
+      assert.ok(recoverS6);
+      recoverS6.listeners.click[0]();
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(unknownRequests.length, 1);
+      assert.match(flattenText(vipUnknown.root), /S6 Dong|S6 Bronze/);
     } finally {
       globalThis.document = prevDoc;
       globalThis.sessionStorage = prevStorage;

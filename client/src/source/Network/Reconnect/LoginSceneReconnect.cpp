@@ -303,7 +303,6 @@ bool LoginSceneReconnect::TakeListRequest()
 
 void LoginSceneReconnect::Fail()
 {
-    Core::Platform::ClearOneTimeLoginTicket();
     if (m_quiet)
     {
         // Nobody waited for it: as after any drop, the next step reconnects.
@@ -313,6 +312,7 @@ void LoginSceneReconnect::Fail()
         return;
     }
 
+    Core::Platform::ClearOneTimeLoginTicket();
     EnterPhase(Phase::Failed);
     mu::log::Get("network")->warn("NET: the {} can't be reached from the login screen", NameOf(m_server));
     m_link.ShowFailure();

@@ -3,6 +3,7 @@
 #include <doctest.h>
 
 #include "Core/Utilities/StringUtils.h"
+#include "Data/GameConfig/GameConfig.h"
 #include "RmlLayoutFixture.h"
 #include "UI/Hnmo/HnmoGroup2Windows.h"
 #include "UI/Hnmo/HnmoGroup6And7Windows.h"
@@ -176,5 +177,110 @@ TEST_CASE("CHnmoVipWindow sends nonzero RequestId, parses C2 F5 26 state at offs
                            BuildVipStatePacket(sent[5].requestId, appliedJson).size()));
     CHECK(vip.LastAccountKey().empty());
 
+    vip.SetRequestSenderForTesting({});
+}
+
+namespace
+{
+bool IsValidUtf8(const std::string& s)
+{
+    std::size_t i = 0;
+    while (i < s.size())
+    {
+        const unsigned char b = static_cast<unsigned char>(s[i]);
+        std::size_t len = 0;
+        if ((b & 0x80u) == 0u) len = 1;
+        else if ((b & 0xE0u) == 0xC0u) len = 2;
+        else if ((b & 0xF0u) == 0xE0u) len = 3;
+        else if ((b & 0xF8u) == 0xF0u) len = 4;
+        else return false;
+
+        if (i + len > s.size())
+            return false;
+        for (std::size_t j = 1; j < len; ++j)
+        {
+            if ((static_cast<unsigned char>(s[i + j]) & 0xC0u) != 0x80u)
+                return false;
+        }
+        i += len;
+    }
+    return true;
+}
+} // namespace
+
+TEST_CASE("CHnmoVipWindow localizes Vietnamese diacritics, unknown status, UTF-8 truncation, and timeout [ui][vip]")
+{
+    using mu::ui::hnmo::CHnmoVipWindow;
+    auto& cfg = GameConfig::GetInstance();
+    const std::wstring previousLang = cfg.GetLanguageSelection();
+    struct LangGuard
+    {
+        std::wstring saved;
+        ~LangGuard() { GameConfig::GetInstance().SetLanguageSelection(saved); }
+    } langGuard{previousLang};
+
+    auto& vip = CHnmoVipWindow::Instance();
+    vip.ResetSession();
+    std::vector<std::uint32_t> sentIds;
+    vip.SetRequestSenderForTesting([&](std::uint32_t id, const char16_t*) { sentIds.push_back(id); });
+
+    const std::string tok(64, 'c');
+    const std::string longViName =
+        "G\xC3\xB3i \xC4\x90\xE1\xBA\xB7""c Quy\xE1\xBB\x81n H\xE1\xBA\xA1ng Th\xC6\xB0\xE1\xBB\xA3ng "
+        "Si\xC3\xAAu C\xE1\xBA\xA5p D\xC3\xA0i H\xE1\xBA\xA1n Nh\xE1\xBA\xA5t M\xC3\xA1y Ch\xE1\xBB\xA7";
+    auto makeReplyJson = [&](const std::string& status) {
+        return std::string(R"({"enabled":true,"accountKey":"acc1","active":null,"legacyLevel":null,"offers":[{"levelId":1,"nameEn":"Ultra Tier","nameVi":")")
+            + longViName
+            + R"(","days":30,"price":100,"coinType":"WCoinC","offerToken":")" + tok
+            + R"(","experiencePercent":120,"zenPercent":110,"dailyCoins":10,"dailyCoinType":"GoblinPoint"}],)"
+            + R"("pending":null,"daily":{"available":false,"claimed":false},"status":")" + status + R"(","rule":null})";
+    };
+
+    // 1. Vietnamese diacritics + UTF-8-safe tier truncation + VI unknown status localization
+    cfg.SetLanguageSelection(L"Vietnamese");
+    vip.RequestState();
+    REQUIRE(sentIds.size() == 1);
+    const auto appliedViPkt = BuildVipStatePacket(sentIds.back(), makeReplyJson("Applied"));
+    REQUIRE(vip.HandlePacket(appliedViPkt.data(), appliedViPkt.size()));
+    CHECK(vip.ModelForTesting().statusText == "\xC4\x90\xC3\xA3 k\xC3\xAD""ch ho\xE1\xBA\xA1t VIP.");
+    REQUIRE(vip.ModelForTesting().tiers.size() == 1);
+    const std::string& viTierName = vip.ModelForTesting().tiers[0].name;
+    CHECK(viTierName.size() <= 95);
+    CHECK(IsValidUtf8(viTierName));
+    CHECK(viTierName.find(" (30 ng\xC3\xA0y)") != std::string::npos);
+
+    vip.RequestState();
+    const auto unkViPkt = BuildVipStatePacket(sentIds.back(), makeReplyJson("FutureServerCode"));
+    REQUIRE(vip.HandlePacket(unkViPkt.data(), unkViPkt.size()));
+    CHECK(vip.ModelForTesting().statusText != "FutureServerCode");
+    CHECK(vip.ModelForTesting().statusText == "Tr\xE1\xBA\xA1ng th\xC3\xA1i VIP kh\xC3\xB4ng x\xC3\xA1""c \xC4\x91\xE1\xBB\x8Bnh.");
+
+    // 2. English unknown status localization
+    cfg.SetLanguageSelection(L"Eng");
+    vip.RequestState();
+    const auto unkEnPkt = BuildVipStatePacket(sentIds.back(), makeReplyJson("FutureServerCode"));
+    REQUIRE(vip.HandlePacket(unkEnPkt.data(), unkEnPkt.size()));
+    CHECK(vip.ModelForTesting().statusText == "Unknown VIP status.");
+
+    // 3. In-flight request timeout clears busy state & ignores late timed-out packet
+    vip.ResetSession();
+    vip.RequestState();
+    REQUIRE(sentIds.size() == 4);
+    const std::uint32_t timedOutId = sentIds.back();
+    CHECK(vip.ModelForTesting().busy);
+    vip.Tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+    CHECK(vip.ModelForTesting().busy);
+
+    vip.Tick(std::chrono::steady_clock::now() + CHnmoVipWindow::kRequestTimeout + std::chrono::seconds(1));
+    CHECK_FALSE(vip.ModelForTesting().busy);
+    CHECK_FALSE(vip.ModelForTesting().loading);
+    CHECK(vip.ModelForTesting().hasStatus);
+    CHECK(vip.ModelForTesting().statusText == "VIP request timed out. Please try again.");
+
+    const auto latePkt = BuildVipStatePacket(timedOutId, makeReplyJson("Applied"));
+    CHECK(vip.HandlePacket(latePkt.data(), latePkt.size()));
+    CHECK(vip.LastAccountKey().empty());
+
+    vip.ResetSession();
     vip.SetRequestSenderForTesting({});
 }

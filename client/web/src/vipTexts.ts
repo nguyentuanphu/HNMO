@@ -51,6 +51,7 @@ export const vipTexts = {
   realmLabel: ['Server realm', 'Máy chủ áp dụng'],
   realmNote: ['VIP is per-season. Buying on one realm applies only to that realm (or press Alt+U inside the game).', 'VIP áp dụng riêng cho từng máy chủ. Mua ở máy chủ nào chỉ dùng ở máy chủ đó (hoặc bấm Alt+U trong game).'],
   realmBridgeUnavailable: ['Website VIP for {0} is not connected to this portal yet — sign into {0} in-game and press Alt+U to buy VIP there.', 'Gói VIP trên web cho {0} chưa được kết nối trên cổng này — hãy vào game {0} và bấm Alt+U để mua VIP.'],
+  unknownRealm: ['Unknown realm "{0}". Choose one of the server tabs above.', 'Không rõ máy chủ "{0}". Hãy chọn một máy chủ ở trên.'],
   wCoinC: ['W Coin (C)', 'W Coin (C)'],
   wCoinP: ['W Coin (P)', 'W Coin (P)'],
   goblin: ['Goblin Points', 'Điểm Goblin'],

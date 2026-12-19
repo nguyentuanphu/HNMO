@@ -149,14 +149,83 @@ public sealed class PortalVipRoutingTests
         }
     }
 
+    /// <summary>Per-realm secondary API keys override the primary key cleanly without changing S6 routing.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryApiKeysAreScopedPerRealmWithoutLeakingPrimaryKeyAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-vip-routing-keys-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "key"), "primary-s6-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        var options = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = "key",
+            ResolveSecondaryApiBaseUrl = season => season switch
+            {
+                "s9" => "http://s9.test/",
+                "arena" => "http://arena.test/",
+                _ => null,
+            },
+            SecondaryApiKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["s9"] = "s9-realm-key",
+            },
+        };
+        Portal.Map(app, new Portal(options, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+            backend.Headers.Clear();
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s6", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s9", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=arena", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.That(backend.Headers, Is.EqualTo(new[]
+            {
+                ("s6.test", "primary-s6-key"),
+                ("s9.test", "s9-realm-key"),
+                ("arena.test", "primary-s6-key"),
+            }));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private sealed class RoutingBackend : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = [];
+        public List<(string Host, string? ApiKey)> Headers { get; } = [];
 
         /// <inheritdoc/>
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             this.Requests.Add(request.RequestUri!);
+            request.Headers.TryGetValues("X-Api-Key", out var keys);
+            this.Headers.Add((request.RequestUri!.Host, keys?.FirstOrDefault()));
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/api/website/account/overview")
             {

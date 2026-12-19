@@ -1665,14 +1665,16 @@ S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
         // Prior worker failed; retry under a fresh slot.
     }
 
-    S9ImportResult finalResult;
-    struct PublishSlotOnExit
+    struct SlotGuard
     {
         const std::string& key;
         std::shared_ptr<InFlightS9Import>& slot;
-        S9ImportResult& res;
-        ~PublishSlotOnExit()
+        bool published = false;
+
+        void Publish(const S9ImportResult& res)
         {
+            if (published)
+                return;
             {
                 std::lock_guard<std::mutex> mapLock(g_inFlightS9ImportsMutex);
                 g_inFlightS9Imports.erase(key);
@@ -1683,10 +1685,19 @@ S9ImportResult EnsureS9BundleFromLocalOrHostWithFetcher(
                 slot->done = true;
             }
             slot->cv.notify_all();
+            published = true;
         }
-    } publish{slotKey, ownSlot, finalResult};
 
-    finalResult = RunEnsureS9BundleUncached(endpoint, localDataS9Dir, root, recipe, recipePath, fetcher);
+        ~SlotGuard()
+        {
+            if (!published)
+                Publish(S9ImportResult{});
+        }
+    } slotGuard{slotKey, ownSlot};
+
+    const S9ImportResult finalResult =
+        RunEnsureS9BundleUncached(endpoint, localDataS9Dir, root, recipe, recipePath, fetcher);
+    slotGuard.Publish(finalResult);
     return finalResult;
 }
 

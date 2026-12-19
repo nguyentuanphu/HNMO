@@ -761,5 +761,4 @@ partial class MainForm
             this.ResizeRedraw = true;
         }
     }
-    }
 }

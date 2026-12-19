@@ -8,7 +8,9 @@ using System.Security.Cryptography;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -23,6 +25,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The operational logger.</param>
 /// <param name="state">Optional shared-state override for hosts and isolated tests.</param>
 /// <param name="clock">The host clock.</param>
+/// <param name="sharedAccountStore">Optional shared-account store override for secondary-realm tests.</param>
 [ApiController]
 [Route("api/website/account/vip")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -33,10 +36,12 @@ public sealed class WebsiteVipController(
     ILoginServer loginServer,
     ILogger<WebsiteVipController> logger,
     VipStateStore? state = null,
-    TimeProvider? clock = null) : ControllerBase
+    TimeProvider? clock = null,
+    ISharedAccountStore? sharedAccountStore = null) : ControllerBase
 {
     private readonly VipStateStore _state = state ?? VipStateStore.OpenHost();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly ISharedAccountStore? _sharedAccountStore = sharedAccountStore;
 
     /// <summary>Reads the authenticated account's paid VIP status, offers and recovery selection.</summary>
     /// <param name="request">The account credentials and optional retry identifier.</param>
@@ -92,15 +97,59 @@ public sealed class WebsiteVipController(
             }
 
             var wallet = new VipWallet(configuration, this._state, game, logger);
-            using var initial = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } account)
+            var sharedStore = this._sharedAccountStore ?? SharedAccountStore.Current;
+            var trimmedLogin = request.LoginName?.Trim() ?? string.Empty;
+            var canonical = sharedStore is not null && trimmedLogin.Length is > 0 and <= 10 && request.Password is { Length: > 0 and <= 20 }
+                ? await sharedStore.FindAsync(trimmedLogin, cancellationToken).ConfigureAwait(false)
+                : null;
+            if (canonical is not null && (string.IsNullOrEmpty(canonical.PasswordHash)
+                || canonical.State is AccountState.Banned or AccountState.TemporarilyBanned
+                || !BCrypt.Net.BCrypt.Verify(request.Password, canonical.PasswordHash)))
             {
                 return this.Unauthorized(new { error = "login" });
             }
 
             if (action == "state")
             {
+                if (sharedStore is not null && canonical is not null)
+                {
+                    var mirrorReservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
+                    if (await loginServer.TryReserveAccountAsync(canonical.LoginName, mirrorReservation).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false))
+                    {
+                        try
+                        {
+                            await SeasonSharedAccounts.MirrorAsync(sharedStore, () => persistence.CreateNewPlayerContext(game), canonical.LoginName, cancellationToken).ConfigureAwait(false);
+                        }
+                        finally
+                        {
+                            await loginServer.ReleaseAccountReservationAsync(canonical.LoginName, mirrorReservation).ConfigureAwait(false);
+                        }
+                    }
+                }
+
+                using var initial = persistence.CreateNewPlayerContext(game);
+                if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } account)
+                {
+                    return this.Unauthorized(new { error = "login" });
+                }
+
                 return await this.ReplyAsync(configuration, wallet, initial, account, request.OperationId).ConfigureAwait(false);
+            }
+
+            string targetLogin;
+            if (canonical is not null)
+            {
+                targetLogin = canonical.LoginName;
+            }
+            else
+            {
+                using var initial = persistence.CreateNewPlayerContext(game);
+                if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } account)
+                {
+                    return this.Unauthorized(new { error = "login" });
+                }
+
+                targetLogin = account.LoginName;
             }
 
             if (action == "purchase" && (request.OperationId is not { } operation || operation == Guid.Empty || request.OfferToken is not { Length: 64 } token || !token.All(Uri.IsHexDigit)))
@@ -108,28 +157,52 @@ public sealed class WebsiteVipController(
                 return this.BadRequest(new { error = "vip_request" });
             }
 
-            login = account.LoginName;
-            reserved = await loginServer.TryReserveAccountAsync(login, reservation).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
+            reserved = await loginServer.TryReserveAccountAsync(targetLogin, reservation).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false);
             if (!reserved)
             {
-                return await this.ReplyAsync(configuration, wallet, initial, account, request.OperationId, "Online").ConfigureAwait(false);
+                using var initial = persistence.CreateNewPlayerContext(game);
+                if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } liveAccount)
+                {
+                    return this.Unauthorized(new { error = "login" });
+                }
+
+                return await this.ReplyAsync(configuration, wallet, initial, liveAccount, request.OperationId, "Online").ConfigureAwait(false);
+            }
+
+            login = targetLogin;
+            if (sharedStore is not null && canonical is not null)
+            {
+                await SeasonSharedAccounts.MirrorAsync(sharedStore, () => persistence.CreateNewPlayerContext(game), canonical.LoginName, cancellationToken).ConfigureAwait(false);
             }
 
             using var owned = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(owned, request, cancellationToken).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
+            if (await AuthenticateAsync(owned, request, cancellationToken).ConfigureAwait(false) is not { } current
+                || (canonical is null && !string.Equals(current.LoginName, targetLogin, StringComparison.OrdinalIgnoreCase)))
             {
                 return this.Unauthorized(new { error = "login" });
             }
 
-            var nowUtc = this._clock.GetUtcNow().UtcDateTime;
+            var nowUtc = VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime);
             if (action == "purchase")
             {
-                if (!await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false))
+                if (!await this.ApplyPendingCoinsAsync(sharedStore, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false))
                 {
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }
 
-                var result = await wallet.PurchaseAsync(owned, current, request.OperationId!.Value, request.LevelId, request.Days, nowUtc, () => owned.SaveChangesAsync(cancellationToken), request.OfferToken, cancellationToken).ConfigureAwait(false);
+                var beforePurchase = CoinBalances.Of(current);
+                var opId = request.OperationId!.Value;
+                var detail = $"vip-purchase|{SharedCoinRealm.Current}|{current.LoginName}|{opId:N}|{request.LevelId}|{request.Days}";
+                var result = await wallet.PurchaseAsync(
+                    owned,
+                    current,
+                    opId,
+                    request.LevelId,
+                    request.Days,
+                    nowUtc,
+                    () => this.SaveOwnedChangesAsync(sharedStore, game, owned, current, beforePurchase, opId, "vip-purchase", detail, cancellationToken),
+                    request.OfferToken,
+                    cancellationToken).ConfigureAwait(false);
                 return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, result.Status, result.Rule).ConfigureAwait(false);
             }
 
@@ -141,7 +214,7 @@ public sealed class WebsiteVipController(
             {
                 try
                 {
-                    await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
+                    await this.ApplyPendingCoinsAsync(sharedStore, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception exception)
                 {
@@ -172,9 +245,81 @@ public sealed class WebsiteVipController(
         }
     }
 
+    private ValueTask<bool> ApplyPendingCoinsAsync(ISharedAccountStore? sharedStore, GameConfiguration game, IPlayerContext owned, Account current, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        var beforePending = CoinBalances.Of(current);
+        var pendingOpId = Guid.NewGuid();
+        var detail = $"vip-pending-coins|{SharedCoinRealm.Current}|{current.LoginName}|{pendingOpId:N}";
+        return VipPendingCoins.ApplyAsync(
+            owned,
+            current,
+            nowUtc,
+            () => this.SaveOwnedChangesAsync(sharedStore, game, owned, current, beforePending, pendingOpId, "vip-pending-coins", detail, cancellationToken));
+    }
+
+    private async ValueTask<bool> SaveOwnedChangesAsync(
+        ISharedAccountStore? sharedStore,
+        GameConfiguration game,
+        IPlayerContext owned,
+        Account current,
+        CoinBalances beforeCoins,
+        Guid operationId,
+        string kind,
+        string payloadDetail,
+        CancellationToken cancellationToken)
+    {
+        var delta = CoinBalances.Of(current) - beforeCoins;
+        if (delta.IsZero || sharedStore is null)
+        {
+            return await owned.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        if (sharedStore is ICoordinatedSharedCoinStore coordinated)
+        {
+            var result = await SharedCoinCoordinator.ExecuteAsync(
+                coordinated,
+                owned,
+                () => persistence.CreateNewPlayerContext(game),
+                current,
+                operationId,
+                delta,
+                kind,
+                "website",
+                AssetOperationCommitter.PayloadHash(payloadDetail),
+                SharedCoinRealm.Current,
+                logger,
+                cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            return result.Outcome is SharedCoinCommitOutcome.Committed
+                or SharedCoinCommitOutcome.AlreadyCommitted
+                or SharedCoinCommitOutcome.CanonicalCommitDeferred;
+        }
+
+        var sharedResult = await sharedStore.AddCoinsAndReportAsync(current.LoginName, delta, cancellationToken).ConfigureAwait(false);
+        if (sharedResult is not { } change)
+        {
+            return false;
+        }
+
+        var appliedDelta = change.After - change.Before;
+        var saved = false;
+        try
+        {
+            saved = await owned.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+            return saved;
+        }
+        finally
+        {
+            if (!saved && appliedDelta != default)
+            {
+                await sharedStore.AddCoinsAsync(current.LoginName, new CoinBalances(-appliedDelta.WCoinC, -appliedDelta.WCoinP, -appliedDelta.GoblinPoints), cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
     private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null)
     {
-        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule).ConfigureAwait(false);
+        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime), operation, status, rule).ConfigureAwait(false);
         return this.Content(json, "application/json");
     }
 }

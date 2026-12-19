@@ -637,9 +637,9 @@ void CServerSelWin::Show(bool bShow)
     else
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+        const auto endpoint = CurrentMetadataEndpoint();
         if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
-            const auto endpoint = CurrentMetadataEndpoint();
             if (endpoint.ok)
             {
                 auto job = std::make_shared<RealmSwitchJob>();
@@ -650,6 +650,10 @@ void CServerSelWin::Show(bool bShow)
                 job->localS9Dir = std::filesystem::current_path() / "Data_S9";
                 StartRealmWorker(std::move(job));
             }
+        }
+        if (szServerIpAddress[0] != L'\0' || m_launcherInfoFetcherOverride)
+        {
+            StartLauncherInfoTitleFetch(endpoint, cache.Generation());
         }
     }
 
@@ -1001,6 +1005,27 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         return false;
     }
 
+    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    if (m_pendingSwitchJob && m_pendingSwitchJob->targetRealm == targetRealm)
+    {
+        return true;
+    }
+
+    if (targetRealm == cache.ActiveRealm())
+    {
+        if (m_pendingSwitchJob)
+        {
+            ++m_realmSwitchSeq;
+            m_pendingSwitchJob.reset();
+            m_pendingThemeName.clear();
+            m_pendingThemeGeneration = 0;
+            m_realmSwitchVisualActive = false;
+            m_RmlView.GetModel().realmStatusText.clear();
+            UpdateDisplay();
+        }
+        return true;
+    }
+
     if (!GameLogic::SeasonNine::IsRealmSupportedOnDesktop(targetRealm))
     {
         // No request and no reconnect: the realm stays as it is.
@@ -1171,8 +1196,8 @@ bool CServerSelWin::Update()
                     {
                         cache.SwitchRealm(job->targetRealm, job->connectPort);
                         cache.SetDiscovery(job->discovery);
+                        StartLauncherInfoTitleFetch(job->endpoint, cache.Generation());
                     }
-                    StartLauncherInfoTitleFetch(job->endpoint, cache.Generation());
                 }
                 if (job->snapshot.has_value() && job->snapshot->ok)
                 {
@@ -1211,7 +1236,10 @@ bool CServerSelWin::Update()
             }
             else
             {
-                Core::Platform::ClearOneTimeLoginTicket();
+                if (job->targetRealm != cache.ActiveRealm())
+                {
+                    Core::Platform::ClearOneTimeLoginTicket();
+                }
                 cache.SwitchRealm(job->targetRealm, job->connectPort);
                 cache.SetDiscovery(job->discovery);
                 if (job->snapshot.has_value() && job->snapshot->ok)

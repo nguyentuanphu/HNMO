@@ -32,6 +32,10 @@ internal sealed class PortalOptions
 
     public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
 
+    public IReadOnlyDictionary<string, string>? SecondaryApiKeys { get; set; }
+
+    public Func<string, string?>? ResolveSecondaryApiKey { get; set; }
+
     /// <summary>Optional dynamic resolver for Season 9's admin API URL (null when disabled).</summary>
     public Func<string?>? SeasonNineApiBaseUrl { get; set; }
 
@@ -1563,9 +1567,10 @@ internal sealed class Portal(
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
         this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones");
 
-    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out IResult? errorResult)
+    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
     {
         baseUrlOverride = null;
+        resolvedSeason = null;
         errorResult = null;
         if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var seasonValues))
         {
@@ -1598,6 +1603,7 @@ internal sealed class Portal(
             return false;
         }
 
+        resolvedSeason = canonical;
         if (canonical == HnmoSeasonInstance.SeasonSix)
         {
             return true;
@@ -1633,16 +1639,42 @@ internal sealed class Portal(
         return true;
     }
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
+    private string? ResolveApiKeyForSeason(string? canonicalSeason)
     {
-        if (string.IsNullOrEmpty(this.ApiKey))
+        if (!string.IsNullOrWhiteSpace(canonicalSeason) && canonicalSeason != HnmoSeasonInstance.SeasonSix)
         {
-            return Results.Json(new { error = "setup" }, statusCode: 503);
+            var candidate = options.ResolveSecondaryApiKey?.Invoke(canonicalSeason);
+            if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiKeys is not null)
+            {
+                candidate = options.SecondaryApiKeys
+                    .FirstOrDefault(pair => string.Equals(pair.Key, canonicalSeason, StringComparison.OrdinalIgnoreCase))
+                    .Value;
+            }
+
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                var trimmed = candidate.Trim();
+                if (WebsiteKeyFile.IsHeaderSafe(trimmed))
+                {
+                    return trimmed;
+                }
+            }
         }
 
-        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary, out var baseUrlOverride, out var seasonError))
+        return this.ApiKey;
+    }
+
+    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
+    {
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
         {
             return seasonError!;
+        }
+
+        var effectiveApiKey = allowSecondary ? this.ResolveApiKeyForSeason(resolvedSeason) : this.ApiKey;
+        if (string.IsNullOrEmpty(effectiveApiKey))
+        {
+            return Results.Json(new { error = "setup" }, statusCode: 503);
         }
 
         JsonElement body;
@@ -1667,7 +1699,7 @@ internal sealed class Portal(
 
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, baseUrl: targetBaseUrl), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

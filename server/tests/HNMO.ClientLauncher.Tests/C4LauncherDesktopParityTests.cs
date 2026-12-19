@@ -109,12 +109,14 @@ public class C4LauncherDesktopParityTests
             var prompted = false;
             var repaired = false;
 
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+
             var canLaunch = MainForm.TryPrepareClientLaunch(
                 tmpDir,
                 resolveExe: () => GameExeLocator.Resolve(null, tmpDir),
                 launchAction: () => launched = true,
                 showMissingExe: () => Assert.Fail("Exe exists; Repair should be prompted instead."),
-                verifyLocalFiles: PakRepairAndUpdater.VerifyLocalFiles,
+                verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { pubPem }),
                 promptRunRepair: result =>
                 {
                     prompted = true;
@@ -129,22 +131,12 @@ public class C4LauncherDesktopParityTests
             Assert.That(prompted, Is.True);
             Assert.That(repaired, Is.True);
 
-            // Once valid Data/hnmo.pak + manifest are restored, launch is permitted.
-            var payload = Encoding.UTF8.GetBytes("s6-sword-payload");
-            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
-            const long indexOffset = 24 + 16;
-            var pakBytes = new byte[indexOffset + indexBytes.Length];
-            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-            payload.CopyTo(pakBytes, 24);
-            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            // Once valid Data/hnmo.pak + signed manifest are restored, launch is permitted.
+            var (pakBytes, manifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
+            var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
             File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak"), pakBytes);
-            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-            File.WriteAllText(
-                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
-                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
+            File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), manifestBytes);
+            File.WriteAllBytes(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig"), sigBytes);
 
             launched = false;
             prompted = false;
@@ -154,7 +146,7 @@ public class C4LauncherDesktopParityTests
                 resolveExe: () => GameExeLocator.Resolve(null, tmpDir),
                 launchAction: () => launched = true,
                 showMissingExe: () => Assert.Fail("Exe should be found."),
-                verifyLocalFiles: PakRepairAndUpdater.VerifyLocalFiles,
+                verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, new[] { pubPem }),
                 promptRunRepair: _ =>
                 {
                     prompted = true;

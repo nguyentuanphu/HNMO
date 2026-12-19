@@ -2,9 +2,11 @@
 
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -166,6 +168,7 @@ class CHnmoVipWindow
 {
 public:
     using VipRequestSender = std::function<void(std::uint32_t requestId, const char16_t* json)>;
+    static constexpr std::chrono::milliseconds kRequestTimeout{15000};
 
     static CHnmoVipWindow& Instance();
     void Open();
@@ -173,6 +176,7 @@ public:
     void Toggle();
     bool IsOpen() const { return m_Open; }
     void ResetSession();
+    void Tick(std::optional<std::chrono::steady_clock::time_point> nowOverride = std::nullopt);
 
     void RequestState();
     void RequestDaily();
@@ -206,6 +210,7 @@ private:
     int m_SelectedOffer = -1;
     std::uint32_t m_NextRequestId = 0;
     std::set<std::uint32_t> m_WaitingRequestIds;
+    std::chrono::steady_clock::time_point m_RequestStartedAt{};
     std::string m_AccountKey;
     std::vector<VipOfferData> m_Offers;
     VipPendingData m_ActiveOp;

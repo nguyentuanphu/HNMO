@@ -3393,7 +3393,9 @@ void BMD::Release()
             if (m->Vertices) { delete[] m->Vertices; m->Vertices = nullptr; }
             if (m->Normals) { delete[] m->Normals; m->Normals = nullptr; }
             if (m->TexCoords) { delete[] m->TexCoords; m->TexCoords = nullptr; }
+            if (m->VertexColors) { delete[] m->VertexColors; m->VertexColors = nullptr; }
             if (m->Triangles) { delete[] m->Triangles; m->Triangles = nullptr; }
+            if (m->Commands) { delete[] m->Commands; m->Commands = nullptr; }
 
             if (m->m_csTScript)
             {
@@ -3401,7 +3403,7 @@ void BMD::Release()
                 m->m_csTScript = nullptr;
             }
 
-            if (IndexTexture && m->Texture >= 0)
+            if (IndexTexture && m->Texture >= 0 && m->Texture < NumMeshs)
             {
                 auto textureIndex = IndexTexture[m->Texture];
                 if (textureIndex >= BITMAP_SKIN_BEGIN && textureIndex <= BITMAP_SKIN_END)

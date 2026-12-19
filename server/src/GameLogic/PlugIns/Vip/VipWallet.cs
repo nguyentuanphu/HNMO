@@ -177,6 +177,27 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         }
     }
 
+    /// <summary>Aligns a UTC instant to PostgreSQL <c>timestamptz</c> microsecond resolution.</summary>
+    /// <param name="utc">The instant to normalize.</param>
+    /// <returns>The microsecond-aligned UTC timestamp.</returns>
+    public static DateTime TruncateToMicrosecond(DateTime utc)
+    {
+        var universal = utc.Kind == DateTimeKind.Local ? utc.ToUniversalTime() : utc;
+        return new DateTime(universal.Ticks - (universal.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
+
+    internal static bool TimestampsMatch(DateTime? left, DateTime right)
+    {
+        if (left is not { } value)
+        {
+            return false;
+        }
+
+        var leftTicks = value.Kind == DateTimeKind.Local ? value.ToUniversalTime().Ticks : value.Ticks;
+        var rightTicks = right.Kind == DateTimeKind.Local ? right.ToUniversalTime().Ticks : right.Ticks;
+        return Math.Abs(leftTicks - rightTicks) < TimeSpan.TicksPerMicrosecond;
+    }
+
     private static VipWalletReceipt? MatchActiveProof(CashShopCoinGrant row, Account account, HashSet<Guid> activeIds)
     {
         var proof = ReadReceipt(row.Reason);
@@ -189,7 +210,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         }
 
         var vip = account.AttributeGrants.SingleOrDefault(grant => activeIds.Contains(grant.GetId()) && proof.GrantIds.Contains(grant.GetId()));
-        return vip?.ValidUntil == proof.Intent.Membership.UntilUtc && vip.Value == proof.Intent.Plan.LevelId ? proof : null;
+        return TimestampsMatch(vip?.ValidUntil, proof.Intent.Membership.UntilUtc) && vip!.Value == proof.Intent.Plan.LevelId ? proof : null;
     }
 
     private async ValueTask<VipWalletResult> PurchaseCoreAsync(
@@ -307,7 +328,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 if (store.Data.Memberships.TryGetValue(name, out var legacyMembership) && legacyMembership.UntilUtc > nowUtc)
                 {
                     var verifiedLegacy = account.AttributeGrants
-                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.ValidUntil == legacyMembership.UntilUtc && (int)grant.Value == legacyMembership.LevelId)
+                        .Where(grant => grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && TimestampsMatch(grant.ValidUntil, legacyMembership.UntilUtc) && (int)grant.Value == legacyMembership.LevelId)
                         .Select(grant => grant.GetId())
                         .ToList();
                     if (verifiedLegacy.Count > 0)
@@ -320,7 +341,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 if (account.AttributeGrants.Any(grant => grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && !owned.Contains(grant.GetId()))
                     || account.Attributes.Any(attribute => attribute.Definition?.Id == Stats.IsVip.Id && attribute.Value > 0)
                     || account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc)
-                        && (!store.Data.Memberships.TryGetValue(name, out var current) || grant.ValidUntil != current.UntilUtc || grant.Value != current.LevelId))
+                        && (!store.Data.Memberships.TryGetValue(name, out var current) || !TimestampsMatch(grant.ValidUntil, current.UntilUtc) || grant.Value != current.LevelId))
                     || (store.Data.Memberships.TryGetValue(name, out var known) && known.UntilUtc > nowUtc && !account.AttributeGrants.Any(grant => owned.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc))))
                 {
                     return new("Conflict");
@@ -433,7 +454,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             // Rebuild a missing file projection only from an actual active account grant and its paid proof.
             // Expired, removed or superseded receipts never overwrite the current entitlement.
             var vipGrant = account.AttributeGrants.SingleOrDefault(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id);
-            if (vipGrant?.ValidUntil == intent.Membership.UntilUtc && vipGrant.Value == intent.Plan.LevelId && vipGrant.IsValidAt(nowUtc))
+            if (TimestampsMatch(vipGrant?.ValidUntil, intent.Membership.UntilUtc) && vipGrant!.Value == intent.Plan.LevelId && vipGrant.IsValidAt(nowUtc))
             {
                 store.Data.Memberships[intent.Plan.LoginName] = intent.Membership;
                 store.Data.OwnedGrants[intent.Plan.LoginName] = proof.GrantIds.ToList();
@@ -466,7 +487,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             }
         }
 
-        var active = account.AttributeGrants.Any(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && grant.ValidUntil == intent.Membership.UntilUtc && grant.Value == intent.Plan.LevelId)
+        var active = account.AttributeGrants.Any(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && TimestampsMatch(grant.ValidUntil, intent.Membership.UntilUtc) && grant.Value == intent.Plan.LevelId)
             ? intent.Membership : null;
         return new("Applied", Membership: active);
     }

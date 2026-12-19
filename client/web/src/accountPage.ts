@@ -53,8 +53,10 @@ let snapshot: AccountSnapshot | null = null;
 let active = 'overview';
 let vipRealm = ((): string => {
   try {
-    const q = new URLSearchParams(location.search).get('season')?.toLowerCase();
-    if (q === 's9' || q === 'arena' || q === 'classic') return q;
+    const raw = new URLSearchParams(location.search).get('season');
+    if (raw === null) return 's6';
+    const q = raw.trim().toLowerCase();
+    return q || 's6';
   } catch { /* ignore */ }
   return 's6';
 })();

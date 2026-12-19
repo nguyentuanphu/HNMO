@@ -11,6 +11,7 @@
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/Social/SocialWorkspace.h"
 #include "UI/Inventory/CursorItemLayer.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
 extern int LoadingWorld;
@@ -1890,6 +1891,7 @@ bool CSystem::Update()
     // Before any window syncs its document: see ResumeMainSceneDocuments().
     UI::RmlBridge::ResumeMainSceneDocuments();
     UI::Placement::Update();
+    mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {

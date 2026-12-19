@@ -861,6 +861,81 @@ TEST_SUITE("Game login scene link")
         CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
     }
 
+    TEST_CASE("Same-realm click and quiet reconnect failure preserve one-time ticket [network][i265]")
+    {
+        LoginScreen screen;
+        using GameLogic::SeasonNine::RealmKey;
+        using GameLogic::SeasonNine::RealmSessionCache;
+        RealmSessionCache::Instance().ClearAll();
+        REQUIRE(RealmSessionCache::Instance().ActiveRealm() == RealmKey::SeasonSix);
+
+        // 1. Clicking the already-active realm tab must NOT wipe HNMO_LOGIN_TICKET or reconnect.
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "same-realm-ticket");
+        g_ServerSelWin.RmlClickSelectRealm("s6");
+        CHECK(g_ServerSelWin.SwitchRealmByKey("s6"));
+        g_ServerSelWin.Update();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET") == "same-realm-ticket");
+        CHECK(GetEnvString("HNMO_LOGIN_USER") == "alice");
+
+        // 2. Quiet background reconnect failure (m_quiet == true) preserves the one-time ticket,
+        //    whereas a visible interactive reconnect failure (!m_quiet) still clears it.
+        class StubLink : public LoginSceneReconnectLink
+        {
+        public:
+            bool connected = false;
+            LoginServer server = LoginServer::Connect;
+            int connectionId = 1;
+            double now = 1000.0;
+
+            bool IsConnected() const override { return connected; }
+            LoginServer ConnectedServer() const override { return server; }
+            int ConnectionId() const override { return connectionId; }
+            std::optional<LoginServer> AwaitedServer() const override { return std::nullopt; }
+            bool IsServerListShown() const override { return true; }
+            bool Connect(LoginServer s) override
+            {
+                server = s;
+                connected = false;
+                ++connectionId;
+                return true;
+            }
+            void SendServerListRequest() override {}
+            void ShowConnecting() override {}
+            void ShowFailure() override {}
+            bool IsFailureShown() const override { return false; }
+            void HideFailure() override {}
+            double NowMs() const override { return now; }
+        };
+
+        StubLink stub;
+        stub.connected = true;
+        LoginSceneReconnect reconnect(stub);
+        reconnect.OnGreeting(LoginServer::Connect);
+        for (int refresh = 1; refresh < 20; ++refresh)
+        {
+            stub.now += 30000.0;
+            reconnect.Update();
+        }
+        // Exhausting the per-connection list limit triggers a quiet background renewal (m_quiet = true).
+        stub.now += 30000.0;
+        reconnect.Update();
+        REQUIRE(reconnect.IsReconnecting());
+
+        SetEnvString("HNMO_LOGIN_USER", "alice");
+        SetEnvString("HNMO_LOGIN_TICKET", "quiet-reconnect-ticket");
+        reconnect.OnConnectionLost();
+        CHECK_FALSE(reconnect.IsReconnecting());
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET") == "quiet-reconnect-ticket");
+        CHECK(GetEnvString("HNMO_LOGIN_USER") == "alice");
+
+        // Visible interactive failure (!m_quiet) still clears the stale ticket.
+        CHECK_FALSE(reconnect.EnsureConnected(LoginServer::Connect, [] {}));
+        reconnect.OnConnectionLost();
+        CHECK(GetEnvString("HNMO_LOGIN_TICKET").empty());
+        CHECK(GetEnvString("HNMO_LOGIN_USER").empty());
+    }
+
     TEST_CASE("Server select Show offloads launcher-info fetch from UI thread [network][u4]")
     {
         LoginScreen screen;

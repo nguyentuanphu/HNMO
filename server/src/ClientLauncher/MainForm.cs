@@ -205,9 +205,6 @@ public partial class MainForm : Form
     /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
     public string DeveloperCreditText => this._developerCreditLabel.Text;
 
-    /// <summary>Gets the image currently displayed in the server logo box.</summary>
-    public Image? CurrentServerLogoImage => this._serverLogoBox.Image;
-
     /// <summary>Gets the configured client sizes of the primary and secondary action buttons for layout verification.</summary>
     public (Size PlaySize, Size SignInSize, Size RepairSize, Size ReportSize) ActionButtonSizes =>
         (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);

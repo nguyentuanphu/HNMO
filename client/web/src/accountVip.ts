@@ -28,7 +28,7 @@ export class AccountVip {
   private busy = false;
   private authenticated = false;
   private helpOpen = false;
-  private realmError: string | null = null;
+  private realmErrorState: { key: 'unknownRealm' | 'realmBridgeUnavailable'; arg: string } | null = null;
   private loadedRealm: string | null = null;
   private generation = 0;
 
@@ -41,7 +41,7 @@ export class AccountVip {
 
   reset(): void {
     this.generation++; this.authenticated = false; this.state = null;
-    this.selected = null; this.operation = null; this.busy = false; this.realmError = null; this.loadedRealm = null;
+    this.selected = null; this.operation = null; this.busy = false; this.realmErrorState = null; this.loadedRealm = null;
     this.root.hidden = true; this.root.replaceChildren();
   }
 
@@ -121,7 +121,18 @@ export class AccountVip {
       this.operation = null;
       this.loadedRealm = realm;
     }
-    this.busy = true; this.realmError = null; this.render();
+    const knownRealm = this.options.realms?.find(r => r.id === realm);
+    if (this.options.realms?.length && !knownRealm) {
+      this.state = null;
+      this.selected = null;
+      this.operation = null;
+      this.loadedRealm = realm;
+      this.realmErrorState = { key: 'unknownRealm', arg: realm };
+      this.busy = false;
+      this.render();
+      return;
+    }
+    this.busy = true; this.realmErrorState = null; this.render();
     try {
       const saved = this.savedOperation();
       const state = await this.options.request<VipStateView>(this.endpoint('state'), saved ? { operationId: saved.operationId } : {});
@@ -135,8 +146,7 @@ export class AccountVip {
         const found = this.options.realms?.find(r => r.id === realm);
         const key = error && typeof error === 'object' && 'key' in error ? (error as { key?: unknown }).key : undefined;
         if (found && realm !== 's6' && key !== 'loginError' && key !== 'rateError') {
-          const label = this.options.language() === 'vi' ? found.labelVi : found.labelEn;
-          this.realmError = this.t('realmBridgeUnavailable', label);
+          this.realmErrorState = { key: 'realmBridgeUnavailable', arg: realm };
         } else {
           this.options.error(error);
         }
@@ -193,6 +203,16 @@ export class AccountVip {
     const keys: Readonly<Record<string, VipTextKey>> = { Disabled: 'off', InsufficientCoins: 'insufficient', DifferentActiveLevel: 'different', Invalid: 'invalid', UnknownLevel: 'invalid', UnknownDuration: 'invalid' };
     if (status === 'Refused') return this.t(keys[this.state?.rule ?? ''] ?? 'invalid');
     return '';
+  }
+
+  private realmErrorText(): string | null {
+    if (!this.realmErrorState) return null;
+    if (this.realmErrorState.key === 'unknownRealm') {
+      return this.t('unknownRealm', this.realmErrorState.arg);
+    }
+    const found = this.options.realms?.find(r => r.id === this.realmErrorState?.arg);
+    const label = found ? (this.options.language() === 'vi' ? found.labelVi : found.labelEn) : this.realmErrorState.arg;
+    return this.t('realmBridgeUnavailable', label);
   }
 
   private benefits(value: { experiencePercent: number; zenPercent: number; dailyCoins: number; dailyCoinType: VipCoinType }): HTMLElement {
@@ -256,7 +276,7 @@ export class AccountVip {
       status.append(link);
     }
     this.root.append(status);
-    if (!this.state) { if (!this.busy) status.textContent = this.realmError ?? this.t('unavailable'); return; }
+    if (!this.state) { if (!this.busy) status.textContent = this.realmErrorText() ?? this.t('unavailable'); return; }
     if (!this.state.enabled) this.root.append(this.node('p', this.t('off')));
     if (this.state.active) {
       const active = this.state.active;
