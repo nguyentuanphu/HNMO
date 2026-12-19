@@ -118,7 +118,7 @@ internal sealed class Portal(
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
-        app.MapGet("/website/settings", (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
+        app.MapMethods("/website/settings", ["GET", "HEAD"], (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting("per-visitor");

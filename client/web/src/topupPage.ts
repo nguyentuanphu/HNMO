@@ -177,7 +177,7 @@ async function createPending(): Promise<void> {
   button.textContent = t('creating');
   error.hidden = true;
   try {
-    const response = await fetch('/topup/pending', {
+    const response = await fetch(appendRequestedSeason('/topup/pending'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ account: currentAccount(), amount: currentAmount(), bin: bank.bin, number: bank.account, ticket: newTicket() }),
@@ -205,7 +205,7 @@ async function refreshHistory(): Promise<void> {
   const list = tickets();
   if (!list.length) return;
   try {
-    const response = await fetch('/topup/status?t=' + encodeURIComponent(list.join(',')), { cache: 'no-store' });
+    const response = await fetch(appendRequestedSeason('/topup/status?t=' + encodeURIComponent(list.join(','))), { cache: 'no-store' });
     const data: unknown = response.ok ? await response.json() : null;
     const items = data && typeof data === 'object' ? (data as { topUps?: unknown }).topUps : null;
     history = Array.isArray(items) ? items.filter(isPendingView) : history;
@@ -399,7 +399,7 @@ if (isStoreModeActive()) {
   const notice = document.getElementById('storeModeTopupNotice');
   if (notice) notice.hidden = false;
 } else {
-  void fetch('/topup/info', { cache: 'no-cache' })
+  void fetch(appendRequestedSeason('/topup/info'), { cache: 'no-cache' })
     .then((r) => (r.ok ? r.json() as Promise<TopUpInfo> : null))
     .then((data) => {
       if (!data || !data.enabled || !Array.isArray(data.banks) || !data.banks.length) {

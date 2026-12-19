@@ -2056,7 +2056,6 @@ void refreshCommunity();
 seasonFeedRefreshers.push(() => { void refreshCommunity(); });
 setInterval(() => {
   if (!document.hidden) void refreshCommunity();
-seasonFeedRefreshers.push(() => { void refreshCommunity(); });
 }, 2 * 60000);
 
 // ---------- top races (read from the server, /website/top-races) ----------
@@ -3296,5 +3295,4 @@ void refreshNews();
 seasonFeedRefreshers.push(() => { void refreshNews(); });
 setInterval(() => {
   if (!document.hidden) void refreshNews();
-seasonFeedRefreshers.push(() => { void refreshNews(); });
 }, 120000);

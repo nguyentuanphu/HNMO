@@ -111,7 +111,7 @@ internal static class Website
         Forward(app, "/website/catchup", "api/website/catchup", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/season-plan", "api/website/season-plan", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveApiBaseUrl: resolveBySeason);
-        Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveApiBaseUrl: resolveBySeason);
+        Forward(app, "/website/mounts", "api/website/mounts", options, clients, stringQueryKeys: ["login"], resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveApiBaseUrl: resolveBySeason);
         Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveApiBaseUrl: resolveBySeason);
         ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveApiBaseUrl: resolveBySeason);
@@ -121,7 +121,7 @@ internal static class Website
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason);
     }
 
-    private static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(
+    internal static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(
         HttpContext context,
         PortalOptions options,
         Func<string, string?> secondaryUrl)
@@ -148,7 +148,9 @@ internal static class Website
             or HnmoSeasonInstance.Classic)
         {
             var url = secondaryUrl(key);
-            return string.IsNullOrWhiteSpace(url) ? (null, Results.NotFound()) : (url, null);
+            return string.IsNullOrWhiteSpace(url)
+                ? (null, Results.Json(new { error = "season-not-connected", season = key }, statusCode: StatusCodes.Status404NotFound))
+                : (url, null);
         }
 
         return (null, Results.BadRequest());
@@ -233,7 +235,7 @@ internal static class Website
         });
     }
 
-    private static void Forward(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients, string? apiBaseUrl = null, bool rateLimited = false, string? guidQueryKey = null, string[]? integerQueryKeys = null, Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
+    private static void Forward(WebApplication app, string route, string apiPath, PortalOptions options, IHttpClientFactory clients, string? apiBaseUrl = null, bool rateLimited = false, string? guidQueryKey = null, string[]? integerQueryKeys = null, string[]? stringQueryKeys = null, Func<HttpContext, (string? Url, IResult? Error)>? resolveApiBaseUrl = null)
     {
         var endpoint = app.MapGet(route, async (HttpContext context) =>
         {
@@ -265,6 +267,20 @@ internal static class Website
                         }
 
                         query = query.Add(key, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                }
+
+                foreach (var key in stringQueryKeys ?? [])
+                {
+                    if (context.Request.Query.TryGetValue(key, out var input))
+                    {
+                        var text = input.Count == 1 ? input[0]?.Trim() : null;
+                        if (string.IsNullOrEmpty(text) || text.Length > 64 || text.Any(char.IsControl))
+                        {
+                            return Results.BadRequest();
+                        }
+
+                        query = query.Add(key, text);
                     }
                 }
 

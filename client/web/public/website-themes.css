@@ -7,7 +7,7 @@
 :root[data-website-theme="parchment"] { color-scheme:light;--bg:#f3ebd8;--panel:#fff8e9;--gold:#795015;--text:#302819;--muted:#655844;--line:#b8a782;--theme-radius:2px;--theme-art:url('/images/portal-themes/parchment.webp'); }
 :root[data-website-theme] body:not([data-website-page="game"]) { background:var(--bg);color:var(--text);font-size:1rem; }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(h1,h2,h3) { font-family:'Noto Serif',Georgia,serif; }
-:root[data-website-theme] body:not([data-website-page="game"]) :is(.panel,.event,.mission,.boss,.slot,.stats,.grid>article) { background:var(--panel);border-color:var(--line);border-radius:var(--theme-radius); }
+:root[data-website-theme] body:not([data-website-page="game"]) :is(.panel,.event,.mission,.boss,.slot,.stats,.grid>article,.world-card,.coin,.reset-card,.safety-box,.help-box) { background:var(--panel);border-color:var(--line);border-radius:var(--theme-radius); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(button,input,select,.primary,.secondary,.small-button) { border-radius:var(--theme-radius); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(input,select) { background:var(--bg);color:var(--text);border-color:var(--line); }
 :root[data-website-theme] body:not([data-website-page="game"]) :is(header,.secondary) { background:var(--panel); }
@@ -101,7 +101,7 @@ body[data-website-page="game"]>footer {position:fixed;bottom:0;left:0;right:0;po
 body[data-website-page="game"] .website-powered-by {margin:4px auto}
 #login {--gold:var(--website-theme-accent,#c9a24a)}
 
-:root[data-website-theme] body[data-website-page="account"] button {background:var(--gold);color:var(--bg);border-color:var(--line)}
+:root[data-website-theme] body[data-website-page="account"] button:not(:where(.secondary,.play-realm-card,#accountVipRealms button,#accountHistoryTabs button,#accountRealmSwitcher button,.langs button,[data-account-language])) {background:var(--gold);color:var(--bg);border-color:var(--line)}
 :root[data-website-theme] body[data-website-page="account"] #accountNav button:not([aria-current="true"]) {background:transparent;color:var(--gold)}
 /* Classic keeps the original dark/gold palette as the additional classic-fantasy direction. */
 :root[data-website-theme="classic"] body[data-website-page="home"] .hero-art {opacity:.5}
@@ -246,3 +246,18 @@ body[data-website-page="account"] .hnmo-gb-wrap>* {min-width:0;overflow-wrap:any
 
 /* The header language pair also updates every retained legacy widget. */
 body[data-website-page="account"] :is(#play,#gift,#resets,#safety) .langs {display:none}
+/* Explicit subpage links & parchment high-contrast tokens (non-game pages only; keeps game .hud tokens intact). */
+:root[data-website-theme] body:is([data-website-page="guide"],[data-website-page="topup"],[data-website-page="calculator"],[data-website-page="information"]) a:not(.primary):not(.secondary) {color:var(--gold)}
+:root[data-website-theme="parchment"] {--ok:#1f6f36;--error:#b3261e;--err:#b3261e;--soon:#655844}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(.primary,button.primary,button[aria-pressed="true"]:not(.play-realm-card),#accountNav button[aria-current="true"],#accountHistoryTabs button[aria-selected="true"],#playNowButton,#accountSignInButton,#backToLauncherButton,.langs button[aria-pressed="true"],.choices button[aria-pressed="true"],.hnmo-gb-btn) {background:var(--gold);color:#fffaf0!important;border-color:var(--gold)}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(.secondary,.small-button,button:not(.primary):not([aria-pressed="true"]):not([aria-current="true"]):not(#playNowButton):not(#accountSignInButton):not(#backToLauncherButton):not(.hnmo-gb-btn):not(.play-realm-card)) {background:var(--panel);color:var(--text);border-color:var(--line)}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(.secondary,.small-button,#accountNav button:not([aria-current="true"]),#accountMoreSections button,#accountHistoryTabs button:not([aria-selected="true"]),#playSignOutButton,#playDesktopButton) {color:var(--gold)!important;border-color:var(--gold)}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(.form-message.ok,.ok,.coins,.stat-val) {color:#1f6f36}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(.form-message.error,.message.error,.warn,.err) {color:#b3261e}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) .help-box {background:#eaf2fc;border-color:#537bb0;color:#1b3554}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(kbd,.tag.soon) {background:#e8dec5;color:#302819;border-color:var(--line)}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) .tag.ok {background:#1f6f36;color:#fffaf0}
+:root[data-website-theme="parchment"] body:not([data-website-page="game"]) :is(th,td) {border-bottom-color:var(--line)}
+:root[data-website-theme="parchment"] body[data-website-page="home"] .world-card {color:var(--text)}
+:root[data-website-theme="parchment"] body[data-website-page="home"] .world-card header {background:transparent;border-bottom-color:var(--line)}
+:root[data-website-theme="parchment"] body[data-website-page="calculator"] :is(#calc-slots label,.item-row>span) {color:var(--gold)!important}

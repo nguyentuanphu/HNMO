@@ -820,47 +820,7 @@ app.MapGet("/manifest.webmanifest", async (HttpContext context) =>
 // Only these five paths pass, with
 // the body and the webhooks' key headers; the admin panel checks the keys.
 var topUpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
-async Task ForwardTopUpAsync(HttpContext context, string action)
-{
-    var topUpBase = ResolveGameNameBaseUrl() + "/api/topup/";
-    using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + action);
-    if (HttpMethods.IsPost(context.Request.Method))
-    {
-        using var reader = new StreamReader(context.Request.Body);
-        var body = await reader.ReadToEndAsync(context.RequestAborted);
-        if (body.Length > 64 * 1024)
-        {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
-            return;
-        }
-
-        request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
-        foreach (var header in new[] { "secure-token", "Authorization" })
-        {
-            if (context.Request.Headers.TryGetValue(header, out var value)) request.Headers.TryAddWithoutValidation(header, value.ToString());
-        }
-    }
-
-    try
-    {
-        using var response = await topUpClient.SendAsync(request, context.RequestAborted);
-        context.Response.StatusCode = (int)response.StatusCode;
-        context.Response.ContentType = "application/json";
-        context.Response.Headers.CacheControl = "no-cache";
-        await context.Response.WriteAsync(await response.Content.ReadAsStringAsync(context.RequestAborted), context.RequestAborted);
-    }
-    catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-    {
-        // The admin panel isn't up: the services send the webhook again later.
-        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-    }
-}
-
-app.MapGet("/topup/info", (HttpContext context) => ForwardTopUpAsync(context, "info"));
-app.MapPost("/topup/pending", (HttpContext context) => ForwardTopUpAsync(context, "pending")).RequireRateLimiting("per-visitor");
-app.MapGet("/topup/status", (HttpContext context) => ForwardTopUpAsync(context, "status" + context.Request.QueryString.Value)).RequireRateLimiting("per-visitor");
-app.MapPost("/topup/casso", (HttpContext context) => ForwardTopUpAsync(context, "casso")).RequireRateLimiting("per-visitor");
-app.MapPost("/topup/sepay", (HttpContext context) => ForwardTopUpAsync(context, "sepay")).RequireRateLimiting("per-visitor");
+MapTopUpRoutes(app, portalOptions, topUpClient, ResolveGameNameBaseUrl);
 
 // The game page lets the performance report (Settings, "Performance report") sample the page's own
 // scripts with the JS Self-Profiling API, which a page may only do when its response allows it.
@@ -1361,4 +1321,95 @@ internal partial class Program
                 _ => null,
             };
         };
+
+    internal static void MapTopUpRoutes(
+        WebApplication app,
+        PortalOptions portalOptions,
+        HttpClient topUpClient,
+        Func<string> resolveDefaultBaseUrl)
+    {
+        async Task<IResult> ForwardTopUpAsync(HttpContext context, string action, bool allowSeason)
+        {
+            var resolvedBase = resolveDefaultBaseUrl();
+            if (allowSeason
+                && context.Request.Query.TryGetValue("season", out var seasonRaw)
+                && seasonRaw.Count > 0
+                && !string.IsNullOrWhiteSpace(seasonRaw[0]))
+            {
+                var (seasonUrl, error) = Website.ResolveSeasonApiBaseUrl(
+                    context,
+                    portalOptions,
+                    portalOptions.ResolveSecondaryApiBaseUrl ?? (_ => null));
+                if (error is not null)
+                {
+                    return error;
+                }
+
+                resolvedBase = seasonUrl ?? resolvedBase;
+            }
+
+            var forwardedAction = action;
+            if (allowSeason && context.Request.Query.Count > 0)
+            {
+                var extraQuery = QueryString.Empty;
+                foreach (var pair in context.Request.Query)
+                {
+                    if (string.Equals(pair.Key, "season", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    foreach (var value in pair.Value)
+                    {
+                        if (value is not null)
+                        {
+                            extraQuery = extraQuery.Add(pair.Key, value);
+                        }
+                    }
+                }
+
+                forwardedAction += extraQuery.Value;
+            }
+
+            var topUpBase = resolvedBase.TrimEnd('/') + "/api/topup/";
+            using var request = new HttpRequestMessage(new HttpMethod(context.Request.Method), topUpBase + forwardedAction);
+            if (HttpMethods.IsPost(context.Request.Method))
+            {
+                using var reader = new StreamReader(context.Request.Body);
+                var body = await reader.ReadToEndAsync(context.RequestAborted).ConfigureAwait(false);
+                if (body.Length > 64 * 1024)
+                {
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                }
+
+                request.Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+                foreach (var header in new[] { "secure-token", "Authorization" })
+                {
+                    if (context.Request.Headers.TryGetValue(header, out var value))
+                    {
+                        request.Headers.TryAddWithoutValidation(header, value.ToString());
+                    }
+                }
+            }
+
+            try
+            {
+                using var response = await topUpClient.SendAsync(request, context.RequestAborted).ConfigureAwait(false);
+                context.Response.Headers.CacheControl = "no-cache";
+                var payload = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+                return Results.Content(payload, "application/json", statusCode: (int)response.StatusCode);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                // The admin panel isn't up: the services send the webhook again later.
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        }
+
+        app.MapGet("/topup/info", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "info", allowSeason: true)));
+        app.MapPost("/topup/pending", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "pending", allowSeason: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/topup/status", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "status", allowSeason: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/topup/casso", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "casso", allowSeason: false))).RequireRateLimiting("per-visitor");
+        app.MapPost("/topup/sepay", (Func<HttpContext, Task<IResult>>)(context => ForwardTopUpAsync(context, "sepay", allowSeason: false))).RequireRateLimiting("per-visitor");
+    }
 }

@@ -59,7 +59,7 @@ const loadedLegacy = new Set<string>();
 const integrations = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
 const missions = new AccountMissions({ language: () => language, request, error: showError });
 const email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
-const vip = new AccountVip({ language: () => language, accountKey: () => snapshot?.loginName ?? '', request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: showError });
+const vip = new AccountVip({ language: () => language, accountKey: () => snapshot?.loginName ?? '', realm: () => getWebsitePortalSeason(), request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: showError });
 const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
@@ -371,11 +371,19 @@ function translate(): void {
   element('accountPasswordChange').hidden = !snapshot;
 }
 
+function visibleAccountSections() {
+  return accountSections().filter(s => !(s.id === 'vip' && snapshot?.vipEnabled === false));
+}
+
 function renderNavigation(): void {
   const nav = element('accountNav');
   nav.hidden = !snapshot; nav.replaceChildren();
-  const sections = accountSections();
+  const allSections = accountSections();
+  const sections = visibleAccountSections();
   if (!sections.some(s => s.id === active)) active = sections[0]?.id ?? 'overview';
+  for (const section of allSections) {
+    if (!sections.some(s => s.id === section.id)) section.element.hidden = true;
+  }
   for (const section of sections) {
     if (section.element.parentElement !== element('accountPanels')) element('accountPanels').append(section.element);
     section.element.dataset.accountPanel = section.id;
@@ -402,6 +410,8 @@ function loadLegacy(id: string): void {
 }
 
 async function openSection(id: string): Promise<void> {
+  const sections = visibleAccountSections();
+  if (!sections.some(s => s.id === id)) id = sections[0]?.id ?? 'overview';
   active = id; renderNavigation(); loadLegacy(id);
   if (credentials && snapshot) {
     try { await integrations.refresh(id); } catch (error) { showError(error); }
@@ -415,7 +425,7 @@ async function openSection(id: string): Promise<void> {
     if (id === 'escrow') await escrow?.refresh();
     if (id === 'history') await txHistory.open();
   }
-  const section = accountSections().find(s => s.id === id);
+  const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
     const context: AccountSectionContext = { language, request };
     try { await section.open(context); } catch (error) { showError(error); }
@@ -428,8 +438,6 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
-    const vipTab = document.querySelector<HTMLElement>('[data-account-tab="vip"], button[data-section="vip"], button[data-account-section="vip"]');
-    if (vipTab) vipTab.hidden = data.vipEnabled === false;
     void loadDashboardRealms();
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
@@ -446,7 +454,7 @@ async function showSignedIn(): Promise<void> {
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
-  await openSection(accountSections().some(s => s.id === requested) ? requested : 'overview');
+  await openSection(visibleAccountSections().some(s => s.id === requested) ? requested : 'overview');
 }
 
 async function restoreSession(): Promise<void> {
@@ -562,8 +570,12 @@ async function loadDashboardRealms(): Promise<void> {
           peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
         }
         loadedLegacy.clear();
-        void refresh(0).then(() => {
-          if (credentials) void openSection(active);
+        vip.reset();
+        giftBox.reset();
+        escrow?.reset();
+        txHistory.reset();
+        void refresh(0).then(ok => {
+          if (ok && credentials) void openSection(active);
         });
       });
       switcher.append(btn);
