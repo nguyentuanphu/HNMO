@@ -166,7 +166,18 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await expect(page.locator('#touchRotate')).toBeVisible();
   await page.locator('#touchRotate button').tap();
   await expect(page.locator('#touchRotate')).toBeVisible();
-  await page.setViewportSize({ width: 844, height: 390 });
+  const exitFullscreen = async () => {
+    await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
+    await page.waitForFunction(() => !document.fullscreenElement);
+  };
+  await exitFullscreen();
+  try {
+    await page.setViewportSize({ width: 844, height: 390 });
+  } catch (error) {
+    if (!String(error).includes('Browser.setWindowBounds')) throw error;
+    await exitFullscreen();
+    await page.setViewportSize({ width: 844, height: 390 });
+  }
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeHidden();
   await expectNoPageErrors(errors);
