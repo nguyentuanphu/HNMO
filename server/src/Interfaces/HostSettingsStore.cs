@@ -269,11 +269,13 @@ public static class HostSettingsStore
             {
                 var json = JsonSerializer.Serialize(settings, JsonOptions);
                 File.WriteAllText(tempPath, json);
+                OwnerOnlyFilePermissions.RestrictFile(tempPath);
                 for (var attempt = 0; attempt < 12; attempt++)
                 {
                     try
                     {
                         File.Move(tempPath, fullPath, overwrite: true);
+                        OwnerOnlyFilePermissions.RestrictFile(fullPath);
                         break;
                     }
                     catch (Exception ex) when (attempt < 11 && ex is IOException or UnauthorizedAccessException)
@@ -736,9 +738,13 @@ public static class HostSettingsStore
             var generated = RandomNumberGenerator.GetBytes(32);
             try
             {
-                using var fs = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
-                fs.Write(ascii, 0, ascii.Length);
+                using (var fs = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
+                    fs.Write(ascii, 0, ascii.Length);
+                }
+
+                OwnerOnlyFilePermissions.RestrictFile(keyPath);
                 return generated;
             }
             catch (IOException) when (File.Exists(keyPath))

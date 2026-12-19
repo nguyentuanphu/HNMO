@@ -130,7 +130,9 @@ internal static class WebsiteKeyFile
                     fs.Flush(flushToDisk: true);
                 }
 
+                HNMO.Web.OwnerOnlyPermissions.RestrictFile(tempPath);
                 File.Move(tempPath, path, overwrite: true);
+                HNMO.Web.OwnerOnlyPermissions.RestrictFile(path);
                 return true;
             }
             catch
