@@ -167,7 +167,7 @@ async function runMobileLandscapeControlSweep(
     hostSelector: '.rml-move_command',
     panelSelector: '#panel',
     closeSelectors: [{ hostSelector: '.rml-move_command', selector: '#close_bar' }],
-    verifyArtwork: true,
+    // move_command uses a flat rgba panel & close bar with no frame sprite chrome by design.
     label: 'Move / Warp',
   });
 
