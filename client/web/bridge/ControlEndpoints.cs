@@ -1379,6 +1379,19 @@ internal static class ControlEndpoints
                 : Results.NotFound(new { error = "device_not_found" });
         });
 
+        ControlV2Endpoints.Map(
+            app,
+            launcher,
+            options,
+            saveDir,
+            http,
+            updater,
+            readiness,
+            pairedDevices,
+            LoadTrustedProxies,
+            logger,
+            portalOptions);
+
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
