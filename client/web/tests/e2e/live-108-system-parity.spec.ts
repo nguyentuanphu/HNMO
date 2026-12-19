@@ -110,7 +110,7 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
 
   expect(autoState, '__game.autoPlay runtime state must exist').not.toBeNull();
   expect(autoState!.active, 'AutoPlay must default OFF upon entering world').toBe(false);
-  expect(autoState!.config.huntingRange, 'desktop-parity initial huntingRange must be 6').toBe(6);
+  expect(autoState!.config.huntingRange, 'desktop-parity initial huntingRange must be 0').toBe(0);
   expect(autoState!.config.skills, 'default skill slots must be cleared').toEqual([0, 0, 0]);
   expect(autoState!.config.buffs, 'default buff slots must be cleared').toEqual([0, 0, 0]);
   expect(autoState!.config.useHealPotion).toBe(false);
