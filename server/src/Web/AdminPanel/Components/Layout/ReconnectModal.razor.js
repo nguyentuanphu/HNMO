@@ -1,28 +1,27 @@
 // Set up event handlers
 const reconnectModal = document.getElementById("components-reconnect-modal");
-reconnectModal.addEventListener("components-reconnect-state-changed", handleReconnectStateChanged);
-
+reconnectModal?.addEventListener("components-reconnect-state-changed", handleReconnectStateChanged);
 const retryButton = document.getElementById("components-reconnect-button");
-retryButton.addEventListener("click", retry);
-
+retryButton?.addEventListener("click", retry);
 const resumeButton = document.getElementById("components-resume-button");
-resumeButton.addEventListener("click", resume);
-
+resumeButton?.addEventListener("click", resume);
 function handleReconnectStateChanged(event) {
-    if (event.detail.state === "show") {
-        reconnectModal.showModal();
-    } else if (event.detail.state === "hide") {
-        reconnectModal.close();
-    } else if (event.detail.state === "failed") {
+    const state = event.detail?.state;
+    if (state === "show") {
+        reconnectModal?.showModal();
+    }
+    else if (state === "hide") {
+        reconnectModal?.close();
+    }
+    else if (state === "failed") {
         document.addEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
-    } else if (event.detail.state === "rejected") {
+    }
+    else if (state === "rejected") {
         location.reload();
     }
 }
-
 async function retry() {
     document.removeEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
-
     try {
         // Reconnect will asynchronously return:
         // - true to mean success
@@ -35,29 +34,31 @@ async function retry() {
             const resumeSuccessful = await Blazor.resumeCircuit();
             if (!resumeSuccessful) {
                 location.reload();
-            } else {
-                reconnectModal.close();
+            }
+            else {
+                reconnectModal?.close();
             }
         }
-    } catch (err) {
+    }
+    catch {
         // We got an exception, server is currently unavailable
         document.addEventListener("visibilitychange", retryWhenDocumentBecomesVisible);
     }
 }
-
 async function resume() {
     try {
         const successful = await Blazor.resumeCircuit();
         if (!successful) {
             location.reload();
         }
-    } catch {
+    }
+    catch {
         location.reload();
     }
 }
-
 async function retryWhenDocumentBecomesVisible() {
     if (document.visibilityState === "visible") {
         await retry();
     }
 }
+export {};
