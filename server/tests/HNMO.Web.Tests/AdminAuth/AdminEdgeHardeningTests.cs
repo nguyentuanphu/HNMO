@@ -114,6 +114,20 @@ public sealed class AdminEdgeHardeningTests
         otherIp.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.71");
         using var otherRes = await client.SendAsync(otherIp).ConfigureAwait(false);
         Assert.That(otherRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+        // Different IPv6 addresses within the same /64 prefix share a single rate-limit bucket.
+        for (var i = 1; i <= 3; i++)
+        {
+            using var v6Req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+            v6Req.Headers.TryAddWithoutValidation("X-Forwarded-For", $"2001:db8:cafe:1111::{i}");
+            using var v6Res = await client.SendAsync(v6Req).ConfigureAwait(false);
+            Assert.That(v6Res.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        using var v6Rotated = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+        v6Rotated.Headers.TryAddWithoutValidation("X-Forwarded-For", "2001:db8:cafe:1111::99");
+        using var v6Throttled = await client.SendAsync(v6Rotated).ConfigureAwait(false);
+        Assert.That(v6Throttled.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), "Rotating IPv6 IIDs within a /64 must not bypass AdminPanel rate limits.");
     }
 
     /// <summary>
@@ -233,6 +247,94 @@ public sealed class AdminEdgeHardeningTests
     [Test]
     public async Task EnablingMcpWithAdminPanelEdgeProtection_DoesNotDuplicateRateLimiterPermitsAsync()
     {
+        await RunWithMcpEdgeAppAsync(async (app, client, viewerKey, secondKey) =>
+        {
+            // 1. Auth permits = 4 must allow 4 attempts and reject the 5th (duplicate UseRateLimiter would reject at #3).
+            for (var i = 0; i < 4; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath)
+                {
+                    Content = JsonContent.Create(new { ticket = "missing" }),
+                };
+                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.88");
+                using var res = await client.SendAsync(req).ConfigureAwait(false);
+                Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), $"Auth attempt #{i + 1}/4 must not be rate limited prematurely.");
+            }
+
+            using (var req5 = new HttpRequestMessage(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath)
+            {
+                Content = JsonContent.Create(new { ticket = "missing" }),
+            })
+            {
+                req5.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.88");
+                using var res5 = await client.SendAsync(req5).ConfigureAwait(false);
+                Assert.That(res5.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
+            }
+
+            // 2. MCP permits = 3 must allow 3 calls for key1 and reject the 4th, while key2 keeps all 3 permits independently.
+            async Task<HttpStatusCode> PingMcpAsync(string key)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+                req.Headers.Add("X-Api-Key", key);
+                req.Headers.Accept.ParseAdd("application/json, text/event-stream");
+                req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
+                using var res = await client.SendAsync(req).ConfigureAwait(false);
+                return res.StatusCode;
+            }
+
+            for (var i = 0; i < 3; i++)
+            {
+                Assert.That(await PingMcpAsync(viewerKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK), $"MCP attempt #{i + 1}/3 must not double-consume permits.");
+            }
+
+            Assert.That(await PingMcpAsync(viewerKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.TooManyRequests));
+            Assert.That(await PingMcpAsync(secondKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK), "Distinct API key must retain an independent MCP rate partition.");
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Verifies that rotating fabricated <c>omu_*</c> API keys on <c>/mcp</c> from the same IP cannot bypass
+    /// rate limiting or allocate independent per-header partitions.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task BogusApiKeysOnMcp_CannotBypassRateLimitFromSameIpAsync()
+    {
+        await RunWithMcpEdgeAppAsync(async (_, client, viewerKey, _) =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+                req.Headers.Add("X-Api-Key", $"omu_fabricated_attacker_key_{i}");
+                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.77");
+                req.Headers.Accept.ParseAdd("application/json, text/event-stream");
+                req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
+                using var res = await client.SendAsync(req).ConfigureAwait(false);
+                Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            }
+
+            using var throttledReq = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+            throttledReq.Headers.Add("X-Api-Key", "omu_fabricated_attacker_key_3");
+            throttledReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.77");
+            throttledReq.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            throttledReq.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
+            using var throttledRes = await client.SendAsync(throttledReq).ConfigureAwait(false);
+            Assert.That(throttledRes.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), "Rotating bogus omu_* keys from one IP must throttle.");
+            Assert.That(throttledRes.Headers.RetryAfter, Is.Not.Null);
+
+            // A valid client on a separate IP remains completely unaffected.
+            using var legitimateReq = new HttpRequestMessage(HttpMethod.Post, "/mcp");
+            legitimateReq.Headers.Add("X-Api-Key", viewerKey);
+            legitimateReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.78");
+            legitimateReq.Headers.Accept.ParseAdd("application/json, text/event-stream");
+            legitimateReq.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
+            using var legitimateRes = await client.SendAsync(legitimateReq).ConfigureAwait(false);
+            Assert.That(legitimateRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }).ConfigureAwait(false);
+    }
+
+    private static async Task RunWithMcpEdgeAppAsync(Func<WebApplication, HttpClient, string, string, Task> action)
+    {
         var previousDirectory = Directory.GetCurrentDirectory();
         var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
         var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
@@ -312,46 +414,7 @@ public sealed class AdminEdgeHardeningTests
                 BaseAddress = new Uri(app.Urls.Single()),
             };
 
-            // 1. Auth permits = 4 must allow 4 attempts and reject the 5th (duplicate UseRateLimiter would reject at #3).
-            for (var i = 0; i < 4; i++)
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath)
-                {
-                    Content = JsonContent.Create(new { ticket = "missing" }),
-                };
-                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.88");
-                using var res = await client.SendAsync(req).ConfigureAwait(false);
-                Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), $"Auth attempt #{i + 1}/4 must not be rate limited prematurely.");
-            }
-
-            using (var req5 = new HttpRequestMessage(HttpMethod.Post, AdminAuthenticationDefaults.SignInEndpointPath)
-            {
-                Content = JsonContent.Create(new { ticket = "missing" }),
-            })
-            {
-                req5.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.88");
-                using var res5 = await client.SendAsync(req5).ConfigureAwait(false);
-                Assert.That(res5.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
-            }
-
-            // 2. MCP permits = 3 must allow 3 calls for key1 and reject the 4th, while key2 keeps all 3 permits independently.
-            async Task<HttpStatusCode> PingMcpAsync(string key)
-            {
-                using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
-                req.Headers.Add("X-Api-Key", key);
-                req.Headers.Accept.ParseAdd("application/json, text/event-stream");
-                req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
-                using var res = await client.SendAsync(req).ConfigureAwait(false);
-                return res.StatusCode;
-            }
-
-            for (var i = 0; i < 3; i++)
-            {
-                Assert.That(await PingMcpAsync(viewerKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK), $"MCP attempt #{i + 1}/3 must not double-consume permits.");
-            }
-
-            Assert.That(await PingMcpAsync(viewerKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.TooManyRequests));
-            Assert.That(await PingMcpAsync(secondKey).ConfigureAwait(false), Is.EqualTo(HttpStatusCode.OK), "Distinct API key must retain an independent MCP rate partition.");
+            await action(app, client, viewerKey, secondKey).ConfigureAwait(false);
         }
         finally
         {

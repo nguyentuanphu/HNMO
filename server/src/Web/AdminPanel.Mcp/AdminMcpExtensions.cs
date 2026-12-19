@@ -6,13 +6,12 @@ namespace HNMO.Web.AdminPanel.Mcp;
 
 using System.Globalization;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.RateLimiting;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -151,6 +150,7 @@ public static class AdminMcpExtensions
             return app;
         }
 
+        var failedAuthTracker = new McpFailedAuthTracker(Math.Max(1, Math.Min(options.RequestsPerMinute, 30)));
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments("/mcp"))
@@ -173,6 +173,32 @@ public static class AdminMcpExtensions
                 if (context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
                 {
                     bodyLimit.MaxRequestBodySize = options.MaxRequestBodyBytes;
+                }
+
+                // Authenticate API-key callers before UseRateLimiter so valid clients get isolated buckets while
+                // unauthenticated or fabricated keys collapse to per-IP throttling instead of bypassing rate limits.
+                if (context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType) is null
+                    && TryGetPresentedApiKey(context.Request, out _)
+                    && context.RequestServices.GetService<IAuthenticationSchemeProvider>() is { } schemes
+                    && await schemes.GetSchemeAsync(ApiKeyAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false) is not null)
+                {
+                    var clientIp = ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress);
+                    if (failedAuthTracker.IsThrottled(clientIp, out var retryAfterSeconds))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                        context.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+                        return;
+                    }
+
+                    var authResult = await context.AuthenticateAsync(ApiKeyAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                    if (authResult.Succeeded && authResult.Principal is not null)
+                    {
+                        context.User = authResult.Principal;
+                    }
+                    else if (authResult.Failure is not null)
+                    {
+                        failedAuthTracker.RecordFailure(clientIp);
+                    }
                 }
             }
 
@@ -207,14 +233,7 @@ public static class AdminMcpExtensions
             return $"client:{clientId}";
         }
 
-        if (TryGetPresentedApiKey(context.Request, out var presentedKey)
-            && presentedKey.StartsWith("omu_", StringComparison.Ordinal))
-        {
-            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(presentedKey));
-            return string.Concat("key:", Convert.ToHexStringLower(hash));
-        }
-
-        return $"anon:{context.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+        return $"anon:{ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress)}";
     }
 
     private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
@@ -259,5 +278,70 @@ public static class AdminMcpExtensions
         }
 
         return false;
+    }
+
+    private sealed class McpFailedAuthTracker(int maxFailuresPerWindow)
+    {
+        private const int MaxTrackedIps = 4096;
+        private const long WindowMs = 60_000L;
+        private readonly object _syncRoot = new();
+        private readonly Dictionary<string, (int Count, long WindowStartMs)> _entries = new(StringComparer.Ordinal);
+
+        public bool IsThrottled(string clientIp, out long retryAfterSeconds)
+        {
+            var now = Environment.TickCount64;
+            lock (this._syncRoot)
+            {
+                if (this._entries.TryGetValue(clientIp, out var entry))
+                {
+                    var elapsedMs = now - entry.WindowStartMs;
+                    if (elapsedMs >= WindowMs)
+                    {
+                        this._entries.Remove(clientIp);
+                    }
+                    else if (entry.Count >= maxFailuresPerWindow)
+                    {
+                        retryAfterSeconds = Math.Max(1L, (long)Math.Ceiling((WindowMs - elapsedMs) / 1000.0));
+                        return true;
+                    }
+                }
+            }
+
+            retryAfterSeconds = 0;
+            return false;
+        }
+
+        public void RecordFailure(string clientIp)
+        {
+            var now = Environment.TickCount64;
+            lock (this._syncRoot)
+            {
+                if (this._entries.TryGetValue(clientIp, out var entry) && (now - entry.WindowStartMs) < WindowMs)
+                {
+                    this._entries[clientIp] = (entry.Count + 1, entry.WindowStartMs);
+                    return;
+                }
+
+                if (this._entries.Count >= MaxTrackedIps)
+                {
+                    var expired = this._entries.Where(kv => (now - kv.Value.WindowStartMs) >= WindowMs).Select(kv => kv.Key).ToList();
+                    foreach (var key in expired)
+                    {
+                        this._entries.Remove(key);
+                    }
+
+                    if (this._entries.Count >= MaxTrackedIps)
+                    {
+                        var oldest = this._entries.OrderBy(kv => kv.Value.WindowStartMs).Select(kv => kv.Key).Take((this._entries.Count - MaxTrackedIps) + 1).ToList();
+                        foreach (var key in oldest)
+                        {
+                            this._entries.Remove(key);
+                        }
+                    }
+                }
+
+                this._entries[clientIp] = (1, now);
+            }
+        }
     }
 }

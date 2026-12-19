@@ -13,6 +13,7 @@ using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
+using HNMO.CentralServer.Host;
 using HNMO.ConnectServer;
 using HNMO.ConnectServer.PacketHandler;
 using HNMO.Dapr.Common;
@@ -38,6 +39,7 @@ using HNMO.Network.Xor;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.ServerClients;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -571,6 +573,151 @@ public class DdosAndEdgeShieldTests
         using var unconfiguredHttp = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(unconfiguredApp.Urls.Single()) };
         using var unconfiguredResp = await unconfiguredHttp.PostAsync("/manageable-servers/1/StartAsync", null).ConfigureAwait(false);
         Assert.That(unconfiguredResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+    }
+
+    /// <summary>
+    /// Verifies that CentralServer internal Dapr controllers fail closed without a valid
+    /// <c>dapr-api-token</c> while public <c>/ServerInfo</c> remains reachable without a token.
+    /// </summary>
+    [Test]
+    public async Task CentralServerDaprControllers_FailClosedWithoutTokenWhileServerInfoStaysPublicAsync()
+    {
+        const string token = "test-central-dapr-token";
+        var mockGuildServer = new Mock<IGuildServer>();
+        mockGuildServer.Setup(s => s.GuildExistsAsync("TestGuild")).Returns(new ValueTask<bool>(false));
+        mockGuildServer.Setup(s => s.PlayerEnteredGameAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<byte>())).Returns(ValueTask.CompletedTask);
+
+        var mockFriendServer = new Mock<IFriendServer>();
+        mockFriendServer.Setup(s => s.SetPlayerVisibilityStateAsync(It.IsAny<byte>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>())).Returns(ValueTask.CompletedTask);
+        mockFriendServer.Setup(s => s.PlayerEnteredGameAsync(It.IsAny<byte>(), It.IsAny<Guid>(), It.IsAny<string>())).Returns(ValueTask.CompletedTask);
+
+        var persistenceProvider = new InMemoryPersistenceContextProvider();
+        using (var configContext = persistenceProvider.CreateNewConfigurationContext())
+        {
+            var clientDef = configContext.CreateNew<GameClientDefinition>();
+            clientDef.Season = 6;
+            clientDef.Episode = 3;
+            clientDef.Version = [1, 0, 4, 0, 4];
+
+            var connectServerDef = configContext.CreateNew<ConnectServerDefinition>();
+            connectServerDef.Client = clientDef;
+            connectServerDef.ClientListenerPort = 44405;
+            await configContext.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        static WebApplication BuildCentralTestHost(
+            string[] args,
+            Mock<IGuildServer> guildServer,
+            Mock<IFriendServer> friendServer,
+            IPersistenceContextProvider persistence)
+        {
+            var builder = DaprService.CreateBuilder("TestCentralDapr", args);
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.Configure<Microsoft.Extensions.Hosting.HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
+            builder.Services.AddSingleton(guildServer.Object);
+            builder.Services.AddSingleton(friendServer.Object);
+            builder.Services.AddSingleton<PersistentLoginServer>();
+            builder.Services.AddSingleton<GameServerRegistry>();
+            builder.Services.AddSingleton(persistence);
+            builder.Services.AddSingleton<ConnectServerCollection>();
+            builder.Services.AddControllers().AddApplicationPart(typeof(LoginServerController).Assembly);
+            return builder.BuildAndConfigure();
+        }
+
+        static async Task<HttpResponseMessage> PostJsonAsync(HttpClient http, string path, object? payload, string? daprToken)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, path);
+            if (payload is not null)
+            {
+                req.Content = JsonContent.Create(payload);
+            }
+
+            if (daprToken is not null)
+            {
+                req.Headers.Add("dapr-api-token", daprToken);
+            }
+
+            return await http.SendAsync(req).ConfigureAwait(false);
+        }
+
+        var charId = Guid.NewGuid();
+        var visibilityArgs = new PlayerFriendOnlineStateArguments(charId, "TestHero", 0, true);
+        var enteredArgs = new PlayerOnlineStateArguments(charId, "TestHero", 0);
+
+        await using (var app = BuildCentralTestHost(
+                         ["--environment=Production", "--APP_API_TOKEN=" + token],
+                         mockGuildServer,
+                         mockFriendServer,
+                         persistenceProvider))
+        {
+            await app.StartAsync().ConfigureAwait(false);
+            using var http = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+
+            foreach (var badToken in new string?[] { null, "wrong-token" })
+            {
+                using var loginResp = await PostJsonAsync(http, "/login/GetSnapshotAsync", null, badToken).ConfigureAwait(false);
+                Assert.That(loginResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+                using var guildResp = await PostJsonAsync(http, "/guild/GuildExistsAsync", "TestGuild", badToken).ConfigureAwait(false);
+                Assert.That(guildResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+                using var friendResp = await PostJsonAsync(http, "/friend/SetPlayerVisibilityStateAsync", visibilityArgs, badToken).ConfigureAwait(false);
+                Assert.That(friendResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+                using var eventResp = await PostJsonAsync(http, "/events/PlayerEnteredGameAsync", enteredArgs, badToken).ConfigureAwait(false);
+                Assert.That(eventResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            }
+
+            mockGuildServer.Verify(s => s.GuildExistsAsync(It.IsAny<string>()), Times.Never);
+            mockGuildServer.Verify(s => s.PlayerEnteredGameAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<byte>()), Times.Never);
+            mockFriendServer.Verify(s => s.SetPlayerVisibilityStateAsync(It.IsAny<byte>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
+            mockFriendServer.Verify(s => s.PlayerEnteredGameAsync(It.IsAny<byte>(), It.IsAny<Guid>(), It.IsAny<string>()), Times.Never);
+
+            using var okGuild = await PostJsonAsync(http, "/guild/GuildExistsAsync", "TestGuild", token).ConfigureAwait(false);
+            Assert.That(okGuild.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await okGuild.Content.ReadAsStringAsync().ConfigureAwait(false)).Trim(), Is.EqualTo("false"));
+
+            using var okFriend = await PostJsonAsync(http, "/friend/SetPlayerVisibilityStateAsync", visibilityArgs, token).ConfigureAwait(false);
+            Assert.That(okFriend.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            using var okEvent = await PostJsonAsync(http, "/events/PlayerEnteredGameAsync", enteredArgs, token).ConfigureAwait(false);
+            Assert.That(okEvent.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            mockGuildServer.Verify(s => s.GuildExistsAsync("TestGuild"), Times.Once);
+            mockGuildServer.Verify(s => s.PlayerEnteredGameAsync(charId, "TestHero", 0), Times.Once);
+            mockFriendServer.Verify(s => s.SetPlayerVisibilityStateAsync(0, charId, "TestHero", true), Times.Once);
+            mockFriendServer.Verify(s => s.PlayerEnteredGameAsync(0, charId, "TestHero"), Times.Once);
+
+            using var serverInfoResp = await http.GetAsync("/ServerInfo").ConfigureAwait(false);
+            Assert.That(serverInfoResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        // Unconfigured APP_API_TOKEN also fails closed on internal CentralServer controllers while /ServerInfo stays public.
+        await using (var unconfiguredApp = BuildCentralTestHost(
+                         ["--environment=Production"],
+                         mockGuildServer,
+                         mockFriendServer,
+                         persistenceProvider))
+        {
+            await unconfiguredApp.StartAsync().ConfigureAwait(false);
+            using var unconfiguredHttp = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(unconfiguredApp.Urls.Single()) };
+
+            using var noCfgLogin = await PostJsonAsync(unconfiguredHttp, "/login/GetSnapshotAsync", null, null).ConfigureAwait(false);
+            Assert.That(noCfgLogin.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            using var noCfgGuild = await PostJsonAsync(unconfiguredHttp, "/guild/GuildExistsAsync", "TestGuild", null).ConfigureAwait(false);
+            Assert.That(noCfgGuild.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            using var noCfgFriend = await PostJsonAsync(unconfiguredHttp, "/friend/SetPlayerVisibilityStateAsync", visibilityArgs, null).ConfigureAwait(false);
+            Assert.That(noCfgFriend.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            using var noCfgEvent = await PostJsonAsync(unconfiguredHttp, "/events/PlayerEnteredGameAsync", enteredArgs, null).ConfigureAwait(false);
+            Assert.That(noCfgEvent.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            using var publicServerInfo = await unconfiguredHttp.GetAsync("/ServerInfo").ConfigureAwait(false);
+            Assert.That(publicServerInfo.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
     }
 
     private static byte[] BuildKeepAliveBurst(int packetCount)

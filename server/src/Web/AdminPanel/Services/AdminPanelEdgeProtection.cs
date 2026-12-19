@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.Hosting;
@@ -294,5 +295,5 @@ public static class AdminPanelEdgeProtection
     }
 
     private static string ResolveClientKey(HttpContext context)
-        => context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        => ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress);
 }

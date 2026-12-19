@@ -18,6 +18,7 @@ spec:
       labels:
         {{- include "hnmo.selectorLabels" (dict "root" . "component" $component) | nindent 8 }}
       annotations:
+        dapr.io/app-token-secret: {{ include "hnmo.gameServerAppTokenSecret" . | quote }}
         {{- include "hnmo.daprAnnotations" (dict "root" . "appId" "admin-panel") | nindent 8 }}
     spec:
       serviceAccountName: {{ include "hnmo.fullname" . }}
@@ -34,6 +35,11 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- include "hnmo.commonEnv" . | nindent 12 }}
+            - name: APP_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "hnmo.gameServerAppTokenSecret" . }}
+                  key: token
             - name: PATH_BASE
               value: /admin/
             # The key ring stays on the "keys" volume below.
