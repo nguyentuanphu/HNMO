@@ -40,6 +40,8 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
     private ChatServerSettings? _settings;
 
+    private string? _advertisedHost;
+
     private bool _isDisposed;
 
     private ServerState _serverState;
@@ -139,7 +141,10 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
             throw new ArgumentException(errorMessage, nameof(roomId));
         }
 
-        var ipAddress = await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        var ipAddress = this._addressResolver is ConfigurableIpResolver configurable
+            ? await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false)
+            : await this._addressResolver.ResolveIPv4Async().ConfigureAwait(false);
+        this._advertisedHost = ipAddress.ToString();
         var index = room.GetNextClientIndex();
         var authenticationInfo = new ChatServerAuthenticationInfo(index, roomId, clientName, ipAddress.ToString(), this.GetRandomAuthenticationToken(index));
         room.RegisterClient(authenticationInfo);
@@ -163,7 +168,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// </summary>
     public async ValueTask StartAsync()
     {
-        if (this.ServerState != ServerState.Stopped)
+        if (this.ServerState != ServerState.Stopped || this._settings is null)
         {
             return;
         }
@@ -173,6 +178,16 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         this.ServerState = HNMO.Interfaces.ServerState.Starting;
         try
         {
+            if (this._addressResolver is ConfigurableIpResolver configurable)
+            {
+                configurable.AddressChanged -= this.OnResolverAddressChanged;
+                configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+                configurable.AddressChanged += this.OnResolverAddressChanged;
+                configurable.ConfigurationChanged += this.OnResolverConfigurationChanged;
+                var initialAddress = await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+                this._advertisedHost = initialAddress.ToString();
+            }
+
             this.CreateListeners();
             foreach (var listener in this._listeners)
             {
@@ -187,6 +202,12 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         catch (Exception ex)
         {
             this._logger.LogError(ex, "Error while starting");
+            if (this._addressResolver is ConfigurableIpResolver configurable)
+            {
+                configurable.AddressChanged -= this.OnResolverAddressChanged;
+                configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+            }
+
             this.RemoveCleanupTimers();
             foreach (var listener in this._listeners)
             {
@@ -236,6 +257,13 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
         this._logger.LogInformation("Begin shutdown");
         this.ServerState = HNMO.Interfaces.ServerState.Stopping;
+        if (this._addressResolver is ConfigurableIpResolver configurable)
+        {
+            configurable.AddressChanged -= this.OnResolverAddressChanged;
+            configurable.ConfigurationChanged -= this.OnResolverConfigurationChanged;
+        }
+
+        this._advertisedHost = null;
         this.RemoveCleanupTimers();
         foreach (var listener in this._listeners)
         {
@@ -307,7 +335,12 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
         var idleTimeout = this.Settings.ClientTimeout > TimeSpan.Zero ? this.Settings.ClientTimeout : (TimeSpan?)null;
         foreach (var endpoint in this.Settings.Endpoints)
         {
-            var listener = new ChatServerListener(endpoint, this._plugInManager, this._loggerFactory, idleTimeout);
+            var listener = new ChatServerListener(
+                endpoint,
+                this._plugInManager,
+                this._loggerFactory,
+                idleTimeout,
+                advertisedHostProvider: () => this._advertisedHost);
             listener.ClientAccepted += this.ChatClientAcceptedAsync;
             listener.ClientAccepting += this.ChatClientAcceptingAsync;
             this._listeners.Add(listener);
@@ -416,5 +449,28 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     private void RaisePropertyChanged([CallerMemberName] string? propertyName = null)
     {
         this.PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    private void OnResolverAddressChanged(object? sender, AdvertisedAddressChangedEventArgs e)
+    {
+        this._advertisedHost = e.NewAddress.ToString();
+    }
+
+#pragma warning disable VSTHRD100 // Exceptions are handled.
+    private async void OnResolverConfigurationChanged(object? sender, EventArgs e)
+#pragma warning restore VSTHRD100
+    {
+        try
+        {
+            if (this._addressResolver is ConfigurableIpResolver configurable)
+            {
+                var updated = await configurable.ResolveInitialNonBlockingAsync().ConfigureAwait(false);
+                this._advertisedHost = updated.ToString();
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogWarning(ex, "Failed to update ChatServer advertised address after IP resolver configuration change.");
+        }
     }
 }

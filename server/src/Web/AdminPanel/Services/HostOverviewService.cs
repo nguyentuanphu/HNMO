@@ -68,7 +68,8 @@ public sealed record HostAddresses(
 /// <param name="Season">The season (<see cref="HnmoSeasonInstance"/>).</param>
 /// <param name="Enabled">Whether it is turned on.</param>
 /// <param name="Running">Whether it answers.</param>
-public sealed record HostSeasonState(string Season, bool Enabled, bool Running);
+/// <param name="AdvertisedIp">Live advertised IP/host reported by this realm's endpoints, when running.</param>
+public sealed record HostSeasonState(string Season, bool Enabled, bool Running, string? AdvertisedIp = null);
 
 /// <summary>A problem the Host page lists.</summary>
 /// <param name="TextEn">The text in English.</param>
@@ -132,6 +133,7 @@ public sealed class HostOverviewService
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
     private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
+    private readonly Func<string, int, CancellationToken, Task<(bool Running, string? AdvertisedIp)>>? _inspectRemoteRealm;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -145,18 +147,21 @@ public sealed class HostOverviewService
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
     /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
+    /// <param name="inspectRemoteRealm">Optional seam inspecting sibling realm health and advertised IP.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
         ILogger<HostOverviewService>? logger = null,
-        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null,
+        Func<string, int, CancellationToken, Task<(bool Running, string? AdvertisedIp)>>? inspectRemoteRealm = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
         this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
+        this._inspectRemoteRealm = inspectRemoteRealm;
     }
 
     /// <summary>
@@ -174,38 +179,58 @@ public sealed class HostOverviewService
         var connect = ProbeAsync("127.0.0.1", settings.GetPrimaryConnectServerPort(), cancellationToken);
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
-        var six = current == HnmoSeasonInstance.SeasonSix
-            ? Task.FromResult(settings.SeasonSixEnabled && localRunning)
-            : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
-        var nine = current == HnmoSeasonInstance.SeasonNine
-            ? Task.FromResult(localRunning)
-            : (settings.SeasonNineEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 1, cancellationToken) : Task.FromResult(false));
-        var arena = current == HnmoSeasonInstance.Arena
-            ? Task.FromResult(localRunning)
-            : (settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false));
-        var classic = current == HnmoSeasonInstance.Classic
-            ? Task.FromResult(localRunning)
-            : (settings.ClassicEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 3, cancellationToken) : Task.FromResult(false));
+        var localAdvertisedIp = SelectAdvertisedHost(
+            HNMO.Network.EndpointRegistry.Snapshot().Select(e => (e.Role, e.AdvertisedHost)));
+        Task<(bool Running, string? AdvertisedIp)> InspectAsync(string realm, int adminPort, bool enabled, bool runningLocally)
+        {
+            if (current == realm)
+            {
+                var running = realm == HnmoSeasonInstance.SeasonSix
+                    ? enabled && runningLocally
+                    : runningLocally;
+                return Task.FromResult((running, running ? localAdvertisedIp : null));
+            }
+
+            if (!enabled)
+            {
+                return Task.FromResult<(bool, string?)>((false, null));
+            }
+
+            return this._inspectRemoteRealm is not null
+                ? this._inspectRemoteRealm(realm, adminPort, cancellationToken)
+                : this.InspectRemoteRealmAsync(adminPort, cancellationToken);
+        }
+
+        var sixTask = InspectAsync(HnmoSeasonInstance.SeasonSix, settings.AdminPort, settings.SeasonSixEnabled, localRunning);
+        var nineTask = InspectAsync(HnmoSeasonInstance.SeasonNine, settings.AdminPort + 1, settings.SeasonNineEnabled, localRunning);
+        var arenaTask = InspectAsync(HnmoSeasonInstance.Arena, settings.AdminPort + 2, settings.ArenaEnabled, localRunning);
+        var classicTask = InspectAsync(HnmoSeasonInstance.Classic, settings.AdminPort + 3, settings.ClassicEnabled, localRunning);
         var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
         var seat = FolderSeat.Status;
-        var advertisedIp = HNMO.Network.EndpointRegistry.Snapshot()
-            .OrderBy(e => e.Role == "GameServer" ? 0 : 1)
-            .Select(e => e.AdvertisedHost)
-            .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
+        var (sixRunning, sixIp) = await sixTask.ConfigureAwait(false);
+        var (nineRunning, nineIp) = await nineTask.ConfigureAwait(false);
+        var (arenaRunning, arenaIp) = await arenaTask.ConfigureAwait(false);
+        var (classicRunning, classicIp) = await classicTask.ConfigureAwait(false);
+        HostSeasonState[] seasons =
+        [
+            new(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled, sixRunning, sixIp),
+            new(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, nineRunning, nineIp),
+            new(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, arenaRunning, arenaIp),
+            new(HnmoSeasonInstance.Classic, settings.ClassicEnabled || current == HnmoSeasonInstance.Classic, classicRunning, classicIp),
+        ];
+        var advertisedIp = localAdvertisedIp
+            ?? seasons.Where(s => s.Enabled && s.Running)
+                .Select(s => s.AdvertisedIp)
+                .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
         var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
         var sharedOutage = SharedAccountHealth.CurrentOutage;
         var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
-            [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled, await six.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
-                new HostSeasonState(HnmoSeasonInstance.Classic, settings.ClassicEnabled || current == HnmoSeasonInstance.Classic, await classic.ConfigureAwait(false)),
-            ],
+            seasons,
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
             HostAddresses.From(settings, adminPath, advertisedIp),
@@ -372,6 +397,63 @@ public sealed class HostOverviewService
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             return default;
+        }
+    }
+
+    internal static string? SelectAdvertisedHost(IEnumerable<(string? Role, string? AdvertisedHost)> endpoints) =>
+        endpoints
+            .OrderBy(e => e.Role == "GameServer" ? 0 : e.Role == "ChatServer" ? 1 : 2)
+            .Select(e => e.AdvertisedHost?.Trim())
+            .FirstOrDefault(h => !string.IsNullOrWhiteSpace(h));
+
+    private async Task<(bool Running, string? AdvertisedIp)> InspectRemoteRealmAsync(int adminPort, CancellationToken cancellationToken)
+    {
+        if (!await ProbeAsync("127.0.0.1", adminPort, cancellationToken).ConfigureAwait(false))
+        {
+            return (false, null);
+        }
+
+        var advertisedIp = await this.FetchRealmAdvertisedIpAsync(adminPort, cancellationToken).ConfigureAwait(false);
+        return (true, advertisedIp);
+    }
+
+    internal async Task<string?> FetchRealmAdvertisedIpAsync(int adminPort, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var client = this._http.CreateClient();
+            client.Timeout = TimeSpan.FromSeconds(2);
+            using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"http://127.0.0.1:{adminPort}{HostSetupEndpoints.EndpointsPath}"));
+            if (Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName) is { Length: > 0 } hostToken)
+            {
+                request.Headers.TryAddWithoutValidation(HostSetupEndpoints.TokenHeaderName, hostToken);
+            }
+
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+            if (!doc.RootElement.TryGetProperty("endpoints", out var list) || list.ValueKind != JsonValueKind.Array)
+            {
+                return null;
+            }
+
+            var pairs = new List<(string? Role, string? AdvertisedHost)>();
+            foreach (var item in list.EnumerateArray())
+            {
+                var role = item.TryGetProperty("role", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+                var host = item.TryGetProperty("advertisedHost", out var h) && h.ValueKind == JsonValueKind.String ? h.GetString() : null;
+                pairs.Add((role, host));
+            }
+
+            return SelectAdvertisedHost(pairs);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
+        {
+            return null;
         }
     }
 

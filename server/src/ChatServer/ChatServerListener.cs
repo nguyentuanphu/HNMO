@@ -23,6 +23,7 @@ public class ChatServerListener
     private readonly ILogger<ChatServerListener> _logger;
     private readonly TimeSpan? _idleTimeout;
     private readonly PreAuthIpGate _preAuthIpGate;
+    private readonly Func<string?>? _advertisedHostProvider;
     private Listener? _chatClientListener;
     private BridgeListenerHost? _bridgeListener;
     private IDisposable? _registration;
@@ -35,7 +36,14 @@ public class ChatServerListener
     /// <param name="loggerFactory">The logger factory.</param>
     /// <param name="idleTimeout">Optional idle timeout after which silent connections are closed.</param>
     /// <param name="preAuthGateOptions">Optional pre-auth gate configuration; <see langword="null"/> resolves from host settings and environment.</param>
-    public ChatServerListener(ChatServerEndpoint endpoint, PlugInManager plugInManager, ILoggerFactory loggerFactory, TimeSpan? idleTimeout = null, PreAuthGateOptions? preAuthGateOptions = null)
+    /// <param name="advertisedHostProvider">Optional callback returning the current advertised IP/host for endpoint snapshots.</param>
+    public ChatServerListener(
+        ChatServerEndpoint endpoint,
+        PlugInManager plugInManager,
+        ILoggerFactory loggerFactory,
+        TimeSpan? idleTimeout = null,
+        PreAuthGateOptions? preAuthGateOptions = null,
+        Func<string?>? advertisedHostProvider = null)
     {
         this._endpoint = endpoint;
         this._plugInManager = plugInManager;
@@ -43,6 +51,7 @@ public class ChatServerListener
         this._logger = loggerFactory.CreateLogger<ChatServerListener>();
         this._idleTimeout = idleTimeout;
         this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
+        this._advertisedHostProvider = advertisedHostProvider;
     }
 
     /// <summary>
@@ -94,7 +103,7 @@ public class ChatServerListener
             "0.0.0.0",
             port,
             primary.IsBound ? EndpointBindState.Bound : EndpointBindState.Stopped,
-            null,
+            this._advertisedHostProvider?.Invoke(),
             port,
             "127.0.0.1",
             bridge.BridgePort,

@@ -6,6 +6,7 @@ namespace HNMO.Startup;
 
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using Microsoft.Extensions.Logging;
@@ -19,6 +20,7 @@ public class ChatServerContainer : ServerContainerBase
     private readonly ChatServer.ChatServer _chatServer;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
     private readonly ILogger<ChatServerContainer> _logger;
+    private readonly IList<IManageableServer>? _servers;
 
     /// <summary>Gets or sets a test override for whether chat server starts for the current season.</summary>
     internal Func<bool>? ShouldStartGameServersOverride { get; set; }
@@ -30,29 +32,39 @@ public class ChatServerContainer : ServerContainerBase
     /// <param name="persistenceContextProvider">The persistence context provider.</param>
     /// <param name="setupService">The setup service.</param>
     /// <param name="logger">The logger.</param>
-    public ChatServerContainer(ChatServer.ChatServer chatServer, IPersistenceContextProvider persistenceContextProvider, SetupService setupService, ILogger<ChatServerContainer> logger)
+    /// <param name="servers">Optional server list so the chat server is included in shutdown and auto-start sweeps.</param>
+    public ChatServerContainer(
+        ChatServer.ChatServer chatServer,
+        IPersistenceContextProvider persistenceContextProvider,
+        SetupService setupService,
+        ILogger<ChatServerContainer> logger,
+        IList<IManageableServer>? servers = null)
         : base(setupService, logger)
     {
         this._chatServer = chatServer;
         this._persistenceContextProvider = persistenceContextProvider;
         this._logger = logger;
+        this._servers = servers;
     }
 
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
-        if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
+        if (!this.IsChatServerStartAllowed())
         {
             this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
             return;
         }
 
-        var definitions = await this._persistenceContextProvider.CreateNewConfigurationContext().GetAsync<ChatServerDefinition>().ConfigureAwait(false);
+        using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
+        var definitions = await persistenceContext.GetAsync<ChatServerDefinition>(cancellationToken).ConfigureAwait(false);
         if (definitions.FirstOrDefault() is { } definition)
         {
-            definition.ConvertToSettings();
             this._chatServer.Initialize(definition.ConvertToSettings());
-            await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
+            if (this._servers is not null && !this._servers.Contains(this._chatServer))
+            {
+                this._servers.Add(this._chatServer);
+            }
         }
         else
         {
@@ -64,17 +76,21 @@ public class ChatServerContainer : ServerContainerBase
     protected override async Task StopInnerAsync(CancellationToken cancellationToken)
     {
         await this._chatServer.StopAsync(cancellationToken).ConfigureAwait(false);
+        this._servers?.Remove(this._chatServer);
     }
 
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
-        if (!Program.ShouldStartGameServersForCurrentSeason())
+        if (!this.IsChatServerStartAllowed())
         {
             return;
         }
 
-        // listeners are always started...
+        // listeners are started after database initialization or via Program.InitializeAsync autoStart.
         await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private bool IsChatServerStartAllowed() =>
+        this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
 }
