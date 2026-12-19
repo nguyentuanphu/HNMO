@@ -368,7 +368,7 @@ public sealed class BridgeAuditFixesTests
                 Assert.That((int)warmup.StatusCode, Is.EqualTo(200));
 
                 using var browserCts = new CancellationTokenSource();
-                var postTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName), browserCts.Token);
+                var postTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName, AllowMissingRealms: true), browserCts.Token);
 
                 // Wait until psql starts restoring hnmo, then abort the browser connection mid-restore.
                 var startDeadline = DateTime.UtcNow.AddSeconds(5);
@@ -902,7 +902,7 @@ public sealed class BridgeAuditFixesTests
                 using var client = new HttpClient { BaseAddress = new Uri(address) };
                 client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
 
-                var restoreTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName));
+                var restoreTask = client.PostAsJsonAsync("/api/control/restore", new ControlRestoreRequest(backup.FileName, AllowMissingRealms: true));
 
                 var deadline = DateTime.UtcNow.AddSeconds(5);
                 while (DateTime.UtcNow < deadline)
@@ -1930,7 +1930,7 @@ public sealed class BridgeAuditFixesTests
                 }
 
                 Assert.ThrowsAsync<InvalidOperationException>(
-                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true));
+                    () => env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, backupName, InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true));
 
                 Assert.That(await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "hnmo-state.json")), Is.EqualTo("{\"state\":\"live-intact\"}"));
                 Assert.That(Directory.GetFiles(snapshotsRoot, "*.sql.gz", SearchOption.AllDirectories), Is.Empty, "Failed pg_dump must never leave final .sql.gz files behind");
@@ -1974,7 +1974,7 @@ public sealed class BridgeAuditFixesTests
                 await w.WriteAsync("-- HNMO_DB_BEGIN hnmo\n-- SLOW_SQL\n-- HNMO_DB_END hnmo\n");
             }
 
-            restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true);
+            restoreTask = env.Launcher.ExecuteBackupRestoreAsync(env.SaveDir, "slow-restore.zip", InstallIdChoice.KeepThisFolder, allowDatabaseRestore: true, allowMissingRealms: true);
             var deadline = DateTime.UtcNow.AddSeconds(10);
             while (DateTime.UtcNow < deadline && !restoreTask.IsCompleted)
             {
