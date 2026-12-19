@@ -1293,7 +1293,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     public async Task<bool> RestartRealmAsync(string season, CancellationToken cancellationToken = default) =>
-        (await this.RestartRealmOutcomeAsync(season, cancellationToken).ConfigureAwait(false)).State == RealmOperationState.Done;
+        (await this.RestartRealmDetailedAsync(season, cancellationToken).ConfigureAwait(false)).Ok;
 
     internal async Task<(bool Ok, string? Error)> RestartRealmDetailedAsync(string season, CancellationToken cancellationToken = default)
     {
@@ -1472,7 +1472,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     public async Task<bool> StartRealmAsync(string season, CancellationToken cancellationToken = default) =>
-        (await this.StartRealmOutcomeAsync(season, cancellationToken).ConfigureAwait(false)).State == RealmOperationState.Done;
+        (await this.StartRealmDetailedAsync(season, cancellationToken).ConfigureAwait(false)).Ok;
 
     internal async Task<(bool Ok, string? Error)> StartRealmDetailedAsync(string season, CancellationToken cancellationToken = default)
     {
