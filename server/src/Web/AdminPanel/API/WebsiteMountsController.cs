@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
+[RequiresHubFeature("studio-content:mounts", allowDisabledJsonOnAnonymousGet: true)]
 [Route("api/website/mounts")]
 public sealed class WebsiteMountsController(IPersistenceContextProvider persistence) : ControllerBase
 {

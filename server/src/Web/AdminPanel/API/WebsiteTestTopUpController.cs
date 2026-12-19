@@ -24,6 +24,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/test-topup")]
+[RequiresHubFeature("payments-vip:test-topup", allowDisabledJsonOnAnonymousGet: true)]
 [RequestSizeLimit(2048)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class WebsiteTestTopUpController(

@@ -163,6 +163,41 @@ public static class FeaturePolicyVerifier
         DateTimeOffset? persistedIssuedAtUtc,
         DateTimeOffset? persistedClockHighWaterUtc,
         bool resetClockHighWaterOnNewerRevision)
+        => Verify(
+            policyJson,
+            licencePublicKeyPem,
+            machineId,
+            nowUtc,
+            persistedRevision,
+            legacyMachineId,
+            persistedIssuedAtUtc,
+            persistedClockHighWaterUtc,
+            resetClockHighWaterOnNewerRevision,
+            allowEqualPersistedRevision: false);
+
+    /// <summary>Verifies a signed <c>featurePolicy</c> JSON document against a single trusted Hub licence SPKI PEM public key, enforcing anti-replay and anti-clock-rollback checks.</summary>
+    /// <param name="policyJson">Raw UTF-8 JSON bytes of the <c>featurePolicy</c> object.</param>
+    /// <param name="licencePublicKeyPem">Trusted Hub licence SPKI PEM public key.</param>
+    /// <param name="machineId">This computer's current machine id.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <param name="persistedRevision">Highest previously accepted monotonic revision (<c>0</c> if none stored yet).</param>
+    /// <param name="legacyMachineId">Optional legacy machine id also accepted.</param>
+    /// <param name="persistedIssuedAtUtc">Previously applied <c>issuedAt</c> timestamp for same-revision anti-replay checking.</param>
+    /// <param name="persistedClockHighWaterUtc">Monotonic highest observed UTC timestamp to detect OS clock rollback.</param>
+    /// <param name="resetClockHighWaterOnNewerRevision">Whether a strictly newer signed revision may supersede a higher persisted high-water clock.</param>
+    /// <param name="allowEqualPersistedRevision">When <c>true</c>, evaluates an already-persisted policy whose revision equals <paramref name="persistedRevision"/> without marking it stale while still rejecting revision downgrades.</param>
+    /// <returns>Fail-closed validation result.</returns>
+    public static FeaturePolicyValidationResult Verify(
+        ReadOnlySpan<byte> policyJson,
+        byte[] licencePublicKeyPem,
+        string machineId,
+        DateTimeOffset nowUtc,
+        long persistedRevision,
+        string? legacyMachineId,
+        DateTimeOffset? persistedIssuedAtUtc,
+        DateTimeOffset? persistedClockHighWaterUtc,
+        bool resetClockHighWaterOnNewerRevision,
+        bool allowEqualPersistedRevision)
     {
         if (policyJson.Length == 0)
         {
@@ -262,20 +297,20 @@ public static class FeaturePolicyVerifier
                     ? clockHw
                     : nowUtc;
 
-                if (claims.ExpiresAt <= effectiveNowUtc
-                    || claims.ExpiresAt < claims.IssuedAt
-                    || (claims.ExpiresAt - claims.IssuedAt) > MaxPolicyTtl
-                    || (claims.ExpiresAt - nowUtc) > MaxPolicyTtl + MaxClockSkew)
-                {
-                    return new(FeaturePolicyStatus.Expired, false, "Signed feature policy has expired or exceeds the 14-day maximum TTL.");
-                }
-
                 if (claims.Revision < persistedRevision)
                 {
                     return new(FeaturePolicyStatus.StaleRevision, false, $"Signed feature policy revision {claims.Revision} is older than persisted revision {persistedRevision}.");
                 }
 
-                if (claims.Revision == persistedRevision)
+                if (claims.ExpiresAt <= effectiveNowUtc
+                    || claims.ExpiresAt < claims.IssuedAt
+                    || (claims.ExpiresAt - claims.IssuedAt) > MaxPolicyTtl
+                    || (claims.ExpiresAt - nowUtc) > MaxPolicyTtl + MaxClockSkew)
+                {
+                    return new(FeaturePolicyStatus.Expired, false, "Signed feature policy has expired or exceeds the 14-day maximum TTL.", claims);
+                }
+
+                if (claims.Revision == persistedRevision && !allowEqualPersistedRevision)
                 {
                     if (persistedIssuedAtUtc is { } prevIssuedAt)
                     {
@@ -417,7 +452,13 @@ public static class FeaturePolicyVerifier
             return false;
         }
 
-        var list = new List<string>(el.GetArrayLength());
+        var count = el.GetArrayLength();
+        if (count > SecurityLicenseParser.MaxFeatureCount)
+        {
+            return false;
+        }
+
+        var list = new List<string>(count);
         foreach (var item in el.EnumerateArray())
         {
             if (item.ValueKind != JsonValueKind.String)

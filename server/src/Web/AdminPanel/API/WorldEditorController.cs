@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/world-editor")]
 [Authorize(Policy = AdminPolicies.Administrator)]
+[RequiresHubFeature("studio-content:world-editor")]
 public sealed class WorldEditorController(WorldEditorDataService dataService) : ControllerBase
 {
     /// <summary>Streams a world or object asset file for the Three.js 3D viewport.</summary>
