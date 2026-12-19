@@ -194,4 +194,8 @@ inline constexpr wchar_t CfgFileName[] = L"config.ini";
 // Developer builds (the control socket): the config file to use instead of the one beside the
 // executable, so a scripted client runs with settings of its own and leaves the player's alone.
 inline constexpr char CfgEnvConfigPath[] = "MU_CONFIG_PATH";
+// Player launcher: explicit config.ini path (e.g. %LOCALAPPDATA%\HNMO\config.ini).
+inline constexpr char CfgEnvHnmoConfigPath[] = "HNMO_CONFIG_PATH";
+// Player launcher: optional realm key ("s6", "s9", "arena") for login scene selection.
+inline constexpr char CfgEnvHnmoRealm[] = "HNMO_REALM";
 } // namespace CfgFiles

@@ -47,4 +47,25 @@ std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale);
 // config.ini beside the executable, or `overridePath` when it is set and not empty (developer
 // builds pass MU_CONFIG_PATH here, so a scripted client can run with settings of its own).
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath);
+
+// Per-user config.ini path matching MuLogger's OS conventions:
+// Windows: %LOCALAPPDATA%\HNMO\config.ini
+// macOS:   ~/Library/Application Support/HNMO/config.ini
+// Linux:   $XDG_CONFIG_HOME/HNMO/config.ini (or ~/.config/HNMO/config.ini)
+// Returns empty when no suitable user directory environment variable is set.
+std::filesystem::path ResolveUserConfigPath();
+
+// Resolves the player config.ini path with precedence:
+// 1. `hnmoOverridePath` (HNMO_CONFIG_PATH), when non-empty
+// 2. `muOverridePath` (MU_CONFIG_PATH), when non-empty
+// 3. `userConfigPath`, when non-empty
+// 4. `executableDirectory / "config.ini"` fallback
+std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
+                                              const char* hnmoOverridePath, const char* muOverridePath,
+                                              const std::filesystem::path& userConfigPath);
+
+// Copies legacy `<dir>/config.ini` to `userPath` once when `userPath` does not yet exist.
+// Creates parent directories for `userPath` safely and never overwrites an existing file.
+// Returns true if the legacy file was copied.
+bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
 }

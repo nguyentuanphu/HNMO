@@ -6,12 +6,15 @@
 #include "Core/Text/Utf8Path.h"
 #include "Core/Utilities/Log/MuLogger.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "Data/GameConfig/GameConfigConstants.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "World/MapInfra/MapManager.h"
 
 #include <array>
+#include <cctype>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -59,6 +62,21 @@ const S9::ScenePose& PoseOf(int folder, S9::ScenePose (*fallback)())
 
 std::string LastRealm()
 {
+    if (const char* envRealm = std::getenv(CfgFiles::CfgEnvHnmoRealm); envRealm != nullptr && envRealm[0] != '\0')
+    {
+        std::string trimmed(envRealm);
+        const auto first = trimmed.find_first_not_of(" \t\r\n");
+        if (first != std::string::npos)
+        {
+            const auto last = trimmed.find_last_not_of(" \t\r\n");
+            trimmed = trimmed.substr(first, last - first + 1);
+            for (char& ch : trimmed)
+            {
+                ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            }
+            return trimmed;
+        }
+    }
     const std::wstring realm = GameConfig::GetInstance().GetLastRealm();
     return std::string(realm.begin(), realm.end());
 }

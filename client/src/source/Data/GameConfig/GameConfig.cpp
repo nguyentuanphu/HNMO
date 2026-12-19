@@ -49,6 +49,7 @@ GameConfig::GameConfig()
         *(lastSlash + 1) = L'\0';  // Keep the trailing separator
     }
 
+    const char* hnmoOverridePath = std::getenv(CfgFiles::CfgEnvHnmoConfigPath);
 #ifdef MU_ENABLE_CONTROL_SOCKET
     const char* overridePath = std::getenv(CfgFiles::CfgEnvConfigPath);
 #else
@@ -56,7 +57,13 @@ GameConfig::GameConfig()
 #endif
     const std::filesystem::path resolvedDirectory =
         Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
-    m_configPath = GameConfigValidation::ResolveConfigPath(resolvedDirectory, overridePath);
+    const std::filesystem::path userConfigPath = GameConfigValidation::ResolveUserConfigPath();
+    m_configPath =
+        GameConfigValidation::ResolvePlayerConfigPath(resolvedDirectory, hnmoOverridePath, overridePath, userConfigPath);
+    if (!userConfigPath.empty() && m_configPath == userConfigPath)
+    {
+        GameConfigValidation::MigrateLegacyConfigIfNeeded(resolvedDirectory / CfgFiles::CfgFileName, m_configPath);
+    }
 
     Load();
 }
@@ -168,8 +175,13 @@ void GameConfig::Save()
     WriteString(CfgSectionLogin, CfgKeyEncryptedUsername, m_encryptedUsername);
     WriteString(CfgSectionLogin, CfgKeyEncryptedPassword, m_encryptedPassword);
 
-    WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
-    WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
+    EnsureConfigParentDirectory();
+
+    if (!m_serverOverrideFromCli)
+    {
+        WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
+        WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
+    }
     // The metadata keys are written only when set, so a missing key keeps meaning "the default" (i173).
     if (m_webPort > 0) // never rewrites a refused value with another one
         WriteInt(CfgSectionConnectionSettings, CfgKeyWebPort, m_webPort);
@@ -425,6 +437,11 @@ void GameConfig::SetWebPort(int port)
     m_webPort = (port >= 0 && port <= 65535) ? port : -1;
 }
 
+void GameConfig::SetServerOverrideFromCli(bool overridden)
+{
+    m_serverOverrideFromCli = overridden;
+}
+
 void GameConfig::SetZoom(int zoom)
 {
     m_zoom = zoom;
@@ -507,8 +524,19 @@ int GameConfig::ReadInt(const wchar_t* section, const wchar_t* key, int defaultV
     return GetPrivateProfileIntW(section, key, defaultValue, m_configPath.wstring().c_str());
 }
 
+void GameConfig::EnsureConfigParentDirectory() const
+{
+    const std::filesystem::path parent = m_configPath.parent_path();
+    if (!parent.empty())
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(parent, ec);
+    }
+}
+
 void GameConfig::WriteInt(const wchar_t* section, const wchar_t* key, int value)
 {
+    EnsureConfigParentDirectory();
     wchar_t buffer[32];
     swprintf_s(buffer, L"%d", value);
 
@@ -522,6 +550,7 @@ bool GameConfig::ReadBool(const wchar_t* section, const wchar_t* key, bool defau
 
 void GameConfig::WriteBool(const wchar_t* section, const wchar_t* key, bool value)
 {
+    EnsureConfigParentDirectory();
     WritePrivateProfileStringW(section, key, value ? L"1" : L"0", m_configPath.wstring().c_str());
 }
 
@@ -541,6 +570,7 @@ std::wstring GameConfig::ReadString(const wchar_t* section, const wchar_t* key, 
 
 void GameConfig::WriteString(const wchar_t* section, const wchar_t* key, const std::wstring& value)
 {
+    EnsureConfigParentDirectory();
     WritePrivateProfileStringW(section, key, value.c_str(), m_configPath.wstring().c_str());
 }
 

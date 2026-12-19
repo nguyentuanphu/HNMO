@@ -10,8 +10,13 @@
 // Run: ctest --test-dir build -R "3.4.2"
 
 #include "doctest.h"
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
+#include "Data/GameConfig/GameConfigConstants.h"
 #include "Data/GameConfig/GameConfigValidation.h"
 
 // =============================================================================
@@ -191,4 +196,71 @@ TEST_CASE("the config file is the one beside the executable unless MU_CONFIG_PAT
     CHECK(GameConfigValidation::ResolveConfigPath(directory, "") == directory / "config.ini");
     CHECK(GameConfigValidation::ResolveConfigPath(directory, "runs/viewer-config.ini") ==
           std::filesystem::path("runs/viewer-config.ini"));
+}
+
+TEST_CASE("ResolveUserConfigPath targets HNMO/config.ini and constants are wired [network][server-config]")
+{
+    CHECK(std::string(CfgFiles::CfgEnvHnmoConfigPath) == "HNMO_CONFIG_PATH");
+    CHECK(std::string(CfgFiles::CfgEnvHnmoRealm) == "HNMO_REALM");
+
+    const std::filesystem::path userPath = GameConfigValidation::ResolveUserConfigPath();
+    if (!userPath.empty())
+    {
+        CHECK(userPath.filename() == std::filesystem::path(CfgFiles::CfgFileName));
+        CHECK(userPath.parent_path().filename() == std::filesystem::path("HNMO"));
+    }
+}
+
+TEST_CASE("ResolvePlayerConfigPath honors HNMO_CONFIG_PATH then MU_CONFIG_PATH then user path then legacy [network][server-config]")
+{
+    const std::filesystem::path exeDir = std::filesystem::path("game") / "client";
+    const std::filesystem::path userPath = std::filesystem::path("user") / "HNMO" / "config.ini";
+
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "override/hnmo.ini", "override/mu.ini", userPath) ==
+          std::filesystem::path("override/hnmo.ini"));
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "   ", "override/mu.ini", userPath) ==
+          std::filesystem::path("override/mu.ini"));
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "", nullptr, userPath) == userPath);
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, nullptr, "", {}) == exeDir / "config.ini");
+}
+
+TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an existing user config [network][server-config]")
+{
+    const auto suffix = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::filesystem::path tempRoot = std::filesystem::temp_directory_path() / ("hnmo_cfg_mig_" + suffix);
+    std::error_code ec;
+    std::filesystem::remove_all(tempRoot, ec);
+    std::filesystem::create_directories(tempRoot / "legacy");
+
+    const std::filesystem::path legacyFile = tempRoot / "legacy" / "config.ini";
+    const std::filesystem::path userFile = tempRoot / "user" / "HNMO" / "config.ini";
+
+    {
+        std::ofstream out(legacyFile);
+        out << "[Window]\nWidth=1280\n";
+    }
+
+    CHECK(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, userFile));
+    CHECK(std::filesystem::is_regular_file(userFile));
+
+    // Mutate user config and verify a second migration attempt does NOT overwrite it.
+    {
+        std::ofstream out(userFile, std::ios::trunc);
+        out << "[Window]\nWidth=1920\n";
+    }
+    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, userFile));
+
+    std::string content;
+    {
+        std::ifstream in(userFile);
+        content.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    CHECK(content.find("Width=1920") != std::string::npos);
+
+    // Missing legacy source is a safe no-op.
+    const std::filesystem::path absentUser = tempRoot / "absent" / "HNMO" / "config.ini";
+    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(tempRoot / "missing.ini", absentUser));
+    CHECK_FALSE(std::filesystem::exists(absentUser));
+
+    std::filesystem::remove_all(tempRoot, ec);
 }

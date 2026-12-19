@@ -4,6 +4,7 @@
 #include "Core/Text/Utf8Path.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cwctype>
 
 namespace GameConfigValidation
@@ -164,6 +165,25 @@ std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale)
     return "en";
 }
 
+namespace
+{
+bool HasNonBlankText(const char* value)
+{
+    if (value == nullptr)
+    {
+        return false;
+    }
+    for (const char* p = value; *p != '\0'; ++p)
+    {
+        if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+        {
+            return true;
+        }
+    }
+    return false;
+}
+} // namespace
+
 std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableDirectory, const char* overridePath)
 {
     if (overridePath != nullptr && overridePath[0] != '\0')
@@ -171,5 +191,81 @@ std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableD
         return Core::Text::PathFromUtf8(overridePath);
     }
     return executableDirectory / CfgFiles::CfgFileName;
+}
+
+std::filesystem::path ResolveUserConfigPath()
+{
+#ifdef _WIN32
+    if (const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA"); localAppData != nullptr && localAppData[0] != L'\0')
+    {
+        return std::filesystem::path(localAppData) / L"HNMO" / CfgFiles::CfgFileName;
+    }
+#elif defined(__APPLE__)
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    {
+        return Core::Text::PathFromUtf8(home) / "Library" / "Application Support" / "HNMO" / CfgFiles::CfgFileName;
+    }
+#else
+    if (const char* xdgConfig = std::getenv("XDG_CONFIG_HOME"); xdgConfig != nullptr && xdgConfig[0] != '\0')
+    {
+        return Core::Text::PathFromUtf8(xdgConfig) / "HNMO" / CfgFiles::CfgFileName;
+    }
+    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    {
+        return Core::Text::PathFromUtf8(home) / ".config" / "HNMO" / CfgFiles::CfgFileName;
+    }
+#endif
+    return {};
+}
+
+std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
+                                              const char* hnmoOverridePath, const char* muOverridePath,
+                                              const std::filesystem::path& userConfigPath)
+{
+    if (HasNonBlankText(hnmoOverridePath))
+    {
+        return Core::Text::PathFromUtf8(hnmoOverridePath);
+    }
+    if (HasNonBlankText(muOverridePath))
+    {
+        return Core::Text::PathFromUtf8(muOverridePath);
+    }
+    if (!userConfigPath.empty())
+    {
+        return userConfigPath;
+    }
+    return executableDirectory / CfgFiles::CfgFileName;
+}
+
+bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath)
+{
+    if (legacyPath.empty() || userPath.empty())
+    {
+        return false;
+    }
+
+    std::error_code ec;
+    if (std::filesystem::exists(userPath, ec) || ec)
+    {
+        return false;
+    }
+
+    if (!std::filesystem::is_regular_file(legacyPath, ec) || ec)
+    {
+        return false;
+    }
+
+    const std::filesystem::path parent = userPath.parent_path();
+    if (!parent.empty())
+    {
+        std::filesystem::create_directories(parent, ec);
+        if (ec)
+        {
+            return false;
+        }
+    }
+
+    std::filesystem::copy_file(legacyPath, userPath, std::filesystem::copy_options::none, ec);
+    return !ec;
 }
 }
