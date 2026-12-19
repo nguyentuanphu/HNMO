@@ -91,6 +91,114 @@ public class AntiCheatTests
         Assert.That(joining.PlayerState.CurrentState, Is.Not.EqualTo(PlayerState.Authenticated), "the player was disconnected");
     }
 
+    /// <summary>
+    /// Reproduces the live Q3 bug: when <see cref="AntiCheatPlugIn"/> disconnects an over-limit session during
+    /// <see cref="HNMO.GameLogic.PlayerActions.LoginAction.LoginAsync"/> (<c>LoginScreen -> Authenticated</c>),
+    /// the disconnect must not self-deadlock on <see cref="StateMachine"/> and must immediately release the
+    /// account's <see cref="HNMO.Interfaces.ILoginServer"/> slot so subsequent logins succeed.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task IpLimitDisconnect_ViaLoginAction_DoesNotDeadlockAndReleasesLoginSlotAsync()
+    {
+        var loginServer = new HNMO.LoginServer.LoginServer();
+        var playerContext = new Moq.Mock<HNMO.Persistence.IPlayerContext> { DefaultValue = Moq.DefaultValue.Mock };
+        playerContext
+            .Setup(c => c.AuthenticateAsync(Moq.It.IsAny<string>(), Moq.It.IsAny<string>(), Moq.It.IsAny<System.Threading.CancellationToken>()))
+            .Returns(ValueTask.FromResult<HNMO.DataModel.Entities.AccountState?>(HNMO.DataModel.Entities.AccountState.Normal));
+        foreach (var accName in new[] { "ip1", "ip2", "ip3" })
+        {
+            var captured = accName;
+            playerContext
+                .Setup(c => c.GetAccountByLoginNameAsync(captured, Moq.It.IsAny<System.Threading.CancellationToken>()))
+                .Returns(() => ValueTask.FromResult<HNMO.DataModel.Entities.Account?>(new HNMO.Persistence.BasicModel.Account { LoginName = captured }));
+        }
+
+        var persistence = LoginTestSetup.CreatePersistence(playerContext.Object);
+        var gameConfiguration = new HNMO.Persistence.BasicModel.GameConfiguration();
+        gameConfiguration.Maps.Add(new HNMO.Persistence.BasicModel.GameMapDefinition { TerrainData = new byte[ushort.MaxValue + 3] });
+        var acPlugInConfig = new PlugInConfiguration
+        {
+            TypeId = typeof(AntiCheatPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = System.Text.Json.JsonSerializer.Serialize(new AntiCheatConfiguration
+            {
+                Enabled = true,
+                FileName = this._statePath,
+                MaxConnectionsPerIp = 2,
+                IpLimitLogOnly = false,
+            }),
+        };
+        var mapInitializer = new MapInitializer(gameConfiguration, Microsoft.Extensions.Logging.Abstractions.NullLogger<MapInitializer>.Instance, NullDropGenerator.Instance, null);
+        var plugInManager = new PlugInManager([acPlugInConfig], Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance, null, null);
+        await using var gameContext = new HNMO.GameServer.GameServerContext(
+            new HNMO.Persistence.BasicModel.GameServerDefinition
+            {
+                ServerID = 1,
+                GameConfiguration = gameConfiguration,
+                ServerConfiguration = new HNMO.Persistence.BasicModel.GameServerConfiguration { MaximumPlayers = 10 },
+            },
+            new Moq.Mock<IGuildServer>().Object,
+            new Moq.Mock<IEventPublisher>().Object,
+            loginServer,
+            new Moq.Mock<IFriendServer>().Object,
+            persistence,
+            mapInitializer,
+            Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+            plugInManager,
+            NullDropGenerator.Instance,
+            new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+
+        static async ValueTask<IpTestPlayer> CreateConnectedAsync(HNMO.GameServer.GameServerContext ctx, string ip)
+        {
+            var p = new IpTestPlayer(ctx, ip);
+            p.PlayerDisconnected += async disconnected =>
+            {
+                if (disconnected.ReleaseLoginServerRegistration() is { } name)
+                {
+                    await ctx.LoginServer.LogOffAsync(name, ctx.Id).ConfigureAwait(false);
+                }
+
+                await disconnected.DisposeAsync().ConfigureAwait(false);
+            };
+            await ctx.AddPlayerAsync(p).ConfigureAwait(false);
+            await p.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            return p;
+        }
+
+        var loginAction = new HNMO.GameLogic.PlayerActions.LoginAction();
+        var p1 = await CreateConnectedAsync(gameContext, "203.0.113.7").ConfigureAwait(false);
+        await loginAction.LoginAsync(p1, "ip1", "pw").ConfigureAwait(false);
+        var p2 = await CreateConnectedAsync(gameContext, "203.0.113.7").ConfigureAwait(false);
+        await loginAction.LoginAsync(p2, "ip2", "pw").ConfigureAwait(false);
+
+        var p3 = await CreateConnectedAsync(gameContext, "203.0.113.7").ConfigureAwait(false);
+        await loginAction.LoginAsync(p3, "ip3", "pw").AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        var snapshot = await loginServer.GetSnapshotAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(p3.PlayerState.CurrentState.IsDisconnectedOrFinished(), Is.True, "kicked player must finish disconnecting");
+            Moq.Mock.Get(p3.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.Login.IShowLoginResultPlugIn>()!)
+                .Verify(v => v.ShowLoginResultAsync(HNMO.GameLogic.Views.Login.LoginResult.Ok), Moq.Times.Never);
+            Assert.That(snapshot, Does.Not.ContainKey("ip3"), "kicked account must not remain stuck online in LoginServer");
+        });
+
+        var audit = AntiCheatAuditStore.Open(this._statePath).ListRecent().Single();
+        Assert.That(audit.Account, Is.EqualTo("ip3"));
+
+        // Free one slot on the IP and verify ip3 can now log in normally.
+        await p1.DisconnectAsync().ConfigureAwait(false);
+        var p3Retry = await CreateConnectedAsync(gameContext, "203.0.113.7").ConfigureAwait(false);
+        await loginAction.LoginAsync(p3Retry, "ip3", "pw").AsTask().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        Moq.Mock.Get(p3Retry.ViewPlugIns.GetPlugIn<HNMO.GameLogic.Views.Login.IShowLoginResultPlugIn>()!)
+            .Verify(v => v.ShowLoginResultAsync(HNMO.GameLogic.Views.Login.LoginResult.Ok), Moq.Times.Once);
+        await p2.DisconnectAsync().ConfigureAwait(false);
+        await p3Retry.DisconnectAsync().ConfigureAwait(false);
+    }
+
     /// <summary>Verifies attack cadence validation, agility cap check, strike rolling window, and audit log capping.</summary>
     [Test]
     public void EvaluatesAttackIntervalStrikesAndAuditPersistence()

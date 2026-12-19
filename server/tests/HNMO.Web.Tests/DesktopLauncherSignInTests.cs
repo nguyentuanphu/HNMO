@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests;
 
+using System.IO;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
@@ -142,6 +143,33 @@ public class DesktopLauncherSignInTests
         var unsafeResult = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
         using var unsafeDoc = JsonDocument.Parse(JsonSerializer.Serialize(unsafeResult!.Value));
         Assert.That(unsafeDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(string.Empty));
+
+        var seasonIds = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .Select(e => e.GetProperty("id").GetString())
+            .ToArray();
+        Assert.That(seasonIds, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+    }
+
+    [Test]
+    public void ReadAppVersion_ResolvesAncestorVersionFileAndPackageVersionJson()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-ver-" + Guid.NewGuid().ToString("N"));
+        var binDir = Path.Combine(root, "server", "bin");
+        Directory.CreateDirectory(binDir);
+        try
+        {
+            var versionFile = Path.Combine(root, "VERSION");
+            File.WriteAllText(versionFile, "2.4.6\n");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.4.6"));
+
+            File.Delete(versionFile);
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"2.5.1","build":"HNMO-TEST"}""");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.5.1"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [TestCase("/images/logo.png", "/images/logo.png")]

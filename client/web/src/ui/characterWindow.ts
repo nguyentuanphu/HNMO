@@ -14,7 +14,7 @@ import { EQUIPMENT_SLOTS, type Inventory } from '../game/inventory.js';
 import { itemCombatValues, loadTooltipData, type TooltipLine } from '../game/itemTooltip.js';
 import { loadSkillData, skillInfo } from '../game/skills.js';
 import { BaseClass, characterSheet, type CharacterSheet, type HeroStats, type LineSource, type WornItem } from '../game/characterCalc.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 190; // CHAINFO_WINDOW_WIDTH
 const PVP_NEUTRAL = 3;   // CHARACTER::PK of a player who killed no one
@@ -248,10 +248,10 @@ export class CharacterWindow {
   /** Docks the window at the right edge (the workspace's dock-right column, where it is the first window). */
   place(): void {
     if (!this.doc || !this.panel) return;
-    const scale = uiScale();
     const right = this.options.dockRight?.() ?? 0;
+    const scale = fittedPanelScale(right + PANEL_WIDTH, 429);
     Object.assign(this.panel.style, {
-      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`,
+      left: `${window.innerWidth - (right + PANEL_WIDTH) * scale}px`, top: `${fittedDockTop(429, scale)}px`, transform: `scale(${scale})`,
       transformOrigin: 'left top',
     });
     this.doc.setScale(scale);

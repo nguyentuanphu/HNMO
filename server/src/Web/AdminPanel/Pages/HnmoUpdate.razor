@@ -36,12 +36,19 @@
                 <p class="text-success mb-1" id="hnmo-update-uptodate">@L("Up to date.", "Đã là bản mới nhất.")</p>
             }
 
-            @if (status.State is "downloading" or "installing")
+            @if (status.State is "downloading" && !status.Planned)
+            {
+                <div class="progress mb-2" style="height: 1.2rem;">
+                    <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: 100%" aria-label="@L("Preparing the update", "Đang chuẩn bị bản cập nhật")"></div>
+                </div>
+                <p class="mb-1" id="hnmo-update-state">@L("Preparing the update: checking which files changed. This can take a few minutes.", "Đang chuẩn bị bản cập nhật: kiểm tra những file đã đổi. Việc này có thể mất vài phút.")</p>
+            }
+            else if (status.State is "downloading" or "installing")
             {
                 <div class="progress mb-2" style="height: 1.2rem;">
                     <div class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar" style="width: @(status.Percent)%" aria-valuenow="@status.Percent" aria-valuemin="0" aria-valuemax="100">@status.Percent %</div>
                 </div>
-                <p class="mb-1" id="hnmo-update-state">@(status.State == "installing" ? L("Installing: HNMO restarts and this page comes back in a minute or two.", "Đang cài: HNMO khởi động lại, trang này quay lại sau một hai phút.") : L($"Downloading {status.ChangedFiles} changed files ({status.DownloadBytes / 1048576.0:0.#} MB)…", $"Đang tải {status.ChangedFiles} file đã đổi ({status.DownloadBytes / 1048576.0:0.#} MB)…"))</p>
+                <p class="mb-1" id="hnmo-update-state">@(status.State == "installing" ? L("Installing: HNMO restarts and this page comes back in a minute or two.", "Đang cài: HNMO khởi động lại, trang này quay lại sau một hai phút.") : L($"Downloading {status.ChangedFiles} changed files: {status.DownloadedBytes / 1048576.0:0.#} of {status.DownloadBytes / 1048576.0:0.#} MB…", $"Đang tải {status.ChangedFiles} file đã đổi: {status.DownloadedBytes / 1048576.0:0.#} / {status.DownloadBytes / 1048576.0:0.#} MB…"))</p>
             }
             else if (status.Available)
             {

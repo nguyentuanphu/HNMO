@@ -46,7 +46,7 @@ public class CashShopCoinService
     public async ValueTask<CashShopCoinSummary?> GetSummaryAsync(string loginName, CancellationToken cancellationToken = default)
     {
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
-        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
         {
             return null;
         }
@@ -88,7 +88,7 @@ public class CashShopCoinService
 
         reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
-        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
         {
             return (CashShopCoinGrantStatus.AccountNotFound, null);
         }
@@ -164,7 +164,7 @@ public class CashShopCoinService
         long expected;
         using (var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
             {
                 return (CashShopCoinGrantStatus.AccountNotFound, 0);
             }

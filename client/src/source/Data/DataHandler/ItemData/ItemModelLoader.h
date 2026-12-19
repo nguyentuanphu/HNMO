@@ -55,6 +55,23 @@ struct SeasonNineModelsReport
 // changes (World/MapInfra/SeasonSharedAssets.h).
 SeasonNineModelsReport OpenSeasonNineModels(const LookNames& lookNames);
 
+// Incremental Season 9 item-model reload state so switching realms can spread model/texture loads across frames.
+struct SeasonNineModelLoadState
+{
+    std::vector<int> itemTypes;
+    std::size_t nextIndex = 0;
+    std::map<std::string, int, std::less<>> sharedModelsOpenedBy;
+    std::size_t problemsBefore = 0;
+    bool deactivate = false;
+    bool prepared = false;
+};
+
+SeasonNineModelLoadState PrepareSeasonNineModels();
+// Advances `state` up to `budgetMs` (always processing at least one item if unfinished).
+// Returns true while more items remain; when false is returned, `outReport` receives the final summary.
+bool StepSeasonNineModels(SeasonNineModelLoadState& state, const LookNames& lookNames, double budgetMs,
+                          SeasonNineModelsReport* outReport = nullptr);
+
 // The item editor moved two items, and with them their models
 // (ItemModelDatabase::Swap): their model slots swap the opened data
 // (CLoadData::SwapModels) and the material values of the models. Nothing

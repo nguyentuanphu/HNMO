@@ -6,30 +6,30 @@ export async function copyText(text) {
             await navigator.clipboard.writeText(text);
             return true;
         }
-    } catch {
+    }
+    catch {
         // Fall through to the fallback below.
     }
-
     try {
-        const textArea = document.createElement('textarea');
+        const textArea = document.createElement("textarea");
         textArea.value = text;
-        textArea.setAttribute('readonly', '');
-        textArea.style.position = 'absolute';
-        textArea.style.left = '-9999px';
+        textArea.setAttribute("readonly", "");
+        textArea.style.position = "absolute";
+        textArea.style.left = "-9999px";
         document.body.appendChild(textArea);
         textArea.select();
-        const copied = document.execCommand('copy');
+        const copied = document.execCommand("copy");
         document.body.removeChild(textArea);
         return copied;
-    } catch {
+    }
+    catch {
         return false;
     }
 }
-
 // Selects the text of the given input, so the user can copy it by hand when the clipboard
 // isn't available.
 export function selectElementText(element) {
-    if (element && typeof element.select === 'function') {
+    if (element && typeof element.select === "function") {
         element.select();
     }
 }
