@@ -101,7 +101,10 @@ body[data-website-page="game"]>footer {position:fixed;bottom:0;left:0;right:0;po
 body[data-website-page="game"] .website-powered-by {margin:4px auto}
 #login {--gold:var(--website-theme-accent,#c9a24a)}
 
-:root[data-website-theme] body[data-website-page="account"] button {background:var(--gold);color:var(--bg);border-color:var(--line)}
+:root[data-website-theme] body[data-website-page="account"] button:not(.secondary):not(.small-button):not(.play-realm-card):not([aria-pressed="false"]):not([aria-selected="false"]):not([aria-current="false"]) {background:var(--gold);color:var(--bg);border-color:var(--line)}
+:root[data-website-theme] body[data-website-page="account"] :is(.secondary,.small-button,.play-realm-card,button[aria-pressed="false"]) {background:var(--panel);color:var(--gold);border-color:var(--line)}
+:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button:not([aria-pressed="true"]),#accountHistoryTabs button:not([aria-pressed="true"]),#accountRealmSwitcher button:not([aria-pressed="true"]):not([aria-current="true"])) {background:var(--panel);color:var(--gold);border-color:var(--line)}
+:root[data-website-theme] body[data-website-page="account"] :is(#accountVipRealms button[aria-pressed="true"],#accountHistoryTabs button[aria-pressed="true"],#accountRealmSwitcher button[aria-pressed="true"],#accountRealmSwitcher button[aria-current="true"]) {background:var(--gold);color:var(--bg);border-color:var(--gold)}
 :root[data-website-theme] body[data-website-page="account"] #accountNav button:not([aria-current="true"]) {background:transparent;color:var(--gold)}
 /* Classic keeps the original dark/gold palette as the additional classic-fantasy direction. */
 :root[data-website-theme="classic"] body[data-website-page="home"] .hero-art {opacity:.5}
