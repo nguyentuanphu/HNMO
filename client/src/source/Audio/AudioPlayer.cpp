@@ -9,8 +9,6 @@
 #include "Audio/SoundMixer.h"
 #endif
 
-extern bool Destroy;
-
 namespace AudioPlayer
 {
     int ClampVolume(int level)
@@ -72,7 +70,7 @@ void StopMp3(const char* name, BOOL enforce)
 void PlayMp3(const char* name, BOOL enforce)
 {
     Diagnostics::DrawSpawnCheck::Note("music");
-    if (Destroy || (!m_MusicOnOff && !enforce))
+    if (Destroy.load(std::memory_order_relaxed) || (!m_MusicOnOff && !enforce))
     {
         return;
     }

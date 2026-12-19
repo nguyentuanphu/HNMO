@@ -69,6 +69,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -103,6 +104,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -139,6 +141,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -175,6 +178,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -221,6 +225,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -267,6 +272,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -313,6 +319,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -347,6 +354,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -383,6 +391,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -414,6 +423,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -450,6 +460,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -484,6 +495,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -515,6 +527,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -551,6 +564,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -589,6 +603,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -625,6 +640,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -665,6 +681,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -699,6 +716,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -733,6 +751,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -771,6 +790,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -814,6 +834,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -854,6 +875,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -892,6 +914,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -928,6 +951,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -962,6 +986,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -993,6 +1018,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1027,6 +1053,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1061,6 +1088,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1097,6 +1125,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1133,6 +1162,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1171,6 +1201,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1209,6 +1240,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1247,6 +1279,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1301,6 +1334,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1332,6 +1366,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1363,6 +1398,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1397,6 +1433,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1428,6 +1465,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1462,6 +1500,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1498,6 +1537,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1534,6 +1574,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1574,6 +1615,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1605,6 +1647,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1641,6 +1684,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1675,6 +1719,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1711,6 +1756,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1751,6 +1797,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1785,6 +1832,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1816,6 +1864,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1847,6 +1896,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1878,6 +1928,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1909,6 +1960,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1945,6 +1997,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -1979,6 +2032,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2010,6 +2064,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2044,6 +2099,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2075,6 +2131,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2109,6 +2166,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2140,6 +2198,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2171,6 +2230,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2202,6 +2262,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2233,6 +2294,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2264,6 +2326,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2295,6 +2358,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2326,6 +2390,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2357,6 +2422,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2388,6 +2454,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2419,6 +2486,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2450,6 +2518,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2484,6 +2553,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2528,6 +2598,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2576,6 +2647,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2612,6 +2684,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2650,6 +2723,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2690,6 +2764,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2724,6 +2799,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2760,6 +2836,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2796,6 +2873,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2830,6 +2908,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2861,6 +2940,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2897,6 +2977,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2937,6 +3018,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -2968,6 +3050,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3002,6 +3085,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3036,6 +3120,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3072,6 +3157,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3115,6 +3201,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3158,6 +3245,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3194,6 +3282,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3230,6 +3319,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3264,6 +3354,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3300,6 +3391,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3336,6 +3428,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3370,6 +3463,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3404,6 +3498,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3438,6 +3533,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3469,6 +3565,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3500,6 +3597,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3535,6 +3633,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3569,6 +3668,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3607,6 +3707,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3643,6 +3744,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3679,6 +3781,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3715,6 +3818,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3751,6 +3855,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3795,6 +3900,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3835,6 +3941,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3875,6 +3982,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3911,6 +4019,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3947,6 +4056,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -3978,6 +4088,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4012,6 +4123,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4046,6 +4158,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4080,6 +4193,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4114,6 +4228,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4148,6 +4263,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4179,6 +4295,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4225,6 +4342,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4259,6 +4377,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4295,6 +4414,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4329,6 +4449,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4365,6 +4486,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4396,6 +4518,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4433,6 +4556,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4470,6 +4594,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4504,6 +4629,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4535,6 +4661,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4569,6 +4696,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4603,6 +4731,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4641,6 +4770,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4675,6 +4805,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4713,6 +4844,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4753,6 +4885,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4784,6 +4917,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4818,6 +4952,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4849,6 +4984,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4885,6 +5021,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4921,6 +5058,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4952,6 +5090,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -4983,6 +5122,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5017,6 +5157,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5051,6 +5192,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5085,6 +5227,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5121,6 +5264,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5155,6 +5299,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5193,6 +5338,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5224,6 +5370,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5260,6 +5407,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5298,6 +5446,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5336,6 +5485,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5372,6 +5522,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5410,6 +5561,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5441,6 +5593,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5472,6 +5625,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5503,6 +5657,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5537,6 +5692,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5571,6 +5727,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5602,6 +5759,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5636,6 +5794,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5671,6 +5830,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5709,6 +5869,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5747,6 +5908,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5783,6 +5945,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5819,6 +5982,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5855,6 +6019,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5886,6 +6051,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5922,6 +6088,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5953,6 +6120,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -5984,6 +6152,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6015,6 +6184,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6049,6 +6219,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6083,6 +6254,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6114,6 +6286,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6148,6 +6321,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6179,6 +6353,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6215,6 +6390,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6251,6 +6427,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6287,6 +6464,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6318,6 +6496,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6349,6 +6528,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6383,6 +6563,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6417,6 +6598,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6455,6 +6637,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6491,6 +6674,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6525,6 +6709,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6561,6 +6746,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6597,6 +6783,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6633,6 +6820,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6671,6 +6859,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6702,6 +6891,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6736,6 +6926,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6770,6 +6961,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6801,6 +6993,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6832,6 +7025,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6863,6 +7057,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6894,6 +7089,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6925,6 +7121,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6961,6 +7158,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -6992,6 +7190,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7028,6 +7227,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7059,6 +7259,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7095,6 +7296,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7126,6 +7328,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7162,6 +7365,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7193,6 +7397,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7229,6 +7434,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7260,6 +7466,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7296,6 +7503,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7332,6 +7540,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7363,6 +7572,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7399,6 +7609,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7430,6 +7641,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7464,6 +7676,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7495,6 +7708,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7535,6 +7749,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7571,6 +7786,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7607,6 +7823,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7643,6 +7860,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7679,6 +7897,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7715,6 +7934,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7757,6 +7977,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7793,6 +8014,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7829,6 +8051,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7860,6 +8083,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7894,6 +8118,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7929,6 +8154,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -7969,6 +8195,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8009,6 +8236,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8045,6 +8273,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8076,6 +8305,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8107,6 +8337,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8138,6 +8369,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8174,6 +8406,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8210,6 +8443,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8246,6 +8480,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8282,6 +8517,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8318,6 +8554,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8354,6 +8591,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8390,6 +8628,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8426,6 +8665,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8457,6 +8697,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8493,6 +8734,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8527,6 +8769,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8563,6 +8806,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8605,6 +8849,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8641,6 +8886,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8677,6 +8923,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8708,6 +8955,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8745,6 +8993,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8779,6 +9028,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }
 
@@ -8813,5 +9063,41 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
+        }
+    }
+
+    /// <summary>
+    /// Sends a <see cref="HnmoMuRummyCommand" /> to this connection.
+    /// </summary>
+    /// <param name="handle">The handle of the connection.</param>
+    /// <param name="json">Plain-ASCII JSON: action (status, combine, start, match, finish), optional rev, and optional slots array (three 1-based hand indices).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Event Inventory / MU Rummy window: status, combine, start, match or finish.
+    /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
+    /// </remarks>
+    [UnmanagedCallersOnly(EntryPoint = "SendHnmoMuRummyCommand")]
+    public static void SendHnmoMuRummyCommand(int handle, IntPtr @json)
+    {
+        if (!Connections.TryGetValue(handle, out var connection))
+        {
+            return;
+        }
+
+        try
+        {
+            connection.CreateAndSend(pipeWriter =>
+            {
+                var length = HnmoMuRummyCommandRef.GetRequiredSize(Encoding.UTF8.GetByteCount(NativeInterop.PtrToWideString(@json)!));
+                var packet = new HnmoMuRummyCommandRef(pipeWriter.GetSpan(length)[..length]);
+                packet.Json = NativeInterop.PtrToWideString(@json);
+
+                return length;
+            });
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }}

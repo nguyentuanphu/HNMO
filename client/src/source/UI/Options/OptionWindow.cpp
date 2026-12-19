@@ -143,25 +143,29 @@ int UI::Options::FindClosestUIScaleIndex(int percent)
     return bestIndex;
 }
 
-// I18N locale codes paired with each language's display name in that language, held as wide
-// strings so the label vector can be rebuilt without per-frame conversions.
-// clang-format off
-static const struct { const char* code; const wchar_t* label; } s_Languages[] = {
-    { "en",    L"English" },
-    { "de",    L"Deutsch" },
-    { "es",    L"Español" },                                                  // Español
-    { "id",    L"Bahasa Indonesia" },
-    { "ja",    L"日本語" },                                       // 日本語
-    { "pl",    L"Polski" },
-    { "pt",    L"Português" },                                                // Português
-    { "ru",    L"Русский" },                   // Русский
-    { "tl",    L"Tagalog" },
-    { "uk",    L"Українська" }, // Українська
-    { "zh-CN", L"简体中文" },
-    { "zh-TW", L"繁體中文" },                                      // 繁體中文
-};
-// clang-format on
-static const int s_NumLanguages = sizeof(s_Languages) / sizeof(s_Languages[0]);
+// Desktop player options expose strictly English ("en") and Vietnamese ("vi").
+const std::vector<UI::Options::LanguageOption>& UI::Options::AvailableDesktopLanguages()
+{
+    static const std::vector<LanguageOption> languages = {
+        {"en", L"English"},
+        {"vi", L"Ti\x1EBFng Vi\x1EC7t"},
+    };
+    return languages;
+}
+
+int UI::Options::FindDesktopLanguageIndex(std::string_view localeCode)
+{
+    const std::string normalized = GameConfigValidation::NormalizeDesktopUiLocaleUtf8(localeCode);
+    const auto& languages = AvailableDesktopLanguages();
+    for (std::size_t i = 0; i < languages.size(); ++i)
+    {
+        if (normalized == languages[i].code)
+        {
+            return static_cast<int>(i);
+        }
+    }
+    return 0;
+}
 
 // UI font families offered by the font row. `name` is the GameConfig font family value; empty =
 // platform default. Curated entries are bundled in ./fonts so they resolve without a system
@@ -994,7 +998,8 @@ void mu::ui::window::COptionWindow::RmlLanguageChanged(int index)
     // See RmlResolutionChanged's own comment -- same settle-frame guard applies here.
     if (m_rmlSyncCount < kRmlSelectSettleFrames)
         return;
-    if (index < 0 || index >= s_NumLanguages)
+    const auto& languages = UI::Options::AvailableDesktopLanguages();
+    if (index < 0 || index >= static_cast<int>(languages.size()))
         return;
     m_iLanguageIndex = index;
     ApplyLanguage();
@@ -1525,18 +1530,16 @@ int mu::ui::window::COptionWindow::FindCurrentResolutionIndex()
 int mu::ui::window::COptionWindow::FindCurrentLanguageIndex()
 {
     const char* current = I18N::GetCurrentLocale();
-    if (current == nullptr) return 0;
-    for (int i = 0; i < s_NumLanguages; ++i)
-    {
-        if (std::strcmp(s_Languages[i].code, current) == 0)
-            return i;
-    }
-    return 0;  // default to English
+    return UI::Options::FindDesktopLanguageIndex(current != nullptr ? current : "");
 }
 
 void mu::ui::window::COptionWindow::ApplyLanguage()
 {
-    const char* code = s_Languages[m_iLanguageIndex].code;
+    const auto& languages = UI::Options::AvailableDesktopLanguages();
+    const int safeIndex = (m_iLanguageIndex >= 0 && m_iLanguageIndex < static_cast<int>(languages.size()))
+        ? m_iLanguageIndex
+        : 0;
+    const char* code = languages[safeIndex].code;
 
     // Wide string round-trips through GameConfig's string I/O; locale codes are ASCII-safe.
     std::wstring wide(code, code + std::strlen(code));
@@ -1810,9 +1813,10 @@ void mu::ui::window::COptionWindow::SyncRmlModel()
 
     if (model.languageLabels.empty())
     {
-        model.languageLabels.reserve(s_NumLanguages);
-        for (int i = 0; i < s_NumLanguages; ++i)
-            model.languageLabels.push_back(StringUtils::WideToNarrow(s_Languages[i].label));
+        const auto& languages = UI::Options::AvailableDesktopLanguages();
+        model.languageLabels.reserve(languages.size());
+        for (const auto& language : languages)
+            model.languageLabels.push_back(StringUtils::WideToNarrow(language.label));
         m_RmlView.MarkDirty("language_labels");
     }
     if (model.languageIndex != m_iLanguageIndex) { model.languageIndex = m_iLanguageIndex; m_RmlView.MarkDirty("language_index"); }

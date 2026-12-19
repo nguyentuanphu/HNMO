@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -133,10 +135,15 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText);
 /// Fetches one metadata document via libcurl under `policy` (see BuildMetadataTransportPolicy): only the policy's
 /// protocol, certificate and name checks on, TLS 1.2 or newer, no redirects, bounded time and size. A failure is
 /// reported as it is; there is no retry and never a plain-HTTP fallback.
-HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy);
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy,
+                                  const std::atomic<bool>* cancelFlag = nullptr);
 
 /// The production fetcher for `endpoint`: FetchMetadataJson with the endpoint's policy and the request's timeout.
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint);
+
+/// Like MakeMetadataFetcher, aborting early via libcurl progress callback when `*cancelFlag` becomes true.
+HttpGetFn MakeCancelableMetadataFetcher(const MetadataEndpoint& endpoint,
+                                        std::shared_ptr<const std::atomic<bool>> cancelFlag);
 
 /// Like MakeMetadataFetcher, with a larger body limit for binary host pack assets (.ozg/.ozd).
 HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes);
@@ -177,6 +184,10 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
                                      const HttpGetFn& fetcher, uint16_t effectiveS6Port = 0,
                                      RealmFailureKind* outErrorKind = nullptr,
                                      std::string* outErrorPath = nullptr);
+
+/// Fetches `/api/website/launcher-info` via `fetcher` and returns the configured host display name, if present.
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher);
 
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache

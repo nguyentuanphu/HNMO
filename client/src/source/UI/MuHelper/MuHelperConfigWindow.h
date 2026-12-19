@@ -32,19 +32,32 @@ namespace mu::ui::window
         bool operator==(const MuHelperConfigFeatures&) const = default;
     };
 
-    // Every checkbox's state, read live from the staged config (they write it the moment they are
-    // clicked, so it is the one source of truth).
-    struct MuHelperConfigChecks
+    // Every checkbox / chip state, read live from the staged config.
+    struct MuHelperCheckFields
     {
         bool potion = false, longDistance = false, origPosition = false;
-        bool skill2Delay = false, skill2Condition = false, skill3Delay = false, skill3Condition = false;
+        bool skill2Delay = false, skill2Condition = false, skill2PreNear = false, skill2PreAtk = false;
+        bool skill3Delay = false, skill3Condition = false, skill3PreNear = false, skill3PreAtk = false;
         bool combo = false, fallback = false, buffDuration = false;
-        bool usePet = false, party = false, autoHeal = false, drainLife = false;
+        bool usePet = false, party = false, partyHeal = false, buffDurationParty = false;
+        bool autoHeal = false, drainLife = false;
         bool repair = false, pickAll = false, pickSelected = false;
         bool pickJewel = false, pickAncient = false, pickZen = false, pickExcellent = false, pickExtra = false;
         bool autoFriend = false, autoGuild = false, autoDefend = false;
 
-        bool operator==(const MuHelperConfigChecks&) const = default;
+        bool operator==(const MuHelperCheckFields&) const = default;
+    };
+
+    struct MuHelperSectionState
+    {
+        bool combat = true;
+        bool buffs = true;
+        bool recovery = true;
+        bool loot = true;
+        bool patrol = true;
+        bool hud = true;
+
+        bool operator==(const MuHelperSectionState&) const = default;
     };
 
     // The six skill slots' icon decorators ("image(skill-icon-...)" or "none").
@@ -65,17 +78,19 @@ namespace mu::ui::window
     // Static strings, set once when the model is created.
     struct MuHelperConfigLabels
     {
-        Rml::String title, tabHunting, tabObtaining, tabOther, tabExtras, tabUltimate;
+        Rml::String title;
+        Rml::String secCombat, secBuffs, secRecovery, secLoot, secPatrol, secHud;
+        Rml::String presetBalanced, presetAfk, presetBoss, presetResetOff;
         Rml::String range, distance, basicSkill, activationSkill1, activationSkill2, seconds;
-        Rml::String extensionUsed, extensionNone;
-        Rml::String potion, longDistance, origPosition, delay, condition, combo, fallback, buffDuration;
-        Rml::String usePet, party, autoHeal, drainLife, ravenCease, ravenAuto, ravenTogether;
+        Rml::String potion, potionPct, healPct, longDistance, origPosition, delay, condition;
+        Rml::String condNear, condAtk, cond2, cond3, cond4, cond5;
+        Rml::String combo, fallback, buffDuration, usePet, party, partyHeal, partyHealPct, partyBuffAll, buffInterval;
+        Rml::String autoHeal, drainLife, ravenCease, ravenAuto, ravenTogether;
         Rml::String repair, pickAll, pickSelected, pickJewel, pickAncient, pickZen, pickExcellent, pickExtra;
         Rml::String autoFriend, autoGuild, autoDefend;
-        Rml::String setting, add, remove, save, init, closeTip;
+        Rml::String add, remove, save, init, closeTip;
         Rml::String extrasBagFull, extrasOutPotions, extrasPotionsBuy, extrasSellJunk, tripToTown;
         Rml::String extrasStopMinutes, extrasAlertDeath, extrasAlertBagFull, extrasHint;
-        Rml::String uapSurvival, uapCombat, uapStats, presetBalanced, presetAfk, presetBoss;
         Rml::String uapUseMana, uapManaPct, uapManaBuy, uapUseSd, uapSdPct, uapRetreatHp, uapAutoReturn, uapShowHud;
         Rml::String uapSparkle, uapBossFocus, uapTargetPriority, uapRareDrops, uapDepositJewels;
         Rml::String uapPatrol, uapPatrolIdle, uapAddSpot, uapClearSpots;
@@ -85,39 +100,39 @@ namespace mu::ui::window
     struct MuHelperHnmoModel
     {
         Rml::String tierLabel;
-        int uapSection = 0;
         int preset = 3;
         bool extrasTownAllowed = false;
         bool manaSdAllowed = false;
         bool survivalAllowed = false;
         bool presetsAllowed = false;
-        bool sparkleAllowed = true;
+        bool sparkleAllowed = false;
         bool bossAllowed = false;
         bool targetAllowed = false;
         bool jewelAllowed = false;
         bool patrolAllowed = false;
-        bool returnBagFull = true;
-        bool returnOutPotions = true;
-        Rml::String potionsToBuy = "20";
+        bool returnBagFull = false;
+        bool returnOutPotions = false;
+        Rml::String potionsToBuy = "0";
         bool sellJunk = false;
         Rml::String stopAfterMinutes = "0";
-        bool alertDeath = true;
-        bool alertBagFull = true;
+        bool alertDeath = false;
+        bool alertBagFull = false;
         bool useMana = false;
-        Rml::String manaThreshold = "30";
-        Rml::String manaToBuy = "10";
+        Rml::String manaThreshold = "0";
+        Rml::String manaToBuy = "0";
         bool useSd = false;
-        Rml::String sdThreshold = "40";
+        Rml::String sdThreshold = "0";
         Rml::String retreatHp = "0";
         bool autoReturnDeath = false;
-        bool showHud = true;
-        bool sparkleGuide = true;
+        bool showHud = false;
+        bool sparkleGuide = false;
         bool bossFocus = false;
         Rml::String targetPriorityLabel;
-        bool prioritizeRare = true;
+        bool prioritizeRare = false;
         bool autoDepositJewels = false;
         bool patrolEnabled = false;
-        Rml::String patrolIdleSeconds = "15";
+        Rml::String patrolIdleSeconds = "0";
+        Rml::String spotsText = "0 / 8";
         Rml::String statTime = "00:00:00";
         Rml::String statKills = "0";
         Rml::String statExp = "0";
@@ -129,18 +144,28 @@ namespace mu::ui::window
     {
         float textPx = 0.f; // native text size in physical px (RmlNativeTextSize.h)
 
-        int activeTab = 0;
+        bool helperActive = false;
+        Rml::String statusText;
+        Rml::String toggleHelperLabel;
+
         int huntRange = 0;
         int pickRange = 0;
         int ravenMode = 0;
+        int skill2SubCon = 0;
+        int skill3SubCon = 0;
 
+        MuHelperSectionState sec;
         MuHelperConfigFeatures features;
-        MuHelperConfigChecks checks;
+        MuHelperCheckFields checks;
         MuHelperSlotIcons slots;
 
-        Rml::String distanceTime;
-        Rml::String skill2Delay;
-        Rml::String skill3Delay;
+        Rml::String distanceTime = "0";
+        Rml::String skill2Delay = "0";
+        Rml::String skill3Delay = "0";
+        Rml::String potionPct = "0";
+        Rml::String healPct = "0";
+        Rml::String partyHealPct = "0";
+        Rml::String buffInterval = "0";
         Rml::String itemName;
         std::vector<MuHelperExtraItem> extraItems;
 
@@ -148,13 +173,8 @@ namespace mu::ui::window
         MuHelperConfigLabels labels;
     };
 
-    // The MU Helper's configuration window (the bot's settings), docked in the first column: three
-    // tabs -- hunting, item pick-up, other -- over one staged copy of the settings
-    // (UI::MuHelper::StagedConfig()), pushed to the bot and the server by Save.
-    //
-    // Commits the way native did. Checkboxes, the two range steppers and the extra-item list write
-    // the staged config immediately; the six skill slots and the three number fields are held here
-    // and written by Save (a slot also writes through when a skill is first assigned to it).
+    // The MU Helper's unified 1-page configuration window (6 scrollable sections over one staged
+    // copy of settings pushed to the bot and server by Save).
     class CMuHelperConfigWindow : public CObject
     {
     public:
@@ -196,12 +216,13 @@ namespace mu::ui::window
         void SaveConfig();
 
         void OnToggle(const Rml::String& key);
+        void OnSkillSubCon(int skillIndex, int subIdx);
         void OnButton(const Rml::String& key);
         void OnHnmoToggle(const Rml::String& key);
         void OnHnmoAction(const Rml::String& key);
+        void OnSectionToggle(const Rml::String& key);
         void OnSlotClick(int slot);
         void OnSlotClear(int slot);
-        void SelectTab(int tab);
         void AddExtraItem();
         void RemoveExtraItem();
 
@@ -210,18 +231,19 @@ namespace mu::ui::window
         void ClearCombo();
 
         void BuildRmlUi();
+        void SyncNumericFieldsFromStagedConfig();
         void SyncRmlModel();
         void RebuildExtraItems();
         void BlurFocusedField();
 
         CManager* m_pNewUIMng = nullptr;
 
-        int m_iCurrentOpenTab = 0;
-        int m_iUapSection = 0;
+        MuHelperSectionState m_Sections{};
         int m_iSelectedSkillSlot = 0;
         std::array<int, SkillSlotCount> m_aiSelectedSkills{};
         Rml::String m_selectedExtraItem;
         bool m_bExtraItemsDirty = true;
+        bool m_bHnmoInputsDirty = true;
 
         void BindRmlModel(Rml::DataModelConstructor& c, MuHelperConfigRmlModel& model);
         // After every build: the field filters and limits the theme cannot set.

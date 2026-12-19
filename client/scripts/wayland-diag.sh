@@ -155,9 +155,9 @@ prepare_output_directory() {
     wayland_debug_file="$out_dir/wayland-debug.log"
     stderr_file="$out_dir/stderr.log"
     validation_file="$out_dir/vulkan-validation.log"
-    muerror_source="$(dirname "$client_path")/MuError.log"
-    muerror_copy="$out_dir/MuError.log"
-    muerror_previous_copy="$out_dir/MuError.log.previous"
+    muerror_source="$(dirname "$client_path")/HNMO-error.log"
+    muerror_copy="$out_dir/HNMO-error.log"
+    muerror_previous_copy="$out_dir/HNMO-error.log.previous"
     summary_file="$out_dir/summary.txt"
     exit_status_file="$out_dir/exit-status.txt"
 
@@ -480,7 +480,7 @@ run_client() {
     if [[ -f "$muerror_source" ]]; then
         cp "$muerror_source" "$muerror_copy"
     else
-        printf 'MuError.log was not created by this run.\n' >"$muerror_copy"
+        printf 'HNMO-error.log was not created by this run.\n' >"$muerror_copy"
     fi
     split_client_stderr
 }

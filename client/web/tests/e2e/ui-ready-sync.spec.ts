@@ -165,9 +165,10 @@ test('Alt+Z opens mu_helper_config and all 3 docs before a held background RML c
     await page.keyboard.press('Alt+z');
     const cfg = page.locator('.rml-mu_helper_config');
     await expect(cfg.locator('#panel')).toBeVisible({ timeout: 30_000 });
-    await expect(cfg.locator('#tab_4')).toHaveClass(/\bactive\b/);
-    await expect(cfg.locator('#hnmo_page_ultimate')).toBeVisible();
-    await expect(page.locator('.rml-mu_helper_detail')).toHaveCount(1);
+    await expect(cfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
+    await expect(cfg.locator('[data-ap-section="recovery"]')).not.toHaveClass(/\bcollapsed\b/);
+    await expect(cfg.locator('[data-ap-section="stats"]')).not.toHaveClass(/\bcollapsed\b/);
+    await expect(page.locator('.rml-mu_helper_detail')).toBeHidden();
     await expect(page.locator('.rml-mu_helper_skill_picker')).toHaveCount(1);
   } finally {
     bgGate.open();

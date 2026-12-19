@@ -40,8 +40,11 @@ namespace mu::ui::window
         bool Render() override { return true; }
         float GetLayerDepth() override { return 4.3f; }
         void SyncDocVisibility(bool sceneAllowsShow);
+        Rml::ElementDocument* Document() const { return m_RmlView.Document(); }
 
     private:
+        bool ShouldShowHud() const;
+        void OpenSettings() const;
         void BindRmlModel(Rml::DataModelConstructor& c, UltimateAutoPlayRmlModel& model);
         void SyncRmlModel();
 

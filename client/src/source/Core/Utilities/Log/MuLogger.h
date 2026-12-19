@@ -8,7 +8,9 @@
 
 namespace mu::log
 {
-void Init(const std::filesystem::path& logDirectory = {});
+[[nodiscard]] std::filesystem::path DefaultFallbackLogDirectory();
+void Init(const std::filesystem::path& logDirectory = {},
+          const std::filesystem::path& fallbackDirectory = {});
 void Shutdown();
 std::shared_ptr<spdlog::logger> Get(const std::string& name);
 

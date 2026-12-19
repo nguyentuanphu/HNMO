@@ -44,13 +44,19 @@ test('the windows', async ({ page }) => {
     await page.keyboard.press(key === 'x' ? 'Escape' : key);
     await page.waitForTimeout(1_500);
   }
-  // The auto-play window's other tabs, its detail page.
+  // The auto-play window's 1-page accordion sections.
   await page.keyboard.press('z');
-  await expect(page.locator('.rml-mu_helper_config')).toHaveCount(1, OPEN);
-  for (const tab of [1, 2, 3, 4]) {
-    await page.locator(`.rml-mu_helper_config #tab_${tab}`).click({ force: true });
+  const helperCfg = page.locator('.rml-mu_helper_config');
+  await expect(helperCfg).toHaveCount(1, OPEN);
+  await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible(OPEN);
+  for (const sec of ['buffs', 'recovery', 'loot', 'patrol', 'stats']) {
+    const section = helperCfg.locator(`[data-ap-section="${sec}"]`);
+    if (await section.evaluate((el) => el.classList.contains('collapsed'))) {
+      await helperCfg.locator(`[data-ap-toggle-sec="${sec}"]`).click();
+    }
+    await expect(section).not.toHaveClass(/\bcollapsed\b/);
     await page.waitForTimeout(2_000);
-    await shoot(page, `mu_helper_config-tab${tab}`);
+    await shoot(page, `mu_helper_config-${sec}`);
   }
   await page.keyboard.press('z');
 

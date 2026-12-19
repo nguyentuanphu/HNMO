@@ -271,7 +271,19 @@ Connection::Connection(const char16_t* host, int32_t port, bool isEncrypted,
     _connectServer = std::make_unique<PacketFunctions_ConnectServer>();
     _gameServer = std::make_unique<PacketFunctions_ClientToServer>();
     const int32_t handle = Connections().AddCreated(
-        [&] { return beginConnect(host, port, isEncrypted ? 1 : 0, &OnPacketReceivedS, &OnDisconnectedS, &OnOpenedS); },
+        [&] {
+            const int32_t created =
+                beginConnect(host, port, isEncrypted ? 1 : 0, &OnPacketReceivedS, &OnDisconnectedS, &OnOpenedS);
+            if (created > 0)
+            {
+                this->_handle = created;
+                this->_id = created;
+                _chatServer->SetHandle(created);
+                _connectServer->SetHandle(created);
+                _gameServer->SetHandle(created);
+            }
+            return created;
+        },
         this);
     mu::log::Get("dotnet")->info("NET: connect started, handle={}", handle);
     if (handle <= 0)
@@ -280,11 +292,6 @@ Connection::Connection(const char16_t* host, int32_t port, bool isEncrypted,
         return;
     }
 
-    this->_handle = handle;
-    this->_id = handle;
-    _chatServer->SetHandle(handle);
-    _connectServer->SetHandle(handle);
-    _gameServer->SetHandle(handle);
     if (startReceiving)
     {
         StartReceiving();

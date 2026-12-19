@@ -505,6 +505,33 @@ TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disab
     CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
 }
 
+TEST_CASE("FetchHostNameFromLauncherInfoWithFetcher resolves host title from launcher-info endpoint [data][season][u4]")
+{
+    std::string requestedUrl;
+    auto okFetcher = [&requestedUrl](const std::string& url, long) -> HttpFetchResult {
+        requestedUrl = url;
+        return {true, 200, RealmFailureKind::None, R"({"serverId":"abc","name":"  Titan MU\r\n","status":"online"})"};
+    };
+    CHECK(FetchHostNameFromLauncherInfoWithFetcher(LoopbackDevEndpoint(), okFetcher) ==
+          std::optional<std::string>("Titan MU"));
+    CHECK(requestedUrl == "http://127.0.0.1:8080/api/website/launcher-info");
+
+    auto failFetcher = [](const std::string&, long) -> HttpFetchResult {
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+    CHECK_FALSE(FetchHostNameFromLauncherInfoWithFetcher(LoopbackDevEndpoint(), failFetcher).has_value());
+
+    MetadataEndpoint badEndpoint{};
+    badEndpoint.ok = false;
+    int calls = 0;
+    auto countingFetcher = [&calls](const std::string&, long) -> HttpFetchResult {
+        ++calls;
+        return {true, 200, RealmFailureKind::None, R"({"name":"Ignored"})"};
+    };
+    CHECK_FALSE(FetchHostNameFromLauncherInfoWithFetcher(badEndpoint, countingFetcher).has_value());
+    CHECK(calls == 0);
+}
+
 TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine without dialing 44406 [data][season]")
 {
     const auto s9Only = ParseSeasonsJson(R"({

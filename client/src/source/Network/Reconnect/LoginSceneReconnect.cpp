@@ -3,6 +3,7 @@
 
 #include <utility>
 
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/Log/MuLogger.h"
 
 namespace
@@ -145,6 +146,7 @@ void LoginSceneReconnect::OnGreeting(LoginServer server, bool carryOn)
 
 void LoginSceneReconnect::OnServerUnreachable(LoginServer server)
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     m_server = server;
     m_resume = nullptr;
     m_quiet = false;
@@ -153,6 +155,7 @@ void LoginSceneReconnect::OnServerUnreachable(LoginServer server)
 
 void LoginSceneReconnect::ReturnToServerList()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     Begin(LoginServer::Connect, nullptr);
 }
 
@@ -309,6 +312,7 @@ void LoginSceneReconnect::Fail()
         return;
     }
 
+    Core::Platform::ClearOneTimeLoginTicket();
     EnterPhase(Phase::Failed);
     mu::log::Get("network")->warn("NET: the {} can't be reached from the login screen", NameOf(m_server));
     m_link.ShowFailure();

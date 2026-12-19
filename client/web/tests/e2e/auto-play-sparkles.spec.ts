@@ -8,6 +8,7 @@ interface Fighter { id: number; kind: string; dead: boolean; cell: { x: number; 
 interface AutoGame {
   online: { characters: Map<number, Fighter>; hero: { cell: { x: number; y: number }; isWalking: boolean }; walkTo(cell: { x: number; y: number }): boolean; say(text: string): void };
   autoPlay: { active: boolean; setConfig(config: unknown): void };
+  autoPlayExtras: { settings: Record<string, unknown>; save(next: Record<string, unknown>): void };
 }
 type Win = Window & { __game: AutoGame };
 
@@ -57,6 +58,7 @@ test('sparkles: the hunting ring and the trail show while auto play hunts', asyn
       pickZen: false, pickAncient: false, pickExcellent: false, pickExtraItems: false, extraItems: [],
       useSelfDefense: true, autoAcceptFriend: false, autoAcceptGuild: false, fallbackBasicAttack: true,
     });
+    g.autoPlayExtras.save({ ...g.autoPlayExtras.settings, sparkleGuide: true });
   });
   await page.keyboard.press('Home');
   await expect.poll(() => active(page), { timeout: 30_000 }).toBe(true);

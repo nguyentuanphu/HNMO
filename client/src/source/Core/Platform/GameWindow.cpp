@@ -1,8 +1,10 @@
 #include "stdafx.h"
 
 #include "Core/Platform/GameWindow.h"
+#include "Core/Platform/WindowTitle.h"
 
 #include <SDL3/SDL_video.h>
+#include <string>
 
 namespace Core::Platform
 {
@@ -46,6 +48,15 @@ SDL_Window* GameWindow()
 void SetGameWindow(SDL_Window* window)
 {
     g_gameWindow = window;
+}
+
+void ApplyGameWindowTitle(std::string_view hostName)
+{
+    if (SDL_Window* window = GameWindow(); window != nullptr)
+    {
+        const std::string resolved = ResolveWindowTitle(hostName);
+        SDL_SetWindowTitle(window, resolved.c_str());
+    }
 }
 
 SDL_Window* MessageBoxParent(SDL_Window* preferred)

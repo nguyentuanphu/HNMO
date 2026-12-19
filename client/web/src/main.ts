@@ -2956,6 +2956,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   settingsWindow.attachExtras({
     extras: autoPlayExtras,
+    isActive: () => autoPlay.active,
+    onToggleActive: () => autoPlay.toggle(),
     mapName,
     onRequestPolicy: () => connection.send('ClientToServer', 'HnmoUltimateAutoPlayRequest', {}),
     onAutoPickSkills,

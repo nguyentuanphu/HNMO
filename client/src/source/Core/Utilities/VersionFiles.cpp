@@ -108,4 +108,74 @@ std::string DescribeFileTime(const std::filesystem::path& file)
         return {};
     return text;
 }
+
+const std::string& AppVersion()
+{
+#ifdef HNMO_APP_VERSION
+    static const std::string version = HNMO_APP_VERSION;
+#else
+    static const std::string version = "unknown";
+#endif
+    return version;
+}
+
+const wchar_t* AppVersionWide()
+{
+    static const std::wstring wideVersion = []()
+    {
+        const std::string& narrow = AppVersion();
+        std::wstring wide;
+        wide.reserve(narrow.size());
+        for (unsigned char ch : narrow)
+        {
+            wide.push_back(static_cast<wchar_t>(ch));
+        }
+        return wide;
+    }();
+    return wideVersion.c_str();
+}
+
+namespace
+{
+bool EqualsAsciiIgnoreCase(std::wstring_view a, std::wstring_view b)
+{
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < a.size(); ++i)
+    {
+        const wchar_t ca = (a[i] >= L'A' && a[i] <= L'Z') ? static_cast<wchar_t>(a[i] - L'A' + L'a') : a[i];
+        const wchar_t cb = (b[i] >= L'A' && b[i] <= L'Z') ? static_cast<wchar_t>(b[i] - L'A' + L'a') : b[i];
+        if (ca != cb)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool IsUsableVersionString(const wchar_t* version)
+{
+    if (version == nullptr || version[0] == L'\0')
+    {
+        return false;
+    }
+    const std::wstring_view sv(version);
+    return !EqualsAsciiIgnoreCase(sv, L"unknown") && sv != L"0.0.0";
+}
+} // namespace
+
+const wchar_t* ResolveDisplayVersion(const wchar_t* exeVersion, const wchar_t* fallback)
+{
+    if (IsUsableVersionString(exeVersion))
+    {
+        return exeVersion;
+    }
+    if (IsUsableVersionString(fallback))
+    {
+        return fallback;
+    }
+    return AppVersionWide();
+}
 } // namespace Core::Build

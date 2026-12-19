@@ -202,6 +202,9 @@ public partial class MainForm : Form
     /// <summary>Gets the current text shown in the transient status/progress label.</summary>
     public string ProgressLabelText => this._progressLabel.Text;
 
+    /// <summary>Gets the localized developer credit shown in the launcher footer.</summary>
+    public string DeveloperCreditText => this._developerCreditLabel.Text;
+
     /// <summary>Gets the configured client sizes of the primary and secondary action buttons for layout verification.</summary>
     public (Size PlaySize, Size SignInSize, Size RepairSize, Size ReportSize) ActionButtonSizes =>
         (this._playButton.Size, this._signInWebsiteButton.Size, this._repairButton.Size, this._reportProblemButton.Size);
@@ -1999,6 +2002,7 @@ public partial class MainForm : Form
         this._playInBrowserButton.Text = LauncherLocalization.Get("PlayOnWebShort", this._language);
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
+        this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
         this.RebuildServerCards();
         this.BindSelectedServer();
         this.LayoutNewsHeaderRow();
@@ -2255,6 +2259,56 @@ public partial class MainForm : Form
         }
 
         this.LaunchGameForServer(s, null, null);
+    }
+
+    /// <summary>
+    /// Verifies packaged game files before starting the client so loose-file installs without <c>Data\hnmo.pak</c>
+    /// are routed to Repair instead of booting stale loose assets.
+    /// </summary>
+    /// <param name="clientDir">The client installation root directory.</param>
+    /// <param name="resolveExe">Delegate returning the resolved game executable path.</param>
+    /// <param name="launchAction">Delegate that starts the game process once verified.</param>
+    /// <param name="showMissingExe">Delegate invoked if the executable itself cannot be found.</param>
+    /// <param name="verifyLocalFiles">Delegate verifying <c>Data\hnmo.pak</c> integrity.</param>
+    /// <param name="promptRunRepair">Delegate prompting the player to run Repair files.</param>
+    /// <param name="runRepair">Delegate executing Repair when confirmed.</param>
+    /// <returns><c>true</c> if verification passed and the client launched; otherwise <c>false</c>.</returns>
+    public static bool TryPrepareClientLaunch(
+        string clientDir,
+        Func<string?> resolveExe,
+        Action launchAction,
+        Action showMissingExe,
+        Func<string, PakVerifyResult> verifyLocalFiles,
+        Func<PakVerifyResult, bool> promptRunRepair,
+        Action runRepair)
+    {
+        ArgumentNullException.ThrowIfNull(resolveExe);
+        ArgumentNullException.ThrowIfNull(launchAction);
+        ArgumentNullException.ThrowIfNull(showMissingExe);
+        ArgumentNullException.ThrowIfNull(verifyLocalFiles);
+        ArgumentNullException.ThrowIfNull(promptRunRepair);
+        ArgumentNullException.ThrowIfNull(runRepair);
+
+        var verify = verifyLocalFiles(clientDir);
+        if (!verify.IsValid)
+        {
+            if (promptRunRepair(verify))
+            {
+                runRepair();
+            }
+
+            return false;
+        }
+
+        var exePath = resolveExe();
+        if (exePath is null)
+        {
+            showMissingExe();
+            return false;
+        }
+
+        launchAction();
+        return true;
     }
 
     private async Task<bool> EnsureUpdateClearedBeforeLaunchAsync(SavedServerEntry s)
@@ -2555,55 +2609,82 @@ public partial class MainForm : Form
             return;
         }
 
-        var exePath = GameExeLocator.Resolve(null, this._clientDir);
-        if (exePath is null)
-        {
-            this.ShowMessageBoxOrCapture(
+        string? exePath = null;
+        TryPrepareClientLaunch(
+            this._clientDir,
+            resolveExe: () =>
+            {
+                exePath = GameExeLocator.Resolve(null, this._clientDir);
+                return exePath;
+            },
+            launchAction: () =>
+            {
+                ServerCatalog.SynchronizeSelectedSeasonPort(s);
+                var port = s.Port;
+                var availableSeasons = s.Seasons.Count > 0
+                    ? s.Seasons
+                    : BuildOfflineFallbackSeasons(s.Port);
+                var matched = availableSeasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+                if (matched is not null)
+                {
+                    port = matched.Port;
+                }
+
+                if (!this._servers.Contains(s))
+                {
+                    this._servers.Add(s);
+                }
+
+                s.LastPlayedUtc = DateTimeOffset.UtcNow;
+                s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
+                ServerCatalog.Save(this._servers);
+
+                var launcher = new Launcher
+                {
+                    HostAddress = s.Host,
+                    HostPort = port,
+                    MainExePath = exePath!,
+                    IsRegistryOptional = true,
+                    LoginUsername = ticketUser,
+                    LoginTicket = ticket,
+                    HostName = s.Name,
+                };
+                launcher.LaunchClient();
+                this.RebuildServerCards();
+                this.BindSelectedServer();
+                this.LayoutNewsHeaderRow();
+                this.LayoutHeroActionsRow();
+                if (this._selectedServer is { LogoUrl.Length: > 0 } sel
+                    && !this._logoLoader.TryGetCached(sel.LogoUrl!, out _))
+                {
+                    _ = this.LoadServerLogoAsync(sel);
+                }
+            },
+            showMissingExe: () => this.ShowMessageBoxOrCapture(
                 $"Could not find {GameExeLocator.DefaultFileName}. Run Repair files from Support.",
                 "HNMO",
-                MessageBoxIcon.Error);
-            return;
-        }
-
-        ServerCatalog.SynchronizeSelectedSeasonPort(s);
-        var port = s.Port;
-        if (s.Seasons.Count == 0)
-        {
-            var matched = BuildOfflineFallbackSeasons(s.Port).FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
-            if (matched is not null)
+                MessageBoxIcon.Error),
+            verifyLocalFiles: dir => PakRepairAndUpdater.VerifyLocalFiles(dir, this.TrustedPublicKeysPem),
+            promptRunRepair: verify =>
             {
-                port = matched.Port;
-            }
-        }
+                var message = string.Format(
+                    CultureInfo.CurrentCulture,
+                    LauncherLocalization.Get("RepairBeforePlayPrompt", this._language),
+                    verify.Message);
+                if (this.SuppressMessageBoxesForTests)
+                {
+                    this.LastDialogMessageForTests = message;
+                    return false;
+                }
 
-        if (!this._servers.Contains(s))
-        {
-            this._servers.Add(s);
-        }
-
-        s.LastPlayedUtc = DateTimeOffset.UtcNow;
-        s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
-        ServerCatalog.Save(this._servers);
-
-        var launcher = new Launcher
-        {
-            HostAddress = s.Host,
-            HostPort = port,
-            MainExePath = exePath,
-            IsRegistryOptional = true,
-            LoginUsername = ticketUser,
-            LoginTicket = ticket,
-        };
-        launcher.LaunchClient();
-        this.RebuildServerCards();
-        this.BindSelectedServer();
-        this.LayoutNewsHeaderRow();
-        this.LayoutHeroActionsRow();
-        if (this._selectedServer is { LogoUrl.Length: > 0 } sel
-            && !this._logoLoader.TryGetCached(sel.LogoUrl!, out _))
-        {
-            _ = this.LoadServerLogoAsync(sel);
-        }
+                return MessageBox.Show(
+                    this,
+                    message,
+                    LauncherLocalization.Get("RepairFiles", this._language),
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Warning) == DialogResult.Yes;
+            },
+            runRepair: () => this.RepairButtonClick(this, EventArgs.Empty));
     }
 
     private void SignInWebsiteButtonClick(object? sender, EventArgs e)
