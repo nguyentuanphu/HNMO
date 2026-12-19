@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Globalization;
 using HNMO.Integrity;
 
 /// <summary>A licence package of the HNMO developer's hub (<c>GET /api/licence-packages</c>).</summary>
@@ -133,6 +134,57 @@ public sealed record HubLicencePackage(
     }
 }
 
+/// <summary>Bilingual text supplied by the HNMO developer hub.</summary>
+/// <param name="En">English text.</param>
+/// <param name="Vi">Vietnamese text.</param>
+public sealed record HubLocalizedText(string En, string Vi)
+{
+    /// <summary>Picks Vietnamese when the current UI culture is Vietnamese, otherwise English.</summary>
+    /// <param name="culture">Optional UI culture override.</param>
+    /// <returns>The localized text.</returns>
+    public string ForCulture(CultureInfo? culture = null)
+    {
+        var isVi = (culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        if (isVi)
+        {
+            return !string.IsNullOrWhiteSpace(this.Vi) ? this.Vi : this.En;
+        }
+
+        return !string.IsNullOrWhiteSpace(this.En) ? this.En : this.Vi;
+    }
+}
+
+/// <summary>Per-method toggles configured on the hub for host donations.</summary>
+/// <param name="Qr">Whether Bank QR (PayOS) is enabled.</param>
+/// <param name="Transfer">Whether plain Bank transfer is enabled.</param>
+/// <param name="Other">Whether Other (Stripe Apple Pay, Google Pay, card) is enabled.</param>
+public sealed record HubDonateMethods(bool Qr, bool Transfer, bool Other)
+{
+    /// <summary>Gets a value indicating whether at least one donation method is turned on.</summary>
+    public bool Any => this.Qr || this.Transfer || this.Other;
+}
+
+/// <summary>Host donation strip configuration returned on <c>GET /api/licence-packages</c>.</summary>
+/// <param name="Enabled">Master toggle on the hub.</param>
+/// <param name="Methods">Method-level toggles.</param>
+/// <param name="Amounts">Suggested donation amounts in VND (&gt;= 10,000).</param>
+/// <param name="StripTitle">Strip heading text.</param>
+/// <param name="StripMessage">Strip message text.</param>
+/// <param name="ButtonLabel">Strip action button label.</param>
+/// <param name="ThankYou">Post-checkout thank-you text (never claims funds were received).</param>
+public sealed record HubDonateSettings(
+    bool Enabled,
+    HubDonateMethods Methods,
+    IReadOnlyList<long> Amounts,
+    HubLocalizedText StripTitle,
+    HubLocalizedText StripMessage,
+    HubLocalizedText ButtonLabel,
+    HubLocalizedText ThankYou)
+{
+    /// <summary>Gets a value indicating whether the dashboard strip should be shown.</summary>
+    public bool ShowStrip => this.Enabled && this.Methods.Any;
+}
+
 /// <summary>The hub's packages and which payment ways it offers.</summary>
 /// <param name="Ok">Whether the hub answered.</param>
 /// <param name="Packages">The packages, in order.</param>
@@ -140,7 +192,8 @@ public sealed record HubLicencePackage(
 /// <param name="PayOs">Whether VN bank transfer through PayOS is offered.</param>
 /// <param name="Error">Why there are none, when the hub didn't answer.</param>
 /// <param name="Bank">Whether a plain bank transfer to the developer (VietQR drawn by the server) is offered.</param>
-public sealed record HubLicenceCatalogue(bool Ok, IReadOnlyList<HubLicencePackage> Packages, bool Stripe, bool PayOs, string Error, bool Bank = false);
+/// <param name="Donate">Optional host donation strip settings from the hub.</param>
+public sealed record HubLicenceCatalogue(bool Ok, IReadOnlyList<HubLicencePackage> Packages, bool Stripe, bool PayOs, string Error, bool Bank = false, HubDonateSettings? Donate = null);
 
 /// <summary>A bank transfer the host makes for an order (VietQR); the licence comes once the developer confirms it.</summary>
 /// <param name="Bin">The bank's BIN.</param>
@@ -159,8 +212,9 @@ public sealed record HubBankTransfer(string Bin, string BankName, string Account
 /// <param name="Vi">The answer in Vietnamese.</param>
 /// <param name="Code">The hub's error code when it refused (folder-capacity, addon-provider, busy, ...); empty otherwise.</param>
 /// <param name="Remaining">For folder-capacity: the folders that can still be added.</param>
-public sealed record HubCheckout(string? Url, HubBankTransfer? Bank, string En, string Vi, string Code = "", int? Remaining = null)
+/// <param name="QrCode">Optional EMVCo QR payload returned by PayOS for inline QR display.</param>
+public sealed record HubCheckout(string? Url, HubBankTransfer? Bank, string En, string Vi, string Code = "", int? Remaining = null, string? QrCode = null)
 {
     /// <summary>Gets a value indicating whether the purchase started.</summary>
-    public bool Started => this.Url is not null || this.Bank is not null;
+    public bool Started => this.Url is not null || this.Bank is not null || this.QrCode is not null;
 }
