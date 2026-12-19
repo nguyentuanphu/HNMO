@@ -9,3 +9,7 @@ server/src/Web/Map/wwwroot/js/HNMO.Web.Map.js.map
 
 # The world editor bundle's source map is rebuilt by every web client build.
 server/src/Web/AdminPanel/wwwroot/js/world-editor.js.map
+
+# Screenshots are test output: never commit them (owner, 19 Dec 2026).
+docs/screenshots/
+client/web/docs/screenshots/
