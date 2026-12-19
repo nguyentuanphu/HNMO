@@ -63,8 +63,18 @@ public static class IntegrityVerifier
     /// <param name="nativeLibraryPath">Explicit path to native library, or <c>null</c> to reset to default probe.</param>
     /// <returns><c>true</c> if the native library loaded cleanly; otherwise <c>false</c>.</returns>
     public static bool TryUseNativeLibrary(string? nativeLibraryPath = null)
+        => TryUseNativeLibrary(nativeLibraryPath, requireNative: false);
+
+    /// <summary>
+    /// Attempts to load the <c>HNMO.Security.Native</c> shared library from <paramref name="nativeLibraryPath"/>,
+    /// throwing <see cref="DllNotFoundException"/> or <see cref="EntryPointNotFoundException"/> when <paramref name="requireNative"/> is <c>true</c> and loading fails.
+    /// </summary>
+    /// <param name="nativeLibraryPath">Explicit path to native library, or <c>null</c> to reset to default probe.</param>
+    /// <param name="requireNative">Whether loading the native library is required.</param>
+    /// <returns><c>true</c> if the native library loaded cleanly; otherwise <c>false</c>.</returns>
+    public static bool TryUseNativeLibrary(string? nativeLibraryPath, bool requireNative)
     {
-        var next = nativeLibraryPath is null ? CreateDefaultBridge() : NativeSecurityBridge.Create(nativeLibraryPath);
+        var next = NativeSecurityBridge.Create(nativeLibraryPath, requireNative);
         NativeSecurityBridge? previous;
         lock (BridgeSync)
         {
@@ -311,48 +321,7 @@ public static class IntegrityVerifier
     }
 
     private static NativeSecurityBridge CreateDefaultBridge()
-    {
-        var baseDir = AppContext.BaseDirectory;
-        var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? "HNMO.Security.Native.dll"
-            : RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
-                ? "libHNMO.Security.Native.dylib"
-                : "libHNMO.Security.Native.so";
-
-        var portableRid = RuntimeInformation.OSArchitecture switch
-        {
-            Architecture.Arm64 when OperatingSystem.IsWindows() => "win-arm64",
-            Architecture.X64 when OperatingSystem.IsWindows() => "win-x64",
-            Architecture.Arm64 when OperatingSystem.IsLinux() => "linux-arm64",
-            Architecture.X64 when OperatingSystem.IsLinux() => "linux-x64",
-            Architecture.Arm64 when OperatingSystem.IsMacOS() => "osx-arm64",
-            Architecture.X64 when OperatingSystem.IsMacOS() => "osx-x64",
-            _ => RuntimeInformation.RuntimeIdentifier,
-        };
-        string[] candidates =
-        [
-            Path.Combine(baseDir, nativeFileName),
-            Path.Combine(baseDir, "Native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
-        ];
-
-        foreach (var candidate in candidates)
-        {
-            if (File.Exists(candidate))
-            {
-                var bridge = NativeSecurityBridge.Create(candidate);
-                if (bridge.IsNativeLoaded)
-                {
-                    return bridge;
-                }
-
-                bridge.Dispose();
-            }
-        }
-
-        return NativeSecurityBridge.Create();
-    }
+        => NativeSecurityBridge.Create(null, requireNative: false);
 
     private static bool ResolvePackagedBuildFlag()
     {

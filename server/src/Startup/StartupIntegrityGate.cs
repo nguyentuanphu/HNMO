@@ -27,19 +27,30 @@ internal static class StartupIntegrityGate
     public static bool ParseRequireSigned(string? configuredValue, string? envValue = null)
         => IsTruthy(configuredValue) || IsTruthy(envValue);
 
+    /// <summary>Parses <c>Integrity:RequireNative</c> / <c>HNMO_REQUIRE_NATIVE</c>.</summary>
+    /// <param name="configuredValue">Config string.</param>
+    /// <param name="envValue">Environment variable override.</param>
+    /// <returns><c>true</c> if the <c>HNMO.Security.Native</c> shared library must be loaded at startup.</returns>
+    public static bool ParseRequireNative(string? configuredValue, string? envValue = null)
+        => IsTruthy(configuredValue) || IsTruthy(envValue);
+
     /// <summary>Evaluates whether server startup may proceed for the given integrity result and settings.</summary>
     /// <param name="result">Build integrity verification result.</param>
     /// <param name="onMismatchConfig">Configured <c>Integrity:OnMismatch</c> value (<c>warn</c>; non-credit <see cref="IntegrityStatus.FileMismatch"/> keeps running capped at 10 players with admin warning).</param>
     /// <param name="requireSigned">Whether <see cref="IntegrityStatus.Unsigned"/> is also refused.</param>
     /// <param name="buildStampValid">Whether compiled-in <see cref="HnmoBuildStamp"/> validated cleanly.</param>
     /// <param name="isPackagedBuild">Optional packaged-build override; defaults to <see cref="IntegrityVerifier.IsPackagedBuild"/>.</param>
+    /// <param name="requireNative">Whether <c>HNMO.Security.Native</c> is required to be loaded.</param>
+    /// <param name="nativeLoaded">Optional override for native loaded state (defaults to <see cref="IntegrityVerifier.IsNativeSecurityLoaded"/>).</param>
     /// <returns>Gate decision containing refusal status, telemetry integrity string, and refusal reason.</returns>
     public static StartupIntegrityDecision Evaluate(
         IntegrityResult result,
         string? onMismatchConfig,
         bool requireSigned = false,
         bool buildStampValid = true,
-        bool? isPackagedBuild = null)
+        bool? isPackagedBuild = null,
+        bool requireNative = false,
+        bool? nativeLoaded = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -49,6 +60,15 @@ internal static class StartupIntegrityGate
                 Allowed: false,
                 TelemetryStatus: "modified",
                 RefusalReason: "HNMO integrity: build stamp validation failed; refusing startup.");
+        }
+
+        var isNativeLoaded = nativeLoaded ?? IntegrityVerifier.IsNativeSecurityLoaded;
+        if (requireNative && !isNativeLoaded)
+        {
+            return new StartupIntegrityDecision(
+                Allowed: false,
+                TelemetryStatus: "modified",
+                RefusalReason: "HNMO integrity: native security library required (Integrity:RequireNative=true), but HNMO.Security.Native is not loaded; refusing startup.");
         }
 
         if (result.Status == IntegrityStatus.Unsigned)
