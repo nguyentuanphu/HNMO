@@ -27,7 +27,7 @@ using HNMO.ClientLauncher.Core;
 /// <summary>
 /// Main Mockup V2 launcher window for macOS Desktop Players.
 /// Handles saved servers, <c>hnmo-server.json</c> profile loading, <c>hnmo://join</c> deep links,
-/// <c>s6</c>/<c>s9</c>/<c>classic</c> realm selection, Ed25519 update/repair checks, and C++ game launch.
+/// <c>s6</c>/<c>s9</c>/<c>arena</c>/<c>classic</c> realm selection, Ed25519 update/repair checks, and C++ game launch.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -198,7 +198,7 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Selects a season (<c>s6</c>, <c>s9</c>, <c>classic</c>) on the active server and updates UI state.
+    /// Selects a season (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) on the active server and updates UI state.
     /// </summary>
     /// <param name="seasonKey">Season key string.</param>
     public void SelectSeason(string seasonKey)
@@ -861,15 +861,18 @@ public sealed partial class MainWindow : Window
         {
             var key = UriSchemeRegistrar.NormalizeSeason(season.Key);
             var selected = string.Equals(key, activeKey, StringComparison.OrdinalIgnoreCase);
-            var chip = new Button
-            {
-                Content = key switch
+            var label = !string.IsNullOrWhiteSpace(season.Label)
+                ? season.Label.Trim()
+                : key switch
                 {
                     "s9" => LauncherLocalization.Get("SeasonS9", this._language),
                     "arena" => LauncherLocalization.Get("SeasonArena", this._language),
                     "classic" => LauncherLocalization.Get("SeasonClassic", this._language),
                     _ => LauncherLocalization.Get("SeasonS6", this._language),
-                },
+                };
+            var chip = new Button
+            {
+                Content = label,
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Center,
                 Padding = new Thickness(6, 7),

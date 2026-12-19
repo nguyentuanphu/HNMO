@@ -111,15 +111,31 @@ public sealed class GameLauncherAndIniTests
     }
 
     [Test]
-    public void ServerCatalog_OfflineFallbackIncludesS6S9ClassicAndBuildsPlayUrl()
+    public void ServerCatalog_OfflineFallbackIncludesAllFourRealmsAndBuildsPlayUrl()
     {
         var seasons = ServerCatalog.BuildOfflineFallbackSeasons(44406, "classic");
-        Assert.That(seasons.Select(s => (s.Key, s.Port)).ToArray(), Is.EqualTo(new[]
+        var expectedVersion = ServerCatalog.GetAssemblyVersion();
+        Assert.Multiple(() =>
         {
-            ("s6", 44406),
-            ("s9", 44506),
-            ("classic", 44706),
-        }));
+            Assert.That(seasons.Select(s => (s.Key, s.Port)).ToArray(), Is.EqualTo(new[]
+            {
+                ("s6", 44406),
+                ("s9", 44506),
+                ("arena", 44606),
+                ("classic", 44706),
+            }));
+            Assert.That(seasons.Select(s => s.Label).ToArray(), Is.EqualTo(new[]
+            {
+                "Season 6.3",
+                "Season 9",
+                "Arena",
+                "Classic 0.97d",
+            }));
+            Assert.That(seasons[0].Version, Is.EqualTo(expectedVersion));
+            Assert.That(seasons[1].Version, Is.EqualTo(expectedVersion));
+            Assert.That(seasons[2].Version, Is.EqualTo(expectedVersion));
+            Assert.That(seasons[3].Version, Is.EqualTo("0.97d"));
+        });
 
         var entry = new SavedServerEntry
         {
@@ -198,6 +214,25 @@ public sealed class GameLauncherAndIniTests
 
         var ticket = await ServerCatalog.RedeemDesktopTicketAsync(server, "macplayer", "code-123", http);
         Assert.That(ticket, Is.EqualTo(("macplayer", "tk-999")));
+    }
+
+    [Test]
+    public void ExternalBrowserOpener_AcceptsHttpsOnly()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl("https://hnmo.example/play", out var httpsUri), Is.True);
+            Assert.That(httpsUri?.Scheme, Is.EqualTo("https"));
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl("http://hnmo.example/play", out _), Is.False);
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl("javascript:alert(1)", out _), Is.False);
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl("file:///etc/passwd", out _), Is.False);
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl(string.Empty, out _), Is.False);
+            Assert.That(ExternalBrowserOpener.IsAllowedUrl(null, out _), Is.False);
+            Assert.That(ExternalBrowserOpener.TryOpen("http://hnmo.example/play"), Is.False);
+            Assert.That(ExternalBrowserOpener.TryOpen("javascript:alert(1)"), Is.False);
+            Assert.That(ExternalBrowserOpener.TryOpen("file:///etc/passwd"), Is.False);
+            Assert.That(ExternalBrowserOpener.TryOpen(null), Is.False);
+        });
     }
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

@@ -11,13 +11,14 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
-/// Manages saved server entries, realm port mapping (<c>s6</c>, <c>s9</c>, <c>classic</c>),
+/// Manages saved server entries, realm port mapping (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>),
 /// <c>/api/website/launcher-info</c> synchronization, desktop-ticket redemption, and TCP latency probes.
 /// </summary>
 public static class ServerCatalog
@@ -110,14 +111,43 @@ public static class ServerCatalog
     }
 
     /// <summary>
+    /// Returns the assembly informational version (without build metadata),
+    /// falling back to the assembly version or <c>"unknown"</c> if unavailable.
+    /// </summary>
+    /// <param name="assembly">Optional assembly to inspect; defaults to <see cref="ServerCatalog"/>'s assembly.</param>
+    /// <returns>Version string, or <c>"unknown"</c> when absent.</returns>
+    public static string GetAssemblyVersion(Assembly? assembly = null)
+    {
+        var target = assembly ?? typeof(ServerCatalog).Assembly;
+        var infoVersion = target.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (!string.IsNullOrWhiteSpace(infoVersion))
+        {
+            var plusIndex = infoVersion.IndexOf('+');
+            var cleaned = (plusIndex >= 0 ? infoVersion[..plusIndex] : infoVersion).Trim();
+            if (!string.IsNullOrEmpty(cleaned) && !string.Equals(cleaned, "0.0.0", StringComparison.Ordinal))
+            {
+                return cleaned;
+            }
+        }
+
+        var asmVersion = target.GetName().Version;
+        if (asmVersion is not null && (asmVersion.Major > 0 || asmVersion.Minor > 0 || asmVersion.Build > 0))
+        {
+            return asmVersion.ToString(3);
+        }
+
+        return "unknown";
+    }
+
+    /// <summary>
     /// Builds the offline fallback realm list matching HNMO's standard port offsets:
-    /// <c>s6</c> (<paramref name="basePort"/>), <c>s9</c> (<c>+100</c>), and <c>classic</c> (<c>+300</c>).
+    /// <c>s6</c> (<paramref name="basePort"/>), <c>s9</c> (<c>+100</c>), <c>arena</c> (<c>+200</c>), and <c>classic</c> (<c>+300</c>).
     /// Preserves an already-selected <paramref name="savedSeasonKey"/> cleanly.
     /// </summary>
     /// <param name="basePort">Base ConnectServer port.</param>
     /// <param name="savedSeasonKey">Optional saved season key.</param>
     /// <param name="status">Initial realm status string.</param>
-    /// <returns>Ordered list of 3 offline fallback seasons.</returns>
+    /// <returns>Ordered list of 4 offline fallback seasons.</returns>
     public static List<ServerSeasonOption> BuildOfflineFallbackSeasons(
         int basePort,
         string? savedSeasonKey = null,
@@ -125,7 +155,9 @@ public static class ServerCatalog
     {
         var s6Port = Math.Clamp(basePort > 0 ? basePort : 44406, 1, 65535);
         var s9Port = s6Port + DefaultS9PortOffset <= 65535 ? s6Port + DefaultS9PortOffset : s6Port;
+        var arenaPort = s6Port + DefaultArenaPortOffset <= 65535 ? s6Port + DefaultArenaPortOffset : s6Port;
         var classicPort = s6Port + DefaultClassicPortOffset <= 65535 ? s6Port + DefaultClassicPortOffset : s6Port;
+        var defaultVersion = GetAssemblyVersion();
         _ = UriSchemeRegistrar.NormalizeSeason(savedSeasonKey);
 
         return new List<ServerSeasonOption>
@@ -135,7 +167,7 @@ public static class ServerCatalog
                 Key = "s6",
                 Label = "Season 6.3",
                 Port = s6Port,
-                Version = "1.0.8",
+                Version = defaultVersion,
                 Status = status,
                 IsPlayable = true,
             },
@@ -144,7 +176,16 @@ public static class ServerCatalog
                 Key = "s9",
                 Label = "Season 9",
                 Port = s9Port,
-                Version = "1.0.8",
+                Version = defaultVersion,
+                Status = status,
+                IsPlayable = true,
+            },
+            new()
+            {
+                Key = "arena",
+                Label = "Arena",
+                Port = arenaPort,
+                Version = defaultVersion,
                 Status = status,
                 IsPlayable = true,
             },

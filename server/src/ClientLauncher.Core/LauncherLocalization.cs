@@ -22,7 +22,7 @@ public static class LauncherLocalization
             ["PoweredByHnmoDevelopedBy"] = ("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN"),
             ["BtnOptions"] = ("Options", "Tùy chọn"),
             ["BtnSupport"] = ("Support", "Hỗ trợ"),
-            ["HeroEyebrow"] = ("HOÀI NIỆM MU ONLINE", "HOÀI NIỆM MU ONLINE"),
+            ["HeroEyebrow"] = ("HNMO REALMS", "HNMO • HOÀI NIỆM"),
             ["HeroHeadlineDefault"] = ("Step back into Lorencia", "Trở lại lục địa Lorencia"),
             ["ViewServerNews"] = ("View server news ›", "Xem tin máy chủ ›"),
             ["ResumePrefix"] = ("↻ Resume", "↻ Chơi tiếp"),

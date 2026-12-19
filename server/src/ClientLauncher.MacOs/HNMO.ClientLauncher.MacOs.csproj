@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <ApplicationIcon>Assets\HNMO.ico</ApplicationIcon>
+    <ApplicationIcon>..\ClientLauncher\HNMO.ico</ApplicationIcon>
     <StartupObject>HNMO.ClientLauncher.MacOs.Program</StartupObject>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
   </PropertyGroup>
@@ -25,7 +25,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\HNMO.ico" />
+    <AvaloniaResource Include="..\ClientLauncher\HNMO.ico" Link="Assets\HNMO.ico" />
   </ItemGroup>
 
   <ItemGroup>

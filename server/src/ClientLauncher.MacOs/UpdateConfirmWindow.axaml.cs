@@ -17,7 +17,7 @@ public sealed partial class UpdateConfirmWindow : Window
     /// Initializes a new instance of the <see cref="UpdateConfirmWindow"/> class for XAML designer use.
     /// </summary>
     public UpdateConfirmWindow()
-        : this("1.0.8", "0 MB", LauncherLanguage.English)
+        : this(ServerCatalog.GetAssemblyVersion(typeof(UpdateConfirmWindow).Assembly), "0 MB", LauncherLanguage.English)
     {
     }
 

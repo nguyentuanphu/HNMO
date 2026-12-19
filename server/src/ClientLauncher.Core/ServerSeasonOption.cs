@@ -11,11 +11,11 @@ using System.Text.Json.Serialization;
 /// </summary>
 public sealed class ServerSeasonOption
 {
-    /// <summary>Gets or sets the normalized season key (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
+    /// <summary>Gets or sets the normalized season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
     [JsonPropertyName("key")]
     public string Key { get; set; } = "s6";
 
-    /// <summary>Gets or sets the display label (e.g. <c>Season 6.3</c>, <c>Season 9</c>, <c>Classic 0.97d</c>).</summary>
+    /// <summary>Gets or sets the display label (e.g. <c>Season 6.3</c>, <c>Season 9</c>, <c>Arena</c>, <c>Classic 0.97d</c>).</summary>
     [JsonPropertyName("label")]
     public string Label { get; set; } = string.Empty;
 

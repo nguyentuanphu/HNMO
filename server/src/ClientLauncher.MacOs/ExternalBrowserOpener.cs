@@ -8,21 +8,38 @@ using System;
 using System.Diagnostics;
 
 /// <summary>
-/// Safely opens validated <c>http://</c> / <c>https://</c> URLs in the user's default browser across macOS, Linux, and Windows.
+/// Safely opens validated <c>https://</c> URLs in the user's default browser across macOS, Linux, and Windows.
 /// </summary>
 internal static class ExternalBrowserOpener
 {
     /// <summary>
-    /// Opens an <c>http</c> or <c>https</c> URL in the OS default browser, returning <c>false</c> if the URL scheme is rejected.
+    /// Validates that <paramref name="rawUrl"/> is an absolute <c>https://</c> URI.
+    /// </summary>
+    /// <param name="rawUrl">Candidate URL string.</param>
+    /// <param name="uri">Parsed URI when allowed; otherwise <c>null</c>.</param>
+    /// <returns><c>true</c> if the URL uses <c>https</c>; otherwise <c>false</c>.</returns>
+    public static bool IsAllowedUrl(string? rawUrl, out Uri? uri)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl) ||
+            !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var parsed) ||
+            !string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            uri = null;
+            return false;
+        }
+
+        uri = parsed;
+        return true;
+    }
+
+    /// <summary>
+    /// Opens an <c>https</c> URL in the OS default browser, returning <c>false</c> if the URL scheme is rejected.
     /// </summary>
     /// <param name="rawUrl">Candidate URL string.</param>
     /// <returns><c>true</c> if launched cleanly; otherwise <c>false</c>.</returns>
     public static bool TryOpen(string? rawUrl)
     {
-        if (string.IsNullOrWhiteSpace(rawUrl) ||
-            !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var uri) ||
-            (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) &&
-             !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)))
+        if (!IsAllowedUrl(rawUrl, out var uri) || uri is null)
         {
             return false;
         }

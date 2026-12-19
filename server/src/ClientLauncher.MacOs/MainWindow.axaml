@@ -58,7 +58,7 @@
             <local:HeroBannerView x:Name="HeroView" />
             <Grid Margin="18,16,18,16" VerticalAlignment="Bottom" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="5">
               <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock x:Name="HeroEyebrowText" Text="HOÀI NIỆM MU ONLINE" FontSize="11" FontWeight="Bold" Foreground="#F1C67E" LetterSpacing="1.1" />
+                <TextBlock x:Name="HeroEyebrowText" Text="HNMO REALMS" FontSize="11" FontWeight="Bold" Foreground="#F1C67E" LetterSpacing="1.1" />
                 <Border x:Name="HeroStatusPill" Background="#CC191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="99" Padding="8,2">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
                     <Ellipse x:Name="HeroStatusDot" Width="7" Height="7" Fill="#59C47A" />
@@ -133,7 +133,7 @@
           </ScrollViewer>
 
           <!-- Season / Realm Selector Chips -->
-          <UniformGrid Grid.Row="2" x:Name="SeasonChipsGrid" Columns="3" ColumnSpacing="6" />
+          <UniformGrid Grid.Row="2" x:Name="SeasonChipsGrid" Columns="4" ColumnSpacing="6" />
 
           <!-- Status & Progress Row -->
           <StackPanel Grid.Row="3" Spacing="4">

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -61,7 +62,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "config.ini.template").write_text("template\n", encoding="utf-8")
         (main_res / "MuMain.icns").write_bytes(b"icns")
         with (self.build_dir / "Main.app" / "Contents" / "Info.plist").open("wb") as fh:
-            plistlib.dump({"CFBundleName": "MU Online", "CFBundleExecutable": "Main"}, fh)
+            plistlib.dump({"CFBundleName": "Legacy Game", "CFBundleExecutable": "Main"}, fh)
 
         self.launcher_dir = self.root / "launcher"
         self.launcher_dir.mkdir()
@@ -148,7 +149,8 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((res / "config.ini").is_file())
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         self.assertEqual((res / "release-version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
-        self.assertTrue((res / "README.txt").is_file())
+        readme = (res / "README.txt").read_text(encoding="utf-8")
+        self.assertIn("Season 6.3, Season 9, Arena, or Classic 0.97d", readme)
 
         # Verify zero hnmo-server.json anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
@@ -184,6 +186,35 @@ class PackageClientMacOsTests(unittest.TestCase):
         proc = self._run_packager(self.root / "out-bad")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("hnmo-server.json", proc.stderr)
+
+    def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
+        repo_root = TOOLS_DIR.parents[3]
+        banned_re = re.compile(r"\b" + "mu" + r"\s*" + "online" + r"\b", re.IGNORECASE)
+        scan_files = [SCRIPT, Path(__file__).resolve()]
+        scan_dirs = (
+            repo_root / "server" / "src" / "ClientLauncher.Core",
+            repo_root / "server" / "src" / "ClientLauncher.MacOs",
+            repo_root / "server" / "tests" / "HNMO.ClientLauncher.MacOs.Tests",
+        )
+        exts = {".cs", ".axaml", ".csproj", ".sh", ".py", ".md", ".txt"}
+        for directory in scan_dirs:
+            for path in directory.rglob("*"):
+                if not path.is_file() or path.suffix.lower() not in exts:
+                    continue
+                parts = {p.lower() for p in path.parts}
+                if "bin" in parts or "obj" in parts or "__pycache__" in parts:
+                    continue
+                scan_files.append(path)
+
+        hits = []
+        for path in scan_files:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            if banned_re.search(text):
+                hits.append(str(path.relative_to(repo_root)))
+
+        self.assertEqual(hits, [], msg=f"Found banned original game name in macOS launcher files: {hits}")
+        duplicate_icon = repo_root / "server" / "src" / "ClientLauncher.MacOs" / "Assets" / "HNMO.ico"
+        self.assertFalse(duplicate_icon.exists(), msg="Duplicate binary HNMO.ico must not be committed in ClientLauncher.MacOs")
 
 
 if __name__ == "__main__":

@@ -377,7 +377,7 @@ Getting Started
 1. Drag HNMO.app to /Applications or keep it in any writable folder.
 2. Double-click HNMO.app to open the launcher.
    - Or click "Play" on an HNMO server website to open the hnmo://join link automatically.
-3. Choose your server and realm (Season 6.3, Season 9, or Classic 0.97d), then click Play.
+3. Choose your server and realm (Season 6.3, Season 9, Arena, or Classic 0.97d), then click Play.
    - To pre-configure a server offline, place hnmo-server.json beside HNMO.app.
 
 Gatekeeper & Code Signing (macOS)

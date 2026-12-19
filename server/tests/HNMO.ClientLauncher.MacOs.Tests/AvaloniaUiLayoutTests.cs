@@ -6,8 +6,10 @@ namespace HNMO.ClientLauncher.MacOs.Tests;
 
 using System.Diagnostics;
 using System.IO;
+using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using HNMO.ClientLauncher.Core;
 
@@ -193,6 +195,141 @@ public sealed class AvaloniaUiLayoutTests
             Assert.That(locSource, Does.Contain(expectedEn));
             Assert.That(locSource, Does.Contain(expectedVi));
         });
+    }
+
+    [Test]
+    public void MacOsLauncher_ContainsNoOriginalGameNameOrDuplicateIcon()
+    {
+        var macOsDir = FindMacOsLauncherProjectDir();
+        var repoRoot = Path.GetFullPath(Path.Combine(macOsDir, "..", "..", ".."));
+        var bannedRegex = new Regex(string.Concat(@"\b", "mu", @"\s*", "online", @"\b"), RegexOptions.IgnoreCase);
+        var scanExtensions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".cs", ".axaml", ".csproj", ".sh", ".py", ".md", ".txt",
+        };
+        var filesToScan = new List<string>
+        {
+            Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "package-client-macos.sh"),
+            Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "test_package_client_macos.py"),
+        };
+        var scanDirs = new[]
+        {
+            Path.Combine(repoRoot, "server", "src", "ClientLauncher.Core"),
+            macOsDir,
+            Path.Combine(repoRoot, "server", "tests", "HNMO.ClientLauncher.MacOs.Tests"),
+        };
+
+        foreach (var dir in scanDirs)
+        {
+            foreach (var file in Directory.EnumerateFiles(dir, "*.*", SearchOption.AllDirectories))
+            {
+                if (!scanExtensions.Contains(Path.GetExtension(file)))
+                {
+                    continue;
+                }
+
+                var normalized = file.Replace('\\', '/');
+                if (normalized.Contains("/bin/", StringComparison.OrdinalIgnoreCase) ||
+                    normalized.Contains("/obj/", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                filesToScan.Add(file);
+            }
+        }
+
+        var hits = filesToScan
+            .Where(File.Exists)
+            .Where(file => bannedRegex.IsMatch(File.ReadAllText(file)))
+            .Select(file => Path.GetRelativePath(repoRoot, file))
+            .ToList();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(hits, Is.Empty, "Found banned original game name in macOS launcher files.");
+            Assert.That(File.Exists(Path.Combine(macOsDir, "Assets", "HNMO.ico")), Is.False, "Duplicate HNMO.ico must not be committed.");
+        });
+    }
+
+    [Test]
+    public void MainWindow_SeasonChips_RenderAllFourRealmsAndHonorHostWorldNames()
+    {
+        if (OperatingSystem.IsLinux() &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) &&
+            string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
+        {
+            return;
+        }
+
+        EnsureAvaloniaInitialized();
+
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-mac-realms-" + Guid.NewGuid().ToString("N"));
+        var clientDir = Path.Combine(tempRoot, "client");
+        var userDir = Path.Combine(tempRoot, "user");
+        Directory.CreateDirectory(clientDir);
+        Directory.CreateDirectory(userDir);
+        var hostCatalog = new[]
+        {
+            new SavedServerEntry
+            {
+                Name = "Host Worlds",
+                Host = "worlds.hnmo.example",
+                Port = 44406,
+                SelectedSeason = "s6",
+                Seasons = new List<ServerSeasonOption>
+                {
+                    new() { Key = "s6", Label = "World 1 — Origin", Port = 44406, Status = "online" },
+                    new() { Key = "s9", Label = "Valhalla", Port = 44506, Status = "online" },
+                    new() { Key = "arena", Label = "Arena PvP", Port = 44606, Status = "online" },
+                    new() { Key = "classic", Label = "Classic Realm", Port = 44706, Status = "online" },
+                },
+            },
+        };
+        ServerCatalog.Save(hostCatalog, ServerCatalog.GetCatalogFilePath(userDir));
+
+        try
+        {
+            var win = new MainWindow(
+                initialJoinUri: null,
+                overrideClientRoot: clientDir,
+                overrideUserDataDir: userDir,
+                autoRefreshOnOpen: false);
+            try
+            {
+                var chipsGrid = win.FindControl<UniformGrid>("SeasonChipsGrid");
+                Assert.That(chipsGrid, Is.Not.Null);
+                var labels = chipsGrid!.Children
+                    .OfType<Button>()
+                    .Select(b => b.Content?.ToString() ?? string.Empty)
+                    .ToArray();
+
+                Assert.That(labels, Is.EqualTo(new[]
+                {
+                    "World 1 — Origin",
+                    "Valhalla",
+                    "Arena PvP",
+                    "Classic Realm",
+                }));
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                try
+                {
+                    Directory.Delete(tempRoot, recursive: true);
+                }
+                catch (IOException)
+                {
+                }
+            }
+        }
     }
 
     [Test]

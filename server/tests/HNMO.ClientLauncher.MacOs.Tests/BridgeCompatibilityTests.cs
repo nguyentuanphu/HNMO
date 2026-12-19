@@ -53,7 +53,7 @@ public sealed class BridgeCompatibilityTests
             {
               "serverId": "0123456789abcdef",
               "name": "Lorencia Origin",
-              "description": "Balanced MU Online realms across S6.3, S9, Arena, and Classic 0.97d",
+              "description": "Balanced HNMO realms across S6.3, S9, Arena, and Classic 0.97d",
               "news": [
                 "Maintenance completed cleanly",
                 "Castle Siege Sunday at 20:00"
@@ -103,7 +103,7 @@ public sealed class BridgeCompatibilityTests
             Assert.That(server.ServerId, Is.EqualTo("0123456789abcdef"));
             Assert.That(server.Name, Is.EqualTo("Lorencia Origin"));
             Assert.That(server.Port, Is.EqualTo(44416));
-            Assert.That(server.Tagline, Is.EqualTo("Balanced MU Online realms across S6.3, S9, Arena, and Classic 0.97d"));
+            Assert.That(server.Tagline, Is.EqualTo("Balanced HNMO realms across S6.3, S9, Arena, and Classic 0.97d"));
             Assert.That(server.WebPlayUrl, Is.EqualTo("https://live.hnmo.example/account.html#play"));
             Assert.That(server.LogoUrl, Is.EqualTo("https://live.hnmo.example/assets/logo.png"));
             Assert.That(server.Seasons.Select(s => s.Key).ToArray(), Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
