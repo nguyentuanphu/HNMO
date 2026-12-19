@@ -153,4 +153,54 @@ public class WebsiteGiftCodesControllerTests
         var result = await this._controller.RedeemAsync(new GiftCodeRedeemRequest("ann", "secret", "AnnKnight", "welcome")).ConfigureAwait(false);
         Assert.That(((ObjectResult)result).StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
     }
+
+    /// <summary>Characters endpoint returns bounded newest-first (max 50) safe history isolated to the signed-in account without salts or other logins.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task CharactersReturnsBoundedSafePerAccountHistoryNewestFirstAsync()
+    {
+        var baseTime = new DateTime(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
+        lock (this._store.Lock)
+        {
+            for (var i = 0; i < 55; i++)
+            {
+                this._store.Data.Log.Insert(0, new GiftCodeLogEntry
+                {
+                    AtUtc = baseTime.AddMinutes(i),
+                    CodeId = $"cid-{i}",
+                    Code = $"CODE{i}",
+                    Login = "ann",
+                    CharacterId = "ann-char-id",
+                    CharacterName = "AnnKnight",
+                    Source = i % 2 == 0 ? "website" : "game",
+                    Reference = $"secret-ref-{i}",
+                });
+            }
+
+            this._store.Data.Log.Insert(0, new GiftCodeLogEntry
+            {
+                AtUtc = baseTime.AddMinutes(99),
+                CodeId = "other-cid",
+                Code = "OTHERSECRET",
+                Login = "bobSecretLogin",
+                CharacterId = "bob-char-id",
+                CharacterName = "BobKnight",
+                Source = "website",
+                Reference = "bob-ref",
+            });
+            this._store.Changed();
+            this._store.SaveIfChanged();
+        }
+
+        var result = (OkObjectResult)await this._controller.CharactersAsync(new GiftCodeAccountRequest("ann", "secret")).ConfigureAwait(false);
+        var json = JsonSerializer.Serialize(result.Value, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        Assert.That(json, Does.Not.Contain(this._store.Data.IdentitySalt).And.Not.Contain("identitySalt").And.Not.Contain("bobSecretLogin").And.Not.Contain("OTHERSECRET").And.Not.Contain("secret-ref"));
+
+        using var doc = JsonDocument.Parse(json);
+        var history = doc.RootElement.GetProperty("history");
+        Assert.That(history.GetArrayLength(), Is.EqualTo(50));
+        Assert.That(history[0].GetProperty("code").GetString(), Is.EqualTo("CODE54"));
+        Assert.That(history[0].GetProperty("characterName").GetString(), Is.EqualTo("AnnKnight"));
+        Assert.That(history[49].GetProperty("code").GetString(), Is.EqualTo("CODE5"));
+    }
 }

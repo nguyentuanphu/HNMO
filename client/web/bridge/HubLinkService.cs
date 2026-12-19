@@ -205,29 +205,93 @@ internal sealed class HubLinkService
     /// </summary>
     /// <param name="ct">Request cancellation token.</param>
     /// <returns>Updated verified <see cref="HostHubLinkStatus"/> containing no secrets.</returns>
+    /// <summary>Gets the current offline status and proactively refreshes when folder-mismatched or nearing the 35-day expiry window while online.</summary>
+    /// <param name="ct">Request cancellation token.</param>
+    /// <returns>Updated verified <see cref="HostHubLinkStatus"/> containing no secrets.</returns>
     public async Task<HostHubLinkStatus> GetStatusAndSyncFolderIfOnlineAsync(CancellationToken ct)
     {
         var current = this.GetStatus();
         if (!current.IsLinked
-            || !current.FolderMismatchWarning
             || string.IsNullOrEmpty(HostAccountLinkStore.TryReadAccountToken(this._stateFile))
             || !TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out _, out _))
         {
             return current;
         }
 
+        var now = this._timeProvider.GetUtcNow();
+        var needsProactiveRefresh = current.FolderMismatchWarning || this.IsDueForProactiveRefresh(now);
+        if (!needsProactiveRefresh || now < this._nextAutoRefreshAttemptUtc)
+        {
+            return current;
+        }
+
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeoutCts.CancelAfter(UnlinkTimeout);
+        timeoutCts.CancelAfter(AutoRefreshTimeout);
         try
         {
-            _ = await this.RefreshAsync(timeoutCts.Token).ConfigureAwait(false);
+            _ = await this.RefreshCoreAsync(isAutomatic: true, timeoutCts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            this._logger.LogDebug("Silent Hub folder-sync refresh timed out; keeping valid same-machine link status.");
+            this.SetAutoRefreshCooldown(now + AutoRefreshFailureCooldown);
+            this._logger.LogDebug("Proactive Hub-link refresh timed out; using offline-verified receipt.");
         }
 
         return this.GetStatus();
+    }
+
+    /// <summary>Starts the background Hub-link cadence loop (once per instance) to renew receipts before the 35-day expiry ceiling.</summary>
+    /// <param name="interval">Polling interval between checks.</param>
+    /// <param name="stopping">Cancellation token signalled on host shutdown.</param>
+    /// <param name="initialDelay">Optional delay before the first background tick (defaults to <paramref name="interval"/>).</param>
+    public void Start(TimeSpan interval, CancellationToken stopping, TimeSpan? initialDelay = null)
+    {
+        if (Interlocked.Exchange(ref this._backgroundStarted, 1) != 0)
+        {
+            return;
+        }
+
+        var effectiveInterval = interval > TimeSpan.Zero ? interval : DefaultBackgroundRefreshInterval;
+        var firstDelay = initialDelay is { } delay && delay >= TimeSpan.Zero ? delay : effectiveInterval;
+        _ = Task.Run(async () =>
+        {
+            if (firstDelay > TimeSpan.Zero)
+            {
+                try
+                {
+                    await Task.Delay(firstDelay, stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+
+            while (!stopping.IsCancellationRequested)
+            {
+                try
+                {
+                    await this.GetStatusAndSyncFolderIfOnlineAsync(stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    this._logger.LogDebug(ex, "Background Hub-link refresh tick skipped; local offline link remains valid.");
+                }
+
+                try
+                {
+                    await Task.Delay(effectiveInterval, stopping).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+        });
     }
 
     /// <summary>Starts a PKCE S256 host-link sign-in session with the configured HNMO Hub origin.</summary>
@@ -551,61 +615,89 @@ internal sealed class HubLinkService
     /// <summary>Refreshes the bound host link against Hub and clears local proof immediately if Hub returns <c>409 not-linked</c>.</summary>
     /// <param name="ct">Request cancellation token.</param>
     /// <returns>HTTP status code and updated offline-verified link status.</returns>
-    public async Task<HubLinkResponse> RefreshAsync(CancellationToken ct)
+    public Task<HubLinkResponse> RefreshAsync(CancellationToken ct)
+        => this.RefreshCoreAsync(isAutomatic: false, ct);
+
+    private async Task<HubLinkResponse> RefreshCoreAsync(bool isAutomatic, CancellationToken ct)
     {
-        var current = this.GetStatus();
-        var accountToken = HostAccountLinkStore.TryReadAccountToken(this._stateFile);
-        if (!current.IsLinked || string.IsNullOrEmpty(accountToken))
-        {
-            return StatusResponse(current);
-        }
-
-        if (!TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out var hubOrigin, out _))
-        {
-            return StatusResponse(current);
-        }
-
-        var machine = this._machineIdProvider();
-        var legacyMachine = this._legacyMachineIdProvider();
-        var folder = this._folderCodeProvider();
-
+        await this._refreshGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            var client = this._httpClientFactory();
-            using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(hubOrigin!, "/api/account/host-link/refresh"))
+            var now = this._timeProvider.GetUtcNow();
+            if (isAutomatic && now < this._nextAutoRefreshAttemptUtc)
             {
-                Content = JsonContent.Create(new
-                {
-                    machine,
-                    legacyMachine = string.IsNullOrWhiteSpace(legacyMachine) ? null : legacyMachine,
-                    folder = string.IsNullOrWhiteSpace(folder) ? null : folder,
-                }),
-            };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
-            req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");
-
-            using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
-            if (resp.StatusCode == HttpStatusCode.Conflict)
-            {
-                long? revokedRev = null;
-                try
-                {
-                    var conflictJson = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
-                    if (conflictJson?["rev"] is JsonValue revVal && revVal.TryGetValue<long>(out var revNum))
-                    {
-                        revokedRev = revNum;
-                    }
-                }
-                catch (JsonException)
-                {
-                }
-
-                HostAccountLinkStore.RecordRevokedRevisionAndClearLink(this._stateFile, revokedRev);
                 return StatusResponse(this.GetStatus());
             }
 
-            if (resp.IsSuccessStatusCode)
+            var current = this.GetStatus();
+            var accountToken = HostAccountLinkStore.TryReadAccountToken(this._stateFile);
+            if (!current.IsLinked || string.IsNullOrEmpty(accountToken))
             {
+                return StatusResponse(current);
+            }
+
+            if (!TryParseSafeHubOrigin(this._hubUrlProvider(), this._allowTestOverrides, out var hubOrigin, out _))
+            {
+                return StatusResponse(current);
+            }
+
+            var machine = this._machineIdProvider();
+            var legacyMachine = this._legacyMachineIdProvider();
+            var folder = this._folderCodeProvider();
+
+            try
+            {
+                var client = this._httpClientFactory();
+                using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(hubOrigin!, "/api/account/host-link/refresh"))
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        machine,
+                        legacyMachine = string.IsNullOrWhiteSpace(legacyMachine) ? null : legacyMachine,
+                        folder = string.IsNullOrWhiteSpace(folder) ? null : folder,
+                    }),
+                };
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accountToken);
+                req.Headers.TryAddWithoutValidation("x-hnmo-account", "1");
+
+                using var resp = await client.SendAsync(req, ct).ConfigureAwait(false);
+                if (resp.StatusCode == HttpStatusCode.Conflict)
+                {
+                    long? revokedRev = null;
+                    try
+                    {
+                        var conflictJson = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
+                        if (conflictJson?["rev"] is JsonValue revVal && revVal.TryGetValue<long>(out var revNum))
+                        {
+                            revokedRev = revNum;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                    }
+
+                    HostAccountLinkStore.RecordRevokedRevisionAndClearLink(this._stateFile, revokedRev);
+                    this.SetAutoRefreshCooldown(DateTimeOffset.MinValue);
+                    return StatusResponse(this.GetStatus());
+                }
+
+                if (resp.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var retrySeconds = ResolveAutoRefreshRetryAfterSeconds(resp, now);
+                    this.SetAutoRefreshCooldown(now.AddSeconds(retrySeconds));
+                    return StatusResponse(this.GetStatus());
+                }
+
+                if (!resp.IsSuccessStatusCode)
+                {
+                    if ((int)resp.StatusCode >= 500 || resp.StatusCode == HttpStatusCode.RequestTimeout)
+                    {
+                        this.SetAutoRefreshCooldown(now + AutoRefreshFailureCooldown);
+                    }
+
+                    return StatusResponse(this.GetStatus());
+                }
+
                 var okJson = JsonNode.Parse(await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false)) as JsonObject;
                 var hostLinkObj = okJson?["hostLink"] as JsonObject;
                 if (hostLinkObj is not null)
@@ -617,7 +709,7 @@ internal sealed class HubLinkService
                     if (keyResolution.ErrorResponse is null)
                     {
                         var verifyNow = this._timeProvider.GetUtcNow();
-                        _ = this._allowTestOverrides && this._testStoreHooks is { } hooks
+                        var saved = this._allowTestOverrides && this._testStoreHooks is { } hooks
                             ? hooks.TrySaveVerifiedLink(
                                 this._stateFile,
                                 payload,
@@ -643,16 +735,33 @@ internal sealed class HubLinkService
                                 overridePublicKeyPem: null,
                                 out _,
                                 pinnedPublicKeyPem: null);
+                        if (saved)
+                        {
+                            this.SetAutoRefreshCooldown(DateTimeOffset.MinValue);
+                        }
+                        else
+                        {
+                            this.SetAutoRefreshCooldown(now + AutoRefreshFailureCooldown);
+                        }
                     }
                 }
             }
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
-        {
-            this._logger.LogDebug(ex, "Hub link refresh skipped while offline.");
-        }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
+            {
+                this.SetAutoRefreshCooldown(now + AutoRefreshFailureCooldown);
+                this._logger.LogDebug(ex, "Hub link refresh skipped while offline.");
+            }
 
-        return StatusResponse(this.GetStatus());
+            return StatusResponse(this.GetStatus());
+        }
+        finally
+        {
+            this._refreshGate.Release();
+        }
     }
 
     /// <summary>
@@ -982,6 +1091,41 @@ internal sealed class HubLinkService
 
             this._sessions.TryRemove(oldest, out _);
         }
+    }
+
+    private static readonly TimeSpan RefreshBeforeExpiryWindow = TimeSpan.FromDays(10);
+    private static readonly TimeSpan AutoRefreshFailureCooldown = TimeSpan.FromHours(1);
+    private static readonly TimeSpan AutoRefreshTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultBackgroundRefreshInterval = TimeSpan.FromHours(6);
+
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
+    private long _nextAutoRefreshAttemptTicks = DateTimeOffset.MinValue.UtcTicks;
+    private int _backgroundStarted;
+
+    private DateTimeOffset _nextAutoRefreshAttemptUtc => new(Interlocked.Read(ref this._nextAutoRefreshAttemptTicks), TimeSpan.Zero);
+
+    private void SetAutoRefreshCooldown(DateTimeOffset untilUtc)
+        => Interlocked.Exchange(ref this._nextAutoRefreshAttemptTicks, untilUtc.UtcTicks);
+
+    private bool IsDueForProactiveRefresh(DateTimeOffset nowUtc)
+    {
+        var link = HostAccountLinkStore.TryReadCurrentLink(this._stateFile);
+        return link?.ExpiresAtUtc is { } expiresAt && expiresAt - nowUtc <= RefreshBeforeExpiryWindow;
+    }
+
+    private static int ResolveAutoRefreshRetryAfterSeconds(HttpResponseMessage response, DateTimeOffset nowUtc)
+    {
+        if (response.Headers.RetryAfter?.Delta is { } delta)
+        {
+            return Math.Max(MinPollIntervalSeconds, (int)Math.Ceiling(delta.TotalSeconds));
+        }
+
+        if (response.Headers.RetryAfter?.Date is { } retryDate)
+        {
+            return Math.Max(MinPollIntervalSeconds, (int)Math.Ceiling((retryDate - nowUtc).TotalSeconds));
+        }
+
+        return (int)AutoRefreshFailureCooldown.TotalSeconds;
     }
 
     internal sealed record HubLinkResponse(int StatusCode, object Body);

@@ -718,6 +718,265 @@ public sealed class HubLinkEndpointsTests
 #endif
     }
 
+    /// <summary>Proactively refreshes linked receipts approaching their 35-day ceiling while staying idle well before the window.</summary>
+    [Test]
+    public async Task ProactiveRefreshRenewsBeforeExpiryWindowAndAvoidsEarlyHubCallsAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 2, 0, 0, TimeSpan.Zero));
+        var (rev1Payload, rev1Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_auto",
+            ["maskedEmail"] = "a***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 1,
+            ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            Path.Combine(this._save, HubFolderLimits.StateFileName),
+            rev1Payload,
+            rev1Sig,
+            "k1",
+            "tok_auto",
+            TestMachine,
+            TestLegacyMachine,
+            TestFolder,
+            clock.GetUtcNow(),
+            this._publicKeyPem,
+            out _);
+
+        var (rev2Payload, rev2Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_auto",
+            ["maskedEmail"] = "a***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 2,
+            ["issuedAtUtc"] = clock.GetUtcNow().AddDays(22).ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(52).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+
+        var refreshCalls = 0;
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/account/host-link/refresh")
+            {
+                refreshCalls++;
+                return Task.FromResult(JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["hostLink"] = new JsonObject { ["payload"] = rev2Payload, ["signature"] = rev2Sig, ["keyId"] = "k1" },
+                }));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        });
+
+        await using var host = await this.StartTestHostAsync(handler, clock);
+
+        // Day 10: 20 days remaining (> 10-day window) -> zero refresh calls.
+        clock.Advance(TimeSpan.FromDays(10));
+        var mid = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(mid["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(refreshCalls, Is.EqualTo(0));
+
+        // Day 22: 8 days remaining (<= 10-day window) -> proactive refresh renews to rev 2 (expires day 52).
+        clock.Advance(TimeSpan.FromDays(12));
+        var nearExpiry = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(nearExpiry["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(refreshCalls, Is.EqualTo(1));
+
+        // Day 35: past original 30-day cutoff, still offline-valid and no duplicate refresh while outside new window.
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        clock.Advance(TimeSpan.FromDays(13));
+        var pastOriginal = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(pastOriginal["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(refreshCalls, Is.EqualTo(1));
+    }
+
+    /// <summary>Transient 5xx / 429 / offline proactive refresh preserves valid local proof and applies cooldown.</summary>
+    [Test]
+    public async Task ProactiveRefreshTransientFailureOrRateLimitPreservesLocalLinkAndAppliesCooldownAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 2, 0, 0, TimeSpan.Zero));
+        var (rev1Payload, rev1Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_cool",
+            ["maskedEmail"] = "c***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 1,
+            ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            Path.Combine(this._save, HubFolderLimits.StateFileName),
+            rev1Payload,
+            rev1Sig,
+            "k1",
+            "tok_cool",
+            TestMachine,
+            TestLegacyMachine,
+            TestFolder,
+            clock.GetUtcNow(),
+            this._publicKeyPem,
+            out _);
+
+        var (rev2Payload, rev2Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_cool",
+            ["maskedEmail"] = "c***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 2,
+            ["issuedAtUtc"] = clock.GetUtcNow().AddDays(25).ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(55).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+
+        var calls = 0;
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            calls++;
+            if (calls == 1)
+            {
+                var limited = JsonResp(HttpStatusCode.TooManyRequests, new JsonObject { ["error"] = "rate_limited" });
+                limited.Headers.TryAddWithoutValidation("Retry-After", "180");
+                return Task.FromResult(limited);
+            }
+
+            return Task.FromResult(JsonResp(HttpStatusCode.OK, new JsonObject
+            {
+                ["hostLink"] = new JsonObject { ["payload"] = rev2Payload, ["signature"] = rev2Sig, ["keyId"] = "k1" },
+            }));
+        });
+
+        await using var host = await this.StartTestHostAsync(handler, clock);
+        clock.Advance(TimeSpan.FromDays(25));
+
+        // 1st check hits 429 Retry-After: 180 -> keeps local link valid.
+        var first = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(first["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+
+        // Within Retry-After window -> no Hub spam!
+        clock.Advance(TimeSpan.FromSeconds(60));
+        var throttled = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(throttled["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(calls, Is.EqualTo(1));
+
+        // After Retry-After elapses -> retries cleanly and updates receipt.
+        clock.Advance(TimeSpan.FromSeconds(130));
+        var recovered = await GetJsonAsync(host.Client, "/api/control/hub-link/status");
+        Assert.That(recovered["isLinked"]?.GetValue<bool>(), Is.True);
+        Assert.That(calls, Is.EqualTo(2));
+    }
+
+    /// <summary>Background HubLinkService cadence refreshes receipts inside the 35-day window and stops cleanly on shutdown.</summary>
+    [Test]
+    public async Task BackgroundStartLoopRefreshesExpiringReceiptAndStopsCleanlyAsync()
+    {
+        var clock = new MutableTimeProvider(new DateTimeOffset(2026, 12, 18, 2, 0, 0, TimeSpan.Zero));
+        var (rev1Payload, rev1Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_bg",
+            ["maskedEmail"] = "b***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 1,
+            ["issuedAtUtc"] = clock.GetUtcNow().ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(30).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+        HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey(
+            Path.Combine(this._save, HubFolderLimits.StateFileName),
+            rev1Payload,
+            rev1Sig,
+            "k1",
+            "tok_bg",
+            TestMachine,
+            TestLegacyMachine,
+            TestFolder,
+            clock.GetUtcNow(),
+            this._publicKeyPem,
+            out _);
+
+        var (rev2Payload, rev2Sig) = this.SignReceipt(new JsonObject
+        {
+            ["v"] = 1,
+            ["iss"] = "hnmo-hub",
+            ["accountId"] = "acc_bg",
+            ["maskedEmail"] = "b***@gmail.com",
+            ["authMethods"] = new JsonArray("google"),
+            ["machine"] = TestMachine,
+            ["folder"] = TestFolder,
+            ["rev"] = 2,
+            ["issuedAtUtc"] = clock.GetUtcNow().AddDays(24).ToString("O"),
+            ["expiresAtUtc"] = clock.GetUtcNow().AddDays(54).ToString("O"),
+            ["unlimitedSeasons"] = true,
+        });
+
+        var refreshed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var hubClient = new HttpClient(new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/account/host-link/refresh")
+            {
+                refreshed.TrySetResult(true);
+                return Task.FromResult(JsonResp(HttpStatusCode.OK, new JsonObject
+                {
+                    ["hostLink"] = new JsonObject { ["payload"] = rev2Payload, ["signature"] = rev2Sig, ["keyId"] = "k1" },
+                }));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }));
+
+        var service = HubLinkService.CreateForTests(
+            this._save,
+            () => hubClient,
+            NullLogger.Instance,
+            clock,
+            () => TestMachine,
+            () => TestLegacyMachine,
+            () => TestFolder,
+            () => DeveloperHubAddress.Url,
+            this._publicKeyPem,
+            testStoreHooks: new HubLinkService.TestStoreHooks(
+                HNMO.Integrity.HostAccountLinkStore.ReadStatusWithTestKey,
+                HNMO.Integrity.HostAccountLinkStore.TrySaveVerifiedLinkWithTestKey));
+
+        clock.Advance(TimeSpan.FromDays(24));
+        using var stopCts = new CancellationTokenSource();
+        service.Start(TimeSpan.FromMilliseconds(20), stopCts.Token);
+
+        await refreshed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(50);
+        await stopCts.CancelAsync();
+
+        var updatedLink = HNMO.Integrity.HostAccountLinkStore.TryReadCurrentLink(Path.Combine(this._save, HubFolderLimits.StateFileName));
+        Assert.That(updatedLink, Is.Not.Null);
+        Assert.That(updatedLink!.Revision, Is.EqualTo(2));
+        Assert.That(updatedLink.ExpiresAtUtc, Is.GreaterThan(clock.GetUtcNow().AddDays(25)));
+    }
+
     private async Task<JsonObject> GetJsonAsync(HttpClient client, string path)
     {
         using var req = new HttpRequestMessage(HttpMethod.Get, path);

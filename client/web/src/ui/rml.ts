@@ -14,6 +14,82 @@ const ROOT = '/data/Interface/RmlUi';
 const THEMES: Record<string, string | null> = { classic: 'legacy', legacy: null, modern: null }; // a theme and the one it inherits from
 export const REFERENCE_HEIGHT = 480; // the interface is laid out for a 640x480 screen and scaled up
 
+const PASSIVE_DOCUMENTS = new Set([
+  'main_frame', 'mu_helper_bar', 'buff_strip', 'hud_status', 'map_name',
+  'party_list', 'tooltip', 'loading', 'server_select', 'char_sel_main',
+  'hnmo_onboarding', 'doppelganger_frame', 'empire_guardian_timer',
+  'cursed_temple_system', 'chat_log', 'chat_input', 'system_log', 'master_level_band',
+  'ultimate_autoplay_window', 'blood_castle_time', 'chaos_castle_time',
+  'duel_window', 'duel_watch_frame', 'duel_watch_spectators',
+  'siege_warfare', 'crywolf',
+]);
+
+/** True when touch UI controls are active via modern HUD body class or coarse pointer. */
+export function isTouchViewport(): boolean {
+  return typeof document !== 'undefined' && (
+    document.body.classList.contains('hnmo-modern-hud') ||
+    (typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches ?? false))
+  );
+}
+
+const openRmlRoots = new Set<HTMLElement>();
+let bodyClassObserverInstalled = false;
+
+function syncRmlTouchRoots(): void {
+  if (typeof document === 'undefined' || !document.body) return;
+  const active = document.body.classList.contains('hnmo-modern-hud');
+  for (const root of openRmlRoots) {
+    if (!root.isConnected) { openRmlRoots.delete(root); continue; }
+    root.classList.toggle('hnmo-modern-hud', active);
+  }
+}
+
+function ensureBodyClassObserver(): void {
+  if (bodyClassObserverInstalled || typeof document === 'undefined' || !document.body) return;
+  bodyClassObserverInstalled = true;
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(syncRmlTouchRoots).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', syncRmlTouchRoots);
+  }
+}
+const activeOverlayDocs = new Set<HTMLElement>();
+
+/** Updates `data-panel-open="true"` on `body` and `#mobileHud` when any interactive modal/panel is open. */
+export function syncOpenPanelState(): void {
+  if (
+    typeof document === 'undefined'
+    || !document.body
+    || typeof document.querySelector !== 'function'
+    || typeof document.body.setAttribute !== 'function'
+    || typeof document.body.removeAttribute !== 'function'
+  ) {
+    return;
+  }
+  let hasVisibleOverlayDoc = false;
+  for (const el of activeOverlayDocs) {
+    if (!el.isConnected) {
+      activeOverlayDocs.delete(el);
+      continue;
+    }
+    if (!el.hidden && el.style.display !== 'none') {
+      hasVisibleOverlayDoc = true;
+    }
+  }
+  const domOverlayOpen = Boolean(
+    document.querySelector('#mobileHudSheet:not([hidden]), #guide:not([hidden]), .hnmo-modal:not([hidden]), .hnmo-panel-backdrop:not([hidden])'),
+  );
+  const open = hasVisibleOverlayDoc || domOverlayOpen;
+  if (open) document.body.setAttribute('data-panel-open', 'true');
+  else document.body.removeAttribute('data-panel-open');
+  const hud = document.getElementById('mobileHud');
+  if (hud) {
+    if (open) hud.setAttribute('data-panel-open', 'true');
+    else hud.removeAttribute('data-panel-open');
+  }
+}
+
 // A window's data model: the values the RML binds to and its event handlers. The view calls
 // __update after an event so the bindings show the new values.
 export type RmlModel = Record<string, unknown> & { __update?: () => void };
@@ -613,6 +689,22 @@ const BASE_CSS = `
 :where(.rml-body) :where(.counter-scaled) { transform: scale(calc(1 / var(--root-scale, 1))); }
 :where(.rml-body) :where(button, input) { font: inherit; }
 .rml-body .hidden { display: none !important; }
+@media (pointer: coarse) and (max-height: 520px), (pointer: coarse) and (max-width: 820px) {
+  .rml-body:not(.stage):not(.hud-board) #panel {
+    max-width: calc((100vw - 16px) / var(--root-scale, 1));
+    max-height: calc((100vh - 20px) / var(--root-scale, 1));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
+@media (max-height: 520px), (max-width: 820px) {
+  .rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel {
+    max-width: calc((100vw - 16px) / var(--root-scale, 1));
+    max-height: calc((100vh - 20px) / var(--root-scale, 1));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+}
 /* A root the web scales as a whole (the 640x480 board stretched to the window, --board-scale): a
    .stage / .hud-board inside counter-scales its text by the whole scale, as on the desktop. */
 .rml-body .stage { --root-scale: calc(var(--ui-scale, 1) * var(--board-scale, 1)); }
@@ -701,14 +793,23 @@ export function sceneRemPx(width: number, height: number, sceneWidth?: number): 
 }
 
 export interface OpenDocumentOptions {
+  /** Element receiving `.rml-document` host; defaults to `document.body`. */
   parent?: HTMLElement;
+  /** Scale factor written to `--root-scale`. */
   scale?: number;
   /** A scene window's width in original pixels on a narrow screen (sceneRemPx), asked again at each layout. */
   sceneWidth?: () => number;
+  /** True for non-blocking overlays that must not suppress touch combat controls. */
+  passive?: boolean;
 }
 
-export async function openDocument(name: string, model: RmlModel, { parent = document.body as HTMLElement, scale = 1, sceneWidth }: OpenDocumentOptions = {}): Promise<RmlDocument> {
+export async function openDocument(
+  name: string,
+  model: RmlModel,
+  { parent = document.body as HTMLElement, scale = 1, sceneWidth, passive = false }: OpenDocumentOptions = {},
+): Promise<RmlDocument> {
   const { xml, css } = await prepareDocument(name, true);
+  ensureBodyClassObserver();
 
   const host = document.createElement('div');
   host.className = `rml-document rml-${name}`;
@@ -718,6 +819,8 @@ export async function openDocument(name: string, model: RmlModel, { parent = doc
   shadow.append(style);
   const root = document.createElement('div');
   root.className = `rml-body ${xml.body.className}`;
+  root.classList.toggle('hnmo-modern-hud', document.body.classList.contains('hnmo-modern-hud'));
+  openRmlRoots.add(root);
   root.style.setProperty('--root-scale', String(scale));
   if (xml.body.id) root.id = xml.body.id;
   for (const child of [...xml.body.childNodes]) root.append(document.importNode(child, true));
@@ -777,11 +880,24 @@ export async function openDocument(name: string, model: RmlModel, { parent = doc
   model.__update = update;
   update();
   parent.append(host);
+  const tracksOverlay = !passive && !PASSIVE_DOCUMENTS.has(name);
+  if (!tracksOverlay) host.dataset.passive = 'true';
+  if (tracksOverlay) {
+    activeOverlayDocs.add(host);
+    syncOpenPanelState();
+  }
   return {
     host, root, update,
     $: <E extends HTMLElement = HTMLElement>(selector: string) => shadow.querySelector<E>(selector),
     setScale(value: number) { root.style.setProperty('--root-scale', String(value)); },
-    close() { host.remove(); },
+    close() {
+      openRmlRoots.delete(root);
+      host.remove();
+      if (tracksOverlay) {
+        activeOverlayDocs.delete(host);
+        syncOpenPanelState();
+      }
+    },
   };
 }
 

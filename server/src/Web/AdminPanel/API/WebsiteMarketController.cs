@@ -32,11 +32,12 @@ public sealed class WebsiteMarketController(
     IDataSource<GameConfiguration> gameConfigurationSource,
     IServerProvider serverProvider,
     ILogger<WebsiteMarketController> logger,
-    ILoginServer? loginServer = null) : ControllerBase
+    ILoginServer? loginServer = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> PurchaseGates = new(StringComparer.Ordinal);
 
-    private readonly CashShopCoinService _coinService = new(persistence, gameConfigurationSource);
+    private readonly CashShopCoinService _coinService = new(persistence, gameConfigurationSource, sharedPersistence);
 
     /// <summary>Gets the public item market listings and rules.</summary>
     /// <returns>Plain-ASCII JSON.</returns>
@@ -70,7 +71,7 @@ public sealed class WebsiteMarketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -96,7 +97,7 @@ public sealed class WebsiteMarketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -150,7 +151,7 @@ public sealed class WebsiteMarketController(
                 return this.Conflict(new { error = "online" });
             }
 
-            return await this.BuyLockedAsync(engine, context, account, request.ListingId, cancellationToken).ConfigureAwait(false);
+            return await this.BuyLockedAsync(engine, configuration, context, account, request.ListingId, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -163,7 +164,7 @@ public sealed class WebsiteMarketController(
         }
     }
 
-    private async Task<IActionResult> BuyLockedAsync(MarketEngine engine, IPlayerContext context, Account account, string listingId, CancellationToken cancellationToken)
+    private async Task<IActionResult> BuyLockedAsync(MarketEngine engine, GameConfiguration configuration, IPlayerContext context, Account account, string listingId, CancellationToken cancellationToken)
     {
         var claim = engine.TryClaimForBuy(account.LoginName, listingId, DateTime.UtcNow);
         if (claim.Result != MarketClaimResult.Claimed || claim.Listing is null)
@@ -208,91 +209,127 @@ public sealed class WebsiteMarketController(
 
             var coinType = ToCoinType(listing.Currency);
             var now = DateTime.UtcNow;
-            var pending = (await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false))
-                .Where(g => g.CoinType == coinType)
-                .ToList();
-            var baseBalance = GetAccountCoins(account, coinType);
-            var available = Math.Max(0L, baseBalance + pending.Sum(g => (long)g.Amount));
-
-            if (available < listing.Price)
+            var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+            var useSharedCoins = SharedPersistenceResolver.IsSeparateProvider(persistence, shared);
+            if (useSharedCoins)
             {
-                return await this.ActionResponseAsync(
-                    engine,
-                    context,
-                    account,
-                    "InsufficientFunds",
-                    $"Not enough {listing.Currency} ({listing.Price:N0} needed).",
-                    $"Không đủ {listing.Currency} (cần {listing.Price:N0}).",
-                    cancellationToken).ConfigureAwait(false);
+                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, configuration, account, now, cancellationToken).ConfigureAwait(false);
             }
 
-            var newBalance = checked((int)(baseBalance + pending.Sum(g => (long)g.Amount) - listing.Price));
-            SetAccountCoins(account, coinType, newBalance);
-            foreach (var p in pending)
+            IPlayerContext coinContext = context;
+            IPlayerContext? ownedSharedContext = null;
+            Account coinAccount = account;
+            if (useSharedCoins)
             {
-                p.AppliedAt = now;
+                ownedSharedContext = shared.CreateNewPlayerContext(configuration);
+                coinContext = ownedSharedContext;
+                coinAccount = await ownedSharedContext.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) ?? account;
             }
 
-            var receipt = context.CreateNew<CashShopCoinGrant>();
-            receipt.AccountId = account.GetId();
-            receipt.CoinType = coinType;
-            receipt.Amount = -listing.Price;
-            receipt.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase);
-            receipt.Reference = $"market-buy:{listing.Id}";
-            receipt.GrantedBy = "HNMO Item Market";
-            receipt.CreatedAt = now;
-            receipt.AppliedAt = now;
-
-            if (!await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+            try
             {
-                return await this.ActionResponseAsync(
-                    engine,
-                    context,
-                    account,
-                    "PaymentFailed",
-                    "Could not deduct coins; purchase rolled back.",
-                    "Không thể trừ coin; giao dịch đã hoàn tác.",
-                    cancellationToken).ConfigureAwait(false);
-            }
+                var pending = (await coinContext.GetPendingCashShopCoinGrantsAsync(coinAccount.GetId(), cancellationToken).ConfigureAwait(false))
+                    .Where(g => g.CoinType == coinType)
+                    .ToList();
+                var baseBalance = GetAccountCoins(coinAccount, coinType);
+                var available = Math.Max(0L, baseBalance + pending.Sum(g => (long)g.Amount));
 
-            if (claim.NetAmount > 0)
-            {
-                var sellerPaid = false;
-                try
+                if (available < listing.Price)
                 {
-                    var (sellerStatus, _) = await this._coinService.GrantAsync(
-                        listing.SellerLogin,
-                        coinType,
-                        claim.NetAmount,
-                        CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale),
-                        $"market:{listing.Id}",
-                        "HNMO Item Market",
-                        CancellationToken.None).ConfigureAwait(false);
-                    sellerPaid = sellerStatus is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted;
-                    if (!sellerPaid)
-                    {
-                        logger.LogError("Item Market (website): the seller {Seller} was not paid {Amount} {Coin} for listing {ListingId} ({Status}); rolling back buyer debit.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, sellerStatus);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    logger.LogError(ex, "Item Market (website): the seller {Seller} was not paid for listing {ListingId}; rolling back buyer debit.", listing.SellerLogin, listing.Id);
+                    return await this.ActionResponseAsync(
+                        engine,
+                        context,
+                        account,
+                        "InsufficientFunds",
+                        $"Not enough {listing.Currency} ({listing.Price:N0} needed).",
+                        $"Không đủ {listing.Currency} (cần {listing.Price:N0}).",
+                        cancellationToken).ConfigureAwait(false);
                 }
 
-                if (!sellerPaid)
+                var newBalance = checked((int)(baseBalance + pending.Sum(g => (long)g.Amount) - listing.Price));
+                SetAccountCoins(coinAccount, coinType, newBalance);
+                foreach (var p in pending)
                 {
-                    SetAccountCoins(account, coinType, checked(GetAccountCoins(account, coinType) + listing.Price));
-                    await context.DeleteAsync(receipt).ConfigureAwait(false);
-                    await context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                    p.AppliedAt = now;
+                }
+
+                var receipt = coinContext.CreateNew<CashShopCoinGrant>();
+                receipt.AccountId = coinAccount.GetId();
+                receipt.CoinType = coinType;
+                receipt.Amount = -listing.Price;
+                receipt.Reason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase);
+                receipt.Reference = $"market-buy:{listing.Id}";
+                receipt.GrantedBy = "HNMO Item Market";
+                receipt.CreatedAt = now;
+                receipt.AppliedAt = now;
+
+                if (!await coinContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
+                {
                     return await this.ActionResponseAsync(
                         engine,
                         context,
                         account,
                         "PaymentFailed",
-                        "Could not pay seller; purchase rolled back.",
-                        "Không thể trả coin cho người bán; giao dịch đã hoàn tác.",
+                        "Could not deduct coins; purchase rolled back.",
+                        "Không thể trừ coin; giao dịch đã hoàn tác.",
                         cancellationToken).ConfigureAwait(false);
                 }
+
+                if (useSharedCoins)
+                {
+                    SetAccountCoins(account, coinType, newBalance);
+                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                if (claim.NetAmount > 0)
+                {
+                    var sellerPaid = false;
+                    try
+                    {
+                        var (sellerStatus, _) = await this._coinService.GrantAsync(
+                            listing.SellerLogin,
+                            coinType,
+                            claim.NetAmount,
+                            CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketSale),
+                            $"market:{listing.Id}",
+                            "HNMO Item Market",
+                            CancellationToken.None).ConfigureAwait(false);
+                        sellerPaid = sellerStatus is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted;
+                        if (!sellerPaid)
+                        {
+                            logger.LogError("Item Market (website): the seller {Seller} was not paid {Amount} {Coin} for listing {ListingId} ({Status}); rolling back buyer debit.", listing.SellerLogin, claim.NetAmount, coinType, listing.Id, sellerStatus);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogError(ex, "Item Market (website): the seller {Seller} was not paid for listing {ListingId}; rolling back buyer debit.", listing.SellerLogin, listing.Id);
+                    }
+
+                    if (!sellerPaid)
+                    {
+                        SetAccountCoins(coinAccount, coinType, checked(GetAccountCoins(coinAccount, coinType) + listing.Price));
+                        await coinContext.DeleteAsync(receipt).ConfigureAwait(false);
+                        await coinContext.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                        if (useSharedCoins)
+                        {
+                            SetAccountCoins(account, coinType, GetAccountCoins(coinAccount, coinType));
+                            await context.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                        }
+
+                        return await this.ActionResponseAsync(
+                            engine,
+                            context,
+                            account,
+                            "PaymentFailed",
+                            "Could not pay seller; purchase rolled back.",
+                            "Không thể trả coin cho người bán; giao dịch đã hoàn tác.",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            finally
+            {
+                ownedSharedContext?.Dispose();
             }
 
             engine.FinalizePurchase(
@@ -363,7 +400,7 @@ public sealed class WebsiteMarketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -404,16 +441,8 @@ public sealed class WebsiteMarketController(
         _ => CashShopCoinType.GoblinPoints,
     };
 
-    private static async Task<Account?> AuthenticateAsync(IPlayerContext context, string? loginName, string? password, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken);
 
     private async Task<IActionResult> ActionResponseAsync(
         MarketEngine engine,
@@ -435,15 +464,35 @@ public sealed class WebsiteMarketController(
         CancellationToken cancellationToken)
     {
         var live = await this.FindOnlinePlayerAsync(account.LoginName).ConfigureAwait(false);
-        var baseC = live?.Account?.WCoinC ?? account.WCoinC;
-        var baseP = live?.Account?.WCoinP ?? account.WCoinP;
-        var baseG = live?.Account?.GoblinPoints ?? account.GoblinPoints;
+        IPlayerContext coinContext = context;
+        IPlayerContext? ownedShared = null;
+        Account? sharedAccount = null;
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        if (SharedPersistenceResolver.IsSeparateProvider(persistence, shared))
+        {
+            var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+            ownedShared = shared.CreateNewPlayerContext(configuration);
+            coinContext = ownedShared;
+            sharedAccount = await ownedShared.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
+        }
 
-        var pending = await context.GetPendingCashShopCoinGrantsAsync(account.GetId(), cancellationToken).ConfigureAwait(false);
-        var c = Math.Max(0L, baseC + pending.Where(g => g.CoinType == CashShopCoinType.WCoinC).Sum(g => (long)g.Amount));
-        var p = Math.Max(0L, baseP + pending.Where(g => g.CoinType == CashShopCoinType.WCoinP).Sum(g => (long)g.Amount));
-        var g = Math.Max(0L, baseG + pending.Where(g => g.CoinType == CashShopCoinType.GoblinPoints).Sum(g => (long)g.Amount));
-        return ((int)Math.Min(int.MaxValue, c), (int)Math.Min(int.MaxValue, p), (int)Math.Min(int.MaxValue, g));
+        try
+        {
+            var effectiveAccount = sharedAccount ?? account;
+            var baseC = live?.Account?.WCoinC ?? effectiveAccount.WCoinC;
+            var baseP = live?.Account?.WCoinP ?? effectiveAccount.WCoinP;
+            var baseG = live?.Account?.GoblinPoints ?? effectiveAccount.GoblinPoints;
+
+            var pending = await coinContext.GetPendingCashShopCoinGrantsAsync(effectiveAccount.GetId(), cancellationToken).ConfigureAwait(false);
+            var c = Math.Max(0L, baseC + pending.Where(g => g.CoinType == CashShopCoinType.WCoinC).Sum(g => (long)g.Amount));
+            var p = Math.Max(0L, baseP + pending.Where(g => g.CoinType == CashShopCoinType.WCoinP).Sum(g => (long)g.Amount));
+            var g = Math.Max(0L, baseG + pending.Where(g => g.CoinType == CashShopCoinType.GoblinPoints).Sum(g => (long)g.Amount));
+            return ((int)Math.Min(int.MaxValue, c), (int)Math.Min(int.MaxValue, p), (int)Math.Min(int.MaxValue, g));
+        }
+        finally
+        {
+            ownedShared?.Dispose();
+        }
     }
 
     private async Task<Player?> FindOnlinePlayerAsync(string login)

@@ -504,3 +504,27 @@ TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disab
     CHECK(cache.CanDialConnectEndpoint(RealmKey::SeasonNine));
     CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
 }
+
+TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine without dialing 44406 [data][season]")
+{
+    const auto s9Only = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": true,
+        "connect": { "s6": null, "s9": 44506, "arena": null }
+    })");
+    REQUIRE(s9Only.ok);
+    CHECK(s9Only.s6.state == RealmState::Disabled);
+    CHECK_FALSE(CanDialRealm(s9Only, RealmKey::SeasonSix));
+    CHECK(CanDialRealm(s9Only, RealmKey::SeasonNine));
+    CHECK(s9Only.s9.port == 44506);
+    CHECK(RealmTabsToShow(s9Only) == std::vector<RealmKey>{RealmKey::SeasonNine});
+    CHECK(PreferredDesktopRealm(s9Only) == RealmKey::SeasonNine);
+
+    const auto bothDisabled = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "connect": { "s6": null, "s9": null, "arena": null }
+    })");
+    REQUIRE(bothDisabled.ok);
+    CHECK_FALSE(PreferredDesktopRealm(bothDisabled).has_value());
+}

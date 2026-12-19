@@ -142,6 +142,49 @@ public class BotConfiguration
     public string ProofOfConceptAccounts { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets a value indicating whether bots skip world bosses and golden monsters and yield spots when human players hunt nearby.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ForbidBossAndGoldenTargets_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_ForbidBossAndGoldenTargets_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool ForbidBossAndGoldenTargets { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets the maximum item upgrade level a bot can wear or upgrade its gear to (<c>0..15</c>).
+    /// </summary>
+    [Range(0, 15)]
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_MaxWearItemLevel_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public int MaxWearItemLevel { get; set; } = 9;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots are allowed to equip excellent gear.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowExcellentGear_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowExcellentGear_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool AllowExcellentGear { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots are allowed to equip ancient gear.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AllowAncientGear_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool AllowAncientGear { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots automatically equip free milestone wings at levels 180, 280, and 400.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AutoEquipMilestoneWings_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_AutoEquipMilestoneWings_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool AutoEquipMilestoneWings { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether bots are counted in public server load indicators and connection counts.
+    /// </summary>
+    [Display(Name = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Name), Description = nameof(HNMO.GameLogic.Properties.PlugInResources.BotConfiguration_IncludeBotsInLoadIndicators_Description), ResourceType = typeof(HNMO.GameLogic.Properties.PlugInResources))]
+    public bool IncludeBotsInLoadIndicators { get; set; } = true;
+
+    /// <summary>
+    /// Returns the effective maximum item upgrade level allowed for bots, clamped to <c>0..15</c>.
+    /// </summary>
+    /// <returns>The clamped maximum item upgrade level.</returns>
+    public int GetEffectiveMaxWearItemLevel() => Math.Clamp(this.MaxWearItemLevel, 0, 15);
+
+    /// <summary>
     /// Clamps a requested characters-per-account count to <c>[1..MaxCharactersPerAccountLimit]</c> and,
     /// when a positive <see cref="DataModel.Configuration.GameConfiguration.MaximumCharactersPerAccount"/>
     /// is supplied, never above that game configuration limit.

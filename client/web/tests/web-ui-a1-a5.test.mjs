@@ -73,3 +73,40 @@ test('A3/A4/A5: index.html has ladybug SVG on #hnmoBugButton, #switchCharacterBu
   assert.match(html, /--helper-bar-top/);
   assert.match(html, /--helper-bar-height/);
 });
+
+test('Themes, data-points, season link preservation & A5 phone QR checks', () => {
+  const themesCss = fs.readFileSync(path.join(webRoot, 'public/website-themes.css'), 'utf8');
+  assert.match(themesCss, /:root\[data-website-theme="parchment"\]/);
+  assert.match(themesCss, /\.world-card,\.coin,\.reset-card,\.safety-box,\.help-box/);
+  assert.match(themesCss, /\.theme-sanctuary-column section h2/);
+  assert.match(themesCss, /\.event-list,\.server-guide-grid/);
+  assert.match(themesCss, /#fffaf0!important/);
+
+  const homeCss = fs.readFileSync(path.join(webRoot, 'public/home.css'), 'utf8');
+  assert.match(homeCss, /\.season-picker\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
+
+  const homeHtml = fs.readFileSync(path.join(webRoot, 'public/home.html'), 'utf8');
+  assert.match(homeHtml, /id="phone-qr"/);
+
+  const guideHtml = fs.readFileSync(path.join(webRoot, 'public/guide.html'), 'utf8');
+  assert.doesNotMatch(guideHtml, /th:nth-child\(3\),\s*td:nth-child\(3\)\s*\{\s*display:\s*none/);
+
+  const calcSrc = fs.readFileSync(path.join(webRoot, 'src/calculator.ts'), 'utf8');
+  assert.match(calcSrc, /loadGameName/);
+  assert.match(calcSrc, /hnmo\.language/);
+  assert.match(calcSrc, /var\(--gold\)/);
+  assert.doesNotMatch(calcSrc, /'#f1cf7a'/);
+
+  const giftBoxSrc = fs.readFileSync(path.join(webRoot, 'src/accountGiftBox.ts'), 'utf8');
+  assert.match(giftBoxSrc, /var\(--panel/);
+
+  const escrowSrc = fs.readFileSync(path.join(webRoot, 'src/escrowAccount.ts'), 'utf8');
+  assert.match(escrowSrc, /hnmo-escrow-account-section/);
+  const dashboardCss = fs.readFileSync(path.join(webRoot, 'public/account-dashboard.css'), 'utf8');
+  assert.match(dashboardCss, /\.hnmo-escrow-account-section[\s\S]*var\(--panel\)/);
+
+  const sessionSrc = fs.readFileSync(path.join(webRoot, 'src/websiteSession.ts'), 'utf8');
+  assert.match(sessionSrc, /readLaunchParamsFromUrl\(location\.hash \?\? '', location\.search \?\? ''\)\.season/);
+  assert.match(sessionSrc, /appendSeasonToUrl\('\/account\.html\?play=1', season\)/);
+  assert.match(sessionSrc, /hashParams\.set\('season', season\)/);
+});

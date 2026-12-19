@@ -21,6 +21,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="services">The primary admin services.</param>
 /// <param name="persistence">Player persistence.</param>
 /// <param name="configurations">Active game configuration.</param>
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/test-topup")]
 [RequiresHubFeature("payments-vip:test-topup", allowDisabledJsonOnAnonymousGet: true)]
@@ -29,7 +30,8 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class WebsiteTestTopUpController(
     IServiceProvider services,
     IPersistenceContextProvider persistence,
-    IDataSource<GameConfiguration> configurations) : ControllerBase
+    IDataSource<GameConfiguration> configurations,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private WebsiteStripeTestCheckout Stripe => (WebsiteStripeTestCheckout)services.GetService(typeof(WebsiteStripeTestCheckout))!;
 
@@ -68,7 +70,7 @@ public sealed class WebsiteTestTopUpController(
 
         var cancellationToken = this.HttpContext.RequestAborted;
         var game = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var players = persistence.CreateNewPlayerContext(game);
+        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(game);
         if (await players.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account
             || account.State is AccountState.Banned or AccountState.TemporarilyBanned
             || string.IsNullOrEmpty(account.PasswordHash)

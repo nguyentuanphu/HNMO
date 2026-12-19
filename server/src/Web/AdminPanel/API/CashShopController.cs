@@ -40,9 +40,10 @@ public class CashShopController : ControllerBase
         IPersistenceContextProvider persistenceContextProvider,
         IDataSource<GameConfiguration> gameConfigurationSource,
         ILogger<CashShopController> logger,
-        AdminOperationExecutor executor)
+        AdminOperationExecutor executor,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
-        this._coinService = new CashShopCoinService(persistenceContextProvider, gameConfigurationSource);
+        this._coinService = new CashShopCoinService(persistenceContextProvider, gameConfigurationSource, sharedPersistence);
         this._logger = logger;
         this._executor = executor;
     }
@@ -117,30 +118,37 @@ public class CashShopController : ControllerBase
             }
         }
 
-        var result = await this._executor.ExecuteAsync(
-            AdminRoles.CashShop,
-            "cashshop_grant",
-            new { loginName, coinType = coinType.ToString(), amount, request.Reason, request.Reference, itemCount = 0, coinCount = Math.Max(0, amount) },
-            async actor =>
-            {
-                var (grantStatus, createdGrant) = await this._coinService.GrantAsync(loginName, coinType, amount, request.Reason, request.Reference, actor.Name, cancellationToken).ConfigureAwait(false);
-                return new { Status = grantStatus, Grant = createdGrant };
-            },
-            cancellationToken,
-            value => value.Status is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted).ConfigureAwait(false);
-        var status = result.Status;
-        var grant = result.Grant;
-        switch (status)
+        try
         {
-            case CashShopCoinGrantStatus.Created:
-                this._logger.LogInformation("API client {Client} granted {Amount} {CoinType} to account {LoginName}, reference {Reference}.", clientName, amount, coinType, loginName, request.Reference);
-                return this.StatusCode(StatusCodes.Status201Created, grant);
-            case CashShopCoinGrantStatus.AlreadyGranted:
-                return this.Ok(grant);
-            case CashShopCoinGrantStatus.AccountNotFound:
-                return this.NotFound();
-            default:
-                return this.Conflict();
+            var result = await this._executor.ExecuteAsync(
+                AdminRoles.CashShop,
+                "cashshop_grant",
+                new { loginName, coinType = coinType.ToString(), amount, request.Reason, request.Reference, itemCount = 0, coinCount = Math.Max(0, amount) },
+                async actor =>
+                {
+                    var (grantStatus, createdGrant) = await this._coinService.GrantAsync(loginName, coinType, amount, request.Reason, request.Reference, actor.Name, cancellationToken).ConfigureAwait(false);
+                    return new { Status = grantStatus, Grant = createdGrant };
+                },
+                cancellationToken,
+                value => value.Status is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted).ConfigureAwait(false);
+            var status = result.Status;
+            var grant = result.Grant;
+            switch (status)
+            {
+                case CashShopCoinGrantStatus.Created:
+                    this._logger.LogInformation("API client {Client} granted {Amount} {CoinType} to account {LoginName}, reference {Reference}.", clientName, amount, coinType, loginName, request.Reference);
+                    return this.StatusCode(StatusCodes.Status201Created, grant);
+                case CashShopCoinGrantStatus.AlreadyGranted:
+                    return this.Ok(grant);
+                case CashShopCoinGrantStatus.AccountNotFound:
+                    return this.NotFound();
+                default:
+                    return this.Conflict();
+            }
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new ProblemDetails { Title = ex.Message });
         }
     }
 }

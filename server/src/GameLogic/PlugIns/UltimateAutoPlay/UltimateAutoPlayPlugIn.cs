@@ -207,7 +207,7 @@ public sealed class UltimateAutoPlayPlugIn :
             return;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

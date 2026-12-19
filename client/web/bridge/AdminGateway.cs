@@ -7,7 +7,7 @@
 using System.Net;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null)
+internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -28,7 +28,8 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
 
     // The current admin path ("/adminpanel"), or "" when the website's admin access is off.
     private volatile string _path = DefaultPath;
-    private DateTime _nextRefresh = DateTime.MinValue;
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private long _nextRefreshTicks;
 
     public static void Use(WebApplication app, AdminGateway gateway)
     {
@@ -50,16 +51,20 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 return;
             }
 
-            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl) })
+            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
             {
                 if (!rest.StartsWithSegments(segment, StringComparison.OrdinalIgnoreCase, out var inner))
                 {
                     continue;
                 }
 
-                if (url is null)
+                if (string.IsNullOrWhiteSpace(url))
                 {
-                    break;
+                    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                    context.Response.Headers.CacheControl = "no-store";
+                    context.Response.ContentType = "text/plain; charset=utf-8";
+                    await context.Response.WriteAsync("This season realm is disabled on this host.", context.RequestAborted).ConfigureAwait(false);
+                    return;
                 }
 
                 if (!inner.HasValue)
@@ -68,7 +73,19 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                     return;
                 }
 
+                if (IsPublicApiBlockedBehindGateway(inner))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return;
+                }
+
                 await gateway.ForwardAsync(context, path + segment, inner, url).ConfigureAwait(false);
+                return;
+            }
+
+            if (IsPublicApiBlockedBehindGateway(rest))
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
                 return;
             }
 
@@ -76,14 +93,22 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         });
     }
 
-    // Season 6.3's panel.
-    private string MainUrl => options.ApiBaseUrl;
+    private static bool IsPublicApiBlockedBehindGateway(PathString innerPath) =>
+        innerPath.StartsWithSegments("/api/website", StringComparison.OrdinalIgnoreCase)
+        || innerPath.StartsWithSegments("/api/topup", StringComparison.OrdinalIgnoreCase)
+        || innerPath.Equals("/api/game-name", StringComparison.OrdinalIgnoreCase);
+
+    // Primary panel (Season 6.3 when enabled, otherwise Season 9).
+    private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
 
     // Season 9's panel, when it runs.
     private string? SeasonNineUrl => seasonNineUrl?.Invoke();
 
     // The Arena's panel, when it runs.
     private string? ArenaUrl => arenaUrl?.Invoke();
+
+    // Classic 0.97d's panel, when it runs.
+    private string? ClassicUrl => classicUrl?.Invoke();
 
     private async Task ForwardAsync(HttpContext context, string path, PathString rest, string target)
     {
@@ -93,11 +118,12 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
                 var isArena = path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase);
-                var realmName = isArena ? "Arena" : "Season 9";
-                var realmNameVi = isArena ? "Đấu trường (Arena)" : "Season 9";
+                var isClassic = path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase);
+                var realmName = isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
+                var realmNameVi = isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
@@ -124,17 +150,28 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
     // The website's admin path ("/admin-..."), or "" when the website's admin access is off.
     public async Task<string> PathAsync(CancellationToken cancellationToken)
     {
-        if (DateTime.UtcNow < this._nextRefresh)
+        var nowTicks = DateTime.UtcNow.Ticks;
+        if (nowTicks < Interlocked.Read(ref this._nextRefreshTicks))
         {
             return this._path;
         }
 
-        this._nextRefresh = DateTime.UtcNow.AddSeconds(30);
+        if (!await this._refreshLock.WaitAsync(0, cancellationToken).ConfigureAwait(false))
+        {
+            return this._path;
+        }
+
         try
         {
+            if (DateTime.UtcNow.Ticks < Interlocked.Read(ref this._nextRefreshTicks))
+            {
+                return this._path;
+            }
+
+            Interlocked.Exchange(ref this._nextRefreshTicks, DateTime.UtcNow.AddSeconds(30).Ticks);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(3));
-            using var response = await clients.CreateClient().GetAsync(new Uri(new Uri(options.ApiBaseUrl), "api/website/settings/host"), timeout.Token).ConfigureAwait(false);
+            using var response = await clients.CreateClient().GetAsync(new Uri(new Uri(this.MainUrl), "api/website/settings/host"), timeout.Token).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
                 using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false));
@@ -145,6 +182,10 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
         {
             // The admin panel is starting or stopped: keep the last known path (forwarding answers 502 meanwhile).
+        }
+        finally
+        {
+            this._refreshLock.Release();
         }
 
         return this._path;
@@ -157,7 +198,13 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         {
             await base.TransformRequestAsync(httpContext, proxyRequest, destinationPrefix, cancellationToken).ConfigureAwait(false);
             proxyRequest.Headers.Host = httpContext.Request.Host.Value;
-            proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", httpContext.Connection.RemoteIpAddress?.ToString());
+            proxyRequest.Headers.Remove("X-Forwarded-For");
+            proxyRequest.Headers.Remove("X-Forwarded-Proto");
+            if (httpContext.Connection.RemoteIpAddress?.ToString() is { Length: > 0 } ip)
+            {
+                proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-For", ip);
+            }
+
             proxyRequest.Headers.TryAddWithoutValidation("X-Forwarded-Proto", httpContext.Request.Scheme);
         }
     }

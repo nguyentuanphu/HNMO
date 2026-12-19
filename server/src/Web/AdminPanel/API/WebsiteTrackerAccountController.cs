@@ -19,7 +19,11 @@ using Microsoft.AspNetCore.Mvc;
 [ApiController]
 [Route("api/website/account/tracker")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
-public sealed class WebsiteTrackerAccountController(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, TimeProvider clock) : ControllerBase
+public sealed class WebsiteTrackerAccountController(
+    IPersistenceContextProvider persistence,
+    IDataSource<GameConfiguration> configurations,
+    TimeProvider clock,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Reads the account's choice or replaces it when a new choice is supplied.</summary>
     /// <param name="request">The session credentials and optional new preference.</param>
@@ -35,7 +39,7 @@ public sealed class WebsiteTrackerAccountController(IPersistenceContextProvider 
 
         var cancellationToken = this.HttpContext.RequestAborted;
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var auth = persistence.CreateNewPlayerContext(configuration);
+        using var auth = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(configuration);
         var account = await auth.GetAccountByLoginNameAsync(login.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
         if (account is not { IsBot: false } || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {

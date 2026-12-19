@@ -62,6 +62,7 @@ public sealed class DiscordStatusFormatter
     {
         HnmoSeasonInstance.SeasonNine => "S9",
         HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic",
         _ => string.Empty,
     };
 

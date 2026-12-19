@@ -494,7 +494,7 @@ public class MapInitializer : IMapInitializer
 
     private void ApplyMonsterAmountsInBackground()
     {
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

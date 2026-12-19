@@ -7,9 +7,11 @@ namespace HNMO.ClientLauncher.Tests;
 using System.Drawing;
 using System.IO;
 using System.IO.Compression;
+using System.Net.Http;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 using NUnit.Framework;
 
@@ -90,41 +92,47 @@ public class C4LauncherTests
         try
         {
             File.WriteAllText(Path.Combine(tmpDir, "game", "HNMO-game.exe"), "exe");
+            var (pakBytes, manifestBytes) = ClientUpdaterHardeningTests.BuildValidPak();
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            var sigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes, PakRepairAndUpdater.PakSignDomain);
+
             var pakPath = Path.Combine(tmpDir, "Data", "hnmo.pak");
-            var payload = Encoding.UTF8.GetBytes("s6-sword-payload");
-            var indexBytes = Encoding.UTF8.GetBytes("INDEX-RECORD-BYTES");
-            const long indexOffset = 24 + 16;
-            var pakBytes = new byte[indexOffset + indexBytes.Length];
-            Encoding.ASCII.GetBytes("HNMOPAK1").CopyTo(pakBytes, 0);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(8, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(pakBytes.AsSpan(12, 4), 1);
-            System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(pakBytes.AsSpan(16, 8), (ulong)indexOffset);
-            payload.CopyTo(pakBytes, 24);
-            indexBytes.CopyTo(pakBytes, (int)indexOffset);
+            var manifestPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json");
+            var sigPath = Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json.sig");
             File.WriteAllBytes(pakPath, pakBytes);
+            File.WriteAllBytes(manifestPath, manifestBytes);
+            File.WriteAllBytes(sigPath, sigBytes);
 
-            var indexSha = Convert.ToHexString(SHA256.HashData(indexBytes)).ToLowerInvariant();
-            File.WriteAllText(
-                Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"),
-                $"{{\"schemaVersion\":1,\"format\":\"HNMOPAK1\",\"entryCount\":1,\"indexOffset\":{indexOffset},\"indexSha256\":\"{indexSha}\",\"pakSize\":{pakBytes.Length}}}");
-
-            var ok = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            var ok = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(ok.IsValid, Is.True);
 
+            // Deleted .sig -> MUST fail closed (matching C++ HnmoPak.cpp)
+            File.Delete(sigPath);
+            var missingSig = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
+            Assert.That(missingSig.IsValid, Is.False);
+            Assert.That(missingSig.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json.sig")));
+
+            // Forged .sig -> MUST fail closed
+            var (_, wrongPubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            File.WriteAllBytes(sigPath, sigBytes);
+            var forgedSig = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { wrongPubPem });
+            Assert.That(forgedSig.IsValid, Is.False);
+            Assert.That(forgedSig.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json.sig")));
+
             // Tamper with hnmo.pak index -> must fail
+            var indexOffset = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(pakBytes.AsSpan(16, 8));
             var tampered = (byte[])pakBytes.Clone();
             tampered[indexOffset] ^= 0xFF;
             File.WriteAllBytes(pakPath, tampered);
-            var bad = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            var bad = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(bad.IsValid, Is.False);
             Assert.That(bad.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak")));
 
-            // Restore pak and tamper manifest (missing indexSha256) -> must fail
+            // Restore pak and tamper manifest (signed for old manifest) -> fails signature check
             File.WriteAllBytes(pakPath, pakBytes);
-            File.WriteAllText(Path.Combine(tmpDir, "Data", "hnmo.pak.manifest.json"), "{\"schemaVersion\":1,\"format\":\"HNMOPAK1\"}");
-            var badManifest = PakRepairAndUpdater.VerifyLocalFiles(tmpDir);
+            File.WriteAllText(manifestPath, "{\"schemaVersion\":1,\"format\":\"HNMOPAK1\"}");
+            var badManifest = PakRepairAndUpdater.VerifyLocalFiles(tmpDir, new[] { pubPem });
             Assert.That(badManifest.IsValid, Is.False);
-            Assert.That(badManifest.MissingOrCorruptFiles, Does.Contain(Path.Combine("Data", "hnmo.pak.manifest.json")));
 
             Assert.That(PakRepairAndUpdater.NeedsUpdateForServer("1.0.7", "1.0.8"), Is.True);
             Assert.That(PakRepairAndUpdater.FormatUpdatePrompt("1.0.8", "en"), Is.EqualTo("This server runs 1.0.8. Update and play"));
@@ -633,40 +641,51 @@ public class C4LauncherTests
         Assert.That(LauncherLocalization.Get("SignInOnWebsite", "vi"), Is.Not.EqualTo("SignInOnWebsite"));
         Assert.That(LauncherLocalization.Get("UsePasswordInstead", "vi"), Is.Not.EqualTo("UsePasswordInstead"));
         Assert.That(LauncherLocalization.Get("ServerOffline", "vi"), Is.Not.EqualTo("ServerOffline"));
+        Assert.That(LauncherLocalization.Get("PlayCta", "vi"), Is.Not.EqualTo("PlayCta"));
+        Assert.That(LauncherLocalization.Get("UpdateAndPlayCta", "vi"), Is.Not.EqualTo("UpdateAndPlayCta"));
+        Assert.That(LauncherLocalization.Get("RetryConnectionCta", "vi"), Is.Not.EqualTo("RetryConnectionCta"));
+        Assert.That(LauncherLocalization.Get("SavedFromLastConnection", "vi"), Is.Not.EqualTo("SavedFromLastConnection"));
+        Assert.That(LauncherLocalization.Get("Support", "vi"), Is.Not.EqualTo("Support"));
 
         using var form = new MainForm();
         Assert.That(form.IsPasswordRowVisible, Is.False);
+
+        using var supportDialog = form.CreateSupportDialog();
+        Assert.That(supportDialog.Text, Is.EqualTo(LauncherLocalization.Get("ClientSupportTitle", "en")));
+
+        using var serverMenuDialog = form.CreateServerMenuDialog();
+        Assert.That(serverMenuDialog.Text, Is.EqualTo(LauncherLocalization.Get("ServerListActionsTitle", "en")));
     }
 
     [Test]
     public void LauncherV2_PolishFixes_ContrastLayoutProgressClearAndReportSummary()
     {
         using var form = new MainForm();
+        form.SetTestServers(Array.Empty<SavedServerEntry>());
         form.SetLanguage("vi");
 
-        // 1. Offline disabled Play button uses high-contrast light text.
-        if (!form.IsPlayButtonEnabled)
-        {
-            Assert.That(form.PlayButtonEffectiveForeColor.R, Is.GreaterThanOrEqualTo(190));
-            Assert.That(form.PlayButtonEffectiveForeColor.G, Is.GreaterThanOrEqualTo(190));
-            Assert.That(form.PlayButtonEffectiveForeColor.B, Is.GreaterThanOrEqualTo(190));
-        }
+        // 1. Offline / empty disabled CTA and RetryConnection state preserve high-contrast light text.
+        Assert.That(form.IsPlayButtonEnabled, Is.False);
+        Assert.That(form.PlayButtonEffectiveForeColor.R, Is.GreaterThanOrEqualTo(190));
+        Assert.That(form.PlayButtonEffectiveForeColor.G, Is.GreaterThanOrEqualTo(190));
+        Assert.That(form.PlayButtonEffectiveForeColor.B, Is.GreaterThanOrEqualTo(190));
 
-        // 2 & 3. Vietnamese action buttons have comfortable width/height for descenders and labels.
-        var (playSize, signInSize, repairSize, reportSize) = form.ActionButtonSizes;
-        Assert.That(playSize.Width, Is.GreaterThanOrEqualTo(185));
-        Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(180));
-        Assert.That(signInSize.Height, Is.GreaterThanOrEqualTo(50));
-        Assert.That(repairSize.Height, Is.GreaterThanOrEqualTo(27));
-        Assert.That(reportSize.Height, Is.GreaterThanOrEqualTo(27));
+        form.SetTestServers(new[] { new SavedServerEntry { Name = "Offline Test", Host = "127.0.0.1", Port = 49406, Status = "offline" } });
+        Assert.That(form.IsPlayButtonEnabled, Is.True);
+        Assert.That(form.PlayButtonEffectiveForeColor.R, Is.GreaterThanOrEqualTo(190));
+        Assert.That(form.PlayButtonEffectiveForeColor.G, Is.GreaterThanOrEqualTo(190));
+        Assert.That(form.PlayButtonEffectiveForeColor.B, Is.GreaterThanOrEqualTo(190));
 
-        using var viBold = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-        var viSignInMeasured = TextRenderer.MeasureText(LauncherLocalization.Get("SignInOnWebsite", "vi"), viBold);
-        Assert.That(viSignInMeasured.Width, Is.LessThanOrEqualTo(signInSize.Width - 8));
+        // 2 & 3. Primary Play CTA and secondary web buttons have comfortable V2 sizes for EN & VI copy.
+        var (playSize, signInSize, _, _) = form.ActionButtonSizes;
+        Assert.That(playSize.Width, Is.GreaterThanOrEqualTo(280));
+        Assert.That(playSize.Height, Is.GreaterThanOrEqualTo(44));
+        Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140));
+        Assert.That(signInSize.Height, Is.GreaterThanOrEqualTo(32));
 
-        using var viSmall = new Font("Segoe UI", 8.5F);
-        var viRepairMeasured = TextRenderer.MeasureText(LauncherLocalization.Get("RepairFiles", "vi"), viSmall);
-        Assert.That(viRepairMeasured.Height, Is.LessThanOrEqualTo(repairSize.Height - 4));
+        using var viBold = new Font("Segoe UI", 9F, FontStyle.Regular);
+        var viSignInMeasured = TextRenderer.MeasureText(LauncherLocalization.Get("SignInWebShort", "vi"), viBold);
+        Assert.That(viSignInMeasured.Width, Is.LessThanOrEqualTo(signInSize.Width - 6));
 
         // 4. Transient progress text clears on language change and explicit clear.
         form.SetTransientProgress(@"C:\Users\player\Desktop\HNMO-report-20261215-185405.zip");
@@ -792,6 +811,250 @@ public class C4LauncherTests
     }
 
     [Test]
+    public async Task LauncherV2_UnifiedCta_CachedOfflineNews_ResumeAndUpdateDownloadAsync()
+    {
+        var serverEntry = new SavedServerEntry
+        {
+            ServerId = "srv-alpha",
+            Name = "Alpha Realms",
+            Host = "127.0.0.1",
+            Port = 49406,
+            WebsiteUrl = "https://alpha.example.com",
+            Status = "offline",
+            SelectedSeason = "s9",
+            LastPlayedSeason = "s9",
+            LastPlayedUtc = DateTimeOffset.UtcNow.AddHours(-2),
+            ServerVersion = "1.0.8",
+            Seasons = new List<ServerSeasonOption>
+            {
+                new() { Id = "s6", Name = "Season 6.3", Port = 49406, Online = true },
+                new() { Id = "s9", Name = "Season 9", Port = 49506, Online = true },
+            },
+            Notices = new List<ServerNoticeItem>
+            {
+                new()
+                {
+                    Kind = "Event",
+                    KindVi = "Sự kiện",
+                    Title = "Weekend Castle Siege",
+                    TitleVi = "Công thành chiến cuối tuần",
+                    Summary = "Double rewards all weekend.",
+                    SummaryVi = "Nhân đôi phần thưởng cuối tuần.",
+                    PublishedAt = "2026-12-16T07:00:00Z",
+                },
+            },
+        };
+
+        Assert.That(PakRepairAndUpdater.ResolvePrimaryCta(serverEntry, "1.0.7", false), Is.EqualTo(PrimaryCtaAction.RetryConnection));
+        Assert.That(PakRepairAndUpdater.ResolvePrimaryCta(serverEntry, "1.0.7", true), Is.EqualTo(PrimaryCtaAction.Updating));
+
+        var prevSync = SynchronizationContext.Current;
+        try
+        {
+            using var form = new MainForm();
+            form.SetTestServers(new[] { serverEntry });
+
+            // Offline server shows cached-news badge, keeps cached news visible, enables Retry CTA, and displays Resume chip.
+            Assert.That(form.IsCachedNewsBadgeVisible, Is.True);
+            Assert.That(form.VisibleNewsTitle, Is.EqualTo("Weekend Castle Siege"));
+            Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.RetryConnection));
+            Assert.That(form.IsPlayButtonEnabled, Is.True);
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "en")));
+            Assert.That(form.IsResumeButtonVisible, Is.True);
+            Assert.That(form.ResumeButtonText, Does.Contain("Season 9"));
+
+            using (var newsModal = form.CreateNewsModal(serverEntry))
+            {
+                Assert.That(newsModal.Text, Does.Contain("Alpha Realms"));
+            }
+
+            // Vietnamese parity on news modal/preview and resume CTA.
+            form.SetLanguage("vi");
+            Assert.That(form.VisibleNewsTitle, Is.EqualTo("Công thành chiến cuối tuần"));
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("RetryConnectionCta", "vi")));
+
+            // Online transition where server version > local switches CTA to Update and play.
+            serverEntry.Status = "online";
+            serverEntry.ServerVersion = "9.9.9";
+            form.SelectServer(serverEntry);
+            Assert.That(form.IsCachedNewsBadgeVisible, Is.False);
+            Assert.That(form.CurrentPrimaryCta, Is.EqualTo(PrimaryCtaAction.UpdateAndPlay));
+            Assert.That(form.PrimaryButtonText, Is.EqualTo(LauncherLocalization.Get("UpdateAndPlayCta", "vi")));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevSync);
+        }
+
+        // ExecuteUpdateAsync downloads, verifies SHA-256, reports progress, and stamps version.txt + release-version.txt.
+        var clientDir = Path.Combine(Path.GetTempPath(), "hnmo-v2-upd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(clientDir);
+        try
+        {
+            var payloadBytes = "HNMO-DATA-PACK"u8.ToArray();
+            var sha = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
+            var manifestBytes = Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new
+            {
+                version = "1.0.8",
+                minVersion = "1.0.0",
+                forceUpdate = false,
+                brandName = "Alpha Realms",
+                files = new[]
+                {
+                    new { path = "Data/patch.txt", sha256 = sha, size = payloadBytes.Length },
+                },
+            }));
+            var (keyPair, pubPem) = ClientUpdaterHardeningTests.GenerateTestEd25519KeyPair();
+            var manifestSigBytes = ClientUpdaterHardeningTests.SignJsonDetached(keyPair, pubPem, manifestBytes);
+
+            using var handler = new StubHttpMessageHandler(req =>
+            {
+                var path = req.RequestUri!.AbsolutePath;
+                if (path == "/api/client-update/manifest.json")
+                {
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(manifestBytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") } },
+                    };
+                }
+
+                if (path == "/api/client-update/manifest.json.sig")
+                {
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(manifestSigBytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json") } },
+                    };
+                }
+
+                if (path == "/api/client-update/files/Data/patch.txt")
+                {
+                    return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                    {
+                        Content = new ByteArrayContent(payloadBytes),
+                    };
+                }
+
+                return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
+            });
+
+            using var http = new HttpClient(handler);
+            var reports = new List<ClientUpdateProgress>();
+            var progress = new SyncProgress<ClientUpdateProgress>(p => reports.Add(p));
+            var result = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://alpha.example.com", null, clientDir, "en", progress, false, null, new[] { pubPem }).ConfigureAwait(false);
+
+            Assert.That(result.Outcome, Is.EqualTo(ClientUpdateOutcome.Updated));
+            Assert.That(result.FilesUpdated, Is.EqualTo(1));
+            Assert.That(reports, Has.Count.EqualTo(1));
+            Assert.That(File.ReadAllBytes(Path.Combine(clientDir, "Data", "patch.txt")), Is.EqualTo(payloadBytes));
+            Assert.That(ClientHostUpdater.ReadLocalVersion(clientDir), Is.EqualTo("1.0.8"));
+            Assert.That(File.ReadAllText(Path.Combine(clientDir, "release-version.txt")), Is.EqualTo("1.0.8"));
+
+            var secondRun = await PakRepairAndUpdater.ExecuteUpdateAsync(
+                http, "https://alpha.example.com", null, clientDir, "en", null, false, null, new[] { pubPem }).ConfigureAwait(false);
+            Assert.That(secondRun.Outcome, Is.EqualTo(ClientUpdateOutcome.UpToDate));
+        }
+        finally
+        {
+            Directory.Delete(clientDir, recursive: true);
+        }
+    }
+
+    [Test]
+    [Apartment(ApartmentState.STA)]
+    public void MainFormAndSettingsDialog_Fit800x600_1024x768_And_1280x720DpiScalesWithoutClippingOrHandleLeak()
+    {
+        var viewports = new (int Width, int Height, float Scale)[]
+        {
+            (800, 560, 1.00F),
+            (1024, 728, 1.00F),
+            (1024, 728, 1.25F),
+            (1280, 680, 1.00F),
+            (1280, 680, 1.25F),
+            (1280, 680, 1.50F),
+        };
+
+        var prevSync = SynchronizationContext.Current;
+        try
+        {
+            foreach (var (waW, waH, scale) in viewports)
+            {
+                var workingArea = new Rectangle(0, 0, waW, waH);
+                using var form = new MainForm();
+                form.SetTestServers(new[]
+                {
+                    new SavedServerEntry
+                    {
+                        ServerId = "dpi-s1",
+                        Name = "Alpha Realms",
+                        Host = "127.0.0.1",
+                        Port = 49406,
+                        Status = "offline",
+                        ServerVersion = "1.0.8",
+                        LastPlayedUtc = DateTimeOffset.UtcNow.AddHours(-1),
+                        LastPlayedSeason = "s6",
+                        Notices = new List<ServerNoticeItem>
+                        {
+                            new()
+                            {
+                                Kind = "Event",
+                                KindVi = "Sự kiện",
+                                Title = "Weekend Event",
+                                TitleVi = "Sự kiện cuối tuần",
+                                Summary = "Bonus EXP.",
+                                SummaryVi = "Tăng kinh nghiệm.",
+                            },
+                        },
+                    },
+                });
+                form.CreateControl();
+                Assert.That(form.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+
+                if (scale > 1.01F)
+                {
+                    form.Scale(new SizeF(scale, scale));
+                }
+
+                form.ApplyResponsiveBounds(workingArea);
+                form.SetLanguage("vi");
+                form.PerformLayout();
+
+                Assert.That(form.Width, Is.LessThanOrEqualTo(waW), $"MainForm exceeded width {waW} at {scale:P0} DPI");
+                Assert.That(form.Height, Is.LessThanOrEqualTo(waH), $"MainForm exceeded height {waH} at {scale:P0} DPI");
+                Assert.That(form.MinimumSize.Width, Is.LessThanOrEqualTo(waW));
+                Assert.That(form.MinimumSize.Height, Is.LessThanOrEqualTo(waH));
+
+                var (_, signInSize, _, _) = form.ActionButtonSizes;
+                Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140), $"Secondary Web button shrank below 140px at {waW}x{waH} ({scale:P0})");
+
+                using (var settings = new ClientSettingsDialog("vi"))
+                {
+                    settings.CreateControl();
+                    Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+                    Assert.That(settings.AutoScroll, Is.True);
+                    Assert.That(settings.HasLiveIconHandleForTests, Is.True);
+
+                    if (scale > 1.01F)
+                    {
+                        settings.Scale(new SizeF(scale, scale));
+                    }
+
+                    settings.ApplyResponsiveBounds(workingArea);
+                    Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
+                    Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
+
+                    settings.Dispose();
+                    Assert.That(settings.HasLiveIconHandleForTests, Is.False);
+                }
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(prevSync);
+        }
+    }
+
+    [Test]
     public void ResolveLogoUrl_ResolvesRelativeAndSafeAbsolute_AndRejectsUnsafe()
     {
         var httpsBase = new Uri("https://play.hnmo.au");
@@ -834,13 +1097,103 @@ public class C4LauncherTests
               ]
             }
             """;
-        using var handler = new StubJsonHandler(json);
-        using var http = new System.Net.Http.HttpClient(handler);
+        using var http = new HttpClient(new StubHttpMessageHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json"),
+        }));
 
         var entry = await ServerCatalog.FetchLauncherInfoAsync(http, "http://127.0.0.1:55530");
         Assert.That(entry, Is.Not.Null);
         Assert.That(entry!.LogoUrl, Is.EqualTo("http://127.0.0.1:55530/images/host-logo.png"));
         Assert.That(entry.Seasons.Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public void ServerCatalog_ApplyLauncherInfoAndSeasonSwitch_KeepsEntryPortSynchronized()
+    {
+        var existing = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO",
+            Host = "127.0.0.1",
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
+            ],
+        };
+
+        // Server switches to S9-only: ApplyLauncherInfo must update SelectedSeason and Port to 44506.
+        var s9Live = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO S9",
+            Status = "online",
+            Port = 44506,
+            SelectedSeason = "s9",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+        var portChanged = ServerCatalog.ApplyLauncherInfo(existing, s9Live);
+        Assert.Multiple(() =>
+        {
+            Assert.That(portChanged, Is.True);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(existing.Port, Is.EqualTo(44506));
+        });
+
+        // Dual-season refresh preserves explicit S9 selection without resetting to S6.
+        var dualLive = new SavedServerEntry
+        {
+            ServerId = "srv-1",
+            Name = "HNMO Dual",
+            Status = "online",
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s6", Name = "Season 6.3", Port = 44406, Online = true },
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+        var changedAgain = ServerCatalog.ApplyLauncherInfo(existing, dualLive);
+        Assert.Multiple(() =>
+        {
+            Assert.That(changedAgain, Is.False);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s9"));
+            Assert.That(existing.Port, Is.EqualTo(44506));
+        });
+
+        // User switches chip to S6 -> SynchronizeSelectedSeasonPort updates entry.Port to 44406.
+        existing.SelectedSeason = "s6";
+        var switchedToS6 = ServerCatalog.SynchronizeSelectedSeasonPort(existing);
+        Assert.Multiple(() =>
+        {
+            Assert.That(switchedToS6, Is.True);
+            Assert.That(existing.SelectedSeason, Is.EqualTo("s6"));
+            Assert.That(existing.Port, Is.EqualTo(44406));
+        });
+    }
+
+    [Test]
+    public void ServerCatalog_ResolvePreferredSeason_SelectsOnlineSeasonNineWhenSeasonSixIsDisabled()
+    {
+        var entry = new SavedServerEntry
+        {
+            Port = 44406,
+            SelectedSeason = "s6",
+            Seasons =
+            [
+                new ServerSeasonOption { Id = "s9", Name = "Season 9", Port = 44506, Online = true },
+            ],
+        };
+
+        var (seasonId, port) = ServerCatalog.ResolvePreferredSeason(entry);
+        Assert.That(seasonId, Is.EqualTo("s9"));
+        Assert.That(port, Is.EqualTo(44506));
     }
 
     private sealed class TestTimeProvider(DateTimeOffset initialUtc) : TimeProvider
@@ -852,17 +1205,14 @@ public class C4LauncherTests
         public void Advance(TimeSpan delta) => this._utcNow += delta;
     }
 
-    private sealed class StubJsonHandler(string json) : System.Net.Http.HttpMessageHandler
+    private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
-            System.Net.Http.HttpRequestMessage request,
-            System.Threading.CancellationToken cancellationToken)
-        {
-            var response = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK)
-            {
-                Content = new System.Net.Http.StringContent(json, Encoding.UTF8, "application/json"),
-            };
-            return Task.FromResult(response);
-        }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
+    }
+
+    private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
     }
 }

@@ -84,7 +84,7 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     private readonly Lock _loginStateLock = new();
 
-    private readonly IDisposable _configChangeHandlerRegistration;
+    private readonly IDisposable? _configChangeHandlerRegistration;
 
     private readonly IDisposable? _featureGateSubscription;
 
@@ -93,6 +93,10 @@ public class GameContext : AsyncDisposable, IGameContext
     private readonly ILogger<GameContext> _logger;
 
     private int _periodicTasksStopped;
+
+    private int _managedResourcesDisposed;
+
+    private int _activityLogsFlushed;
 
     /// <summary>
     /// The number of places which are reserved by logins in progress, see <see cref="TryReserveLoginPlace"/>.
@@ -105,6 +109,7 @@ public class GameContext : AsyncDisposable, IGameContext
     /// Changed under <see cref="_loginStateLock"/>, read without it.
     /// </summary>
     private int _loggedInPlayerCount;
+    private int _humanLoggedInPlayerCount;
 
     /// <summary>
     /// The number of entries of <see cref="_waitingPlayers"/>, see <see cref="WaitingForLoginCount"/>.
@@ -259,6 +264,17 @@ public class GameContext : AsyncDisposable, IGameContext
     public int LoggedInPlayerCount => Volatile.Read(ref this._loggedInPlayerCount);
 
     /// <inheritdoc />
+    public int HumanLoggedInPlayerCount => Volatile.Read(ref this._humanLoggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int BotLoggedInPlayerCount => Math.Max(0, this.LoggedInPlayerCount - this.HumanLoggedInPlayerCount);
+
+    /// <inheritdoc />
+    public int LoadIndicatorPlayerCount => Bots.BotFairnessRules.ShouldIncludeBotsInLoadIndicators(this)
+        ? Volatile.Read(ref this._loggedInPlayerCount)
+        : Volatile.Read(ref this._humanLoggedInPlayerCount);
+
+    /// <inheritdoc />
     public int WaitingForLoginCount => Volatile.Read(ref this._waitingForLoginCount);
 
     /// <summary>
@@ -300,8 +316,8 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
         {
-            this._tasksTimer.Change(Timeout.Infinite, Timeout.Infinite);
-            this._recoverTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            StopTimerSafely(this._tasksTimer);
+            StopTimerSafely(this._recoverTimer);
         }
     }
 
@@ -614,17 +630,56 @@ public class GameContext : AsyncDisposable, IGameContext
     protected override async ValueTask DisposeAsyncCore()
     {
         this.StopPeriodicTasks();
-        this._configChangeHandlerRegistration.Dispose();
-        this._featureGateSubscription?.Dispose();
-        if (this._offLevelGateChangedHandler is not null)
+        if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
         {
-            HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+            await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
+            await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
+            this._configChangeHandlerRegistration?.Dispose();
+            this._featureGateSubscription?.Dispose();
+            if (this._offLevelGateChangedHandler is not null)
+            {
+                HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+            }
+
+            this.FlushPendingActivityLogsSafely();
+        }
+        await base.DisposeAsyncCore().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this.StopPeriodicTasks();
+            if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+            {
+                this._recoverTimer.Dispose();
+                this._tasksTimer.Dispose();
+                this._configChangeHandlerRegistration?.Dispose();
+                this._featureGateSubscription?.Dispose();
+                if (this._offLevelGateChangedHandler is not null)
+                {
+                    HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+                }
+
+                this.FlushPendingActivityLogsSafely();
+            }
         }
 
-        await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
-        await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
-        PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);
-        await base.DisposeAsyncCore().ConfigureAwait(false);
+        base.Dispose(disposing);
+    }
+
+    private static void StopTimerSafely(Timer timer)
+    {
+        try
+        {
+            timer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Concurrent disposal already tore down the timer.
+        }
     }
 
     private static long[] CreateExpTable(string experienceFormula, short maximumLevel)
@@ -663,6 +718,7 @@ public class GameContext : AsyncDisposable, IGameContext
                 if (changed)
                 {
                     this._loggedInPlayerCount++;
+                    this._humanLoggedInPlayerCount = this._loggedInPlayers.Count(p => p.Account?.IsBot != true);
                 }
             }
             else
@@ -711,6 +767,7 @@ public class GameContext : AsyncDisposable, IGameContext
         }
 
         this._loggedInPlayerCount--;
+        this._humanLoggedInPlayerCount = this._loggedInPlayers.Count(p => p.Account?.IsBot != true);
         if (this._takeovers.Remove(player, out var takeover))
         {
             // The login which takes over its place needs a place of its own now - in the same step, so
@@ -755,9 +812,41 @@ public class GameContext : AsyncDisposable, IGameContext
         this.MasterExperienceTable = CreateExpTable(this.Configuration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, this.Configuration.MaximumMasterLevel);
     }
 
+    private void FlushPendingActivityLogsSafely()
+    {
+        if (Interlocked.Exchange(ref this._activityLogsFlushed, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Activity log flush during GameContext disposal failed: {ex.Message}");
+        }
+    }
+
     private ValueTask OnGameConfigurationChangeAsync(Action unregisterAction, GameConfiguration gameConfiguration, GameContext context)
     {
-        this._recoverTimer.Change(gameConfiguration.RecoveryInterval, gameConfiguration.RecoveryInterval);
+        if (!this.ShouldExecutePeriodicTasks || Volatile.Read(ref this._managedResourcesDisposed) != 0)
+        {
+            unregisterAction();
+            return ValueTask.CompletedTask;
+        }
+
+        try
+        {
+            this._recoverTimer.Change(gameConfiguration.RecoveryInterval, gameConfiguration.RecoveryInterval);
+        }
+        catch (ObjectDisposedException)
+        {
+            unregisterAction();
+            return ValueTask.CompletedTask;
+        }
+
         this.ExperienceTable = CreateExpTable(gameConfiguration.ExperienceFormula ?? DefaultExperienceFormula, gameConfiguration.MaximumLevel);
         this.MasterExperienceTable = CreateExpTable(gameConfiguration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, gameConfiguration.MaximumMasterLevel);
         return ValueTask.CompletedTask;
@@ -787,10 +876,20 @@ public class GameContext : AsyncDisposable, IGameContext
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
     private async void RecoverTimerElapsed(object? state)
     {
+        if (!this.ShouldExecutePeriodicTasks)
+        {
+            return;
+        }
+
         try
         {
             await this.ForEachPlayerAsync(player =>
             {
+                if (!this.ShouldExecutePeriodicTasks)
+                {
+                    return Task.CompletedTask;
+                }
+
                 if (player.SelectedCharacter != null && !player.PlayerState.CurrentState.IsDisconnectedOrFinished())
                 {
                     return player.RegenerateAsync();

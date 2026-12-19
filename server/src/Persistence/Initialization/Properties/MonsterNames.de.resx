@@ -152,4 +152,7 @@
   <data name="ArenaHerald" xml:space="preserve">
     <value>Herold der Arena</value>
   </data>
+  <data name="Medusa" xml:space="preserve">
+    <value>Medusa</value>
+  </data>
 </root>

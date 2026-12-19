@@ -490,20 +490,10 @@ bool CGlobalBitmap::LoadImage(GLuint uiBitmapIndex, const std::wstring& requeste
 #endif
     return loaded;
 }
-int CGlobalBitmap::ReloadSeasonTextures()
+CGlobalBitmap::SeasonTextureReloadJob CGlobalBitmap::BeginReloadSeasonTextures()
 {
     FlushAllPending();
-    struct Reload
-    {
-        GLuint index;
-        std::wstring dataName;
-        GLuint filter;
-        GLuint wrap;
-        bool pad;
-        bool premultiply;
-        std::uint8_t ref;
-    };
-    std::vector<Reload> reloads;
+    SeasonTextureReloadJob job;
     for (const auto& [index, bitmap] : m_mapBitmap)
     {
         // A canvas keeps pixels the game drew on; no shared folder has one.
@@ -512,43 +502,71 @@ int CGlobalBitmap::ReloadSeasonTextures()
             continue;
         }
         std::wstring dataName = Data::SeasonData::ToDataPath(bitmap->FileName);
-        const std::wstring target = SeasonTextureName(dataName);
-        // Only a file both seasons have: Data_S9's own textures (the Season 9 items) stay as they are.
+        if (0 == _wcsicmp(SeasonTextureName(dataName).c_str(), bitmap->FileName))
+        {
+            continue;
+        }
+        job.items.push_back({index, std::move(dataName), bitmap->loadFilter, bitmap->loadWrap,
+                             bitmap->loadPadToPowerOfTwo, bitmap->loadPremultiplyAlpha, bitmap->Ref});
+    }
+    job.prepared = true;
+    return job;
+}
+
+bool CGlobalBitmap::StepReloadSeasonTextures(SeasonTextureReloadJob& job, double budgetMs)
+{
+    if (!job.prepared)
+    {
+        job = BeginReloadSeasonTextures();
+    }
+    const auto start = std::chrono::steady_clock::now();
+    while (job.nextIndex < job.items.size())
+    {
+        const SeasonTextureReloadItem& reload = job.items[job.nextIndex++];
+        const std::wstring target = SeasonTextureName(reload.dataName);
         std::error_code missing;
         const auto targetFile = TextureLoaderFile(target);
         const bool targetExists = std::filesystem::is_regular_file(targetFile, missing) ||
                                   (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(targetFile));
-        if (0 == _wcsicmp(target.c_str(), bitmap->FileName) || !targetExists)
+        if (!targetExists)
         {
+            if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= budgetMs)
+                break;
             continue;
         }
-        reloads.push_back({index, std::move(dataName), bitmap->loadFilter, bitmap->loadWrap,
-                           bitmap->loadPadToPowerOfTwo, bitmap->loadPremultiplyAlpha, bitmap->Ref});
-    }
-    int reloaded = 0;
-    for (const Reload& reload : reloads)
-    {
         const bool unnamed =
             reload.index >= BITMAP_NONAMED_TEXTURES_BEGIN && reload.index <= BITMAP_NONAMED_TEXTURES_END;
         // LoadImage unloads the other season's file at this number and loads the active season's.
-        if (!LoadImage(reload.index, reload.dataName, reload.filter, reload.wrap, reload.pad, reload.premultiply))
+        if (LoadImage(reload.index, reload.dataName, reload.filter, reload.wrap, reload.pad, reload.premultiply))
         {
-            continue;
+            if (unnamed &&
+                std::find(m_listNonamedIndex.begin(), m_listNonamedIndex.end(), reload.index) == m_listNonamedIndex.end())
+            {
+                m_listNonamedIndex.push_back(reload.index);
+            }
+            FlushPending(reload.index);
+            if (BITMAP_t* bitmap = FindTexture(reload.index))
+            {
+                // Every user that loaded it still holds a reference.
+                bitmap->Ref = std::max<std::uint8_t>(reload.ref, 1);
+            }
+            ++job.reloaded;
         }
-        if (unnamed &&
-            std::find(m_listNonamedIndex.begin(), m_listNonamedIndex.end(), reload.index) == m_listNonamedIndex.end())
+        if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= budgetMs)
         {
-            m_listNonamedIndex.push_back(reload.index);
+            break;
         }
-        FlushPending(reload.index);
-        if (BITMAP_t* bitmap = FindTexture(reload.index))
-        {
-            // Every user that loaded it still holds a reference.
-            bitmap->Ref = std::max<std::uint8_t>(reload.ref, 1);
-        }
-        ++reloaded;
     }
-    return reloaded;
+    return job.nextIndex < job.items.size();
+}
+
+int CGlobalBitmap::ReloadSeasonTextures()
+{
+    SeasonTextureReloadJob job = BeginReloadSeasonTextures();
+    while (StepReloadSeasonTextures(job, 1e9))
+    {
+    }
+    return job.reloaded;
 }
 
 void CGlobalBitmap::UnloadImage(GLuint uiBitmapIndex, bool bForce)
@@ -1112,6 +1130,43 @@ void CGlobalBitmap::FlushAllPending()
         m_pending->order.pop_front();
         FlushPending(index);
     }
+}
+
+bool CGlobalBitmap::HasPendingLoads() const
+{
+    return m_pending && !m_pending->order.empty();
+}
+
+bool CGlobalBitmap::StepFlushPending(double budgetMs)
+{
+    if (!m_pending || m_pending->order.empty())
+    {
+        return false;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    std::size_t scanned = 0;
+    const std::size_t maxScan = m_pending->order.size();
+    while (!m_pending->order.empty() && scanned < maxScan)
+    {
+        const GLuint index = m_pending->order.front();
+        m_pending->order.pop_front();
+        ++scanned;
+        const auto found = m_pending->loads.find(index);
+        if (found != m_pending->loads.end())
+        {
+            if (found->second.result.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+            {
+                m_pending->order.push_back(index);
+                continue;
+            }
+            FlushPending(index);
+        }
+        if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() >= budgetMs)
+        {
+            break;
+        }
+    }
+    return !m_pending->order.empty();
 }
 
 std::size_t Render::Sprites::DecodedBytes(const TextureDecodeResult& result)

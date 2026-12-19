@@ -1,0 +1,98 @@
+// <copyright file="HnmoUpdateProgressTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using Bunit;
+using HNMO.Web.AdminPanel.Pages;
+
+/// <summary>
+/// i295: while the launcher still checks the installed files against the release, the HNMO version tab says it is
+/// preparing the update; it never shows "Downloading 0 changed files (0 MB)" with an empty bar, which looked stuck to the
+/// owner on 19 Dec. Once the files are known it shows how many MB of the total are downloaded.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class HnmoUpdateProgressTests
+{
+    private CultureInfo _previousCulture = null!;
+    private Func<string>? _previousUrl;
+
+    /// <summary>Keeps the culture and the launcher address hook of the other tests.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        this._previousUrl = HnmoUpdate.LauncherUrlForTests;
+    }
+
+    /// <summary>Puts them back.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture;
+        HnmoUpdate.LauncherUrlForTests = this._previousUrl;
+    }
+
+    /// <summary>Before the plan is known: "Preparing the update", in English and Vietnamese, no file count.</summary>
+    /// <param name="culture">The page's language.</param>
+    /// <param name="expected">The text it shows.</param>
+    [TestCase("en", "Preparing the update")]
+    [TestCase("vi", "Đang chuẩn bị bản cập nhật")]
+    public void BeforeTheFilesAreKnownThePageSaysItIsPreparing(string culture, string expected)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        var text = RenderState("""{"current":"1.0.6","latest":"1.0.7","available":true,"state":"downloading","percent":0,"downloadBytes":0,"changedFiles":0,"offerSigned":true,"planned":false,"downloadedBytes":0}""");
+        Assert.That(text, Does.Contain(expected));
+        Assert.That(text, Does.Not.Contain("0 changed files").And.Not.Contain("0 file đã đổi"));
+    }
+
+    /// <summary>Once the files are known: how many change and the MB downloaded of the total.</summary>
+    [Test]
+    public void OnceTheFilesAreKnownThePageShowsMegabytesDoneOfTotal()
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo("en");
+        var text = RenderState("""{"current":"1.0.6","latest":"1.0.7","available":true,"state":"downloading","percent":20,"downloadBytes":498073600,"changedFiles":478,"offerSigned":true,"planned":true,"downloadedBytes":104857600}""");
+        Assert.That(text, Does.Contain("478 changed files"));
+        Assert.That(text, Does.Contain("100 of 475 MB"));
+    }
+
+    /// <summary>A launcher of an older version sends no "planned": with known files the page still shows them.</summary>
+    [Test]
+    public void AnOlderLauncherWithoutPlannedStillShowsTheFiles()
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo("en");
+        var text = RenderState("""{"current":"1.0.6","latest":"1.0.7","available":true,"state":"installing","percent":95,"downloadBytes":498073600,"changedFiles":478}""");
+        Assert.That(text, Does.Contain("Installing"));
+    }
+
+    private static string RenderState(string json)
+    {
+        HnmoUpdate.LauncherUrlForTests = () => "http://127.0.0.1:18481";
+        HnmoUpdate.HttpForTests = new HttpClient(new OneAnswerLauncher(json));
+        try
+        {
+            using var context = new BunitContext();
+            var page = context.Render<HnmoUpdate>();
+            page.WaitForAssertion(() => Assert.That(page.FindAll("#hnmo-update-state"), Is.Not.Empty, page.Markup), TimeSpan.FromSeconds(10));
+            return page.Find("#hnmo-update-state").TextContent;
+        }
+        finally
+        {
+            HnmoUpdate.HttpForTests = null;
+        }
+    }
+
+    /// <summary>A launcher that answers every request with the same JSON.</summary>
+    private sealed class OneAnswerLauncher(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+    }
+}

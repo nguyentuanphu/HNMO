@@ -45,7 +45,10 @@ export interface RealmServersOptions<S extends RealmServerBase> {
 /** The realm a server belongs to by its own program (not by its world's season), or null for Season 6.3's program. */
 export function realmOfServer(server: RealmServerBase, seasonSixPort: number): RealmKey | null {
   if (server.connect.port === seasonSixPort) return null;
-  return server.column === 'arena' ? 'arena' : server.season === 's9' ? 's9' : null;
+  if (server.column === 'arena') return 'arena';
+  if (server.season === 's9') return 's9';
+  if (server.season === 'classic') return 'classic';
+  return null;
 }
 
 export class RealmServers<S extends RealmServerBase> {
@@ -91,6 +94,13 @@ export class RealmServers<S extends RealmServerBase> {
     return { state: 'active', stale: view.stale, reason: view.reason };
   }
 
+  /** What Season 6.3's column shows: active when it has servers or discovery says active, disabled when closed. */
+  seasonSix(): RealmColumnView {
+    if (this.options.base.length > 0) return { state: 'active', stale: false };
+    const s6 = this.discovery.seasonSixView();
+    return { state: s6.state, stale: s6.stale, reason: s6.reason };
+  }
+
   /** Whether every optional realm is known to be closed (not loading, not unknown, not a stale answer). */
   allClosed(): boolean {
     return REALM_KEYS.every((key) => { const v = this.discovery.view(key); return v.state === 'disabled' && !v.stale; });
@@ -117,6 +127,25 @@ export class RealmServers<S extends RealmServerBase> {
   /** A choice has been made or is being confirmed (a click, or the single-server rule). */
   get decided(): boolean {
     return this.picking;
+  }
+
+  /** Waits until a secondary realm finishes initial discovery and server-list loading (or timeoutMs elapses). */
+  waitForRealm(key: RealmKey, timeoutMs = 4_000): Promise<void> {
+    if (this.disposed || this.realm(key).state !== 'loading') return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const done = () => {
+        if (timer !== undefined) clearTimeout(timer);
+        stop();
+        resolve();
+      };
+      const stop = this.subscribe(() => {
+        if (this.disposed || this.realm(key).state !== 'loading') done();
+      });
+      void this.choice.then(done);
+      if (this.disposed || this.realm(key).state !== 'loading') { done(); return; }
+      timer = setTimeout(done, timeoutMs);
+    });
   }
 
   /** Season 6.3's server (or a realm's, once confirmed) chosen without the player's click (quick play, the single server). */
@@ -147,9 +176,27 @@ export class RealmServers<S extends RealmServerBase> {
     });
   }
 
-  /** With one Season 6.3 server and every optional realm known to be closed there is nothing to choose. */
+  /**
+   * With one Season 6.3 server and every optional realm known to be closed, or with Season 6.3 disabled and
+   * exactly one optional realm server loaded while every realm is settled, there is nothing to choose.
+   */
   private autoPick(): void {
-    if (this.options.base.length === 1 && this.allClosed()) this.settle(this.options.base[0]);
+    if (this.options.base.length === 1 && this.allClosed()) {
+      this.settle(this.options.base[0]);
+      return;
+    }
+
+    if (this.options.base.length === 0) {
+      const s6 = this.discovery.seasonSixView();
+      if (s6.state !== 'disabled' || s6.stale) return;
+      const allReadyOrClosed = REALM_KEYS.every((key) => {
+        const col = this.realm(key);
+        return !col.stale && (col.state === 'disabled' || col.state === 'active');
+      });
+      if (!allReadyOrClosed) return;
+      const list = this.servers();
+      if (list.length === 1) this.pick(list[0]);
+    }
   }
 
   dispose(): void {
@@ -188,6 +235,7 @@ export class RealmServers<S extends RealmServerBase> {
       list.status = 'ok';
       list.servers = servers;
       this.notify();
+      this.autoPick();
     }, () => {
       if (this.disposed || this.lists.get(key) !== list) return;
       list.status = 'failed';

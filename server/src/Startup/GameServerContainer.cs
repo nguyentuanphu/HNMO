@@ -92,10 +92,11 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         this._packetArchive = packetArchive;
     }
 
-    /// <summary>
-    /// Gets the publisher of the events between the servers of this application.
-    /// </summary>
+    /// <summary>Gets the publisher of the events between the servers of this application.</summary>
     public IEventPublisher EventPublisher => this._eventPublisher;
+
+    /// <summary>Gets or sets a test override for whether GameServers are allowed for the current season.</summary>
+    internal Func<bool>? ShouldStartGameServersOverride { get; set; }
 
     /// <inheritdoc />
     public void Dispose()
@@ -109,6 +110,12 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     public async ValueTask InitializeGameServerAsync(byte serverId)
     {
+        if (!this.IsGameServerStartAllowed())
+        {
+            this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); ignoring initialization for S6.3 game server {ServerId}.", serverId);
+            return;
+        }
+
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
         var gameServerDefinitions = await persistenceContext.GetAsync<GameServerDefinition>().ConfigureAwait(false);
         var gameServerDefinition = gameServerDefinitions.FirstOrDefault(def => def.ServerID == serverId)
@@ -147,6 +154,12 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
+        if (!this.IsGameServerStartAllowed())
+        {
+            this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 game servers and ports closed.");
+            return;
+        }
+
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
         await this.LoadGameClientDefinitionsAsync(persistenceContext).ConfigureAwait(false);
 
@@ -163,6 +176,11 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
+        if (!this.IsGameServerStartAllowed())
+        {
+            return;
+        }
+
         var failedServers = new System.Collections.Concurrent.ConcurrentBag<string>();
         await Task.WhenAll(this._gameServers.Values.Select(async gameServer =>
         {
@@ -245,4 +263,7 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
             ClientVersionResolver.DefaultVersion = ClientVersionResolver.Resolve(firstVersion.Version);
         }
     }
+
+    private bool IsGameServerStartAllowed() =>
+        this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason();
 }

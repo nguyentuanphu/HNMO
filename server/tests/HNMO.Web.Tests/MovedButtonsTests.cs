@@ -108,7 +108,12 @@ public sealed class MovedButtonsTests
         Assert.That(shutdown, Is.GreaterThan(html.IndexOf("data-i18n=\"statusTitle\"", StringComparison.Ordinal)));
         Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"systemTitle\"", StringComparison.Ordinal)), "in the Services & Actions card");
         Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"updatesTitle\"", StringComparison.Ordinal)), "not on the Updates card");
-        Assert.That(html, Does.Contain("if (window.self !== window.top) document.getElementById('btnShutdown').hidden = true;"));
+        Assert.That(html, Does.Contain("<script type=\"module\" src=\"/js/controlPage.js\"></script>"));
+
+        var script = File.ReadAllText(FindRepositoryFile("client/web/src/controlPage.ts"));
+        Assert.That(script, Does.Contain("window.self !== window.top"));
+        Assert.That(script, Does.Contain("byId('btnShutdown')"));
+        Assert.That(script, Does.Contain("btnShutdown.hidden = true"));
     }
 
     /// <summary>Accounts has no Email or VIP button: both have their own pages in the menu (Shared, Shops &amp; trading).</summary>
@@ -161,7 +166,7 @@ public sealed class MovedButtonsTests
               "autoStartEnabled": false,
               "serviceInstalled": false,
               "backupTotalBytes": 1048576,
-              "backups": [{"file":"backup-2026-12-14.zip","sizeBytes":1048576}],
+              "backups": [{"fileName":"backup-2026-12-14.zip","sizeBytes":1048576}],
               "disk": {"freeMb": 20480},
               "ports": {"web": 8080, "admin": 8095, "connectServer": 44406, "database": 5432},
               "realmStatuses": [

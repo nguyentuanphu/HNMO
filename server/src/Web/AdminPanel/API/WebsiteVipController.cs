@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -23,6 +24,9 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The operational logger.</param>
 /// <param name="state">Optional shared-state override for hosts and isolated tests.</param>
 /// <param name="clock">The host clock.</param>
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
+/// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+/// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
 [ApiController]
 [Route("api/website/account/vip")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -34,10 +38,14 @@ public sealed class WebsiteVipController(
     ILoginServer loginServer,
     ILogger<WebsiteVipController> logger,
     VipStateStore? state = null,
-    TimeProvider? clock = null) : ControllerBase
+    TimeProvider? clock = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null,
+    string? realm = null,
+    Func<TimeZoneInfo>? resolveTimeZone = null) : ControllerBase
 {
     private readonly VipStateStore _state = state ?? VipStateStore.OpenHost();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
 
     /// <summary>Reads the authenticated account's paid VIP status, offers and recovery selection.</summary>
     /// <param name="request">The account credentials and optional retry identifier.</param>
@@ -57,21 +65,8 @@ public sealed class WebsiteVipController(
     [HttpPost("daily")]
     public Task<IActionResult> DailyAsync([FromBody] WebsiteVipRequest request) => this.HandleAsync(request, "daily");
 
-    private static async ValueTask<Account?> AuthenticateAsync(IPlayerContext context, WebsiteVipRequest request, CancellationToken cancellationToken)
-    {
-        if (request.LoginName is not { Length: > 0 and <= 10 } login || request.Password is not { Length: > 0 and <= 20 } password)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(login, cancellationToken).ConfigureAwait(false);
-        if (account is not { IsBot: false } || account.State is AccountState.Banned or AccountState.TemporarilyBanned || string.IsNullOrEmpty(account.PasswordHash))
-        {
-            return null;
-        }
-
-        return BCrypt.Net.BCrypt.Verify(password, account.PasswordHash) ? account : null;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, WebsiteVipRequest request, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, request.LoginName, request.Password, cancellationToken);
 
     private async Task<IActionResult> HandleAsync(WebsiteVipRequest request, string action)
     {
@@ -79,6 +74,13 @@ public sealed class WebsiteVipController(
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(this.HttpContext.RequestAborted);
         deadline.CancelAfter(TimeSpan.FromSeconds(30));
         var cancellationToken = deadline.Token;
+        var effectiveRealm = SharedCoinRealm.Resolve(realm);
+        if ((!string.IsNullOrWhiteSpace(request.Realm) && !string.Equals(SharedCoinRealm.Resolve(request.Realm), effectiveRealm, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(request.Season) && !string.Equals(SharedCoinRealm.Resolve(request.Season), effectiveRealm, StringComparison.OrdinalIgnoreCase)))
+        {
+            return this.BadRequest(new { error = "realm_mismatch", realm = effectiveRealm });
+        }
+
         var reservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
         var reserved = false;
         string? login = null;
@@ -92,9 +94,9 @@ public sealed class WebsiteVipController(
                 configuration.Enabled = false;
             }
 
-            var wallet = new VipWallet(configuration, this._state, game, logger);
+            var wallet = new VipWallet(configuration, this._state, game, logger, effectiveRealm);
             using var initial = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(initial, request, cancellationToken).ConfigureAwait(false) is not { } account)
+            if (await this.AuthenticateAsync(initial, game, request, cancellationToken).ConfigureAwait(false) is not { } account)
             {
                 return this.Unauthorized(new { error = "login" });
             }
@@ -117,40 +119,109 @@ public sealed class WebsiteVipController(
             }
 
             using var owned = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(owned, request, cancellationToken).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
+            if (await this.AuthenticateAsync(owned, game, request, cancellationToken).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
             {
                 return this.Unauthorized(new { error = "login" });
             }
 
             var nowUtc = this._clock.GetUtcNow().UtcDateTime;
+            var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+            var isSeparateRealm = SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
+                || SharedAccountStore.Current is not null
+                || HnmoSeasonInstance.IsSecondary;
             if (action == "purchase")
             {
+                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);
                 if (!await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false))
                 {
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }
 
-                var result = await wallet.PurchaseAsync(owned, current, request.OperationId!.Value, request.LevelId, request.Days, nowUtc, () => owned.SaveChangesAsync(cancellationToken), request.OfferToken, cancellationToken).ConfigureAwait(false);
+                if (isSeparateRealm)
+                {
+                    await SeasonSharedAccounts.RefreshCanonicalCoinsAsync(SharedAccountStore.Current, current, cancellationToken).ConfigureAwait(false);
+                }
+
+                var result = await wallet.PurchaseCoordinatedAsync(
+                    owned,
+                    current,
+                    request.OperationId!.Value,
+                    request.LevelId,
+                    request.Days,
+                    nowUtc,
+                    async debitDelta =>
+                    {
+                        if (isSeparateRealm && !debitDelta.IsZero)
+                        {
+                            if (SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinatedStore)
+                            {
+                                return VipSaveOutcome.AbortedBeforeCommit;
+                            }
+
+                            return await SeasonSharedAccounts.SaveVipWithCoordinatedCoinsAsync(
+                                coordinatedStore,
+                                owned,
+                                () => persistence.CreateNewPlayerContext(game),
+                                current,
+                                request.OperationId!.Value,
+                                debitDelta,
+                                "website",
+                                logger,
+                                effectiveRealm,
+                                cancellationToken).ConfigureAwait(false);
+                        }
+
+                        return await owned.SaveChangesAsync(cancellationToken).ConfigureAwait(false)
+                            ? VipSaveOutcome.Saved
+                            : VipSaveOutcome.Pending;
+                    },
+                    request.OfferToken,
+                    cancellationToken).ConfigureAwait(false);
+
                 return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, result.Status, result.Rule).ConfigureAwait(false);
             }
 
             // A season whose cash shop is off gives no free coins (owner 2026-11-28, classic play).
             var (_, cashShopOn, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
-            var rewards = new VipDailyCoins(persistence, game, wallet, this._state, logger, cashShopOn);
-            var daily = await rewards.ClaimAsync(owned, current, nowUtc, cancellationToken).ConfigureAwait(false);
-            if (daily.Status is "DailyApplied" or "AlreadyClaimed")
+            var rewards = new VipDailyCoins(persistence, game, wallet, this._state, logger, cashShopOn, this._resolveTimeZone, effectiveRealm);
+            VipDailyResult daily;
+            if (isSeparateRealm)
             {
-                try
+                daily = await rewards.ClaimSeparateRealmAsync(
+                    owned,
+                    current,
+                    nowUtc,
+                    () => owned.SaveChangesAsync(cancellationToken),
+                    (hostDay, coinType, amount, grantedBy, reason, ct) =>
+                        SeasonSharedAccounts.SettleDailyOutboxAsync(
+                            SharedAccountStore.Current,
+                            resolvedShared,
+                            game,
+                            current,
+                            hostDay,
+                            coinType,
+                            amount,
+                            nowUtc,
+                            grantedBy,
+                            reason,
+                            effectiveRealm,
+                            ct),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                daily = await rewards.ClaimAsync(owned, current, nowUtc, cancellationToken).ConfigureAwait(false);
+                if (daily.Status is "DailyApplied" or "AlreadyClaimed")
                 {
                     await VipPendingCoins.ApplyAsync(owned, current, nowUtc, () => owned.SaveChangesAsync(cancellationToken)).ConfigureAwait(false);
-                }
-                catch (Exception exception)
-                {
-                    logger.LogWarning(exception, "VIP daily credit is durable and awaits normal account coin application.");
                 }
             }
 
             return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
         }
         catch (Exception exception)
         {
@@ -175,7 +246,7 @@ public sealed class WebsiteVipController(
 
     private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null)
     {
-        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule).ConfigureAwait(false);
+        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule, realm, this._resolveTimeZone).ConfigureAwait(false);
         return this.Content(json, "application/json");
     }
 }

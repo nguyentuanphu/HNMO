@@ -16,7 +16,7 @@ import type { ShopCategory, ShopPackage } from '../game/cashShopScript.js';
 import { drawItem } from './itemIcons.js';
 import { openDocument, prepareDocument } from './rml.js';
 import type { RmlDocument, RmlModel } from './rml.js';
-import { fitCentredLines, fitElementLine, measureText, nativeTextPx, uiScale } from './nativeText.js';
+import { fitCentredLines, fitElementLine, fittedPanelScale, measureText, nativeTextPx, uiScale } from './nativeText.js';
 import { showConfirm, type DialogLine } from './gameDialogs.js';
 
 // The desktop's texts (I18N::Game); the shop's own name is the game's name (gameName.ts).
@@ -280,6 +280,9 @@ export class CashShop {
     if (this.doc) return;
     this.doc = await openDocument('in_game_shop', this.model, { parent: document.body });
     this.doc.host.style.zIndex = '45';
+    const fixStyle = document.createElement('style');
+    fixStyle.textContent = '#igs_wallet, .igs-wallet-row { pointer-events: none !important; } .igs-icon-btn { pointer-events: auto !important; }';
+    this.doc.host.shadowRoot?.append(fixStyle);
     const panel = this.doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
@@ -309,7 +312,7 @@ export class CashShop {
 
   private place(): void {
     if (!this.doc) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(640, 429);
     this.doc.setScale(scale);
     this.model.text_px = nativeTextPx();
     const panel = this.doc.$('#panel');
@@ -318,8 +321,13 @@ export class CashShop {
     this.sync();
   }
 
-  private left(scale: number): number { return Math.max(0, (window.innerWidth - 640 * scale) / 2); }
-  private top(scale: number): number { return Math.max(0, (window.innerHeight - 48 * scale - 429 * scale) / 2); }
+  private left(scale: number): number { return Math.max(8, Math.round((window.innerWidth - 640 * scale) / 2)); }
+  private top(scale: number): number {
+    if (window.innerHeight - 48 * scale >= 429 * scale) {
+      return Math.max(0, Math.round((window.innerHeight - 48 * scale - 429 * scale) / 2));
+    }
+    return Math.max(8, Math.round((window.innerHeight - 429 * scale) / 2));
+  }
 
   // ---------- zones, categories, pages ----------
 
@@ -547,7 +555,7 @@ export class CashShop {
 
   private placeDialog(): void {
     if (!this.dialog) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(640, 480);
     this.dialog.setScale(scale);
     const stage = this.dialog.$('#stage');
     // .stage centres the cash shop's 640 x 480 at the UI scale (base.rcss), as the shop itself is.

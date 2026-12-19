@@ -4,7 +4,7 @@ import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
-import { applyGameName, loadGameName } from './gameName.js';
+import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
@@ -154,7 +154,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -169,8 +169,7 @@ import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 (globalThis as { __hnmoBuild?: string }).__hnmoBuild = HNMO_BUILD_STAMP;
 console.log(`HNMO build ${HNMO_BUILD_STAMP} (project ${HNMO_PROJECT_ID})`);
 
-// The game's name players see (set in the admin panel): the page shows the default until it's here.
-applyGameName();
+// The game's name players see (set in the admin panel): wait for /game-name.json before updating title or heading.
 void loadGameName();
 
 // The language (English by default): EN and VN buttons and a list of the other languages, on the
@@ -1103,10 +1102,27 @@ function step(dt: number, rec: PerfRecorder | null): void {
           hotkey: hk >= 0 ? String(hk) : String(slot + 1),
           selected: idx >= 0 && idx === state.skills?.current,
           cooldown: skill > 0 ? skillCooldowns.fraction(skill) : 0,
-          usable: skill > 0,
+          usable: skill > 0 && (!s || skillRequirementsMet(skill, s, heroClassIndex)),
+          skillId: skill,
+          cooldownRemainingSec: skill > 0 ? skillCooldowns.remaining(skill) / 1000 : 0,
         };
       });
       const potionCounts = [0, 1, 2, 3].map((slot) => (state.inventory && state.hotkeys ? state.hotkeys.count(slot, state.inventory.items) : 0));
+      const potionItems = [0, 1, 2, 3].map((slot) => {
+        const bagSlot = state.inventory && state.hotkeys ? state.hotkeys.slotOf(slot, state.inventory.items) : null;
+        return bagSlot !== null ? (state.inventory!.items.get(bagSlot) ?? null) : null;
+      });
+      const ob = state.onboarding?.current;
+      const obStep = ob?.status === 'active' && ob.current ? ob.steps.find((st) => st.id === ob.current!.id) : null;
+      const viHud = currentLanguage() === 'vi';
+      const questSummary = obStep && ob?.current
+        ? {
+            title: (viHud ? obStep.titleVi : obStep.titleEn) || obStep.titleEn,
+            detail: ob.current.target > 1
+              ? `${ob.current.value}/${ob.current.target}`
+              : ((viHud ? obStep.hintVi : obStep.hintEn) || obStep.hintEn),
+          }
+        : null;
       const cfg = gameOptionsWindow?.current;
       state.mobileHud.update({
         heroName: hero.name,
@@ -1137,10 +1153,14 @@ function step(dt: number, rec: PerfRecorder | null): void {
         partyDots,
         targetName: lockedTarget && !lockedTarget.dead ? lockedTarget.name : null,
         targetHealth: lockedTarget && !lockedTarget.dead ? lockedTarget.healthStatus : null,
+        targetIsBoss: !!(lockedTarget && !lockedTarget.dead && /\b(boss|kundun|selupan|medusa|erochim|balgass|nightmare|maya|gorgon|hydra|zaikan|phoenix|hell\s*maine|red\s*dragon|golden\s+dragon|golden\s+tantallos|golden\s+wheel)\b/i.test(lockedTarget.name)),
+        muted: sounds.audio.getSettings().muted,
+        quest: questSummary,
         zen: state.inventory?.money,
         pingMs: state.pingMs,
         skillHotkeys,
         potionCounts,
+        potionItems,
       });
     }
     const position = `${state.hero.cell.x}, ${state.hero.cell.y}`;
@@ -1288,6 +1308,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   if (resuming) endResume();
   // The 3D stage (the desktop's CharacterScene) behind the list; the list's buttons stay the way in.
   const stage = openCharacterStage(characters);
+  let lastCreatedSlot: number | null = null;
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
@@ -1335,7 +1356,8 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
       deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
-      const pickedSlot = stage?.selectedSlot ?? null;
+      const pickedSlot = lastCreatedSlot ?? stage?.selectedSlot ?? null;
+      lastCreatedSlot = null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');
       refreshDelete();
       stageRefresh?.();
@@ -1367,7 +1389,11 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       try {
         const result = await createCharacter(connection, created.name, created.classIndex);
         characters.push({ slot: result.CharacterSlot, name: result.CharacterName || created.name, level: result.Level ?? 1, classIndex: created.classIndex, equipment: {} });
-        void stage?.setCharacters(stageList(characters));
+        lastCreatedSlot = result.CharacterSlot;
+        void stage?.setCharacters(stageList(characters)).then(() => {
+          stage.select(result.CharacterSlot);
+          stageRefresh?.();
+        });
       } catch (error) {
         showError(error);
       }
@@ -1640,13 +1666,22 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
     resolve(value);
   };
   return new Promise((resolve) => {
-    form.querySelector('#cancelIt')!.addEventListener('click', () => done(null, resolve), { once: true });
+    const cancel = () => {
+      window.removeEventListener('keydown', onKey);
+      done(null, resolve);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+    };
+    window.addEventListener('keydown', onKey);
+    form.querySelector('#cancelIt')!.addEventListener('click', cancel, { once: true });
     form.querySelector('#createIt')!.addEventListener('click', () => {
       const name = nameInput.value.trim();
       const invalid = validateCharacterName(name, currentLanguage());
       if (invalid) { showError(new Error(invalid)); return; }
       if (!creatable[Number(classSelect.value)]) return;
       ui.loginError.hidden = true;
+      window.removeEventListener('keydown', onKey);
       done({ name, classIndex: Number(classSelect.value) }, resolve);
     });
   });
@@ -1765,6 +1800,7 @@ const arenaRealm: ArenaRealm = {
     const fresh = await realmDiscovery().requireFresh();
     if (!fresh.fresh) return fresh.reason;
     const observation = fresh.realms.arena;
+    if (!observation) return { kind: 'bad-schema' };
     if (observation.kind === 'disabled') return 'closed';
     if (observation.kind === 'unknown') return observation.reason;
     return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
@@ -1776,6 +1812,19 @@ let seasonSixConnect: { host: string; port: number } | null = null;
 
 /** The servers of an optional realm: its connect server's list paired with its own /website/data/<realm> snapshot. */
 async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
+  if (key === 'classic') {
+    const [list, meta] = await Promise.all([
+      fetchServerList(settings.relay, route),
+      fetchServerMetadata('/website/data/classic'),
+    ]);
+    return list.map((s): SeasonServer => ({
+      ...s,
+      connect: route,
+      season: 'classic',
+      meta: { ...(meta.get(s.id) ?? {}), season: 'classic' },
+    }));
+  }
+
   const [list, meta] = await Promise.all([
     fetchServerList(settings.relay, route),
     fetchServerMetadata(websiteDataUrlForRealm(key)),
@@ -1825,21 +1874,30 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const connectServer = { host: settings.host, port: Number(settings.port) };
   seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports); the
-  // asking starts now and the start screen does not wait for it (net/realmDiscovery.ts).
+  // Season 9, Classic and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
+  // check seasons discovery first so we never dial 44406 when Season 6.3 is disabled.
   const discovery = realmDiscovery();
-  void discovery.refresh();
-  // The world names below are read in the current language: a page loading slowly (the 3D stage) mustn't name them in
-  // English for a Vietnamese player because its texts came later.
+  await refreshInitialDiscovery(discovery);
   await languageReady;
-  const [seasonSixServers, serverMeta] = await Promise.all([fetchServerList(settings.relay, connectServer), fetchServerMetadata()]);
-  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: connectServer, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
+  const s6View = discovery.seasonSixView();
+  const s6Disabled = s6View.state === 'disabled';
+  const effectiveConnect = s6Disabled
+    ? { host: settings.host, port: 0 }
+    : (s6View.state === 'active' && s6View.port ? { host: settings.host, port: s6View.port } : connectServer);
+  seasonSixConnect = s6Disabled ? null : effectiveConnect;
+  const [seasonSixServers, serverMeta] = s6Disabled
+    ? [[] as Awaited<ReturnType<typeof fetchServerList>>, new Map<number, WebsiteServerMeta>()]
+    : await Promise.all([fetchServerList(settings.relay, effectiveConnect), fetchServerMetadata()]);
+  const base: SeasonServer[] = seasonSixServers.map((s) => ({ ...s, connect: effectiveConnect, season: serverMeta.get(s.id)?.season ?? 's6', meta: serverMeta.get(s.id) }));
   // A ticket aimed at somewhere: that place or an error, never another server.
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
-    const otherRealm = resume.connect.port !== connectServer.port;
-    const back = await travelDestination(settings, connectServer, base, serverMeta, {
-      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
+    const otherRealm = s6Disabled || resume.connect.port !== effectiveConnect.port;
+    const resumeRealm: RealmKey | undefined = otherRealm
+      ? (resume.column === 'arena' ? 'arena' : resume.column === 'classic' ? 'classic' : 's9')
+      : undefined;
+    const back = await travelDestination(settings, effectiveConnect, base, serverMeta, {
+      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: resumeRealm,
     });
     quickPlayCharacter = resume.character;
     ui.servers.hidden = true;
@@ -1852,8 +1910,8 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     const home = go === 'home' ? savedArenaHome() : null;
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
-      ? await travelDestination(settings, connectServer, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, connectServer, base, serverMeta, { column: home!.column, serverId: home!.serverId });
+      ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && (home!.column === 's9' || home!.column === 'classic') ? home!.column : undefined });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);
@@ -1867,13 +1925,19 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   if (!base.length || (preferredSeason && preferredSeason !== 's6')) await whenSettled(discovery, 8_600);
   const source = new RealmServers<SeasonServer>({
     discovery,
-    seasonSix: connectServer,
+    seasonSix: effectiveConnect,
     base,
     loadRealm: (key, route) => loadRealmServers(settings, key, route, serverMeta),
   });
   // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
   // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
-  await Promise.race([source.choice, whenSettled(discovery, preferredSeason && preferredSeason !== 's6' ? 5_000 : 500)]);
+  const secondaryPreferred: RealmKey | null = preferredSeason === 's9' || preferredSeason === 'classic' || preferredSeason === 'arena'
+    ? preferredSeason
+    : null;
+  await Promise.race([
+    source.choice,
+    secondaryPreferred ? source.waitForRealm(secondaryPreferred, 5_000) : whenSettled(discovery, 500),
+  ]);
   if (!source.decided && preferredSeason) {
     const preferredServers = source.servers().filter((s) => (columnOfServer(s) as string) === preferredSeason);
     if (preferredServers.length === 1) {
@@ -1948,13 +2012,13 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const stopUpdates = source.subscribe(() => {
     selectWindow?.update(serverSelectGroups(source, vi));
     const list = source.servers();
-    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
       source.pick(list[0]);
     }
   });
   // If only one server is already open and other realms aren't loading, skip the choice immediately.
   const initialServers = source.servers();
-  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
     queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
   }
   // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
@@ -1993,9 +2057,9 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   const texts = seasonColumnTexts(vi);
   const columns = groupBySeason(servers, columnOfServer);
   const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
-  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
+  const manySeasons = (['s6', 's9', 'classic', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
   const groups: ServerSelectGroup<SeasonServer>[] = [];
-  for (const key of ['s6', 's9', 'arena'] as const) {
+  for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
     if (key !== 's6' && !columns[key].length && pending(key)) {
       groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
@@ -3682,7 +3746,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
     'rml-hud_status', 'rml-duel_watch_frame', 'rml-duel_watch_spectators', 'rml-empire_guardian_timer',
-    'rml-ultimate_autoplay_window',
+    'rml-ultimate_autoplay_window', 'rml-siege_warfare', 'rml-crywolf', 'rml-blood_castle_time',
+    'rml-chaos_castle_time', 'rml-doppelganger_frame', 'rml-cursed_temple_system',
+    'rml-duel_window', 'rml-master_level_band',
   ]);
   const hasOtherOverlayOpen = (): boolean => {
     if (chat.isOpen || windowMenu.isOpen) return true;
@@ -3694,7 +3760,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     for (const el of document.querySelectorAll<HTMLElement>('.rml-document')) {
       if (el.classList.contains('rml-sys_menu')) continue;
-      if ([...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
+      if (el.dataset.passive === 'true' || [...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
       if (!el.hidden && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden') return true;
     }
     return false;
@@ -3862,6 +3928,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         for (const slot of slots) inventory.repair(slot, true);
         chat.add(`Self-repair requested for ${slots.length} equipped item(s) (2.5× cost).`, 'system');
       });
+    },
+    openQuest: () => {
+      if (onboarding.current?.status === 'active') onboarding.toggle();
+      else quests.toggleMyQuest();
+    },
+    isMuted: () => sounds.audio.getSettings().muted,
+    toggleSound: () => {
+      const next = !sounds.audio.getSettings().muted;
+      sounds.audio.setMuted(next);
+      document.getElementById('soundButton')?.setAttribute('aria-pressed', String(next));
+      return next;
     },
     switchCharacter: state.switchCharacter = () => {
       const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };

@@ -37,7 +37,8 @@ using Microsoft.Extensions.Logging;
 public sealed class WebsiteEscrowController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    IServerProvider serverProvider) : ControllerBase
+    IServerProvider serverProvider,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -63,11 +64,9 @@ public sealed class WebsiteEscrowController(
                 .Where(c => c.Status == EscrowContractStatus.Open && string.IsNullOrWhiteSpace(c.TargetBuyer))
                 .OrderByDescending(c => c.CreatedAtUtc)
                 .Take(100)
-                .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty), string.Empty)))
+                .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty, redactForList: true), string.Empty)))
                 .ToList();
-            var feeTotals = data.FeeLedger
-                .GroupBy(f => f.Currency, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.Sum(x => x.FeeAmount), StringComparer.OrdinalIgnoreCase);
+            var feeTotals = engine.GetCumulativeFeeTotals();
             return new
             {
                 v = 1,
@@ -97,7 +96,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -113,7 +112,7 @@ public sealed class WebsiteEscrowController(
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(c => c.CreatedAtUtc)
                 .Take(60)
-                .Select(c => ToAccountContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login), login), login))
+                .Select(c => ToAccountContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login), login))
                 .ToList();
             var owed = data.OwedDeliveries
                 .Where(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
@@ -162,7 +161,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -220,10 +219,25 @@ public sealed class WebsiteEscrowController(
             return this.StatusCode(403, new { error = "DirectVndDisabledOrUnacknowledged" });
         }
 
+        const int maxWebhookBytes = 64 * 1024;
         string rawBody;
-        using (var reader = new StreamReader(this.Request.Body, Encoding.UTF8))
+        using (var buffer = new MemoryStream())
         {
-            rawBody = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+            var chunk = new byte[4096];
+            int totalRead = 0;
+            int bytesRead;
+            while ((bytesRead = await this.Request.Body.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                totalRead += bytesRead;
+                if (totalRead > maxWebhookBytes)
+                {
+                    return this.StatusCode(413, new { error = "PayloadTooLarge" });
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, bytesRead), ct).ConfigureAwait(false);
+            }
+
+            rawBody = Encoding.UTF8.GetString(buffer.ToArray());
         }
 
         var signature = this.Request.Headers["X-HNMO-Signature"].FirstOrDefault() ?? string.Empty;
@@ -316,7 +330,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -333,6 +347,16 @@ public sealed class WebsiteEscrowController(
         {
             return this.BadRequest(new { error = err });
         }
+
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-webreceipt-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = account.LoginName,
+            PartnerAccount = updated.SellerLogin,
+            Details = $"Buyer marked Direct VND paid via website on {updated.ContractId} ({updated.PriceAmount:N0} VND)",
+        });
 
         return this.Ok(new { v = 1, result = "Ok", contractId = updated.ContractId, status = updated.Status.ToString() });
     }
@@ -417,20 +441,13 @@ public sealed class WebsiteEscrowController(
         c.Items,
         c.CreatedAtSydney,
         c.ExpiresAtSydney,
+        hasReceipt = !string.IsNullOrEmpty(c.DirectVnd?.ReceiptMime) || !string.IsNullOrEmpty(c.DirectVnd?.ReceiptBase64),
         c.DirectVnd,
         c.HostVnd,
     };
 
-    private static async Task<Account?> AuthenticateAsync(IPlayerContext context, string? loginName, string? password, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken);
 
     private async Task<(EscrowConfiguration Config, EscrowEngine Engine)> LoadAsync(CancellationToken cancellationToken)
     {

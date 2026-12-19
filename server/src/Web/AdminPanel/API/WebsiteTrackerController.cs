@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
+using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.ActivityLog;
@@ -26,8 +27,25 @@ using Microsoft.Extensions.Caching.Memory;
 public sealed class WebsiteTrackerController(IPersistenceContextProvider persistence, IDictionary<int, IGameServer> servers, IMemoryCache cache, TimeProvider clock, IHostSettingsService? hostSettings = null) : ControllerBase
 {
     internal const int MaximumEvents = 24;
+    private const int TrackerQueryWindow = MaximumEvents * 2;
     private static readonly MemoryCache ItemCache = new(new MemoryCacheOptions { SizeLimit = 128 });
     private const string CacheKey = "website-tracker-events";
+    private const string BotKeysCacheKey = "website-tracker-bot-keys";
+    private static readonly HashSet<ActivityKind> PublicActivityKinds =
+    [
+        ActivityKind.Trade,
+        ActivityKind.Drop,
+        ActivityKind.Pickup,
+        ActivityKind.ChaosMix,
+        ActivityKind.NpcBuy,
+        ActivityKind.NpcSell,
+        ActivityKind.PersonalStore,
+        ActivityKind.ItemMarket,
+        ActivityKind.Loot,
+        ActivityKind.Upgrade,
+        ActivityKind.Consume,
+        ActivityKind.Grant,
+    ];
 
     private TimeZoneInfo ResolveHostTimeZone() => hostSettings is not null
         ? HostSettings.ResolveTimeZone(hostSettings.Load().TimeZoneId)
@@ -47,16 +65,25 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
+        const bool hideBots = true;
+        var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (!cache.TryGetValue<RawWindow>(CacheKey, out var window)
-            || window is null || window.FileName != config.FileName || window.RetentionDays != retentionDays)
+            || window is null || window.FileName != config.FileName || window.RetentionDays != retentionDays || window.HideBots != hideBots)
         {
-            var rows = ActivityLogStore.Open(config.FileName).QueryRecent(from, MaximumEvents * 2);
-            window = new(config.FileName, retentionDays, rows);
+            var rows = ActivityLogStore.Open(config.FileName).QueryRecent(
+                from,
+                TrackerQueryWindow,
+                excludeBots: hideBots,
+                excludedAccounts: botAccounts,
+                allowedKinds: PublicActivityKinds,
+                requireAccount: true);
+            window = new(config.FileName, retentionDays, hideBots, rows);
             cache.Set(CacheKey, window, TimeSpan.FromSeconds(15));
         }
 
+        var activeRows = window.Rows.Where(entry => entry.TimestampUtc >= from).ToArray();
         var hostZone = this.ResolveHostTimeZone();
-        var result = Project(window.Rows.Where(entry => entry.TimestampUtc >= from), settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone);
+        var result = Project(activeRows, settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone, hideBots, botAccounts);
         return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, events = result });
     }
 
@@ -90,14 +117,24 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
-        var rows = ItemCache.GetOrCreate((config.FileName, retentionDays, serial), entry =>
+        const bool hideBots = true;
+        var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var rows = ItemCache.GetOrCreate((config.FileName, retentionDays, hideBots, serial), entry =>
         {
             entry.Size = 1;
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
-            return ActivityLogStore.Open(config.FileName).QueryItemHistory(serial, from, MaximumEvents * 2);
+            return ActivityLogStore.Open(config.FileName).QueryItemHistory(
+                serial,
+                from,
+                TrackerQueryWindow,
+                excludeBots: hideBots,
+                excludedAccounts: botAccounts,
+                allowedKinds: PublicActivityKinds,
+                requireAccount: true);
         })!;
+        var activeRows = rows.Where(row => row.TimestampUtc >= from).ToArray();
         var hostZone = this.ResolveHostTimeZone();
-        var result = ProjectItemHistory(rows.Where(row => row.TimestampUtc >= from), serial, settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone);
+        var result = ProjectItemHistory(activeRows, serial, settings.TrackerShowCharacterNames, WebsiteTrackerPrivacyStore.Open(), hostZone, hideBots, botAccounts);
         return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, events = result });
     }
 
@@ -184,15 +221,17 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var (settings, config) = tracker;
         var retentionDays = Math.Clamp(config.RetentionDays, 1, 3650);
         var from = clock.GetUtcNow().UtcDateTime.AddDays(-retentionDays);
+        const bool hideBots = true;
+        var botAccounts = await this.GetBotAccountsAsync(hideBots, this.HttpContext.RequestAborted).ConfigureAwait(false);
         var window = cache.GetOrCreate("website-tracker-pvp", options =>
         {
             options.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(15);
-            return ReadPvpWindow(config.FileName, retentionDays, from);
+            return ReadPvpWindow(config.FileName, retentionDays, from, hideBots, botAccounts);
         });
 
-        if (window is null || window.FileName != config.FileName || window.RetentionDays != retentionDays)
+        if (window is null || window.FileName != config.FileName || window.RetentionDays != retentionDays || window.HideBots != hideBots)
         {
-            window = ReadPvpWindow(config.FileName, retentionDays, from);
+            window = ReadPvpWindow(config.FileName, retentionDays, from, hideBots, botAccounts);
             cache.Set("website-tracker-pvp", window, TimeSpan.FromSeconds(15));
         }
 
@@ -201,7 +240,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         var groups = window.Groups.Select(group => new
         {
             mode = group.Mode,
-            events = ProjectPvp(group.Rows, from, settings.TrackerShowCharacterNames, privacy, hostZone),
+            events = ProjectPvp(group.Rows, from, settings.TrackerShowCharacterNames, privacy, hostZone, hideBots, botAccounts),
         }).ToArray();
         return this.Ok(new { enabled = true, retentionDays, timeZone = hostZone.Id, groups });
     }
@@ -212,9 +251,11 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="showNames">Whether character names may be shown.</param>
     /// <param name="privacy">Account-level privacy choices.</param>
     /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
+    /// <param name="hideBots">Whether bot rows are excluded from public output.</param>
+    /// <param name="botAccounts">Resolved bot account identifiers for rows without explicit <see cref="ActivityLogEntry.IsBot"/>.</param>
     /// <returns>The bounded set of safe defeat records.</returns>
-    internal static object[] ProjectPvp(IEnumerable<ActivityLogEntry> rows, DateTime from, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
-        => AllowedEvents(rows.Where(row => row.Kind == ActivityKind.PvpKill && row.TimestampUtc >= from && !string.IsNullOrWhiteSpace(row.PartnerAccount)), privacy, isPvp: true)
+    internal static object[] ProjectPvp(IEnumerable<ActivityLogEntry> rows, DateTime from, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null, bool hideBots = true, IReadOnlySet<string>? botAccounts = null)
+        => AllowedEvents(rows.Where(row => row.Kind == ActivityKind.PvpKill && row.TimestampUtc >= from && !string.IsNullOrWhiteSpace(row.PartnerAccount)), privacy, isPvp: true, hideBots: hideBots, botAccounts: botAccounts)
             .Select(entry => (object)new
             {
                 time = Time(entry, timeZone ?? HostSettings.CurrentTimeZone()),
@@ -224,15 +265,15 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
                 entry.MapNumber,
             }).ToArray();
 
-    private static PvpWindow ReadPvpWindow(string? fileName, int retentionDays, DateTime from)
+    private static PvpWindow ReadPvpWindow(string? fileName, int retentionDays, DateTime from, bool hideBots, IReadOnlySet<string>? botAccounts)
     {
         var store = ActivityLogStore.Open(fileName);
-        return new(fileName, retentionDays,
+        return new(fileName, retentionDays, hideBots,
         [
-            ("field", store.QueryPvpKills(ActivityPvpMode.Field, from, MaximumEvents * 2)),
-            ("duel", store.QueryPvpKills(ActivityPvpMode.Duel, from, MaximumEvents * 2)),
-            ("arena", store.QueryPvpKills(ActivityPvpMode.Arena, from, MaximumEvents * 2)),
-            ("siege", store.QueryPvpKills(ActivityPvpMode.Siege, from, MaximumEvents * 2)),
+            ("field", store.QueryPvpKills(ActivityPvpMode.Field, from, TrackerQueryWindow, hideBots, botAccounts)),
+            ("duel", store.QueryPvpKills(ActivityPvpMode.Duel, from, TrackerQueryWindow, hideBots, botAccounts)),
+            ("arena", store.QueryPvpKills(ActivityPvpMode.Arena, from, TrackerQueryWindow, hideBots, botAccounts)),
+            ("siege", store.QueryPvpKills(ActivityPvpMode.Siege, from, TrackerQueryWindow, hideBots, botAccounts)),
         ]);
     }
 
@@ -241,11 +282,13 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="showNames">Whether the host permits character names.</param>
     /// <param name="privacy">The authoritative account preferences.</param>
     /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
+    /// <param name="hideBots">Whether bot rows are excluded from public output.</param>
+    /// <param name="botAccounts">Resolved bot account identifiers for rows without explicit <see cref="ActivityLogEntry.IsBot"/>.</param>
     /// <returns>The eligible public page.</returns>
-    public static object[] Project(IEnumerable<ActivityLogEntry> rows, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
+    public static object[] Project(IEnumerable<ActivityLogEntry> rows, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null, bool hideBots = true, IReadOnlySet<string>? botAccounts = null)
     {
         var zone = timeZone ?? HostSettings.CurrentTimeZone();
-        return AllowedEvents(rows, privacy)
+        return AllowedEvents(rows, privacy, hideBots: hideBots, botAccounts: botAccounts)
             .Select(entry => (object)new
             {
                 kind = PublicKind(entry.Kind),
@@ -261,12 +304,14 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     /// <param name="showNames">Whether this host permits character names.</param>
     /// <param name="privacy">Current account preferences.</param>
     /// <param name="timeZone">Optional host time zone (defaults to <see cref="HostSettings.CurrentTimeZone"/>).</param>
+    /// <param name="hideBots">Whether bot rows are excluded from public output.</param>
+    /// <param name="botAccounts">Resolved bot account identifiers for rows without explicit <see cref="ActivityLogEntry.IsBot"/>.</param>
     /// <returns>The bounded public history.</returns>
-    internal static object[] ProjectItemHistory(IEnumerable<ActivityLogEntry> rows, Guid serial, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null)
+    internal static object[] ProjectItemHistory(IEnumerable<ActivityLogEntry> rows, Guid serial, bool showNames, WebsiteTrackerPrivacyStore privacy, TimeZoneInfo? timeZone = null, bool hideBots = true, IReadOnlySet<string>? botAccounts = null)
     {
         var zone = timeZone ?? HostSettings.CurrentTimeZone();
         var token = serial.ToString("N");
-        return AllowedEvents(rows.Where(row => row.ItemSerials?.Split(',').Contains(token, StringComparer.Ordinal) is true), privacy)
+        return AllowedEvents(rows.Where(row => row.ItemSerials?.Split(',').Contains(token, StringComparer.Ordinal) is true), privacy, hideBots: hideBots, botAccounts: botAccounts)
             .Select(entry => (object)new
             {
                 kind = PublicKind(entry.Kind),
@@ -284,10 +329,39 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
     private static DateTimeOffset Time(ActivityLogEntry entry, TimeZoneInfo zone)
         => TimeZoneInfo.ConvertTime(new DateTimeOffset(DateTime.SpecifyKind(entry.TimestampUtc, DateTimeKind.Utc)), zone);
 
-    private static IEnumerable<ActivityLogEntry> AllowedEvents(IEnumerable<ActivityLogEntry> rows, WebsiteTrackerPrivacyStore privacy, bool isPvp = false)
+    private async ValueTask<IReadOnlySet<string>?> GetBotAccountsAsync(bool hideBots, CancellationToken cancellationToken)
     {
-        var candidates = rows.Where(row => !string.IsNullOrWhiteSpace(row.Account) && (isPvp || PublicKind(row.Kind) is not null))
-            .Take(MaximumEvents * 2).ToArray();
+        if (!hideBots)
+        {
+            return null;
+        }
+
+        if (cache.TryGetValue<IReadOnlySet<string>>(BotKeysCacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        var worldConfig = servers.Values.OfType<IGameServerContextProvider>().OrderBy(server => server.Context.Id).FirstOrDefault()?.Context.Configuration
+            ?? new HNMO.DataModel.Configuration.GameConfiguration();
+        using var context = persistence.CreateNewPlayerContext(worldConfig);
+        var botKeys = await context.ReadBotAccountKeysAsync(cancellationToken).ConfigureAwait(false);
+        cache.Set(BotKeysCacheKey, botKeys, TimeSpan.FromSeconds(60));
+        return botKeys;
+    }
+
+    private static bool IsBotKey(string? value, IReadOnlySet<string>? botAccounts)
+        => !string.IsNullOrWhiteSpace(value) && botAccounts is not null && botAccounts.Contains(value);
+
+    private static IEnumerable<ActivityLogEntry> AllowedEvents(IEnumerable<ActivityLogEntry> rows, WebsiteTrackerPrivacyStore privacy, bool isPvp = false, bool hideBots = true, IReadOnlySet<string>? botAccounts = null)
+    {
+        var candidates = rows.Where(row => !string.IsNullOrWhiteSpace(row.Account)
+                && (isPvp || PublicKind(row.Kind) is not null)
+                && (!hideBots || (!row.IsBot
+                    && !IsBotKey(row.Account, botAccounts)
+                    && !IsBotKey(row.PartnerAccount, botAccounts)
+                    && !IsBotKey(row.Character, botAccounts)
+                    && !IsBotKey(row.PartnerCharacter, botAccounts))))
+            .Take(TrackerQueryWindow).ToArray();
         var optedOut = privacy.ReadOptOuts(candidates.SelectMany(entry => new[] { entry.Account, entry.PartnerAccount }).Where(login => !string.IsNullOrWhiteSpace(login)));
         return candidates.Where(entry => !optedOut.Contains(WebsiteTrackerPrivacyStore.Key(entry.Account))
                 && (string.IsNullOrWhiteSpace(entry.PartnerAccount) || !optedOut.Contains(WebsiteTrackerPrivacyStore.Key(entry.PartnerAccount))))
@@ -333,7 +407,7 @@ public sealed class WebsiteTrackerController(IPersistenceContextProvider persist
         _ => null,
     };
 
-    private sealed record RawWindow(string FileName, int RetentionDays, IReadOnlyList<ActivityLogEntry> Rows);
+    private sealed record RawWindow(string FileName, int RetentionDays, bool HideBots, IReadOnlyList<ActivityLogEntry> Rows);
     private sealed record JewelCache(string FileName, EconomyDailySnapshot? Snapshot);
-    private sealed record PvpWindow(string? FileName, int RetentionDays, (string Mode, IReadOnlyList<ActivityLogEntry> Rows)[] Groups);
+    private sealed record PvpWindow(string? FileName, int RetentionDays, bool HideBots, (string Mode, IReadOnlyList<ActivityLogEntry> Rows)[] Groups);
 }

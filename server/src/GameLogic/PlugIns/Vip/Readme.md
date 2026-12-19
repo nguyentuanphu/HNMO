@@ -31,7 +31,7 @@ by this feature. Experience and zen bonus values have existing server attributes
 application, expiry notices, chat marks and any other benefit still need implementing.
 Do not invent item-drop, extra-vault or free-reset support without checking the server.
 
-Daily bonus bookkeeping is once per Sydney calendar day. The wallet grant must be
+Daily bonus bookkeeping is once per calendar day in the host time zone, per realm. The wallet grant must be
 idempotent by account/day, with its original timestamp retained for recovery. Removing
 and regranting VIP does not reset the daily claim history. These methods do not grant coins.
 Administrative rule changes require an actor/reason and keep an operational audit; they
@@ -43,5 +43,5 @@ are not a substitute for the admin authorization/audit operations layer.
 mua VIP, trừ coin, áp dụng chỉ số, trang quản trị, cửa sổ game hoặc mục website. Cấu hình
 mặc định tắt. Dữ liệu nằm trong mục `vip` của tệp trạng thái HNMO dùng chung, không tạo
 tệp VIP riêng. Gia hạn cộng vào thời hạn còn lại; hết hạn thì quyền lợi không còn được
-trả về. Mốc nhận quà hằng ngày tính theo ngày Sydney. Cần hoàn thiện xác thực, giao dịch
+trả về. Mốc nhận quà hằng ngày tính theo ngày ở múi giờ của host, riêng cho từng realm. Cần hoàn thiện xác thực, giao dịch
 coin có thể khôi phục, áp dụng chỉ số tài khoản và giao diện trước khi mở cho người chơi.
