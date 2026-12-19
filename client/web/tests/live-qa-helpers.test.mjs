@@ -211,13 +211,14 @@ test('QA summary sanitizer redacts local paths, worktrees, handles, GitHub URLs,
   const unixHome = ['/Users/', handle, '/src'].join('');
   const url = `https://${ghHost}/${handle}/HNMO/issues/1`;
   const token = ['ghp', '_1234567890abcdef123456'].join('');
+  const extIp = [8, 8, 8, 8].join('.');
 
   const dirty = [
     `fail at ${winPrefix}`,
     `msys ${msysPrefix}`,
     `unix ${unixHome}`,
     `actor @${handle} url ${url}`,
-    `secret token=${token} ext 8.8.8.8 local 127.0.0.1 private 192.168.1.50 ver Version=1.0.8.0`,
+    `secret token=${token} ext ${extIp} local 127.0.0.1 private 192.168.1.50 ver Version=1.0.8.0`,
   ].join('\n');
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-qa-summary-'));
@@ -244,7 +245,7 @@ test('QA summary sanitizer redacts local paths, worktrees, handles, GitHub URLs,
     assert.equal(written.includes(wsWord), false);
     assert.equal(written.includes(wtName), false);
     assert.equal(written.includes(token), false);
-    assert.equal(written.includes('8.8.8.8'), false);
+    assert.equal(written.includes(extIp), false);
     assert.equal(/[A-Za-z]:[\\/]/.test(written), false);
     assert.equal(written.includes('127.0.0.1'), true);
     assert.equal(written.includes('192.168.1.50'), true);
