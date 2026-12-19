@@ -187,16 +187,16 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Enforces Season and Arena rules: S6.3 solo valid, S9 solo valid, S6.3+S9 valid, Arena requires both, and at least one regular season stays on.
+    /// Enforces Season and Arena rules: S6.3 solo valid, S9 solo valid, S6.3+S9 valid, Arena requires Classic or both S6.3 and S9, and at least one playable season stays on.
     /// </summary>
     [TestCase(true, false, false, true, null)]
     [TestCase(false, true, false, true, null)]
     [TestCase(true, true, false, true, null)]
     [TestCase(true, true, true, true, null)]
     [TestCase(false, false, false, false, "Enable at least one playable season")]
-    [TestCase(false, false, true, false, "Arena requires both")]
-    [TestCase(true, false, true, false, "Arena requires both")]
-    [TestCase(false, true, true, false, "Arena requires both")]
+    [TestCase(false, false, true, false, "Arena requires Classic or both")]
+    [TestCase(true, false, true, false, "Arena requires Classic or both")]
+    [TestCase(false, true, true, false, "Arena requires Classic or both")]
     public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
         bool s6,
         bool s9,
@@ -302,9 +302,10 @@ public class HostSettingsTests
         Assert.That(roundTripped!.ClassicEnabled, Is.True);
         Assert.That(roundTripped.ExtensionData?["FutureFeatureFlag"].GetBoolean(), Is.True);
 
-        // Arena still requires both Season 6.3 and Season 9 even when Classic is on.
+        // Classic + Arena is allowed under i306 when Hub-linked, and blocked for unlinked hosts by the 1-season rule.
         loaded!.ArenaEnabled = true;
-        Assert.That(HostSettingsValidator.Validate(loaded), Has.Some.Contains("Arena requires both"));
+        Assert.That(HostSettingsValidator.Validate(loaded, isHubLinked: false), Has.Some.Contains("HNMO Hub"));
+        Assert.That(HostSettingsValidator.Validate(loaded, isHubLinked: true), Is.Empty);
 
         // Turning every playable realm off (no S6, no S9, no Classic) must still be rejected.
         var allOff = new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = false, ClassicEnabled = false };
