@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { minifyServerFolder, shouldMinifyServerJs } from '../tools/minify-server-js.mjs';
+import { bundleWebRoot, isRootServiceWorker } from '../tools/hnmo/bundle-web.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
@@ -150,6 +151,65 @@ test('minifyServerFolder minifies HNMO JS in-place and synchronizes staticwebass
   }
 });
 
+test('bundleWebRoot bundles /js modules, minifies root service workers, and strips maps/comments', async () => {
+  assert.equal(isRootServiceWorker('sw-game.js'), true);
+  assert.equal(isRootServiceWorker('sw-alerts.js'), true);
+  assert.equal(isRootServiceWorker('main.js'), false);
+
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-web-bundle-'));
+  try {
+    fs.mkdirSync(path.join(root, 'js'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'index.html'),
+      '<!doctype html><html><body><script type="module" src="/js/main.js"></script></body></html>\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(root, 'js', 'main.js'),
+      '// App comment\nexport function bootGame(longParamName) { return longParamName ? "ok" : "no"; }\nconsole.log(bootGame(true));\n',
+      'utf8',
+    );
+    const swOriginal = [
+      '"use strict";',
+      '// Service worker architecture comment that should not ship',
+      'const CACHE_NAME = "hnmo-shell-v4";',
+      'self.addEventListener("fetch", (longEventArgName) => {',
+      '  if (longEventArgName && longEventArgName.request && longEventArgName.request.url.endsWith("/ping")) {',
+      '    longEventArgName.respondWith(new Response(CACHE_NAME));',
+      '  }',
+      '});',
+      '//# sourceMappingURL=sw-game.js.map',
+      '',
+    ].join('\n');
+    fs.writeFileSync(path.join(root, 'sw-game.js'), swOriginal, 'utf8');
+    fs.writeFileSync(
+      path.join(root, 'sw-alerts.js'),
+      '// Push alerts comment\nself.addEventListener("push", (pushEventArg) => { void pushEventArg; });\n',
+      'utf8',
+    );
+
+    await bundleWebRoot(root);
+
+    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+    assert.match(html, /\/js\/main\.min\.js/);
+    assert.equal(fs.existsSync(path.join(root, 'js', 'main.min.js')), true);
+    assert.equal(fs.existsSync(path.join(root, 'js', 'main.min.js.map')), false);
+
+    const swGameMin = fs.readFileSync(path.join(root, 'sw-game.js'), 'utf8');
+    assert.ok(Buffer.byteLength(swGameMin, 'utf8') < Buffer.byteLength(swOriginal, 'utf8'));
+    assert.doesNotMatch(swGameMin, /architecture comment/);
+    assert.doesNotMatch(swGameMin, /sourceMappingURL/);
+    assert.doesNotMatch(swGameMin, /^\s*(?:export|import)\s/m);
+    assert.equal(fs.existsSync(path.join(root, 'sw-game.js.map')), false);
+
+    const swAlertsMin = fs.readFileSync(path.join(root, 'sw-alerts.js'), 'utf8');
+    assert.doesNotMatch(swAlertsMin, /Push alerts comment/);
+    assert.doesNotMatch(swAlertsMin, /^\s*(?:export|import)\s/m);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('package-hnmo.sh uses recursive artifact cleanup without -maxdepth 1 and runs minify-server-js', () => {
   const pkg = fs.readFileSync(packageShPath, 'utf8');
   assert.doesNotMatch(pkg, /find\s+"\$OUT\/server"\s+"\$OUT\/web"\s+-maxdepth\s+1/);
@@ -157,6 +217,9 @@ test('package-hnmo.sh uses recursive artifact cleanup without -maxdepth 1 and ru
   assert.match(pkg, /\*\.pdb/);
   assert.match(pkg, /\*\.pdb\.tmp/);
   assert.match(pkg, /\*\.js\.map/);
+  assert.match(pkg, /\*\.css\.map/);
+  assert.match(pkg, /\*\.mjs\.map/);
+  assert.match(pkg, /\*\.cjs\.map/);
   assert.match(pkg, /HNMO\.\*\.xml/);
   assert.match(pkg, /minify-server-js\.mjs/);
 

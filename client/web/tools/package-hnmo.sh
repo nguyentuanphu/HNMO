@@ -178,7 +178,7 @@ strip_debug_artifacts() {
   local dir
   for dir in "$@"; do
     [ -d "$dir" ] || continue
-    find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+    find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
   done
 }
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
@@ -535,7 +535,7 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
-LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' \) -print; done)"
+LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; done)"
 if [ -n "$LEAKED_ARTIFACTS" ]; then
   echo "ERROR: debug symbols or source maps leaked into the package — refusing to ship:" >&2
   echo "$LEAKED_ARTIFACTS" >&2

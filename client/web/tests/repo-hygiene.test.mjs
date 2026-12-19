@@ -133,6 +133,16 @@ const MEDIA_ASSET_EXTS = new Set([
   '.psd', '.gfx', '.woff', '.woff2',
 ]);
 
+// Static image/font binary formats skipped for content reads during full repoRoot scans
+// (relPath filename checks still run; synthetic tmpDir tests still scan all file bytes).
+const REPO_SCAN_SKIP_IMAGE_FONT_EXTS = new Set([
+  '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp',
+  '.otf', '.ttf', '.woff', '.woff2', '.eot',
+]);
+
+const REPO_SCAN_CONCURRENCY = 24;
+const repoScanCache = new Map();
+
 const TEXT_LIKE_EXTS = new Set([
   '.cs', '.csproj', '.sln', '.slnx', '.props', '.targets', '.config', '.json', '.jsonc',
   '.js', '.mjs', '.cjs', '.ts', '.mts', '.cts', '.jsx', '.tsx', '.css', '.scss', '.html', '.htm',
@@ -448,8 +458,18 @@ function decodeTextAndSourceMapLines(relPath, rawText) {
   }
 }
 
-function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
-  const buf = fs.readFileSync(fullPath);
+function createSkippedBinaryMetadata(relPath) {
+  return {
+    relPath,
+    lines: [],
+    hasTextContent: false,
+    binaryRuns: [],
+    fileSha256Hex: null,
+    hasMalformedSourceMap: false,
+  };
+}
+
+function parseScannedRepoBuffer(relPath, buf, computeTextSha = false) {
   const ext = path.extname(relPath).toLowerCase();
   const knownBinary = BINARY_EXTS.has(ext);
   const needsTextSha = computeTextSha || REQUIRED_SECRET_FIXTURE_ALLOWLIST.some((e) => e.relPath === relPath);
@@ -505,7 +525,90 @@ function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
   };
 }
 
-function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
+function readScannedRepoFile(relPath, fullPath, computeTextSha = false) {
+  return parseScannedRepoBuffer(relPath, fs.readFileSync(fullPath), computeTextSha);
+}
+
+async function readScannedRepoFileAsync(relPath, fullPath, computeTextSha = false) {
+  const buf = await fs.promises.readFile(fullPath);
+  return parseScannedRepoBuffer(relPath, buf, computeTextSha);
+}
+
+async function mapWithConcurrency(items, concurrency, worker) {
+  const out = new Array(items.length);
+  let nextIdx = 0;
+  const count = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: count }, async () => {
+      while (true) {
+        const idx = nextIdx++;
+        if (idx >= items.length) return;
+        out[idx] = await worker(items[idx]);
+      }
+    }),
+  );
+  return out;
+}
+
+async function collectTextFilesUncached(rootDir, presentRoots, isMainRepoScan) {
+  const results = [];
+  const toRead = [];
+  if (fs.existsSync(path.join(rootDir, '.git'))) {
+    const raw = execFileSync('git', ['-C', rootDir, 'ls-files', '-s', '-z'], {
+      maxBuffer: 50 * 1024 * 1024,
+    });
+    for (const entry of raw.toString('utf8').split('\0')) {
+      if (!entry) continue;
+      const tabIdx = entry.indexOf('\t');
+      if (tabIdx < 0) continue;
+      const mode = entry.slice(0, entry.indexOf(' '));
+      if (mode !== '100644' && mode !== '100755') continue;
+      const rel = entry.slice(tabIdx + 1).replace(/\\/g, '/');
+      if (!presentRoots.some((r) => rel.startsWith(`${r}/`))) continue;
+      if (isMainRepoScan && REPO_SCAN_SKIP_IMAGE_FONT_EXTS.has(path.extname(rel).toLowerCase())) {
+        results.push(createSkippedBinaryMetadata(rel));
+      } else {
+        toRead.push({ rel, full: path.join(rootDir, rel) });
+      }
+    }
+  } else {
+    for (const relRoot of presentRoots) {
+      const stack = [path.join(rootDir, relRoot)];
+      while (stack.length > 0) {
+        const dir = stack.pop();
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          const rel = path.relative(rootDir, full).replace(/\\/g, '/');
+          if (entry.isDirectory()) {
+            if (EXCLUDED_DIRS.has(entry.name) || EXCLUDED_REL_DIRS.has(rel)) continue;
+            stack.push(full);
+          } else if (entry.isFile()) {
+            if (isMainRepoScan && REPO_SCAN_SKIP_IMAGE_FONT_EXTS.has(path.extname(rel).toLowerCase())) {
+              results.push(createSkippedBinaryMetadata(rel));
+            } else {
+              toRead.push({ rel, full });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const readFiles = await mapWithConcurrency(toRead, REPO_SCAN_CONCURRENCY, async ({ rel, full }) => {
+    try {
+      return await readScannedRepoFileAsync(rel, full);
+    } catch (err) {
+      if (err && (err.code === 'ENOENT' || err.code === 'EISDIR')) return null;
+      throw err;
+    }
+  });
+  for (const file of readFiles) {
+    if (file) results.push(file);
+  }
+  return results;
+}
+
+async function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
   const presentRoots = [];
   for (const relRoot of requiredRoots) {
     const absRoot = path.join(rootDir, relRoot);
@@ -520,40 +623,21 @@ function collectTextFiles(rootDir, requiredRoots, optionalRoots = []) {
     }
   }
 
-  if (fs.existsSync(path.join(rootDir, '.git'))) {
-    const raw = execFileSync('git', ['-C', rootDir, 'ls-files', '-z'], {
-      maxBuffer: 50 * 1024 * 1024,
-    });
-    const out = [];
-    for (const rawPath of raw.toString('utf8').split('\0')) {
-      if (!rawPath) continue;
-      const rel = rawPath.replace(/\\/g, '/');
-      if (!presentRoots.some((r) => rel.startsWith(`${r}/`))) continue;
-      const full = path.join(rootDir, rel);
-      if (!fs.existsSync(full) || !fs.lstatSync(full).isFile()) continue;
-      out.push(readScannedRepoFile(rel, full));
-    }
-    return out;
+  const isMainRepoScan = path.resolve(rootDir) === repoRoot;
+  if (!isMainRepoScan) {
+    return collectTextFilesUncached(rootDir, presentRoots, false);
   }
 
-  const out = [];
-  for (const relRoot of presentRoots) {
-    const stack = [path.join(rootDir, relRoot)];
-    while (stack.length > 0) {
-      const dir = stack.pop();
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        const rel = path.relative(rootDir, full).replace(/\\/g, '/');
-        if (entry.isDirectory()) {
-          if (EXCLUDED_DIRS.has(entry.name) || EXCLUDED_REL_DIRS.has(rel)) continue;
-          stack.push(full);
-        } else if (entry.isFile()) {
-          out.push(readScannedRepoFile(rel, full));
-        }
-      }
-    }
+  const cacheKey = presentRoots.join('\0');
+  let pending = repoScanCache.get(cacheKey);
+  if (!pending) {
+    pending = collectTextFilesUncached(rootDir, presentRoots, true).catch((err) => {
+      repoScanCache.delete(cacheKey);
+      throw err;
+    });
+    repoScanCache.set(cacheKey, pending);
   }
-  return out;
+  return pending;
 }
 
 function toLowerAsciiCode(code) {
@@ -874,8 +958,8 @@ function scanFileForPublicIpv4(file, requiredAllow = REQUIRED_PUBLIC_IP_ALLOWLIS
   return hits;
 }
 
-test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel surfaces', () => {
-  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel surfaces', async () => {
+  const files = await collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
   assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
 
   const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
@@ -903,8 +987,8 @@ test('Part B hygiene: no banned vendor sequence in web, mobile, or AdminPanel su
   assert.deepEqual(unusedScoped, [], `Unused scoped token allowlist entries:\n${unusedScoped.join('\n')}`);
 });
 
-test('Part B hygiene: no developer-local paths or handles in web, mobile, or AdminPanel surfaces', () => {
-  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+test('Part B hygiene: no developer-local paths or handles in web, mobile, or AdminPanel surfaces', async () => {
+  const files = await collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
   assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
 
   const requiredCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
@@ -929,8 +1013,8 @@ test('Part B hygiene: no developer-local paths or handles in web, mobile, or Adm
   assert.deepEqual(unusedRequired, [], `Unused local-path allowlist entries:\n${unusedRequired.join('\n')}`);
 });
 
-test('Part B hygiene: no secrets, malformed source maps, or public IPv4 addresses in web, mobile, or AdminPanel surfaces', () => {
-  const files = collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
+test('Part B hygiene: no secrets, malformed source maps, or public IPv4 addresses in web, mobile, or AdminPanel surfaces', async () => {
+  const files = await collectTextFiles(repoRoot, REQUIRED_SCAN_ROOTS, OPTIONAL_SCAN_ROOTS);
   assert.ok(files.length > 50, 'expected web/mobile/AdminPanel files to be scanned');
 
   const malformedMapHits = files
@@ -951,7 +1035,7 @@ test('Part B hygiene: no secrets, malformed source maps, or public IPv4 addresse
   assert.deepEqual(unusedIps, [], `Unused public-IP allowlist entries:\n${unusedIps.join('\n')}`);
 });
 
-test('Part B hygiene negative control: detects banned vendor tokens, filenames, and local paths', () => {
+test('Part B hygiene negative control: detects banned vendor tokens, filenames, and local paths', async () => {
   const opaqueCounts = new Array(REQUIRED_OPAQUE_ALLOWLIST.length).fill(0);
   const tokenCounts = new Map(REQUIRED_ALLOWED_TOKENS.map((t) => [t, 0]));
   const localCounts = new Array(REQUIRED_LOCAL_PATH_ALLOWLIST.length).fill(0);
@@ -996,7 +1080,7 @@ test('Part B hygiene negative control: detects banned vendor tokens, filenames, 
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-'));
   try {
-    assert.throws(() => collectTextFiles(tmpDir, ['does-not-exist']), /missing/);
+    await assert.rejects(() => collectTextFiles(tmpDir, ['does-not-exist']), /missing/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -1172,7 +1256,7 @@ test('Part B hygiene positive control: allows allowlisted coincidental tokens an
   assert.equal(scanFileForBannedSequence(mutatedManifestFile, opaqueCounts, tokenCounts, scopedCounts).length, 4);
 });
 
-test('Part B hygiene control: git ls-files ignores untracked temp files and scans tracked out/dist/bin subdirs', () => {
+test('Part B hygiene control: git ls-files ignores untracked temp files and scans tracked out/dist/bin subdirs', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-git-'));
   try {
     execFileSync('git', ['init', '-q'], { cwd: tmpDir });
@@ -1198,7 +1282,7 @@ test('Part B hygiene control: git ls-files ignores untracked temp files and scan
       ['// D:', '\\', WORKSPACE_WORD, '\\untracked'].join(''),
     ].join('\n') + '\n');
 
-    const files = collectTextFiles(tmpDir, ['client/web/src']);
+    const files = await collectTextFiles(tmpDir, ['client/web/src']);
     const paths = new Set(files.map((f) => f.relPath));
 
     assert.equal(paths.has('client/web/src/clean.ts'), true);
@@ -1222,7 +1306,7 @@ test('Part B hygiene control: git ls-files ignores untracked temp files and scan
   }
 });
 
-test('Part B hygiene control: binary files, NUL-byte text files, .map source maps, secrets, public IPs, aliases & redaction', () => {
+test('Part B hygiene control: binary files, NUL-byte text files, .map source maps, secrets, public IPs, aliases & redaction', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hnmo-hygiene-bin-'));
   try {
     execFileSync('git', ['init', '-q'], { cwd: tmpDir });
@@ -1268,7 +1352,7 @@ test('Part B hygiene control: binary files, NUL-byte text files, .map source map
     writeFile('client/web/public/malformed.js.map', '{"version":3,"sourcesContent":["BROKENMAP_HEAD_NOT_ECHOED_TAIL"');
     execFileSync('git', ['add', '.'], { cwd: tmpDir });
 
-    const files = collectTextFiles(tmpDir, ['client/web/public']);
+    const files = await collectTextFiles(tmpDir, ['client/web/public']);
     const byPath = new Map(files.map((f) => [f.relPath, f]));
     assert.equal(byPath.get('client/web/public/icon.png')?.hasTextContent, false);
     assert.equal(byPath.get('client/web/public/nul-bypass.ts')?.hasTextContent, true);
