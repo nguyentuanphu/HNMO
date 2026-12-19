@@ -28,6 +28,7 @@
     "**/jspm_packages",
     "**/node_modules",
     "**/obj",
-    "**/platforms"
+    "**/platforms",
+    "Scripts/map-launcher.ts"
   ]
 }

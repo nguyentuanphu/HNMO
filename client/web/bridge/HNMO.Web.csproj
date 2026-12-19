@@ -7,7 +7,7 @@
     <RootNamespace>HNMO.Web</RootNamespace>
     <AssemblyName>HNMO</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <SatelliteResourceLanguages>en;vi;de;pt;pt-BR;zh-CN</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -46,4 +46,7 @@
     <Version Condition="'$(HnmoVersionFile)' != '' and Exists('$(HnmoVersionFile)')">$([System.IO.File]::ReadAllText('$(HnmoVersionFile)').Trim())</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <Import Project="$(HnmoServerSource)/src/PublishSatellitePruning.targets"
+          Condition="Exists('$(HnmoServerSource)/src/PublishSatellitePruning.targets')" />
 </Project>
