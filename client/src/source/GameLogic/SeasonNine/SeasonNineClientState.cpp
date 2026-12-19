@@ -96,6 +96,7 @@ void SeasonNineClientState::Reset()
     m_isSeasonNineRealm = false;
     m_minimapMarkers = true;
     m_cashShopEnabled = true;
+    m_muHelperEnabled = true;
     m_muun = {};
     m_pentagram = {};
 }
@@ -205,9 +206,12 @@ void SeasonNineClientState::HandleClientSettingsJson(const std::string& jsonText
         return;
     }
 
-    m_isSeasonNineRealm = true;
-    m_minimapMarkers = parsed.value("minimap", true);
-    m_cashShopEnabled = parsed.value("cashShop", true);
+    const std::string season = parsed.value("season", std::string{});
+    const bool isClassic = parsed.value("isClassic", season == "classic");
+    m_isSeasonNineRealm = season.empty() ? !isClassic : (season == "s9");
+    m_minimapMarkers = parsed.value("minimap", !isClassic);
+    m_cashShopEnabled = parsed.value("cashShop", !isClassic);
+    m_muHelperEnabled = parsed.value("muHelper", !isClassic);
 }
 
 void SeasonNineClientState::HandleMuunJson(const std::string& jsonText)

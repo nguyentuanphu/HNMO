@@ -243,6 +243,11 @@ private:
                 return Answer(response);
             }
 
+            if (SocketClient == nullptr || !g_bGameServerConnected)
+            {
+                return Fail(response, ErrorCode::NotConnected, "not connected to the game server");
+            }
+
             LogOut = true;
             SocketClient->ToGameServer()->SendLogOut(LogOutType::BackToServerSelection);
             m_leaving = true;
@@ -510,6 +515,13 @@ public:
                 return Status::Finished;
             }
 
+            if (SocketClient == nullptr || !g_bGameServerConnected)
+            {
+                response = App::Control::EncodeError(EncodedId(), ErrorCode::NotConnected,
+                                                     "not connected to the game server", ProgressObject());
+                return Status::Finished;
+            }
+
             SaveOptions();
             SaveMacro(L"Data\\Macro.txt");
             MUHelper::g_MuHelper.TriggerStop();
@@ -670,7 +682,7 @@ std::string Quit(const Request& request, std::unique_ptr<Act>&)
 
     // The main loop leaves on the next frame and ShutdownRuntime unlinks
     // the socket, so the caller gets its answer before the client goes.
-    Destroy = true;
+    Destroy.store(true, std::memory_order_relaxed);
 
     json result;
     result["quitting"] = true;

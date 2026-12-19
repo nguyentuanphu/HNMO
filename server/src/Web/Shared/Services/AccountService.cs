@@ -4,9 +4,12 @@
 
 namespace HNMO.Web.Shared.Services;
 
+using System.ComponentModel;
 using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
+using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
@@ -111,7 +114,22 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
     /// </summary>
     public async Task CreateNewInModalDialogAsync()
     {
-        var accountParameters = new AccountCreationParameters();
+        GameConfiguration? gameConfiguration = null;
+        if (this._dataSource is AccountDataSource accountDataSource)
+        {
+            gameConfiguration = await accountDataSource.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+        }
+
+        var accountParameters = new AccountCreationParameters
+        {
+            ValidateLoginName = (loginName, allowReserved) =>
+            {
+                var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(loginName, gameConfiguration, allowReservedName: allowReserved);
+                return match.IsMatched
+                    ? string.Format(Resources.NameRestrictedByRule, match.MatchedTerm, match.MatchMode)
+                    : null;
+            },
+        };
         var parameters = new ModalParameters();
         parameters.Add(nameof(ModalCreateNew<AccountCreationParameters>.Item), accountParameters);
         var options = new ModalOptions
@@ -136,7 +154,19 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
                             await this._executor.RequireAsync(AdminRoles.Administrator, default).ConfigureAwait(false);
                         }
 
+                        var match = BannedWordsPlugIn.EvaluateForAdminOrRegistration(accountParameters.LoginName, gameConfiguration, allowReservedName: accountParameters.AllowReservedName);
+                        if (match.IsMatched)
+                        {
+                            throw new AdminOperationException(string.Format(Resources.NameRestrictedByRule, match.MatchedTerm, match.MatchMode), AdminOperationErrorKind.InvalidInput);
+                        }
+
                         var context = await this._dataSource.GetContextAsync().ConfigureAwait(false);
+                        if (context is IPlayerContext playerContext
+                            && await playerContext.GetAccountByLoginNameAsync(accountParameters.LoginName).ConfigureAwait(false) is not null)
+                        {
+                            throw new AdminOperationException($"Account '{accountParameters.LoginName}' already exists.", AdminOperationErrorKind.Conflict);
+                        }
+
                         await context.SaveChangesAsync().ConfigureAwait(false);
                         var item = context.CreateNew<Account>();
                         item.LoginName = accountParameters.LoginName;
@@ -174,11 +204,12 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
     /// Parameters for the account creation which is used for the user interface.
     /// </summary>
     [SuppressMessage("ReSharper", "UnusedAutoPropertyAccessor.Local", Justification = "Used by data binding.")]
-    private class AccountCreationParameters
+    private class AccountCreationParameters : IValidatableObject
     {
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_LoginName_Name))]
         [MaxLength(10)]
         [MinLength(3)]
+        [RegularExpression(@"^[A-Za-z0-9]{3,10}$", ErrorMessageResourceType = typeof(Resources), ErrorMessageResourceName = nameof(Resources.AccountCreationParameters_LoginName_Invalid))]
         [Required]
         public string LoginName { get; set; } = string.Empty;
 
@@ -201,5 +232,19 @@ public class AccountService : IDataService<Account>, ISupportDataChangedNotifica
 
         [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_State_Name))]
         public AccountState State { get; set; }
+
+        [Display(ResourceType = typeof(Resources), Name = nameof(Resources.AccountCreationParameters_AllowReservedName_Name))]
+        public bool AllowReservedName { get; set; }
+
+        [Browsable(false)]
+        internal Func<string, bool, string?>? ValidateLoginName { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+        {
+            if (!string.IsNullOrWhiteSpace(this.LoginName) && this.ValidateLoginName?.Invoke(this.LoginName, this.AllowReservedName) is { } error)
+            {
+                yield return new ValidationResult(error, [nameof(this.LoginName)]);
+            }
+        }
     }
 }

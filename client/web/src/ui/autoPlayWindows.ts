@@ -20,9 +20,30 @@ import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
 import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
+const HUD_FRAME_HEIGHT = 51;
+
+function fittedPanelScale(
+  panelWidth: number,
+  panelHeight: number,
+  baseScale = uiScale(),
+  padX = 16,
+  padY = 20,
+): number {
+  const maxW = Math.max(240, window.innerWidth - padX);
+  const maxH = Math.max(200, window.innerHeight - padY);
+  const fitX = panelWidth > 0 ? maxW / panelWidth : baseScale;
+  const fitY = panelHeight > 0 ? maxH / panelHeight : baseScale;
+  return Math.max(0.45, Math.min(baseScale, fitX, fitY));
+}
+
+function fittedDockTop(panelHeight: number, scale: number, padY = 20): number {
+  const scaledHeight = panelHeight * scale;
+  if (window.innerHeight - HUD_FRAME_HEIGHT * hudScale() >= scaledHeight) return dockTop();
+  return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
+}
 const SKILL_SLOTS = 6; // attack skills 0-2, buffs 3-5
 const MAX_HUNTING_RANGE = 6;
 const MAX_OBTAINING_RANGE = 8;
@@ -813,17 +834,13 @@ export class AutoPlaySettingsWindow {
     this.configModel.skill3_delay = String(c.skillIntervals[2]);
   }
 
-  // The "Initialization" button: Reset everything (16 defaults -> OFF / 0 / custom).
+  // The "Initialization" button: reset staged/draft settings in memory only (16 defaults -> OFF / 0 / custom); saved on Save.
   private initConfig(): void {
     this.staged = cloneAutoPlayConfig(initialAutoPlayConfig());
     this.selectedExtraItem = '';
     this.applyConfig();
     this.detailInitConfig();
-    if (this.options.extras) {
-      this.options.extras.save(defaultExtrasSettings());
-      this.hnmoTabs?.resetDraft();
-    }
-    this.options.onApply?.(cloneAutoPlayConfig(this.staged));
+    this.hnmoTabs?.resetToDefaults();
   }
 
   private save(): void {

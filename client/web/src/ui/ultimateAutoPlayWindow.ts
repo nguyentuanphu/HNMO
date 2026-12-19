@@ -67,7 +67,7 @@ export class UltimateAutoPlayWindow {
       exp_hr: '0',
       toggle_label: 'Start',
       town_label: 'Town',
-      open_label: 'Settings (Z)',
+      open_label: tx('Settings (Alt+Z)', 'Cài đặt (Alt+Z)'),
       minimize_label: '−',
       uap_toggle: () => this.opts.toggleActive(),
       uap_town: () => {
@@ -146,7 +146,7 @@ export class UltimateAutoPlayWindow {
     this.model.exp_hr = perHour(stats.expGained, stats.elapsedMs).toLocaleString();
     this.model.toggle_label = active ? tx('Stop', 'Dừng') : tx('Start', 'Chạy');
     this.model.town_label = tx('Town', 'Về thành');
-    this.model.open_label = tx('Ultimate (Alt+Z)', 'Cài đặt (Alt+Z)');
+    this.model.open_label = tx('Settings (Alt+Z)', 'Cài đặt (Alt+Z)');
     this.model.minimize_label = this.minimized ? '+' : '−';
     this.doc?.update();
   }

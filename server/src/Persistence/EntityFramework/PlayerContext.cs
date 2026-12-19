@@ -623,10 +623,42 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
         using (this.RepositoryProvider.ContextStack.UseContext(this))
         {
+            var lowered = loginName.ToLowerInvariant();
+            var matches = await this.Context.Set<Account>()
+                .Where(account => account.LoginName.ToLower() == lowered)
+                .Select(account => new { account.Id, account.LoginName })
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            return (matches.FirstOrDefault(a => a.LoginName == loginName) ?? matches.FirstOrDefault())?.Id;
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AccountLoginNameExistsAsync(string loginName, Guid? excludeAccountId = null, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var lowered = loginName.ToLowerInvariant();
             return await this.Context.Set<Account>()
-                .Where(account => account.LoginName == loginName)
-                .Select(account => (Guid?)account.Id)
-                .FirstOrDefaultAsync(cancellationToken)
+                .AnyAsync(
+                    account => account.LoginName.ToLower() == lowered && (excludeAccountId == null || account.Id != excludeAccountId.Value),
+                    cancellationToken)
+                .ConfigureAwait(false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        using (this.RepositoryProvider.ContextStack.UseContext(this))
+        {
+            var lowered = characterName.ToLowerInvariant();
+            return await this.Context.Set<Character>()
+                .AnyAsync(
+                    character => character.Name.ToLower() == lowered && (excludeCharacterId == null || character.Id != excludeCharacterId.Value),
+                    cancellationToken)
                 .ConfigureAwait(false);
         }
     }

@@ -332,11 +332,11 @@ public class HostWindowFormTests
         Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(measured.Width));
         Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(measured.Height));
 
-        var bodyPanel = GetPrivateField<Panel>(form, "_bodyScrollPanel");
+        var bodyScrollPanel = GetPrivateField<Panel>(form, "_bodyScrollPanel");
         var headerPanel = GetPrivateField<Panel>(form, "_headerPanel");
         var footerBar = creditLabel.Parent!;
         Assert.That(footerBar.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height));
-        Assert.That(footerBar.Bounds.IntersectsWith(bodyPanel.Bounds), Is.False, "Footer must not overlap body panel");
+        Assert.That(footerBar.Bounds.IntersectsWith(bodyScrollPanel.Bounds), Is.False, "Footer must not overlap body scroll panel");
         Assert.That(footerBar.Bounds.IntersectsWith(headerPanel.Bounds), Is.False, "Footer must not overlap header panel");
 
         form.SetLanguage(language == "vi" ? "en" : "vi");

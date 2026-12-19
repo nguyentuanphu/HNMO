@@ -3,7 +3,7 @@
 
 import { currentLanguage } from '../i18n.js';
 import { normalizeExtraItems, PetAttackMode, SkillActivation, type AutoPlayConfig } from '../game/autoPlayConfig.js';
-import type { AutoPlayExtras, AutoPlayExtrasSettings, UltimateFeatureKey, UltimatePreset } from '../game/autoPlayExtras.js';
+import { defaultExtrasSettings, type AutoPlayExtras, type AutoPlayExtrasSettings, type UltimateFeatureKey, type UltimatePreset } from '../game/autoPlayExtras.js';
 import type { TargetPriority } from '../game/autoPlay.js';
 import { skillIconSprite, skillInfo } from '../game/skills.js';
 import { decoratorBackground } from './rml.js';
@@ -129,6 +129,7 @@ const HNMO_TABS_CSS = `
 #panel.hnmo-onepage-panel #tab_4_label,
 #panel.hnmo-onepage-panel .mhc-tab,
 #panel.hnmo-onepage-panel #mhc_tabs,
+#panel.hnmo-onepage-panel #mhc_sticky_top,
 #panel.hnmo-onepage-panel #mhc_body,
 #panel.hnmo-onepage-panel .mhc-page,
 #panel.hnmo-onepage-panel #box_extension,
@@ -136,6 +137,7 @@ const HNMO_TABS_CSS = `
 #panel.hnmo-onepage-panel #extension_none,
 #panel.hnmo-onepage-panel #hnmo_page_extras,
 #panel.hnmo-onepage-panel #hnmo_page_ultimate { display: none !important; }
+#panel.hnmo-onepage-panel .hnmo-sec.collapsed { display: block !important; }
 
 .hnmo-onepage {
   position: absolute;
@@ -307,6 +309,12 @@ export class AutoPlayHnmoTabs {
 
   resetDraft(): void {
     this.draft = this.cloneSettings();
+  }
+
+  resetToDefaults(): void {
+    this.draft = { ...defaultExtrasSettings(), patrolSpots: [] };
+    this.extraItemInput = '';
+    this.render();
   }
 
   currentDraft(): AutoPlayExtrasSettings {
@@ -715,7 +723,7 @@ export class AutoPlayHnmoTabs {
 
     return `<div class="hnmo-col">
       ${uapCheckboxRow('patrolEnabled', tx('Multi-spot patrol', 'Tuần tra nhiều điểm') + pat.tag, d.patrolEnabled, pat.disabled)}
-      ${uapNumberRow('patrolIdleSeconds', tx('Switch spot idle (s)', 'Đổi điểm sau (giây)'), d.patrolIdleSeconds, 5, 120, pat.disabled)}
+      ${uapNumberRow('patrolIdleSeconds', tx('Switch spot idle (s)', 'Đổi điểm sau (giây)'), d.patrolIdleSeconds, 0, 120, pat.disabled)}
       <div id="uap-spots-list">${spotsHtml}</div>
       <div class="hnmo-row">
         <button type="button" id="uap-add-spot" class="hnmo-btn" style="background:#1e40af"${pat.disabled ? ' disabled' : ''}>${tx('+ Add Spot', '+ Lưu điểm')}</button>

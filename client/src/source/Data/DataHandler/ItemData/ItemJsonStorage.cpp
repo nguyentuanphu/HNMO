@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <map>
 #include <optional>
 
 #include "Core/Text/Utf8Path.h"
@@ -43,25 +44,39 @@ bool IsFileNamed(std::string_view fileName, std::string_view expected)
         { return std::tolower(static_cast<unsigned char>(left)) == std::tolower(static_cast<unsigned char>(right)); });
 }
 
+std::string LowerAscii(std::string_view text)
+{
+    std::string lower(text);
+    std::transform(lower.begin(), lower.end(), lower.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower;
+}
+
 std::vector<std::filesystem::path> FindJsonFiles(const std::filesystem::path& directory)
 {
-    std::vector<std::filesystem::path> files;
-    std::error_code error;
-    for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-    {
-        if (entry.is_regular_file() && entry.path().extension() == JsonExtension)
-        {
-            files.push_back(entry.path());
-        }
-    }
-    if (files.empty() && Data::SeasonData::IsPakActive())
+    std::map<std::string, std::filesystem::path> byLowerName;
+    if (Data::SeasonData::IsPakActive())
     {
         for (const std::string& name : Data::SeasonData::ListPakFiles(directory, JsonExtension))
         {
-            files.push_back(directory / Core::Text::PathFromUtf8(name));
+            byLowerName.emplace(LowerAscii(name), directory / Core::Text::PathFromUtf8(name));
         }
     }
-    std::sort(files.begin(), files.end());
+    std::error_code error;
+    for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+    {
+        if (entry.is_regular_file() && IsFileNamed(entry.path().extension().string(), JsonExtension))
+        {
+            byLowerName.emplace(LowerAscii(entry.path().filename().string()), entry.path());
+        }
+    }
+    std::vector<std::filesystem::path> files;
+    files.reserve(byLowerName.size());
+    for (auto& [lowerName, path] : byLowerName)
+    {
+        (void)lowerName;
+        files.push_back(std::move(path));
+    }
     return files;
 }
 

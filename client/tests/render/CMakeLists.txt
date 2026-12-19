@@ -190,6 +190,15 @@ mu_add_test(
 )
 
 mu_add_test(
+    NAME sdl_gpu_device_health_tests
+    SOURCES
+        test_sdl_gpu_device_health.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS
+        MuClient
+)
+
+mu_add_test(
     NAME aura_joint_lifecycle_tests
     SOURCES
         test_aura_joint_lifecycle.cpp

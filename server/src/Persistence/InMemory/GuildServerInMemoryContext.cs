@@ -24,15 +24,17 @@ public class GuildServerInMemoryContext : InMemoryContext, IGuildServerContext
     /// <inheritdoc/>
     public async ValueTask<bool> GuildWithNameExistsAsync(string name)
     {
-        return (await this.Provider.GetRepository<DataModel.Entities.Guild>().GetAllAsync().ConfigureAwait(false)).Any(g => g.Name == name);
+        return (await this.Provider.GetRepository<DataModel.Entities.Guild>().GetAllAsync().ConfigureAwait(false))
+            .Any(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <inheritdoc/>
     public async ValueTask<Guid?> GetPersistentGuildIdByNameAsync(string name)
     {
-        return (await this.Provider.GetRepository<DataModel.Entities.Guild>().GetAllAsync().ConfigureAwait(false))
-            .FirstOrDefault(guild => guild.Name == name)
-            ?.Id;
+        var matches = (await this.Provider.GetRepository<DataModel.Entities.Guild>().GetAllAsync().ConfigureAwait(false))
+            .Where(guild => string.Equals(guild.Name, name, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return (matches.FirstOrDefault(g => g.Name == name) ?? matches.FirstOrDefault())?.Id;
     }
 
     /// <inheritdoc/>

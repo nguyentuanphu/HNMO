@@ -193,6 +193,29 @@ else
                 <a href="server-logs?tab=files" class="btn btn-sm btn-outline-secondary" id="host-logs-link">@L("Log files", "Tệp nhật ký")</a>
             </div></div>
         </section>
+
+        @if (o.NameDuplicates is { Count: > 0 } duplicateIssues)
+        {
+            <section class="col-12" id="host-name-duplicates" aria-labelledby="host-name-duplicates-title">
+                <div class="card border-warning"><div class="card-body">
+                    <h2 class="h5 text-warning-emphasis" id="host-name-duplicates-title">@L("Duplicate names blocking unique indexes", "Tên trùng lặp đang chặn chỉ mục duy nhất")</h2>
+                    <p class="mb-2">@L("Resolve the conflicting rows below and restart the server so case-insensitive unique indexes can be created cleanly.", "Hãy xử lý các bản ghi trùng dưới đây rồi khởi động lại server để tạo chỉ mục duy nhất không phân biệt hoa thường.")</p>
+                    <ul class="mb-0" id="host-name-duplicates-list">
+                        @foreach (var issue in duplicateIssues)
+                        {
+                            <li>
+                                <strong>@issue.Scope</strong> (<code>@issue.IndexName</code>):
+                                @issue.DuplicateGroupCount @L("group(s)", "nhóm"), @issue.ConflictingRowCount @L("row(s)", "dòng")
+                                @if (issue.Samples.Count > 0)
+                                {
+                                    <span>— @string.Join("; ", issue.Samples.Select(s => $"{s.LoweredName}: {string.Join("/", s.Variants)}"))</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div></div>
+            </section>
+        }
     </div>
 
     <p class="mt-3 small">

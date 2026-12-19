@@ -4,20 +4,22 @@
 
 namespace HNMO.GameLogic.PlugIns.BannedWords;
 
+using System.ComponentModel.DataAnnotations;
 using System.Runtime.InteropServices;
+using System.Text.Json;
+using HNMO.DataModel.Configuration;
 using HNMO.PlugIns;
 
 /// <summary>
-/// Configurable EN/VI banned words filter for chat messages and character/guild names (OFF by default).
+/// Configurable EN/VI banned and reserved words filter for chat messages and character/guild/account names (ON by default).
 /// </summary>
 [PlugIn]
-[Display(Name = "HNMO Banned Words Filter", Description = "Filters banned English and Vietnamese words in chat and character/guild names (OFF by default).")]
+[Display(Name = "HNMO Banned Words Filter", Description = "Filters banned and reserved English and Vietnamese words in chat and character, guild, and account names (ON by default).")]
 [Guid("7F4B2C91-5A18-4D62-B390-8E2C1D4F09A1")]
 public sealed class BannedWordsPlugIn :
     IFeaturePlugIn,
     ISupportCustomConfiguration<BannedWordsConfiguration>,
-    ISupportDefaultCustomConfiguration,
-    IDisabledByDefault
+    ISupportDefaultCustomConfiguration
 {
     /// <inheritdoc />
     public BannedWordsConfiguration? Configuration { get; set; }
@@ -29,6 +31,131 @@ public sealed class BannedWordsPlugIn :
     /// <returns>The active plug-in, or <c>null</c>.</returns>
     public static BannedWordsPlugIn? Get(IGameContext gameContext) =>
         gameContext.FeaturePlugIns.GetPlugIn<BannedWordsPlugIn>();
+
+    /// <summary>
+    /// Resolves whether the banned words filter is active and returns its effective configuration.
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration owning plug-in settings, if available.</param>
+    /// <param name="plugInConfigurations">An optional explicit plug-in configuration sequence.</param>
+    /// <returns>A tuple of <c>(IsActive, Configuration)</c>.</returns>
+    public static (bool IsActive, BannedWordsConfiguration Configuration) ResolveConfiguration(
+        GameConfiguration? gameConfiguration,
+        IEnumerable<PlugInConfiguration>? plugInConfigurations = null)
+    {
+        var id = typeof(BannedWordsPlugIn).GUID;
+        var row = (plugInConfigurations ?? gameConfiguration?.PlugInConfigurations)?.FirstOrDefault(p => p.TypeId == id);
+        if (row is null)
+        {
+            return (true, new BannedWordsConfiguration { Migrated = true, MigrationNoticeDismissed = true });
+        }
+
+        return (row.IsActive, DeserializeConfiguration(row.CustomConfiguration));
+    }
+
+    /// <summary>
+    /// Deserializes a stored <see cref="BannedWordsConfiguration"/> JSON payload safely.
+    /// </summary>
+    /// <param name="json">The raw JSON string.</param>
+    /// <returns>The parsed configuration, or a fresh default configuration on blank/invalid input.</returns>
+    public static BannedWordsConfiguration DeserializeConfiguration(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new BannedWordsConfiguration();
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<BannedWordsConfiguration>(json) ?? new BannedWordsConfiguration();
+        }
+        catch (JsonException)
+        {
+            return new BannedWordsConfiguration();
+        }
+    }
+
+    /// <summary>
+    /// Applies the one-time 1.0.8 migration to a <see cref="PlugInConfiguration"/> row if not yet migrated.
+    /// Preserves the host's existing <see cref="PlugInConfiguration.IsActive"/> state (never re-enabling a disabled filter),
+    /// merges missing name-only reserved terms and default match modes, and marks <see cref="BannedWordsConfiguration.Migrated"/> as <c>true</c>.
+    /// </summary>
+    /// <param name="row">The plug-in configuration row.</param>
+    /// <returns><c>true</c> if the configuration changed; otherwise <c>false</c>.</returns>
+    public static bool ApplyOneTimeMigration(PlugInConfiguration row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var cfg = DeserializeConfiguration(row.CustomConfiguration);
+        if (cfg.Migrated)
+        {
+            return false;
+        }
+
+        cfg.ReservedEnglishWords ??= [];
+        cfg.ReservedVietnameseWords ??= [];
+        MergeMissingTerms(cfg.ReservedEnglishWords, BannedWordsConfiguration.DefaultEnglishReservedWords);
+        MergeMissingTerms(cfg.ReservedVietnameseWords, BannedWordsConfiguration.DefaultVietnameseReservedWords);
+        foreach (var (word, mode) in BannedWordsConfiguration.CreateDefaultWordMatchModes())
+        {
+            cfg.WordMatchModes.TryAdd(word, mode);
+        }
+
+        cfg.Migrated = true;
+        cfg.MigrationNoticeDismissed = false;
+        row.CustomConfiguration = JsonSerializer.Serialize(cfg);
+        return true;
+    }
+
+    /// <summary>
+    /// Evaluates whether an account or character name is allowed by the active <see cref="BannedWordsPlugIn"/> settings.
+    /// </summary>
+    /// <param name="name">The candidate name.</param>
+    /// <param name="gameConfiguration">The game configuration owning plug-in settings, if available.</param>
+    /// <param name="isGameMasterCharacter">Whether the character has <see cref="CharacterStatus.GameMaster"/>.</param>
+    /// <param name="allowReservedName">Whether an administrator explicitly opted into allowing reserved names.</param>
+    /// <returns>The match evaluation result when rejected, or an unmatched result when allowed.</returns>
+    public static BannedWordsMatchResult EvaluateForAdminOrRegistration(
+        string name,
+        GameConfiguration? gameConfiguration,
+        bool isGameMasterCharacter = false,
+        bool allowReservedName = false)
+    {
+        if (allowReservedName)
+        {
+            return new BannedWordsMatchResult(false, null, name);
+        }
+
+        var (isActive, cfg) = ResolveConfiguration(gameConfiguration);
+        if (!isActive || !cfg.FilterCharacterNames)
+        {
+            return new BannedWordsMatchResult(false, null, name);
+        }
+
+        if (isGameMasterCharacter && cfg.ExemptGameMasters)
+        {
+            return new BannedWordsMatchResult(false, null, name);
+        }
+
+        return BannedWordsEngine.EvaluateName(name, cfg);
+    }
+
+    private static void MergeMissingTerms(List<string> target, IEnumerable<string> additions)
+    {
+        var seen = new HashSet<string>(target.Select(BannedWordsEngine.FoldTermForKey), StringComparer.OrdinalIgnoreCase);
+        var seenRaw = new HashSet<string>(target.Select(t => t.Trim()), StringComparer.OrdinalIgnoreCase);
+        foreach (var word in additions)
+        {
+            var key = BannedWordsEngine.FoldTermForKey(word);
+            if (!seenRaw.Contains(word) && (key.Length == 0 || !seen.Contains(key)))
+            {
+                target.Add(word);
+                seenRaw.Add(word);
+                if (key.Length > 0)
+                {
+                    seen.Add(key);
+                }
+            }
+        }
+    }
 
     /// <summary>
     /// Evaluates an outgoing chat message and either returns it censored or blocks delivery with a player notice.
@@ -135,5 +262,9 @@ public sealed class BannedWordsPlugIn :
     }
 
     /// <inheritdoc />
-    public object CreateDefaultConfig() => new BannedWordsConfiguration();
+    public object CreateDefaultConfig() => new BannedWordsConfiguration
+    {
+        Migrated = true,
+        MigrationNoticeDismissed = true,
+    };
 }

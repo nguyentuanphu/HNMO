@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <span>
 #include <vector>
@@ -355,4 +356,63 @@ TEST_CASE("A preview's update poses it before its effects read the pose, with no
     for (int i = 0; i < MAX_SPRITES; ++i)
         Sprites[i].Live = false;
     o.BoneTransform = nullptr;
+}
+
+TEST_CASE("Truncated multi-mesh BMD files release cleanly with initialized meshes and bounded texture indices [data][bmd]")
+{
+    alignas(Mesh_t) unsigned char dirtyBytes[sizeof(Mesh_t)];
+    std::memset(dirtyBytes, 0xCD, sizeof(dirtyBytes));
+    Mesh_t* placed = new (dirtyBytes) Mesh_t();
+    CHECK_FALSE(placed->NoneBlendMesh);
+    CHECK(placed->Texture == -1);
+    CHECK(placed->TexCoords == nullptr);
+    CHECK(placed->VertexColors == nullptr);
+    CHECK(placed->NumCommandBytes == 0);
+    placed->~Mesh_t();
+
+    std::error_code ec;
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path(ec) / L"hnmo_test_trunc_bmd";
+    std::filesystem::create_directories(dir, ec);
+    const std::filesystem::path bmdPath = dir / L"truncated_multimesh.bmd";
+
+    std::vector<unsigned char> payload;
+    auto pushBytes = [&](const void* src, size_t len) {
+        const auto* p = static_cast<const unsigned char*>(src);
+        payload.insert(payload.end(), p, p + len);
+    };
+    auto pushShort = [&](short v) { pushBytes(&v, sizeof(v)); };
+
+    const unsigned char header[4] = {'B', 'M', 'D', 0x0A};
+    pushBytes(header, sizeof(header));
+    char modelName[32]{};
+    std::memcpy(modelName, "trunc.smd", 9);
+    pushBytes(modelName, sizeof(modelName));
+    pushShort(2); // NumMeshs: mesh[1] stays unparsed when mesh[0] aborts early.
+    pushShort(0); // NumBones
+    pushShort(0); // NumActions
+    pushShort(4);     // mesh[0].NumVertices
+    pushShort(4);     // mesh[0].NumNormals
+    pushShort(4);     // mesh[0].NumTexCoords
+    pushShort(2);     // mesh[0].NumTriangles
+    pushShort(32000); // out-of-range Texture index (>= NumMeshs)
+    const unsigned char tail[4] = {1, 2, 3, 4}; // truncated inside mesh[0]
+    pushBytes(tail, sizeof(tail));
+
+    {
+        std::ofstream out(bmdPath, std::ios::binary | std::ios::trunc);
+        REQUIRE(out.good());
+        out.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        REQUIRE(out.good());
+    }
+
+    BMD model;
+    const std::wstring folder = dir.wstring() + L"/";
+    CHECK_FALSE(model.Open2(folder.c_str(), L"truncated_multimesh.bmd"));
+    CHECK(model.NumMeshs == 0);
+    CHECK(model.Meshs == nullptr);
+    CHECK(model.IndexTexture == nullptr);
+    model.Release();
+
+    std::filesystem::remove_all(dir, ec);
 }

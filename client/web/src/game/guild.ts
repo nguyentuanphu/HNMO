@@ -7,6 +7,7 @@
 // it join, as the desktop's CheckCommand does.
 
 import type { Connection } from '../net/connection.js';
+import { decodeServerMessage } from '../net/session.js';
 import type { Character } from './characters.js';
 import { facingPlayer } from './party.js';
 
@@ -223,9 +224,13 @@ export class Guild {
           this.changed('alliances');
         } else this.actions.message('Failed');
         return;
-      case 0x0d: // ReceiveNotice type 2: a notice for the guild's members
-        if (bytes[3] === 2 && bytes.length > 13) { this.notices.push(text(bytes, 13, bytes.length - 13)); this.changed('notice'); }
+      case 0x0d: { // ReceiveNotice type 2: a notice for the guild's members
+        if (bytes[3] === 2) {
+          const notice = decodeServerMessage(bytes);
+          if (notice) { this.notices.push(notice); this.changed('notice'); }
+        }
         return;
+      }
       default:
     }
   }

@@ -68,3 +68,24 @@ TEST_CASE("bundled fallback font covers Hangul and Latin accents [platform][bund
     TTF_CloseFont(fallback);
     TTF_Quit();
 }
+
+TEST_CASE("bundled default UI font covers Vietnamese diacritics for Tieng Viet [platform][bundled_font][u2]")
+{
+    REQUIRE(TTF_Init());
+    const std::filesystem::path basePath =
+        std::filesystem::path(MU_TEST_ASSET_SOURCE) / ResolveBundledFont("").regular;
+    TTF_Font* base = TTF_OpenFont(basePath.string().c_str(), 16.0f);
+    REQUIRE(base != nullptr);
+
+    // Ti\x1EBFng Vi\x1EC7t and Vietnamese UI labels use Latin Extended Additional + đ/ơ/ư.
+    CHECK(TTF_FontHasGlyph(base, 0x1EBF)); // ế
+    CHECK(TTF_FontHasGlyph(base, 0x1EC7)); // ệ
+    CHECK(TTF_FontHasGlyph(base, 0x1EA1)); // ạ
+    CHECK(TTF_FontHasGlyph(base, 0x1ED9)); // ộ
+    CHECK(TTF_FontHasGlyph(base, 0x01A1)); // ơ
+    CHECK(TTF_FontHasGlyph(base, 0x01B0)); // ư
+    CHECK(TTF_FontHasGlyph(base, 0x0111)); // đ
+
+    TTF_CloseFont(base);
+    TTF_Quit();
+}

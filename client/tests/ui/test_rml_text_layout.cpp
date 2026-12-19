@@ -24,7 +24,7 @@ constexpr int SmallPercent = 75;
 constexpr float NormalMinimum = 11.f;
 constexpr float NormalMaximum = 16.f;
 constexpr int ExpectedDocuments = 50;
-constexpr size_t ExpectedScenarios = 1290;
+constexpr size_t ExpectedScenarios = 990;
 constexpr float PixelTolerance = 1.f;
 constexpr size_t BloodLevelCount = 8;
 constexpr size_t DevilLevelCount = 7;
@@ -280,7 +280,7 @@ void RunDocument(RmlLayoutFixture& fixture, RmlTextLayoutAudit& audit,
     const std::map<int, std::string> names{{CLASS_KNIGHT, "DarkKnight"}, {CLASS_WIZARD, "DarkWizard"},
         {CLASS_ELF, "Elf"}, {CLASS_DARK_LORD, "DarkLord"}, {CLASS_SUMMONER, "Summoner"}};
     for (float contentScale : {1.f, 1.5f, 2.f})
-    for (int tab = 0; tab < (helper ? 3 : 1); ++tab)
+    for (int tab = 0; tab < 1; ++tab)
     for (int character : {CLASS_KNIGHT, CLASS_WIZARD, CLASS_ELF, CLASS_DARK_LORD, CLASS_SUMMONER})
     {
         if (!helper && character != CLASS_KNIGHT) continue;

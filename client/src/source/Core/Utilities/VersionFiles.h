@@ -32,4 +32,11 @@ std::string DescribeData(const VersionFile& installed, const std::string& expect
 // When the file was last written, e.g. "2026-11-06 12:03:17 UTC"; empty when that can't be read. For the client's
 // executable that is when it was linked, or in a download the time the archive keeps.
 std::string DescribeFileTime(const std::filesystem::path& file);
+
+// Client application version stamped at configure time from the repository root VERSION file.
+const std::string& AppVersion();
+const wchar_t* AppVersionWide();
+
+// Returns exeVersion when non-null and non-empty; otherwise returns fallback (if non-null and non-empty), or AppVersionWide().
+const wchar_t* ResolveDisplayVersion(const wchar_t* exeVersion, const wchar_t* fallback = AppVersionWide());
 } // namespace Core::Build

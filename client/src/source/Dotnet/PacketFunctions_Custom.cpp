@@ -21,14 +21,10 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendLoginFn)(int32_t, const char16_t*, c
 void PacketFunctions_ClientToServer_Custom::SendLogin(const wchar_t* username, const wchar_t* password,
                                                       const BYTE* clientVersion, const BYTE* clientSerial)
 {
-    static SendLoginFn dotnet_SendLogin = nullptr;
+    static const auto dotnet_SendLogin = LoadManagedSymbol<SendLoginFn>("ConnectionManager_SendLogin");
     if (!dotnet_SendLogin)
     {
-        dotnet_SendLogin = LoadManagedSymbol<SendLoginFn>("ConnectionManager_SendLogin");
-        if (!dotnet_SendLogin)
-        {
-            return;
-        }
+        return;
     }
 
     // .NET expects UTF-16 (char16_t). On macOS, wchar_t is 4 bytes (UTF-32) — MU_C16 converts.
@@ -40,14 +36,10 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendAuthenticateExtFn)(int32_t, uint16_t
 
 void PacketFunctions_ChatServer_Custom::SendAuthenticateExt(uint16_t roomId, uint32_t token)
 {
-    static SendAuthenticateExtFn dotnet_SendAuthenticateExt = nullptr;
+    static const auto dotnet_SendAuthenticateExt = LoadManagedSymbol<SendAuthenticateExtFn>("ConnectionManager_SendAuthenticateExt");
     if (!dotnet_SendAuthenticateExt)
     {
-        dotnet_SendAuthenticateExt = LoadManagedSymbol<SendAuthenticateExtFn>("ConnectionManager_SendAuthenticateExt");
-        if (!dotnet_SendAuthenticateExt)
-        {
-            return;
-        }
+        return;
     }
 
     dotnet_SendAuthenticateExt(this->GetHandle(), roomId, token);
@@ -57,14 +49,10 @@ typedef void(CORECLR_DELEGATE_CALLTYPE* SendChatMessageExtFn)(int32_t, BYTE, con
 
 void PacketFunctions_ChatServer_Custom::SendChatMessageExt(BYTE senderIndex, const wchar_t* message)
 {
-    static SendChatMessageExtFn dotnet_SendChatMessageExt = nullptr;
+    static const auto dotnet_SendChatMessageExt = LoadManagedSymbol<SendChatMessageExtFn>("ConnectionManager_SendChatMessageExt");
     if (!dotnet_SendChatMessageExt)
     {
-        dotnet_SendChatMessageExt = LoadManagedSymbol<SendChatMessageExtFn>("ConnectionManager_SendChatMessageExt");
-        if (!dotnet_SendChatMessageExt)
-        {
-            return;
-        }
+        return;
     }
 
     dotnet_SendChatMessageExt(this->GetHandle(), senderIndex, MU_C16(message));

@@ -138,3 +138,40 @@ TEST_CASE("A file's write time reads in UTC [core][build]")
     CHECK(Core::Build::DescribeFileTime(file.Path()) == "2023-11-14 22:13:20 UTC");
     CHECK(Core::Build::DescribeFileTime("no-such-folder/Main.exe").empty());
 }
+
+TEST_CASE("AppVersion matches root VERSION and ResolveDisplayVersion avoids stale fallbacks [core][build]")
+{
+    const std::string& appVersion = Core::Build::AppVersion();
+    CHECK_FALSE(appVersion.empty());
+    CHECK(appVersion != "1.0.5");
+    CHECK(appVersion != "0.0.0");
+    CHECK(appVersion != "unknown");
+
+#ifdef HNMO_TEST_ROOT_VERSION_FILE
+    const Core::Build::VersionFile root = Core::Build::ReadVersionFile(HNMO_TEST_ROOT_VERSION_FILE);
+    REQUIRE(root.found);
+    REQUIRE_FALSE(root.version.empty());
+    CHECK(appVersion == root.version);
+#else
+    FAIL("HNMO_TEST_ROOT_VERSION_FILE must be defined when building test_version_files");
+#endif
+
+    const wchar_t* wideVersion = Core::Build::AppVersionWide();
+    REQUIRE(wideVersion != nullptr);
+    const std::wstring wide(wideVersion);
+    REQUIRE(wide.size() == appVersion.size());
+    for (std::size_t i = 0; i < appVersion.size(); ++i)
+    {
+        CHECK(wide[i] == static_cast<wchar_t>(static_cast<unsigned char>(appVersion[i])));
+    }
+
+    CHECK(std::wstring(Core::Build::ResolveDisplayVersion(L"2.0.1")) == L"2.0.1");
+    CHECK(Core::Build::ResolveDisplayVersion(L"") == wideVersion);
+    CHECK(Core::Build::ResolveDisplayVersion(nullptr) == wideVersion);
+    CHECK(std::wstring(Core::Build::ResolveDisplayVersion(L"unknown")) == wideVersion);
+    CHECK(std::wstring(Core::Build::ResolveDisplayVersion(L"0.0.0", L"1.9.9")) == L"1.9.9");
+    CHECK(std::wstring(Core::Build::ResolveDisplayVersion(L"", L"1.9.9")) == L"1.9.9");
+    CHECK(std::wstring(Core::Build::ResolveDisplayVersion(nullptr, L"1.9.9")) == L"1.9.9");
+    CHECK(Core::Build::ResolveDisplayVersion(L"", L"") == wideVersion);
+    CHECK(Core::Build::ResolveDisplayVersion(nullptr, nullptr) == wideVersion);
+}

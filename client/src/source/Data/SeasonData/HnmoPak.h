@@ -40,10 +40,19 @@ public:
 
     bool Contains(bool seasonNine, std::string_view path) const;
     bool HasLayer1(std::string_view path) const;
-    bool DirectoryExists(std::string_view directoryPrefix) const;
-    std::vector<std::string> ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension = {}) const;
-    std::vector<std::string> ListSubdirectories(std::string_view directoryPrefix) const;
+    bool DirectoryExists(std::string_view directoryPrefix, bool seasonNine = false) const;
+    std::vector<std::string> ListFilesInDirectory(
+        std::string_view directoryPrefix,
+        std::string_view extension = {},
+        bool seasonNine = false) const;
+    std::vector<std::string> ListSubdirectories(
+        std::string_view directoryPrefix,
+        bool seasonNine = false) const;
+
     static HnmoPak CreateFromLayer0KeysForTests(const std::vector<std::string>& keys);
+    static HnmoPak CreateFromLayeredKeysForTests(
+        const std::vector<std::string>& layer0Keys,
+        const std::vector<std::string>& layer1Keys);
     static HnmoPak CreateFromEntriesForTests(const std::vector<std::pair<std::string, std::string>>& entries);
 
     bool ReadEntry(
@@ -58,6 +67,7 @@ public:
     void CloseCachedStream() const;
 
     static std::string NormalizeKey(std::string_view path);
+    static bool IsSafeKey(std::string_view path);
 
     static bool VerifySignedManifest(
         std::string_view domain,

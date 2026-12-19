@@ -84,7 +84,6 @@ public static class TrayState
 
     public static string DeveloperCreditText(CultureInfo culture) =>
         L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", culture);
-
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 

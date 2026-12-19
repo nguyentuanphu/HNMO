@@ -363,3 +363,183 @@ TEST_CASE("SeasonDataRoot VerifyClientIntegrity and VerifyPreConnectCreditState 
     EVP_PKEY_free(pkey);
     std::filesystem::remove_all(tmpRoot);
 }
+
+TEST_CASE("HnmoPak negative controls cover missing required pak, partial triads, directories, and traversal keys")
+{
+    const auto tmpDir = std::filesystem::temp_directory_path() / "hnmo_pak_nc_test";
+    std::filesystem::remove_all(tmpDir);
+    std::filesystem::create_directories(tmpDir);
+
+    std::string err;
+
+    // NC-1: requirePak=true fails closed when all 3 PAK files are missing.
+    REQUIRE_FALSE(Data::SeasonData::InitializePak(err, tmpDir, true));
+    CHECK(err.find("Repair files") != std::string::npos);
+    CHECK_FALSE(Data::SeasonData::IsPakActive());
+
+    // NC-2: directory masquerading as hnmo.pak / manifest / sig fails closed even when requirePak=false.
+    {
+        const auto dirAsPak = tmpDir / "dir_as_pak";
+        std::filesystem::create_directories(dirAsPak / "hnmo.pak");
+        err.clear();
+        CHECK_FALSE(Data::SeasonData::InitializePak(err, dirAsPak, false));
+        CHECK(err.find("Repair files") != std::string::npos);
+
+        const auto dirWithAllNames = tmpDir / "dir_all_names";
+        std::filesystem::create_directories(dirWithAllNames / "hnmo.pak");
+        std::ofstream(dirWithAllNames / "hnmo.pak.manifest.json") << "{}";
+        std::ofstream(dirWithAllNames / "hnmo.pak.manifest.json.sig") << "{}";
+        err.clear();
+        CHECK_FALSE(Data::SeasonData::InitializePak(err, dirWithAllNames, true));
+        CHECK(err.find("Repair files") != std::string::npos);
+
+        err.clear();
+        auto openedDir = Data::SeasonData::HnmoPak::Open(
+            dirWithAllNames / "hnmo.pak",
+            dirWithAllNames / "hnmo.pak.manifest.json",
+            dirWithAllNames / "hnmo.pak.manifest.json.sig",
+            "invalid-pem",
+            err);
+        CHECK_FALSE(openedDir.has_value());
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+
+    // NC-3: every incomplete regular-file triad variant fails closed with Repair files.
+    {
+        struct TriadVariant
+        {
+            const char* name;
+            bool pak;
+            bool manifest;
+            bool sig;
+        };
+        for (const TriadVariant& variant : {
+                 TriadVariant{"manifest_sig_only", false, true, true},
+                 TriadVariant{"pak_manifest_only", true, true, false},
+                 TriadVariant{"pak_sig_only", true, false, true},
+                 TriadVariant{"manifest_only", false, true, false},
+                 TriadVariant{"sig_only", false, false, true},
+             })
+        {
+            CAPTURE(variant.name);
+            const auto variantDir = tmpDir / variant.name;
+            std::filesystem::create_directories(variantDir);
+            if (variant.pak)
+                std::ofstream(variantDir / "hnmo.pak", std::ios::binary) << "HNMOPAK1";
+            if (variant.manifest)
+                std::ofstream(variantDir / "hnmo.pak.manifest.json", std::ios::binary) << "{}";
+            if (variant.sig)
+                std::ofstream(variantDir / "hnmo.pak.manifest.json.sig", std::ios::binary) << "{}";
+
+            err.clear();
+            CHECK_FALSE(Data::SeasonData::InitializePak(err, variantDir, false));
+            CHECK(err.find("Repair files") != std::string::npos);
+        }
+    }
+
+    // NC-9: signed pack containing path-traversal / unsafe keys must be rejected by HnmoPak::Open.
+    {
+        EVP_PKEY_CTX* kctx = EVP_PKEY_CTX_new_id(EVP_PKEY_ED25519, nullptr);
+        REQUIRE(kctx != nullptr);
+        REQUIRE(EVP_PKEY_keygen_init(kctx) == 1);
+        EVP_PKEY* pkey = nullptr;
+        REQUIRE(EVP_PKEY_keygen(kctx, &pkey) == 1);
+        EVP_PKEY_CTX_free(kctx);
+
+        BIO* pubBio = BIO_new(BIO_s_mem());
+        REQUIRE(PEM_write_bio_PUBKEY(pubBio, pkey) == 1);
+        BUF_MEM* pubMem = nullptr;
+        BIO_get_mem_ptr(pubBio, &pubMem);
+        const std::string publicPem(pubMem->data, pubMem->length);
+        BIO_free(pubBio);
+
+        for (const char* unsafeKey :
+             {"../evil.bmd", "data/../secret.bmd", "/etc/passwd", "data\\item\\sword.bmd", "data//double.bmd", "data/./x"})
+        {
+            CAPTURE(unsafeKey);
+            const std::string payload = "dummy";
+            std::vector<uint8_t> pakBytes(24, 0);
+            std::memcpy(pakBytes.data(), "HNMOPAK1", 8);
+            const uint64_t off0 = pakBytes.size();
+            pakBytes.insert(pakBytes.end(), payload.begin(), payload.end());
+            const uint64_t indexOffset = pakBytes.size();
+
+            std::vector<uint8_t> indexBuf;
+            uint8_t sha[SHA256_DIGEST_LENGTH]{};
+            SHA256(reinterpret_cast<const uint8_t*>(payload.data()), payload.size(), sha);
+            const std::string_view keyView(unsafeKey);
+            indexBuf.push_back(0);
+            indexBuf.push_back(0);
+            AppendLE16(indexBuf, static_cast<uint16_t>(keyView.size()));
+            AppendLE64(indexBuf, off0);
+            AppendLE64(indexBuf, payload.size());
+            AppendLE64(indexBuf, payload.size());
+            indexBuf.insert(indexBuf.end(), sha, sha + 32);
+            indexBuf.insert(indexBuf.end(), keyView.begin(), keyView.end());
+
+            uint8_t idxSha[SHA256_DIGEST_LENGTH]{};
+            SHA256(indexBuf.data(), indexBuf.size(), idxSha);
+            pakBytes.insert(pakBytes.end(), indexBuf.begin(), indexBuf.end());
+
+            std::vector<uint8_t> hdrPatch;
+            AppendLE32(hdrPatch, 1);
+            AppendLE32(hdrPatch, 1);
+            AppendLE64(hdrPatch, indexOffset);
+            std::memcpy(pakBytes.data() + 8, hdrPatch.data(), hdrPatch.size());
+
+            const auto caseDir = tmpDir / "traversal_case";
+            std::filesystem::remove_all(caseDir);
+            std::filesystem::create_directories(caseDir);
+            const auto pakPath = caseDir / "hnmo.pak";
+            const auto manifestPath = caseDir / "hnmo.pak.manifest.json";
+            const auto sigPath = caseDir / "hnmo.pak.manifest.json.sig";
+
+            {
+                std::ofstream out(pakPath, std::ios::binary);
+                out.write(reinterpret_cast<const char*>(pakBytes.data()), static_cast<std::streamsize>(pakBytes.size()));
+            }
+            const std::string manifestStr = nlohmann::json{
+                {"schemaVersion", 1},
+                {"entryCount", 1},
+                {"indexOffset", indexOffset},
+                {"indexSha256", ToHex(idxSha, SHA256_DIGEST_LENGTH)},
+            }.dump();
+            {
+                std::ofstream out(manifestPath, std::ios::binary);
+                out.write(manifestStr.data(), static_cast<std::streamsize>(manifestStr.size()));
+            }
+            std::vector<uint8_t> toSign;
+            const std::string_view domain = Data::SeasonData::HnmoPak::SignDomain;
+            toSign.insert(toSign.end(), domain.begin(), domain.end());
+            toSign.insert(toSign.end(), manifestStr.begin(), manifestStr.end());
+            EVP_MD_CTX* mctx = EVP_MD_CTX_new();
+            REQUIRE(EVP_DigestSignInit(mctx, nullptr, nullptr, nullptr, pkey) == 1);
+            size_t sigLen = 0;
+            REQUIRE(EVP_DigestSign(mctx, nullptr, &sigLen, toSign.data(), toSign.size()) == 1);
+            std::vector<uint8_t> sigRaw(sigLen);
+            REQUIRE(EVP_DigestSign(mctx, sigRaw.data(), &sigLen, toSign.data(), toSign.size()) == 1);
+            sigRaw.resize(sigLen);
+            EVP_MD_CTX_free(mctx);
+
+            {
+                std::ofstream out(sigPath, std::ios::binary);
+                const std::string s = nlohmann::json{
+                    {"schemaVersion", 1},
+                    {"algorithm", "ed25519"},
+                    {"signature", Base64Encode(sigRaw)},
+                }.dump();
+                out.write(s.data(), static_cast<std::streamsize>(s.size()));
+            }
+
+            err.clear();
+            const auto opened = Data::SeasonData::HnmoPak::Open(pakPath, manifestPath, sigPath, publicPem, err);
+            CHECK_FALSE(opened.has_value());
+            CHECK(err.find("Repair files") != std::string::npos);
+        }
+
+        EVP_PKEY_free(pkey);
+    }
+
+    Data::SeasonData::ResetPakForTests();
+    std::filesystem::remove_all(tmpDir);
+}
