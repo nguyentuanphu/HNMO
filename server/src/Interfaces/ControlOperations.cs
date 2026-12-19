@@ -27,6 +27,11 @@ public static class ControlOperations
     public const string HostSetupTokenFileName = "host-setup.token";
 
     /// <summary>
+    /// Paired management device credentials (<c>save/paired-devices.json</c>). Never included in backups or restores.
+    /// </summary>
+    public const string PairedDevicesFileName = "paired-devices.json";
+
+    /// <summary>
     /// The files of the save folder that make up the server's identity: the install id (the folder code for the hub and the
     /// licence's folder limit) and the hub's state for this server (<c>developer-hub.json</c>: report times, the last licence
     /// request with the host's name and contact, withdrawn licences, the error-report key, the folder-limit switch). A
@@ -165,6 +170,7 @@ public static class ControlOperations
             || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
+            || rel.Equals(PairedDevicesFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))

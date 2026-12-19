@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.Json;
 using HNMO.Interfaces;
+using HNMO.Web;
 
 internal sealed record HostWindowMessageDto(string? Season, string? PlayerName, string Message);
 
@@ -390,6 +391,16 @@ internal static class ControlEndpoints
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
         bool HasHostToken(HttpContext ctx) => HostOnly.HasHostToken(ctx, options.HostSetupToken);
+
+        var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
+
+        IReadOnlyCollection<string>? LoadTrustedProxies() =>
+            !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)?.TrustedControlProxies
+                : null;
+
+        bool AuthorizeAdmin(HttpContext ctx) =>
+            ControlAccessPolicy.Authorize(ctx, options.HostSetupToken, pairedDevices, LoadTrustedProxies(), ControlDeviceRole.Administrator).Allowed;
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -1252,6 +1263,122 @@ internal static class ControlEndpoints
         var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);
         HubLinkEndpoints.Map(app, options, activeHubLink);
         app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
+        app.MapPost("/api/control/pairing/start", async (HttpContext ctx) =>
+        {
+            if (!AuthorizeAdmin(ctx))
+            {
+                return Forbidden();
+            }
+
+            string? role = null;
+            int? ttlSeconds = null;
+            try
+            {
+                if (ctx.Request.ContentLength is > 0)
+                {
+                    using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                    if (doc.RootElement.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == JsonValueKind.String)
+                    {
+                        role = roleEl.GetString();
+                    }
+
+                    if (doc.RootElement.TryGetProperty("ttlSeconds", out var ttlEl) && ttlEl.TryGetInt32(out var secs))
+                    {
+                        ttlSeconds = secs;
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(new { error = "invalid_json" });
+            }
+
+            var effectiveRole = string.IsNullOrWhiteSpace(role) ? nameof(ControlDeviceRole.Viewer) : role!;
+            if (!PairedDeviceStore.TryParseRole(effectiveRole, out _, out var canonicalRole))
+            {
+                return Results.BadRequest(new { error = "invalid_role" });
+            }
+
+            TimeSpan? ttl = ttlSeconds is > 0 ? TimeSpan.FromSeconds(Math.Min(ttlSeconds.Value, 900)) : null;
+            var started = pairedDevices.StartPairing(canonicalRole, ttl);
+            var qrSvg = TailscaleHelper.BuildQrSvg($"hnmo-pair://{started.Code}");
+            return Results.Ok(new
+            {
+                code = started.Code,
+                role = started.Role,
+                expiresUtc = started.ExpiresUtc,
+                qrSvg,
+            });
+        });
+
+        app.MapPost("/api/control/pairing/redeem", async (HttpContext ctx) =>
+        {
+            if (!ControlAccessPolicy.IsPrivateNetworkPeer(ctx, LoadTrustedProxies()))
+            {
+                return Forbidden();
+            }
+
+            string? code = null;
+            string? name = null;
+            try
+            {
+                using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                if (doc.RootElement.TryGetProperty("code", out var codeEl) && codeEl.ValueKind == JsonValueKind.String)
+                {
+                    code = codeEl.GetString();
+                }
+
+                if (doc.RootElement.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                {
+                    name = nameEl.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+                return Results.BadRequest(new { error = "invalid_json" });
+            }
+
+            var rateKey = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var redeemed = pairedDevices.RedeemPairing(code, name, rateKey);
+            return redeemed.Status switch
+            {
+                PairingRedeemStatus.Ok when redeemed.Device is { } d => Results.Ok(new
+                {
+                    deviceId = d.DeviceId,
+                    name = d.Name,
+                    role = d.Role,
+                    token = d.Token,
+                    createdUtc = d.CreatedUtc,
+                }),
+                PairingRedeemStatus.RateLimited => Results.StatusCode(StatusCodes.Status429TooManyRequests),
+                PairingRedeemStatus.InvalidName => Results.BadRequest(new { error = "invalid_name" }),
+                PairingRedeemStatus.Expired => Results.Json(new { error = "pairing_expired" }, statusCode: StatusCodes.Status401Unauthorized),
+                _ => Results.Json(new { error = "invalid_pairing_code" }, statusCode: StatusCodes.Status401Unauthorized),
+            };
+        });
+
+        app.MapGet("/api/control/devices", (HttpContext ctx) =>
+        {
+            if (!AuthorizeAdmin(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(new { devices = pairedDevices.ListDevices() });
+        });
+
+        app.MapPost("/api/control/devices/{deviceId}/revoke", (HttpContext ctx, string deviceId) =>
+        {
+            if (!AuthorizeAdmin(ctx))
+            {
+                return Forbidden();
+            }
+
+            return pairedDevices.RevokeDevice(deviceId)
+                ? Results.Ok(new { revoked = true, deviceId })
+                : Results.NotFound(new { error = "device_not_found" });
+        });
+
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))

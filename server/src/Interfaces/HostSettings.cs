@@ -378,6 +378,13 @@ public sealed class HostSettings
     public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets optional explicit private-network CIDR/IP entries (for example <c>100.64.0.10/32</c>)
+    /// trusted to forward authenticated control API requests from a private-link management proxy (<c>dktx</c>).
+    /// Public catch-all ranges (such as <c>0.0.0.0/0</c> or <c>::/0</c>) are always rejected.
+    /// </summary>
+    public List<string> TrustedControlProxies { get; set; } = [];
+
+    /// <summary>
     /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows
     /// (InvariantGlobalization, as the launcher), where <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId(string, out string?)"/>
     /// finds nothing.

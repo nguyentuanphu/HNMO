@@ -1797,7 +1797,7 @@ internal sealed class HostWindowForm : Form
             inetUrl = addr.TryGetProperty("internetUrl", out var i) ? i.GetString() : null;
         }
 
-        using var dlg = CreateModalDialog(this.T("Invite friends", "Mời bạn bè"), 480, 260);
+        using var dlg = CreateModalDialog(this.T("Invite friends", "Mời bạn bè"), 480, 300);
         var kindLabel = new Label { Location = new Point(20, 56), AutoSize = true, ForeColor = TextMuted, Text = this.T("Connection network", "Loại kết nối"), UseMnemonic = false };
         var combo = new ComboBox { Location = new Point(20, 80), Width = 440, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight };
         var choices = new List<(string Label, string Value)>
@@ -1864,7 +1864,19 @@ internal sealed class HostWindowForm : Form
             }
         };
 
-        dlg.Controls.AddRange([kindLabel, combo, addrBox, copyBtn, testBtn, resultLabel]);
+        var shareNote = new Label
+        {
+            Location = new Point(20, 248),
+            Size = new Size(440, 38),
+            ForeColor = TextMuted,
+            Font = new Font("Segoe UI", 8.5f),
+            UseMnemonic = false,
+            Text = this.T(
+                "Tailscale: use Share on this single game machine only (tag:game) — never invite friends to your tailnet (keep tag:mgmt owner-only).",
+                "Tailscale: chỉ dùng Share cho đúng máy game này (tag:game) — không mời bạn vào tailnet của bạn (giữ tag:mgmt chỉ cho chủ máy chủ)."),
+        };
+
+        dlg.Controls.AddRange([kindLabel, combo, addrBox, copyBtn, testBtn, resultLabel, shareNote]);
         dlg.ShowDialog(this);
     }
 

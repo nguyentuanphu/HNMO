@@ -213,3 +213,7 @@ Why not a switch that turns verification off: a client with such a switch can be
   - VPS preflight fixture tests (`client/web/tests/vps-preflight.test.mjs` covering `client/web/tools/hnmo/vps-preflight.sh` and `vps-preflight.ps1`: overrides, Classic `+300` ports, `i273` multi-realm DB sections, EN/VI messages, and exit codes `0`/`1`/`2`).
 - **Code reading only:** the port table, firewall and proxy notes in this guide.
 - **Not run on a real VPS, router or cloud NAT:** hairpin NAT behaviour, provider firewalls, DNS TTL, TLS.
+
+## Related guides
+
+- [Tailscale Sharing (`tag:game` vs `tag:mgmt`)](tailscale.md) — home-hosted sharing without inviting friends to your tailnet.
