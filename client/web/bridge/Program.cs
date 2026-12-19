@@ -333,6 +333,8 @@ portalOptions.ResolveSecondaryApiBaseUrl = season =>
         _ => null,
     };
 };
+portalOptions.ResolveSecondaryApiKey = season =>
+    Portal.ResolveSecondaryApiKeyFile(season, portalOptions, builder.Environment.ContentRootPath);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:

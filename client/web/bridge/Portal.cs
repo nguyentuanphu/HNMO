@@ -410,7 +410,7 @@ internal sealed class Portal(
         {
             try
             {
-                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, baseUrl: url);
+                using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/overview", overviewPayload, apiKey: this.ResolveApiKeyForSeason(season), baseUrl: url);
                 using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
@@ -1788,6 +1788,30 @@ internal sealed class Portal(
         }
 
         return this.ApiKey;
+    }
+
+    /// <summary>
+    /// Resolves a per-season API key from the season's own save folder (<c>save/s9/api-key.txt</c>,
+    /// <c>save/arena/api-key.txt</c>, <c>save/classic/api-key.txt</c>) when present and header-safe.
+    /// Returns <c>null</c> when no per-season file exists so <see cref="PortalOptions.SecondaryApiKeys"/>
+    /// or the primary key file can apply as fallback.
+    /// </summary>
+    /// <param name="season">Raw or canonical season key.</param>
+    /// <param name="options">Portal options supplying <see cref="PortalOptions.ApiKeyFile"/>.</param>
+    /// <param name="contentRoot">Bridge content root directory.</param>
+    /// <returns>The trimmed per-season API key, or <c>null</c>.</returns>
+    internal static string? ResolveSecondaryApiKeyFile(string? season, PortalOptions options, string contentRoot)
+    {
+        if (!HnmoSeasonInstance.TryParse(season, out var canonical) || canonical == HnmoSeasonInstance.SeasonSix)
+        {
+            return null;
+        }
+
+        var primaryKeyPath = Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
+        var seasonKeyPath = HnmoSeasonInstance.SaveFileFor(canonical, primaryKeyPath);
+        return string.Equals(seasonKeyPath, primaryKeyPath, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : ReadValidKey(seasonKeyPath);
     }
 
     private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)

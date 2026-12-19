@@ -217,6 +217,85 @@ public sealed class PortalVipRoutingTests
         }
     }
 
+    /// <summary>Wired per-season resolver reads save/s9, save/arena, and save/classic key files first and falls back to SecondaryApiKeys or primary key.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task WiredResolveSecondaryApiKeyFileRoutesPerSeasonVipKeysAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-vip-routing-files-" + Guid.NewGuid().ToString("N"));
+        var saveDir = Path.Combine(folder, "save");
+        Directory.CreateDirectory(Path.Combine(saveDir, "s9"));
+        Directory.CreateDirectory(Path.Combine(saveDir, "arena"));
+        await File.WriteAllTextAsync(Path.Combine(saveDir, "api-key.txt"), "primary-s6-file-key");
+        await File.WriteAllTextAsync(Path.Combine(saveDir, "s9", "api-key.txt"), "s9-file-key");
+        await File.WriteAllTextAsync(Path.Combine(saveDir, "arena", "api-key.txt"), "arena-file-key");
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options => options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 1000; limiter.Window = TimeSpan.FromMinutes(1); }));
+        await using var app = builder.Build();
+        var backend = new RoutingBackend();
+        using var api = new HttpClient(backend);
+        app.UseRouting();
+        app.UseRateLimiter();
+        PortalOptions? portalOptions = null;
+        portalOptions = new PortalOptions
+        {
+            ApiBaseUrl = "http://s6.test/",
+            ApiKeyFile = Path.Combine("save", "api-key.txt"),
+            SecondaryApiBaseUrls = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["classic"] = "http://classic.test/",
+            },
+            SecondaryApiKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["classic"] = "classic-config-key",
+            },
+            ResolveSecondaryApiBaseUrl = season => season switch
+            {
+                "s6" => "http://s6.test/",
+                "s9" => "http://s9.test/",
+                "arena" => "http://arena.test/",
+                _ => null,
+            },
+            ResolveSecondaryApiKey = season => Portal.ResolveSecondaryApiKeyFile(season, portalOptions!, folder),
+        };
+        Portal.Map(app, new Portal(portalOptions, folder, api, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync();
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
+            using var browser = new HttpClient(cookies) { BaseAddress = new Uri(address) };
+            browser.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            browser.DefaultRequestHeaders.Add("Origin", address);
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/session", new { loginName = "ann", password = "secret" })).IsSuccessStatusCode, Is.True);
+            backend.Requests.Clear();
+            backend.Headers.Clear();
+
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s6", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=s9", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=arena", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await browser.PostAsJsonAsync("/portal/account/vip/state?season=classic", new { })).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.That(backend.Headers, Is.EqualTo(new[]
+            {
+                ("s6.test", "primary-s6-file-key"),
+                ("s9.test", "s9-file-key"),
+                ("arena.test", "arena-file-key"),
+                ("classic.test", "classic-config-key"),
+            }));
+        }
+        finally
+        {
+            await app.StopAsync();
+            Directory.Delete(folder, true);
+        }
+    }
+
     private sealed class RoutingBackend : HttpMessageHandler
     {
         public List<Uri> Requests { get; } = [];
