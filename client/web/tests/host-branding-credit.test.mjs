@@ -91,7 +91,7 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
       await import(`../public/js/websiteThemeEntry.js?u4=${pageKind}-${Date.now()}`);
       const credit = children.find((n) => n.className === 'website-powered-by');
       assert.ok(credit, `${pageKind} must mount .website-powered-by`);
-      assert.equal(credit.textContent, 'Powered by HNMO, made by HenryN');
+      assert.equal(credit.textContent, 'Powered by HNMO, developed by HenryN');
 
       globalThis.document.documentElement.lang = 'vi';
       for (const cb of observers) cb([]);
@@ -107,7 +107,7 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
   }
 
   const controlHtml = fs.readFileSync(path.join(webRoot, 'public/control.html'), 'utf8');
-  assert.match(controlHtml, /<footer[^>]*>Powered by HNMO, made by HenryN<\/footer>/);
+  assert.match(controlHtml, /<footer[^>]*>[\s\S]*Powered by HNMO, developed by HenryN[\s\S]*<\/footer>/);
   assert.match(controlHtml, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
 
   const mainLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/MainLayout.razor'), 'utf8');
