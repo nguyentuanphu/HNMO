@@ -418,7 +418,54 @@ public static class ServerCatalog
             }
         }
 
+        SynchronizeSelectedSeasonPort(entry);
+
         return entry;
+    }
+
+    /// <summary>Synchronizes <see cref="SavedServerEntry.SelectedSeason"/> and <see cref="SavedServerEntry.Port"/> with the active season selection.</summary>
+    /// <param name="entry">The saved server entry to update.</param>
+    /// <returns><see langword="true"/> when <see cref="SavedServerEntry.Port"/> changed.</returns>
+    public static bool SynchronizeSelectedSeasonPort(SavedServerEntry entry)
+    {
+        var previousPort = entry.Port;
+        var (preferredId, preferredPort) = ResolvePreferredSeason(entry);
+        entry.SelectedSeason = preferredId;
+        if (preferredPort > 0)
+        {
+            entry.Port = preferredPort;
+        }
+
+        return entry.Port != previousPort;
+    }
+
+    /// <summary>Applies refreshed website metadata onto a saved server entry while synchronizing the active season port.</summary>
+    /// <param name="target">The saved server entry to update.</param>
+    /// <param name="live">The freshly fetched server details.</param>
+    /// <returns><see langword="true"/> when <see cref="SavedServerEntry.Port"/> changed.</returns>
+    public static bool ApplyLauncherInfo(SavedServerEntry target, SavedServerEntry live)
+    {
+        var previousPort = target.Port;
+        target.ServerId = string.IsNullOrWhiteSpace(live.ServerId) ? target.ServerId : live.ServerId;
+        target.Name = live.Name;
+        target.Description = live.Description;
+        target.News = live.News;
+        target.Notices = live.Notices;
+        target.Theme = live.Theme;
+        target.Support = live.Support;
+        target.Status = live.Status;
+        target.MaintenanceNote = live.MaintenanceNote;
+        target.PlayersOnline = live.PlayersOnline;
+        target.ServerVersion = live.ServerVersion;
+        target.LogoUrl = live.LogoUrl;
+        target.Seasons = live.Seasons;
+        if (target.Seasons.Count == 0 && live.Port > 0)
+        {
+            target.Port = live.Port;
+        }
+
+        SynchronizeSelectedSeasonPort(target);
+        return target.Port != previousPort;
     }
 
     /// <summary>
@@ -473,6 +520,25 @@ public static class ServerCatalog
         return candidate.Scheme == Uri.UriSchemeHttps || isLocalHttp
             ? candidate.AbsoluteUri
             : null;
+    }
+
+    /// <summary>Resolves the effective season id and connect port, preferring an online season when Season 6.3 is absent or off.</summary>
+    public static (string SeasonId, int Port) ResolvePreferredSeason(SavedServerEntry entry)
+    {
+        if (entry.Seasons.Count == 0)
+        {
+            return (string.IsNullOrWhiteSpace(entry.SelectedSeason) ? "s6" : entry.SelectedSeason, entry.Port);
+        }
+
+        var selected = entry.Seasons.FirstOrDefault(s => string.Equals(s.Id, entry.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+        if (selected is { Online: true })
+        {
+            return (selected.Id, selected.Port > 0 ? selected.Port : entry.Port);
+        }
+
+        var online = entry.Seasons.FirstOrDefault(s => s.Online);
+        var chosen = online ?? selected ?? entry.Seasons[0];
+        return (chosen.Id, chosen.Port > 0 ? chosen.Port : entry.Port);
     }
 
     /// <summary>Measures TCP connect latency in milliseconds, or null if unreachable.</summary>

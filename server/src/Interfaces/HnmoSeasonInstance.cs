@@ -36,6 +36,12 @@ public static class HnmoSeasonInstance
     /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
     public const int ClassicPortOffset = 300;
 
+    /// <summary>
+    /// Gets a value indicating whether this build ships the standalone Classic realm runtime and permits
+    /// running Classic with both Season 6.3 and Season 9 disabled (capability seam for <c>classic-097d</c>).
+    /// </summary>
+    public static bool SupportsClassicStandalone => false;
+
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
 
@@ -51,15 +57,50 @@ public static class HnmoSeasonInstance
     /// </summary>
     public static bool IsSecondary => Current != SeasonSix;
 
-    /// <summary>Reads a season key; anything but <c>s9</c> or <c>arena</c> is Season 6.3.</summary>
+    /// <summary>Reads a season key; empty selects Season 6.3, while unknown non-empty values fail closed.</summary>
     /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
     /// <returns><see cref="SeasonNine"/>, <see cref="Arena"/> or <see cref="SeasonSix"/>.</returns>
-    public static string Parse(string? value) => value?.Trim().ToLowerInvariant() switch
+    /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> is non-empty and not one of <c>s6</c>, <c>s9</c>, or <c>arena</c>.</exception>
+    public static string Parse(string? value)
     {
-        SeasonNine => SeasonNine,
-        Arena => Arena,
-        _ => SeasonSix,
-    };
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return SeasonSix;
+        }
+
+        return TryParse(value, out var season)
+            ? season
+            : throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', or 'arena'.", nameof(value));
+    }
+
+    /// <summary>Tries to read an explicit non-empty season key (<c>s6</c>, <c>s9</c>, or <c>arena</c>).</summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="season">When this method returns <see langword="true"/>, the canonical season key.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> matches a known season key; otherwise <see langword="false"/>.</returns>
+    public static bool TryParse(string? value, out string season)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            season = string.Empty;
+            return false;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case SeasonSix:
+                season = SeasonSix;
+                return true;
+            case SeasonNine:
+                season = SeasonNine;
+                return true;
+            case Arena:
+                season = Arena;
+                return true;
+            default:
+                season = string.Empty;
+                return false;
+        }
+    }
 
     /// <summary>The database of a season: Season 6.3 keeps the configured name, Season 9 adds <c>_s9</c>, the Arena <c>_arena</c>.</summary>
     /// <param name="season">The season key.</param>
@@ -122,5 +163,26 @@ public static class HnmoSeasonInstance
         }
 
         return Path.Combine(directory ?? string.Empty, season, Path.GetFileName(filePath));
+    }
+
+    /// <summary>
+    /// Returns whether the current instance owns folder-wide shared tasks (such as hub reports and licence polling):
+    /// Season 6.3 when enabled (or when settings are missing), or the active primary regular season when Season 6.3 is off.
+    /// </summary>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when this process is the primary hub-reporting instance.</returns>
+    public static bool IsPrimaryHubInstance(HostSettings? settings = null)
+        => IsPrimaryHubInstance(Current, settings);
+
+    /// <summary>
+    /// Returns whether <paramref name="currentSeason"/> owns folder-wide shared tasks given <paramref name="settings"/>.
+    /// </summary>
+    /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null)
+    {
+        var primary = settings?.GetPrimarySeason() ?? SeasonSix;
+        return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
     }
 }

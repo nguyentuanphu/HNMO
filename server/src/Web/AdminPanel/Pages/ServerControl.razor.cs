@@ -237,11 +237,12 @@ public partial class ServerControl : ComponentBase, IDisposable
             using var request = CreateLauncherRequest(HttpMethod.Post, path, body);
             using var response = await this.Http.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             ControlOperationDto? op = null;
+            string? text = null;
             if (response.Content.Headers.ContentLength is not 0)
             {
                 try
                 {
-                    var text = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
+                    text = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
                     if (!string.IsNullOrWhiteSpace(text))
                     {
                         op = System.Text.Json.JsonSerializer.Deserialize<ControlOperationDto>(text, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
@@ -257,14 +258,14 @@ public partial class ServerControl : ComponentBase, IDisposable
                 if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     this._message = null;
-                    this._error = op?.Error ?? op?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(text ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     return;
                 }
 
                 if (string.Equals(op?.State, "accepted", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(op?.OperationId))
                 {
-                    this._message = successMessage;
+                    this._message = L($"Accepted ({successMessage}) — waiting for completion.", $"Đã tiếp nhận ({successMessage}) — đang chờ hoàn tất.");
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     this.StateHasChanged();
 
@@ -307,7 +308,7 @@ public partial class ServerControl : ComponentBase, IDisposable
 
             this._message = null;
             this._lastMessageKey = op?.MessageKey;
-            this._error = op?.Error ?? op?.Message ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
+            this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(text ?? string.Empty) ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
         }
         catch (OperationCanceledException)
         {
@@ -320,6 +321,33 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             this._busy = false;
         }
+    }
+
+    private static string? TryReadJsonString(string json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(propertyName, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ExtractErrorDetail(string json)
+    {
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return TryReadJsonString(json, isVi ? "messageVi" : "messageEn")
+            ?? TryReadJsonString(json, "message");
     }
 
     private async Task CreateBackupAsync() =>

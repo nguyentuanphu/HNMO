@@ -122,6 +122,7 @@ internal sealed class HnmoUpdater
     private readonly IHttpClientFactory _clients;
     private readonly ILogger _logger;
     private readonly object _gate = new();
+    private readonly Func<int>? _resolveAdminPort;
     private readonly Func<string>? _machineIdProvider;
     private readonly Func<string>? _legacyMachineIdProvider;
     private readonly Func<bool>? _isRestoreBlocked;
@@ -153,6 +154,7 @@ internal sealed class HnmoUpdater
     /// <param name="machineIdProvider">Optional override for tests.</param>
     /// <param name="legacyMachineIdProvider">Optional override for tests.</param>
     /// <param name="trust">The signing keys (tests); the ones built into this program by default.</param>
+    /// <param name="resolveAdminPort">Optional resolver for the live primary AdminPanel port.</param>
     /// <param name="isRestoreBlocked">Optional callback checking whether a backup restore is active.</param>
     public HnmoUpdater(
         string root,
@@ -164,13 +166,15 @@ internal sealed class HnmoUpdater
         Func<string>? machineIdProvider = null,
         Func<string>? legacyMachineIdProvider = null,
         UpdateTrust? trust = null,
-        Func<bool>? isRestoreBlocked = null)
+        Func<bool>? isRestoreBlocked = null,
+        Func<int>? resolveAdminPort = null)
     {
         this._root = root;
         this._trust = trust ?? UpdateTrust.Embedded;
         this._saveDir = saveDir;
         this._webPort = webPort;
         this._adminPort = adminPort;
+        this._resolveAdminPort = resolveAdminPort;
         this._clients = clients;
         this._logger = logger;
         this._machineIdProvider = machineIdProvider;
@@ -178,6 +182,8 @@ internal sealed class HnmoUpdater
         this._isRestoreBlocked = isRestoreBlocked;
         this.ReadLastResult();
     }
+
+    private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
@@ -1173,7 +1179,7 @@ internal sealed class HnmoUpdater
             removes,
             backupZip,
             this._webPort,
-            this._adminPort,
+            this.CurrentAdminPort,
             newManifest,
             newSignature,
             extraPorts,

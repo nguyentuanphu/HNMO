@@ -1,0 +1,325 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+
+var exeName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? string.Empty).ToLowerInvariant();
+if (exeName is "pg_ctl" or "initdb" or "psql")
+{
+    return await RunFakePostgresToolAsync(exeName, args).ConfigureAwait(false);
+}
+
+var season = (Environment.GetEnvironmentVariable("HNMO_SEASON") ?? "s6").Trim().ToLowerInvariant();
+var adminUrl = Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:0";
+var shutdownToken = Environment.GetEnvironmentVariable("HNMO_SHUTDOWN_TOKEN") ?? string.Empty;
+var settingsFile = Environment.GetEnvironmentVariable("HNMO_SETTINGS_FILE") ?? string.Empty;
+var stateDir = Environment.GetEnvironmentVariable("FAKE_STATE_DIR") ?? AppContext.BaseDirectory;
+
+Directory.CreateDirectory(stateDir);
+
+string DirectivePath(string key)
+{
+    var specific = Path.Combine(stateDir, $"{season}.{key}");
+    if (File.Exists(specific))
+    {
+        return specific;
+    }
+
+    return Path.Combine(stateDir, $"all.{key}");
+}
+
+int ReadIntDirective(string key, int defaultValue)
+{
+    var path = DirectivePath(key);
+    return File.Exists(path) && int.TryParse(File.ReadAllText(path).Trim(), out var v) ? v : defaultValue;
+}
+
+bool HasDirective(string key) => File.Exists(DirectivePath(key));
+
+var baseConnectPort = 44406;
+if (!string.IsNullOrWhiteSpace(settingsFile) && File.Exists(settingsFile))
+{
+    try
+    {
+        using var doc = JsonDocument.Parse(File.ReadAllText(settingsFile));
+        if (doc.RootElement.TryGetProperty("ConnectServerPort", out var cp) && cp.TryGetInt32(out var port))
+        {
+            baseConnectPort = port;
+        }
+    }
+    catch
+    {
+    }
+}
+
+var offset = season switch
+{
+    "s9" => 100,
+    "arena" => 200,
+    _ => 0,
+};
+var connectPort = baseConnectPort + offset;
+var adminPort = Uri.TryCreate(adminUrl.Split(';')[0], UriKind.Absolute, out var parsedAdmin) ? parsedAdmin.Port : 0;
+
+if (ReadIntDirective("start-delay-ms", 0) is > 0 and var startDelayMs)
+{
+    await Task.Delay(startDelayMs).ConfigureAwait(false);
+}
+
+if (HasDirective("fail-early-exit"))
+{
+    File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EARLY_EXIT:{Environment.ProcessId}"]);
+    return 17;
+}
+
+using var connectListener = new TcpListener(IPAddress.Loopback, connectPort);
+connectListener.Start();
+
+TcpListener? adminListener = null;
+if (adminPort > 0)
+{
+    adminListener = new TcpListener(IPAddress.Loopback, adminPort);
+    adminListener.Start();
+}
+
+File.WriteAllText(Path.Combine(stateDir, $"{season}.pid"), Environment.ProcessId.ToString());
+File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}"]);
+
+using var shutdownCts = new CancellationTokenSource();
+var exitCode = 0;
+
+var acceptConnectTask = Task.Run(async () =>
+{
+    while (!shutdownCts.IsCancellationRequested)
+    {
+        try
+        {
+            using var client = await connectListener.AcceptTcpClientAsync(shutdownCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            break;
+        }
+        catch
+        {
+        }
+    }
+});
+
+var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(async () =>
+{
+    while (!shutdownCts.IsCancellationRequested)
+    {
+        TcpClient? client = null;
+        try
+        {
+            client = await adminListener.AcceptTcpClientAsync(shutdownCts.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            break;
+        }
+        catch
+        {
+            continue;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            using var owned = client;
+            try
+            {
+                using var stream = owned.GetStream();
+                using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+                var requestLine = await reader.ReadLineAsync().ConfigureAwait(false) ?? string.Empty;
+                var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                while (await reader.ReadLineAsync().ConfigureAwait(false) is { Length: > 0 } line)
+                {
+                    var colon = line.IndexOf(':');
+                    if (colon > 0)
+                    {
+                        headers[line[..colon].Trim()] = line[(colon + 1)..].Trim();
+                    }
+                }
+
+                string statusLine;
+                string body;
+                if (requestLine.StartsWith("POST /api/internal/shutdown", StringComparison.OrdinalIgnoreCase))
+                {
+                    var provided = headers.TryGetValue("X-HNMO-Shutdown-Token", out var t) ? t : string.Empty;
+                    if (!string.IsNullOrEmpty(shutdownToken) && string.Equals(provided, shutdownToken, StringComparison.Ordinal))
+                    {
+                        if (HasDirective("hang-on-shutdown"))
+                        {
+                            statusLine = "HTTP/1.1 200 OK";
+                            body = "{\"ok\":true}";
+                            // Simulate player save hang: do NOT save or exit cleanly.
+                        }
+                        else
+                        {
+                            if (ReadIntDirective("save-delay-ms", 0) is > 0 and var delay)
+                            {
+                                await Task.Delay(delay).ConfigureAwait(false);
+                            }
+
+                            if (HasDirective("fail-save-exit"))
+                            {
+                                File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_FAILED:{Environment.ProcessId}"]);
+                                exitCode = 9;
+                                statusLine = "HTTP/1.1 500 Internal Server Error";
+                                body = "{\"ok\":false}";
+                                shutdownCts.Cancel();
+                            }
+                            else
+                            {
+                                File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVED:{Environment.ProcessId}"]);
+                                File.WriteAllText(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
+                                statusLine = "HTTP/1.1 200 OK";
+                                body = "{\"ok\":true}";
+                                shutdownCts.Cancel();
+                            }
+                        }
+                    }
+                    else
+                    {
+                        statusLine = "HTTP/1.1 403 Forbidden";
+                        body = "{\"ok\":false}";
+                    }
+                }
+                else if (requestLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusLine = "HTTP/1.1 200 OK";
+                    body = "{\"ok\":true}";
+                }
+                else if (requestLine.StartsWith("GET /api/internal/endpoints", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusLine = "HTTP/1.1 200 OK";
+                    body = JsonSerializer.Serialize(new { realm = season, processId = Environment.ProcessId, endpoints = Array.Empty<object>() });
+                }
+                else
+                {
+                    statusLine = "HTTP/1.1 404 Not Found";
+                    body = "{}";
+                }
+
+                var payload = Encoding.UTF8.GetBytes(body);
+                var headerBytes = Encoding.ASCII.GetBytes($"{statusLine}\r\nContent-Type: application/json\r\nContent-Length: {payload.Length}\r\nConnection: close\r\n\r\n");
+                await stream.WriteAsync(headerBytes).ConfigureAwait(false);
+                await stream.WriteAsync(payload).ConfigureAwait(false);
+                await stream.FlushAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+        });
+    }
+});
+
+try
+{
+    await Task.Delay(Timeout.Infinite, shutdownCts.Token).ConfigureAwait(false);
+}
+catch (OperationCanceledException)
+{
+}
+
+try { connectListener.Stop(); } catch { }
+try { adminListener?.Stop(); } catch { }
+await Task.WhenAll(acceptConnectTask, acceptAdminTask).ConfigureAwait(false);
+File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EXITED:{Environment.ProcessId}:{exitCode}"]);
+return exitCode;
+
+static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)
+{
+    static string? ArgAfter(string[] a, string flag)
+    {
+        for (var i = 0; i < a.Length - 1; i++)
+        {
+            if (a[i] == flag)
+            {
+                return a[i + 1];
+            }
+        }
+
+        return null;
+    }
+
+    var binDir = Path.GetDirectoryName(Environment.ProcessPath ?? AppContext.BaseDirectory) ?? AppContext.BaseDirectory;
+    if (tool == "initdb")
+    {
+        var dataDir = ArgAfter(cliArgs, "-D") ?? Path.Combine(binDir, "pgdata");
+        Directory.CreateDirectory(dataDir);
+        File.WriteAllText(Path.Combine(dataDir, "PG_VERSION"), "16");
+        return 0;
+    }
+
+    if (tool == "psql")
+    {
+        var joined = string.Join(' ', cliArgs);
+        if (joined.Contains("SHOW max_connections", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("100");
+        }
+        else if (joined.Contains("FROM pg_database", StringComparison.OrdinalIgnoreCase))
+        {
+            var dataDir = Environment.GetEnvironmentVariable("FAKE_PG_DATA_DIR");
+            var createdDbFile = dataDir is null ? null : Path.Combine(dataDir, "databases.txt");
+            var dbs = createdDbFile is not null && File.Exists(createdDbFile) ? File.ReadAllLines(createdDbFile) : [];
+            var wantsExists = dbs.Any(d => joined.Contains(d, StringComparison.OrdinalIgnoreCase));
+            Console.WriteLine(wantsExists ? "1" : "0");
+        }
+        else if (joined.Contains("CREATE DATABASE", StringComparison.OrdinalIgnoreCase))
+        {
+            var dataDir = Environment.GetEnvironmentVariable("FAKE_PG_DATA_DIR");
+            if (dataDir is not null)
+            {
+                Directory.CreateDirectory(dataDir);
+                File.AppendAllLines(Path.Combine(dataDir, "databases.txt"), [joined]);
+            }
+        }
+
+        return 0;
+    }
+
+    // pg_ctl
+    var action = cliArgs.Length > 0 ? cliArgs[0].ToLowerInvariant() : string.Empty;
+    var pgDataDir = ArgAfter(cliArgs, "-D") ?? Path.Combine(binDir, "pgdata");
+    Directory.CreateDirectory(pgDataDir);
+    var runningMarker = Path.Combine(pgDataDir, "pg.running");
+    var pidFile = Path.Combine(pgDataDir, "postmaster.pid");
+    if (action == "start")
+    {
+        File.WriteAllText(pidFile, Environment.ProcessId.ToString());
+        File.WriteAllText(runningMarker, DateTimeOffset.UtcNow.ToString("O"));
+        File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STARTED"]);
+        return 0;
+    }
+
+    if (action == "status")
+    {
+        return File.Exists(runningMarker) ? 0 : 3;
+    }
+
+    if (action == "stop")
+    {
+        if (File.Exists(Path.Combine(pgDataDir, "hang-pg-stop")))
+        {
+            File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STOP_HANG"]);
+            await Task.Delay(30_000).ConfigureAwait(false);
+            return 1;
+        }
+
+        if (File.Exists(Path.Combine(pgDataDir, "fail-pg-stop")))
+        {
+            File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STOP_FAIL"]);
+            return 1;
+        }
+
+        File.Delete(runningMarker);
+        File.Delete(pidFile);
+        File.AppendAllLines(Path.Combine(pgDataDir, "pg.events.log"), ["PG_STOPPED"]);
+        return 0;
+    }
+
+    return 0;
+}

@@ -59,7 +59,7 @@ struct LoginFailureEntry
 // The client's own failure vocabulary, by the named macros only: the
 // numbers are upstream's and may be renumbered.
 constexpr std::array<LoginFailureEntry, 20> LoginFailures = {{
-    {RECEIVE_LOG_IN_FAIL_PASSWORD, "password is incorrect"},
+    {RECEIVE_LOG_IN_FAIL_PASSWORD, "account or password is incorrect"},
     {RECEIVE_LOG_IN_FAIL_ID, "account is invalid"},
     {RECEIVE_LOG_IN_FAIL_ID_CONNECTED, "account is already connected"},
     {RECEIVE_LOG_IN_FAIL_SERVER_BUSY, "server is full"},
