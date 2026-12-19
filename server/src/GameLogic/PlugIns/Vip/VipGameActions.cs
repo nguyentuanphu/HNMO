@@ -33,7 +33,7 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
             }
 
             var context = player.PersistenceContext;
-            var now = this._clock.GetUtcNow().UtcDateTime;
+            var now = VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime);
             if (!player.SavesDisabled && !VipWallet.HasUnconfirmed(context) && SharedAccountStore.Current is { } sharedStore)
             {
                 if (request.Action != "daily")
@@ -43,7 +43,6 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
 
                 await SeasonSharedAccounts.RefreshCanonicalCoinsAsync(sharedStore, account).ConfigureAwait(false);
             }
-
             var wallet = new VipWallet(configuration, store, player.GameContext.Configuration, player.Logger);
             string? status = null;
             VipRuleResult? rule = null;

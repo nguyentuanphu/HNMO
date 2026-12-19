@@ -2,8 +2,13 @@
 
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace mu::ui::hnmo
@@ -87,38 +92,130 @@ private:
 
 struct VipTierItem
 {
+    int index = 0;
+    int levelId = 0;
+    int days = 0;
+    int price = 0;
+    Rml::String coinType;
     Rml::String name;
     Rml::String perks;
+    Rml::String priceText;
+    bool selected = false;
     bool operator==(const VipTierItem&) const = default;
+};
+
+struct VipOfferData
+{
+    int levelId = 0;
+    int days = 0;
+    int price = 0;
+    std::string coinType;
+    std::string offerToken;
+    std::string nameEn;
+    std::string nameVi;
+    int experiencePercent = 0;
+    int zenPercent = 0;
+    int dailyCoins = 0;
+    std::string dailyCoinType;
+};
+
+struct VipPendingData
+{
+    std::string operationId;
+    int levelId = 0;
+    int days = 0;
+    std::string offerToken;
 };
 
 struct VipRmlModel
 {
     bool loading = true;
+    bool busy = false;
+    bool enabled = true;
+    bool hasActive = false;
+    bool hasLegacy = false;
+    bool hasPending = false;
+    bool hasStatus = false;
+    bool showDaily = false;
+    bool dailyAvailable = false;
+    bool offersEmpty = true;
+    bool canBuy = false;
+
     Rml::String title;
     Rml::String loadingLabel;
+    Rml::String disabledText;
+    Rml::String activeHead;
+    Rml::String activeName;
+    Rml::String activePerks;
+    Rml::String activeUntil;
+    Rml::String legacyText;
+    Rml::String pendingText;
+    Rml::String retryLabel;
+    Rml::String offersHead;
+    Rml::String emptyOffersLabel;
+    Rml::String dailyHead;
+    Rml::String dailyText;
+    Rml::String dailyLabel;
+    Rml::String buyLabel;
     Rml::String statusText;
     Rml::String refreshLabel;
     Rml::String closeLabel;
+    Rml::String hotkeyHint;
     std::vector<VipTierItem> tiers;
 };
 
 class CHnmoVipWindow
 {
 public:
+    using VipRequestSender = std::function<void(std::uint32_t requestId, const char16_t* json)>;
+    static constexpr std::chrono::milliseconds kRequestTimeout{15000};
+
     static CHnmoVipWindow& Instance();
     void Open();
     void Close();
     void Toggle();
     bool IsOpen() const { return m_Open; }
+    void ResetSession();
+    void Tick(std::optional<std::chrono::steady_clock::time_point> nowOverride = std::nullopt);
+
+    void RequestState();
+    void RequestDaily();
+    void RequestPurchase();
+    void RetryPendingPurchase();
+    void SelectOffer(int index);
+
     bool HandlePacket(const std::uint8_t* data, std::size_t size);
+    static bool ParseVipStatePacket(const std::uint8_t* data, std::size_t size, std::uint32_t& outRequestId,
+                                    std::string& outJsonText);
+
+    void SetRequestSenderForTesting(VipRequestSender sender);
+    const std::string& LastAccountKey() const { return m_AccountKey; }
+    const VipRmlModel& ModelForTesting() const { return m_View.GetModel(); }
 
 private:
     CHnmoVipWindow() = default;
     void BindModel(Rml::DataModelConstructor& c, VipRmlModel& model);
     void RefreshLabels();
+    void SyncInteractiveState();
+    bool SendVipAction(const std::string& action, const std::string& operationId = {}, int levelId = 0, int days = 0,
+                       const std::string& offerToken = {});
 
     bool m_Open = false;
+    bool m_Busy = false;
+    bool m_Enabled = true;
+    bool m_HasActive = false;
+    bool m_HasPending = false;
+    bool m_DailyAvailable = false;
+    bool m_DailyClaimed = false;
+    int m_SelectedOffer = -1;
+    std::uint32_t m_NextRequestId = 0;
+    std::set<std::uint32_t> m_WaitingRequestIds;
+    std::chrono::steady_clock::time_point m_RequestStartedAt{};
+    std::string m_AccountKey;
+    std::vector<VipOfferData> m_Offers;
+    VipPendingData m_ActiveOp;
+    VipPendingData m_ServerPending;
+    VipRequestSender m_RequestSenderForTesting;
     UI::RmlBridge::ThemedView<VipRmlModel> m_View{
         "vip_window",
         [this](Rml::DataModelConstructor& c, VipRmlModel& m) { BindModel(c, m); },

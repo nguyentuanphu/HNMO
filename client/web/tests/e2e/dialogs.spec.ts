@@ -70,13 +70,13 @@ test('the dialogs are the desktop documents and answer like them', async ({ page
   await expect(page.locator('.mix-method-dialog')).toHaveCount(0);
   await expect.poll(() => answers(page).then((a) => a.slice(6))).toEqual([1, null, null]);
 
-  // The auto play extras tab inside Window 1: five checkboxes and Exit.
+  // The unified 1-page Autoplay panel inside Window 1: Shift+Z expands Loot & Town.
   await page.keyboard.press('Shift+Z');
   const helperCfg = page.locator('.rml-mu_helper_config');
   await expect(helperCfg.locator('#panel')).toBeVisible({ timeout: 30_000 });
-  await expect(helperCfg.locator('#tab_3')).toHaveClass(/\bactive\b/);
-  await expect(helperCfg.locator('#hnmo_page_extras')).toBeVisible();
-  await expect(helperCfg.locator('#hnmo_page_extras .checkbox-box:visible')).toHaveCount(5);
+  await expect(helperCfg.locator('#hnmo_autoplay_onepage')).toBeVisible();
+  await expect(helperCfg.locator('[data-ap-section="loot"]')).not.toHaveClass(/\bcollapsed\b/);
+  await expect(helperCfg.locator('[data-ap-section="loot"] .checkbox-box:visible')).toHaveCount(9);
   await page.screenshot({ path: 'test-results/dialogs-extras.png' });
   await helperCfg.locator('#btn_exit').click();
   await expect(helperCfg).toHaveCount(0);

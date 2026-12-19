@@ -28,17 +28,20 @@ internal class GuildServerContext : CachingEntityFrameworkContext, IGuildServerC
     /// <inheritdoc/>
     public async ValueTask<bool> GuildWithNameExistsAsync(string name)
     {
-        return await this.Context.Set<Guild>().AnyAsync(guild => guild.Name == name).ConfigureAwait(false);
+        var lowered = name.ToLowerInvariant();
+        return await this.Context.Set<Guild>().AnyAsync(guild => guild.Name != null && guild.Name.ToLower() == lowered).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
     public async ValueTask<Guid?> GetPersistentGuildIdByNameAsync(string name)
     {
-        return await this.Context.Set<Guild>()
-            .Where(guild => guild.Name == name)
-            .Select(guild => (Guid?)guild.Id)
-            .FirstOrDefaultAsync()
+        var lowered = name.ToLowerInvariant();
+        var matches = await this.Context.Set<Guild>()
+            .Where(guild => guild.Name != null && guild.Name.ToLower() == lowered)
+            .Select(guild => new { guild.Id, guild.Name })
+            .ToListAsync()
             .ConfigureAwait(false);
+        return (matches.FirstOrDefault(g => g.Name == name) ?? matches.FirstOrDefault())?.Id;
     }
 
     /// <inheritdoc/>

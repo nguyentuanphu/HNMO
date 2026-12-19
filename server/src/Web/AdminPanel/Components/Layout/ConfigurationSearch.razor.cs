@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Services;
@@ -34,6 +35,7 @@ public partial class ConfigurationSearch : IDisposable
     private string _searchText = string.Empty;
     private IReadOnlyList<ConfigurationSearchEntry> _searchEntries = Array.Empty<ConfigurationSearchEntry>();
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
+    private IHubFeatureGate _featureGate = HubFeatureGate.Default;
     private bool _networkAnalyzerAvailable;
 
     [CascadingParameter]
@@ -72,6 +74,7 @@ public partial class ConfigurationSearch : IDisposable
     {
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this._networkAnalyzerAvailable = this.ServiceProvider.GetService<IPacketCaptureService>() is not null;
+        this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
         if (this.AuthenticationStateTask is { } stateTask
             && this.ServiceProvider.GetService<IAuthorizationService>() is { } authorization)
         {
@@ -220,7 +223,7 @@ public partial class ConfigurationSearch : IDisposable
         // 1. Admin Panel Pages (EN & VI titles + one-line descriptions): only those the menu shows this person.
         var pageTag = L("Page", "Trang");
         var season = AdminPanelSeason.Of(this.ServiceProvider);
-        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season)))
+        foreach (var page in AdminNavCatalog.Search(normalizedQuery, 5, e => AdminNavAccess.IsVisible(e, this._allowedPolicies, this._networkAnalyzerAvailable, season, this._featureGate)))
         {
             var url = string.IsNullOrEmpty(page.Route) ? "/" : page.Route;
             this._searchResults.Add(new ConfigurationSearchEntry(
@@ -317,7 +320,7 @@ public partial class ConfigurationSearch : IDisposable
         }
     }
 
-    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies);
+    private bool CanOpen(string url) => AdminNavAccess.CanOpenUrl(url, this._allowedPolicies, this._featureGate);
 
     private void NavigateToResult(ConfigurationSearchEntry entry)
     {

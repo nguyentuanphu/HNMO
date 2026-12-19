@@ -84,6 +84,13 @@ public class CreateCharacterAction
             return null;
         }
 
+        if (account.Characters.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase))
+            || await player.PersistenceContext.CharacterNameExistsAsync(name).ConfigureAwait(false))
+        {
+            await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
+            return null;
+        }
+
         var freeSlot = account.GetFreeCharacterSlot(player.GameContext.Configuration);
         if (freeSlot is null)
         {
@@ -137,7 +144,9 @@ public class CreateCharacterAction
             DiscardCreatedCharacter(account, player, character);
             player.Logger.LogError(ex, "Error when trying to create character '{0}'", name);
             var message = ex.InnerException?.Message ?? ex.Message;
-            if (message.Contains("IX_Character_Name") || message.Contains("23505"))
+            if (message.Contains("IX_Character_Name", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("ix_character_name_lower", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("23505"))
             {
                 await player.ShowLocalizedBlueMessageAsync(PlayerMessage.CharacterWithNameAlreadyExists).ConfigureAwait(false);
             }

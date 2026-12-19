@@ -1,9 +1,4 @@
 "use strict";
-// Service Worker for HNMO PWA Mobile & Tablet Web App (/sw-game.js).
-// Caches the static game shell for the offline notice, but never serves it while the network answers: the page and
-// the module scripts are revalidated with the server on every load (the server sends Cache-Control: no-cache and
-// ETag / Last-Modified, so an unchanged file is a cheap 304); the cache is only the fallback when offline.
-// It never touches /relay, /control, /adminpanel, or live API routes.
 const sw = self;
 const CACHE_PREFIX = 'hnmo-shell-';
 const CACHE_NAME = CACHE_PREFIX + 'v4';
@@ -26,13 +21,10 @@ const NEVER_CACHE_PREFIXES = [
     '/manifest.webmanifest',
     '/health',
 ];
-// Answered by the network alone with no-store, by pathname (the query string is ignored): which seasons this server has.
 const NO_STORE_PATHS = ['/data/seasons.json'];
-/** Whether a cache is one of HNMO's own shell caches (the only ones this worker may delete). */
 function isOwnShellCache(key) {
     return typeof key === 'string' && key.startsWith(CACHE_PREFIX);
 }
-/** What to do with a GET request of this origin: 'bypass', 'no-store', 'navigate', 'script', 'asset' or 'ignore'. */
 function classifyRequest(request, pathname) {
     if (NEVER_CACHE_PREFIXES.some((prefix) => pathname.startsWith(prefix)))
         return 'bypass';
@@ -65,11 +57,6 @@ function remember(request, response) {
         void caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
     }
 }
-/**
- * The page and the module scripts: the network first, always revalidated (cache: 'no-cache'); whatever the network
- * answers is what the player gets (even an error page). Only when the network does not answer at all (offline) the
- * copy of the last good answer is used; a page with none shows the offline notice.
- */
 async function revalidated(request, isPage) {
     try {
         const response = await fetch(request, { cache: 'no-cache' });
@@ -93,7 +80,6 @@ async function networkFirst(request) {
         return (await caches.match(request)) || Response.error();
     }
 }
-/** Answers a request (a Promise of a Response) or returns null to let the browser handle it. */
 function answer(request) {
     if (request.method !== 'GET')
         return null;

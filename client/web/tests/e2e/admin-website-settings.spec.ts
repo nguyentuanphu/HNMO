@@ -100,7 +100,7 @@ for (const [locale, width] of [['en', 1440], ['vi', 390]] as const) {
         }
         if (panel === panels[0]) {
           await page.screenshot({
-            path: `docs/screenshots/website-admin/settings-${locale}-${width}.png`,
+            path: `test-results/screenshots/website-admin/settings-${locale}-${width}.png`,
             mask: [form.locator('input:not([type=checkbox]), textarea')],
           });
         }

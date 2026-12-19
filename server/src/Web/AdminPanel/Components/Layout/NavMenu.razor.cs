@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 
 using System.Globalization;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
@@ -35,6 +36,8 @@ public partial class NavMenu : IDisposable
     private int _availableConfigUpdates;
 
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
+
+    private IHubFeatureGate _featureGate = HubFeatureGate.Default;
 
     private AdminNavigationPreferences? _prefs;
 
@@ -139,7 +142,7 @@ public partial class NavMenu : IDisposable
     /// and it works in the current state (no database yet: only the pages that need none).</summary>
     private bool IsVisible(AdminNavEntry entry)
     {
-        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season))
+        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season, this._featureGate))
         {
             return false;
         }
@@ -216,6 +219,7 @@ public partial class NavMenu : IDisposable
             this._prefs.Changed -= this.OnPreferencesChanged;
         }
 
+        this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled -= this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged -= this.OnLocationChanged;
@@ -225,12 +229,14 @@ public partial class NavMenu : IDisposable
     protected override async Task OnInitializedAsync()
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
+        this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
         this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.ServiceProvider).ConfigureAwait(false);
         this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
 
         await base.OnInitializedAsync().ConfigureAwait(false);
+        this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
@@ -379,6 +385,11 @@ public partial class NavMenu : IDisposable
         {
             // The connection was closed while the background loading was running.
         }
+    }
+
+    private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
+    {
+        _ = this.RenderIfAliveAsync(() => { });
     }
 
     private void ToggleNavMenu()

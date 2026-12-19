@@ -950,16 +950,35 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
     }
 
-    private sealed class HostLicenseProvider : IHostLicenseProvider
+    internal sealed class HostLicenseProvider : IHostLicenseProvider
     {
+        private readonly Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HostLicenseProvider"/> class.
+        /// </summary>
+        public HostLicenseProvider()
+            : this(null)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HostLicenseProvider"/> class with a custom verifier for tests.
+        /// </summary>
+        /// <param name="licenseEvaluator">Optional custom license evaluator.</param>
+        internal HostLicenseProvider(Func<byte[]?, DateOnly, PlayerLicense>? licenseEvaluator)
+        {
+            this._licenseEvaluator = licenseEvaluator;
+        }
+
         public LicenseStatusInfo GetStatus(string? configuredPath)
         {
             var resolved = ResolvePath(configuredPath);
             var exists = File.Exists(resolved);
-            return Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
+            return this.Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
         }
 
-        public LicenseStatusInfo Check(byte[] content) => Describe(content, string.Empty, true);
+        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
 
         public LicenseStatusInfo Apply(string? configuredPath)
         {
@@ -967,9 +986,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             var bytes = status.Exists ? File.ReadAllBytes(status.ResolvedPath) : null;
             DeveloperHub.LicenceFile = bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             var enforced = LicensedPlayerLimit.ApplyLicence(bytes, DateTime.UtcNow);
-            if (enforced <= LicensedPlayerLimit.DefaultMaximum)
+            if (!status.IsValid || !LicensedPlayerLimit.HasVerifiedEntitlement)
             {
                 status = status with { IsValid = false, MaximumPlayers = enforced, Licensee = null };
+            }
+            else if (enforced != status.MaximumPlayers)
+            {
+                status = status with { MaximumPlayers = enforced };
             }
 
             if (status.IsValid)
@@ -979,17 +1002,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             return status;
-        }
-
-        private static LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
-        {
-            var license = PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
-            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
-            {
-                license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
-            }
-
-            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons, license.Folders);
         }
 
         private static string ResolvePath(string? configuredPath)
@@ -1013,6 +1025,32 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
             candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
             return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+        }
+
+        private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var license = this._licenseEvaluator?.Invoke(content, today)
+                ?? PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, today, PlayerLicense.LegacyMachineId);
+            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
+            {
+                license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
+            }
+
+            var hasEntitlement = license.IsValid && (license.MaximumPlayers > LicensedPlayerLimit.DefaultMaximum || license.HasCommercialAddonEntitlement);
+            return new LicenseStatusInfo(
+                license.MaximumPlayers,
+                license.Message,
+                PlayerLicense.MachineId,
+                resolved,
+                exists,
+                hasEntitlement,
+                hasEntitlement ? license.Licensee : null,
+                license.Expires,
+                license.Seasons,
+                license.Folders,
+                license.Features,
+                license.FeatureAddonOnly);
         }
     }
 

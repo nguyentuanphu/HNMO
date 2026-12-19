@@ -69,6 +69,10 @@ internal sealed class OutboundFlushLoop : IAsyncDisposable
                 await this._flushAsync().ConfigureAwait(false);
             }
         }
+        catch (OperationCanceledException) when (this._requests.Reader.Completion.IsCompleted)
+        {
+            // Expected when an active connection shuts down while a flush is pending.
+        }
         catch (Exception exception)
         {
             this._requests.Writer.TryComplete(exception);

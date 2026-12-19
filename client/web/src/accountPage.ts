@@ -51,6 +51,21 @@ let credentials: Credentials | null = null;
 installSessionTransport();
 let snapshot: AccountSnapshot | null = null;
 let active = 'overview';
+let vipRealm = ((): string => {
+  try {
+    const raw = new URLSearchParams(location.search).get('season');
+    if (raw === null) return 's6';
+    const q = raw.trim().toLowerCase();
+    return q || 's6';
+  } catch { /* ignore */ }
+  return 's6';
+})();
+const VIP_REALMS = [
+  { id: 's6', labelEn: 'Season 6.3', labelVi: 'Season 6.3' },
+  { id: 's9', labelEn: 'Season 9', labelVi: 'Season 9' },
+  { id: 'arena', labelEn: 'Arena', labelVi: 'Arena' },
+  { id: 'classic', labelEn: 'Classic 0.97d', labelVi: 'Classic 0.97d' },
+] as const;
 let generation = 0;
 let loading = false;
 let authEpoch = 0;
@@ -59,7 +74,17 @@ const loadedLegacy = new Set<string>();
 const integrations = new AccountIntegrations({ getCredentials: () => credentials, getLanguage: () => language }, logOut);
 const missions = new AccountMissions({ language: () => language, request, error: showError });
 const email = new AccountEmail({ text: t, language: () => language, request, message: showMessage, error: showError });
-const vip = new AccountVip({ language: () => language, accountKey: () => snapshot?.loginName ?? '', realm: () => getWebsitePortalSeason(), request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: showError });
+const vip = new AccountVip({
+  language: () => language,
+  accountKey: () => snapshot?.loginName ?? '',
+  realm: () => getWebsitePortalSeason(),
+  request,
+  changed: () => { void refresh(snapshot?.page ?? 0); },
+  error: showError,
+  realms: VIP_REALMS,
+  selectedRealm: () => vipRealm,
+  onSelectRealm: (realm) => { vipRealm = realm; setWebsitePortalSeason(realm); void vip.open(); },
+});
 const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
@@ -378,23 +403,22 @@ function visibleAccountSections() {
 function renderNavigation(): void {
   const nav = element('accountNav');
   nav.hidden = !snapshot; nav.replaceChildren();
-  const allSections = accountSections();
-  const sections = visibleAccountSections();
-  if (!sections.some(s => s.id === active)) active = sections[0]?.id ?? 'overview';
-  for (const section of allSections) {
-    if (!sections.some(s => s.id === section.id)) section.element.hidden = true;
-  }
+  const sections = accountSections();
+  const visibleSections = visibleAccountSections();
+  const vipHidden = snapshot?.vipEnabled === false;
+  if (!visibleSections.some(s => s.id === active)) active = visibleSections[0]?.id ?? 'overview';
   for (const section of sections) {
     if (section.element.parentElement !== element('accountPanels')) element('accountPanels').append(section.element);
     section.element.dataset.accountPanel = section.id;
     const item = node('button', section.label[language]); item.type = 'button'; item.title = t('sectionHint');
     item.dataset.accountSection = section.id;
+    item.hidden = section.id === 'vip' && vipHidden;
     item.setAttribute('aria-controls', section.element.id);
     item.setAttribute('aria-current', String(section.id === active));
     item.addEventListener('click', () => { void openSection(section.id); }); nav.append(item);
-    section.element.hidden = !snapshot || section.id !== active;
+    section.element.hidden = !snapshot || section.id !== active || (section.id === 'vip' && vipHidden);
   }
-  mobileNavigation.update(sections, active, snapshot !== null);
+  mobileNavigation.update(visibleSections, active, snapshot !== null);
 }
 
 function loadLegacy(id: string): void {
@@ -438,6 +462,11 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    const vipDisabled = data.vipEnabled === false;
+    for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
+      vipTab.hidden = vipDisabled;
+    }
+    if (vipDisabled && active === 'vip') active = 'overview';
     void loadDashboardRealms();
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
@@ -565,6 +594,7 @@ async function loadDashboardRealms(): Promise<void> {
       btn.dataset.accountRealm = id;
       btn.setAttribute('aria-pressed', String(id === currentSeason));
       btn.addEventListener('click', () => {
+        vipRealm = id;
         setWebsitePortalSeason(id);
         for (const peer of switcher.querySelectorAll<HTMLButtonElement>('[data-account-realm]')) {
           peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));

@@ -17,13 +17,34 @@ import type { SkillList } from '../game/skills.js';
 import { BaseClass } from '../game/characterCalc.js';
 import { cloneAutoPlayConfig, initialAutoPlayConfig, normalizeExtraItems, PetAttackMode, SkillActivation } from '../game/autoPlayConfig.js';
 import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
-import type { AutoPlayExtras } from '../game/autoPlayExtras.js';
+import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
 import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 
-const PANEL_WIDTH = 190; // the docked panels' width in reference px
+const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
+const HUD_FRAME_HEIGHT = 51;
+
+function fittedPanelScale(
+  panelWidth: number,
+  panelHeight: number,
+  baseScale = uiScale(),
+  padX = 16,
+  padY = 20,
+): number {
+  const maxW = Math.max(240, window.innerWidth - padX);
+  const maxH = Math.max(200, window.innerHeight - padY);
+  const fitX = panelWidth > 0 ? maxW / panelWidth : baseScale;
+  const fitY = panelHeight > 0 ? maxH / panelHeight : baseScale;
+  return Math.max(0.45, Math.min(baseScale, fitX, fitY));
+}
+
+function fittedDockTop(panelHeight: number, scale: number, padY = 20): number {
+  const scaledHeight = panelHeight * scale;
+  if (window.innerHeight - HUD_FRAME_HEIGHT * hudScale() >= scaledHeight) return dockTop();
+  return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
+}
 const SKILL_SLOTS = 6; // attack skills 0-2, buffs 3-5
 const MAX_HUNTING_RANGE = 6;
 const MAX_OBTAINING_RANGE = 8;
@@ -268,8 +289,10 @@ export interface AutoPlaySettingsOptions {
   onMessage?: (text: string) => void;
   /** Reference px of panels docked at the right edge before the settings window. */
   dockRight?: () => number;
-  /** HNMO Extras & Ultimate state shown in tabs 3 and 4. */
+  /** HNMO Extras & Ultimate state shown inside the unified 1-page panel. */
   extras?: AutoPlayExtras;
+  isActive?: () => boolean;
+  onToggleActive?: () => void;
   mapName?: (map: number) => string;
   onRequestPolicy?: () => void;
   onAutoPickSkills?: () => boolean;
@@ -364,40 +387,57 @@ export class AutoPlaySettingsWindow {
       mhsp_pick: (index) => this.pick(index),
     };
     if (options.extras) {
-      this.hnmoTabs = new AutoPlayHnmoTabs({
-        extras: options.extras,
-        mapName: options.mapName ?? ((m) => `Map ${m}`),
-        onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
-        onAutoPickSkills: options.onAutoPickSkills,
-        onGoToTown: () => this.close(),
-        onMessage: options.onMessage,
-      });
+      this.hnmoTabs = this.createOnePageController(options.extras);
     }
     for (const name of ['mu_helper_config', 'mu_helper_detail', 'mu_helper_skill_picker']) {
       prepareDocument(name).catch((error: unknown) => console.warn('Interface', error));
     }
   }
 
+  private createOnePageController(extras: AutoPlayExtras): AutoPlayHnmoTabs {
+    const feat = autoPlayClassFeatures(this.options.classIndex);
+    return new AutoPlayHnmoTabs({
+      config: () => this.staged,
+      selectedSkills: () => this.selectedSkills,
+      features: {
+        skill3: feat.skill3,
+        combo: feat.combo,
+        pet: feat.pet,
+        party: feat.party,
+        autoHeal: feat.autoHeal,
+        drainLife: feat.drainLife,
+      },
+      extras,
+      isActive: this.options.isActive,
+      onToggleActive: this.options.onToggleActive,
+      mapName: this.options.mapName ?? ((m) => `Map ${m}`),
+      onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
+      onOpenSkillPicker: (slot) => { this.slotClick(slot); this.refresh(); },
+      onClearSkillSlot: (slot) => { this.slotClear(slot); this.refresh(); },
+      onResetAll: () => { this.initConfig(); this.refresh(); },
+      onAutoPickSkills: this.options.onAutoPickSkills,
+      onGoToTown: () => this.close(),
+      onMessage: this.options.onMessage,
+    });
+  }
+
   attachExtras(extrasOptions: {
     extras: AutoPlayExtras;
+    isActive?: () => boolean;
+    onToggleActive?: () => void;
     mapName?: (map: number) => string;
     onRequestPolicy?: () => void;
     onAutoPickSkills?: () => boolean;
     onExtrasSaved?: () => void;
   }): void {
     this.options.extras = extrasOptions.extras;
+    this.options.isActive = extrasOptions.isActive ?? this.options.isActive;
+    this.options.onToggleActive = extrasOptions.onToggleActive ?? this.options.onToggleActive;
     this.options.mapName = extrasOptions.mapName;
     this.options.onRequestPolicy = extrasOptions.onRequestPolicy;
     this.options.onAutoPickSkills = extrasOptions.onAutoPickSkills;
     this.options.onExtrasSaved = extrasOptions.onExtrasSaved;
-    this.hnmoTabs = new AutoPlayHnmoTabs({
-      extras: extrasOptions.extras,
-      mapName: extrasOptions.mapName ?? ((m) => `Map ${m}`),
-      onSelectTab: (tab) => { this.selectTab(tab); this.refresh(); },
-      onAutoPickSkills: extrasOptions.onAutoPickSkills,
-      onGoToTown: () => this.close(),
-      onMessage: this.options.onMessage,
-    });
+    this.hnmoTabs = this.createOnePageController(extrasOptions.extras);
     if (this.configDoc) {
       this.hnmoTabs.mount(this.configDoc.root);
       this.refresh();
@@ -421,9 +461,9 @@ export class AutoPlaySettingsWindow {
       await this.open(tab);
       return;
     }
-    if (this.activeTab !== tab) {
-      this.selectTab(tab);
-      this.refresh();
+    if (this.hnmoTabs && tab !== this.activeTab) {
+      this.activeTab = tab;
+      this.hnmoTabs.expandForTab(tab);
       return;
     }
     this.close();
@@ -438,7 +478,7 @@ export class AutoPlaySettingsWindow {
       this.activeTab = tab;
     }
     if (this.configDoc) {
-      this.hnmoTabs?.refreshContent(this.activeTab);
+      this.hnmoTabs?.expandForTab(this.activeTab);
       this.refresh();
       return Promise.resolve();
     }
@@ -455,7 +495,7 @@ export class AutoPlaySettingsWindow {
   }
 
   refreshStats(now = performance.now()): void {
-    if (!this.configDoc || this.activeTab !== 4) return;
+    if (!this.configDoc) return;
     if (now - this.lastStatsTick < 500) return;
     this.lastStatsTick = now;
     this.hnmoTabs?.refreshStatsOnly();
@@ -521,6 +561,7 @@ export class AutoPlaySettingsWindow {
 
     const configRoot = configDoc.root;
     this.hnmoTabs?.mount(configRoot);
+    if (this.activeTab > 2) this.hnmoTabs?.expandForTab(this.activeTab);
     configRoot.addEventListener('mouseup', (event) => { this.lastMouseButton = event.button; }, true);
     configRoot.querySelector('#extra_list')?.addEventListener('wheel', (event) => event.stopPropagation());
     for (const id of ['distance_time', 'skill2_delay', 'skill3_delay']) configDoc.$(`#${id}`)?.setAttribute('maxlength', String(MAX_NUMBER_DIGITS));
@@ -614,7 +655,7 @@ export class AutoPlaySettingsWindow {
   place(): void {
     if (!this.configDoc || !this.detailDoc || !this.pickerDoc) return;
     const right = this.options.dockRight?.() ?? 0;
-    const totalWidth = right + (1 + (this.detailVisible ? 1 : 0)) * PANEL_WIDTH;
+    const totalWidth = right + (1 + (!this.hnmoTabs && this.detailVisible ? 1 : 0)) * PANEL_WIDTH;
     const scale = fittedPanelScale(totalWidth, 429, uiScale());
     const top = fittedDockTop(429, scale);
     const dock = (doc: RmlDocument, column: number) => {
@@ -801,25 +842,24 @@ export class AutoPlaySettingsWindow {
     this.configModel.skill3_delay = String(c.skillIntervals[2]);
   }
 
-  // The "Initialization" button: Reset, then the detail panel's own InitConfig.
+  // The "Initialization" button: reset staged/draft settings in memory only (16 defaults -> OFF / 0 / custom); saved on Save.
   private initConfig(): void {
-    const reset = initialAutoPlayConfig();
-    reset.fallbackBasicAttack = this.staged.fallbackBasicAttack;
-    reset.useSelfDefense = this.staged.useSelfDefense;
-    reset.autoAcceptFriend = this.staged.autoAcceptFriend;
-    reset.autoAcceptGuild = this.staged.autoAcceptGuild;
-    this.staged = reset;
+    this.staged = cloneAutoPlayConfig(initialAutoPlayConfig());
     this.selectedExtraItem = '';
     this.applyConfig();
-    this.options.onApply?.(cloneAutoPlayConfig(this.staged));
     this.detailInitConfig();
+    this.hnmoTabs?.resetToDefaults();
   }
 
   private save(): void {
     const c = this.staged;
-    c.maxSecondsAway = parseNumberField(this.configModel.distance_time);
-    c.skillIntervals[1] = parseNumberField(this.configModel.skill2_delay);
-    c.skillIntervals[2] = parseNumberField(this.configModel.skill3_delay);
+    if (this.hnmoTabs) {
+      this.hnmoTabs.captureInputs();
+    } else {
+      c.maxSecondsAway = parseNumberField(this.configModel.distance_time);
+      c.skillIntervals[1] = parseNumberField(this.configModel.skill2_delay);
+      c.skillIntervals[2] = parseNumberField(this.configModel.skill3_delay);
+    }
     for (let i = 0; i < 3; i++) {
       c.skills[i] = Math.max(this.selectedSkills[i], 0);
       c.buffs[i] = Math.max(this.selectedSkills[3 + i], 0);
@@ -878,15 +918,18 @@ export class AutoPlaySettingsWindow {
     this.detailModel.buff_interval = String(c.buffCastInterval);
   }
 
-  // The settings window's "Initialization" for the panel's values.
+  // The settings window's "Initialization" for the panel's values (All OFF / 0).
   private detailInitConfig(): void {
     const c = this.staged;
-    c.potionThreshold = 40;
-    c.healThreshold = 60;
+    c.potionThreshold = 0;
+    c.healThreshold = 0;
     c.buffCastInterval = 0;
-    c.healPartyThreshold = 60;
+    c.healPartyThreshold = 0;
     c.autoHealParty = false;
     c.buffDurationParty = false;
+    this.potionLevel = 0;
+    this.healLevel = 0;
+    this.partyHealLevel = 0;
     this.detailModel.buff_interval = String(c.buffCastInterval);
   }
 
@@ -994,21 +1037,22 @@ export class AutoPlaySettingsWindow {
 
     const { configDoc, detailDoc, pickerDoc } = this;
     if (!configDoc || !detailDoc || !pickerDoc) return;
-    detailDoc.host.style.display = this.detailVisible ? '' : 'none';
+    detailDoc.host.style.display = !this.hnmoTabs && this.detailVisible ? '' : 'none';
     pickerDoc.host.style.display = this.pickerVisible ? '' : 'none';
-    // The flyout hangs off the settings window's drawn top left, at its scale.
+    // The flyout hangs off the settings window's drawn top left, at its scale, clamped inside narrow viewports.
     const panel = configDoc.$('#panel');
     if (panel && this.pickerVisible) {
       const at = panel.getBoundingClientRect();
       const origin = pickerDoc.host.getBoundingClientRect();
-      p.origin_x = at.left - origin.left;
-      p.origin_y = at.top - origin.top;
+      const rawLeft = at.left - origin.left;
+      p.origin_x = Math.max(150, rawLeft);
+      p.origin_y = Math.max(8, at.top - origin.top);
       p.scale = at.width / PANEL_WIDTH || uiScale();
     }
     configDoc.update();
     detailDoc.update();
     pickerDoc.update();
-    this.hnmoTabs?.syncVisibility(this.activeTab);
+    this.hnmoTabs?.refreshContent(this.activeTab);
     this.nameSkills(configDoc, pickerDoc);
   }
 

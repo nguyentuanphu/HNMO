@@ -103,11 +103,15 @@ void SetSeasonRootFolder(const std::filesystem::path& folder);
 // The listed season folder, for logging (lists it on the first call).
 [[nodiscard]] std::size_t SeasonRootFileCount();
 
-// Loads and verifies Data/hnmo.pak (if present) using the embedded Ed25519 public key.
-// Returns true when no pak is present (loose files mode) or when pak verification succeeds.
-// Returns false with a user-facing message (including "Repair files") if pak verification fails.
+// Loads and verifies Data/hnmo.pak (if present, or always when requirePak is true) using the embedded Ed25519
+// public key. Returns true when no pak is present in loose mode (requirePak == false) or when pak verification
+// succeeds. Returns false with a user-facing message (including "Repair files") if pak verification fails or
+// required packaged files are missing/invalid.
 class HnmoPak;
-[[nodiscard]] bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir = L"Data");
+[[nodiscard]] bool InitializePak(
+    std::string& errorOut,
+    const std::filesystem::path& dataDir = L"Data",
+    bool requirePak = false);
 void SetPakForTests(HnmoPak pak);
 void ResetPakForTests();
 [[nodiscard]] bool IsPakActive();
@@ -124,7 +128,11 @@ void ResetPakForTests();
 [[nodiscard]] std::vector<std::string> ListPakSubdirectories(const std::filesystem::path& directory);
 
 // Resolves the working directory from the executable's directory: moves up one level when running from
-// a packaged `game/` subfolder beside `../Data/hnmo.pak` (with no `./Data/hnmo.pak`), keeping dev builds
+// a packaged `game/` subfolder beside `../Data/hnmo.pak` (or packaged parent root), keeping dev builds
 // in place.
 [[nodiscard]] std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseDir);
+
+// True when `baseDir` (before or after ResolveWorkingDirectory) represents a packaged client installation
+// that must verify `Data/hnmo.pak` and fail closed rather than falling back to loose files mode.
+[[nodiscard]] bool DetectPackagedClientLayout(const std::filesystem::path& baseDir);
 } // namespace Data::SeasonData

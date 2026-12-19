@@ -399,8 +399,8 @@ void CHnmoGuideWindow::SyncContent()
 
     std::vector<GuideSectionItem> sections{
         {Tx("Controls", "Dieu khien"),
-         Tx("M: World Map | I/V: Inventory | C: Character | Z: Auto Play | F1: Guide",
-            "M: Ban do | I/V: Tui do | C: Nhan vat | Z: Tu dong danh | F1: Huong dan")},
+         Tx("M: World Map | I/V: Inventory | C: Character | Z: Auto Play | Alt+U: VIP | F1: Guide",
+            "M: Ban do | I/V: Tui do | C: Nhan vat | Z: Tu dong danh | Alt+U: VIP | F1: Huong dan")},
         {Tx("Getting Started", "Bat dau choi"),
          Tx("Equip your starter weapon, talk to Elf Soldier for quests, and follow the New-player guide.",
             "Trang bi vu khi khoi dau, noi chuyen voi Elf Soldier de nhan nhiem vu va theo huong dan tan thu.")},

@@ -96,6 +96,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
+/// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -110,7 +111,8 @@ public sealed record HostOverview(
     IReadOnlyList<HostProblem> Problems,
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
-    LoginCaseConflictReport? AccountLoginCaseConflicts = null);
+    LoginCaseConflictReport? AccountLoginCaseConflicts = null,
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -129,6 +131,7 @@ public sealed class HostOverviewService
     private readonly IHttpClientFactory _http;
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
+    private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -141,16 +144,19 @@ public sealed class HostOverviewService
     /// <param name="http">The HTTP client factory.</param>
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
+    /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
-        ILogger<HostOverviewService>? logger = null)
+        ILogger<HostOverviewService>? logger = null,
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
+        this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
     }
 
     /// <summary>
@@ -214,7 +220,8 @@ public sealed class HostOverviewService
             [],
             arenaNotice,
             sharedOutage,
-            caseConflicts);
+            caseConflicts,
+            this._readNameDuplicates());
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -289,6 +296,15 @@ public sealed class HostOverviewService
                 $"Server stopped unexpectedly ({crash.OccurredAtSydney} Sydney): {(crash.SummaryEn.Length > 0 ? crash.SummaryEn : "exit code " + crash.ExitCode)}",
                 $"Server dừng bất thường ({crash.OccurredAtSydney} giờ Sydney): {(crash.SummaryVi.Length > 0 ? crash.SummaryVi : "mã thoát " + crash.ExitCode)}",
                 "crash-watch"));
+        }
+
+        if (overview.NameDuplicates is { Count: > 0 } duplicateIssues)
+        {
+            var summary = string.Join(", ", duplicateIssues.Select(d => $"{d.Scope}: {d.DuplicateGroupCount}"));
+            problems.Add(new HostProblem(
+                $"Case-insensitive duplicate names block unique index creation ({summary}). Resolve duplicates and restart.",
+                $"Tên trùng lặp không phân biệt hoa thường đang chặn tạo chỉ mục duy nhất ({summary}). Hãy xử lý bản ghi trùng và khởi động lại.",
+                "#host-name-duplicates"));
         }
 
         return problems;

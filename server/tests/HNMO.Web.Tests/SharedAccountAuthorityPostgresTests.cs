@@ -753,7 +753,7 @@ public sealed class SharedAccountAuthorityPostgresTests
         var loginServer = new LoginServer();
         var executor = AdminOperationTestServices.CreateExecutor("panel");
         var writeOps = new AccountWriteOperations(env.S9Provider, ConfigSource(env.S9Config), loginServer, executor);
-        await writeOps.CreateAsync("savefail_u", "SavePw1!", "savefail@test.local", CancellationToken.None).ConfigureAwait(false);
+        await writeOps.CreateAsync("savefailu", "SavePw1!", "savefail@test.local", CancellationToken.None).ConfigureAwait(false);
 
         var throwOnSave = false;
         var providerMock = new Mock<IPersistenceContextProvider>();
@@ -778,7 +778,7 @@ public sealed class SharedAccountAuthorityPostgresTests
             // Part A: local SaveChangesAsync returns false during password login -> ConnectionError + SharedAccountHealth outage!
             SharedAccountHealth.RecordSuccess();
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Null);
-            var (falsePwOk, _, falsePwRes) = await this.AttemptPasswordLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefail_u", "SavePw1!").ConfigureAwait(false);
+            var (falsePwOk, _, falsePwRes) = await this.AttemptPasswordLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefailu", "SavePw1!").ConfigureAwait(false);
             Assert.That(falsePwOk, Is.False);
             Assert.That(falsePwRes, Is.EqualTo(LoginResult.ConnectionError));
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null, "SaveChangesAsync()==false on mirror must surface SharedAccountHealth outage.");
@@ -787,8 +787,8 @@ public sealed class SharedAccountAuthorityPostgresTests
             SharedAccountHealth.RecordSuccess();
             throwOnSave = true;
             var ticketStore = new WebLoginTicketStore();
-            var (ticket, _) = ticketStore.Issue("savefail_u");
-            var (throwTkOk, _, throwTkRes) = await this.AttemptTicketLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefail_u", ticket, ticketStore).ConfigureAwait(false);
+            var (ticket, _) = ticketStore.Issue("savefailu");
+            var (throwTkOk, _, throwTkRes) = await this.AttemptTicketLoginAsync(providerMock.Object, env.S9Config, loginServer, "savefailu", ticket, ticketStore).ConfigureAwait(false);
             Assert.That(throwTkOk, Is.False);
             Assert.That(throwTkRes, Is.EqualTo(LoginResult.ConnectionError));
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Not.Null, "Exception during mirror save must surface SharedAccountHealth outage.");

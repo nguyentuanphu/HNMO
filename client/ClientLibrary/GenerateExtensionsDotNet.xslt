@@ -117,6 +117,7 @@ public unsafe partial class ConnectionManager
         catch (Exception ex)
         {
             Debug.WriteLine(ex);
+            ManagedLog.Write(ManagedLog.Level.Error, $"NET: Send failed, handle={handle}: {ex}");
         }
     }</xsl:text>
   </xsl:template>
@@ -225,15 +226,6 @@ public unsafe partial class ConnectionManager
         <xsl:text> = NativeInterop.PtrToWideString(@</xsl:text>
         <xsl:call-template name="LowerCaseName" />
         <xsl:text>);</xsl:text>
-      </xsl:when>
-      <xsl:when test="pd:Type='Binary'">
-        <xsl:text>                packet.</xsl:text>
-        <xsl:value-of select="pd:Name"/>
-        <xsl:text> = new Span&lt;byte&gt;(@</xsl:text>
-        <xsl:call-template name="LowerCaseName" />
-        <xsl:text>, (int)</xsl:text>
-        <xsl:call-template name="LowerCaseName" />
-        <xsl:text>ByteLength);</xsl:text>
       </xsl:when>
       <xsl:otherwise>
         <xsl:text>                packet.</xsl:text>

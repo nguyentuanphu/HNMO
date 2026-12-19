@@ -2707,4 +2707,14 @@ public:
     /// Causes reaction on server side: The server searches the items of every open personal store on this server by item name (bound items are never listed) and answers with HnmoStoreSearchResult (F5 6B). Buying still means walking to the store.
     /// </remarks>
     void SendHnmoStoreSearchRequest(const char16_t* query);
+
+    /// <summary>
+    /// Sends a HnmoMuRummyCommand to this connection.
+    /// </summary>
+    /// <param name="json">Plain-ASCII JSON: action (status, combine, start, match, finish), optional rev, and optional slots array (three 1-based hand indices).</param>
+    /// <remarks>
+    /// Is sent by the client when: Sent by the client's Event Inventory / MU Rummy window: status, combine, start, match or finish.
+    /// Causes reaction on server side: The server validates the action against the character's persisted Mu Rummy state and inventory and answers with HnmoMuRummyState (F5 6D).
+    /// </remarks>
+    void SendHnmoMuRummyCommand(const char16_t* json);
 };

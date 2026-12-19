@@ -61,9 +61,16 @@ void CErrorReport::WriteDebugInfoStr(wchar_t* lpszToWrite)
     if (line.empty())
         return;
     // The report is the client's progress trail, not a list of errors; flushed per line so a crash keeps its tail.
-    const auto logger = mu::log::Get("core");
-    MU_LOG_INFO(logger, "{}", line);
-    logger->flush();
+    try
+    {
+        const auto logger = mu::log::Get("core");
+        MU_LOG_INFO(logger, "{}", line);
+        logger->flush();
+    }
+    catch (...)
+    {
+        // Never terminate the client if a rotated log file is temporarily contended by another instance.
+    }
 }
 
 void CErrorReport::Write(const wchar_t* lpszFormat, ...)
@@ -79,24 +86,38 @@ void CErrorReport::Write(const wchar_t* lpszFormat, ...)
 
 void CErrorReport::HexWrite(void* pBuffer, int iSize)
 {
+    if (pBuffer == nullptr || iSize <= 0)
+        return;
+
     wchar_t szLine[256] = { 0, };
+    constexpr int kCap = static_cast<int>(sizeof(szLine) / sizeof(szLine[0]));
+    auto appendFmt = [&](int& off, const wchar_t* fmt, auto... args) {
+        if (off < 0 || off >= kCap - 1)
+            return;
+        const int written = _snwprintf(szLine + off, static_cast<size_t>(kCap - off), fmt, args...);
+        if (written < 0)
+            off = kCap - 1;
+        else
+            off = (off + written < kCap) ? (off + written) : (kCap - 1);
+    };
+
     int offset = 0;
-    offset += mu_swprintf(szLine, L"0x%00000008X : ", (DWORD*)pBuffer);
+    appendFmt(offset, L"0x%08llX : ", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(pBuffer)));
     for (int i = 0; i < iSize; i++) {
-        offset += mu_swprintf(szLine + offset, L"%02X", *((BYTE*)pBuffer + i));
+        appendFmt(offset, L"%02X", *((BYTE*)pBuffer + i));
         if (i > 0 && i < iSize - 1) {
             if (i % 16 == 15) {	//. new line
-                offset += mu_swprintf(szLine + offset, L"\r\n");
+                appendFmt(offset, L"\r\n");
                 WriteDebugInfoStr(szLine);
                 offset = 0;
-                offset += mu_swprintf(szLine + offset, L"           : ");
+                appendFmt(offset, L"           : ");
             }
             else if (i % 4 == 3) { //. space
-                offset += mu_swprintf(szLine + offset, L" ");
+                appendFmt(offset, L" ");
             }
         }
     }
-    offset += mu_swprintf(szLine + offset, L"\r\n");
+    appendFmt(offset, L"\r\n");
     WriteDebugInfoStr(szLine);
 }
 
@@ -222,10 +243,14 @@ typedef struct tagSOUNDDEVICEENUM {
 
 INT_PTR CALLBACK DSoundEnumCallback(GUID* pGUID, LPWSTR strDesc, LPWSTR strDrvName, VOID* pContext)
 {
-    if (pGUID) {
+    if (pGUID && pContext) {
         auto* pSoundDeviceEnumInfo = (ER_SOUNDDEVICEENUMINFO*)pContext;
-        wcscpy(pSoundDeviceEnumInfo->GetNextDevice().szDeviceName, strDesc);
-        wcscpy(pSoundDeviceEnumInfo->GetNextDevice().szDriverName, strDrvName);
+        if (pSoundDeviceEnumInfo->nDeivceCount >= ER_SOUNDDEVICEENUMINFO::MAX_DEVICENUM) {
+            return FALSE;
+        }
+        auto& dev = pSoundDeviceEnumInfo->GetNextDevice();
+        wcsncpy_s(dev.szDeviceName, _countof(dev.szDeviceName), strDesc ? strDesc : L"", _TRUNCATE);
+        wcsncpy_s(dev.szDriverName, _countof(dev.szDriverName), strDrvName ? strDrvName : L"", _TRUNCATE);
         pSoundDeviceEnumInfo->nDeivceCount++;
     }
     return TRUE;

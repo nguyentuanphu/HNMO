@@ -1,5 +1,4 @@
 "use strict";
-// Service Worker for HNMO Web Push event alerts (/sw-alerts.js).
 const alertsSw = self;
 alertsSw.addEventListener('push', (event) => {
     let data = {

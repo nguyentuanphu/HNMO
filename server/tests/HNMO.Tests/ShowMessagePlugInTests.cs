@@ -58,4 +58,35 @@ public class ShowMessagePlugInTests
 
         Assert.That(output.ToArray(), Is.EqualTo(new byte[] { 0xC1, 7, 0x0D, 0, (byte)'H', (byte)'i', 0 }));
     }
+
+    /// <summary>
+    /// Verifies server 0x0D wire framing across all four realms (s6, s9, arena with "000000000" / SlideNotice vs classic unpadded bytes[4..]).
+    /// </summary>
+    /// <param name="realm">The logical realm id.</param>
+    /// <param name="season">The season number.</param>
+    /// <param name="episode">The episode number.</param>
+    [TestCase("s6", 6, 3)]
+    [TestCase("s9", 9, 0)]
+    [TestCase("arena", 9, 0)]
+    [TestCase("classic", 0, 75)]
+    public async ValueTask ShowMessage_Frames0x0DPacketCorrectlyAcrossAllRealmsAsync(string realm, byte season, byte episode)
+    {
+        var version = new ClientVersion(season, episode, ClientLanguage.English);
+        foreach (var messageType in new[] { MessageType.BlueNormal, MessageType.GoldenCenter, MessageType.GuildNotice })
+        {
+            var (player, output) = CastleSiegeRemoteViewTestHelper.CreatePlayer(version);
+            var text = $"Hi {realm}";
+            await new ShowMessagePlugIn(player).ShowMessageAsync(text, messageType).ConfigureAwait(false);
+
+            var data = output.ToArray();
+            var packet = new ServerMessage(data);
+            Assert.Multiple(() =>
+            {
+                Assert.That(packet.Header.Code, Is.EqualTo(0x0D), realm);
+                var expectedPayload = season > 0 ? "000000000" + text : text;
+                Assert.That(packet.Message, Is.EqualTo(expectedPayload), $"{realm} ({messageType})");
+                Assert.That(data[3], Is.EqualTo((byte)messageType), $"{realm} ({messageType}) type byte");
+            });
+        }
+    }
 }

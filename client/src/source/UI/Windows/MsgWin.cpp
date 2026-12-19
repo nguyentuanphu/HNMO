@@ -29,6 +29,7 @@
 
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/StringUtils.h"
 #include "Network/Server/WSclient.h"
 #include "Network/Reconnect/LoginSceneReconnect.h"
@@ -457,9 +458,11 @@ void CMsgWin::ManageOKClick()
     {
     case RECEIVE_LOG_IN_FAIL_VERSION:
     case MESSAGE_SERVER_LOST:
+        Core::Platform::ClearOneTimeLoginTicket();
         ::PostMessage(g_hWnd, WM_CLOSE, 0, 0);
         break;
     case RECEIVE_LOG_IN_FAIL_ERROR:
+        Core::Platform::ClearOneTimeLoginTicket();
         // The game server closes the connection after the third wrong password: back to
         // the server list, not quietly over a new connection to the same server.
         LoginSceneReconnect::Instance().ReturnToServerList();
@@ -481,15 +484,17 @@ void CMsgWin::ManageOKClick()
     case RECEIVE_LOG_IN_FAIL_POINT_HOUR:
     case RECEIVE_LOG_IN_FAIL_INVALID_IP:
     case RECEIVE_LOG_IN_FAIL_CHARGED_CHANNEL:
+        Core::Platform::ClearOneTimeLoginTicket();
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
         g_LoginWin.Show(true);
         g_LoginWin.FocusUsername(/*selectAll=*/true);
-        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
         break;
     case MESSAGE_INPUT_PASSWORD:
     case RECEIVE_LOG_IN_FAIL_PASSWORD:
+        Core::Platform::ClearOneTimeLoginTicket();
+        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
         g_LoginWin.Show(true);
         g_LoginWin.FocusPassword(/*selectAll=*/true);
-        CurrentProtocolState = RECEIVE_JOIN_SERVER_SUCCESS;
         break;
     case MESSAGE_DELETE_CHARACTER_CONFIRM:
         PopUp(MESSAGE_DELETE_CHARACTER_RESIDENT);

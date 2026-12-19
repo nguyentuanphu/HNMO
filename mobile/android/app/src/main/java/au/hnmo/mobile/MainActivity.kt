@@ -10,9 +10,11 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.WebResourceRequest
@@ -34,7 +36,8 @@ import androidx.webkit.WebViewFeature
 import com.getcapacitor.BridgeActivity
 import com.getcapacitor.BridgeWebViewClient
 import java.io.ByteArrayInputStream
-import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,7 +49,9 @@ class MainActivity : BridgeActivity() {
     private var cachedInsetBottom = 0
     private var cachedInsetLeft = 0
     private val storeMode: Boolean by lazy { resolveStoreMode() }
-    private val savedHttpsOrigins: MutableSet<String> = Collections.synchronizedSet(mutableSetOf())
+    private val savedOriginsLock = Any()
+    @Volatile
+    private var savedHttpsOrigins: Set<String> = emptySet()
     @Volatile
     private var pendingDeepLinkUrl: String? = null
     @Volatile
@@ -362,12 +367,14 @@ class MainActivity : BridgeActivity() {
                 normalized.add(origin)
             }
         }
-        savedHttpsOrigins.clear()
-        savedHttpsOrigins.addAll(normalized)
+        val snapshot = normalized.toSet()
+        synchronized(savedOriginsLock) {
+            savedHttpsOrigins = snapshot
+        }
     }
 
-    private fun persistSavedHttpsOrigins(rawJson: String) {
-        try {
+    private fun persistSavedHttpsOrigins(rawJson: String): Boolean {
+        return try {
             val array = JSONArray(rawJson)
             val next = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN)
             for (i in 0 until array.length()) {
@@ -377,29 +384,58 @@ class MainActivity : BridgeActivity() {
                     next.add(origin)
                 }
             }
-            savedHttpsOrigins.clear()
-            savedHttpsOrigins.addAll(next)
+            val snapshot = next.toSet()
+            synchronized(savedOriginsLock) {
+                savedHttpsOrigins = snapshot
+            }
             getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putStringSet(PREFS_ALLOWED_ORIGINS_KEY, next.toSet())
+                .putStringSet(PREFS_ALLOWED_ORIGINS_KEY, snapshot)
                 .apply()
+            true
         } catch (_: Exception) {
             // Ignore malformed host sync payloads.
+            false
         }
     }
 
     private fun buildAllowedOriginRules(): Set<String> {
         val rules = mutableSetOf(launcherOrigin(), OFFICIAL_HTTPS_ORIGIN, "https://*.hnmo.au")
-        synchronized(savedHttpsOrigins) {
-            for (origin in savedHttpsOrigins) {
-                val normalized = normalizeAllowedOrigin(origin, allowPrivateLanHttp = true) ?: continue
-                val host = Uri.parse(normalized).host?.lowercase() ?: continue
-                if (!isGoogleAuthHost(host)) {
-                    rules.add(normalized)
-                }
+        val snapshot = savedHttpsOrigins
+        for (origin in snapshot) {
+            val normalized = normalizeAllowedOrigin(origin, allowPrivateLanHttp = true) ?: continue
+            val host = Uri.parse(normalized).host?.lowercase() ?: continue
+            if (!isGoogleAuthHost(host)) {
+                rules.add(normalized)
             }
         }
         return rules
+    }
+
+    private fun refreshWebMessageListenerSync(webView: WebView) {
+        val applyUpdate = {
+            val currentUrl = webView.url
+            if (currentUrl == null || isAuthorizedLauncherOrigin(currentUrl) || isAuthorizedBridgeOrigin(currentUrl)) {
+                installWebMessageListener(webView)
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyUpdate()
+            return
+        }
+        val latch = CountDownLatch(1)
+        runOnUiThread {
+            try {
+                applyUpdate()
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(500L, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     private fun installWebMessageListener(webView: WebView) {
@@ -426,13 +462,29 @@ class MainActivity : BridgeActivity() {
     }
 
     private fun triggerHaptic(kind: String) {
-        val (ms, amp) = when (kind) {
-            "death", "error" -> 32L to 220
-            "crit" -> 24L to 200
-            "potion" -> 18L to 150
-            "skill", "hit" -> 14L to 120
-            else -> 8L to 75
+        when (kind) {
+            "confirm" -> {
+                val targetView = bridge?.webView ?: window.decorView
+                val feedbackConstant = when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> HapticFeedbackConstants.CONTEXT_CLICK
+                    else -> HapticFeedbackConstants.KEYBOARD_TAP
+                }
+                runOnUiThread {
+                    if (!targetView.performHapticFeedback(feedbackConstant)) {
+                        vibrateOneShot(16L, 140)
+                    }
+                }
+            }
+            "death", "error" -> vibrateOneShot(32L, 220)
+            "crit" -> vibrateOneShot(24L, 200)
+            "potion" -> vibrateOneShot(18L, 150)
+            "skill", "hit" -> vibrateOneShot(14L, 120)
+            else -> vibrateOneShot(8L, 75)
         }
+    }
+
+    private fun vibrateOneShot(ms: Long, amp: Int) {
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService(VibratorManager::class.java)?.defaultVibrator
         } else {
@@ -462,12 +514,8 @@ class MainActivity : BridgeActivity() {
         when (json.optString("action")) {
             "syncSavedHosts" -> {
                 if (!isAuthorizedLauncherOrigin(originStr)) return
-                persistSavedHttpsOrigins(json.optString("originsJson", "[]"))
-                runOnUiThread {
-                    if (isAuthorizedLauncherOrigin(webView.url)) {
-                        installWebMessageListener(webView)
-                    }
-                }
+                if (!persistSavedHttpsOrigins(json.optString("originsJson", "[]"))) return
+                refreshWebMessageListenerSync(webView)
             }
             "getSafeAreaInsets" -> {
                 latestReplyProxy = replyProxy
@@ -627,6 +675,8 @@ class MainActivity : BridgeActivity() {
 
     private fun registerWebViewBridge() {
         val webView = bridge?.webView ?: return
+        // Leave Capacitor's BridgeWebChromeClient and single-window mode (supportMultipleWindows = false)
+        // intact so file/permission/dialog handlers stay functional and no popup WebView inherits bridge access.
         webView.settings.apply {
             mediaPlaybackRequiresUserGesture = false
             domStorageEnabled = true
@@ -894,7 +944,9 @@ class MainActivity : BridgeActivity() {
     }
 
     private fun isExternalPaymentOrSocialHost(host: String): Boolean {
-        // Note: keep accounts.google.com in WebView until external PKCE + hnmo:// ticket exchange lands.
+        // Keep accounts.google.com in-WebView (without bridge exposure or custom onCreateWindow popups
+        // that would risk BridgeWebChromeClient or window.HNMONative/hnmoNativeChannel leaks) until
+        // external PKCE + hnmo:// ticket exchange lands.
         val externalHosts = listOf(
             "checkout.stripe.com",
             "discord.gg",

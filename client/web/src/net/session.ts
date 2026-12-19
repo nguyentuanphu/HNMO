@@ -316,6 +316,23 @@ export function validateCharacterName(name: string, lang = 'en'): string | null 
     : 'Names can use only letters and numbers, 3–10 characters.';
 }
 
+const SERVER_MESSAGE_CODE = 0x0d;
+const SERVER_MESSAGE_PREFIX = '000000000';
+const SLIDE_NOTICE_TYPE_MIN = 10;
+
+/**
+ * Decodes a 0x0D ServerMessage or SlideNotice packet across all 4 realms:
+ * SlideNotice (type >= 10, text at 13), Season > 0 ("000000000" prefix at 4..12), and Season 0 (unpadded bytes[4..]).
+ */
+export function decodeServerMessage(bytes: Uint8Array): string {
+  if (bytes.length < 4 || (bytes[0] !== 0xc1 && bytes[0] !== 0xc3) || bytes[2] !== SERVER_MESSAGE_CODE) return '';
+  if (bytes[3] >= SLIDE_NOTICE_TYPE_MIN) {
+    return bytes.length > 13 ? (read<{ Message?: string }>('ServerToClient', 'SlideNotice', bytes).Message ?? '') : '';
+  }
+  const raw = read<{ Message?: string }>('ServerToClient', 'ServerMessage', bytes).Message ?? '';
+  return raw.startsWith(SERVER_MESSAGE_PREFIX) ? raw.slice(SERVER_MESSAGE_PREFIX.length) : raw;
+}
+
 // Creates a character (CharacterScene / CharMakeWin). The class goes as the server's class
 // number, four apart for each base class. Classes the account hasn't unlocked yet
 // (e.g. Magic Gladiator) are refused by the server.
@@ -325,8 +342,7 @@ export async function createCharacter(connection: Connection, name: string, clas
   const unsubscribe = connection.onPacket((bytes) => {
     if (bytes.length < 4 || (bytes[0] !== 0xc1 && bytes[0] !== 0xc3) || bytes[2] !== serverMsgCode) return;
     try {
-      const msg = read<{ Message?: string }>('ServerToClient', 'ServerMessage', bytes);
-      const text = typeof msg.Message === 'string' ? msg.Message.trim() : '';
+      const text = decodeServerMessage(bytes).trim();
       if (text) serverReason = text;
     } catch { /* ignore malformed server message */ }
   });

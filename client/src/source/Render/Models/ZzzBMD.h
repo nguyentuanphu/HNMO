@@ -180,14 +180,19 @@ typedef struct _Mesh_t
 
     _Mesh_t()
     {
+        NoneBlendMesh = false;
+        Texture = -1;
         Vertices = NULL;
         Normals = NULL;
+        TexCoords = NULL;
+        VertexColors = NULL;
         Triangles = NULL;
         Commands = NULL;
         m_csTScript = NULL;
 
         NumVertices = NumNormals = NumTexCoords =
             NumVertexColors = NumTriangles = 0;
+        NumCommandBytes = 0;
     }
 } Mesh_t;
 

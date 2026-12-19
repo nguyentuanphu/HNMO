@@ -239,6 +239,15 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         }
     }
 
+    /// <summary>Aligns a UTC instant to PostgreSQL <c>timestamptz</c> microsecond resolution.</summary>
+    /// <param name="utc">The instant to normalize.</param>
+    /// <returns>The microsecond-aligned UTC timestamp.</returns>
+    public static DateTime TruncateToMicrosecond(DateTime utc)
+    {
+        var universal = utc.Kind == DateTimeKind.Local ? utc.ToUniversalTime() : utc;
+        return new DateTime(universal.Ticks - (universal.Ticks % TimeSpan.TicksPerMicrosecond), DateTimeKind.Utc);
+    }
+
     private static VipWalletReceipt? MatchActiveProof(CashShopCoinGrant row, Account account, HashSet<Guid> activeIds)
     {
         var proof = ReadReceipt(row.Reason);

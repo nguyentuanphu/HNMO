@@ -8,9 +8,11 @@
 #include "UI/Core/WindowObject.h"
 #include "UI/RmlBridge/RmlThemedView.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -37,6 +39,8 @@ public:
 
     void Create();
     void Release();
+    // Cancels and joins any background launcher-info worker before static destruction.
+    void ShutdownLauncherInfoFetch();
     void UpdateDisplay();
     void Show(bool bShow) override;
 
@@ -59,6 +63,15 @@ public:
     // that ID open again wherever it is in the list now, or none when it is gone.
     void ShowRebuiltGroups(int openGroupId);
 #endif
+
+    // Test seam overriding the async launcher-info HTTP fetcher and host title callback.
+    void SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
+                                        std::function<void(std::string_view)> onHostTitle);
+
+    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    void RmlClickSelectRealm(const Rml::String& realmKey);
+    /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
+    bool SwitchRealmByKey(std::string_view realmKey);
 
     // mu::ui::window::IObject
     bool Render() override;
@@ -99,6 +112,18 @@ private:
     bool SwitchRealmByKey(std::string_view realmKey);
     /// Queues the realm's UI theme (s9 for Season 9, the configured one otherwise) for Update().
     void QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
+
+    enum class WorkerCancelMode
+    {
+        NonBlocking,
+        WaitBoundedOrDetach,
+        JoinAll,
+    };
+
+    void StartLauncherInfoTitleFetch(const GameLogic::SeasonNine::MetadataEndpoint& endpoint, uint64_t generation);
+    void CancelLauncherInfoTitleFetch(WorkerCancelMode mode);
+    void PollLauncherInfoTitleFetch();
+    void ReapFinishedLauncherInfoWorkers();
 
     struct RealmTabEntry
     {
@@ -182,6 +207,7 @@ private:
         Rml::String pvpNoticeLine0, pvpNoticeLine1, pvpNoticeLine2;
 
         Rml::String descriptionText;
+        Rml::String developerCredit;
     };
     static ColorEntry MakeColorEntry(const Data::ServerList::ButtonColor& color);
     // The texts the buttons are sized by (ServerSelRmlModel::sizerNames), of the groups shown.
@@ -215,6 +241,19 @@ private:
     // Deferred theme switch applied in Update() outside RmlUi event dispatch.
     std::string m_pendingThemeName;
     uint64_t m_pendingThemeGeneration = 0;
+
+    struct LauncherInfoFetchState;
+    struct LauncherInfoWorker
+    {
+        std::shared_ptr<LauncherInfoFetchState> state;
+        std::thread thread;
+    };
+    std::shared_ptr<LauncherInfoFetchState> m_launcherInfoState;
+    std::vector<LauncherInfoWorker> m_launcherInfoWorkers;
+    GameLogic::SeasonNine::HttpGetFn m_launcherInfoFetcherOverride;
+    std::function<void(std::string_view)> m_applyWindowTitle;
+    const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
+    std::string m_cachedDeveloperCreditUtf8;
 
     struct RealmSwitchJob;
     std::shared_ptr<RealmSwitchJob> m_pendingSwitchJob;

@@ -28,6 +28,7 @@
 
 #include "MUHelper/MuHelper.h"
 #include "Render/RmlUi/RmlUiRuntime.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 using namespace SEASON3B;
 using namespace mu::ui::window;

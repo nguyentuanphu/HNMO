@@ -11,6 +11,7 @@
 #include "UI/Placement/WindowPlacement.h"
 #include "UI/Social/SocialWorkspace.h"
 #include "UI/Inventory/CursorItemLayer.h"
+#include "UI/Hnmo/HnmoGroup6And7Windows.h"
 
 // Defined in Winmain.cpp; only ever declared at file scope (see MainScene.cpp).
 extern int LoadingWorld;
@@ -86,6 +87,7 @@ CSystem::CSystem()
     m_pMuHelperConfig = nullptr;
     m_pMuHelperSkillPicker = nullptr;
     m_pMuHelperDetail = nullptr;
+    m_pUltimateAutoPlay = nullptr;
     m_pNewHelpWindow = nullptr;
     m_pNewChatCommandWindow = nullptr;
     m_pNewMuunWindow = nullptr;
@@ -555,6 +557,10 @@ bool CSystem::LoadMainSceneInterface()
     if (m_pMuHelperSkillPicker->Create(m_pNewUIMng) == false)
         return false;
 
+    m_pUltimateAutoPlay = new CUltimateAutoPlayWindow;
+    if (m_pUltimateAutoPlay->Create(m_pNewUIMng) == false)
+        return false;
+
     m_pNewMuunWindow = new CMuunWindow;
     if (m_pNewMuunWindow->Create(m_pNewUIMng) == false)
         return false;
@@ -720,6 +726,7 @@ void CSystem::UnloadMainSceneInterface()
     SAFE_DELETE(m_pMuHelperConfig);
     SAFE_DELETE(m_pMuHelperSkillPicker);
     SAFE_DELETE(m_pMuHelperDetail);
+    SAFE_DELETE(m_pUltimateAutoPlay);
     SAFE_DELETE(m_pNewMoveCommandWindow);
     SAFE_DELETE(m_pNewUIHotKey);
     SAFE_DELETE(m_pNewSiegeWarfare);
@@ -791,7 +798,7 @@ void CSystem::Show(DWORD dwKey)
 #ifdef PBG_ADD_INGAMESHOP_UI_MAINFRAME
         || (dwKey == INTERFACE_INGAMESHOP && !clientState.CashShopEnabled())
 #endif // PBG_ADD_INGAMESHOP_UI_MAINFRAME
-        || ((dwKey == INTERFACE_MUHELPER || dwKey == INTERFACE_MUHELPER_EXT
+        || ((dwKey == INTERFACE_ULTIMATE_AUTOPLAY || dwKey == INTERFACE_MUHELPER || dwKey == INTERFACE_MUHELPER_EXT
              || dwKey == INTERFACE_MUHELPER_SKILL_LIST || dwKey == INTERFACE_MU_HELPER_BAR)
             && !clientState.MuHelperEnabled()))
     {
@@ -1787,6 +1794,8 @@ void CSystem::SyncMainSceneHudVisibility()
 
     if (m_pMuHelperBar)
         m_pMuHelperBar->SyncDocVisibility(sceneAllowsShow);
+    if (m_pUltimateAutoPlay)
+        m_pUltimateAutoPlay->SyncDocVisibility(sceneAllowsShow);
     if (m_pBuffStrip)
         m_pBuffStrip->SyncDocVisibility(sceneAllowsShow);
     if (m_pNewItemEnduranceInfo)
@@ -1893,6 +1902,7 @@ bool CSystem::Update()
     // Before any window syncs its document: see ResumeMainSceneDocuments().
     UI::RmlBridge::ResumeMainSceneDocuments();
     UI::Placement::Update();
+    mu::ui::hnmo::CHnmoVipWindow::Instance().Tick();
 
     if (m_pNewItemMng)
     {
@@ -2013,6 +2023,7 @@ bool CSystem::IsImpossibleHideInterface(DWORD dwKey)
         || dwKey == INTERFACE_DUEL_WINDOW
         || dwKey == INTERFACE_CRYWOLF
         || dwKey == INTERFACE_MU_HELPER_BAR
+        || dwKey == INTERFACE_ULTIMATE_AUTOPLAY
         || dwKey == INTERFACE_NAME_WINDOW
         || dwKey == INTERFACE_SIEGEWARFARE
         || dwKey == INTERFACE_ITEM_TOOLTIP
@@ -2552,4 +2563,9 @@ CMuHelperDetailWindow* CSystem::GetUI_MuHelperDetail() const
 CMuHelperSkillPicker* CSystem::GetUI_MuHelperSkillPicker() const
 {
     return m_pMuHelperSkillPicker;
+}
+
+CUltimateAutoPlayWindow* CSystem::GetUI_UltimateAutoPlay() const
+{
+    return m_pUltimateAutoPlay;
 }

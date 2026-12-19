@@ -55,6 +55,7 @@ void CSceneUICoordinator::Release()
     g_CreditWin.Release();
     g_ServerMsgWin.Release();
     g_ServerSelWin.Release();
+    g_ServerSelWin.ShutdownLauncherInfoFetch();
     g_MsgWin.Release();
     g_SysMenuWin.Release();
     g_CharSelMainWin.Release();

@@ -37,23 +37,34 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     /// <inheritdoc/>
     public async ValueTask<HNMO.DataModel.Entities.AccountState?> AuthenticateAsync(string loginName, string password, CancellationToken cancellationToken = default)
     {
-        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
-        var account = allAccounts.FirstOrDefault(a => a.LoginName == loginName && BCrypt.Net.BCrypt.Verify(password, a.PasswordHash));
-        return account?.State;
+        var allAccounts = (await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(a => string.Equals(a.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var candidate = allAccounts.FirstOrDefault(a => a.LoginName == loginName) ?? (allAccounts.Count == 1 ? allAccounts[0] : null);
+        return candidate is not null && BCrypt.Net.BCrypt.Verify(password, candidate.PasswordHash)
+            ? candidate.State
+            : null;
     }
 
     /// <inheritdoc/>
     public async ValueTask<HNMO.DataModel.Entities.Account?> GetAccountByLoginNameAsync(string loginName, string password, CancellationToken cancellationToken = default)
     {
-        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
-        return allAccounts.FirstOrDefault(account => account.LoginName == loginName && BCrypt.Net.BCrypt.Verify(password, account.PasswordHash));
+        var allAccounts = (await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(a => string.Equals(a.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        var candidate = allAccounts.FirstOrDefault(a => a.LoginName == loginName) ?? (allAccounts.Count == 1 ? allAccounts[0] : null);
+        return candidate is not null && BCrypt.Net.BCrypt.Verify(password, candidate.PasswordHash)
+            ? candidate
+            : null;
     }
 
     /// <inheritdoc/>
     public async ValueTask<HNMO.DataModel.Entities.Account?> GetAccountByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
     {
-        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
-        return allAccounts.FirstOrDefault(account => account.LoginName == loginName);
+        var allAccounts = (await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false))
+            .Where(a => string.Equals(a.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return allAccounts.FirstOrDefault(account => account.LoginName == loginName) ?? allAccounts.FirstOrDefault();
     }
 
     /// <inheritdoc/>
@@ -415,10 +426,34 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     /// <inheritdoc />
     public async ValueTask<Guid?> GetAccountIdByLoginNameAsync(string loginName, CancellationToken cancellationToken = default)
     {
+        var accounts = (await this.Provider.GetRepository<Account>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false))
+            .Where(account => string.Equals(account.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        return (accounts.FirstOrDefault(account => account.LoginName == loginName) ?? accounts.FirstOrDefault())?.Id;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> AccountLoginNameExistsAsync(string loginName, Guid? excludeAccountId = null, CancellationToken cancellationToken = default)
+    {
         var accounts = await this.Provider.GetRepository<Account>()
             .GetAllAsync(cancellationToken)
             .ConfigureAwait(false);
-        return accounts.FirstOrDefault(account => account.LoginName == loginName)?.Id;
+        return accounts.Any(account =>
+            string.Equals(account.LoginName, loginName, StringComparison.OrdinalIgnoreCase)
+            && (excludeAccountId == null || account.GetId() != excludeAccountId.Value));
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<bool> CharacterNameExistsAsync(string characterName, Guid? excludeCharacterId = null, CancellationToken cancellationToken = default)
+    {
+        var characters = await this.Provider.GetRepository<Character>()
+            .GetAllAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return characters.Any(character =>
+            string.Equals(character.Name, characterName, StringComparison.OrdinalIgnoreCase)
+            && (excludeCharacterId == null || character.GetId() != excludeCharacterId.Value));
     }
 
     /// <inheritdoc />

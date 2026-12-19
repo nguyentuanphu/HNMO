@@ -295,8 +295,8 @@ test('Bug 4: AccountVip scopes storage per realm, resets across realm switches, 
     });
 
     await vip.open();
-    assert.ok(store.has('hnmo.vip.operation.ANN.s6'), `Expected realm-scoped storage key hnmo.vip.operation.ANN.s6, keys=${[...store.keys()].join(',')}`);
-    assert.equal(store.has('hnmo.vip.operation.ANN'), false, 'Expected legacy shared storage key not to leak across realms');
+    assert.ok(store.has('hnmo.vip.operation.ANN'), `Expected s6 operation storage key hnmo.vip.operation.ANN, keys=${[...store.keys()].join(',')}`);
+    assert.equal(store.has('hnmo.vip.operation.classic.ANN'), false, 'Expected Classic realm storage key not to inherit s6 pending op');
 
     globalThis.location = new URL('https://host.test/account.html?season=classic');
     vip.reset();

@@ -34,9 +34,9 @@ jobs:
           cd client
           cmake --preset windows-x64 -DBUILD_TESTING=ON
           cmake --build --preset windows-x64-release
-      - name: Run CTest ([data])
+      - name: Run CTest ([data] and [i265])
         working-directory: client/out/build/windows-x64
-        run: ctest -C Release --output-on-failure -R "\[data\]"
+        run: ctest -C Release --output-on-failure -R "\[data\]|\[i265\]"
 
   macos:
     strategy:
@@ -65,6 +65,6 @@ jobs:
         run: |
           cmake --preset ${{ matrix.preset }} -DBUILD_TESTING=ON
           cmake --build --preset ${{ matrix.build_preset }}
-      - name: Run CTest ([data])
+      - name: Run CTest ([data] and [i265])
         working-directory: client/out/build/${{ matrix.preset }}
-        run: ctest -C Release --output-on-failure -R "\[data\]"
+        run: ctest -C Release --output-on-failure -R "\[data\]|\[i265\]"
