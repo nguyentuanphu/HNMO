@@ -43,7 +43,7 @@ test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no 
     createElement: (tag) => {
       const attrs = {};
       const children = [];
-      return {
+      const el = {
         tagName: tag.toUpperCase(),
         className: '',
         hidden: false,
@@ -62,6 +62,7 @@ test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no 
         get nextElementSibling() { return null; },
         get previousElementSibling() { return null; },
       };
+      return el;
     },
   };
   try {
@@ -82,7 +83,6 @@ test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no 
     globalThis.document = prevDoc;
   }
 });
-
 test('mountSeasonChooser hides S6 & S9 columns in Classic-only mode and renders Classic servers cleanly', () => {
   const created = [];
   const prevDoc = globalThis.document;

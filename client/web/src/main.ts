@@ -154,7 +154,7 @@ import type { Character } from './game/characters.js';
 import type { EquipmentAppearance, EquipmentSlotName } from './game/items.js';
 import type { CharacterListEntry } from './net/session.js';
 import { Connection } from './net/connection.js';
-import { refreshInitialDiscovery, realmDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
+import { realmDiscovery, refreshInitialDiscovery, routeOf, type RealmDiscovery, type RealmKey } from './net/realmDiscovery.js';
 import { read } from './net/packets.js';
 import { clearResumePlan, loadResumePlan, Reconnector, saveResumePlan, type ResumePlan } from './net/reconnect.js';
 import { ReconnectDialog, type ReconnectStep } from './ui/reconnectDialog.js';
@@ -1911,7 +1911,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && home!.column === 's9' ? 's9' : undefined });
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && (home!.column === 's9' || home!.column === 'classic') ? home!.column : undefined });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);

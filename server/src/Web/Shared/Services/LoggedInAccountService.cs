@@ -117,7 +117,7 @@ public class LoggedInAccountService : IDataService<LoggedInAccount>, ISupportDat
                         }
                         else
                         {
-                            BanManagerService.Default.Issue(
+                            BanManagerService.SharedDefault.Issue(
                                 BanTargetKind.AccountBan,
                                 account.LoginName,
                                 reasonEn,

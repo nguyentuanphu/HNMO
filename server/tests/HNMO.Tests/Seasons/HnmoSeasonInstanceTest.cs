@@ -20,7 +20,9 @@ public class HnmoSeasonInstanceTest
     /// <param name="expected">The season.</param>
     [TestCase(null, "s6")]
     [TestCase("", "s6")]
+    [TestCase("  ", "s6")]
     [TestCase("s6", "s6")]
+    [TestCase("S6", "s6")]
     [TestCase("S9", "s9")]
     [TestCase(" s9 ", "s9")]
     [TestCase("arena", "arena")]
@@ -36,7 +38,7 @@ public class HnmoSeasonInstanceTest
     /// <param name="value">The invalid season key.</param>
     [TestCase("season9")]
     [TestCase("unknown")]
-    public void UnknownNonEmptySeasonThrows(string value)
+    public void UnknownNonEmptySeasonFailsClosed(string value)
     {
         Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.Parse(value));
     }

@@ -55,6 +55,11 @@ public static class HnmoSeasonInstance
     /// <summary>Gets all canonical database names (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, <c>hnmo_classic</c>).</summary>
     public static IReadOnlyList<string> AllDatabases { get; } =
         AllSeasons.Select(s => s.DatabaseName).ToArray();
+
+    /// <summary>
+    /// Gets a value indicating whether standalone Classic realm configurations are admitted.
+    /// </summary>
+    public static bool SupportsClassicStandalone => true;
     /// <summary>Gets the season of this program, read once from <see cref="EnvironmentVariableName"/>.</summary>
     public static string Current { get; } = Parse(Environment.GetEnvironmentVariable(EnvironmentVariableName));
 
@@ -79,7 +84,13 @@ public static class HnmoSeasonInstance
     /// <returns><c>true</c> if <paramref name="value"/> matched one of the four canonical keys.</returns>
     public static bool TryParse(string? value, out string canonical)
     {
-        switch (value?.Trim().ToLowerInvariant())
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            canonical = string.Empty;
+            return false;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
         {
             case SeasonSix:
                 canonical = SeasonSix;
@@ -112,12 +123,9 @@ public static class HnmoSeasonInstance
             return SeasonSix;
         }
 
-        if (TryParse(value, out var canonical))
-        {
-            return canonical;
-        }
-
-        throw new ArgumentException($"Unknown season key '{value.Trim()}'.", nameof(value));
+        return TryParse(value, out var canonical)
+            ? canonical
+            : throw new ArgumentException($"Unknown season key '{value.Trim()}'. Supported values: 's6', 's9', 'arena', or 'classic'.", nameof(value));
     }
 
     /// <summary>Returns the canonical database name for <paramref name="season"/> (<c>hnmo</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, or <c>hnmo_classic</c>).</summary>
@@ -253,21 +261,44 @@ public static class HnmoSeasonInstance
 
     /// <summary>
     /// Returns whether <paramref name="season"/> should open its GameServer/ChatServer listeners and register playable
-    /// game servers on ConnectServer. When <see cref="HostSettings.SeasonSixEnabled"/> is <c>false</c>, S6.3 runs as
-    /// AdminPanel + services only (<c>false</c>).
+    /// game servers on ConnectServer, enforcing enabled switches, Arena S6+S9 rule, and 1-season vs. Hub-linked/verified-grandfathered admission.
     /// </summary>
     /// <param name="settings">Host settings.</param>
     /// <param name="season">Season key (null defaults to <see cref="Current"/>).</param>
+    /// <param name="isHubLinked">Whether the host folder holds a verified HNMO Hub account link.</param>
     /// <returns><c>true</c> if game servers should start and accept logins.</returns>
-    public static bool IsPlayableSeason(HostSettings? settings, string? season = null)
+    public static bool IsPlayableSeason(HostSettings? settings, string? season = null, bool isHubLinked = false)
     {
         var canonical = string.IsNullOrWhiteSpace(season) ? Current : Parse(season);
         if (settings is null)
         {
+            return canonical == SeasonSix;
+        }
+
+        if (!IsEnabled(settings, canonical))
+        {
+            return false;
+        }
+
+        if (canonical == Arena && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        {
+            return false;
+        }
+
+        if (canonical == Classic && !SupportsClassicStandalone)
+        {
+            return false;
+        }
+
+        var enabled = EnabledPlayableSeasons(settings);
+        if (enabled.Count <= SeasonAdmissionRules.UnlinkedMaxSeasons
+            || isHubLinked
+            || string.Equals(canonical, GetPrimaryPlayableSeason(settings), StringComparison.OrdinalIgnoreCase))
+        {
             return true;
         }
 
-        return canonical != SeasonSix || settings.SeasonSixEnabled;
+        return HostSettingsStore.IsGrandfatheredAllowedFor(settings, canonical);
     }
 
     /// <summary>
@@ -308,4 +339,25 @@ public static class HnmoSeasonInstance
         int AdminPortOffset,
         string DatabaseName,
         string LogFileName);
+
+    /// <summary>
+    /// Returns whether the current instance owns folder-wide shared tasks (such as hub reports and licence polling):
+    /// Season 6.3 when enabled (or when settings are missing), or the active primary regular season when Season 6.3 is off.
+    /// </summary>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when this process is the primary hub-reporting instance.</returns>
+    public static bool IsPrimaryHubInstance(HostSettings? settings = null)
+        => IsPrimaryHubInstance(Current, settings);
+
+    /// <summary>
+    /// Returns whether <paramref name="currentSeason"/> owns folder-wide shared tasks given <paramref name="settings"/>.
+    /// </summary>
+    /// <param name="currentSeason">The running season key (e.g. <see cref="SeasonSix"/> or <see cref="SeasonNine"/>).</param>
+    /// <param name="settings">Optional loaded host settings.</param>
+    /// <returns><see langword="true"/> when <paramref name="currentSeason"/> matches the primary active season.</returns>
+    public static bool IsPrimaryHubInstance(string currentSeason, HostSettings? settings = null)
+    {
+        var primary = settings?.GetPrimarySeason() ?? SeasonSix;
+        return string.Equals(currentSeason, primary, StringComparison.OrdinalIgnoreCase);
+    }
 }

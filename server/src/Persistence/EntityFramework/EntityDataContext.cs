@@ -41,6 +41,12 @@ public class EntityDataContext : ExtendedTypeContext
     internal GameConfiguration? CurrentGameConfiguration { get; set; }
 
     /// <summary>
+    /// Gets or sets an optional explicit connection string overriding the configured realm connection
+    /// (used to target the shared <c>hnmo</c> database from secondary realm processes).
+    /// </summary>
+    internal string? ConnectionStringOverride { get; set; }
+
+    /// <summary>
     /// Gets the persistent Castle Siege state.
     /// </summary>
     internal DbSet<CastleSiegeData> CastleSiegeData => this.Set<CastleSiegeData>();

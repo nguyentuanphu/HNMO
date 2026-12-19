@@ -45,6 +45,15 @@
 @code {
     private IReadOnlyList<SeasonPanel> _panels = [];
 
+    private static string OffHint(string season) => season switch
+    {
+        HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.SeasonSix => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đang tắt. Bật trong Các Season & Thế giới."
+            : "Off. Switch it on in Seasons settings.",
+        _ => Resources.SeasonNineOff,
+    };
+
     /// <inheritdoc />
     protected override void OnInitialized()
     {

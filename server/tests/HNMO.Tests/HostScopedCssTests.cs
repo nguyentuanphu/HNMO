@@ -9,7 +9,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 
 /// <summary>
-/// Verifies that host applications (<c>HNMO.Startup</c>, <c>HNMO.GameServer.Host</c>) serve
+/// Verifies that <c>HNMO.Startup</c> serves
 /// <c>{Host}.styles.css</c> along with <c>Sdk.Razor</c> scoped <c>.bundle.scp.css</c> assets
 /// and valid relative preload headers both at <c>/</c> and behind reverse-proxy path bases.
 /// </summary>
@@ -26,8 +26,6 @@ public sealed class HostScopedCssTests
     /// <param name="expectedBundles">Expected RCL bundle routes.</param>
     [TestCase("HNMO.Startup", "/", new[] { "HNMO.Web.AdminPanel", "HNMO.Web.ItemEditor", "HNMO.Web.Map", "HNMO.Web.Shared" })]
     [TestCase("HNMO.Startup", "/admin/", new[] { "HNMO.Web.AdminPanel", "HNMO.Web.ItemEditor", "HNMO.Web.Map", "HNMO.Web.Shared" })]
-    [TestCase("HNMO.GameServer.Host", "/", new[] { "HNMO.Web.ItemEditor", "HNMO.Web.Map", "HNMO.Web.Shared" })]
-    [TestCase("HNMO.GameServer.Host", "/gameServer/0/", new[] { "HNMO.Web.ItemEditor", "HNMO.Web.Map", "HNMO.Web.Shared" })]
     public void HostStylesheetsAndRclBundlesResolveWithinPathBase(string hostAssembly, string pathBase, string[] expectedBundles)
     {
         var manifestPath = Path.Combine(TestContext.CurrentContext.TestDirectory, $"{hostAssembly}.staticwebassets.endpoints.json");

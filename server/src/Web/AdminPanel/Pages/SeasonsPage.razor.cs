@@ -38,6 +38,7 @@ public partial class SeasonsPage : IDisposable
     private bool _initialClassic;
     private bool _needsRestart;
     private bool _confirmRestart;
+    private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
@@ -75,14 +76,9 @@ public partial class SeasonsPage : IDisposable
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
         this._initialClassic = this._settings.ClassicEnabled;
-        this._initialSettingsSnapshot = new HostSettings
-        {
-            SeasonSixEnabled = this._settings.SeasonSixEnabled,
-            SeasonNineEnabled = this._settings.SeasonNineEnabled,
-            ArenaEnabled = this._settings.ArenaEnabled,
-            ClassicEnabled = this._settings.ClassicEnabled,
-            GrandfatheredMultiSeason = this._settings.GrandfatheredMultiSeason,
-        };
+        this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
+            || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
+        this._initialSettingsSnapshot = CloneSeasonSettingsSnapshot(this._settings);
         this.RefreshPanels();
         if (this.IsHostComputer)
         {
@@ -99,11 +95,20 @@ public partial class SeasonsPage : IDisposable
     }
 
 
+    private static HostSettings CloneSeasonSettingsSnapshot(HostSettings source) =>
+        source.CloneAdmissionSnapshot();
+
     private bool IsSeasonSwitchDisabledByHubLimit(string season)
     {
-        if (this._settings is null || this._hubLinkStatus.IsLinked || this._settings.GrandfatheredMultiSeason)
+        if (this._settings is null || this._hubLinkStatus.IsLinked)
         {
             return false;
+        }
+
+        if (this._settings.GrandfatheredMultiSeason
+            && this._settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
+        {
+            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(this._settings, season);
         }
 
         if (season == HnmoSeasonInstance.Arena)
@@ -126,6 +131,66 @@ public partial class SeasonsPage : IDisposable
         string.Equals(downReason, SeasonAdmissionRules.HubLinkRequiredDownReason, StringComparison.OrdinalIgnoreCase)
             ? Resources.SeasonsHubLimitToggleHint
             : downReason;
+
+    private void OnSeasonSixToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.SeasonSixEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void OnSeasonNineToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.SeasonNineEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void OnArenaToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.ArenaEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void OnClassicToggled(bool value)
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._settings.ClassicEnabled = value;
+        this.ValidateSeasonSelection();
+    }
+
+    private void ValidateSeasonSelection()
+    {
+        if (this._settings is null)
+        {
+            return;
+        }
+
+        this._errors.Clear();
+        this._statusMessage = null;
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        foreach (var issue in HostSettingsValidator.ValidateRealmCombination(this._settings, isHubLinked: this._hubLinkStatus.IsLinked))
+        {
+            this._errors.Add(isVi ? issue.MessageVi : issue.MessageEn);
+        }
+    }
 
     private string FormatPorts(int connectPort, int adminPort) =>
         string.Format(CultureInfo.CurrentUICulture, Resources.SeasonsPortsSummary, connectPort, adminPort);
@@ -187,6 +252,7 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
+        var previousDiskSettings = this.SettingsService.Load();
         await this.SettingsService.SaveAsync(this._settings, newDatabasePassword: null).ConfigureAwait(false);
         var seasonsChanged = this._settings.SeasonSixEnabled != this._initialSeasonSix
             || this._settings.SeasonNineEnabled != this._initialSeasonNine
@@ -211,11 +277,10 @@ public partial class SeasonsPage : IDisposable
                 if (!resp.IsSuccessStatusCode)
                 {
                     var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    var errText = TryExtractLauncherError(body);
-                    if (!string.IsNullOrWhiteSpace(errText))
-                    {
-                        this._errors.Add(errText);
-                    }
+                    var refusal = TryExtractLauncherError(body)
+                        ?? L("Could not sync realm settings with the launcher.", "Không thể đồng bộ cài đặt realm với trình khởi chạy.");
+                    this._errors.Add(refusal);
+                    await this.SettingsService.SaveAsync(previousDiskSettings, newDatabasePassword: null).ConfigureAwait(false);
                 }
             }
             catch
@@ -234,19 +299,13 @@ public partial class SeasonsPage : IDisposable
 
         if (this._errors.Count == 0)
         {
-            this._initialSettingsSnapshot = new HostSettings
-            {
-                SeasonSixEnabled = this._settings.SeasonSixEnabled,
-                SeasonNineEnabled = this._settings.SeasonNineEnabled,
-                ArenaEnabled = this._settings.ArenaEnabled,
-                ClassicEnabled = this._settings.ClassicEnabled,
-                GrandfatheredMultiSeason = this._settings.GrandfatheredMultiSeason,
-            };
+            this._initialSettingsSnapshot = CloneSeasonSettingsSnapshot(this._settings);
             this._needsRestart = seasonsChanged && !syncedWithLauncher;
+            this._settings.ArenaAutoDisabledOnLoad = false;
+            this._arenaAutoDisabledNotice = false;
             this._statusMessage = Resources.SeasonsSaved;
             this.RefreshPanels();
         }
-
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
         this.EnsurePollingIfStarting();
     }
@@ -262,7 +321,7 @@ public partial class SeasonsPage : IDisposable
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{launcherPort}/api/control/realms/{Uri.EscapeDataString(season)}/restart");
             if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
             {
@@ -274,28 +333,32 @@ public partial class SeasonsPage : IDisposable
             string? opState = null;
             string? opId = null;
             string? opError = null;
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             if (!string.IsNullOrWhiteSpace(text))
             {
                 try
                 {
                     using var doc = JsonDocument.Parse(text);
-                    opState = doc.RootElement.TryGetProperty("state", out var st) ? st.GetString() : null;
+                    opState = (doc.RootElement.TryGetProperty("state", out var st) ? st.GetString() : null)
+                        ?? (doc.RootElement.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
                     opId = doc.RootElement.TryGetProperty("operationId", out var idEl) ? idEl.GetString() : null;
-                    opError = doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null;
+                    opError = (doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null)
+                        ?? TryExtractLocalizedError(text, isVi);
                 }
                 catch (JsonException)
                 {
                 }
             }
 
-            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             if (!resp.IsSuccessStatusCode || string.Equals(opState, "failed", StringComparison.OrdinalIgnoreCase))
             {
                 this._statusMessage = null;
                 this._errors.Add(TryExtractLauncherError(text) ?? opError ?? (isVi ? $"Khởi động lại {season.ToUpperInvariant()} thất bại." : $"Failed restarting {season.ToUpperInvariant()}."));
             }
-            else if (string.Equals(opState, "accepted", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(opId))
+            else if ((resp.StatusCode == System.Net.HttpStatusCode.Accepted || string.Equals(opState, "accepted", StringComparison.OrdinalIgnoreCase))
+                && !string.IsNullOrEmpty(opId))
             {
+                this._errors.Clear();
                 this._statusMessage = isVi
                     ? $"Đang khởi động lại {season.ToUpperInvariant()} (các realm khác vẫn chạy bình thường)."
                     : $"Restarting {season.ToUpperInvariant()} (other running realms stay up).";
@@ -303,6 +366,7 @@ public partial class SeasonsPage : IDisposable
             }
             else
             {
+                this._errors.Clear();
                 this._statusMessage = isVi
                     ? $"Đã khởi động lại {season.ToUpperInvariant()}."
                     : $"{season.ToUpperInvariant()} restarted.";
@@ -310,7 +374,11 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._errors.Add(ex.Message);
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            this._statusMessage = null;
+            this._errors.Add(isVi
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()} ({ex.Message})."
+                : $"Could not reach launcher to restart {season.ToUpperInvariant()} ({ex.Message}).");
         }
 
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
@@ -338,9 +406,10 @@ public partial class SeasonsPage : IDisposable
                     break;
                 }
 
-                await using var s = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                using var doc = await JsonDocument.ParseAsync(s).ConfigureAwait(false);
-                var st = doc.RootElement.TryGetProperty("state", out var stEl) ? stEl.GetString() : null;
+                var opText = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(opText);
+                var st = (doc.RootElement.TryGetProperty("state", out var stEl) ? stEl.GetString() : null)
+                    ?? (doc.RootElement.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
                 if (string.Equals(st, "done", StringComparison.OrdinalIgnoreCase))
                 {
                     await this.InvokeAsync(async () =>
@@ -354,7 +423,8 @@ public partial class SeasonsPage : IDisposable
 
                 if (string.Equals(st, "failed", StringComparison.OrdinalIgnoreCase))
                 {
-                    var err = doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null;
+                    var err = (doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null)
+                        ?? TryExtractLocalizedError(opText, isVi);
                     await this.InvokeAsync(async () =>
                     {
                         this._statusMessage = null;
@@ -366,10 +436,39 @@ public partial class SeasonsPage : IDisposable
                 }
             }
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            this._statusMessage = null;
+            this._errors.Add(isVi
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()}."
+                : $"Could not reach launcher to restart {season.ToUpperInvariant()}.");
         }
     }
+
+    private static string? TryExtractJsonProperty(string body, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryExtractLocalizedError(string body, bool isVi)
+        => TryExtractJsonProperty(body, isVi ? "messageVi" : "messageEn")
+            ?? TryExtractJsonProperty(body, "message")
+            ?? TryExtractLauncherError(body);
 
     private async Task FetchRealmStatusesAsync()
     {
@@ -530,7 +629,7 @@ public partial class SeasonsPage : IDisposable
         await this.RestartService.RequestRestartAsync().ConfigureAwait(false);
     }
 
-    private static string? TryExtractLauncherError(string body)
+    private static string? TryExtractLauncherError(string? body)
     {
         if (string.IsNullOrWhiteSpace(body))
         {

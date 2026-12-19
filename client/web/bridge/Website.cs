@@ -4,7 +4,6 @@ using HNMO.Interfaces;
 internal static class Website
 {
     private const int MaxProxyBodyBytes = 65_536;
-
     public static void Map(
         WebApplication app,
         PortalOptions options,
@@ -358,7 +357,6 @@ internal static class Website
             {
                 resolved = apiBaseUrl ?? options.EffectiveApiBaseUrl;
             }
-
             if (string.IsNullOrWhiteSpace(resolved))
             {
                 var requestedSeason = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
@@ -454,5 +452,36 @@ internal static class Website
         {
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
+    }
+
+    private static void ForwardOptional(WebApplication app, string route, string apiPath, IHttpClientFactory clients, Func<string?> resolveBaseUrl, Func<IResult> whenDisabled)
+    {
+        app.MapGet(route, async (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var baseUrl = resolveBaseUrl();
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return whenDisabled();
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                var source = new Uri(new Uri(baseUrl), apiPath);
+                using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                return Results.Content(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false), "application/json");
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        });
     }
 }

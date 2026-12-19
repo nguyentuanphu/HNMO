@@ -31,7 +31,7 @@ using Microsoft.Extensions.Logging;
 [Route("api/website/account/gift-box")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
 [RequestSizeLimit(2048)]
-public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, ILoginServer loginServer, ILogger<WebsiteGiftBoxController> logger, IHnmoPlayerStateRowBackend? rows = null, TimeProvider? clock = null) : ControllerBase
+public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, ILoginServer loginServer, ILogger<WebsiteGiftBoxController> logger, IHnmoPlayerStateRowBackend? rows = null, TimeProvider? clock = null, ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly IHnmoPlayerStateRowBackend? _injectedRows = rows;
@@ -51,17 +51,8 @@ public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persist
     [HttpPost("collect")]
     public Task<IActionResult> CollectAsync([FromBody] WebsiteGiftBoxRequest request) => this.HandleAsync(request, true);
 
-    private static async ValueTask<Account?> AuthenticateAsync(IPlayerContext context, WebsiteGiftBoxRequest request, CancellationToken token)
-    {
-        if (request.LoginName is not { Length: > 0 and <= 10 } login || request.Password is not { Length: > 0 and <= 20 } password)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(login, token).ConfigureAwait(false);
-        return account is { IsBot: false, State: not AccountState.Banned and not AccountState.TemporarilyBanned, PasswordHash.Length: > 0 }
-            && BCrypt.Net.BCrypt.Verify(password, account.PasswordHash) ? account : null;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, WebsiteGiftBoxRequest request, CancellationToken token)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, request.LoginName, request.Password, token);
 
     private async Task<IActionResult> HandleAsync(WebsiteGiftBoxRequest request, bool collect)
     {
@@ -82,7 +73,7 @@ public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persist
             var game = await configurations.GetOwnerAsync(Guid.Empty, token).ConfigureAwait(false);
             var box = new GiftBoxDispatch(this.Rows);
             using var initial = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(initial, request, token).ConfigureAwait(false) is not { } account)
+            if (await this.AuthenticateAsync(initial, game, request, token).ConfigureAwait(false) is not { } account)
             {
                 return this.Unauthorized(new { error = "login" });
             }
@@ -99,7 +90,7 @@ public sealed class WebsiteGiftBoxController(IPersistenceContextProvider persist
             }
 
             using var owned = persistence.CreateNewPlayerContext(game);
-            if (await AuthenticateAsync(owned, request, token).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
+            if (await this.AuthenticateAsync(owned, game, request, token).ConfigureAwait(false) is not { } current || current.GetId() != account.GetId())
             {
                 return this.Unauthorized(new { error = "login" });
             }

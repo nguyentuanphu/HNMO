@@ -11,4 +11,6 @@ namespace HNMO.Web.AdminPanel.API;
 /// <param name="LevelId">The selected configured level.</param>
 /// <param name="Days">The selected configured duration.</param>
 /// <param name="OfferToken">The reviewed server offer version.</param>
-public sealed record WebsiteVipRequest(string? LoginName, string? Password, Guid? OperationId = null, int LevelId = 0, int Days = 0, string? OfferToken = null);
+/// <param name="Realm">Optional pinned target realm identifier (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
+/// <param name="Season">Optional pinned target season query alias.</param>
+public sealed record WebsiteVipRequest(string? LoginName, string? Password, Guid? OperationId = null, int LevelId = 0, int Days = 0, string? OfferToken = null, string? Realm = null, string? Season = null);

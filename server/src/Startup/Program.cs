@@ -128,11 +128,50 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
     /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
-    public static bool ShouldStartGameServersForCurrentSeason(HNMO.Interfaces.HostSettings? settings = null, string? season = null)
+    public static bool ShouldStartGameServersForCurrentSeason(
+        HNMO.Interfaces.HostSettings? settings = null,
+        string? season = null,
+        bool? isHubLinked = null)
     {
-        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(
-            HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season);
+        var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        bool linked;
+        if (isHubLinked.HasValue)
+        {
+            linked = isHubLinked.Value;
+        }
+        else if (settings is null)
+        {
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
+            linked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        }
+        else
+        {
+            linked = false;
+        }
+
+        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+    }
+
+    /// <summary>
+    /// Validates <c>HNMO_SEASON</c> before touching <see cref="HnmoSeasonInstance.Current"/> so an invalid typo exits
+    /// with a clear localized error message instead of throwing <see cref="TypeInitializationException"/>.
+    /// </summary>
+    /// <param name="rawSeason">Raw <c>HNMO_SEASON</c> value.</param>
+    /// <param name="errorMessage">Clear human-readable failure message when invalid.</param>
+    /// <returns><see langword="true"/> when empty or canonical; otherwise <see langword="false"/>.</returns>
+    internal static bool TryValidateRequestedSeason(string? rawSeason, out string errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(rawSeason) || HNMO.Interfaces.HnmoSeasonInstance.TryParse(rawSeason, out _))
+        {
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        var trimmed = rawSeason.Trim();
+        errorMessage = $"Invalid {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}'. Supported values: 's6', 's9', 'arena', or 'classic'. / "
+            + $"Giá trị {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}' không hợp lệ. Chỉ hỗ trợ: 's6', 's9', 'arena', hoặc 'classic'.";
+        return false;
     }
 
     /// <summary>
@@ -141,6 +180,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        if (!TryValidateRequestedSeason(
+                Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName),
+                out var invalidSeasonError))
+        {
+            await Console.Error.WriteLineAsync(invalidSeasonError).ConfigureAwait(false);
+            Environment.ExitCode = 1;
+            return;
+        }
+
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
         _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
@@ -218,6 +266,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             && this._serverHost.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
         {
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
+        }
+
+        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        {
+            throw new StartupCancelledException(
+                $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
         }
 
         if (autoStart)
@@ -1240,7 +1294,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             contextProvider = await this.PrepareRepositoryProviderAsync(args.Contains("-reinit"), version, loggerFactory, changeListener).ConfigureAwait(false);
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
-            this.UseSharedAccounts();
+            await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
         }
 
@@ -1280,7 +1334,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
     /// 2026-11-19 and 2026-11-20).
     /// </summary>
-    private void UseSharedAccounts()
+    private async Task UseSharedAccountsAsync(ILoggerFactory loggerFactory, CancellationToken cancellationToken)
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
@@ -1305,7 +1359,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
-        SharedAccountStore.Current = new PostgresSharedAccountStore(builder.ToString());
+        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
+        await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+        SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
     }
 
@@ -1406,7 +1462,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
-        if (reinit || !await contextProvider.DatabaseExistsAsync().ConfigureAwait(false))
+        var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
+        var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
+        if (reinit || !databaseExists || !configurationExists)
         {
             // The database can be provisioned externally (e.g. by a Kubernetes operator,
             // infrastructure-as-code, or a managed cloud database), where the connecting role is
@@ -1418,20 +1476,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
 
             // The packaged folder's launcher creates the database empty before the server starts: it is kept and
-            // filled, not dropped. A database with any table (half built) still takes the drop-and-recreate path.
+            // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
+            // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
             var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
 
             this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
                 : dropDatabase
                     ? "The database is getting (re-)initialized..."
-                    : "Building the schema on the empty existing database (no drop/create)...");
+                    : databaseExists
+                        ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
+                        : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
             await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
-                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
             }
 
@@ -1468,7 +1529,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
         if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
         {
-            await PostgresBootstrap.EnsureSharedSchemaAsync(connString).ConfigureAwait(false);
+            await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
         }
 

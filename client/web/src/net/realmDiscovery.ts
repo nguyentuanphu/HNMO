@@ -396,7 +396,7 @@ export function realmDiscovery(): RealmDiscovery {
 export const INITIAL_DISCOVERY_BUDGET_MS = 800;
 
 /**
- * Awaits the initial realm discovery up to `budgetMs` without cancelling the background
+ * Awaits the initial realm discovery up to `budgetMs` without cancelling the
  * single-flight refresh or letting a network/JSON failure stall or abort startup.
  */
 export async function refreshInitialDiscovery(

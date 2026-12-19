@@ -5,8 +5,12 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -33,11 +37,28 @@ public static class HostSettingsStore
     /// <summary>The loopback port of the launcher owning the primary admin process.</summary>
     public const string LauncherWebPortVariableName = "HNMO_LAUNCHER_WEB_PORT";
 
+    /// <summary>Schema version stamped once when migrating legacy multi-season configurations.</summary>
+    public const int CurrentGrandfatherSchemaVersion = 1;
+
+    private const string GrandfatherSealKeyFileName = ".hnmo-settings-seal.key";
+    private const string AdmissionSealFileName = ".hnmo-admission-seal.json";
+    private const string GrandfatherHmacDomain = "HNMO-GRANDFATHER-V1";
+    private const string AdmissionSealHmacDomain = "HNMO-ADMISSION-SEAL-V1";
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
     };
+
+    private sealed class AdmissionSealDocument
+    {
+        public int Version { get; set; }
+
+        public string[] Seasons { get; set; } = [];
+
+        public string Hmac { get; set; } = string.Empty;
+    }
 
     /// <summary>
     /// Resolves the path to <c>save/hnmo-settings.json</c> from the environment or standard package layout.
@@ -73,7 +94,7 @@ public static class HostSettingsStore
             return DefaultsWhenMissing?.Invoke();
         }
 
-        return TryLoadFile(settingsPath);
+        return TryLoadFile(settingsPath, out _);
     }
 
     /// <summary>
@@ -105,8 +126,9 @@ public static class HostSettingsStore
     /// </summary>
     public static Func<HostSettings>? DefaultsWhenMissing { get; set; }
 
-    private static HostSettings? TryLoadFile(string settingsPath)
+    private static HostSettings? TryLoadFile(string settingsPath, out bool migrated)
     {
+        migrated = false;
         if (!File.Exists(settingsPath))
         {
             return null;
@@ -125,20 +147,9 @@ public static class HostSettingsStore
                     return null;
                 }
 
-                // Pre-1.0.8 files had no explicit SeasonSixEnabled / GrandfatheredMultiSeason fields; if >1 realms
-                // were already enabled on disk, mark them grandfathered so existing hosts keep running & re-saving.
+                migrated = NormalizeLoadedSettings(loaded);
                 using var doc = JsonDocument.Parse(raw);
-                var root = doc.RootElement;
-                if (root.ValueKind == JsonValueKind.Object
-                    && !root.TryGetProperty("grandfatheredMultiSeason", out _)
-                    && !root.TryGetProperty("GrandfatheredMultiSeason", out _)
-                    && !root.TryGetProperty("seasonSixEnabled", out _)
-                    && !root.TryGetProperty("SeasonSixEnabled", out _)
-                    && HnmoSeasonInstance.EnabledPlayableSeasons(loaded).Count > 1)
-                {
-                    loaded.GrandfatheredMultiSeason = true;
-                }
-
+                ApplyGrandfatherAdmissionState(loaded, settingsPath, doc.RootElement);
                 return loaded;
             }
             catch (Exception ex) when (attempt < 4 && ex is IOException or UnauthorizedAccessException)
@@ -155,6 +166,50 @@ public static class HostSettingsStore
     }
 
     /// <summary>
+    /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
+    /// with <c>ArenaEnabled = true</c> while Season 6.3 or Season 9 is disabled, meaning <c>LoadOrMigrate</c>
+    /// is holding Arena off in memory without silently rewriting the file on disk.
+    /// </summary>
+    /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
+    /// <returns><c>true</c> if a pending auto-disable notice should be shown in the UI.</returns>
+    public static bool HasPendingArenaAutoDisableNotice(string? settingsPath)
+    {
+        if (string.IsNullOrWhiteSpace(settingsPath) || !File.Exists(settingsPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var raw = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
+            return raw is not null && raw.ArenaEnabled && (!raw.SeasonSixEnabled || !raw.SeasonNineEnabled);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool NormalizeLoadedSettings(HostSettings? settings)
+    {
+        if (settings is null)
+        {
+            return false;
+        }
+
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true before SeasonSixEnabled/SeasonNineEnabled existed or were enabled.
+        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        {
+            settings.ArenaEnabled = false;
+            settings.ArenaAutoDisabledOnLoad = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Loads <see cref="HostSettings"/> from <paramref name="settingsPath"/>, migrating from legacy
     /// <c>appsettings.json</c> and <c>ConnectionSettings.xml</c> on first run.
     /// </summary>
@@ -167,9 +222,11 @@ public static class HostSettingsStore
         string? webAppSettingsPath = null,
         string? connectionSettingsXmlPath = null)
     {
-        var existing = TryLoadFile(settingsPath);
+        var existing = TryLoadFile(settingsPath, out _);
         if (existing is not null)
         {
+            // N4: Never silently rewrite the host's existing file on load; legacy 1.0.7 ArenaEnabled
+            // normalization is kept in memory and surfaced in the UI until the host saves explicitly.
             return existing;
         }
 
@@ -205,6 +262,8 @@ public static class HostSettingsStore
 
         lock (JsonOptions)
         {
+            var dir = Path.GetDirectoryName(fullPath);
+            PrepareGrandfatherFieldsForSave(dir, settings);
             var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
             try
             {
@@ -413,6 +472,363 @@ public static class HostSettingsStore
         catch
         {
             // Keep defaults if legacy ConnectionSettings.xml cannot be parsed.
+        }
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> when <paramref name="settings"/> carries a cryptographically verified
+    /// pre-1.0.8 grandfathered entitlement permitting all currently enabled playable seasons (and optional
+    /// <paramref name="targetSeason"/>). Unverified/tampered JSON flags always return <see langword="false"/>.
+    /// </summary>
+    /// <param name="settings">Loaded or proposed host settings.</param>
+    /// <param name="targetSeason">Optional canonical season key being started/checked.</param>
+    /// <returns><see langword="true"/> when verified grandfathered entitlement admits the operation.</returns>
+    public static bool IsGrandfatheredAllowedFor(HostSettings? settings, string? targetSeason = null)
+    {
+        if (settings is null
+            || !settings.GrandfatheredMultiSeason
+            || settings.VerifiedGrandfatheredSeasons is not { Count: > 1 } verified)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(targetSeason) && !verified.Contains(targetSeason))
+        {
+            return false;
+        }
+
+        return HnmoSeasonInstance.EnabledPlayableSeasons(settings).All(verified.Contains);
+    }
+
+    private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
+    {
+        var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            ClearGrandfather(loaded);
+            return;
+        }
+
+        var sealExists = TryReadVerifiedSeal(dir, out var sealedSeasons);
+        if (sealExists)
+        {
+            if (sealedSeasons is null || sealedSeasons.Length <= 1)
+            {
+                ClearGrandfather(loaded);
+                return;
+            }
+
+            var key = LoadOrCreateSealKey(dir, createIfMissing: false);
+            if (key is null)
+            {
+                ClearGrandfather(loaded);
+                return;
+            }
+
+            var hasAnyGrandfatherProp = HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
+                || HasPropertyIgnoreCase(root, "grandfatheredVersion")
+                || HasPropertyIgnoreCase(root, "grandfatheredSeasons")
+                || HasPropertyIgnoreCase(root, "grandfatheredSignature");
+            if (!hasAnyGrandfatherProp
+                && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
+                && !HasPropertyIgnoreCase(root, "classicEnabled"))
+            {
+                StampInMemory(loaded, key, sealedSeasons);
+                return;
+            }
+
+            if (VerifyEmbeddedSignature(loaded, key, sealedSeasons))
+            {
+                loaded.GrandfatheredMultiSeason = true;
+                loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+                loaded.GrandfatheredSeasons = sealedSeasons;
+                loaded.VerifiedGrandfatheredSeasons = new HashSet<string>(sealedSeasons, StringComparer.OrdinalIgnoreCase);
+                return;
+            }
+
+            ClearGrandfather(loaded);
+            return;
+        }
+
+        var genuinePre108Shape = root.ValueKind == JsonValueKind.Object
+            && !HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
+            && !HasPropertyIgnoreCase(root, "grandfatheredVersion")
+            && !HasPropertyIgnoreCase(root, "grandfatheredSeasons")
+            && !HasPropertyIgnoreCase(root, "grandfatheredSignature")
+            && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
+            && !HasPropertyIgnoreCase(root, "classicEnabled");
+        var candidate = NormalizeCanonicalSeasons(HnmoSeasonInstance.EnabledPlayableSeasons(loaded));
+        if (genuinePre108Shape
+            && candidate.Length > 1
+            && candidate.All(static s => s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena))
+        {
+            if (TryWriteVerifiedSeal(dir, candidate, out var key))
+            {
+                StampInMemory(loaded, key, candidate);
+                return;
+            }
+        }
+        else
+        {
+            _ = TryWriteVerifiedSeal(dir, [], out _);
+        }
+
+        ClearGrandfather(loaded);
+    }
+
+    private static void PrepareGrandfatherFieldsForSave(string? directory, HostSettings settings)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+        {
+            ClearGrandfather(settings);
+            return;
+        }
+
+        var sealExists = TryReadVerifiedSeal(directory, out var sealedSeasons);
+        if (!sealExists)
+        {
+            _ = TryWriteVerifiedSeal(directory, [], out _);
+            ClearGrandfather(settings);
+            return;
+        }
+
+        if (sealedSeasons is null || sealedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
+        {
+            ClearGrandfather(settings);
+            return;
+        }
+
+        var key = LoadOrCreateSealKey(directory, createIfMissing: false);
+        if (key is null)
+        {
+            ClearGrandfather(settings);
+            return;
+        }
+
+        if (settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified
+            && verified.All(sealedSeasons.Contains)
+            && sealedSeasons.All(verified.Contains))
+        {
+            StampInMemory(settings, key, sealedSeasons);
+            return;
+        }
+
+        if (VerifyEmbeddedSignature(settings, key, sealedSeasons))
+        {
+            StampInMemory(settings, key, sealedSeasons);
+            return;
+        }
+
+        ClearGrandfather(settings);
+    }
+
+    private static void ClearGrandfather(HostSettings settings)
+    {
+        settings.GrandfatheredMultiSeason = false;
+        settings.GrandfatheredVersion = 0;
+        settings.GrandfatheredSeasons = null;
+        settings.GrandfatheredSignature = null;
+        settings.VerifiedGrandfatheredSeasons = null;
+    }
+
+    private static void StampInMemory(HostSettings settings, byte[] key, string[] canonicalSeasons)
+    {
+        settings.GrandfatheredMultiSeason = true;
+        settings.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+        settings.GrandfatheredSeasons = canonicalSeasons;
+        settings.GrandfatheredSignature = ComputeHmacHex(key, GrandfatherHmacDomain, CurrentGrandfatherSchemaVersion, canonicalSeasons);
+        settings.VerifiedGrandfatheredSeasons = new HashSet<string>(canonicalSeasons, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool VerifyEmbeddedSignature(HostSettings settings, byte[] key, string[] sealedSeasons)
+    {
+        if (!settings.GrandfatheredMultiSeason
+            || settings.GrandfatheredVersion != CurrentGrandfatherSchemaVersion
+            || settings.GrandfatheredSeasons is null)
+        {
+            return false;
+        }
+
+        var candidate = NormalizeCanonicalSeasons(settings.GrandfatheredSeasons);
+        if (candidate.Length <= 1 || !candidate.All(s => sealedSeasons.Contains(s, StringComparer.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var expected = ComputeHmacHex(key, GrandfatherHmacDomain, settings.GrandfatheredVersion, candidate);
+        return ConstantTimeEqualsHex(settings.GrandfatheredSignature, expected);
+    }
+
+    private static string[] NormalizeCanonicalSeasons(IEnumerable<string>? seasons)
+    {
+        if (seasons is null)
+        {
+            return [];
+        }
+
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in seasons)
+        {
+            if (HnmoSeasonInstance.TryParse(raw, out var canonical))
+            {
+                set.Add(canonical);
+            }
+        }
+
+        return set.OrderBy(static s => s, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    private static string ComputeHmacHex(byte[] key, string domain, int version, IReadOnlyList<string> canonicalSeasons)
+    {
+        var payload = $"{domain}|{version.ToString(CultureInfo.InvariantCulture)}|{string.Join(",", canonicalSeasons)}";
+        var mac = HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(payload));
+        return Convert.ToHexString(mac).ToLowerInvariant();
+    }
+
+    private static bool ConstantTimeEqualsHex(string? a, string? b)
+    {
+        if (string.IsNullOrWhiteSpace(a) || string.IsNullOrWhiteSpace(b))
+        {
+            return false;
+        }
+
+        var bytesA = Encoding.ASCII.GetBytes(a.Trim().ToLowerInvariant());
+        var bytesB = Encoding.ASCII.GetBytes(b.Trim().ToLowerInvariant());
+        return bytesA.Length == bytesB.Length && CryptographicOperations.FixedTimeEquals(bytesA, bytesB);
+    }
+
+    private static bool HasPropertyIgnoreCase(JsonElement root, string name)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static byte[]? LoadOrCreateSealKey(string directory, bool createIfMissing)
+    {
+        var keyPath = Path.Combine(directory, GrandfatherSealKeyFileName);
+        try
+        {
+            if (File.Exists(keyPath))
+            {
+                var hex = File.ReadAllText(keyPath).Trim();
+                var decoded = Convert.FromHexString(hex);
+                return decoded.Length == 32 ? decoded : null;
+            }
+
+            if (!createIfMissing)
+            {
+                return null;
+            }
+
+            Directory.CreateDirectory(directory);
+            var generated = RandomNumberGenerator.GetBytes(32);
+            try
+            {
+                using var fs = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
+                fs.Write(ascii, 0, ascii.Length);
+                return generated;
+            }
+            catch (IOException) when (File.Exists(keyPath))
+            {
+                var decoded = Convert.FromHexString(File.ReadAllText(keyPath).Trim());
+                return decoded.Length == 32 ? decoded : null;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryReadVerifiedSeal(string directory, out string[]? sealedSeasons)
+    {
+        var sealPath = Path.Combine(directory, AdmissionSealFileName);
+        if (!File.Exists(sealPath))
+        {
+            sealedSeasons = null;
+            return false;
+        }
+
+        try
+        {
+            var key = LoadOrCreateSealKey(directory, createIfMissing: false);
+            if (key is null)
+            {
+                sealedSeasons = null;
+                return true;
+            }
+
+            var doc = JsonSerializer.Deserialize<AdmissionSealDocument>(File.ReadAllText(sealPath), JsonOptions);
+            if (doc is null || doc.Version != CurrentGrandfatherSchemaVersion)
+            {
+                sealedSeasons = null;
+                return true;
+            }
+
+            var normalized = NormalizeCanonicalSeasons(doc.Seasons);
+            var expected = ComputeHmacHex(key, AdmissionSealHmacDomain, doc.Version, normalized);
+            if (!ConstantTimeEqualsHex(doc.Hmac, expected))
+            {
+                sealedSeasons = null;
+                return true;
+            }
+
+            sealedSeasons = normalized;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            sealedSeasons = null;
+            return true;
+        }
+    }
+
+    private static bool TryWriteVerifiedSeal(string directory, string[] canonicalSeasons, out byte[] key)
+    {
+        var loadedKey = LoadOrCreateSealKey(directory, createIfMissing: true);
+        if (loadedKey is null)
+        {
+            key = [];
+            return false;
+        }
+
+        key = loadedKey;
+        var sealPath = Path.Combine(directory, AdmissionSealFileName);
+        if (File.Exists(sealPath))
+        {
+            return true;
+        }
+
+        var normalized = NormalizeCanonicalSeasons(canonicalSeasons);
+        var seal = new AdmissionSealDocument
+        {
+            Version = CurrentGrandfatherSchemaVersion,
+            Seasons = normalized,
+            Hmac = ComputeHmacHex(loadedKey, AdmissionSealHmacDomain, CurrentGrandfatherSchemaVersion, normalized),
+        };
+        try
+        {
+            var tmp = $"{sealPath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(seal, JsonOptions));
+            File.Move(tmp, sealPath, overwrite: false);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return File.Exists(sealPath);
         }
     }
 }

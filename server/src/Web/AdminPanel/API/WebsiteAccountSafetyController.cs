@@ -33,7 +33,8 @@ public sealed class WebsiteAccountSafetyController(
     IDataSource<GameConfiguration> gameConfigurationSource,
     ILoginServer loginServer,
     IServerProvider serverProvider,
-    ILogger<WebsiteAccountSafetyController> logger) : ControllerBase
+    ILogger<WebsiteAccountSafetyController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -111,7 +112,7 @@ public sealed class WebsiteAccountSafetyController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await this.AuthenticateAsync(engine, context, request.LoginName, request.Password, request.Address, true, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(engine, context, configuration, request.LoginName, request.Password, request.Address, true, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -133,7 +134,7 @@ public sealed class WebsiteAccountSafetyController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await this.AuthenticateAsync(engine, context, request.LoginName, request.Password, request.Address, false, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(engine, context, configuration, request.LoginName, request.Password, request.Address, false, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -192,7 +193,7 @@ public sealed class WebsiteAccountSafetyController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await this.AuthenticateAsync(engine, context, request.LoginName, request.Password, request.Address, false, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(engine, context, configuration, request.LoginName, request.Password, request.Address, false, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -276,7 +277,7 @@ public sealed class WebsiteAccountSafetyController(
         }
     }
 
-    private async Task<Account?> AuthenticateAsync(AccountSafetyEngine engine, IPlayerContext context, string? loginName, string? password, string? address, bool recordSuccess, CancellationToken cancellationToken)
+    private async Task<Account?> AuthenticateAsync(AccountSafetyEngine engine, IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, string? address, bool recordSuccess, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
         {
@@ -284,15 +285,22 @@ public sealed class WebsiteAccountSafetyController(
         }
 
         var login = loginName.Trim();
-        var account = await context.GetAccountByLoginNameAsync(login, password, cancellationToken).ConfigureAwait(false);
-        var ok = account is not null && !account.IsBot && account.State is not (AccountState.Banned or AccountState.TemporarilyBanned);
+        var account = await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(
+            persistence,
+            sharedPersistence,
+            context,
+            configuration,
+            login,
+            password,
+            cancellationToken).ConfigureAwait(false);
+        var ok = account is not null;
         if (!ok || recordSuccess)
         {
             engine.RecordLogin(login, string.IsNullOrWhiteSpace(address) ? null : address.Trim(), "website", ok, DateTime.UtcNow);
             Save(engine);
         }
 
-        return ok ? account : null;
+        return account;
     }
 
     private async Task<string> StateAsync(AccountSafetyEngine engine, Account account, string? result, CancellationToken cancellationToken, string? until = null)

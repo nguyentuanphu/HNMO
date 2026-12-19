@@ -292,14 +292,14 @@ public partial class ServerControl : ComponentBase, IDisposable
                 if (string.Equals(op?.State, "failed", StringComparison.OrdinalIgnoreCase))
                 {
                     this._message = null;
-                    this._error = op?.Error ?? op?.Message ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
+                    this._error = op?.Error ?? op?.Message ?? ExtractErrorDetail(rawText ?? string.Empty) ?? L("Launcher operation failed.", "Thao tác trên trình khởi chạy thất bại.");
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     return;
                 }
 
                 if (string.Equals(op?.State, "accepted", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(op?.OperationId))
                 {
-                    this._message = successMessage;
+                    this._message = L($"Accepted ({successMessage}) — waiting for completion.", $"Đã tiếp nhận ({successMessage}) — đang chờ hoàn tất.");
                     await this.RefreshAsync(false).ConfigureAwait(true);
                     this.StateHasChanged();
 
@@ -345,6 +345,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             this._error = TryReadErrorMessage(rawText ?? string.Empty)
                 ?? op?.Error
                 ?? op?.Message
+                ?? ExtractErrorDetail(rawText ?? string.Empty)
                 ?? L($"Launcher returned {(int)response.StatusCode}.", $"Trình khởi chạy trả về {(int)response.StatusCode}.");
         }
         catch (OperationCanceledException)
@@ -358,6 +359,33 @@ public partial class ServerControl : ComponentBase, IDisposable
         {
             this._busy = false;
         }
+    }
+
+    private static string? TryReadJsonString(string json, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(propertyName, out var prop) && prop.ValueKind == System.Text.Json.JsonValueKind.String
+                ? prop.GetString()
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ExtractErrorDetail(string json)
+    {
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        return TryReadJsonString(json, isVi ? "messageVi" : "messageEn")
+            ?? TryReadJsonString(json, "message");
     }
 
     private async Task CreateBackupAsync() =>

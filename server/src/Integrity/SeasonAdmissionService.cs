@@ -202,7 +202,7 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 LinkStatus: linkStatus);
         }
 
-        // Unlinked host with >1 playable seasons configured: only grandfathered hosts keep running / re-saving.
+        // Unlinked host with >1 playable seasons configured: only cryptographically verified grandfathered hosts keep running / re-saving.
         if (IsGrandfatheredAllowed(proposed, isStart ? null : current, runningRealms, targetSeason))
         {
             return new SeasonAdmissionDecision(
@@ -316,6 +316,17 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
     /// <param name="runningRealms">Currently running realm keys (unused for bypass when not grandfathered).</param>
     /// <param name="targetSeason">Optional target realm being started (unused for bypass when not grandfathered).</param>
     /// <returns><c>true</c> if the grandfathered rule admits the operation.</returns>
+    /// <summary>
+    /// Isolated grandfathered multi-season entitlement check ("never stop a running game"; existing pre-1.0.8
+    /// multi-season hosts keep running, can re-save, and can re-enable seasons from their signed original grandfathered set
+    /// without adding newly unlinked expansion realms).
+    /// Non-grandfathered unlinked hosts, tampered JSON flags, or missing/invalid HMAC proofs are strictly denied.
+    /// </summary>
+    /// <param name="proposed">Proposed or active settings.</param>
+    /// <param name="current">Previously saved settings on save (or active settings).</param>
+    /// <param name="runningRealms">Currently running realm keys (unused for bypass when not grandfathered).</param>
+    /// <param name="targetSeason">Optional target realm being started.</param>
+    /// <returns><c>true</c> if the verified grandfathered rule admits the operation.</returns>
     internal static bool IsGrandfatheredAllowed(
         HostSettings proposed,
         HostSettings? current,
@@ -323,22 +334,18 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
         string? targetSeason)
     {
         _ = runningRealms;
-        _ = targetSeason;
-        if (!proposed.GrandfatheredMultiSeason)
+        if (!HostSettingsStore.IsGrandfatheredAllowedFor(proposed, targetSeason))
         {
             return false;
         }
 
         if (current is not null)
         {
-            if (!current.GrandfatheredMultiSeason)
-            {
-                return false;
-            }
-
-            var prior = new HashSet<string>(HnmoSeasonInstance.EnabledPlayableSeasons(current), StringComparer.OrdinalIgnoreCase);
-            var next = HnmoSeasonInstance.EnabledPlayableSeasons(proposed);
-            return next.All(prior.Contains);
+            return HostSettingsStore.IsGrandfatheredAllowedFor(current)
+                && proposed.VerifiedGrandfatheredSeasons is { Count: > 1 } verifiedProposed
+                && current.VerifiedGrandfatheredSeasons is { Count: > 1 } verifiedCurrent
+                && verifiedProposed.All(verifiedCurrent.Contains)
+                && HnmoSeasonInstance.EnabledPlayableSeasons(proposed).All(verifiedProposed.Contains);
         }
 
         return true;

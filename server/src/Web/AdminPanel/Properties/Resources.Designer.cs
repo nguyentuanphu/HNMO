@@ -16265,6 +16265,27 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string ArenaAutoDisabledNotice {
+            get {
+                return ResourceManager.GetString("ArenaAutoDisabledNotice", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCaseConflictNotice {
+            get {
+                return ResourceManager.GetString("AccountCaseConflictNotice", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string AccountCaseConflictAccountsLabel {
+            get {
+                return ResourceManager.GetString("AccountCaseConflictAccountsLabel", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsPageTitle {
             get {
                 return ResourceManager.GetString("SeasonsPageTitle", resourceCulture);
@@ -16296,6 +16317,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string SeasonsPrimaryBadge {
             get {
                 return ResourceManager.GetString("SeasonsPrimaryBadge", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonSixRealmRule {
+            get {
+                return ResourceManager.GetString("SeasonSixRealmRule", resourceCulture);
             }
         }
 

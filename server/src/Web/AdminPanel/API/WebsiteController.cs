@@ -62,12 +62,14 @@ public sealed class WebsiteController(
             .Where(w => string.Equals(w.Season, season, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase))
+        if (matchingWorlds.Any(IsWorldOnline))
         {
-            return startedServers.Count > 0 && (matchingWorlds.Length == 0 || matchingWorlds.Any(IsWorldOnline));
+            return true;
         }
 
-        return matchingWorlds.Any(IsWorldOnline);
+        return string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase)
+            && startedServers.Count > 0
+            && matchingWorlds.Length == 0;
     }
 
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
@@ -154,32 +156,38 @@ public sealed class WebsiteController(
         }
 
         var configuredHostSettings = this.TryLoadHostSettings();
-        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var effectiveSettings = configuredHostSettings ?? hostSettings;
+        var s6Port = effectiveSettings.ConnectServerPort is >= 1 and <= 65535 ? effectiveSettings.ConnectServerPort : 44406;
         static int OffsetPort(int basePort, int offset, int fallback) =>
             basePort + offset is >= 1 and <= 65535 ? basePort + offset : fallback;
-        var s9Port = OffsetPort(connectPort, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
-        var arenaPort = OffsetPort(connectPort, HnmoSeasonInstance.ArenaPortOffset, 44606);
-        var classicPort = OffsetPort(connectPort, HnmoSeasonInstance.ClassicPortOffset, 44706);
+        var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
+        var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
+        var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
+        var s6Enabled = effectiveSettings.SeasonSixEnabled;
+        var s9Enabled = effectiveSettings.SeasonNineEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && s6Enabled && s9Enabled;
+        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
+        var connectPort = !s6Enabled && s9Enabled ? s9Port : (!s6Enabled && !s9Enabled && classicEnabled ? classicPort : s6Port);
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
         var currentSeason = HnmoSeasonInstance.Current;
         var seasons = new List<object>(4);
         var includeAllDefaultCatalog = configuredHostSettings is null;
-        if (includeAllDefaultCatalog || hostSettings.SeasonSixEnabled)
+        if (includeAllDefaultCatalog || s6Enabled)
         {
             seasons.Add(new
             {
                 id = HnmoSeasonInstance.SeasonSix,
                 name = "Season 6.3",
                 badge = "S6.3",
-                port = connectPort,
+                port = s6Port,
                 online = IsSeasonOnline(HnmoSeasonInstance.SeasonSix, currentSeason, started, visibleWorlds)
                     || (includeAllDefaultCatalog && started.Length > 0 && visibleWorlds.Length == 0),
             });
         }
 
-        if (includeAllDefaultCatalog || hostSettings.SeasonNineEnabled)
+        if (includeAllDefaultCatalog || s9Enabled)
         {
             seasons.Add(new
             {
@@ -191,7 +199,7 @@ public sealed class WebsiteController(
             });
         }
 
-        if (includeAllDefaultCatalog || hostSettings.ArenaEnabled)
+        if (includeAllDefaultCatalog || arenaEnabled)
         {
             seasons.Add(new
             {
@@ -203,7 +211,7 @@ public sealed class WebsiteController(
             });
         }
 
-        if (includeAllDefaultCatalog || hostSettings.ClassicEnabled)
+        if (includeAllDefaultCatalog || classicEnabled)
         {
             seasons.Add(new
             {

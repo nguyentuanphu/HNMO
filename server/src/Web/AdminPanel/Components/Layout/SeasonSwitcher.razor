@@ -37,6 +37,13 @@
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static string OffTitle(string season) => season switch
+    {
+        HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
+        _ => Resources.SeasonNineOff,
+    };
+
     private static string NameOf(string season) => season switch
     {
         HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,

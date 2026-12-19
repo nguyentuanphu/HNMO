@@ -98,6 +98,7 @@ public static class WebApplicationExtensions
         services.AddAdminReadOperations();
         services.AddSingleton(new AdminLogAccess { LocalFilesAvailable = includeMapApp });
         services.AddSingleton<SetupService>();
+        services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
@@ -261,8 +262,9 @@ public static class WebApplicationExtensions
         {
             var persistence = provider.GetRequiredService<IPersistenceContextProvider>();
             var configurations = provider.GetRequiredService<IDataSource<GameConfiguration>>();
+            var sharedPersistence = provider.GetService<ISharedPersistenceContextProvider>();
             return new WebsiteTestBankConfirmation(provider.GetRequiredService<WebsiteTestTopUpStore>(),
-                persistence, configurations, new CashShopCoinService(persistence, configurations));
+                persistence, configurations, new CashShopCoinService(persistence, configurations, sharedPersistence), sharedPersistence);
         });
         return services.AddControllers(options =>
             {

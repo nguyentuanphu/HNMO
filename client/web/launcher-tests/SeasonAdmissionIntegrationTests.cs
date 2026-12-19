@@ -18,6 +18,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -95,15 +96,20 @@ public sealed class SeasonAdmissionIntegrationTests
             var unknownRestart = await host.PostAsync("/api/control/realms/not-a-season/restart", null);
             Assert.That(unknownRestart.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
-            // Canonical classic key is recognized cleanly (currently disabled -> 409 Conflict, NOT 400 Unknown).
+            // Canonical classic key is recognized cleanly (currently disabled -> 400 seasonDisabled, NOT 400 Unknown).
             var classicDisabledStart = await host.PostAsync("/api/control/realms/classic/start", null);
-            Assert.That(classicDisabledStart.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(classicDisabledStart.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var classicDisabledBody = await classicDisabledStart.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(classicDisabledBody.GetProperty("messageKey").GetString(), Is.EqualTo("seasonDisabled"));
 
-            // S6-only start when S6 is disabled in S9-only mode must return 409 Conflict, NOT ok=true!
+            // S6-only start when S6 is disabled in S9-only mode must return 400 seasonDisabled, NOT ok=true!
             var disabledS6Start = await host.PostAsync("/api/control/realms/s6/start", null);
-            Assert.That(disabledS6Start.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(disabledS6Start.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var disabledS6Body = await disabledS6Start.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(disabledS6Body.GetProperty("messageKey").GetString(), Is.EqualTo("seasonDisabled"));
 
-            // Save unlinked S6 + S9 directly -> /api/control/start MUST reject with 409 Conflict!
+            // Save unlinked S6 + S9 directly -> /api/control/start MUST fall back via EvaluateBoot without blocking primary S6!
+            // With no Postgres/binary on disk here, EvaluateBoot accepts S6 fallback, marks S9 hub-link-required, and fails only on missing runtime.
             HostSettingsStore.Save(settingsPath, new HostSettings
             {
                 SeasonSixEnabled = true,
@@ -114,10 +120,10 @@ public sealed class SeasonAdmissionIntegrationTests
             Assert.That(statusUnlinked.GetProperty("hubLinked").GetBoolean(), Is.False);
             Assert.That(statusUnlinked.GetProperty("maxConcurrentSeasons").GetInt32(), Is.EqualTo(1));
 
-            var unlinkedMultiStart = await host.PostAsync("/api/control/start", null);
-            Assert.That(unlinkedMultiStart.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-            var unlinkedBody = await unlinkedMultiStart.Content.ReadFromJsonAsync<JsonElement>();
+            var (startStatus, unlinkedBody) = await PostAndWaitControlOutcomeAsync(host, "/api/control/start");
+            Assert.That(startStatus, Is.Not.EqualTo(HttpStatusCode.OK));
             Assert.That(unlinkedBody.GetProperty("ok").GetBoolean(), Is.False);
+            Assert.That(unlinkedBody.GetProperty("messageKey").GetString(), Is.Not.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
 
             // Syncing S9 while unlinked & S6 running refuses with 409 and sets DownReason = hub-link-required without touching disk config.
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonSix, true);
@@ -127,16 +133,17 @@ public sealed class SeasonAdmissionIntegrationTests
             var s9Snap = unlinkedSyncBody.GetProperty("realmStatuses").EnumerateArray().Single(e => e.GetProperty("season").GetString() == "s9");
             Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
 
-            // Simulate non-grandfathered unlink downgrade with 2 running realms: restart & per-realm restart refuse 409 BEFORE stopping!
+            // Simulate non-grandfathered unlink downgrade with 2 running realms: per-realm restart refuses 409 BEFORE stopping,
+            // while host /api/control/restart uses EvaluateBoot fallback (fails cleanly on serverProgramMissing -> 400, not admission).
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, true);
-            var blockedRestartAll = await host.PostAsync("/api/control/restart", null);
-            Assert.That(blockedRestartAll.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-            var restartAllBody = await blockedRestartAll.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.That(restartAllBody.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(restartAllBody.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
-
             var blockedRestartS6 = await host.PostAsync("/api/control/realms/s6/restart", null);
             Assert.That(blockedRestartS6.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            var restartS6Body = await blockedRestartS6.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.That(restartS6Body.GetProperty("messageKey").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredErrorKey));
+
+            var (restartStatus, restartAllBody) = await PostAndWaitControlOutcomeAsync(host, "/api/control/restart");
+            Assert.That(restartStatus, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(restartAllBody.GetProperty("messageKey").GetString(), Is.EqualTo("serverProgramMissing"));
 
             // Disabling S9 in settings and syncing succeeds (200 OK) while Hub-linked status reflects maxConcurrentSeasons=4.
             launcher.MarkRealmRunningForTest(HnmoSeasonInstance.SeasonNine, false);
@@ -267,6 +274,315 @@ public sealed class SeasonAdmissionIntegrationTests
             StopPostgresCluster(bin, databaseDir);
             DeleteFolder(root);
         }
+    }
+
+    /// <summary>
+    /// Major 1: toggling Season 6.3 off/on at runtime via <c>/api/control/seasons/sync</c> stops S6 and starts S9,
+    /// then stops S9 and starts S6 again without leaking processes or open ports.
+    /// </summary>
+    [Test]
+    public async Task RuntimeSeasonSixSwitchStopsAndStartsRealmsOnSyncAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: false,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var current = HostSettingsStore.TryLoad(settingsPath)!;
+        current.SeasonSixEnabled = false;
+        current.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, current);
+
+        using var toS9Resp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(toS9Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.False, "Disabling S6 at runtime must close S6 ports");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.True, "Switching S6->S9 must start S9");
+
+        current = HostSettingsStore.TryLoad(settingsPath)!;
+        current.SeasonSixEnabled = true;
+        current.SeasonNineEnabled = false;
+        HostSettingsStore.Save(settingsPath, current);
+
+        using var toS6Resp = await env.Http.PostAsync("/api/control/seasons/sync", null).ConfigureAwait(false);
+        Assert.That(toS6Resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False, "Switching S9->S6 must stop S9");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Switching S9->S6 must start S6");
+    }
+
+    /// <summary>
+    /// Major 2: unexpected crash auto-restart enforces admission before respawning secondary realms and sets <c>hub-link-required</c>.
+    /// </summary>
+    [Test]
+    public async Task CrashAutoRestartRefusesUnadmittedSecondaryAndSetsHubLinkRequiredDownReasonAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        // Revoke Hub link at runtime and simulate S9 crashing -> wait for crash watch handler to record incident so it cannot
+        // later overwrite DownReason, then run auto-restart admission path -> refuses respawn and marks hub-link-required.
+        env.Launcher.OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(false, null, null, [], null, "unlinked");
+        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+        using (var proc = Process.GetProcessById(s9Pid))
+        {
+            proc.Kill(entireProcessTree: true);
+            await proc.WaitForExitAsync().ConfigureAwait(false);
+        }
+
+        var incidentDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+        while (DateTime.UtcNow < incidentDeadline && CrashWatchStore.ListIncidents(env.SaveDir).Count == 0)
+        {
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        await env.Launcher.TryAutoRestartSecondaryForTestAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+
+        var status = await env.Http.GetFromJsonAsync<JsonElement>("/api/control/status").ConfigureAwait(false);
+        var s9Snap = status.GetProperty("realmStatuses").EnumerateArray().Single(e => e.GetProperty("season").GetString() == "s9");
+        Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+    }
+
+    /// <summary>
+    /// Major 3: unlinked multi-season <c>/api/control/start</c> and <c>/api/control/restart</c> use primary fallback
+    /// without mutating disk config or locking out the host AdminPanel.
+    /// </summary>
+    [Test]
+    public async Task UnlinkedMultiSeasonStartAndRestartFallBackToPrimaryAndNeverLockOutAdminPanelAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: false,
+            hubLinked: false).ConfigureAwait(false);
+
+        var (startStatus, startBody) = await PostAndWaitControlOutcomeAsync(env.Http, "/api/control/start").ConfigureAwait(false);
+        Assert.That(startStatus, Is.EqualTo(HttpStatusCode.OK), startBody.ToString());
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True, "Primary S6 and AdminPanel must come up");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False, "Secondary S9 stays off until linked");
+
+        var status = await env.Http.GetFromJsonAsync<JsonElement>("/api/control/status").ConfigureAwait(false);
+        var s9Snap = status.GetProperty("realmStatuses").EnumerateArray().Single(e => e.GetProperty("season").GetString() == "s9");
+        Assert.That(s9Snap.GetProperty("downReason").GetString(), Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+
+        var onDiskAfterStart = HostSettingsStore.TryLoad(Path.Combine(env.SaveDir, HostSettingsStore.FileName))!;
+        Assert.That(onDiskAfterStart.SeasonSixEnabled, Is.True);
+        Assert.That(onDiskAfterStart.SeasonNineEnabled, Is.True, "Disk multi-season configuration must stay intact");
+
+        var (restartStatus, restartBody) = await PostAndWaitControlOutcomeAsync(env.Http, "/api/control/restart").ConfigureAwait(false);
+        Assert.That(restartStatus, Is.EqualTo(HttpStatusCode.OK), restartBody.ToString());
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+    }
+
+    /// <summary>
+    /// Major 6: Arena requires S6 and S9 RUNNING (409 when S9 stopped, cascades cleanly when S9 stops/crashes),
+    /// and failed stop endpoint calls never return 200 OK.
+    /// </summary>
+    [Test]
+    public async Task ArenaRequiresS6AndS9RunningCascadesOnStopAndFailedStopReturnsNon200Async()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            hubLinked: true).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        // Stop S6 while Arena is enabled -> endpoint refuses with 400 (NEVER 200!).
+        using var refusedStopS6 = await env.Http.PostAsJsonAsync("/api/control/realms/s6/stop", new { }).ConfigureAwait(false);
+        Assert.That(refusedStopS6.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+        // Stop S9 internally -> Arena must cascade-stop cleanly; subsequent /api/control/realms/arena/start returns 409.
+        Assert.That(await env.Launcher.StopRealmAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false), Is.True);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when S9 stops");
+
+        using var deniedArenaStart = await env.Http.PostAsJsonAsync("/api/control/realms/arena/start", new { }).ConfigureAwait(false);
+        Assert.That(deniedArenaStart.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var deniedBody = await deniedArenaStart.Content.ReadAsStringAsync().ConfigureAwait(false);
+        Assert.That(deniedBody, Does.Contain("arenaRequiresRunningRealms"));
+
+        // Start S9 and Arena again -> unexpected S9 crash also cascades stop to Arena.
+        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.SeasonNine).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That((await env.Launcher.StartRealmOutcomeAsync(HnmoSeasonInstance.Arena).ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+        using (var s9Proc = Process.GetProcessById(s9Pid))
+        {
+            s9Proc.Kill(entireProcessTree: true);
+            await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+        }
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTime.UtcNow < deadline && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false))
+        {
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("arena"), CancellationToken.None).ConfigureAwait(false), Is.False, "Arena must cascade stop when S9 crashes");
+    }
+
+    /// <summary>
+    /// Minor 8: Escrow and Stripe test-topup webhooks route through active primary AdminPanel when S6.3 is disabled.
+    /// </summary>
+    [Test]
+    public async Task WebsiteEscrowAndStripeWebhooksRouteToActivePrimaryWhenSeasonSixDisabledAsync()
+    {
+        var handler = new RecordingUpstreamHandler();
+        var portalOptions = new PortalOptions
+        {
+            ApiBaseUrl = "http://127.0.0.1:18096",
+            ConnectServerPort = 44506,
+        };
+
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls(LocalUrl(0));
+        builder.Services.AddHttpClient();
+        builder.Services.AddSingleton<IHttpClientFactory>(new StubHttpClientFactory(handler));
+        builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 100; l.Window = TimeSpan.FromMinutes(1); }));
+
+        await using var app = builder.Build();
+        app.UseRateLimiter();
+        Website.Map(
+            app,
+            portalOptions,
+            app.Services.GetRequiredService<IHttpClientFactory>(),
+            resolveSeasonNineApiBaseUrl: () => "http://127.0.0.1:18096",
+            resolveArenaApiBaseUrl: () => null,
+            resolveSeasonSixApiBaseUrl: () => null,
+            resolveClassicApiBaseUrl: () => null);
+        await app.StartAsync().ConfigureAwait(false);
+
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            using var escrowResp = await client.PostAsync(
+                "/website/escrow/direct/webhook/contract-123",
+                new StringContent("{\"event\":\"settled\"}", Encoding.UTF8, "application/json")).ConfigureAwait(false);
+            Assert.That(escrowResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            using var stripeReq = new HttpRequestMessage(HttpMethod.Post, "/test-topup/stripe/webhook")
+            {
+                Content = new StringContent("{\"id\":\"evt_1\"}", Encoding.UTF8, "application/json"),
+            };
+            stripeReq.Headers.TryAddWithoutValidation("Stripe-Signature", "t=1,v1=abc");
+            using var stripeResp = await client.SendAsync(stripeReq).ConfigureAwait(false);
+            Assert.That(stripeResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            Assert.That(handler.Urls, Does.Contain("http://127.0.0.1:18096/api/website/escrow/direct/webhook/contract-123"));
+            Assert.That(handler.Urls, Does.Contain("http://127.0.0.1:18096/api/website/test-topup/stripe/webhook"));
+            Assert.That(handler.Urls.Any(u => u.Contains("18095", StringComparison.Ordinal)), Is.False);
+        }
+        finally
+        {
+            await app.StopAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Minor 9: <c>saveRestorePending</c> responses return genuine Vietnamese <c>messageVi</c> text instead of English fallback.
+    /// </summary>
+    [Test]
+    public async Task SaveRestorePendingReturnsVietnameseMessageViAsync()
+    {
+        var root = CreateTempFolder("hnmo-restore-vi-");
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        var settingsPath = Path.Combine(save, HostSettingsStore.FileName);
+        HostSettingsStore.Save(settingsPath, new HostSettings { SeasonSixEnabled = true, DatabasePassword = TestPassword });
+        await File.WriteAllTextAsync(Path.Combine(root, "version.json"), """{"version":"1.0.8"}""").ConfigureAwait(false);
+
+        var updateDir = Path.Combine(save, "updates", "1.0.9");
+        Directory.CreateDirectory(updateDir);
+        var plan = new UpdatePlan(root, "1.0.8", "1.0.9", Path.Combine(updateDir, "files"), Path.Combine(updateDir, "backup"), [], [], Path.Combine(updateDir, "save.zip"), 8080, 8095);
+        await File.WriteAllTextAsync(Path.Combine(updateDir, "plan.json"), JsonSerializer.Serialize(plan)).ConfigureAwait(false);
+        UpdateApplier.WriteVerifyMarker(updateDir, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+        try
+        {
+            var launcher = new GameLauncher(
+                new LauncherOptions { Enabled = true, SavePath = save, ServerPath = Path.Combine(root, "server"), SettingsFilePath = settingsPath, DatabasePassword = TestPassword },
+                root,
+                new StubLifetime(),
+                NullLogger<GameLauncher>.Instance);
+
+            var outcome = await launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+                Assert.That(outcome.MessageKey, Is.EqualTo("saveRestorePending"));
+                Assert.That(outcome.MessageEn, Does.Contain("Restore the backup"));
+                Assert.That(outcome.MessageVi, Does.Contain("Hãy khôi phục bản sao lưu").And.Not.EqualTo(outcome.MessageEn));
+            });
+        }
+        finally
+        {
+            DeleteFolder(root);
+        }
+    }
+
+    private static async Task<(HttpStatusCode StatusCode, JsonElement Body)> PostAndWaitControlOutcomeAsync(HttpClient client, string path)
+    {
+        using var resp = await client.PostAsync(path, null).ConfigureAwait(false);
+        var body = await resp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+        if (resp.StatusCode != HttpStatusCode.Accepted)
+        {
+            return (resp.StatusCode, body);
+        }
+
+        var opId = body.GetProperty("operationId").GetString()!;
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+        while (DateTime.UtcNow < deadline)
+        {
+            using var pollResp = await client.GetAsync($"/api/control/operations/{Uri.EscapeDataString(opId)}").ConfigureAwait(false);
+            var pollBody = await pollResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
+            var state = pollBody.GetProperty("status").GetString();
+            if (state is "done" or "failed")
+            {
+                var status = pollBody.GetProperty("ok").GetBoolean()
+                    ? HttpStatusCode.OK
+                    : (pollBody.TryGetProperty("messageKey", out var keyEl) && keyEl.GetString() is "serverProgramMissing" or "seasonDisabled" or "unknownRealm" or "arenaRequiresBoth" or "arenaRequiresBothRealms" or "atLeastOneSeasonRequired"
+                        ? HttpStatusCode.BadRequest
+                        : HttpStatusCode.Conflict);
+                return (status, pollBody);
+            }
+
+            await Task.Delay(50).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException($"Operation '{opId}' for '{path}' did not complete within 30s.");
+    }
+
+    private sealed class RecordingUpstreamHandler : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            this.Urls.Add(request.RequestUri?.ToString() ?? string.Empty);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"ok\":true}", Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    private sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
     private static byte[] WriteValidHubLinkReceipt(string saveDir)

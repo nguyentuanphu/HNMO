@@ -176,19 +176,36 @@ public static class HostSettingsValidator
     /// <param name="MessageVi">The Vietnamese message.</param>
     public sealed record RealmCombinationError(string Key, string MessageEn, string MessageVi);
 
-    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena requires both S6.3 and S9).</summary>
-    /// <param name="settings">Host settings to check.</param>
-    /// <returns>Structural validation failures, or empty when valid.</returns>
-    public static IReadOnlyList<RealmCombinationError> ValidateStructuralRealmCombination(HostSettings settings)
+    /// <summary>
+    /// Validates structural active playable realm and Arena combinations so validator, admin panel, and launcher control
+    /// endpoints share one canonical rule (including standalone Classic configs without requiring S6/S9).
+    /// </summary>
+    /// <param name="settings">The host settings to evaluate.</param>
+    /// <returns>Validation failures, or an empty list when the combination is valid.</returns>
+    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         var issues = new List<RealmCombinationError>();
-        if (HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count == 0)
+        if (!settings.SeasonSixEnabled
+            && !settings.SeasonNineEnabled
+            && (settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey))
+            && !HnmoSeasonInstance.SupportsClassicStandalone)
         {
             issues.Add(new RealmCombinationError(
-                "atLeastOneSeason",
-                "Enable at least one playable season (Season 6.3, Season 9, or Classic).",
-                "Hãy bật ít nhất một season (Season 6.3, Season 9 hoặc Classic)."));
+                "classicStandaloneUnsupported",
+                "Classic-only configurations are not supported on this build without a Classic server program (enable Season 6.3 or Season 9).",
+                "Chưa hỗ trợ chạy riêng máy chủ Classic trên bản này khi chưa có chương trình Classic (hãy bật Season 6.3 hoặc Season 9)."));
+        }
+        else if (!settings.HasEnabledPlayableRealm)
+        {
+            issues.Add(new RealmCombinationError(
+                "atLeastOneSeasonRequired",
+                HnmoSeasonInstance.SupportsClassicStandalone
+                    ? "Enable at least one playable season (Season 6.3, Season 9, or Classic)."
+                    : "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
+                HnmoSeasonInstance.SupportsClassicStandalone
+                    ? "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."
+                    : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
         }
 
         if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
@@ -196,11 +213,17 @@ public static class HostSettingsValidator
             issues.Add(new RealmCombinationError(
                 "arenaRequiresBoth",
                 "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu phải bật đồng thời cả Season 6.3 và Season 9."));
+                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."));
         }
 
         return issues;
     }
+
+    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena requires both S6.3 and S9).</summary>
+    /// <param name="settings">Host settings to evaluate.</param>
+    /// <returns>Structural validation failures, or empty when valid.</returns>
+    public static IReadOnlyList<RealmCombinationError> ValidateStructuralRealmCombination(HostSettings settings)
+        => ValidateRealmCombination(settings);
 
     /// <summary>Validates active playable realm and Arena combinations including the unlinked 1-season limit.</summary>
     /// <param name="settings">Host settings to evaluate.</param>
@@ -209,9 +232,9 @@ public static class HostSettingsValidator
     public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings, bool isHubLinked = false)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var issues = ValidateStructuralRealmCombination(settings).ToList();
+        var issues = ValidateRealmCombination(settings).ToList();
         if (!isHubLinked
-            && !settings.GrandfatheredMultiSeason
+            && !HostSettingsStore.IsGrandfatheredAllowedFor(settings)
             && HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count > SeasonAdmissionRules.UnlinkedMaxSeasons)
         {
             issues.Add(new RealmCombinationError(
@@ -237,7 +260,6 @@ public static class HostSettingsValidator
             errors.Add(T(issue.MessageEn, issue.MessageVi));
         }
     }
-
     /// <summary>
     /// Tells whether a path, taken relative to one of the HNMO folder's parts (server, web), stays inside the HNMO
     /// folder: it is relative and climbs at most out of that part ("../save" is fine, "../../x" or "C:\x" is not).

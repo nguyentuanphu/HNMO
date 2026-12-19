@@ -44,6 +44,7 @@ public partial class HostSettingsPage
     private HashSet<int> _initialPorts = [];
     private string _websiteAdminPath = WebsiteConfiguration.DefaultAdminPath;
     private bool _isHubLinked;
+    private bool _arenaAutoDisabledNotice;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -86,13 +87,21 @@ public partial class HostSettingsPage
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
+        this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
+            || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
     }
 
     private bool IsSeasonSwitchDisabledByHubLimit(string season)
     {
-        if (this._settings is null || this._isHubLinked || this._settings.GrandfatheredMultiSeason)
+        if (this._settings is null || this._isHubLinked)
         {
             return false;
+        }
+
+        if (this._settings.GrandfatheredMultiSeason
+            && this._settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified)
+        {
+            return !verified.Contains(season) && !HnmoSeasonInstance.IsEnabled(this._settings, season);
         }
 
         if (season == HnmoSeasonInstance.Arena)
@@ -234,6 +243,8 @@ public partial class HostSettingsPage
             var savedGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
             await this.SettingsService.SaveAsync(this._settings, this._newDatabasePassword).ConfigureAwait(true);
             AdminHostBranding.Invalidate();
+            this._settings.ArenaAutoDisabledOnLoad = false;
+            this._arenaAutoDisabledNotice = false;
             this._newDatabasePassword = string.Empty;
             this._newAdminGoogleClientSecret = string.Empty;
             this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
