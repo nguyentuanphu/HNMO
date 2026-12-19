@@ -33,7 +33,7 @@ over a long run and what to record.
 | Players online | Same summary, online count per realm | Bots online ≥ 60 % of the population per realm after warm-up |
 | Host memory (MB) | Same summary, `ramUsedMb`; plus each game server process working set from the OS | Grows less than 10 % per 6 h after hour 2 (no steady climb) |
 | CPU | OS process monitor, 1-min average | No realm pinned at 100 % for more than 5 min |
-| Log errors | `/api/control/logs`: count of `[Error]` and `[Fatal]` lines per realm since the last hour | 0 `[Fatal]`; each `[Error]` gets a note (known or new) |
+| Log errors | `/api/control/logs?file=all&q=[Error]&lines=1000` and the same with `q=[Fatal]` (the call without a query returns only the last 120 server and 60 database lines); also check the `files` list for new log files. Count the lines per realm since the last hour | 0 `[Fatal]`; each `[Error]` gets a note (known or new) |
 | Database | Size of each realm database; count of open connections | No connection leak (count stable) |
 | Web client | Browser task manager memory and FPS during 2 min of play | Memory stable; FPS ≥ 30 on the test PC |
 | Desktop client | Process memory and FPS during 2 min of play | Memory stable; no freeze when switching realm |
@@ -54,7 +54,7 @@ Run each path on S6.3, S9 and Arena (and Classic if it is in the build). Mark it
 
 | Drill | When | Expected |
 |---|---|---|
-| Restart one realm (S6.3 "Restart realm") | Hour 3 | That realm comes back. The other realms keep running. Start and Stop stay usable (1.0.7 known issue 1). |
+| Restart one realm (the S6.3 row's "Restart" button on the server control page, not "Restart all") | Hour 3 | That realm comes back. The other realms keep running. Start and Stop stay usable (1.0.7 known issue 1). |
 | Restart all | Hour 8 | All realms back; bots respawn; real sessions can sign in again; at most 1 min of progress lost. |
 | Turn S9 off, then on again | Hour 10 | Players see S9 as closed, then open again; Arena follows the admission rule (#677). |
 | Backup now, then restore into a copy | Hour 14 | The backup lists every realm database. A restore into a scratch copy succeeds and the character counts match (i273). |
