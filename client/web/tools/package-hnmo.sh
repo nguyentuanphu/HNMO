@@ -177,8 +177,15 @@ else
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
 fi
 
-# Debug symbols, code documentation (HNMO.*.xml), crash dumpers and build configs aren't needed at runtime.
-find "$OUT/server" "$OUT/web" -maxdepth 1 \( -name "*.pdb" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+# Debug symbols, code documentation (HNMO.*.xml), source maps, crash dumpers and build configs aren't needed at runtime.
+strip_debug_artifacts() {
+  local dir
+  for dir in "$@"; do
+    [ -d "$dir" ] || continue
+    find "$dir" -type f \( -name "*.pdb" -o -name "*.pdb.tmp" -o -name "*.js.map" -o -name "*.css.map" -o -name "*.mjs.map" -o -name "*.cjs.map" -o -name "HNMO.*.xml" -o -name "createdump" -o -name "createdump.exe" -o -name "tsconfig.json" \) -delete
+  done
+}
+strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 
 # Optionally bundle prebuilt/native AOT security core library for the target runtime.
 native_lib_name="HNMO.Security.Native.dll"
@@ -225,7 +232,7 @@ fi
 if [ -d "$OUT/server/wwwroot" ]; then
   SERVER_WWWROOT_BEFORE_FILES="$(find "$OUT/server/wwwroot" -type f | wc -l | tr -d ' ')"
   SERVER_WWWROOT_BEFORE_MB="$(du -sm "$OUT/server/wwwroot" | awk '{print $1}')"
-  find "$OUT/server/wwwroot" -type f \( -name '*.br' -o -name '*.gz' \) -delete
+  find "$OUT/server/wwwroot" -type f \( -name '*.br' -o -name '*.gz' -o -name '*.js.map' \) -delete
   ITEM_ICONS_DIR="$OUT/server/wwwroot/_content/HNMO.Web.ItemEditor/img/items"
   if [ -d "$ITEM_ICONS_DIR" ]; then
     echo "Packing ItemEditor icons"
@@ -233,6 +240,8 @@ if [ -d "$OUT/server/wwwroot" ]; then
       --pack-icons "$ITEM_ICONS_DIR" "$OUT/server/wwwroot/_content/HNMO.Web.ItemEditor/img/items.zip"
     rm -rf "$ITEM_ICONS_DIR"
   fi
+  echo "Minifying server/Razor JS assets (esbuild)"
+  node "$WEB/tools/minify-server-js.mjs" "$OUT/server"
   # The server's static asset manifest still names the deleted files; without this the admin panel
   # gets empty scripts (integrity error, no styles, nothing saves).
   node "$WEB/tools/prune-static-endpoints.mjs" "$OUT/server"
@@ -498,6 +507,7 @@ if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
     rm -f "$TRAY_SEARCH_FILE"
   fi
 fi
+strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
 sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
 sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
@@ -521,12 +531,18 @@ BUILD_META="$BUILD_META_DIR/build-metadata.json"
 python3 "$WEB/tools/build-metadata.py" finalize --repo "$REPO_ROOT" --state "$BUILD_META_DIR/state.json" --out "$BUILD_META"
 python3 "$WEB/tools/write-update-manifest.py" "$OUT" "$HNMO_VERSION" "$STAMP" --build-metadata "$BUILD_META" --version-only
 
-# Guard: no source must ever leak into a shared folder. Fail hard if it did.
+# Guard: no source or debug/map artifacts must ever leak into a shared folder. Fail hard if it did.
 echo "Checking that no source leaked into the folder"
 LEAKED="$(find "$OUT" \( -name '*.ts' -o -name '*.cs' -o -name '*.csproj' -o -name '.git' \) -print)"
 if [ -n "$LEAKED" ]; then
   echo "ERROR: source files leaked into the package — refusing to ship:" >&2
   echo "$LEAKED" >&2
+  exit 1
+fi
+LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; done)"
+if [ -n "$LEAKED_ARTIFACTS" ]; then
+  echo "ERROR: debug symbols or source maps leaked into the package — refusing to ship:" >&2
+  echo "$LEAKED_ARTIFACTS" >&2
   exit 1
 fi
 # S9 leak guard and editor-junk check on the finished folder: loose files, zips (nested too) and the Data/packs/*.hpk indexes.
