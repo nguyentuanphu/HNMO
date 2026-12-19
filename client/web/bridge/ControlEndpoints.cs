@@ -1190,7 +1190,9 @@ internal static class ControlEndpoints
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
         var hostUpdate = HostUpdateWiring.Map(app, updater, options, saveDir, HasHostToken, logger);
-        HubLinkEndpoints.Map(app, options, hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort));
+        var activeHubLink = hubLinkService ?? new HubLinkService(saveDir, () => http, logger, loopbackPortProvider: () => options.WebPort);
+        HubLinkEndpoints.Map(app, options, activeHubLink);
+        app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
