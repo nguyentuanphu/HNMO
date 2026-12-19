@@ -44,7 +44,7 @@ public class WizardTeleportAction
             && !IsTeleportPreventedByPlugIns(player, target)
             && await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
-            _ = Task.Run(() => player.TeleportAsync(target, skill));
+            _ = DetachedTask.Run(() => player.TeleportAsync(target, skill));
         }
         else
         {
@@ -75,7 +75,7 @@ public class WizardTeleportAction
             && !IsTeleportPreventedByPlugIns(targetPlayer, target)
             && await player.TryConsumeForSkillAsync(skillEntry).ConfigureAwait(false))
         {
-            _ = Task.Run(() => targetPlayer.TeleportAsync(target, skill));
+            _ = DetachedTask.Run(() => targetPlayer.TeleportAsync(target, skill));
         }
     }
 

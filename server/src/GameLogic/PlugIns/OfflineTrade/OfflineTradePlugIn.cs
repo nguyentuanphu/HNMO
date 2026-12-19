@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.OfflineTrade;
 
 using System.Runtime.InteropServices;
 using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -88,6 +89,8 @@ public sealed class OfflineTradePlugIn :
             ? "Đang bật treo cửa hàng offline (/offtrade). Cửa hàng sẽ tiếp tục mở sau khi bạn thoát game."
             : "Starting offline trade (/offtrade). Your personal shop will stay open while you disconnect.").ConfigureAwait(false);
 
+        var characterName = character!.Name;
+        var mapNumber = player.CurrentMap?.Definition.Number;
         if (!await manager.StartOffTradeAsync(player, loginName!, decision.MaxDurationHours, decision.StopWhenSoldOut).ConfigureAwait(false))
         {
             if (decision.ZenFee > 0)
@@ -100,6 +103,23 @@ public sealed class OfflineTradePlugIn :
                 : "Could not start offline trade session. Please try again.").ConfigureAwait(false);
             return false;
         }
+
+        var activityCfg = ActivityLogPlugIn.Get(player.GameContext)?.Configuration;
+        ActivityLogPlugIn.RecordExternal(
+            new ActivityLogEntry
+            {
+                Id = $"offtrade-{Guid.NewGuid():N}",
+                TimestampUtc = DateTime.UtcNow,
+                Kind = ActivityKind.PersonalStore,
+                Account = loginName!,
+                Character = characterName,
+                MapNumber = mapNumber,
+                ItemSummary = "OffTradeOpen",
+                ZenDelta = -decision.ZenFee,
+                Details = $"Action=OffTradeOpen;ZenFee={decision.ZenFee};MaxDurationHours={decision.MaxDurationHours};StopWhenSoldOut={decision.StopWhenSoldOut}",
+            },
+            activityCfg?.FileName,
+            activityCfg?.RetentionDays ?? 30);
 
         return true;
     }

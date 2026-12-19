@@ -226,11 +226,34 @@ public:
                            bool hasAlpha, GLuint uiFilter = GL_NEAREST, GLuint uiWrapMode = GL_CLAMP_TO_EDGE);
     void UnloadImage(GLuint uiBitmapIndex, bool bForce = false);
     void UnloadAllImages();
+    struct SeasonTextureReloadItem
+    {
+        GLuint index = 0;
+        std::wstring dataName;
+        GLuint filter = 0;
+        GLuint wrap = 0;
+        bool pad = false;
+        bool premultiply = false;
+        std::uint8_t ref = 0;
+    };
+
+    struct SeasonTextureReloadJob
+    {
+        std::vector<SeasonTextureReloadItem> items;
+        std::size_t nextIndex = 0;
+        int reloaded = 0;
+        bool prepared = false;
+    };
+
     // After a season change (Data/SeasonData/SeasonDataRoot.h): every loaded texture of a shared folder (Item,
     // Player, Skill, Effect, ...) that the active season names otherwise ("Data_S9\Item\x.jpg" for
     // "Data\Item\x.jpg", and back) is loaded again from that file at its own number, with its references, so
     // the models and effects that use the number draw the active season's. Returns how many were loaded again.
     int ReloadSeasonTextures();
+    SeasonTextureReloadJob BeginReloadSeasonTextures();
+    bool StepReloadSeasonTextures(SeasonTextureReloadJob& job, double budgetMs = 10.0);
+    bool StepFlushPending(double budgetMs = 10.0);
+    bool HasPendingLoads() const;
 
     BITMAP_t* GetTexture(GLuint uiBitmapIndex);
     BITMAP_t* FindTexture(GLuint uiBitmapIndex);

@@ -80,6 +80,10 @@ public:
     virtual ~CMapManager();
     void Load();
     void LoadWorld(int Map);
+    bool PrepareLoginDataSeasonAsync(int serverMap);
+    void BeginLoginWorldReload(int Map);
+    bool StepLoginWorldReload(double budgetMs = 12.0);
+    bool IsLoginWorldReloadActive() const;
     void DeleteObjects();
     bool InChaosCastle(int iMap = -1);
     bool InBloodCastle(int iMap = -1);

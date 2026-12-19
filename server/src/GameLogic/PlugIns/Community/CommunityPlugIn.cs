@@ -426,7 +426,7 @@ public class CommunityPlugIn : IPeriodicTaskPlugIn, IMonsterItemDroppedPlugIn, I
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

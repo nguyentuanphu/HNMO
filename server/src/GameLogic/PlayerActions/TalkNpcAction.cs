@@ -151,7 +151,7 @@ public class TalkNpcAction
                 break;
             case NpcWindow.DoorkeeperTitusDuelWatch:
                 await player.InvokeViewPlugInAsync<IOpenNpcWindowPlugIn>(p => p.OpenNpcWindowAsync(npcStats.NpcWindow)).ConfigureAwait(false);
-                _ = Task.Run(async () =>
+                _ = DetachedTask.Run(async () =>
                 {
                     while (player.IsActive() && player.OpenedNpc?.Definition.NpcWindow == NpcWindow.DoorkeeperTitusDuelWatch)
                     {

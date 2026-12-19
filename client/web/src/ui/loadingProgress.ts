@@ -43,7 +43,7 @@ export class LoadingProgress {
     // The page's own status line and bar (#loading) give way while the game's bar shows (index.html).
     openBars++;
     document.body.classList.add('loading-bar');
-    void openReconnectDocument(this.model, zIndex).then((doc) => {
+    void openReconnectDocument(this.model, zIndex, true).then((doc) => {
       if (this.closed) { doc.close(); return; }
       this.doc = doc;
       doc.host.classList.add('loading-progress');

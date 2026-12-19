@@ -1,9 +1,11 @@
 // Read-only server-guide forwarding and the existing visitor budget, without a live game backend.
 using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 namespace HNMO.Launcher.Tests;
@@ -82,6 +84,90 @@ public sealed class WebsiteServerGuideForwardingTests
         Assert.That(classicDisabled.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
         await app.StopAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Checks /website/settings forwards vipEnabled and hostTimeZoneId, and /website/mounts forwards ?login= cleanly.</summary>
+    [Test]
+    public async Task SettingsForwardsVipAndTimeZoneAndMountsForwardsLoginQueryAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "hnmo-bridge-fwd-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(options =>
+            options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 100; limiter.Window = TimeSpan.FromHours(1); }));
+        await using var app = builder.Build();
+        app.UseRouting();
+        app.UseRateLimiter();
+        using var handler = new SettingsAndMountsHandler();
+        using var upstream = new HttpClient(handler);
+        var opts = new PortalOptions { ApiBaseUrl = "http://api.invalid/", ApiKeyFile = "key" };
+        Website.Map(app, opts, new FixedClientFactory(upstream));
+        Portal.Map(app, new Portal(opts, folder, upstream, NullLogger<Portal>.Instance));
+
+        try
+        {
+            await app.StartAsync().ConfigureAwait(false);
+            using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+
+            using var settingsRes = await client.GetAsync("/website/settings").ConfigureAwait(false);
+            Assert.That(settingsRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using (var doc = JsonDocument.Parse(await settingsRes.Content.ReadAsStringAsync().ConfigureAwait(false)))
+            {
+                Assert.That(doc.RootElement.GetProperty("vipEnabled").GetBoolean(), Is.False);
+                Assert.That(doc.RootElement.GetProperty("hostTimeZoneId").GetString(), Is.EqualTo("Asia/Ho_Chi_Minh"));
+                Assert.That(doc.RootElement.GetProperty("theme").GetString(), Is.EqualTo("parchment"));
+            }
+
+            using var mountsPlain = await client.GetAsync("/website/mounts").ConfigureAwait(false);
+            Assert.That(mountsPlain.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(handler.LastMountsQuery, Is.EqualTo(string.Empty));
+
+            using var mountsWithLogin = await client.GetAsync("/website/mounts?login=hero1").ConfigureAwait(false);
+            Assert.That(mountsWithLogin.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(handler.LastMountsQuery, Is.EqualTo("?login=hero1"));
+
+            using var mountsOversized = await client.GetAsync($"/website/mounts?login={new string('a', 40)}").ConfigureAwait(false);
+            Assert.That(mountsOversized.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            await app.StopAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            if (Directory.Exists(folder))
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+    }
+
+    private sealed class SettingsAndMountsHandler : HttpMessageHandler
+    {
+        public string LastMountsQuery { get; private set; } = "<unset>";
+
+        /// <inheritdoc />
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/website/settings/public")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"googleClientId":"","theme":"parchment","requireWebsiteLogin":true,"brand":{},"vipEnabled":false,"hostTimeZoneId":"Asia/Ho_Chi_Minh"}"""),
+                });
+            }
+
+            if (path == "/api/website/mounts")
+            {
+                this.LastMountsQuery = request.RequestUri?.Query ?? string.Empty;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"v":1,"enabled":true}"""),
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 
     private sealed class RealmDataHandler : HttpMessageHandler
