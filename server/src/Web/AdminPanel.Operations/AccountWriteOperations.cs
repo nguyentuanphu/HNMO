@@ -418,9 +418,10 @@ public sealed class AccountWriteOperations(
     {
         var path = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var host = HNMO.Interfaces.HostSettingsStore.TryLoad(path);
-        if (HNMO.Interfaces.HnmoSeasonInstance.IsSeasonNine || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled)))
+        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+            || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled || host.ClassicEnabled)))
         {
-            throw new AdminOperationException("Permanent account purge is disabled while Season 9 or Arena is enabled.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException("Permanent account purge is disabled while secondary realms (Season 9, Arena, or Classic) are enabled.", AdminOperationErrorKind.InvalidInput);
         }
     }
 

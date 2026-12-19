@@ -1817,6 +1817,7 @@ public sealed class RestartRealmAuditTests
             this._launcher = new GameLauncher(this.Options, this.WebDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
             {
                 WebReadiness = readiness,
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };
             return this._launcher;
         }

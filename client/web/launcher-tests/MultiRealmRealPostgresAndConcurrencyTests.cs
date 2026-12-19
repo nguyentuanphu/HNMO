@@ -214,7 +214,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         int? pgPid = null;
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var (startedOk, startErr) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(startedOk, Is.True, startErr);
 
@@ -452,11 +455,17 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             var portsJson = await host.Client.GetStringAsync("/api/control/ports").ConfigureAwait(false);
             Assert.That(portsJson, Does.Contain("\"classic\""));
 
-            // Control endpoint for unregistered "classic" fails closed cleanly (400 unknownRealm) without affecting s6/s9/arena.
+            // Disabled canonical "classic" refuses cleanly (400 seasonDisabled), and unregistered unknown realm fails closed (400 unknownRealm), without affecting s6/s9/arena.
             using (var classicResp = await host.Client.PostAsync("/api/control/realms/classic/start", null).ConfigureAwait(false))
             {
                 Assert.That((int)classicResp.StatusCode, Is.EqualTo(400));
-                Assert.That(await classicResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("unknownRealm"));
+                Assert.That(await classicResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("seasonDisabled"));
+            }
+
+            using (var unknownResp = await host.Client.PostAsync("/api/control/realms/unknown-realm/start", null).ConfigureAwait(false))
+            {
+                Assert.That((int)unknownResp.StatusCode, Is.EqualTo(400));
+                Assert.That(await unknownResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("unknownRealm"));
             }
 
             Assert.That(ReadPidFile(env.SaveDir, "server.pid"), Is.EqualTo(s6Pid));
@@ -642,7 +651,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
         int? secondPgPid = null;
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var bootTask = launcher.StartGameDetailedAsync(CancellationToken.None);
 
             // Wait until real PostgreSQL finished initdb/start AND S6 server process is actively booting.
@@ -734,7 +746,10 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
 
         try
         {
-            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, webDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
+            {
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
+            };
             var (ok, error) = await launcher.StartGameDetailedAsync(CancellationToken.None).ConfigureAwait(false);
             Assert.That(ok, Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -1767,6 +1782,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             this._launcher = new GameLauncher(this.Options, this.WebDir, new StubLifetime(), NullLogger<GameLauncher>.Instance)
             {
                 WebReadiness = readiness,
+                OverrideHubLinkReaderForTest = static () => new HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok"),
             };
             return this._launcher;
         }

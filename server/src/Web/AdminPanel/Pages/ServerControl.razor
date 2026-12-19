@@ -1,6 +1,7 @@
 @page "/server-control"
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
+@using Resources = HNMO.Web.AdminPanel.Properties.Resources
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 <AdminPageTitle>@ServerControlText.Title</AdminPageTitle>
@@ -88,6 +89,13 @@
             </button>
         </div>
         <div class="card-body">
+            @if (!this.IsHubLinked())
+            {
+                <div id="server-control-hub-limit" class="alert alert-info py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="status">
+                    <span class="small">@Resources.SeasonsHubLinkStatusUnlinked</span>
+                    <a id="server-control-hub-link-cta" class="btn btn-sm btn-primary" href="login">@Resources.SeasonsHubLinkSignInCta</a>
+                </div>
+            }
             <div class="row g-3">
                 @foreach (var realm in this.GetRealms())
                 {
@@ -112,7 +120,7 @@
                                 }
                                 @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
                                 {
-                                    <div class="small text-danger mt-1">@realm.DownReason</div>
+                                    <div class="small text-danger mt-1">@FormatDownReason(realm.DownReason)</div>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(realm.WebReason) && realm.State == "starting")
                                 {
@@ -121,7 +129,8 @@
                             </div>
                             <div class="d-flex flex-wrap gap-1 mt-3">
                                 <button type="button" class="btn btn-sm btn-outline-success" id="realm-start-@realm.Season"
-                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting")"
+                                        title="@(this.IsRealmStartDisabledByHubLimit(realm) ? Resources.SeasonsHubLimitToggleHint : Resources.SeasonsEnableLabel)"
+                                        disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "ready" or "starting" or "restarting" || this.IsRealmStartDisabledByHubLimit(realm))"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "start")'>
                                     @L("Start", "Bật")
                                 </button>
