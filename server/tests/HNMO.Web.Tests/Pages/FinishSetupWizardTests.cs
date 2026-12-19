@@ -609,7 +609,7 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(HostSetupEndpoints.GetRedirectAfterAutoSignIn(null), Is.EqualTo("/"));
 
         // Verify Login.razor.cs never forces navigation to finish-setup after admin login.
-        var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+        var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory);
         string? loginPath = null;
         while (dir is not null)
         {
