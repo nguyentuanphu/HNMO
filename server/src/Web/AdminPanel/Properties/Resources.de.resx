@@ -2934,4 +2934,7 @@
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>Sekunden ohne Client-Pakete, bis GameServer und ConnectServer eine stumme Verbindung schließen (5-600, Standard 120). Erfordert einen HNMO-Neustart.</value>
   </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>Wenn HNMO Hub nicht erreichbar ist oder Sie offline sind, melden Sie sich unten mit Ihrem Admin-Benutzernamen und Passwort an.</value>
+  </data>
 </root>

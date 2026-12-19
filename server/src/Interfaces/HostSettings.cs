@@ -288,8 +288,8 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"off"</c> or <c>"direct"</c>).
-    /// Defaults to empty (disabled).
+    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"auto"</c>, <c>"hub_relay"</c>, <c>"direct"</c>, or <c>"off"</c>).
+    /// Defaults to empty (<c>auto</c>, preferring the HNMO Hub OIDC relay when configured).
     /// </summary>
     public string AdminGoogleSignInMode { get; set; } = string.Empty;
 

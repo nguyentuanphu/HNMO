@@ -167,6 +167,56 @@ internal sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    public async Task<JsonElement?> GetJsonAsync(string path)
+    {
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static bool TryOpenSafeWebUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var parsed)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            return false;
+        }
+
+        if (parsed.Scheme != Uri.UriSchemeHttps && !(parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback))
+        {
+            return false;
+        }
+
+        OpenUrl(parsed.ToString());
+        return true;
+    }
+
     public TrayStatus CurrentStatus => this._status;
 
     public void ShowControlWindow()
@@ -187,6 +237,12 @@ internal sealed class TrayAppContext : ApplicationContext
     public void OpenGame() => OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
 
     public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+
+    public void OpenAdminLoginPage()
+    {
+        var baseUrl = TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort).TrimEnd('/');
+        TryOpenSafeWebUrl($"{baseUrl}/login");
+    }
 
     public void OpenLog()
     {
@@ -432,6 +488,13 @@ internal sealed class TrayAppContext : ApplicationContext
             {
                 this._diskAlerted = true;
                 this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language), ToolTipIcon.Warning);
+            }
+
+            if (await this.GetJsonAsync("/api/control/hub-link/status").ConfigureAwait(true) is { } hubLink)
+            {
+                var linked = hubLink.TryGetProperty("isLinked", out var lEl) && lEl.ValueKind == JsonValueKind.True;
+                var masked = hubLink.TryGetProperty("maskedEmail", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
+                this._controlForm.ApplyHubLinkStatus(linked, masked);
             }
         }
         catch

@@ -67,10 +67,15 @@ public partial class HostSettingsPage
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this._timeZones = HnmoTime.GetSystemTimeZones();
         this._settings = this.SettingsService.Load();
-        if (!string.Equals(this._settings.AdminGoogleSignInMode?.Trim(), "direct", StringComparison.OrdinalIgnoreCase))
+        var rawGoogleMode = this._settings.AdminGoogleSignInMode?.Trim().ToLowerInvariant() ?? string.Empty;
+        this._settings.AdminGoogleSignInMode = rawGoogleMode switch
         {
-            this._settings.AdminGoogleSignInMode = "off";
-        }
+            "hub_relay" or "hubrelay" or "hub" => "hub_relay",
+            "direct" => "direct",
+            "off" or "disabled" => "off",
+            "" or "auto" => string.Empty,
+            _ => "off",
+        };
 
         this._initialTimeZoneId = this._settings.TimeZoneId?.Trim() ?? string.Empty;
         this._initialGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;

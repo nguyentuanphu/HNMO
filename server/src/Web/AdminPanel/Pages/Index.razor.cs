@@ -7,12 +7,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -35,6 +37,8 @@ public partial class Index : IDisposable
     private bool _isGlobalMessageAvailable;
 
     private SetupChecklistState _checklist = new();
+
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
     private string _selectedTimeZoneId = string.Empty;
 
@@ -92,6 +96,8 @@ public partial class Index : IDisposable
 
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
+        this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? DeveloperHub.IsHostLinkedToHub();
 
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
@@ -414,4 +420,7 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

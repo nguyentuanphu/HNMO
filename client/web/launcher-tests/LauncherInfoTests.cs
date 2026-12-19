@@ -170,6 +170,169 @@ public sealed class LauncherInfoTests
         }
     }
 
+    /// <summary>When upstream fails before any good answer and no host identity is known, returns 502 instead of inventing HNMO Server.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LauncherInfo_UpstreamDownWithoutPriorGoodAnswer_Returns502Async()
+    {
+        var packageRoot = Path.Combine(Path.GetTempPath(), "hnmo-launcher-502-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(packageRoot, "web");
+        Directory.CreateDirectory(webRoot);
+        await File.WriteAllTextAsync(Path.Combine(packageRoot, "VERSION"), "1.0.9\n");
+
+        try
+        {
+            var sources = new[]
+            {
+                new RealmSource("s9", "http://127.0.0.1:8096", true, 44506),
+            };
+            var catalog = new RealmEndpointCatalog(() => sources, null, () => null);
+            catalog.Set(RelayRoutingTests.Snapshot("s9", 10_000, RelayRoutingTests.Endpoint("GameServer", 56001, 56001, 66001)));
+            var readiness = new RealmReadiness(
+                new FakeRelayChannelFactory(readyRealms: new HashSet<int> { 44506, 56001 }, portMap: new Dictionary<int, int> { [44506] = 56001 }),
+                catalog,
+                NullLogger.Instance,
+                new ProxyHeader.OffsetSetting(10_000, null));
+            await readiness.ProbeAllAsync(CancellationToken.None);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 1000; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRouting();
+            app.UseRateLimiter();
+
+            using var api = new HttpClient(new SwitchableUpstreamHandler(null));
+            Portal.Map(app, CreatePortal(webRoot, api, readiness));
+
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var browser = new HttpClient { BaseAddress = new Uri(address) };
+                using var response = await browser.GetAsync("/api/website/launcher-info");
+                Assert.That((int)response.StatusCode, Is.EqualTo(502));
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(packageRoot, true);
+        }
+    }
+
+    /// <summary>When upstream goes down after a good answer, fallback keeps the host's real serverId, name, and description.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task LauncherInfo_UpstreamDownAfterGoodAnswer_PreservesServerIdAndNameAsync()
+    {
+        var packageRoot = Path.Combine(Path.GetTempPath(), "hnmo-launcher-keepid-" + Guid.NewGuid().ToString("N"));
+        var webRoot = Path.Combine(packageRoot, "web");
+        Directory.CreateDirectory(webRoot);
+        await File.WriteAllTextAsync(Path.Combine(packageRoot, "VERSION"), "1.0.9\n");
+
+        try
+        {
+            const string hostName = "Valhalla Realms";
+            const string expectedServerId = "a1b2c3d4e5f60708";
+            var sources = new[]
+            {
+                new RealmSource("s6", "http://127.0.0.1:8095", true, 44406),
+                new RealmSource("s9", "http://127.0.0.1:8096", true, 44506),
+                new RealmSource("arena", "http://127.0.0.1:8097", true, 44606),
+                new RealmSource("classic", "http://127.0.0.1:8098", true, 44706),
+            };
+            var catalog = new RealmEndpointCatalog(() => sources, null, () => null);
+            catalog.Set(RelayRoutingTests.Snapshot("s9", 10_000, RelayRoutingTests.Endpoint("GameServer", 56001, 56001, 66001)));
+            var readiness = new RealmReadiness(
+                new FakeRelayChannelFactory(readyRealms: new HashSet<int> { 44506, 56001 }, portMap: new Dictionary<int, int> { [44506] = 56001 }),
+                catalog,
+                NullLogger.Instance,
+                new ProxyHeader.OffsetSetting(10_000, null));
+            await readiness.ProbeAllAsync(CancellationToken.None);
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddRateLimiter(o => o.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 1000; l.Window = TimeSpan.FromMinutes(1); }));
+            await using var app = builder.Build();
+            app.UseRouting();
+            app.UseRateLimiter();
+
+            var handler = new SwitchableUpstreamHandler(new
+            {
+                serverId = expectedServerId,
+                name = hostName,
+                description = "",
+                news = Array.Empty<string>(),
+                logoUrl = string.Empty,
+                status = "online",
+                maintenanceNote = string.Empty,
+                playersOnline = 0,
+                version = "1.0.9",
+                connectPort = 44406,
+                seasons = new[]
+                {
+                    new { id = "s6", name = "Season 6.3", port = 44406, online = false },
+                    new { id = "s9", name = "Season 9", port = 44506, online = true },
+                    new { id = "arena", name = "Arena", port = 44606, online = false },
+                    new { id = "classic", name = "Classic 0.97d", port = 44706, online = false },
+                },
+            });
+            using var api = new HttpClient(handler);
+            Portal.Map(app, CreatePortal(webRoot, api, readiness));
+
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var browser = new HttpClient { BaseAddress = new Uri(address) };
+
+                using var first = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
+                Assert.That(first.RootElement.GetProperty("serverId").GetString(), Is.EqualTo(expectedServerId));
+                Assert.That(first.RootElement.GetProperty("name").GetString(), Is.EqualTo(hostName));
+
+                // Now upstream admin goes down: fallback must preserve the exact serverId and name.
+                handler.UpstreamDown = true;
+                using var second = JsonDocument.Parse(await browser.GetStringAsync("/api/website/launcher-info"));
+                Assert.That(second.RootElement.GetProperty("serverId").GetString(), Is.EqualTo(expectedServerId));
+                Assert.That(second.RootElement.GetProperty("name").GetString(), Is.EqualTo(hostName));
+                Assert.That(second.RootElement.GetProperty("description").GetString(), Is.Not.EqualTo("MU Online"));
+                Assert.That(second.RootElement.GetProperty("status").GetString(), Is.EqualTo("online"));
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            Directory.Delete(packageRoot, true);
+        }
+    }
+
+    private sealed class SwitchableUpstreamHandler(object? initialPayload) : HttpMessageHandler
+    {
+        public bool UpstreamDown { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (this.UpstreamDown || initialPayload is null)
+            {
+                throw new HttpRequestException("Upstream admin unreachable.");
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(initialPayload),
+            });
+        }
+    }
+
     private static Portal CreatePortal(string webRoot, HttpClient api, RealmReadiness readiness) =>
         new(new PortalOptions { ApiBaseUrl = "http://api.test/", ApiKeyFile = "key" }, webRoot, api, NullLogger<Portal>.Instance, readiness);
 

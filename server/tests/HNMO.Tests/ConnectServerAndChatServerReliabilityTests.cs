@@ -439,6 +439,17 @@ public class ConnectServerAndChatServerReliabilityTests
                 }
             }
 
+            // ConnectedClientsChanged fires once on accept and once on disconnect. The disconnect of the last malformed
+            // client is raised on the listener's own task and can arrive after the client side already saw the close,
+            // so wait until every accept and every disconnect was counted before taking the baseline.
+            var expectedSettled = PreAuthIpGate.DefaultMalformedIpStrikeThreshold * 2;
+            var settleDeadline = DateTime.UtcNow + TestTimeout;
+            while (Volatile.Read(ref acceptedCount) < expectedSettled && DateTime.UtcNow < settleDeadline)
+            {
+                await Task.Delay(20).ConfigureAwait(false);
+            }
+
+            Assert.That(Volatile.Read(ref acceptedCount), Is.EqualTo(expectedSettled), "every malformed client was accepted and then removed");
             var before26 = Volatile.Read(ref acceptedCount);
             using var probe = new TcpClient(AddressFamily.InterNetwork);
             await probe.ConnectAsync(IPAddress.Loopback, bridgePort).WaitAsync(TestTimeout).ConfigureAwait(false);

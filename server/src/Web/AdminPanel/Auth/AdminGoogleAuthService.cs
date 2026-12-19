@@ -6,15 +6,22 @@ namespace HNMO.Web.AdminPanel.Auth;
 
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence.AdminAuth;
+using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -25,8 +32,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 /// <summary>
-/// Implements fail-closed AdminPanel Google Sign-In via explicit per-host Google OIDC (<see cref="AdminGoogleSignInMode.Direct"/>)
-/// with JWKS validation, isolated from player website configuration.
+/// Implements fail-closed AdminPanel Google Sign-In via the HNMO Hub OIDC relay (<see cref="AdminGoogleSignInMode.HubRelay"/>,
+/// default when Hub is reachable) or explicit per-host Google OIDC (<see cref="AdminGoogleSignInMode.Direct"/>),
+/// isolated from player website configuration, with automatic Host Account Link receipt persistence on relay login.
 /// </summary>
 public sealed class AdminGoogleAuthService
 {
@@ -34,6 +42,8 @@ public sealed class AdminGoogleAuthService
     public const string HttpClientName = "HNMO.AdminGoogleAuth";
 
     private const string ExpectedAuditFrontend = "panel";
+    private const string AdminAuthDomainPrefix = "HNMO-ADMIN-AUTH-V1\n";
+    private static readonly byte[] AdminAuthDomainPrefixBytes = Encoding.UTF8.GetBytes(AdminAuthDomainPrefix);
     private static readonly TimeSpan UpstreamTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ClockSkewTolerance = TimeSpan.FromSeconds(60);
 
@@ -117,7 +127,7 @@ public sealed class AdminGoogleAuthService
     /// <returns><see langword="true"/> when recognized; otherwise <see langword="false"/>.</returns>
     public static bool TryParseMode(string? rawMode, out AdminGoogleSignInMode mode)
     {
-        mode = AdminGoogleSignInMode.Disabled;
+        mode = AdminGoogleSignInMode.Auto;
         if (string.IsNullOrWhiteSpace(rawMode))
         {
             return true;
@@ -125,23 +135,36 @@ public sealed class AdminGoogleAuthService
 
         switch (rawMode.Trim().ToLowerInvariant())
         {
-            case "off":
-            case "disabled":
-                mode = AdminGoogleSignInMode.Disabled;
+            case "auto":
+                mode = AdminGoogleSignInMode.Auto;
+                return true;
+            case "hub_relay":
+            case "hubrelay":
+            case "hub":
+                mode = AdminGoogleSignInMode.HubRelay;
                 return true;
             case "direct":
                 mode = AdminGoogleSignInMode.Direct;
                 return true;
+            case "off":
+            case "disabled":
+                mode = AdminGoogleSignInMode.Disabled;
+                return true;
             default:
+                mode = AdminGoogleSignInMode.Disabled;
                 return false;
         }
     }
 
     /// <summary>
-    /// Returns whether Google Sign-In currently has Direct OIDC configured and enabled for the login page.
+    /// Returns whether Google Sign-In currently has Hub relay or Direct OIDC configured and enabled for the login page.
     /// </summary>
     /// <returns><see langword="true"/> when the Google button is configured.</returns>
     public bool IsAvailable() => this.ResolveEffectiveSettings().ActiveMode != AdminGoogleSignInMode.Disabled;
+
+    /// <summary>Returns the currently active Google Sign-In mode resolved from options, host settings, and Hub URL.</summary>
+    /// <returns>The resolved <see cref="AdminGoogleSignInMode"/>.</returns>
+    public AdminGoogleSignInMode GetActiveMode() => this.ResolveEffectiveSettings().ActiveMode;
 
     /// <summary>
     /// Returns whether Google Sign-In should be shown for <paramref name="httpContext"/>
@@ -267,7 +290,28 @@ public sealed class AdminGoogleAuthService
             flowKind,
             linkUserId);
 
-        var redirectUrl = BuildDirectAuthorizeUrl(effective, tx);
+        string? redirectUrl;
+        if (effective.ActiveMode == AdminGoogleSignInMode.HubRelay)
+        {
+            redirectUrl = await this.TryStartHubRelayAsync(effective, tx, cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(redirectUrl))
+            {
+                this._stateStore.TryConsumeOAuthTransaction(tx.State, out _);
+                await this.WriteAuditAsync(
+                    linkUserId?.ToString() ?? "anonymous",
+                    linkUserId is not null ? "link" : "login",
+                    "admin_auth_google_failed",
+                    new { mode = nameof(AdminGoogleSignInMode.HubRelay), flow = flowKind.ToString() },
+                    "Failed",
+                    new { reason = "hub_start_unavailable" },
+                    cancellationToken).ConfigureAwait(false);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, failurePage, "google-unavailable"));
+            }
+        }
+        else
+        {
+            redirectUrl = BuildDirectAuthorizeUrl(effective, tx);
+        }
 
         httpContext.Response.Cookies.Append(
             AdminAuthenticationDefaults.OAuthStateCookieName,
@@ -347,24 +391,28 @@ public sealed class AdminGoogleAuthService
             return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-cancelled"));
         }
 
-        if (string.IsNullOrWhiteSpace(queryCode) || effective.ActiveMode != AdminGoogleSignInMode.Direct || tx.Mode != AdminGoogleSignInMode.Direct)
+        if (string.IsNullOrWhiteSpace(queryCode)
+            || effective.ActiveMode != tx.Mode
+            || (tx.Mode != AdminGoogleSignInMode.Direct && tx.Mode != AdminGoogleSignInMode.HubRelay))
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var identity = await this.ExchangeAndVerifyDirectOidcAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false);
+        var exchangeOutcome = tx.Mode == AdminGoogleSignInMode.HubRelay
+            ? await this.ExchangeAndVerifyHubRelayAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false)
+            : await this.ExchangeAndVerifyDirectResultAsync(effective, tx, queryCode, cancellationToken).ConfigureAwait(false);
 
-        if (identity is null)
+        if (exchangeOutcome is null)
         {
             return Results.StatusCode(StatusCodes.Status403Forbidden);
         }
 
         if (tx.FlowKind == AdminGoogleFlowKind.Link)
         {
-            return await this.CompleteLinkCallbackAsync(httpContext, tx, identity, pathBase, cancellationToken).ConfigureAwait(false);
+            return await this.CompleteLinkCallbackAsync(httpContext, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
         }
 
-        return await this.CompleteSignInCallbackAsync(httpContext, effective, tx, identity, pathBase, cancellationToken).ConfigureAwait(false);
+        return await this.CompleteSignInCallbackAsync(httpContext, effective, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
     }
 
     private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode)
@@ -567,10 +615,11 @@ public sealed class AdminGoogleAuthService
     private async Task<IResult> CompleteLinkCallbackAsync(
         HttpContext httpContext,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
-        VerifiedExternalIdentity identity,
+        VerifiedExchangeOutcome exchangeOutcome,
         string pathBase,
         CancellationToken cancellationToken)
     {
+        var identity = exchangeOutcome.Identity;
         if (tx.LinkUserId is not { } targetUserId
             || httpContext.User.Identity?.IsAuthenticated != true
             || !Guid.TryParse(httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier), out var sessionUserId)
@@ -595,6 +644,12 @@ public sealed class AdminGoogleAuthService
 
         if (bind.Status == AdminExternalLoginMutationStatus.Succeeded)
         {
+            var hostSettings = this.LoadHostSettingsSafely();
+            if (exchangeOutcome.PendingHostLink is { } hostLink && IsEligibleHostLinkAdmin(targetUser, hostSettings))
+            {
+                TryPersistPendingHostLink(hostLink, this._logger);
+            }
+
             await this.WriteAuditAsync(
                 targetUserId.ToString(),
                 targetUser.LoginName,
@@ -621,10 +676,11 @@ public sealed class AdminGoogleAuthService
         HttpContext httpContext,
         EffectiveGoogleSettings effective,
         AdminGoogleAuthStateStore.OAuthTransaction tx,
-        VerifiedExternalIdentity identity,
+        VerifiedExchangeOutcome exchangeOutcome,
         string pathBase,
         CancellationToken cancellationToken)
     {
+        var identity = exchangeOutcome.Identity;
         var resolve = await this._externalLogins.ResolveOrClaimForLoginAsync(
             ExternalLoginProviders.Google,
             identity.Subject,
@@ -703,6 +759,11 @@ public sealed class AdminGoogleAuthService
         var fromAfar = !HostComputerRequest.IsFromHostComputer(httpContext);
         var usedSecondFactor = false;
 
+        var hostSettings = this.LoadHostSettingsSafely();
+        var eligibleHostLink = exchangeOutcome.PendingHostLink is { } verifiedLink && IsEligibleHostLinkAdmin(user, hostSettings)
+            ? verifiedLink
+            : null;
+
         if (user.IsTwoFactorEnabled)
         {
             var trustedCookie = httpContext.Request.Cookies[TrustedBrowserService.CookieName];
@@ -717,7 +778,9 @@ public sealed class AdminGoogleAuthService
                     user.Id,
                     ExternalLoginProviders.Google,
                     identity.Subject,
-                    tx.ReturnUrl);
+                    tx.ReturnUrl,
+                    isPersistent: false,
+                    pendingHostLink: eligibleHostLink);
 
                 httpContext.Response.Cookies.Append(
                     AdminAuthenticationDefaults.PendingExternalTwoFactorCookieName,
@@ -785,6 +848,11 @@ public sealed class AdminGoogleAuthService
                 authProperties)
             .ConfigureAwait(false);
 
+        if (eligibleHostLink is not null)
+        {
+            TryPersistPendingHostLink(eligibleHostLink, this._logger);
+        }
+
         await this.WriteAuditAsync(
             user.Id.ToString(),
             user.LoginName,
@@ -795,6 +863,775 @@ public sealed class AdminGoogleAuthService
             cancellationToken).ConfigureAwait(false);
 
         return Results.Redirect(BuildSuccessRedirect(pathBase, tx.ReturnUrl));
+    }
+
+    private async Task<VerifiedExchangeOutcome?> ExchangeAndVerifyDirectResultAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        var identity = await this.ExchangeAndVerifyDirectOidcAsync(settings, tx, code, cancellationToken).ConfigureAwait(false);
+        return identity is null ? null : new VerifiedExchangeOutcome(identity, null);
+    }
+
+    private async Task<string?> TryStartHubRelayAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        CancellationToken cancellationToken)
+    {
+        if (settings.HubOrigin is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var hostIdentity = this.ResolveHostMachineAndFolderContext();
+            using var timeoutCts = CreateTimeoutCts(cancellationToken);
+            var client = this._httpClientFactory.CreateClient(HttpClientName);
+            using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(settings.HubOrigin, "/api/admin-auth/start"))
+            {
+                Content = JsonContent.Create(new
+                {
+                    challenge = AdminGoogleAuthStateStore.ComputeBase64UrlSha256(tx.CodeVerifier),
+                    nonceHash = tx.NonceHash,
+                    callbackUrl = tx.CallbackUrl,
+                    state = tx.State,
+                    machine = hostIdentity.MachineId,
+                    legacyMachine = string.IsNullOrWhiteSpace(hostIdentity.LegacyMachineId) ? null : hostIdentity.LegacyMachineId,
+                    folder = string.IsNullOrWhiteSpace(hostIdentity.FolderCode) ? null : hostIdentity.FolderCode,
+                    legacyFolder = string.IsNullOrWhiteSpace(hostIdentity.LegacyFolderCode) ? null : hostIdentity.LegacyFolderCode,
+                }),
+            };
+
+            using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                this._logger.LogWarning("Hub admin-auth start returned HTTP {StatusCode}.", (int)resp.StatusCode);
+                return null;
+            }
+
+            using var doc = await resp.Content.ReadFromJsonAsync<JsonDocument>(timeoutCts.Token).ConfigureAwait(false);
+            if (doc is null || !TryGetJsonString(doc.RootElement, "relayStartUrl", out var rawStartUrl))
+            {
+                return null;
+            }
+
+            return TryValidateSameOriginHubUrl(settings.HubOrigin, rawStartUrl, settings.AllowTestOverrides, out var safeStartUrl)
+                ? safeStartUrl
+                : null;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or OperationCanceledException or InvalidOperationException)
+        {
+            this._logger.LogWarning(ex, "Hub admin-auth relay start failed.");
+            return null;
+        }
+    }
+
+    private async Task<VerifiedExchangeOutcome?> ExchangeAndVerifyHubRelayAsync(
+        EffectiveGoogleSettings settings,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        if (settings.HubOrigin is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var hostIdentity = this.ResolveHostMachineAndFolderContext();
+            using var timeoutCts = CreateTimeoutCts(cancellationToken);
+            var client = this._httpClientFactory.CreateClient(HttpClientName);
+            using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(settings.HubOrigin, "/api/admin-auth/exchange"))
+            {
+                Content = JsonContent.Create(new
+                {
+                    code,
+                    code_verifier = tx.CodeVerifier,
+                    callbackUrl = tx.CallbackUrl,
+                    machine = hostIdentity.MachineId,
+                    legacyMachine = string.IsNullOrWhiteSpace(hostIdentity.LegacyMachineId) ? null : hostIdentity.LegacyMachineId,
+                    folder = string.IsNullOrWhiteSpace(hostIdentity.FolderCode) ? null : hostIdentity.FolderCode,
+                    legacyFolder = string.IsNullOrWhiteSpace(hostIdentity.LegacyFolderCode) ? null : hostIdentity.LegacyFolderCode,
+                }),
+            };
+
+            using var resp = await client.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                this._logger.LogWarning("Hub admin-auth exchange returned HTTP {StatusCode}.", (int)resp.StatusCode);
+                return null;
+            }
+
+            var rawBody = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(rawBody);
+            var root = doc.RootElement;
+            var assertionElem = root.TryGetProperty("assertion", out var nestedAssertion) && nestedAssertion.ValueKind == JsonValueKind.Object
+                ? nestedAssertion
+                : root;
+
+            if (!TryGetJsonString(assertionElem, "payload", out var payloadB64)
+                || !TryGetJsonString(assertionElem, "signature", out var signatureB64))
+            {
+                return null;
+            }
+
+            var envelopeKeyId = TryGetJsonString(assertionElem, "keyId", out var kId) ? kId : null;
+            var payloadBytes = DecodeFlexibleBase64(payloadB64);
+            var signatureBytes = DecodeFlexibleBase64(signatureB64);
+            if (signatureBytes.Length != Ed25519Verifier.SignatureSize)
+            {
+                return null;
+            }
+
+            using var claimsDoc = JsonDocument.Parse(payloadBytes);
+            var claims = claimsDoc.RootElement;
+            var claimsKeyId = TryGetJsonString(claims, "keyId", out var ckId) ? ckId : null;
+            if (envelopeKeyId is not null && claimsKeyId is not null
+                && !string.Equals(envelopeKeyId, claimsKeyId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var requiredKeyId = claimsKeyId ?? envelopeKeyId;
+            var adminAuthKey = await this.ResolveHubAdminAuthKeyAsync(settings, requiredKeyId, timeoutCts.Token).ConfigureAwait(false);
+            if (adminAuthKey is null)
+            {
+                return null;
+            }
+
+            if (requiredKeyId is not null
+                && !string.Equals(requiredKeyId, adminAuthKey.KeyId, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            // Hub admin-auth OIDC relay assertions require exact HNMO-ADMIN-AUTH-V1 domain-separated Ed25519 signatures.
+            if (!Ed25519Verifier.VerifyDomainSeparatedPem(AdminAuthDomainPrefixBytes, payloadBytes, signatureBytes, adminAuthKey.PublicKeyPem))
+            {
+                return null;
+            }
+
+            if (!TryVerifyHubRelayClaims(claims, settings.HubOrigin, tx, hostIdentity, out var identity))
+            {
+                return null;
+            }
+
+            if (!TryGetJsonString(claims, "jti", out var jti)
+                || !TryGetUnixTimestamp(claims, "exp", out var expSec)
+                || !this._stateStore.TryRecordJti(jti, DateTimeOffset.FromUnixTimeSeconds(expSec)))
+            {
+                return null;
+            }
+
+            var accountToken = TryGetJsonString(root, "accountToken", out var tok) ? tok : null;
+            var pendingHostLink = await this.TryVerifyReturnedHostLinkAsync(
+                settings,
+                root,
+                accountToken,
+                hostIdentity,
+                timeoutCts.Token).ConfigureAwait(false);
+
+            return new VerifiedExchangeOutcome(identity!, pendingHostLink);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or FormatException or CryptographicException or OperationCanceledException)
+        {
+            this._logger.LogWarning(ex, "Hub admin-auth relay exchange failed.");
+            return null;
+        }
+    }
+
+    private delegate bool TryValidateFetchedHubKeyDelegate(
+        string? publicPem,
+        string? expectedKeyId,
+        string? purpose,
+        string? algorithm,
+        out byte[] pemBytes,
+        out string? computedKeyId,
+        out string reason);
+
+    private Task<AdminGoogleAuthStateStore.CachedHubKey?> ResolveHubAdminAuthKeyAsync(
+        EffectiveGoogleSettings settings,
+        string? requiredKeyId,
+        CancellationToken cancellationToken)
+    {
+        byte[]? explicitPem = null;
+        if (settings.AllowTestOverrides && !string.IsNullOrWhiteSpace(settings.HubEd25519PublicKeyPem))
+        {
+            explicitPem = Encoding.UTF8.GetBytes(settings.HubEd25519PublicKeyPem.Trim() + "\n");
+        }
+        else if (!settings.AllowTestOverrides && IntegrityVerifier.LoadEmbeddedAdminAuthKeyPem() is { Length: > 0 } embeddedAdminPem)
+        {
+            explicitPem = embeddedAdminPem;
+        }
+#if DEBUG
+        else if (!string.IsNullOrWhiteSpace(settings.HubEd25519PublicKeyPem))
+        {
+            explicitPem = Encoding.UTF8.GetBytes(settings.HubEd25519PublicKeyPem.Trim() + "\n");
+        }
+#endif
+
+        if (explicitPem is { Length: > 0 })
+        {
+            if (IntegrityVerifier.IsAdminAuthKeyColliding(explicitPem))
+            {
+                return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(null);
+            }
+
+            Span<byte> rawKey = stackalloc byte[Ed25519Verifier.PublicKeySize];
+            if (!Ed25519Verifier.TryParsePemPublicKey(explicitPem, rawKey, out var computedId) || string.IsNullOrEmpty(computedId))
+            {
+                return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(null);
+            }
+
+            if (!string.IsNullOrWhiteSpace(requiredKeyId)
+                && !string.Equals(requiredKeyId.Trim(), computedId, StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(null);
+            }
+
+            return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(
+                new AdminGoogleAuthStateStore.CachedHubKey(computedId, explicitPem, "admin"));
+        }
+
+        if (settings.HubOrigin is null)
+        {
+            return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(null);
+        }
+
+        if (!settings.AllowTestOverrides)
+        {
+#if !DEBUG
+            // Release production paths strictly use the unconditionally embedded admin-auth-pub.pem.
+            _ = requiredKeyId;
+            _ = cancellationToken;
+            return Task.FromResult<AdminGoogleAuthStateStore.CachedHubKey?>(null);
+#endif
+        }
+
+        return this.FetchAndCacheHubPublicKeyAsync(
+            settings.HubOrigin,
+            "/api/admin-auth/public-key",
+            "/api/hub-link/key",
+            "admin",
+            HostLinkVerifier.TryValidateFetchedAdminAuthPublicKey,
+            requiredKeyId,
+            cancellationToken);
+    }
+
+    private async Task<AdminGoogleAuthStateStore.PendingHostLinkReceipt?> TryVerifyReturnedHostLinkAsync(
+        EffectiveGoogleSettings settings,
+        JsonElement exchangeRoot,
+        string? accountToken,
+        HostMachineFolderContext hostIdentity,
+        CancellationToken cancellationToken)
+    {
+        if (!exchangeRoot.TryGetProperty("hostLink", out var hostLinkObj)
+            || hostLinkObj.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (!TryGetJsonString(hostLinkObj, "payload", out var payloadB64)
+            || !TryGetJsonString(hostLinkObj, "signature", out var signatureB64))
+        {
+            return null;
+        }
+
+        var keyId = TryGetJsonString(hostLinkObj, "keyId", out var kId) ? kId : null;
+        var resolvedKey = await this.ResolveHubLinkPublicKeyAsync(settings, keyId, cancellationToken).ConfigureAwait(false);
+        if (resolvedKey is null)
+        {
+            this._logger.LogWarning("Unable to obtain dedicated hnmo-host-link public key; ignoring hostLink receipt.");
+            return null;
+        }
+
+        var verification = settings.AllowTestOverrides && settings.VerifyHostLinkWithTestKey is { } testVerify
+            ? testVerify(
+                payloadB64,
+                signatureB64,
+                keyId,
+                hostIdentity.MachineId,
+                hostIdentity.LegacyMachineId,
+                hostIdentity.FolderCode,
+                DateTimeOffset.UtcNow,
+                resolvedKey.KeyPemBytes)
+            : HostLinkVerifier.Verify(
+                payloadB64,
+                signatureB64,
+                keyId,
+                hostIdentity.MachineId,
+                hostIdentity.LegacyMachineId,
+                hostIdentity.FolderCode,
+                DateTimeOffset.UtcNow,
+                overridePublicKeyPem: null);
+
+        if (!verification.IsValid)
+        {
+            this._logger.LogWarning("Rejected hostLink receipt returned by Hub admin-auth exchange: {Status}", verification.Status);
+            return null;
+        }
+
+        var overrideForCommit = settings.AllowTestOverrides ? resolvedKey.KeyPemBytes : null;
+
+        return new AdminGoogleAuthStateStore.PendingHostLinkReceipt(
+            payloadB64.Trim(),
+            signatureB64.Trim(),
+            keyId,
+            accountToken,
+            hostIdentity.MachineId,
+            hostIdentity.LegacyMachineId,
+            hostIdentity.FolderCode,
+            overrideForCommit,
+            null,
+            hostIdentity.ExplicitStateFilePath,
+            AllowTestOverrides: settings.AllowTestOverrides,
+            SaveHostLinkWithTestKey: settings.SaveHostLinkWithTestKey);
+    }
+
+    private async Task<ResolvedHubLinkKey?> ResolveHubLinkPublicKeyAsync(
+        EffectiveGoogleSettings settings,
+        string? requiredKeyId,
+        CancellationToken cancellationToken)
+    {
+        if (!settings.AllowTestOverrides)
+        {
+#if !DEBUG
+            // Release production paths strictly verify against the unconditionally embedded hub-link-pub.pem.
+            _ = requiredKeyId;
+            _ = cancellationToken;
+            var embeddedProd = IntegrityVerifier.LoadEmbeddedHubLinkKeyPem();
+            return embeddedProd is { Length: > 0 } && !IntegrityVerifier.IsHubLinkKeyColliding(embeddedProd)
+                ? new ResolvedHubLinkKey(embeddedProd, null)
+                : null;
+#endif
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.HubLinkEd25519PublicKeyPem))
+        {
+            var overrideBytes = Encoding.UTF8.GetBytes(settings.HubLinkEd25519PublicKeyPem.Trim() + "\n");
+            return IntegrityVerifier.IsHubLinkKeyColliding(overrideBytes) ? null : new ResolvedHubLinkKey(overrideBytes, null);
+        }
+
+        if (settings.AllowTestOverrides && settings.HubOrigin is not null)
+        {
+            var fetched = await this.FetchAndCacheHubPublicKeyAsync(
+                settings.HubOrigin,
+                "/api/hub-link/key",
+                "/api/admin-auth/public-key",
+                "hnmo-host-link",
+                HostLinkVerifier.TryValidateFetchedPublicKey,
+                requiredKeyId,
+                cancellationToken).ConfigureAwait(false);
+            return fetched is null ? null : new ResolvedHubLinkKey(fetched.PublicKeyPem, null);
+        }
+
+        if (IntegrityVerifier.LoadEmbeddedHubLinkKeyPem() is { Length: > 0 } embedded)
+        {
+            return IntegrityVerifier.IsHubLinkKeyColliding(embedded) ? null : new ResolvedHubLinkKey(embedded, null);
+        }
+
+        return null;
+    }
+
+    private async Task<AdminGoogleAuthStateStore.CachedHubKey?> FetchAndCacheHubPublicKeyAsync(
+        Uri hubOrigin,
+        string endpointPath,
+        string otherEndpointPath,
+        string expectedPurpose,
+        TryValidateFetchedHubKeyDelegate validateKey,
+        string? requiredKeyId,
+        CancellationToken cancellationToken)
+    {
+        if (hubOrigin.Scheme != Uri.UriSchemeHttps)
+        {
+            return null;
+        }
+
+        var endpoint = new Uri(hubOrigin, endpointPath).ToString();
+        var cached = this._stateStore.TryGetCachedHubKey(endpoint, requiredKeyId, out var shouldRefresh);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        if (!shouldRefresh)
+        {
+            return null;
+        }
+
+        var client = this._httpClientFactory.CreateClient(HttpClientName);
+        using var req = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        req.Headers.CacheControl = new CacheControlHeaderValue { NoStore = true };
+        using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+        if (!resp.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        using var keyDoc = await resp.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken).ConfigureAwait(false);
+        if (keyDoc is null)
+        {
+            return null;
+        }
+
+        var keyRoot = keyDoc.RootElement;
+        var publicPem = TryGetJsonString(keyRoot, "publicPem", out var p) ? p : null;
+        var fetchedKeyId = TryGetJsonString(keyRoot, "keyId", out var fid) ? fid : null;
+        var purpose = TryGetJsonString(keyRoot, "purpose", out var purp) ? purp : null;
+        var algorithm = TryGetJsonString(keyRoot, "algorithm", out var alg) ? alg : null;
+
+        if (!validateKey(
+                publicPem,
+                fetchedKeyId,
+                purpose,
+                algorithm,
+                out var pemBytes,
+                out var computedKeyId,
+                out var reason)
+            || string.IsNullOrEmpty(computedKeyId))
+        {
+            this._logger.LogWarning("Rejected Hub {ExpectedPurpose} public key: {Reason}", expectedPurpose, reason);
+            return null;
+        }
+
+        var otherEndpoint = new Uri(hubOrigin, otherEndpointPath).ToString();
+        if (this._stateStore.IsCachedUnderOtherEndpoint(otherEndpoint, computedKeyId, pemBytes))
+        {
+            this._logger.LogWarning("Rejected Hub {ExpectedPurpose} public key because it collides with {OtherEndpoint}.", expectedPurpose, otherEndpointPath);
+            return null;
+        }
+
+        var entry = new AdminGoogleAuthStateStore.CachedHubKey(computedKeyId, pemBytes, expectedPurpose);
+        this._stateStore.StoreHubKey(endpoint, entry, triggeredByUnknownKeyId: !string.IsNullOrWhiteSpace(requiredKeyId));
+        if (!string.IsNullOrWhiteSpace(requiredKeyId)
+            && !string.Equals(requiredKeyId.Trim(), computedKeyId, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return entry;
+    }
+
+    private static bool TryVerifyHubRelayClaims(
+        JsonElement claims,
+        Uri canonicalHubOrigin,
+        AdminGoogleAuthStateStore.OAuthTransaction tx,
+        HostMachineFolderContext hostIdentity,
+        out VerifiedExternalIdentity? identity)
+    {
+        identity = null;
+
+        if (!TryGetJsonString(claims, "typ", out var typ) || !string.Equals(typ, "hnmo-admin-oidc-v1", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!TryGetJsonString(claims, "purpose", out var purpose) || !string.Equals(purpose, "admin", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!TryGetJsonString(claims, "provider", out var provider) || !string.Equals(provider, ExternalLoginProviders.Google, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!TryGetJsonString(claims, "iss", out var issuer) || !MatchesCanonicalHubIssuer(issuer, canonicalHubOrigin))
+        {
+            return false;
+        }
+
+        if (!TryGetJsonString(claims, "aud", out var aud) || !FixedTimeEqualsUtf8(aud, tx.CallbackUrl))
+        {
+            return false;
+        }
+
+        var hasValidNonceHash = TryGetJsonString(claims, "nonceHash", out var nonceHash) && FixedTimeEqualsUtf8(nonceHash, tx.NonceHash);
+        var hasValidRawNonce = TryGetJsonString(claims, "nonce", out var rawNonce) && FixedTimeEqualsUtf8(rawNonce, tx.Nonce);
+        if (!hasValidNonceHash && !hasValidRawNonce)
+        {
+            return false;
+        }
+
+        if (TryGetJsonString(claims, "nonce", out var explicitNonce) && !FixedTimeEqualsUtf8(explicitNonce, tx.Nonce))
+        {
+            return false;
+        }
+
+        if (!TryGetUnixTimestamp(claims, "exp", out var expSec))
+        {
+            return false;
+        }
+
+        var nowSec = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        if (nowSec > expSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return false;
+        }
+
+        if (TryGetUnixTimestamp(claims, "iat", out var iatSec)
+            && iatSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return false;
+        }
+
+        if (TryGetUnixTimestamp(claims, "nbf", out var nbfSec)
+            && nbfSec > nowSec + (long)ClockSkewTolerance.TotalSeconds)
+        {
+            return false;
+        }
+
+        if (!claims.TryGetProperty("emailVerified", out var verifiedProp)
+            || verifiedProp.ValueKind != JsonValueKind.True)
+        {
+            return false;
+        }
+
+        if (TryGetJsonString(claims, "machine", out var claimMachine)
+            && !string.Equals(claimMachine, hostIdentity.MachineId, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrEmpty(hostIdentity.LegacyMachineId)
+                || !string.Equals(claimMachine, hostIdentity.LegacyMachineId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        if (TryGetJsonString(claims, "folder", out var claimFolder)
+            && !string.IsNullOrEmpty(hostIdentity.FolderCode)
+            && !string.Equals(claimFolder, hostIdentity.FolderCode, StringComparison.OrdinalIgnoreCase)
+            && (string.IsNullOrEmpty(hostIdentity.LegacyFolderCode)
+                || !string.Equals(claimFolder, hostIdentity.LegacyFolderCode, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        if (!TryGetJsonString(claims, "sub", out var subject) || !TryGetJsonString(claims, "email", out var email))
+        {
+            return false;
+        }
+
+        identity = new VerifiedExternalIdentity(subject, email);
+        return true;
+    }
+
+    internal static void TryPersistPendingHostLink(AdminGoogleAuthStateStore.PendingHostLinkReceipt receipt, ILogger? logger = null)
+    {
+        try
+        {
+            HostLinkValidationResult result;
+            if (receipt.AllowTestOverrides && receipt.SaveHostLinkWithTestKey is { } testSave)
+            {
+                result = testSave(receipt);
+            }
+            else if (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile) || string.IsNullOrWhiteSpace(receipt.TargetStateFilePath))
+            {
+                result = DeveloperHub.TrySaveHostAccountLink(
+                    receipt.PayloadBase64,
+                    receipt.SignatureBase64,
+                    receipt.KeyId,
+                    receipt.AccountToken,
+                    receipt.MachineId,
+                    receipt.FolderCode,
+                    DateTimeOffset.UtcNow,
+                    overridePublicKeyPem: null,
+                    pinnedPublicKeyPem: null);
+            }
+            else
+            {
+                HostAccountLinkStore.TrySaveVerifiedLink(
+                    receipt.TargetStateFilePath,
+                    receipt.PayloadBase64,
+                    receipt.SignatureBase64,
+                    receipt.KeyId,
+                    receipt.AccountToken,
+                    receipt.MachineId,
+                    receipt.LegacyMachineId,
+                    receipt.FolderCode,
+                    DateTimeOffset.UtcNow,
+                    overridePublicKeyPem: null,
+                    out result,
+                    pinnedPublicKeyPem: null);
+            }
+
+            if (!result.IsValid)
+            {
+                logger?.LogWarning("Host-link receipt persistence skipped or rejected: {Status}", result.Status);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or CryptographicException)
+        {
+            logger?.LogWarning(ex, "Failed to persist Hub host-link receipt.");
+        }
+    }
+
+    private HostMachineFolderContext ResolveHostMachineAndFolderContext()
+    {
+        var machineId = FirstNonEmpty(DeveloperHub.MachineId, HostMachineIdentity.MachineId) ?? HostMachineIdentity.LegacyMachineId;
+        var legacyMachineId = FirstNonEmpty(DeveloperHub.LegacyMachineId, HostMachineIdentity.LegacyMachineId);
+
+        string? explicitStateFilePath = null;
+        string? saveDir = null;
+        if (!string.IsNullOrWhiteSpace(DeveloperHub.StateFile))
+        {
+            saveDir = Path.GetDirectoryName(DeveloperHub.StateFile);
+        }
+        else if (this._hostSettingsService is { SettingsFilePath: { Length: > 0 } settingsPath }
+                 && Path.IsPathRooted(settingsPath))
+        {
+            saveDir = Path.GetDirectoryName(settingsPath);
+            if (!string.IsNullOrEmpty(saveDir))
+            {
+                explicitStateFilePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
+            }
+        }
+        else
+        {
+            saveDir = HnmoSaveFolder.Default.Directory;
+        }
+
+        var folderCode = FirstNonEmpty(DeveloperHub.FolderCode);
+        var legacyFolderCode = FirstNonEmpty(DeveloperHub.LegacyFolderCode);
+        if (string.IsNullOrEmpty(folderCode) && !string.IsNullOrEmpty(saveDir))
+        {
+            var codes = FolderIdentity.CodesForSaveDirectory(saveDir);
+            folderCode = codes.Code;
+            legacyFolderCode ??= codes.LegacyCode;
+        }
+
+        return new HostMachineFolderContext(machineId, legacyMachineId, folderCode, legacyFolderCode, explicitStateFilePath);
+    }
+
+    private static bool IsEligibleHostLinkAdmin(AdminUser user, HostSettings? hostSettings)
+    {
+        if (user.IsDisabled || BootstrapAdminUserProvider.IsBootstrapUser(user))
+        {
+            return false;
+        }
+
+        var isAdministrator = user.Roles
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(r => string.Equals(r, AdminRoles.Administrator, StringComparison.OrdinalIgnoreCase));
+        if (!isAdministrator)
+        {
+            return false;
+        }
+
+        if (hostSettings is not null
+            && Guid.TryParse(hostSettings.HostAdminUserId, out var pinnedHostId)
+            && pinnedHostId != Guid.Empty)
+        {
+            return user.Id == pinnedHostId;
+        }
+
+        return true;
+    }
+
+    private static bool TryParseSafeHubOrigin(string? rawHubUrl, bool allowNonProductionOrigins, out Uri? origin)
+    {
+        origin = null;
+        if (string.IsNullOrWhiteSpace(rawHubUrl)
+            || rawHubUrl.Trim().Equals("off", StringComparison.OrdinalIgnoreCase)
+            || rawHubUrl.Trim().Equals("none", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(rawHubUrl.Trim(), UriKind.Absolute, out var parsed)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            return false;
+        }
+
+        if (!allowNonProductionOrigins)
+        {
+#if !DEBUG
+            if (parsed.Scheme == Uri.UriSchemeHttps
+                && parsed.IsDefaultPort
+                && string.Equals(parsed.Host, "hnmo.au", StringComparison.OrdinalIgnoreCase))
+            {
+                origin = new Uri(parsed.GetLeftPart(UriPartial.Authority), UriKind.Absolute);
+                return true;
+            }
+
+            return false;
+#endif
+        }
+
+        if (parsed.Scheme == Uri.UriSchemeHttps || (parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback))
+        {
+            origin = new Uri(parsed.GetLeftPart(UriPartial.Authority), UriKind.Absolute);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool TryValidateSameOriginHubUrl(Uri hubOrigin, string rawUrl, bool allowNonProductionOrigins, out string? safeUrl)
+    {
+        safeUrl = null;
+        if (rawUrl.StartsWith("//", StringComparison.Ordinal)
+            || !Uri.TryCreate(rawUrl, UriKind.RelativeOrAbsolute, out var parsed))
+        {
+            return false;
+        }
+
+        var resolved = parsed.IsAbsoluteUri ? parsed : new Uri(hubOrigin, parsed);
+        if (!string.IsNullOrEmpty(resolved.UserInfo))
+        {
+            return false;
+        }
+
+        if (!allowNonProductionOrigins)
+        {
+#if !DEBUG
+            if (resolved.Scheme != Uri.UriSchemeHttps
+                || !resolved.IsDefaultPort
+                || !string.Equals(resolved.Host, "hnmo.au", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+#endif
+        }
+
+        if (resolved.Scheme != Uri.UriSchemeHttps && !(resolved.Scheme == Uri.UriSchemeHttp && hubOrigin.IsLoopback))
+        {
+            return false;
+        }
+
+        if (!string.Equals(resolved.GetLeftPart(UriPartial.Authority), hubOrigin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        safeUrl = resolved.ToString();
+        return true;
+    }
+
+    private static bool MatchesCanonicalHubIssuer(string issuer, Uri canonicalHubOrigin)
+    {
+        if (!Uri.TryCreate(issuer.Trim(), UriKind.Absolute, out var parsed)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            return false;
+        }
+
+        var issuerPath = parsed.AbsolutePath;
+        if (issuerPath.Length > 0 && issuerPath != "/")
+        {
+            return false;
+        }
+
+        return string.Equals(parsed.GetLeftPart(UriPartial.Authority), canonicalHubOrigin.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static byte[] DecodeFlexibleBase64(string input)
+    {
+        var trimmed = input.Trim();
+        if (trimmed.Contains('-', StringComparison.Ordinal) || trimmed.Contains('_', StringComparison.Ordinal))
+        {
+            return DecodeBase64Url(trimmed);
+        }
+
+        return Convert.FromBase64String(trimmed);
     }
 
     private async Task<VerifiedExternalIdentity?> ExchangeAndVerifyDirectOidcAsync(
@@ -968,16 +1805,27 @@ public sealed class AdminGoogleAuthService
         var googleOptions = this._options.Value.Google;
         var hostSettings = this.LoadHostSettingsSafely();
 
-        var configuredMode = googleOptions.Mode == AdminGoogleSignInMode.Direct
-            ? AdminGoogleSignInMode.Direct
-            : AdminGoogleSignInMode.Disabled;
+        var configuredMode = googleOptions.Mode;
         if (hostSettings is not null && !string.IsNullOrWhiteSpace(hostSettings.AdminGoogleSignInMode))
         {
-            // HostSettings may enable only Direct or Disabled; any legacy/unknown value fails closed to Disabled.
             configuredMode = TryParseMode(hostSettings.AdminGoogleSignInMode, out var parsedMode)
                 ? parsedMode
                 : AdminGoogleSignInMode.Disabled;
         }
+
+        var allowTestOverrides = googleOptions.AllowTestOverrides;
+#if DEBUG
+        var hubBaseUrl = FirstNonEmpty(googleOptions.HubBaseUrlOverride, DeveloperHubAddress.Url);
+        var hubAdminKeyPem = googleOptions.HubEd25519PublicKeyPem;
+        var hubLinkKeyPem = googleOptions.HubLinkEd25519PublicKeyPem;
+#else
+        var hubBaseUrl = allowTestOverrides
+            ? FirstNonEmpty(googleOptions.HubBaseUrlOverride, DeveloperHubAddress.Url)
+            : DeveloperHubAddress.Url;
+        var hubAdminKeyPem = allowTestOverrides ? googleOptions.HubEd25519PublicKeyPem : null;
+        var hubLinkKeyPem = allowTestOverrides ? googleOptions.HubLinkEd25519PublicKeyPem : null;
+#endif
+        var hasHubRelay = TryParseSafeHubOrigin(hubBaseUrl, allowTestOverrides, out var canonicalHubOrigin);
 
         var clientId = FirstNonEmpty(hostSettings?.AdminGoogleClientId, googleOptions.ClientId);
         var clientSecret = FirstNonEmpty(
@@ -986,9 +1834,16 @@ public sealed class AdminGoogleAuthService
             this.TryUnprotect(googleOptions.ProtectedClientSecret));
 
         var hasDirectCredentials = !string.IsNullOrEmpty(clientId) && !string.IsNullOrEmpty(clientSecret);
-        var activeMode = configuredMode == AdminGoogleSignInMode.Direct && hasDirectCredentials
-            ? AdminGoogleSignInMode.Direct
-            : AdminGoogleSignInMode.Disabled;
+        var activeMode = configuredMode switch
+        {
+            AdminGoogleSignInMode.Disabled => AdminGoogleSignInMode.Disabled,
+            AdminGoogleSignInMode.HubRelay => hasHubRelay ? AdminGoogleSignInMode.HubRelay : AdminGoogleSignInMode.Disabled,
+            AdminGoogleSignInMode.Direct => hasDirectCredentials ? AdminGoogleSignInMode.Direct : AdminGoogleSignInMode.Disabled,
+            AdminGoogleSignInMode.Auto => hasHubRelay
+                ? AdminGoogleSignInMode.HubRelay
+                : (hasDirectCredentials ? AdminGoogleSignInMode.Direct : AdminGoogleSignInMode.Disabled),
+            _ => AdminGoogleSignInMode.Disabled,
+        };
 
         var allowedOrigins = new List<string>();
         if (!string.IsNullOrWhiteSpace(googleOptions.AllowedPublicOrigin))
@@ -1004,6 +1859,12 @@ public sealed class AdminGoogleAuthService
 
         return new EffectiveGoogleSettings(
             activeMode,
+            canonicalHubOrigin,
+            hubAdminKeyPem,
+            hubLinkKeyPem,
+            allowTestOverrides,
+            allowTestOverrides ? googleOptions.VerifyHostLinkWithTestKey : null,
+            allowTestOverrides ? googleOptions.SaveHostLinkWithTestKey : null,
             clientId ?? string.Empty,
             clientSecret ?? string.Empty,
             allowedOrigins,
@@ -1087,8 +1948,27 @@ public sealed class AdminGoogleAuthService
 
     private sealed record VerifiedExternalIdentity(string Subject, string Email);
 
+    private sealed record ResolvedHubLinkKey(byte[] KeyPemBytes, string? PinnedPublicKeyPem);
+
+    private sealed record VerifiedExchangeOutcome(
+        VerifiedExternalIdentity Identity,
+        AdminGoogleAuthStateStore.PendingHostLinkReceipt? PendingHostLink);
+
+    private sealed record HostMachineFolderContext(
+        string MachineId,
+        string? LegacyMachineId,
+        string? FolderCode,
+        string? LegacyFolderCode,
+        string? ExplicitStateFilePath);
+
     private sealed record EffectiveGoogleSettings(
         AdminGoogleSignInMode ActiveMode,
+        Uri? HubOrigin,
+        string? HubEd25519PublicKeyPem,
+        string? HubLinkEd25519PublicKeyPem,
+        bool AllowTestOverrides,
+        Func<string?, string?, string?, string?, string?, string?, DateTimeOffset, byte[]?, HostLinkValidationResult>? VerifyHostLinkWithTestKey,
+        Func<AdminGoogleAuthStateStore.PendingHostLinkReceipt, HostLinkValidationResult>? SaveHostLinkWithTestKey,
         string DirectClientId,
         string DirectClientSecret,
         IReadOnlyList<string> AllowedOrigins,

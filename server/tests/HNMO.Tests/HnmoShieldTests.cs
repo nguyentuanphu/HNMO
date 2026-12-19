@@ -16,6 +16,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameLogic.PlugIns.Chat;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Views.Character;
 using HNMO.GameLogic.Views.Guild;
@@ -538,7 +539,45 @@ public class HnmoShieldTests
             Assert.That(processed.Count, Is.LessThanOrEqualTo(5).And.GreaterThanOrEqualTo(1));
         }
 
+        Assert.That(sink.DroppedCount, Is.GreaterThanOrEqualTo(45), "Bounded chat sink must count evicted items when capacity is exceeded.");
         Assert.That(sink.Enqueue(baseEntry with { Text = "after-dispose" }), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ChatLog.Add"/> releases its internal lock before invoking <see cref="ChatLog.PersistentSink"/>
+    /// so concurrent chat additions and lookups never block behind persistence.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatLog_Add_NeverHoldsLockAcrossPersistentSinkAsync()
+    {
+        var previousSink = ChatLog.PersistentSink;
+        using var sinkEntered = new ManualResetEventSlim(false);
+        using var releaseSink = new ManualResetEventSlim(false);
+        try
+        {
+            ChatLog.PersistentSink = _ =>
+            {
+                sinkEntered.Set();
+                releaseSink.Wait(TimeSpan.FromSeconds(5));
+            };
+
+            var addTask = Task.Run(() => ChatLog.Shared.Add(DateTime.UtcNow, 0, "Lorencia", "Hero", Guid.NewGuid(), HNMO.GameLogic.Views.ChatMessageType.Normal, null, "hello"));
+            Assert.That(sinkEntered.Wait(TimeSpan.FromSeconds(2)), Is.True);
+
+            // If ChatLog.Add kept _lock across PersistentSink, Find() would block for 5s and fail this 500ms budget.
+            var findTask = Task.Run(() => ChatLog.Shared.Find("hello", 10));
+            var found = await findTask.WaitAsync(TimeSpan.FromMilliseconds(500)).ConfigureAwait(false);
+            Assert.That(found, Is.Not.Empty);
+
+            releaseSink.Set();
+            await addTask.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        finally
+        {
+            releaseSink.Set();
+            ChatLog.PersistentSink = previousSink;
+        }
     }
 
     /// <summary>

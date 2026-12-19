@@ -108,7 +108,7 @@ public sealed class WebsiteController(
             basePort + offset is >= 1 and <= 65535 ? basePort + offset : fallback;
         var s9Port = OffsetPort(connectPort, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
         var arenaPort = OffsetPort(connectPort, HnmoSeasonInstance.ArenaPortOffset, 44606);
-        var classicPort = OffsetPort(connectPort, 300, 44706);
+        var classicPort = OffsetPort(connectPort, HnmoSeasonInstance.ClassicPortOffset, 44706);
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
