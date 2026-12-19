@@ -577,12 +577,12 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
         if (url.find("/data/seasons.json") != std::string::npos)
         {
             return {true, 200, RealmFailureKind::None,
-                    R"({"s6":true,"s9":true,"classic":true,"connect":{"s6":44406,"s9":44506,"arena":null,"classic":44706}})"};
+                    R"json({"s6":true,"s9":true,"classic":true,"connect":{"s6":44406,"s9":44506,"arena":null,"classic":44706}})json"};
         }
         if (url.find("/website/data/classic") != std::string::npos)
         {
             return {true, 200, RealmFailureKind::None,
-                    R"({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})"};
+                    R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json"};
         }
         return {false, 404, RealmFailureKind::Http, ""};
     };
@@ -607,9 +607,9 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     };
     for (const RealmCase& c : cases)
     {
-        const std::string body = std::string(R"({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":")")
-            + c.season + R"(","nameEn":")" + c.nameEn + R"(","nameVi":")" + c.nameVi
-            + R"(","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})";
+        const std::string body = std::string(R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":")json")
+            + c.season + R"json(","nameEn":")json" + c.nameEn + R"json(","nameVi":")json" + c.nameVi
+            + R"json(","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json";
         const WebsiteDataSnapshot snap = ParseWebsiteDataJson(body);
         CAPTURE(std::string(c.season));
         REQUIRE(snap.ok);
@@ -619,7 +619,7 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     }
 
     const WebsiteDataSnapshot unsetSnap = ParseWebsiteDataJson(
-        R"({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":"s6","nameEn":"","nameVi":"","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})");
+        R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":"s6","nameEn":"","nameVi":"","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json");
     REQUIRE(unsetSnap.ok);
     const auto unsetNames = BuildHostWorldGroupNames(unsetSnap, "vi", "s6");
     REQUIRE(unsetNames.contains(0));
