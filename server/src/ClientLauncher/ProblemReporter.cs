@@ -169,6 +169,16 @@ public static class ProblemReporter
         string? fallbackLogDir,
         TimeProvider timeProvider,
         int maxReportsPerWindow = MaxReportsPerWindow)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, timeProvider, maxReportsPerWindow, userConfigPath: null, serversCatalogPath: null);
+
+    internal static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        string? fallbackLogDir,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow,
+        string? userConfigPath,
+        string? serversCatalogPath)
     {
         ArgumentNullException.ThrowIfNull(clientDir);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -206,7 +216,7 @@ public static class ProblemReporter
                 }
 
                 var safeConfigJson = TruncateUtf8ToByteLimit(
-                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir)),
+                    RedactSensitivePaths(BuildSafeConfigJson(fullClientDir, userConfigPath, serversCatalogPath)),
                     MaxSafeConfigBytes);
                 WriteUtf8Entry(archive, "safe-config.json", safeConfigJson);
                 entries.Add("safe-config.json");
@@ -626,11 +636,51 @@ public static class ProblemReporter
         return sb.ToString();
     }
 
-    private static string BuildSafeConfigJson(string clientDir)
+    internal static string ResolveConfigIniPath(string clientDir, string? userConfigPath = null)
+    {
+        var candidate = userConfigPath ?? LauncherPaths.UserConfigPath;
+        if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
+        {
+            return candidate;
+        }
+
+        return Path.Combine(clientDir, "config.ini");
+    }
+
+    internal static (string? Season, string? ServerName) ResolveSafeServerInfo(string clientDir, string? serversCatalogPath = null)
+    {
+        var catalogPath = serversCatalogPath ?? LauncherPaths.ServersCatalogPath;
+        if (!string.IsNullOrWhiteSpace(catalogPath) && File.Exists(catalogPath))
+        {
+            var entries = ServerCatalog.Load(catalogPath);
+            if (entries.Count > 0)
+            {
+                var active = entries
+                    .OrderByDescending(e => e.LastPlayedUtc ?? DateTimeOffset.MinValue)
+                    .First();
+                var rawSeason = (active.LastPlayedSeason ?? active.SelectedSeason)?.Trim();
+                var season = !string.IsNullOrEmpty(rawSeason) && rawSeason.Length <= 32 && !rawSeason.Any(char.IsControl)
+                    ? rawSeason
+                    : null;
+                var rawName = active.Name?.Trim();
+                var serverName = !string.IsNullOrEmpty(rawName) && rawName.Length <= HostProfile.MaxDisplayNameLength && !rawName.Any(char.IsControl)
+                    ? rawName
+                    : null;
+                if (season is not null || serverName is not null)
+                {
+                    return (season, serverName);
+                }
+            }
+        }
+
+        return ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
+    }
+
+    internal static string BuildSafeConfigJson(string clientDir, string? userConfigPath = null, string? serversCatalogPath = null)
     {
         var version = ReadSafeVersion(clientDir);
-        var (season, serverName) = ReadSafeServerProfile(Path.Combine(clientDir, HostProfile.FileName));
-        var (language, windowMode) = ReadSafeIniSettings(Path.Combine(clientDir, "config.ini"));
+        var (season, serverName) = ResolveSafeServerInfo(clientDir, serversCatalogPath);
+        var (language, windowMode) = ReadSafeIniSettings(ResolveConfigIniPath(clientDir, userConfigPath));
 
         using var ms = new MemoryStream();
         using (var writer = new Utf8JsonWriter(ms, JsonOptions))

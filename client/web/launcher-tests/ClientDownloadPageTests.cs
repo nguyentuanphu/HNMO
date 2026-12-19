@@ -32,6 +32,7 @@ public class ClientDownloadPageTests
         Assert.That(html, Does.Contain("play.example.com:47406"));
         Assert.That(html, Does.Contain("https://download.hnmo.au/releases/1.0.6/HNMO-client.zip"));
         Assert.That(html, Does.Contain("/download/hnmo-server.json"));
+        Assert.That(html, Does.Contain("hnmo://join"));
     }
 
     [Test]

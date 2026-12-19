@@ -57,6 +57,18 @@ public class Launcher : ILauncher
     public string? HostName { get; set; }
 
     /// <summary>
+    /// Gets or sets the optional explicit path passed to the client via <c>HNMO_CONFIG_PATH</c>.
+    /// When null or blank, <see cref="LauncherPaths.UserConfigPath"/> is used.
+    /// </summary>
+    public string? ConfigPath { get; set; }
+
+    /// <summary>
+    /// Gets or sets the optional selected realm/season key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>)
+    /// passed via <c>HNMO_REALM</c>.
+    /// </summary>
+    public string? Realm { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
@@ -115,6 +127,8 @@ public class Launcher : ILauncher
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
     /// <param name="hostName">Optional configured host display name passed via environment.</param>
+    /// <param name="configPath">Optional explicit <c>HNMO_CONFIG_PATH</c> override (defaults to <see cref="LauncherPaths.UserConfigPath"/>).</param>
+    /// <param name="realm">Optional realm/season key passed via <c>HNMO_REALM</c>.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
@@ -122,7 +136,9 @@ public class Launcher : ILauncher
         int port,
         string? loginUsername = null,
         string? loginTicket = null,
-        string? hostName = null)
+        string? hostName = null,
+        string? configPath = null,
+        string? realm = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -133,7 +149,13 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var needsEnvironment = hasTicket || hasHostName;
+        var resolvedConfigPath = string.IsNullOrWhiteSpace(configPath)
+            ? LauncherPaths.UserConfigPath
+            : configPath.Trim();
+        var hasConfigPath = !string.IsNullOrWhiteSpace(resolvedConfigPath);
+        var normalizedRealm = NormalizeRealmForEnvironment(realm);
+        var hasRealm = normalizedRealm is not null;
+        var needsEnvironment = hasTicket || hasHostName || hasConfigPath || hasRealm;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -153,6 +175,16 @@ public class Launcher : ILauncher
         if (hasHostName)
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
+        }
+
+        if (hasConfigPath)
+        {
+            startInfo.Environment["HNMO_CONFIG_PATH"] = resolvedConfigPath;
+        }
+
+        if (hasRealm)
+        {
+            startInfo.Environment["HNMO_REALM"] = normalizedRealm!;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -223,14 +255,47 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
+            Process.Start(CreateStartInfo(
+                this.MainExePath!,
+                clientHost,
+                this.HostPort,
+                this.LoginUsername,
+                this.LoginTicket,
+                this.HostName,
+                this.ConfigPath,
+                this.Realm));
         }
         finally
         {
             this.LoginUsername = null;
             this.LoginTicket = null;
             this.HostName = null;
+            this.Realm = null;
         }
+    }
+
+    private static string? NormalizeRealmForEnvironment(string? rawRealm)
+    {
+        if (string.IsNullOrWhiteSpace(rawRealm))
+        {
+            return null;
+        }
+
+        var trimmed = rawRealm.Trim().ToLowerInvariant();
+        if (trimmed.Length is 0 or > 16)
+        {
+            return null;
+        }
+
+        foreach (var ch in trimmed)
+        {
+            if (ch is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-'))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
     }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>

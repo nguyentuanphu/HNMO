@@ -83,6 +83,28 @@ internal class LaunchArgumentsTest
     }
 
     /// <summary>
+    /// StartInfo always sets <c>HNMO_CONFIG_PATH</c> (defaulting to <see cref="LauncherPaths.UserConfigPath"/>)
+    /// and sets <c>HNMO_REALM</c> only when a valid realm/season key is supplied.
+    /// </summary>
+    [Test]
+    public void StartInfoPassesConfigPathAndOptionalRealm()
+    {
+        var exe = Path.Combine(Path.GetTempPath(), "some game", "Main.exe");
+        var defaultInfo = Launcher.CreateStartInfo(exe, "10.0.0.5", 44416);
+        Assert.That(defaultInfo.UseShellExecute, Is.False);
+        Assert.That(defaultInfo.Environment["HNMO_CONFIG_PATH"], Is.EqualTo(LauncherPaths.UserConfigPath));
+        Assert.That(defaultInfo.Environment.ContainsKey("HNMO_REALM"), Is.False);
+
+        var customCfg = Path.Combine(Path.GetTempPath(), "custom-hnmo", "config.ini");
+        var realmInfo = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, configPath: customCfg, realm: "  S9 ");
+        Assert.That(realmInfo.Environment["HNMO_CONFIG_PATH"], Is.EqualTo(customCfg));
+        Assert.That(realmInfo.Environment["HNMO_REALM"], Is.EqualTo("s9"));
+
+        var badRealmInfo = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, realm: "../s9;bad");
+        Assert.That(badRealmInfo.Environment.ContainsKey("HNMO_REALM"), Is.False);
+    }
+
+    /// <summary>
     /// A path written with forward slashes becomes backslashes, so the client's "/u" search can't hit the path.
     /// </summary>
     [Test]

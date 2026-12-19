@@ -2648,6 +2648,7 @@ public partial class MainForm : Form
                     LoginUsername = ticketUser,
                     LoginTicket = ticket,
                     HostName = s.Name,
+                    Realm = s.SelectedSeason,
                 };
                 launcher.LaunchClient();
                 this.RebuildServerCards();

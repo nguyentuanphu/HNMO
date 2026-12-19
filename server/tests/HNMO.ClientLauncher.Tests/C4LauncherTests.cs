@@ -209,7 +209,14 @@ public class C4LauncherTests
                 $"safe frame rendered\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            ProblemReporter.CreateReport(
+                tmpDir,
+                zipPath,
+                fallbackLogDir: null,
+                TimeProvider.System,
+                ProblemReporter.MaxReportsPerWindow,
+                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-servers.json"));
 
             using var archive = ZipFile.OpenRead(zipPath);
             // Negative control: old code copied config.ini and hnmo-server.json raw.
@@ -282,7 +289,14 @@ public class C4LauncherTests
             // Locked config.ini must not fail report creation or leave partial temp files.
             using (new FileStream(Path.Combine(tmpDir, "config.ini"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
-                var result = ProblemReporter.CreateReport(tmpDir, zipPath);
+                var result = ProblemReporter.CreateReport(
+                    tmpDir,
+                    zipPath,
+                    fallbackLogDir: null,
+                    TimeProvider.System,
+                    ProblemReporter.MaxReportsPerWindow,
+                    Path.Combine(tmpDir, "__no-user-config.ini"),
+                    Path.Combine(tmpDir, "__no-servers.json"));
                 Assert.That(result.TotalBytes, Is.LessThanOrEqualTo(ProblemReporter.MaxReportBytes));
             }
 
@@ -497,7 +511,14 @@ public class C4LauncherTests
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), sbIniTrunc.ToString());
 
             var iniTruncZip = Path.Combine(tmpDir, "ini-trunc.zip");
-            ProblemReporter.CreateReport(tmpDir, iniTruncZip);
+            ProblemReporter.CreateReport(
+                tmpDir,
+                iniTruncZip,
+                fallbackLogDir: null,
+                TimeProvider.System,
+                ProblemReporter.MaxReportsPerWindow,
+                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-servers.json"));
             using (var archive = ZipFile.OpenRead(iniTruncZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -507,7 +528,14 @@ public class C4LauncherTests
 
             File.WriteAllText(Path.Combine(tmpDir, "config.ini"), "[Ui]\nLocale=vi");
             var iniEofZip = Path.Combine(tmpDir, "ini-eof.zip");
-            ProblemReporter.CreateReport(tmpDir, iniEofZip);
+            ProblemReporter.CreateReport(
+                tmpDir,
+                iniEofZip,
+                fallbackLogDir: null,
+                TimeProvider.System,
+                ProblemReporter.MaxReportsPerWindow,
+                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-servers.json"));
             using (var archive = ZipFile.OpenRead(iniEofZip))
             using (var sr = new StreamReader(archive.GetEntry("safe-config.json")!.Open(), Encoding.UTF8))
             {
@@ -547,7 +575,14 @@ public class C4LauncherTests
                     $"[Ui]{sep}; password={name}_INI_SECRET{sep}Locale=vi{sep}");
 
                 var zipPath = Path.Combine(tmpDir, $"report-{name}.zip");
-                ProblemReporter.CreateReport(tmpDir, zipPath);
+                ProblemReporter.CreateReport(
+                    tmpDir,
+                    zipPath,
+                    fallbackLogDir: null,
+                    TimeProvider.System,
+                    ProblemReporter.MaxReportsPerWindow,
+                    Path.Combine(tmpDir, "__no-user-config.ini"),
+                    Path.Combine(tmpDir, "__no-servers.json"));
                 using var archive = ZipFile.OpenRead(zipPath);
 
                 using (var logSr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8))
@@ -619,7 +654,14 @@ public class C4LauncherTests
                 "startup ok\nticket=FAKE-SENTINEL-TICKET-999\nentered lorencia\n");
 
             var zipPath = Path.Combine(tmpDir, "report.zip");
-            ProblemReporter.CreateReport(tmpDir, zipPath);
+            ProblemReporter.CreateReport(
+                tmpDir,
+                zipPath,
+                fallbackLogDir: null,
+                TimeProvider.System,
+                ProblemReporter.MaxReportsPerWindow,
+                Path.Combine(tmpDir, "__no-user-config.ini"),
+                Path.Combine(tmpDir, "__no-servers.json"));
             using var archive = ZipFile.OpenRead(zipPath);
             using var sr = new StreamReader(archive.GetEntry("HNMO-error.log")!.Open(), Encoding.UTF8);
             var text = sr.ReadToEnd();

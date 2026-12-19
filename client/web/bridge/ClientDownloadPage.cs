@@ -821,8 +821,8 @@ internal static class ClientDownloadPage
       <h2 data-i18n="guideTitle">How to play</h2>
       <ol>
         <li data-i18n="step1">Download and extract HNMO-client.zip to a writable folder (e.g. Documents\HNMO-client).</li>
-        <li data-i18n="step2">Download hnmo-server.json and place it next to HNMO Launcher.exe.</li>
-        <li data-i18n="step3">Open HNMO Launcher.exe and press Play.</li>
+        <li data-i18n="step2">Open HNMO Launcher.exe and add this server using the hnmo://join link or server list (hnmo-server.json remains available for legacy imports).</li>
+        <li data-i18n="step3">Pick your realm in the launcher and press Play.</li>
       </ol>
       <p id="seasonNote" class="season-note"{{seasonNoteHidden}}>{{seasonNoteInitial}}</p>
     </div>
@@ -961,8 +961,8 @@ internal static class ClientDownloadPage
       btnDownloadProfile: 'Download hnmo-server.json',
       guideTitle: 'How to play',
       step1: 'Download and extract HNMO-client.zip to a writable folder (e.g. Documents\\HNMO-client).',
-      step2: 'Download hnmo-server.json and place it next to HNMO Launcher.exe.',
-      step3: 'Open HNMO Launcher.exe and press Play.',
+      step2: 'Open HNMO Launcher.exe and add this server using the hnmo://join link or server list (hnmo-server.json remains available for legacy imports).',
+      step3: 'Pick your realm in the launcher and press Play.',
       backHome: '← Back to home',
       seasonNote: 'ConnectServer profile targets {season} ({host}:{port}). Pick the matching world in the launcher.'
     },
@@ -975,8 +975,8 @@ internal static class ClientDownloadPage
       btnDownloadProfile: 'Tải hnmo-server.json',
       guideTitle: 'Hướng dẫn cài đặt',
       step1: 'Tải và giải nén HNMO-client.zip vào thư mục có quyền ghi (ví dụ Documents\\HNMO-client).',
-      step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO Launcher.exe.',
-      step3: 'Mở HNMO Launcher.exe và bấm Play.',
+      step2: 'Mở HNMO Launcher.exe và thêm máy chủ qua liên kết hnmo://join hoặc danh sách máy chủ (tệp hnmo-server.json vẫn hỗ trợ nhập kiểu cũ).',
+      step3: 'Chọn cụm máy chủ trong launcher và bấm Play.',
       backHome: '← Quay lại trang chủ',
       seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
     }

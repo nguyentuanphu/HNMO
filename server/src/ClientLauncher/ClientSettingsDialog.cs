@@ -19,6 +19,8 @@ using System.Windows.Forms;
 internal partial class ClientSettingsDialog : Form
 {
     private readonly string _language;
+    private readonly string? _configPath;
+    private readonly string? _legacyClientDir;
     private Icon? _ownedIcon;
     private IntPtr _iconHandle;
 
@@ -26,9 +28,13 @@ internal partial class ClientSettingsDialog : Form
     /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class.
     /// </summary>
     /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
-    public ClientSettingsDialog(string language = "en")
+    /// <param name="configPath">Optional per-user <c>config.ini</c> override (defaults to <see cref="LauncherPaths.UserConfigPath"/>).</param>
+    /// <param name="legacyClientDir">Optional legacy client directory used for one-time migration.</param>
+    public ClientSettingsDialog(string language = "en", string? configPath = null, string? legacyClientDir = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        this._configPath = configPath;
+        this._legacyClientDir = legacyClientDir;
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
@@ -188,9 +194,80 @@ internal partial class ClientSettingsDialog : Form
         clientSettings.LangSelection = (ClientLanguage)Math.Max(0, this.clientLanguageComboBox.SelectedIndex);
     }
 
+    internal static void ApplyIniUpdates(
+        string iniPath,
+        IReadOnlyDictionary<string, (string Section, string Value)> updates)
+    {
+        var lines = File.Exists(iniPath)
+            ? File.ReadAllLines(iniPath).ToList()
+            : new List<string>();
+        var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var eq = lines[i].IndexOf('=', StringComparison.Ordinal);
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var key = lines[i][..eq].Trim();
+            if (updates.TryGetValue(key, out var entry))
+            {
+                lines[i] = $"{key}={entry.Value}";
+                applied.Add(key);
+            }
+        }
+
+        foreach (var (key, entry) in updates)
+        {
+            if (applied.Contains(key))
+            {
+                continue;
+            }
+
+            var sectionHeader = $"[{entry.Section}]";
+            var sectionIndex = lines.FindIndex(l =>
+                string.Equals(l.Trim(), sectionHeader, StringComparison.OrdinalIgnoreCase));
+            if (sectionIndex >= 0)
+            {
+                lines.Insert(sectionIndex + 1, $"{key}={entry.Value}");
+            }
+            else
+            {
+                if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1]))
+                {
+                    lines.Add(string.Empty);
+                }
+
+                lines.Add(sectionHeader);
+                lines.Add($"{key}={entry.Value}");
+            }
+        }
+
+        var parent = Path.GetDirectoryName(iniPath);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        File.WriteAllLines(iniPath, lines);
+    }
+
     private void LoadIniOverrides()
     {
-        var iniPath = Path.Combine(HostProfileLoader.LauncherDirectory, "config.ini");
+        string iniPath;
+        try
+        {
+            iniPath = LauncherPaths.EnsureUserConfigSeeded(
+                this._legacyClientDir ?? HostProfileLoader.LauncherDirectory,
+                this._configPath);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
         if (!File.Exists(iniPath))
         {
             return;
@@ -278,14 +355,11 @@ internal partial class ClientSettingsDialog : Form
 
     private void SaveIniOverrides()
     {
-        var iniPath = Path.Combine(HostProfileLoader.LauncherDirectory, "config.ini");
-        if (!File.Exists(iniPath))
-        {
-            return;
-        }
-
         try
         {
+            var iniPath = LauncherPaths.EnsureUserConfigSeeded(
+                this._legacyClientDir ?? HostProfileLoader.LauncherDirectory,
+                this._configPath);
             var preset = Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2);
             var (enhanced, dynamicLights, post) = preset switch
             {
@@ -294,15 +368,15 @@ internal partial class ClientSettingsDialog : Form
                 _ => ("1", "1", "0"),
             };
 
-            var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            var updates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase)
             {
-                ["Windowed"] = this.windowModeCheckBox.Checked ? "1" : "0",
-                ["SoundVolume"] = (this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture),
-                ["MusicVolume"] = (this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture),
-                ["Locale"] = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en",
-                ["EnhancedLighting"] = enhanced,
-                ["DynamicLights"] = dynamicLights,
-                ["PostProcessing"] = post,
+                ["Windowed"] = ("Window", this.windowModeCheckBox.Checked ? "1" : "0"),
+                ["SoundVolume"] = ("Audio", (this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture)),
+                ["MusicVolume"] = ("Audio", (this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture)),
+                ["Locale"] = ("UI", this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en"),
+                ["EnhancedLighting"] = ("Render", enhanced),
+                ["DynamicLights"] = ("Render", dynamicLights),
+                ["PostProcessing"] = ("Render", post),
             };
 
             if (this.clientResolutionComboBox.SelectedItem is ClientResolution res)
@@ -310,28 +384,12 @@ internal partial class ClientSettingsDialog : Form
                 var parts = res.Caption.Split('x');
                 if (parts.Length == 2 && int.TryParse(parts[0].Trim(), out var w) && int.TryParse(parts[1].Trim(), out var h))
                 {
-                    updates["Width"] = w.ToString(CultureInfo.InvariantCulture);
-                    updates["Height"] = h.ToString(CultureInfo.InvariantCulture);
+                    updates["Width"] = ("Window", w.ToString(CultureInfo.InvariantCulture));
+                    updates["Height"] = ("Window", h.ToString(CultureInfo.InvariantCulture));
                 }
             }
 
-            var lines = File.ReadAllLines(iniPath).ToList();
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var eq = lines[i].IndexOf('=', StringComparison.Ordinal);
-                if (eq <= 0)
-                {
-                    continue;
-                }
-
-                var key = lines[i][..eq].Trim();
-                if (updates.TryGetValue(key, out var newVal))
-                {
-                    lines[i] = $"{key}={newVal}";
-                }
-            }
-
-            File.WriteAllLines(iniPath, lines);
+            ApplyIniUpdates(iniPath, updates);
         }
         catch (Exception)
         {

@@ -188,8 +188,10 @@ public class C4LauncherDesktopParityTests
             44406,
             hostName: " \r\n\t ");
 
-        Assert.That(blankHost.UseShellExecute, Is.True);
+        // HNMO_CONFIG_PATH is always passed via environment, which requires UseShellExecute = false.
+        Assert.That(blankHost.UseShellExecute, Is.False);
         Assert.That(blankHost.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+        Assert.That(blankHost.Environment["HNMO_CONFIG_PATH"], Is.EqualTo(LauncherPaths.UserConfigPath));
     }
 
     /// <summary>
