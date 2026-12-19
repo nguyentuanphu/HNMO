@@ -126,6 +126,7 @@ public static class AdminNavHints
         ["create-game-server"] = ("Add a game server", "Thêm máy chủ game"),
         ["create-connect-server"] = ("Add a connect server", "Thêm máy chủ kết nối"),
         ["email-settings"] = ("Sign-up email (SMTP)", "Email đăng ký (SMTP)"),
+        ["finish-setup"] = ("Step-by-step host setup", "Thiết lập từng bước"),
     };
 
     /// <summary>Gets all hints, for tests.</summary>

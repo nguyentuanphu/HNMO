@@ -92,7 +92,8 @@ public static class HostSetupEndpoints
                         CookieAuthenticationDefaults.AuthenticationScheme,
                         CreateAutoSignInPrincipal(user),
                         new AuthenticationProperties { IsPersistent = true }).ConfigureAwait(false);
-                    return Results.Redirect("/");
+                    var wizardService = context.RequestServices.GetService(typeof(ISetupWizardService)) as ISetupWizardService;
+                    return Results.Redirect(GetRedirectAfterAutoSignIn(wizardService));
                 })
             .AllowAnonymous();
 
@@ -539,6 +540,15 @@ public static class HostSetupEndpoints
 
         return (players, saved, text);
     }
+
+    /// <summary>
+    /// Resolves the post-auto-signin destination: routes directly into the guided <c>/finish-setup</c> wizard
+    /// while initial host setup is incomplete and undismissed; otherwise opens the Dashboard (<c>/</c>).
+    /// </summary>
+    /// <param name="wizardService">Optional setup wizard state service.</param>
+    /// <returns>The local redirect URL.</returns>
+    internal static string GetRedirectAfterAutoSignIn(ISetupWizardService? wizardService)
+        => wizardService?.LoadChecklist().ShouldPromptWizard == true ? "/finish-setup" : "/";
 
     /// <summary>
     /// The cookie principal of the one-time sign-in after the first host account: the same claims as a password login
