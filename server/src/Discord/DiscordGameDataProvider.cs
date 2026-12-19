@@ -6,6 +6,7 @@ namespace HNMO.Discord;
 
 using System.Globalization;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.Interfaces;
@@ -73,10 +74,15 @@ public sealed class DiscordGameDataProvider : IDiscordGameDataProvider
                 server.Id,
                 server.Description,
                 server.ServerState == ServerState.Started,
-                server.CurrentConnections,
+                GetLoadIndicatorConnections(server),
                 server.MaximumConnections))
             .ToList();
     }
+
+    private static int GetLoadIndicatorConnections(IGameServer server)
+        => server is IGameServerContextProvider contextProvider
+            ? contextProvider.Context.LoadIndicatorPlayerCount
+            : server.CurrentConnections;
 
     /// <inheritdoc />
     public async ValueTask<CharacterInfo?> GetCharacterAsync(string name)

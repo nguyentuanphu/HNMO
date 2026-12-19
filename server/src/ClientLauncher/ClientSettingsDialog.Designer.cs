@@ -28,6 +28,7 @@ namespace HNMO.ClientLauncher
         /// <param name="disposing">true if managed resources should be disposed; otherwise, false.</param>
         protected override void Dispose(bool disposing)
         {
+            this.ReleaseIconResources(disposing);
             if (disposing && (this.components != null))
             {
                 this.components.Dispose();
@@ -201,6 +202,9 @@ namespace HNMO.ClientLauncher
 
             this.AcceptButton = this.saveButton;
             this.CancelButton = this.closeButton;
+            this.AutoScaleDimensions = new System.Drawing.SizeF(96F, 96F);
+            this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Dpi;
+            this.AutoScroll = true;
             this.BackColor = bgDark;
             this.ForeColor = textLight;
             this.ClientSize = new System.Drawing.Size(372, 410);

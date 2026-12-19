@@ -4,6 +4,7 @@
 
 #include "UI/RmlBridge/RmlTheme.h"
 #include "UI/RmlBridge/RmlThemedView.h"
+#include "UI/RmlBridge/S9ThemeLayout.h"
 
 #include <RmlUi/Core.h>
 
@@ -350,4 +351,79 @@ TEST_CASE("a late model name and a hook before every unload [ui][rml-themed-view
     CHECK(unloads == 1);
     view.Release();
     CHECK(unloads == 2);
+}
+
+TEST_CASE("async theme reload reloads visible views before hidden ones across frame slices [ui][rml-themed-view]")
+{
+    Fixture fixture;
+    int visibleReloads = 0;
+    int hiddenReloads = 0;
+    int droppedReloads = 0;
+
+    UI::RmlBridge::ThemedViewOptions visibleOpts;
+    visibleOpts.modelPlaceholder = "view_test";
+    visibleOpts.afterReload = [&visibleReloads] { ++visibleReloads; };
+    UI::RmlBridge::ThemedViewOptions hiddenOpts;
+    hiddenOpts.modelPlaceholder = "view_test";
+    hiddenOpts.afterReload = [&hiddenReloads] { ++hiddenReloads; };
+    UI::RmlBridge::ThemedViewOptions droppedOpts;
+    droppedOpts.modelPlaceholder = "view_test";
+    droppedOpts.afterReload = [&droppedReloads] { ++droppedReloads; };
+
+    UI::RmlBridge::ThemedView<ViewTestModel> hiddenView(
+        "async_hidden", RegisterViewTestModel, {fixture.Spec(fixture.Write("async_hidden.rml", kTitleDocument))},
+        hiddenOpts);
+    UI::RmlBridge::ThemedView<ViewTestModel> visibleView(
+        "async_visible", RegisterViewTestModel, {fixture.Spec(fixture.Write("async_visible.rml", kTitleDocument))},
+        visibleOpts);
+    auto droppedView = std::make_unique<UI::RmlBridge::ThemedView<ViewTestModel>>(
+        "async_dropped", RegisterViewTestModel,
+        std::vector<UI::RmlBridge::ThemedDocumentSpec>{fixture.Spec(fixture.Write("async_dropped.rml", kTitleDocument))},
+        droppedOpts);
+
+    REQUIRE(hiddenView.Ensure());
+    REQUIRE(visibleView.Ensure());
+    REQUIRE(droppedView->Ensure());
+    visibleView.Document()->Show();
+    hiddenView.Document()->Hide();
+    droppedView->Document()->Hide();
+    visibleView.GetModel().title = "Visible";
+    visibleView.MarkDirty("title");
+    hiddenView.GetModel().title = "Hidden";
+    hiddenView.MarkDirty("title");
+
+    UI::RmlBridge::SetActiveThemeName("legacy", false);
+    UI::RmlBridge::BeginAsyncThemeReload();
+    REQUIRE(UI::RmlBridge::HasPendingThemeReload());
+    REQUIRE(UI::RmlBridge::HasPendingVisibleThemeReload());
+
+    // Zero budget steps one registered entry per call, starting with visible views.
+    CHECK(UI::RmlBridge::StepPendingThemeReload(0.0));
+    CHECK(visibleReloads == 1);
+    CHECK(hiddenReloads == 0);
+    CHECK_FALSE(UI::RmlBridge::HasPendingVisibleThemeReload());
+
+    // Destroying an unregistered owner mid-reload must not crash or fire afterReload on later steps.
+    droppedView.reset();
+    int safetySteps = 0;
+    while (UI::RmlBridge::StepPendingThemeReload(0.0) && safetySteps++ < 64)
+    {
+    }
+    CHECK_FALSE(UI::RmlBridge::HasPendingThemeReload());
+    CHECK(hiddenReloads == 1);
+    CHECK(droppedReloads == 0);
+    CHECK(fixture.Title(visibleView.Document()) == "Visible");
+    CHECK(fixture.Title(hiddenView.Document()) == "Hidden");
+}
+
+TEST_CASE("validated s9 bundle cache avoids re-hashing until reset [ui][rml-themed-view]")
+{
+    const std::filesystem::path fakeBundle = std::filesystem::temp_directory_path() / "al11_fake_s9_bundle";
+    UI::RmlBridge::SetValidatedS9BundleDir(fakeBundle, "prevalidated");
+    std::string reason;
+    const auto active = UI::RmlBridge::ActiveS9BundleDir(&reason);
+    REQUIRE(active.has_value());
+    CHECK(*active == fakeBundle);
+    CHECK(reason == "prevalidated");
+    UI::RmlBridge::ResetS9BundleCache();
 }

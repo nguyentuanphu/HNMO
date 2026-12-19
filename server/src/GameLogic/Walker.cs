@@ -157,7 +157,7 @@ public sealed class Walker : IDisposable
         // The loop is handed its own source as well as its token: it needs the source to recognize whether
         // the walk it is running is still the current one before it stops anything. It cannot read that back
         // from the field later (that is the whole point), nor from cts.Token once the source is disposed.
-        _ = Task.Run(async () => await this.WalkLoopAsync(cts, cancellationToken).ConfigureAwait(false), cancellationToken);
+        _ = DetachedTask.Run(async () => await this.WalkLoopAsync(cts, cancellationToken).ConfigureAwait(false), cancellationToken);
     }
 
     /// <summary>

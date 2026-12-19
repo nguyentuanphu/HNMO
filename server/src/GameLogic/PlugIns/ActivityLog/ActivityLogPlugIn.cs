@@ -150,6 +150,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = allSerials,
             ZenDelta = partnerZen - traderZen,
             Details = $"ZenGave={traderZen};ZenGot={partnerZen}",
+            IsBot = IsBotTrader(trader) || IsBotTrader(partner),
         });
     }
 
@@ -178,6 +179,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = ItemSerialString(item),
             ZenDelta = zen,
             Details = string.IsNullOrEmpty(otherPrice) ? "Currency=Zen" : $"Price={otherPrice}",
+            IsBot = IsBotTrader(seller) || IsBotTrader(buyer),
         });
     }
 
@@ -201,6 +203,7 @@ public sealed partial class ActivityLogPlugIn :
             PartnerCharacter = "Anti-cheat",
             ItemSummary = violationType,
             Details = details,
+            IsBot = Bots.BotFairnessRules.IsBot(player),
         });
     }
 
@@ -258,6 +261,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSummary = resultItem is not null ? AccountSafetyPlugIn.Describe(resultItem) : result.ToString(),
             ItemSerials = resultItem is not null ? ItemSerialString(resultItem) : string.Empty,
             Details = $"Result={result}",
+            IsBot = Bots.BotFairnessRules.IsBot(player),
         });
     }
 
@@ -284,6 +288,7 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = ItemSerialString(item),
             ZenDelta = -price,
             Details = $"Npc={npcName}",
+            IsBot = Bots.BotFairnessRules.IsBot(player),
         });
     }
 
@@ -310,11 +315,15 @@ public sealed partial class ActivityLogPlugIn :
             ItemSerials = ItemSerialString(item),
             ZenDelta = price,
             Details = $"Npc={npcName}",
+            IsBot = Bots.BotFairnessRules.IsBot(player),
         });
     }
 
+    private static bool IsBotTrader(ITrader? trader)
+        => trader is Player player && Bots.BotFairnessRules.IsBot(player);
+
     private static string LoginOf(ITrader trader) =>
-        trader is Player { IsTemplatePlayer: false, Account: { IsBot: false, LoginName: { Length: > 0 } login } }
+        trader is Player { IsTemplatePlayer: false, Account.LoginName: { Length: > 0 } login }
             ? login
             : trader.Name;
 

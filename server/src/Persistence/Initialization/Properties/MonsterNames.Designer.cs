@@ -3380,5 +3380,12 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("MiningAreaLarge", resourceCulture);
             }
         }
+
+        /// <summary>Gets Medusa from the configuration name resources.</summary>
+        public static string Medusa {
+            get {
+                return ResourceManager.GetString("Medusa", resourceCulture);
+            }
+        }
     }
 }

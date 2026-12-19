@@ -14127,7 +14127,7 @@ static void ProcessPacket(const BYTE* ReceiveBuffer, int32_t Size)
                      UI::RmlBridge::GetActiveThemeName() != "s9")
             {
                 UI::RmlBridge::SetActiveThemeName("s9");
-                UI::RmlBridge::ReloadAllThemedDocuments();
+                UI::RmlBridge::BeginAsyncThemeReload();
             }
         }
     }

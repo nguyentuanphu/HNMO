@@ -52,7 +52,7 @@ public sealed class WebsiteGiftCodesController(
     public async Task<IActionResult> CharactersAsync([FromBody] GiftCodeAccountRequest request)
     {
         var cancellationToken = this.HttpContext.RequestAborted;
-        if (await this.EngineAsync(cancellationToken).ConfigureAwait(false) is not { Configuration.AllowWebsite: true })
+        if (await this.EngineAsync(cancellationToken).ConfigureAwait(false) is not { Configuration.AllowWebsite: true } engine)
         {
             return this.StatusCode(403, new { error = "off" });
         }
@@ -74,6 +74,7 @@ public sealed class WebsiteGiftCodesController(
                 cls = c.CharacterClass?.Number ?? 0,
                 className = c.CharacterClass?.Name.ValueInNeutralLanguage ?? string.Empty,
             }),
+            history = GiftCodeStateWriter.ProjectHistory(engine, account.LoginName),
         });
     }
 

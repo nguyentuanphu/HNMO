@@ -2218,7 +2218,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
                 return;
             }
 
-            _ = Task.Run(async () =>
+            _ = DetachedTask.Run(async () =>
             {
                 await Task.Delay(500).ConfigureAwait(false);
                 if (attackable.IsAlive)
