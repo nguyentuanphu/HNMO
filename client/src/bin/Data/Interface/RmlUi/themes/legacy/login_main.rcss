@@ -1,16 +1,21 @@
-/* Legacy theme for the login-scene menu/credit button bar (CLoginMainWin). Only the idle frame of
-   each button is reproduced. Sizes are the original's pixels in rem (login_main.rml's body is
-   "scene-window-scale": 1rem = one original pixel, growing like the native text, RmlNativeText.h). */
+/* Legacy theme for the login-scene menu/credit button bar (CLoginMainWin). Normal, hover, and
+   pressed frames of each button come from the original interface sheets. Sizes are the original's
+   pixels in rem (login_main.rml's body is "scene-window-scale": 1rem = one original pixel, growing
+   like the native text, RmlNativeText.h). */
 
 @spritesheet login-main-menu-sheet
 {
 	src: "../../../server_menu_b_all.tga";
-	login-main-menu-icon: 0px 0px 54px 30px;
+	login-main-menu-icon:        0px  0px 54px 30px;
+	login-main-menu-icon-hover:  0px 30px 54px 30px;
+	login-main-menu-icon-active: 0px 60px 54px 30px;
 }
 @spritesheet login-main-credit-sheet
 {
 	src: "../../../server_credit_b_all.tga";
-	login-main-credit-icon: 0px 0px 54px 30px;
+	login-main-credit-icon:        0px  0px 54px 30px;
+	login-main-credit-icon-hover:  0px 30px 54px 30px;
+	login-main-credit-icon-active: 0px 60px 54px 30px;
 }
 @spritesheet login-main-deco-sheet
 {
@@ -20,7 +25,9 @@
 
 #panel {
 	position: absolute;
-	/* Width/height pushed from C++ -- the bar spans (screen width - 60px), screen-size dependent. */
+	pointer-events: none;
+	/* Position and size pushed from C++ (CLoginMainWin): [0 .. W-30rem, H-44rem .. H] so
+	   .btn-credit-deco touches W and H (0px gaps) and #btn_menu touches left=0 and bottom=H. */
 }
 
 .btn-icon {
@@ -32,14 +39,26 @@
 }
 .btn-icon-menu {
 	left: 0;
-	top: 0;
+	bottom: 0rem;
 	decorator: image(login-main-menu-icon);
+}
+.btn-icon-menu:hover {
+	decorator: image(login-main-menu-icon-hover);
+}
+.btn-icon-menu:active {
+	decorator: image(login-main-menu-icon-active);
 }
 /* right:0rem replaces a C++-pushed `left` -- anchors to #panel's own right edge so it tracks
    .btn-icon's width automatically instead of needing a C++ recompute on resize. */
 .btn-icon-credit {
 	top: 0;
 	right: 0rem;
+}
+.btn-icon-credit:hover .btn-credit-icon {
+	decorator: image(login-main-credit-icon-hover);
+}
+.btn-icon-credit:active .btn-credit-icon {
+	decorator: image(login-main-credit-icon-active);
 }
 
 /* Stands in for the original decorative sprite -- painted behind the credit button, which is

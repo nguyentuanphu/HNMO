@@ -12,7 +12,7 @@ using HNMO.PlugIns;
 
 /// <summary>
 /// Gives 17 skill strengtheners the damage curve step of the Season 6 and Season 9 server suites
-/// (<c>IGC_SkillList.xml</c> STID 3 = <c>(0.85 + f) * 6</c>, STID 4 = <c>(0.9 + f) * 8</c>): HNMO used one step lower,
+/// (Skill table STID 3 = <c>(0.85 + f) * 6</c>, STID 4 = <c>(0.9 + f) * 8</c>): HNMO used one step lower,
 /// e.g. 44.08 instead of 53.2 or 53.2 instead of 71.33 at level 20. A formula the host changed is kept.
 /// </summary>
 [PlugIn]

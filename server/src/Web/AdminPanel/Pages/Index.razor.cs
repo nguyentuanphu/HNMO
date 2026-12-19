@@ -7,12 +7,14 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -36,11 +38,13 @@ public partial class Index : IDisposable
 
     private SetupChecklistState _checklist = new();
 
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+
     private string _selectedTimeZoneId = string.Empty;
 
     private string? _timeZoneNotice;
 
-    private IReadOnlyList<WeeklyAdminGiftRow> _weeklyAdminGifts = [];
+    private WeeklyAdminGiftReport? _weeklyAdminGifts;
     private string? _auditChainWarning;
 
     private string? _auditChainUnknown;
@@ -92,6 +96,8 @@ public partial class Index : IDisposable
 
         // The game servers are only available in the all-in-one deployment.
         this._isGlobalMessageAvailable = this.ServiceProvider.GetService<IDictionary<int, IGameServer>>() is not null;
+        this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? DeveloperHub.IsHostLinkedToHub();
 
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
@@ -119,13 +125,29 @@ public partial class Index : IDisposable
                 return;
             }
 
-            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.BuildAsync(audit, DateTime.UtcNow).ConfigureAwait(true);
+            // A failed read shows "unavailable", never a zero that looks like no gifts.
+            this._weeklyAdminGifts = await WeeklyAdminGiftSummary.TryBuildReportAsync(audit, DateTime.UtcNow, ex => this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.")).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
         }
     }
+
+    /// <summary>Gets the weekly summary window in the host's timezone, for the card.</summary>
+    /// <param name="report">The report.</param>
+    /// <returns>The window text.</returns>
+    private string WeeklyWindowText(WeeklyAdminGiftReport report)
+    {
+        var zone = HostSettings.ResolveTimeZone(this._selectedTimeZoneId);
+        string Local(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        return $"{Local(report.FromUtc)} – {Local(report.ToUtc)} ({HNMO.Web.AdminPanel.Components.Layout.HostClock.OffsetLabel(zone.GetUtcOffset(report.ToUtc))})";
+    }
+
+    private static string CoinsText(IReadOnlyDictionary<string, long> coins)
+        => coins.Count == 0
+            ? "0"
+            : string.Join(", ", coins.Select(c => $"{c.Value.ToString("N0", CultureInfo.CurrentCulture)} {(c.Key == GiftAuditContract.UnknownCurrency ? "?" : c.Key)}"));
 
     /// <summary>
     /// K3: shows whether the admin audit hash chain is intact. The result comes from <see cref="AdminAuditChainMonitor"/>,
@@ -277,7 +299,7 @@ public partial class Index : IDisposable
     {
         try
         {
-            this._timeZones = TimeZoneInfo.GetSystemTimeZones();
+            this._timeZones = HnmoTime.GetSystemTimeZones();
             var settings = (this.ServiceProvider.GetService(typeof(HNMO.Web.AdminPanel.Services.IHostSettingsService)) as HNMO.Web.AdminPanel.Services.IHostSettingsService)?.Load()
                 ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
             this._selectedTimeZoneId = settings?.TimeZoneId ?? string.Empty;
@@ -414,4 +436,7 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

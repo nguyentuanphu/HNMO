@@ -8,29 +8,34 @@
 
 #panel {
 	position: absolute;
+	pointer-events: none;
+	/* Position and size pushed from C++ (CLoginMainWin): 32dp button box spanning [0..W, H-32dp..H]
+	   so #btn_menu (left=0, bottom=H) and #btn_credit (right=W, bottom=H) touch both bottom corners. */
 	font-family: "token(font-body)";
 	font-size: 14dp;
 }
 
 #btn_menu {
 	left: 0;
-	top: 0;
+	bottom: 0dp;
 }
-/* Caption is 72dp wide vs. the 54dp button -- left:-9dp centers it ((72-54)/2). top:34dp sits
-   below the button's 32dp border-box height plus a 2dp gap. */
+/* Align the 56dp caption directly above the 56dp corner-anchored button box (top:-14dp) so
+   nothing overflows left, right, or bottom edges. */
 #btn_menu_item .btn-icon-caption {
-	left: -9dp;
-	top: 34dp;
+	left: 0dp;
+	top: -14dp;
+	width: 56dp;
 }
 /* right:0dp anchors to #panel's right edge instead of a computed real-pixel offset, so it tracks
    the button's fixed width automatically without a C++ recompute on resize. */
 #btn_credit {
-	top: 0;
+	bottom: 0dp;
 	right: 0dp;
 }
 #btn_credit_item .btn-icon-caption {
-	top: 34dp;
-	right: -9dp;
+	top: -14dp;
+	right: 0dp;
+	width: 56dp;
 }
 
 .btn-credit-deco {

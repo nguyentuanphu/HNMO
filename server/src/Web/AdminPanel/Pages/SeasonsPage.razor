@@ -14,6 +14,28 @@
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
 
+<div id="seasons-hub-link" class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small">
+    <span>
+        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
+        @if (this._hubLinkStatus.IsLinked)
+        {
+            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)) — @L("All seasons unlocked", "Mở khóa tất cả mùa giải")</span>
+        }
+        else
+        {
+            <span class="text-muted">@L("Not linked (offline runs 1 season at a time)", "Chưa liên kết (ngoại tuyến chạy 1 mùa giải)")</span>
+        }
+    </span>
+    @if (this._hubLinkStatus.IsLinked)
+    {
+        <a href="host-profile">@L("Manage", "Quản lý")</a>
+    }
+    else
+    {
+        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+    }
+</div>
+
 @if (this._errors.Count > 0)
 {
     <div id="seasons-errors" class="alert alert-danger" role="alert">
@@ -80,6 +102,10 @@
                                @bind:set="this.OnSeasonSixToggled" />
                         <label class="form-check-label" for="season-six-enabled">@Resources.SeasonsEnableLabel</label>
                     </div>
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Live) && !string.IsNullOrWhiteSpace(s6Live.LastError))
+                    {
+                        <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s6-error">@s6Live.LastError</div>
+                    }
                     <div class="mt-auto d-flex flex-wrap gap-2">
                         @if (s6Panel?.Url is { } s6Url)
                         {
@@ -107,6 +133,10 @@
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9ErrLive) && !string.IsNullOrWhiteSpace(s9ErrLive.LastError))
+                    {
+                        <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s9-error">@s9ErrLive.LastError</div>
+                    }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Live) && s9Live.FirstStartNote)
                     {
                         var isViS9 = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
@@ -158,6 +188,10 @@
                     <p class="mb-1">@Resources.ArenaButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.ArenaEnabledHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 200, settings.AdminPort + 2)</p>
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaErrLive) && !string.IsNullOrWhiteSpace(arenaErrLive.LastError))
+                    {
+                        <div class="alert alert-danger py-1 px-2 small mb-2" id="season-arena-error">@arenaErrLive.LastError</div>
+                    }
                     <div class="form-check form-switch mb-2">
                         <input id="arena-enabled"
                                type="checkbox"

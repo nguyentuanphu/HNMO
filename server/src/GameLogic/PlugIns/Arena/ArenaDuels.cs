@@ -7,6 +7,7 @@ namespace HNMO.GameLogic.PlugIns.Arena;
 using System.Text.Json;
 using System.Threading;
 using HNMO.GameLogic.PlayerActions.Duel;
+using HNMO.Interfaces;
 
 /// <summary>
 /// The HNMO Arena's ranked 1v1 duels on one game server: a queue matched by rating (Elo), and a real duel between the
@@ -253,17 +254,7 @@ public sealed class ArenaDuels
             await player.ShowBlueMessageAsync(player.Culture.TwoLetterISOLanguageName == "vi" ? vi : en).ConfigureAwait(false);
     }
 
-    private static TimeZoneInfo ResolveSydney()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-        }
-    }
+    private static TimeZoneInfo ResolveSydney() => HnmoTime.ResolveZone(null);
 
     private static string ClassOf(Player player) => player.SelectedCharacter?.CharacterClass?.Name.ToString() ?? string.Empty;
 

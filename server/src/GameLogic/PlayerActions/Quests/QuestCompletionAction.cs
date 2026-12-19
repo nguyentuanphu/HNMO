@@ -46,17 +46,15 @@ public class QuestCompletionAction
 
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
-            var requiredLevel = requiredItem.DropItemGroup?.ItemLevel;
-            var itemCount = player.Inventory?.Items
-                .Count(i => Equals(i.Definition, requiredItem.Item)
-                            && (requiredLevel is null || requiredLevel == i.Level));
+            var itemCount = player.Inventory.GetMatchingItems(requiredItem).Count();
 
             if (requiredItem.MinimumNumber <= itemCount)
             {
                 continue;
             }
 
-            player.Logger.LogDebug("Failed, required item not found: {0}", requiredItem.Item!.GetNameForLevel(requiredLevel ?? 0));
+            var requiredLevel = requiredItem.GetRequiredItemLevel() ?? 0;
+            player.Logger.LogDebug("Failed, required item not found: {0}", requiredItem.Item!.GetNameForLevel(requiredLevel));
             return;
         }
 
@@ -94,10 +92,7 @@ public class QuestCompletionAction
         var handedIn = new List<Item>();
         foreach (var requiredItem in activeQuest.RequiredItems)
         {
-            var requiredLevel = requiredItem.DropItemGroup?.ItemLevel;
-            var items = player.Inventory!.Items
-                .Where(item => Equals(item.Definition, requiredItem.Item)
-                               && (requiredLevel is null || requiredLevel == item.Level))
+            var items = player.Inventory.GetMatchingItems(requiredItem)
                 .Take(requiredItem.MinimumNumber)
                 .ToList();
 
@@ -255,6 +250,7 @@ public class QuestCompletionAction
                 if (!skillList.ContainsSkill(skill.Number.ToUnsigned()))
                 {
                     await skillList.AddLearnedSkillAsync(skill).ConfigureAwait(false);
+                    await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.SkillLearned), skill.Name.GetTranslation(player.Culture)).ConfigureAwait(false);
                 }
                 else
                 {

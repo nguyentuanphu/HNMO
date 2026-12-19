@@ -1,6 +1,6 @@
 # #509 speech balloon: port from #508 + in-page expiry timing (S6.3, S9)
 
-Date: 04/12/2026 (Sydney). Worktree `D:\WorkSpace\HNMO-509balloon`, branch `claude/509-balloon`. Local commits only: nothing was pushed or merged, and the PR was not touched.
+Date: 04/12/2026 (Sydney). Branch `claude/509-balloon` (isolated local QA worktree). Local commits only: nothing was pushed or merged, and the PR was not touched.
 
 ## Bases
 
@@ -11,7 +11,7 @@ Date: 04/12/2026 (Sydney). Worktree `D:\WorkSpace\HNMO-509balloon`, branch `clau
 | Final tested head | `33c2103d817cd2f62767e9e7aa33c03e367e33bb` |
 
 - Between d731cf663 and 7fc450d23, `object-message.spec.ts` did not change. The only `client/web` changes there are S9 leak-guard tooling. So no hunk was already present, and all were ported.
-- The #508 objects were not in this repo. I fetched them from `D:\WorkSpace\HNMO-c508` (head 87f83641a).
+- The #508 objects were not in this repo. I fetched them from the local #508 checkout (head 87f83641a).
 - `git log --ancestry-path 31270d30d^..47974ae8b -- spec` returns only those two commits.
 - `git apply --check` of 31270d30d against the actual base: OK.
 
@@ -61,19 +61,19 @@ Date: 04/12/2026 (Sydney). Worktree `D:\WorkSpace\HNMO-509balloon`, branch `clau
 
 | Realm | Web build | Game server | Evidence the realm was entered |
 |---|---|---|---|
-| **S6.3** | #509 worktree bridge on `:8282` (`Relay__SendClientAddress=false`, `HNMO__DataPath=HNMO-c508\client\src\bin\Data`) | c508 demo, connect 44406 | `seasons.json` lists s9=null. In-page `currentSeason()`=`s6`. The bridge connects to 45902, which is owned by the c508 `HNMO.Startup.exe -demo` |
-| **S9** | #509 bridge on `:8283` (ConnectServerPort 44416, SeasonNine on → 44516, S9 data `qa-i129-pkg\Data_S9`, admin 18095/18096) | `qa-i129-pkg`. It was not running, so I started it and later stopped it via `/api/control/shutdown` | `currentSeason()`=`s9` in every run. The bridge connects to 48002, which `server-s9.log` lists as its listener (pid 26444). testgm/testgmDk appear in `server-s9.log` |
+| **S6.3** | #509 worktree bridge on `:8282` (`Relay__SendClientAddress=false`, `HNMO__DataPath=<local-508-repo>/client/src/bin/Data`) | c508 demo, connect 44406 | `seasons.json` lists s9=null. In-page `currentSeason()`=`s6`. The bridge connects to 45902, which is owned by the c508 `HNMO.Startup.exe -demo` |
+| **S9** | #509 bridge on `:8283` (ConnectServerPort 44416, SeasonNine on → 44516, S9 data `<qa-package>/Data_S9`, admin 18095/18096) | `<qa-package>`. It was not running, so I started it and later stopped it via `/api/control/shutdown` | `currentSeason()`=`s9` in every run. The bridge connects to 48002, which `server-s9.log` lists as its listener (pid 26444). testgm/testgmDk appear in `server-s9.log` |
 
-Evidence: `D:\WorkSpace\qa-i135\balloon-509\realm-evidence.txt`.
+Evidence: local QA archive (`balloon-509/realm-evidence.txt`).
 
-Side finding (not balloon-related): with `HNMO__DataPath` set to the package's packed `Data`, the stage fails on World75 (404s) and the S9 column stays stuck on "Checking…", even though the server list loads. The package's own web at 18081 showed the same stuck column. Pointing the S6 data at `HNMO-c508\client\src\bin\Data` fixed it for my bridge.
+Side finding (not balloon-related): with `HNMO__DataPath` set to the package's packed `Data`, the stage fails on World75 (404s) and the S9 column stays stuck on "Checking…", even though the server list loads. The package's own web at 18081 showed the same stuck column. Pointing the S6 data at `<local-508-repo>/client/src/bin/Data` fixed it for my bridge.
 
 ## Commands (on 33c2103d8)
 
 ```
 cd client/web; HNMO_DEVELOPER_HUB=off
-BASE_URL=http://127.0.0.1:8283 HNMO_SEASON_COLUMN=s9 npx playwright test tests/e2e/object-message.spec.ts --grep 'ObjectMessage shows|two lines|balloon expires|leaving the map' --workers=1 --retries=0 --repeat-each=5 --trace=on --reporter=line --output D:/WorkSpace/qa-i135/balloon-509/s9-results
-BASE_URL=http://127.0.0.1:8282 HNMO_SEASON_COLUMN=s6 (same) --output D:/WorkSpace/qa-i135/balloon-509/s6-results
+BASE_URL=http://127.0.0.1:8283 HNMO_SEASON_COLUMN=s9 npx playwright test tests/e2e/object-message.spec.ts --grep 'ObjectMessage shows|two lines|balloon expires|leaving the map' --workers=1 --retries=0 --repeat-each=5 --trace=on --reporter=line --output <qa-out>/balloon-509/s9-results
+BASE_URL=http://127.0.0.1:8282 HNMO_SEASON_COLUMN=s6 (same) --output <qa-out>/balloon-509/s6-results
 ```
 
 Fixture: headless Chromium with software WebGL, as in the Playwright config. The median frame gap was about 158 ms on S6 and about 175 ms on S9. After the warm-up, the maximum sample gap was 17–43 ms.
@@ -85,7 +85,7 @@ Fixture: headless Chromium with software WebGL, as in the Playwright config. The
 | **S6.3** | 33c2103d8 | 20/20 (4 cases × 5, retries 0) | **PASS** |
 | **S9** | 33c2103d8 | 20/20 (4 cases × 5, retries 0) | **PASS** |
 
-Logs: `D:\WorkSpace\qa-i135\balloon-509\s6-run.log` and `s9-run.log`. Traces: `s6-results\*\trace.zip` and `s9-results\*\trace.zip`. Earlier passes, kept with their failures: `D:\WorkSpace\qa-i135\balloon-509\superseded\`.
+Logs: local QA archive (`balloon-509/s6-run.log` and `s9-run.log`). Traces: `s6-results/*/trace.zip` and `s9-results/*/trace.zip`. Earlier passes, kept with their failures: local `balloon-509/superseded/` archive.
 
 ### Timing (expiry case; ms after t0; TTL expected 8400 for every run)
 
@@ -116,7 +116,7 @@ Two lines: 10/10, showing `First…\nSecond…` with exactly one visible label. 
 
 Run on S6.3 with the real lifecycle and the same fixture and assertions. Each control was one run of `--grep 'balloon expires'` with its temporary patch applied and built. Afterwards I reverted the patch and rebuilt, the tree was clean, and a baseline run after all three passed (1/1).
 
-Logs and traces: `D:\WorkSpace\qa-i135\balloon-509\controls\`. Patches: `control-{A,B,C}.patch` in my scratchpad.
+Logs and traces: local QA archive (`balloon-509/controls/`). Patches: `control-{A,B,C}.patch` in local scratchpad.
 
 | Control | Temporary mutation | Observed | Assertion that caught it |
 |---|---|---|---|
@@ -127,6 +127,6 @@ Logs and traces: `D:\WorkSpace\qa-i135\balloon-509\controls\`. Patches: `control
 ## Cleanup
 
 - Stopped my bridges on 8282 and 8283.
-- Stopped the `qa-i129-pkg` package, which I had started, gracefully via the shutdown API.
+- Stopped the local QA package, which I had started, gracefully via the shutdown API.
 - Never touched the 8081 demo or the 8181 bench.
 - The worktree is clean at 33c2103d8.

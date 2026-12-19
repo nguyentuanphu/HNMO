@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.ComponentModel;
+using System.Threading;
 using HNMO.PlugIns;
 using Nito.AsyncEx;
 
@@ -19,9 +20,10 @@ public class StateMachine
     private readonly AsyncLock _asyncLock = new();
 
     /// <summary>
-    /// A cancel event args object, which is getting reused.
+    /// Tracks whether the current async control flow already owns <see cref="_asyncLock"/>, so reentrant transitions
+    /// (such as disconnecting from a state-changed handler) do not self-deadlock while unrelated concurrent callers still block.
     /// </summary>
-    private readonly StateChangeEventArgs _cachedCancelEventArgs = new();
+    private readonly AsyncLocal<LockScope?> _currentLockScope = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="StateMachine"/> class.
@@ -64,22 +66,42 @@ public class StateMachine
             return false;
         }
 
-        using var l = await this._asyncLock.LockAsync().ConfigureAwait(false);
-
-        if (this.CurrentState?.PossibleTransitions is not { } possibleTransitions)
+        var isReentrant = this._currentLockScope.Value is { Active: true };
+        var lockRelease = isReentrant ? null : await this._asyncLock.LockAsync().ConfigureAwait(false);
+        LockScope? scope = null;
+        var priorScope = this._currentLockScope.Value;
+        if (!isReentrant)
         {
+            scope = new LockScope();
+            this._currentLockScope.Value = scope;
+        }
+
+        try
+        {
+            if (this.CurrentState?.PossibleTransitions is not { } possibleTransitions)
+            {
+                return false;
+            }
+
+            if (possibleTransitions.Contains(nextState) && await this.OnStateChangingAsync(nextState).ConfigureAwait(false))
+            {
+                var previousState = this.CurrentState;
+                this.CurrentState = nextState;
+                await this.OnStateChangedAsync(previousState, nextState).ConfigureAwait(false);
+                return true;
+            }
+
             return false;
         }
-
-        if (possibleTransitions.Contains(nextState) && await this.OnStateChangingAsync(nextState).ConfigureAwait(false))
+        finally
         {
-            var previousState = this.CurrentState;
-            this.CurrentState = nextState;
-            await this.OnStateChangedAsync(previousState, nextState).ConfigureAwait(false);
-            return true;
+            if (scope is not null)
+            {
+                scope.Active = false;
+                this._currentLockScope.Value = priorScope;
+                lockRelease!.Dispose();
+            }
         }
-
-        return false;
     }
 
     /// <summary>
@@ -89,15 +111,28 @@ public class StateMachine
     /// <returns>The state change context. On disposal of this object, the state change is getting completed.</returns>
     public async ValueTask<StateChangeContext> TryBeginAdvanceToAsync(State nextState)
     {
-        var lockRelease = await this._asyncLock.LockAsync().ConfigureAwait(false);
+        var isReentrant = this._currentLockScope.Value is { Active: true };
+        var lockRelease = isReentrant ? null : await this._asyncLock.LockAsync().ConfigureAwait(false);
+        var scope = isReentrant ? null : new LockScope();
+        var priorScope = this._currentLockScope.Value;
+        if (scope is not null)
+        {
+            this._currentLockScope.Value = scope;
+        }
+
         try
         {
-            var context = new StateChangeContext(lockRelease, async () =>
-            {
-                var previousState = this.CurrentState;
-                this.CurrentState = nextState;
-                await this.OnStateChangedAsync(previousState, nextState).ConfigureAwait(false);
-            })
+            var context = new StateChangeContext(
+                this,
+                scope,
+                priorScope,
+                lockRelease,
+                async () =>
+                {
+                    var previousState = this.CurrentState;
+                    this.CurrentState = nextState;
+                    await this.OnStateChangedAsync(previousState, nextState).ConfigureAwait(false);
+                })
             {
                 Allowed = (this.CurrentState.PossibleTransitions?.Contains(nextState) ?? false) && await this.OnStateChangingAsync(nextState).ConfigureAwait(false),
             };
@@ -106,7 +141,13 @@ public class StateMachine
         }
         catch
         {
-            lockRelease.Dispose();
+            if (scope is not null)
+            {
+                scope.Active = false;
+                this._currentLockScope.Value = priorScope;
+                lockRelease!.Dispose();
+            }
+
             throw;
         }
     }
@@ -128,10 +169,9 @@ public class StateMachine
     {
         if (this.StateChanges != null)
         {
-            this._cachedCancelEventArgs.Cancel = false;
-            this._cachedCancelEventArgs.NextState = nextState;
-            await this.StateChanges.SafeInvokeAsync(this._cachedCancelEventArgs).ConfigureAwait(false);
-            return !this._cachedCancelEventArgs.Cancel;
+            var eventArgs = new StateChangeEventArgs { NextState = nextState };
+            await this.StateChanges.SafeInvokeAsync(eventArgs).ConfigureAwait(false);
+            return !eventArgs.Cancel;
         }
 
         return true;
@@ -143,10 +183,16 @@ public class StateMachine
     /// </summary>
     public sealed class StateChangeContext : IAsyncDisposable
     {
+        private readonly StateMachine _stateMachine;
+
+        private readonly LockScope? _scope;
+
+        private readonly LockScope? _priorScope;
+
         /// <summary>
         /// The lock release of the acquired lock of the state machine.
         /// </summary>
-        private readonly IDisposable _lockRelease;
+        private readonly IDisposable? _lockRelease;
 
         /// <summary>
         /// The action which gets executed when the state change is completed.
@@ -156,10 +202,16 @@ public class StateMachine
         /// <summary>
         /// Initializes a new instance of the <see cref="StateChangeContext"/> class.
         /// </summary>
+        /// <param name="stateMachine">The owning state machine.</param>
+        /// <param name="scope">The active lock scope, if this transaction owns the lock.</param>
+        /// <param name="priorScope">The prior scope to restore when releasing.</param>
         /// <param name="lockRelease">The lock object of the state machine, which is in the locked state.</param>
         /// <param name="finishAction">The action which should get executed when the state change is completed.</param>
-        public StateChangeContext(IDisposable lockRelease, Func<ValueTask> finishAction)
+        internal StateChangeContext(StateMachine stateMachine, LockScope? scope, LockScope? priorScope, IDisposable? lockRelease, Func<ValueTask> finishAction)
         {
+            this._stateMachine = stateMachine;
+            this._scope = scope;
+            this._priorScope = priorScope;
             this._lockRelease = lockRelease;
             this._finishAction = finishAction;
         }
@@ -172,6 +224,12 @@ public class StateMachine
         /// <inheritdoc/>
         public async ValueTask DisposeAsync()
         {
+            var restoreScope = this._stateMachine._currentLockScope.Value;
+            if (this._scope is not null)
+            {
+                this._stateMachine._currentLockScope.Value = this._scope;
+            }
+
             try
             {
                 if (this.Allowed)
@@ -181,9 +239,24 @@ public class StateMachine
             }
             finally
             {
-                this._lockRelease.Dispose();
+                if (this._scope is not null)
+                {
+                    this._scope.Active = false;
+                    this._stateMachine._currentLockScope.Value = this._priorScope;
+                }
+                else
+                {
+                    this._stateMachine._currentLockScope.Value = restoreScope;
+                }
+
+                this._lockRelease?.Dispose();
             }
         }
+    }
+
+    internal sealed class LockScope
+    {
+        public volatile bool Active = true;
     }
 
     /// <summary>

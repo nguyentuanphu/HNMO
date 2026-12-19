@@ -13,6 +13,9 @@ using System.Text.Json;
 /// </summary>
 public static class MarketStateWriter
 {
+    /// <summary>Maximum number of newest-first player history entries projected into market state.</summary>
+    public const int PlayerHistoryLimit = 50;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         Encoder = JavaScriptEncoder.Default,
@@ -44,6 +47,44 @@ public static class MarketStateWriter
         string? messageEn = null,
         string? messageVi = null) =>
         WriteInternal(engine, loginName, bagItems, utcNow, actionResult, messageEn, messageVi);
+
+    /// <summary>Projects bounded newest-first per-account market audit entries without exposing other logins.</summary>
+    /// <param name="engine">Market engine.</param>
+    /// <param name="loginName">Account login name.</param>
+    /// <param name="maxEntries">Maximum rows (clamped to <see cref="PlayerHistoryLimit"/>).</param>
+    /// <returns>Projected history items.</returns>
+    public static IReadOnlyList<object> ProjectHistory(MarketEngine engine, string? loginName, int maxEntries = PlayerHistoryLimit)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return [];
+        }
+
+        var limit = Math.Clamp(maxEntries, 1, PlayerHistoryLimit);
+        return engine.Store.Read(d => d.AuditLog
+            .Where(a => string.Equals(a.ActorLogin, loginName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a.CounterpartyLogin, loginName, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(a => a.AtUtc)
+            .Take(limit)
+            .Select(a => (object)new
+            {
+                atUtc = DateTime.SpecifyKind(a.AtUtc, DateTimeKind.Utc),
+                timestampUtc = DateTime.SpecifyKind(a.AtUtc, DateTimeKind.Utc),
+                action = a.Action,
+                role = string.Equals(a.ActorLogin, loginName, StringComparison.OrdinalIgnoreCase) ? "actor" : "counterparty",
+                listingId = a.ListingId,
+                itemSummary = a.ItemName,
+                itemName = a.ItemName,
+                currency = a.Currency,
+                amount = a.GrossAmount,
+                grossAmount = a.GrossAmount,
+                feeAmount = a.FeeAmount,
+                netAmount = a.NetAmount,
+                source = a.Source,
+            })
+            .ToList());
+    }
 
     private static string WriteInternal(
         MarketEngine engine,
@@ -133,6 +174,7 @@ public static class MarketStateWriter
             data.listings,
             data.deliveries,
             data.pendingZen,
+            history = ProjectHistory(engine, loginName),
             bagItems = bagList,
             @event = actionResult is null ? null : new { result = actionResult, textEn = messageEn, textVi = messageVi },
         };

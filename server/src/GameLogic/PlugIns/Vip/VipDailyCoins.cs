@@ -20,11 +20,13 @@ using HNMO.Persistence;
 /// <param name="logger">The operational logger.</param>
 /// <param name="coinRewardsAllowed">Whether this season gives free coins: not when its cash shop is off (owner 2026-11-28, classic play).</param>
 /// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
-public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameConfiguration gameConfiguration, VipWallet wallet, VipStateStore store, ILogger logger, bool coinRewardsAllowed = true, Func<TimeZoneInfo>? resolveTimeZone = null)
+/// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameConfiguration gameConfiguration, VipWallet wallet, VipStateStore store, ILogger logger, bool coinRewardsAllowed = true, Func<TimeZoneInfo>? resolveTimeZone = null, string? realm = null)
 {
     private const string ReceiptKind = "vip-daily-v1";
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> Gates = new();
     private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
+    private readonly string _realm = SharedCoinRealm.Resolve(realm);
 
     /// <summary>Gets the same globally unique credit reference for every character, level and host for one host-zone day.</summary>
     /// <param name="accountId">The persistent account.</param>
@@ -55,7 +57,7 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
         }
     }
 
-    /// <summary>Gets the shared helper to resolve the host timezone and canonical Sydney day key.</summary>
+    /// <summary>Gets the shared helper to resolve the host timezone and canonical host-zone day key.</summary>
     /// <param name="ownedContext">The authenticated account's exclusively owned context.</param>
     /// <param name="account">The authenticated account.</param>
     /// <param name="nowUtc">The server's UTC instant.</param>
@@ -237,7 +239,7 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
             credit.Amount = bonus;
             credit.CreatedAt = nowUtc;
             credit.GrantedBy = "VIP";
-            credit.Reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id));
+            credit.Reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id, this._realm));
             if (await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false))
             {
                 this.Remember(account.LoginName, day, nowUtc, zone.Id);
@@ -340,7 +342,7 @@ public sealed class VipDailyCoins(IPersistenceContextProvider persistence, GameC
                     return new("BalanceFull");
                 }
 
-                var reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id));
+                var reason = JsonSerializer.Serialize(new VipDailyReceipt(ReceiptKind, accountId, day, active.Intent.OperationId, active.Intent.NameEn, active.Intent.NameVi, zone.Id, this._realm));
                 var localCreated = false;
                 try
                 {

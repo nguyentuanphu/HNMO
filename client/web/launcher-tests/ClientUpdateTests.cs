@@ -164,6 +164,44 @@ public sealed class ClientUpdateTests
             await ClientHostUpdater.ApplyUpdateAsync(badHttp, "https://example.test", clientDir, badManifest, badPlan));
     }
 
+    [Test]
+    public void Publish_CapturesImmutableGenerationSnapshotAndClearsStaleSignature()
+    {
+        var saveDir = Path.Combine(_tempDir, "save");
+        var filesDir = ClientUpdateService.FilesRoot(saveDir);
+        Directory.CreateDirectory(Path.Combine(filesDir, "Data"));
+        var targetFile = Path.Combine(filesDir, "Data", "patch.bin");
+        File.WriteAllBytes(targetFile, "GEN1-BYTES"u8.ToArray());
+
+        // Pre-existing stale .sig from a previous version must be invalidated on Publish.
+        Directory.CreateDirectory(ClientUpdateService.UpdateRoot(saveDir));
+        File.WriteAllText(ClientUpdateService.ManifestSigPath(saveDir), "stale-sig");
+
+        var gen1 = ClientUpdateService.Publish(saveDir, "1.0.8", null, forceUpdate: false, brandName: "MyMU");
+        Assert.That(ClientUpdateService.IsSafeGenerationId(gen1.GenerationId), Is.True);
+        Assert.That(File.Exists(ClientUpdateService.ManifestSigPath(saveDir)), Is.True);
+        var gen1SigBytes = File.ReadAllBytes(ClientUpdateService.ManifestSigPath(saveDir));
+        Assert.That(Encoding.UTF8.GetString(gen1SigBytes), Does.Not.Contain("stale-sig"));
+        var pubKeyPem = File.ReadAllBytes(ClientUpdateService.SigningPublicKeyPath(saveDir));
+        Assert.That(new UpdateTrust([pubKeyPem]).CheckSignature(File.ReadAllBytes(ClientUpdateService.ManifestPath(saveDir)), gen1SigBytes), Is.Null);
+
+        // Mutating and republishing files/ must not change gen1's pinned snapshot files.
+        File.WriteAllBytes(targetFile, "GEN2-BYTES-MUTATED"u8.ToArray());
+        var gen2 = ClientUpdateService.Publish(saveDir, "1.0.9", null, forceUpdate: false, brandName: "MyMU");
+        Assert.That(gen2.GenerationId, Is.Not.EqualTo(gen1.GenerationId));
+
+        var gen1Resolved = ClientUpdateService.TryResolveFile(saveDir, "Data/patch.bin", gen1.GenerationId);
+        var gen2Resolved = ClientUpdateService.TryResolveFile(saveDir, "Data/patch.bin", gen2.GenerationId);
+        var activeResolved = ClientUpdateService.TryResolveFile(saveDir, "Data/patch.bin");
+        Assert.That(gen1Resolved, Is.Not.Null);
+        Assert.That(gen2Resolved, Is.Not.Null);
+        Assert.That(File.ReadAllBytes(gen1Resolved!), Is.EqualTo("GEN1-BYTES"u8.ToArray()));
+        Assert.That(File.ReadAllBytes(gen2Resolved!), Is.EqualTo("GEN2-BYTES-MUTATED"u8.ToArray()));
+        Assert.That(File.ReadAllBytes(activeResolved!), Is.EqualTo("GEN2-BYTES-MUTATED"u8.ToArray()));
+
+        Assert.That(ClientUpdateService.TryResolveFile(saveDir, "Data/patch.bin", "../escape"), Is.Null);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

@@ -328,8 +328,8 @@ public sealed class HostSettings
     public List<string> TestAccountReviewAccounts { get; set; } = [];
 
     /// <summary>
-    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"off"</c> or <c>"direct"</c>).
-    /// Defaults to empty (disabled).
+    /// Gets or sets the AdminPanel Google sign-in mode (<c>""</c>/<c>"auto"</c>, <c>"hub_relay"</c>, <c>"direct"</c>, or <c>"off"</c>).
+    /// Defaults to empty (<c>auto</c>, preferring the HNMO Hub OIDC relay when configured).
     /// </summary>
     public string AdminGoogleSignInMode { get; set; } = string.Empty;
 
@@ -441,56 +441,7 @@ public sealed class HostSettings
     /// <param name="timeZoneId">The configured timezone ID.</param>
     /// <returns>The resolved <see cref="TimeZoneInfo"/>.</returns>
     public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
-    {
-        if (!string.IsNullOrWhiteSpace(timeZoneId))
-        {
-            var id = timeZoneId.Trim();
-            if (TryFind(id) is { } zone)
-            {
-                return zone;
-            }
-
-            if (TimeZoneInfo.TryConvertIanaIdToWindowsId(id, out var windowsId) && TryFind(windowsId) is { } fromIana)
-            {
-                return fromIana;
-            }
-
-            if (TimeZoneInfo.TryConvertWindowsIdToIanaId(id, out var ianaId) && TryFind(ianaId) is { } fromWindows)
-            {
-                return fromWindows;
-            }
-
-            if (CommonIanaToWindows.TryGetValue(id, out var listed) && TryFind(listed) is { } fromList)
-            {
-                return fromList;
-            }
-        }
-
-        foreach (var fallbackId in new[] { "Australia/Sydney", "AUS Eastern Standard Time" })
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(fallbackId);
-            }
-            catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
-
-    private static TimeZoneInfo? TryFind(string id)
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById(id);
-        }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return null;
-        }
-    }
+        => HnmoTime.ResolveZone(timeZoneId);
 
     /// <summary>
     /// Returns whether <paramref name="timeZoneId"/> is empty (uses the Sydney default) or names a valid system timezone.
@@ -504,15 +455,14 @@ public sealed class HostSettings
             return true;
         }
 
-        try
+        var trimmed = timeZoneId.Trim();
+        if (HnmoTime.TryFindConfiguredZone(trimmed, TimeZoneInfo.FindSystemTimeZoneById) is not null)
         {
-            _ = TimeZoneInfo.FindSystemTimeZoneById(timeZoneId.Trim());
             return true;
         }
-        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
-        {
-            return false;
-        }
+
+        return string.Equals(trimmed, "Australia/Sydney", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "AUS Eastern Standard Time", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Whether a quiet time is empty (04:00) or a time of day like 04:00 or 4:30 (24 hours).</summary>

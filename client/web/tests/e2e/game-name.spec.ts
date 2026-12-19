@@ -28,7 +28,7 @@ test('a name changed in the admin panel replaces the default everywhere', async 
   await expect(page.locator('#login h1')).toHaveText('Test Realm');
   const credit = page.locator('.website-powered-by');
   await expect(credit).toBeVisible();
-  await expect(credit).toHaveText('Powered by HNMO, made by HenryN');
+  await expect(credit).toHaveText('Powered by HNMO, developed by HenryN');
   const creditText = await credit.innerText();
   await expect.poll(async () => (await page.locator('body').innerText()).replace(creditText, '')).not.toContain('HNMO');
 });
@@ -50,4 +50,57 @@ test('without links nothing is shown', async ({ page }) => {
   await page.goto('/index.html');
   await expect(page.locator('#login h1')).toHaveText('Test Realm');
   await expect(page.locator('#communityLinks')).toBeHidden();
+});
+
+test('U4: index and topup pages use the host name without flashing HenryN Mu Online while loading', async ({ page }) => {
+  for (const routePath of ['/index.html', '/topup.html']) {
+    let releaseGameName!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseGameName = resolve;
+    });
+    await page.unroute('**/game-name.json').catch(() => undefined);
+    await page.route('**/game-name.json', async (route) => {
+      await gate;
+      await route.fulfill({ json: { name: 'Asteria MU' } });
+    });
+    await page.route('**/topup/info', (route) => route.fulfill({ json: { enabled: false } }));
+    await page.route('**/website/topup-milestones', (route) => route.fulfill({ json: { enabled: false } }));
+
+    await page.goto(routePath, { waitUntil: 'domcontentloaded' });
+    const pendingSnapshot = await page.evaluate(() => ({
+      title: document.title,
+      bodyText: document.body.innerText,
+      gameHeading: document.querySelector('h1[data-game-name], h1 [data-game-name]')?.textContent ?? '',
+    }));
+    expect(pendingSnapshot.title).not.toContain('HenryN Mu Online');
+    expect(pendingSnapshot.gameHeading).not.toContain('HenryN Mu Online');
+    expect(pendingSnapshot.bodyText).not.toContain('HenryN Mu Online');
+
+    releaseGameName();
+    await expect.poll(() => page.title()).toContain('Asteria MU');
+    await expect(page.locator('h1[data-game-name], h1 [data-game-name]').first()).toHaveText('Asteria MU');
+    await expect(page.locator('.website-powered-by')).toContainText(/Powered by HNMO|Vận hành bởi HNMO/);
+  }
+});
+
+test('U4: developer credit and disclaimer stay on website, web game login, and /control', async ({ page }) => {
+  await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'Asteria MU' } }));
+  await page.route('**/website/**', (route) => route.fulfill({ status: 200, json: {} }));
+  await page.route('**/topup/info', (route) => route.fulfill({ json: { enabled: false } }));
+
+  for (const urlPath of ['/home.html', '/topup.html', '/index.html']) {
+    await page.goto(urlPath);
+    const credit = page.locator('.website-powered-by');
+    await expect(credit).toBeVisible();
+    await expect(credit).toContainText(/Powered by HNMO, developed by HenryN|Vận hành bởi HNMO, phát triển bởi HenryN/);
+  }
+
+  await page.route('**/api/control/**', (route) => route.fulfill({ json: {} }));
+  await page.route('**/api/control/host-account', (route) => route.fulfill({
+    json: { adminReachable: true, needsFirstAccount: true, databaseReady: true },
+  }));
+  await page.goto('/control');
+  await expect(page.locator('#controlFooterCredit')).toHaveText('Powered by HNMO, developed by HenryN');
+  await expect(page.locator('#haDisclaimerBox')).toBeVisible();
+  await expect(page.locator('#haDisclaimerBox')).toContainText(/HNMO Developments only develops the HNMO software|HNMO Developments chỉ phát triển phần mềm HNMO/);
 });

@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.LuckyNumber;
 
 using System.Globalization;
 using System.Security.Cryptography;
+using HNMO.Interfaces;
 
 /// <summary>Outcome of picking a daily lucky number.</summary>
 public enum LuckyNumberPickResult
@@ -53,27 +54,10 @@ public sealed class LuckyNumberEngine
     /// <summary>Gets a value indicating whether the feature is active.</summary>
     public bool Enabled { get; }
 
-    /// <summary>Resolves the configured wall-clock time zone (Sydney default, UTC fallback).</summary>
+    /// <summary>Resolves the configured wall-clock time zone (Sydney default).</summary>
     /// <param name="timeZoneId">The configured time zone identifier.</param>
     /// <returns>The resolved time zone.</returns>
-    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId)
-    {
-        foreach (var id in new[] { timeZoneId, "Australia/Sydney", "AUS Eastern Standard Time" }.Where(s => !string.IsNullOrWhiteSpace(s)))
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id!.Trim());
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
-    }
+    public static TimeZoneInfo ResolveTimeZone(string? timeZoneId) => HnmoTime.ResolveZone(timeZoneId);
 
     /// <summary>Parses <see cref="LuckyNumberConfiguration.DrawTime"/> or returns 20:00.</summary>
     /// <param name="drawTime">The HH:mm text.</param>

@@ -14,10 +14,13 @@
 #include "Render/RmlUi/RmlUiRuntime.h"
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "UI/Scaling/UITransform.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Event.h>
 #include <RmlUi/Core/EventListener.h>
+#include <RmlUi/Core/Property.h>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -25,16 +28,25 @@ extern unsigned int WindowWidth, WindowHeight;
 
 namespace
 {
-    // This bar's own bounding-box height, used only for the click-gate rect below.
-    constexpr int kBtnHeight = 30;
+    // Legacy theme units (1rem = SceneWindowScale px): 54x30rem buttons, plus .btn-credit-deco
+    // (left: -105rem, top: -59rem, 189x103rem) extending 30rem right and 14rem below #btn_credit
+    // (44rem below #panel top). Corner target: deco.right == W and deco.bottom == H (0px gaps),
+    // with #btn_menu anchored at left == 0 and bottom == H (#panel spans [0..W-30rem, H-44rem..H]).
+    constexpr float kLegacyMenuLeftRem = 0.0f;
+    constexpr float kLegacyBtnWidthRem = 54.0f;
+    constexpr float kLegacyBtnHeightRem = 30.0f;
+    constexpr float kLegacyDecoLeftRem = -105.0f;
+    constexpr float kLegacyDecoWidthRem = 189.0f;
+    constexpr float kLegacyDecoTopOverhangRem = 59.0f;
+    constexpr float kLegacyDecoHeightRem = 103.0f;
+    constexpr float kLegacyDecoBottomMarginRem = 0.0f;
 
-    // The buttons' height in login_main.rcss's units (px, or the legacy theme's scene-window rem).
-    int ButtonBarHeight()
-    {
-        return static_cast<int>(
-            std::lround(kBtnHeight * UI::RmlBridge::SceneWindowPixelRatio(static_cast<int>(WindowWidth),
-                                                                          static_cast<int>(WindowHeight))));
-    }
+    // Modern theme units (1dp = TypographyScale px): 54x30dp buttons with 1dp border (56x32dp box),
+    // plus 56x12dp captions placed 14dp above the buttons so both #btn_menu (left == 0, bottom == H)
+    // and #btn_credit (right == W, bottom == H) touch the bottom corners with zero clipping.
+    constexpr float kModernCornerMarginDp = 0.0f;
+    constexpr float kModernBtnBoxHeightDp = 32.0f;
+    constexpr float kModernCaptionTopClearanceDp = 14.0f;
 
     // Self-owning click->callback listener; simpler than an RmlModelBinder for two click slots.
     class ClickCallbackListener : public Rml::EventListener
@@ -64,13 +76,99 @@ void CLoginMainWin::Create()
     // Reads WindowWidth, not CInput::Instance().GetScreenWidth() -- the latter can go stale and
     // misplace #btn_credit, which anchors off #panel's right edge using this exact value.
     RefreshLayout();
-    m_ptPos.x = m_ptPos.y = 0;
+    m_ptPos.x = m_Layout.leftMargin;
+    m_ptPos.y = m_Layout.top;
 
     // Builds once, and is only repositioned and resized afterward.
     m_RmlView.Ensure();
 
     CSceneUICoordinator::Instance().GetNewStyleMng().AddUIObj(mu::ui::window::INTERFACE_LOGIN_MAIN, this);
     Show(false);
+}
+
+bool CLoginMainWin::HasCornerDecoLayout(Rml::ElementDocument* document)
+{
+    if (document == nullptr)
+        return UI::RmlBridge::ThemeUsesNativeTextSize();
+    if (Rml::Element* panel = document->GetElementById("panel"))
+    {
+        const Rml::Property* panelDisplay = panel->GetProperty(Rml::PropertyId::Display);
+        if (panelDisplay != nullptr && panelDisplay->Get<Rml::Style::Display>() == Rml::Style::Display::None)
+            return false;
+    }
+    Rml::Element* deco = document->QuerySelector(".btn-credit-deco");
+    if (deco == nullptr)
+        return false;
+    const Rml::Property* display = deco->GetProperty(Rml::PropertyId::Display);
+    return display != nullptr && display->Get<Rml::Style::Display>() != Rml::Style::Display::None;
+}
+
+CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
+                                                 float scenePixelRatio, float dpRatio)
+{
+    BarLayout layout;
+    const float winW = static_cast<float>(std::max(0, windowWidth));
+    const float winH = static_cast<float>(std::max(0, windowHeight));
+
+    if (legacyTheme)
+    {
+        const float scale = std::max(scenePixelRatio, 1.0f);
+        const float marginPx = kLegacyMenuLeftRem * scale;
+        const float overhangPx = (kLegacyDecoLeftRem * scale) + (kLegacyDecoWidthRem * scale) - (kLegacyBtnWidthRem * scale);
+        // Anchor deco right to W and bottom to H (0 px gaps). On fractional scales subtract 0.01px
+        // so RmlUi's float addition stays <= W and <= H without 1-2 ULP overflow/clipping.
+        const float ulpSnap = (std::floor(scale) == scale) ? 0.0f : 0.01f;
+        const float panelRightPx = std::max(0.0f, winW - overhangPx - ulpSnap);
+        const float leftPx = std::min(marginPx, panelRightPx);
+
+        const float minTopPx = kLegacyDecoTopOverhangRem * scale;
+        const float bottomExtentPx = (-kLegacyDecoTopOverhangRem * scale) + (kLegacyDecoHeightRem * scale);
+        const float bottomMarginPx = kLegacyDecoBottomMarginRem * scale;
+        const float maxTopPx = std::max(minTopPx, winH - bottomExtentPx - ulpSnap);
+        const float topPx = std::clamp(winH - bottomMarginPx - bottomExtentPx - ulpSnap, minTopPx, maxTopPx);
+
+        layout.leftMargin = static_cast<int>(std::lround(leftPx));
+        layout.rightMargin = static_cast<int>(std::lround(winW - panelRightPx));
+        layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
+        layout.height = static_cast<int>(std::lround(bottomExtentPx));
+        layout.minTop = static_cast<int>(std::lround(minTopPx));
+        layout.maxTop = std::max(layout.minTop, windowHeight - layout.height);
+        layout.top = std::clamp(static_cast<int>(std::lround(topPx)), layout.minTop, layout.maxTop);
+        layout.panelLeftPx = leftPx;
+        layout.panelTopPx = topPx;
+        layout.panelWidthPx = std::max(0.0f, panelRightPx - leftPx);
+        layout.panelHeightPx = bottomExtentPx;
+        return layout;
+    }
+
+    const float scale = std::max(dpRatio, 1.0f);
+    const float ulpSnap = (std::floor(scale) == scale) ? 0.0f : 0.01f;
+    const float marginPx = kModernCornerMarginDp * scale;
+    const float minTopPx = kModernCaptionTopClearanceDp * scale;
+    const float boxHeightPx = kModernBtnBoxHeightDp * scale;
+    const float maxTopPx = std::max(minTopPx, winH - boxHeightPx - ulpSnap);
+    const float topPx = std::clamp(winH - marginPx - boxHeightPx - ulpSnap, minTopPx, maxTopPx);
+
+    layout.leftMargin = static_cast<int>(std::lround(marginPx));
+    layout.rightMargin = layout.leftMargin;
+    layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
+    layout.height = static_cast<int>(std::lround(boxHeightPx));
+    layout.minTop = static_cast<int>(std::lround(minTopPx));
+    layout.maxTop = std::max(layout.minTop, windowHeight - layout.height);
+    layout.top = std::clamp(static_cast<int>(std::lround(topPx)), layout.minTop, layout.maxTop);
+    layout.panelLeftPx = marginPx;
+    layout.panelTopPx = topPx;
+    layout.panelWidthPx = std::max(0.0f, winW - 2.0f * marginPx - ulpSnap);
+    layout.panelHeightPx = boxHeightPx;
+    return layout;
+}
+
+void CLoginMainWin::ApplyPanelLayout(Rml::Element& panel, const BarLayout& layout)
+{
+    panel.SetProperty(Rml::PropertyId::Left, Rml::Property(layout.panelLeftPx, Rml::Unit::PX));
+    panel.SetProperty(Rml::PropertyId::Top, Rml::Property(layout.panelTopPx, Rml::Unit::PX));
+    panel.SetProperty(Rml::PropertyId::Width, Rml::Property(layout.panelWidthPx, Rml::Unit::PX));
+    panel.SetProperty(Rml::PropertyId::Height, Rml::Property(layout.panelHeightPx, Rml::Unit::PX));
 }
 
 void CLoginMainWin::OnRmlBuilt()
@@ -80,21 +178,29 @@ void CLoginMainWin::OnRmlBuilt()
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickMenu(); }));
     if (Rml::Element* e = document->GetElementById("btn_credit"))
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickCredit(); }));
+    RefreshLayout();
+    SetPosition(m_ptPos.x, m_ptPos.y);
 }
 
 void CLoginMainWin::OnRmlReloaded()
 {
-    // Bottom-anchored (CSceneUICoordinator::CreateLoginScene()): the bar's height follows the theme.
-    const int previousHeight = m_Size.cy;
-    m_Size.cy = ButtonBarHeight();
-    SetPosition(m_ptPos.x, m_ptPos.y + previousHeight - m_Size.cy);
+    // Re-anchor to the active theme's corner margins and height on live theme switch.
+    RefreshLayout();
+    SetPosition(m_Layout.leftMargin, m_Layout.top);
 }
 
 void CLoginMainWin::RefreshLayout()
 {
-    constexpr int sideMargin = 30;
-    m_Size.cx = static_cast<int>(WindowWidth) - sideMargin * 2;
-    m_Size.cy = ButtonBarHeight();
+    const int windowWidth = static_cast<int>(WindowWidth);
+    const int windowHeight = static_cast<int>(WindowHeight);
+    const bool decoLayout = HasCornerDecoLayout(m_RmlView.Document());
+    const float decoScale = UI::RmlBridge::ThemeUsesNativeTextSize()
+                                ? UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight)
+                                : UI::Scaling::TypographyScale(windowWidth, windowHeight);
+    m_Layout = CalculateLayout(windowWidth, windowHeight, decoLayout, decoScale,
+                               UI::Scaling::TypographyScale(windowWidth, windowHeight));
+    m_Size.cx = m_Layout.width;
+    m_Size.cy = m_Layout.height;
 }
 
 void CLoginMainWin::Release()
@@ -106,8 +212,10 @@ void CLoginMainWin::Release()
 
 void CLoginMainWin::SetPosition(int nXCoord, int nYCoord)
 {
-    m_ptPos.x = nXCoord;
-    m_ptPos.y = nYCoord;
+    const int maxX =
+        std::max(m_Layout.leftMargin, static_cast<int>(WindowWidth) - m_Layout.rightMargin - static_cast<int>(m_Size.cx));
+    m_ptPos.x = std::clamp(nXCoord, m_Layout.leftMargin, maxX);
+    m_ptPos.y = std::clamp(nYCoord, m_Layout.minTop, m_Layout.maxTop);
 
     // #panel's bounding box is a genuinely computed value (tied to screen size), so it stays
     // C++-pushed; its children position themselves via login_main.rcss's anchor rules instead.
@@ -115,10 +223,17 @@ void CLoginMainWin::SetPosition(int nXCoord, int nYCoord)
     {
         if (Rml::Element* panel = m_RmlView.Document()->GetElementById("panel"))
         {
-            panel->SetProperty("left", std::to_string(nXCoord) + "px");
-            panel->SetProperty("top", std::to_string(nYCoord) + "px");
-            panel->SetProperty("width", std::to_string(m_Size.cx) + "px");
-            panel->SetProperty("height", std::to_string(m_Size.cy) + "px");
+            if (m_ptPos.x == m_Layout.leftMargin && m_ptPos.y == m_Layout.top)
+            {
+                ApplyPanelLayout(*panel, m_Layout);
+            }
+            else
+            {
+                panel->SetProperty("left", std::to_string(m_ptPos.x) + "px");
+                panel->SetProperty("top", std::to_string(m_ptPos.y) + "px");
+                panel->SetProperty("width", std::to_string(m_Size.cx) + "px");
+                panel->SetProperty("height", std::to_string(m_Size.cy) + "px");
+            }
         }
     }
 }

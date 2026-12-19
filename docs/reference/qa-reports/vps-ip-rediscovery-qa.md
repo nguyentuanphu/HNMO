@@ -1,6 +1,6 @@
 # VPS IP change: desktop-client fixes and local QA (4 Dec 2026, ~04:00–05:00 AEDT)
 
-Worktree D:\WorkSpace\HNMO-iprediscovery, branch `claude/ip-rediscovery` on `d37896e6f` (PR #509 head). **Local only — not pushed** (the VPS brief asks for local changes only).
+Worktree: isolated local QA worktree, branch `claude/ip-rediscovery` on `d37896e6f` (PR #509 head). **Local only — not pushed** (the VPS brief asks for local changes only).
 
 | SHA | Commit |
 |---|---|
@@ -35,7 +35,7 @@ Every game dial `encrypted=1`, every connect dial `encrypted=0`; one Main.exe PI
 - **Trade-off (owner decision):** a server down for more than ~35 s, even at the same IP, now ends at the login screen instead of probing forever (the requested cap).
 
 ## QA setup
-Package D:\WorkSpace\qa-i129-pkg (S6.3 connect 44416, game 47901-47906, web 18081), started ~04:35, stopped via /api/control/shutdown 04:55. Gateway `qa_ip_gateway.cs` (control 127.0.0.1:18299): CS front 127.0.0.1/[::1]:47446 → 44416 rewriting `F4 03` to `<origin>:<game port + 1200>`; game listeners 127.0.0.2:49102 and 127.0.0.3:49102 → 47902; endpoints /origin /drop /down /cut /stats. Client `qa-ip.ini`: ServerIP=localhost, ServerPort=47446, ServerRole=connect, WebPort=18081. Cases in `cases\`, driver `run-qa.sh`, evidence `run1\`.
+Package `<qa-package>` (S6.3 connect 44416, game 47901-47906, web 18081), started ~04:35, stopped via /api/control/shutdown 04:55. Gateway `qa_ip_gateway.cs` (control 127.0.0.1:18299): CS front 127.0.0.1/[::1]:47446 → 44416 rewriting `F4 03` to `<origin>:<game port + 1200>`; game listeners 127.0.0.2:49102 and 127.0.0.3:49102 → 47902; endpoints /origin /drop /down /cut /stats. Client `qa-ip.ini`: ServerIP=localhost, ServerPort=47446, ServerRole=connect, WebPort=18081. Cases in `cases/`, driver `run-qa.sh`, evidence `run1/`.
 
 Key MuError.log lines (run1): 2 failed dials of 127.0.0.2 → `reconnect rediscovery 1/3 … asking the connect server localhost:47446 for server 0` → `server 0 moved from 127.0.0.2:49102 to 127.0.0.3:49102` → dial .3 (encrypted=1) → in world; cap: rediscovery 1/3, 2/3, 3/3 "still at 127.0.0.2:49102" → `reconnect gave up … back to the login screen`.
 

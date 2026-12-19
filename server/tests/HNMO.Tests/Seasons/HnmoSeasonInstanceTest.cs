@@ -20,10 +20,11 @@ public class HnmoSeasonInstanceTest
     /// <param name="expected">The season.</param>
     [TestCase(null, "s6")]
     [TestCase("", "s6")]
+    [TestCase("  ", "s6")]
     [TestCase("s6", "s6")]
+    [TestCase("S6", "s6")]
     [TestCase("S9", "s9")]
     [TestCase(" s9 ", "s9")]
-    [TestCase("season9", "s6")]
     [TestCase("arena", "arena")]
     [TestCase(" ARENA ", "arena")]
     [TestCase("classic", "classic")]
@@ -31,6 +32,15 @@ public class HnmoSeasonInstanceTest
     public void ReadsTheSeason(string? value, string expected)
     {
         Assert.That(HnmoSeasonInstance.Parse(value), Is.EqualTo(expected));
+    }
+
+    /// <summary>Unknown non-empty values such as season9 or unknown must fail closed instead of falling back to s6.</summary>
+    /// <param name="value">An unsupported non-empty season value.</param>
+    [TestCase("season9")]
+    [TestCase("unknown")]
+    public void UnknownNonEmptySeasonFailsClosed(string value)
+    {
+        Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.Parse(value));
     }
 
     /// <summary>Season 6.3 keeps its database, ports and files; Season 9 gets its own.</summary>

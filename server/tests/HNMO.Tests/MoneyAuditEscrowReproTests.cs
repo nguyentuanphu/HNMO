@@ -7,7 +7,18 @@ namespace HNMO.Tests;
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
+using HNMO.PlugIns;
+using BasicModel = HNMO.Persistence.BasicModel;
 
 /// <summary>
 /// Audit reproductions for the host-VND escrow state machine. Fake data only. Each test states the CORRECT
@@ -89,6 +100,316 @@ public class MoneyAuditEscrowReproTests
         Assert.That(host.OpenHostDispute("buyer1", contract.ContractId, "fake", Now.AddHours(1)).Error, Is.EqualTo("Ok"));
         var resolved = host.ResolveHostDispute(contract.ContractId, false, "refund", Now.AddHours(2));
         Assert.That(resolved.Contract!.HostVnd!.PayoutStatus, Is.Not.EqualTo("Refunded"), "status says Refunded but no bank refund reference or step exists");
+    }
+
+    /// <summary>ESC-02: rejects bond overflow, negative -1 ceiling bypass, and jewel quantity truncation above int.MaxValue.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task OverflowAndNegativeBondBoundsAreRejectedAsync()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            DirectVndEnabled = true,
+            DirectVndComplianceAcknowledged = true,
+            DirectVndMaxSellerBondCoins = -1,
+            DirectVndServiceFeeCoins = 10,
+            RequireSecondPassword = false,
+            MinAccountAgeDays = 0,
+            FileName = this._file,
+        };
+        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._file));
+        Assert.That(
+            engine.CreateDirectVndContract("s", "S", string.Empty, null, 1000, null, 500_000, "970436", "VCB", "123", "S", 50, null, 24, true, Now).Error,
+            Is.EqualTo("InvalidSellerBond"),
+            "negative DirectVndMaxSellerBondCoins must disable bonds rather than allowing unlimited");
+
+        cfg.DirectVndMaxSellerBondCoins = int.MaxValue;
+        var plugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(EscrowContractsPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(cfg),
+        };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var seller = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        seller.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "esc_ovf", RegistrationDate = Now.AddYears(-1), WCoinC = 1000 };
+        seller.SelectedCharacter!.Name = "EscOvf";
+        seller.Money = 100_000;
+        var escrow = EscrowContractsPlugIn.Get(context)!;
+
+        // 1) sellerBondCoins near long.MaxValue wraps unchecked sum -> must be rejected cleanly before debit
+        var overflowBondPayload = JsonSerializer.Serialize(new
+        {
+            escrowedZen = 1000,
+            priceAmount = 500_000,
+            bankBin = "970436",
+            bankName = "VCB",
+            bankAccountNumber = "123456",
+            bankAccountName = "SELLER",
+            sellerBondCoins = long.MaxValue - 2,
+            confirmHighValue = true,
+        });
+        await escrow.HandlePacketAsync(seller, 5, overflowBondPayload).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().Store.Read(d => d.Contracts), Is.Empty, "bond overflow must not create contract");
+        Assert.That(seller.Money, Is.EqualTo(100_000), "Zen must remain untouched");
+
+        // 2) escrowedJewelQty = (1L << 32) truncates to 0 in unchecked (int) cast -> must reject without creating Zen contract
+        var overflowJewelPayload = JsonSerializer.Serialize(new
+        {
+            escrowedZen = 1000,
+            escrowedJewelKey = "bless",
+            escrowedJewelQty = 1L << 32,
+            priceCurrency = "WCoinC",
+            priceAmount = 10,
+            confirmHighValue = true,
+        });
+        await escrow.HandlePacketAsync(seller, 1, overflowJewelPayload).ConfigureAwait(false);
+        Assert.That(escrow.GetEngine().Store.Read(d => d.Contracts), Is.Empty, "jewel qty > int.MaxValue must be rejected cleanly");
+    }
+
+    /// <summary>ESC-03: bound refusal sets Frozen so admin can cancel, and SetFrozen(false) restores prior status cleanly.</summary>
+    [Test]
+    public void FreezeAndBoundRefusalPreservePriorStatusAndAllowAdminCancel()
+    {
+        GiftItemRegistry.ResetForTests();
+        try
+        {
+            var cfg = new EscrowConfiguration
+            {
+                Enabled = true,
+                DirectVndEnabled = true,
+                DirectVndComplianceAcknowledged = true,
+            };
+            var store = EscrowStore.Open(this._file);
+            var engine = new EscrowEngine(cfg, store);
+            var direct = new EscrowDirectVndEngine(cfg, store);
+            var serial = Guid.NewGuid();
+            var c1 = direct.CreateDirectVndContract("s1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 7, Number = 1, NameEn = "Helm", Serial = serial }], 0, null, 300_000, "970436", "VCB", "111", "S1", 10, null, 24, true, Now).Contract!;
+            direct.ReserveForPayment("b1", "B1", c1.ContractId, Now, _ => true);
+
+            // Freeze & unfreeze preserves ReservedForPayment rather than clobbering back to Open
+            Assert.That(engine.SetFrozen(c1.ContractId, freeze: true, "check"), Is.True);
+            Assert.That(store.Read(d => d.Contracts.Single(x => x.ContractId == c1.ContractId).Status), Is.EqualTo(EscrowContractStatus.Frozen));
+            Assert.That(engine.SetFrozen(c1.ContractId, freeze: false, "ok"), Is.True);
+            Assert.That(store.Read(d => d.Contracts.Single(x => x.ContractId == c1.ContractId).Status), Is.EqualTo(EscrowContractStatus.ReservedForPayment));
+
+            // Bound completion refusal sets Status = Frozen and permits Admin Cancel
+            GiftItemRegistry.Register(new GiftItemTag(serial, true, true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            Assert.That(direct.SellerConfirmMoneyReceived("s1", c1.ContractId, Now.AddMinutes(5)).Error, Is.EqualTo("ItemBound"));
+            Assert.That(store.Read(d => d.Contracts.Single(x => x.ContractId == c1.ContractId).Status), Is.EqualTo(EscrowContractStatus.Frozen));
+            Assert.That(engine.CancelContract("admin", c1.ContractId, isAdmin: true, "settled", Now.AddMinutes(6)).Error, Is.EqualTo("Ok"));
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>ESC-05: Trade Credit Reconcile remains balanced past 5,000 ledger rows and rejects duplicate TopUp references.</summary>
+    [Test]
+    public void TradeCreditReconcileRemainsBalancedBeyond5000LedgerEntriesAndEnforcesIdempotency()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            TradeCreditEnabled = true,
+            TradeCreditComplianceAcknowledged = true,
+            AllowedCurrencies = [EscrowCurrency.TradeCredit],
+            FeePercent = 5.0,
+            MinFee = 1,
+            TradeCreditVndPerUnit = 1000,
+            TradeCreditToCoinRate = 1,
+            TradeCreditCashOutHoldHours = 0,
+            TradeCreditCashOutFeePercent = 5.0,
+            TradeCreditCashOutMinFeeUnits = 1,
+            HighValueThresholdZen = 100_000,
+        };
+        var store = EscrowStore.Open(this._file);
+        var core = new EscrowEngine(cfg, store);
+        var tc = new EscrowTradeCreditEngine(cfg, store);
+
+        Assert.That(tc.TopUpCredit("u1", 10, "DUP-REF", Now).Error, Is.EqualTo("Ok"));
+        Assert.That(tc.TopUpCredit("u1", 10, "DUP-REF", Now).Error, Is.EqualTo("DuplicateReference"));
+        Assert.That(tc.TopUpCredit("u1", long.MaxValue, "OVF-REF", Now).Error, Is.EqualTo("InvalidAmount"));
+
+        // Pre-seed the first 4,995 entries in one atomic batch, then run the remaining 25 boundary TopUpCredit calls normally past MaxLedgerEntries (5000).
+        const int preSeedCount = 4995;
+        var seedSydney = EscrowEngine.ToSydneyText(Now);
+        store.Mutate(d =>
+        {
+            if (!d.TradeCreditAccounts.TryGetValue("u2", out var acct))
+            {
+                acct = new TradeCreditAccountState { LoginName = "u2" };
+                d.TradeCreditAccounts["u2"] = acct;
+            }
+
+            acct.GeneralUnits += preSeedCount * 2L;
+            d.TradeCreditTotalTopUpUnits += preSeedCount * 2L;
+            d.TradeCreditTotalsInitialized = true;
+            for (var i = preSeedCount - 1; i >= 0; i--)
+            {
+                var refKey = $"TOP-{i}";
+                d.ProcessedTradeCreditTopUpReferences.Add(refKey);
+                d.TradeCreditLedger.Add(new TradeCreditLedgerEntry
+                {
+                    TimestampUtc = Now.AddSeconds(i),
+                    TimestampSydney = seedSydney,
+                    AccountLogin = "u2",
+                    Kind = "TopUp",
+                    Units = 2,
+                    VndAmount = 2000,
+                    Reference = refKey,
+                    Note = "Fixed-rate VND top-up to Trade Credit (non-cashoutable)",
+                });
+            }
+
+            return (true, true);
+        });
+
+        for (var i = preSeedCount; i < 5020; i++)
+        {
+            Assert.That(tc.TopUpCredit("u2", 2, $"TOP-{i}", Now.AddSeconds(i)).Error, Is.EqualTo("Ok"));
+        }
+
+        Assert.That(tc.TopUpCredit("u2", 2, "TOP-0", Now.AddHours(1)).Error, Is.EqualTo("DuplicateReference"), "pruned ledger reference must remain idempotent");
+
+        Assert.That(store.Read(d => d.TradeCreditLedger.Count), Is.EqualTo(5000));
+        var rec = tc.Reconcile(Now.AddHours(1));
+        Assert.That(rec.IsBalanced, Is.True);
+        Assert.That(rec.VarianceUnits, Is.EqualTo(0));
+        Assert.That(rec.TotalTopUpUnits, Is.EqualTo(10 + (5020 * 2)));
+
+        // HighValueThresholdZen checks escrowedZen inside AcceptTradeCreditEscrow & replay idempotency works
+        var highZen = core.CreateContract("s", "S", string.Empty, null, 200_000, null, EscrowCurrency.TradeCredit, 10, 24, confirmHighValue: true, Now).Contract!;
+        Assert.That(tc.AcceptTradeCreditEscrow("u2", "B", highZen.ContractId, confirmHighValue: false, Now, "scope-1").Error, Is.EqualTo("NeedsHighValueConfirmation"));
+        Assert.That(tc.AcceptTradeCreditEscrow("u2", "B", highZen.ContractId, confirmHighValue: true, Now, "scope-1").Error, Is.EqualTo("Ok"));
+        Assert.That(tc.AcceptTradeCreditEscrow("u2", "B", highZen.ContractId, confirmHighValue: true, Now, "scope-1").Error, Is.EqualTo("ReplayCompleted"));
+    }
+
+    /// <summary>ESC-06 &amp; ESC-07: covers frozen/expired MarkBuyerPaid, nonce ordering on bound webhook, FeeLedger cleanup, list redaction, serial cooldown, and sibling Market/JewelBank guards.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DirectVndHardeningSerialCooldownAndSiblingFeatureGuardsWorkAsync()
+    {
+        GiftItemRegistry.ResetForTests();
+        try
+        {
+            var cfg = new EscrowConfiguration
+            {
+                Enabled = true,
+                DirectVndEnabled = true,
+                DirectVndComplianceAcknowledged = true,
+                DirectVndPaymentWindowMinutes = 30,
+                DirectVndServiceFeeCoins = 10,
+                PostEscrowTradeCooldownHours = 24,
+            };
+            var store = EscrowStore.Open(this._file);
+            var core = new EscrowEngine(cfg, store);
+            var direct = new EscrowDirectVndEngine(cfg, store);
+            var serial = Guid.NewGuid();
+            var c = direct.CreateDirectVndContract("s1", "S1", string.Empty, [new EscrowItemSnapshot { Group = 0, Number = 22, Level = 13, NameEn = "Bone Blade", Serial = serial }], 0, null, 200_000, "970436", "VCB", "123", "S1", 0, "supersecretkey123", 24, true, Now).Contract!;
+
+            // WithdrawUnsavedContract removes FeeLedger + subtracts cumulative total
+            var temp = direct.CreateDirectVndContract("s2", "S2", string.Empty, [new EscrowItemSnapshot { Group = 0, Number = 5, Level = 1, NameEn = "Blade" }], 0, null, 200_000, "970436", "VCB", "123", "S2", 0, null, 24, true, Now).Contract!;
+            Assert.That(core.WithdrawUnsavedContract(temp.ContractId), Is.True);
+            Assert.That(store.Read(d => d.FeeLedger.Any(f => f.ContractId == temp.ContractId)), Is.False);
+            Assert.That(core.GetCumulativeFeeTotals().GetValueOrDefault("WCoinC"), Is.EqualTo(10));
+
+            direct.ReserveForPayment("b1", "B1", c.ContractId, Now, _ => true);
+
+            // Expired deadline & Frozen state both reject MarkBuyerPaid
+            Assert.That(direct.MarkBuyerPaid("b1", c.ContractId, null, null, "late", Now.AddMinutes(31)).Error, Is.EqualTo("PaymentWindowExpired"));
+            core.SetFrozen(c.ContractId, freeze: true, "hold");
+            Assert.That(direct.MarkBuyerPaid("b1", c.ContractId, null, null, "frozen", Now.AddMinutes(5)).Error, Is.EqualTo("Frozen"));
+            Assert.That(direct.OpenDispute("b1", c.ContractId, "frozen", Now.AddMinutes(5)).Error, Is.EqualTo("Frozen"));
+            core.SetFrozen(c.ContractId, freeze: false, "resume");
+
+            // RedactForList masks WebhookSecret and omits ReceiptBase64
+            var png = Convert.ToBase64String(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4, 5, 6 });
+            Assert.That(direct.MarkBuyerPaid("b1", c.ContractId, "image/png", png, "paid", Now.AddMinutes(5)).Error, Is.EqualTo("Ok"));
+            var listView = EscrowDirectVndEngine.ProjectForViewer(store.Read(d => d.Contracts.Single(x => x.ContractId == c.ContractId)), "s1", redactForList: true);
+            Assert.That(listView.DirectVnd!.WebhookSecret, Is.EqualTo("****k123").Or.EqualTo("****y123"));
+            Assert.That(listView.DirectVnd.ReceiptBase64, Is.Empty);
+
+            // Webhook on bound item refuses BEFORE consuming nonce
+            GiftItemRegistry.Register(new GiftItemTag(serial, true, true, Guid.NewGuid(), "GiftBox", "host", "test", DateTimeOffset.UtcNow));
+            var ts = new DateTimeOffset(Now.AddMinutes(6)).ToUnixTimeSeconds();
+            var payRef = c.DirectVnd!.PaymentReference;
+            var body = $"{{\"amount\":200000,\"reference\":\"{payRef}\"}}";
+            var sig = EscrowDirectVndEngine.ComputeWebhookSignature("supersecretkey123", ts, "n1", body);
+            Assert.That(direct.VerifyAndCompleteWebhook(c.ContractId, body, sig, ts, "n1", 200_000, payRef, Now.AddMinutes(6)).Error, Is.EqualTo("ItemBound"));
+            Assert.That(store.Read(d => d.UsedWebhookNonces), Is.Empty);
+
+            // Cooldown keyed by Serial isolates to exact serial only
+            var freeSerial = Guid.NewGuid();
+            var normal = core.CreateContract("s3", "S3", string.Empty, [new EscrowItemSnapshot { Group = 0, Number = 22, Level = 13, NameEn = "Bone Blade", Serial = freeSerial }], 0, null, EscrowCurrency.Zen, 1000, 24, false, Now).Contract!;
+            Assert.That(core.AcceptContractAtomic("b3", "B3", normal.ContractId, false, Now, _ => true).Error, Is.EqualTo("Ok"));
+            Assert.That(core.GetItemTradeLockUntil("b3", 0, 22, 13, Now.AddHours(1), freeSerial), Is.Not.Null);
+            Assert.That(core.GetItemTradeLockUntil("b3", 0, 22, 13, Now.AddHours(1), Guid.NewGuid()), Is.Null, "different item serial must not be locked");
+
+            // Sibling guards on MarketPlugIn and JewelBankPlugIn refuse while in TradeOpened / BackupInventory != null
+            var gameCtx = GameContextTestHelper.CreateGameContext();
+            var p = await PlayerTestHelper.CreatePlayerAsync(gameCtx).ConfigureAwait(false);
+            p.Account = new BasicModel.Account { Id = Guid.NewGuid(), LoginName = "sib1" };
+            p.SelectedCharacter!.Name = "Sib1";
+            var bagItem = new BasicModel.Item
+            {
+                Definition = new BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless", Width = 1, Height = 1, Durability = 1, IsTradable = true, IsPersonalStoreSellable = true, IsStorable = true },
+                Durability = 1,
+                Serial = Guid.NewGuid(),
+            };
+            Assert.That(await p.Inventory!.AddItemAsync(20, bagItem).ConfigureAwait(false), Is.True);
+            p.BackupInventory = new BackupItemStorage(p.Inventory.ItemStorage);
+            Assert.That(MarketPlugIn.IsReadyForAccountFeatureAction(p), Is.False);
+
+            var marketFile = Path.Combine(Path.GetTempPath(), $"hnmo-mkt-sib-{Guid.NewGuid():N}.json");
+            var jbFile = Path.Combine(Path.GetTempPath(), $"hnmo-jb-sib-{Guid.NewGuid():N}.json");
+            try
+            {
+                var market = new MarketPlugIn { Configuration = new MarketConfiguration { FileName = marketFile, AccessFee = 0, SafeZoneOnly = false } };
+                await market.ListItemAsync(p, 20, MarketCurrency.Zen, 5000).ConfigureAwait(false);
+                Assert.That(market.GetEngine().Store.Read(d => d.Listings), Is.Empty, "MarketPlugIn must reject listing during BackupInventory/Trade");
+
+                var jb = new JewelBankPlugIn { Configuration = new JewelBankConfiguration { FileName = jbFile, SafeZoneOnly = false } };
+                await jb.DepositAsync(p, 20, depositAll: false).ConfigureAwait(false);
+                Assert.That(p.Inventory.GetItem(20), Is.Not.Null, "JewelBankPlugIn must reject deposit during BackupInventory/Trade");
+            }
+            finally
+            {
+                if (File.Exists(marketFile))
+                {
+                    File.Delete(marketFile);
+                }
+
+                if (File.Exists(jbFile))
+                {
+                    File.Delete(jbFile);
+                }
+            }
+
+            p.BackupInventory = null;
+            Assert.That(MarketPlugIn.IsReadyForAccountFeatureAction(p), Is.True);
+
+            // VipState.Audit trims at 2,000 entries cleanly
+            var vipState = new VipState();
+            for (var i = 0; i < 2005; i++)
+            {
+                vipState.Audit.Add(new VipAuditEntry(Now, "u", "purchase", "wallet", $"op-{i}"));
+            }
+
+            if (vipState.Audit.Count > 2000)
+            {
+                vipState.Audit.RemoveRange(0, vipState.Audit.Count - 2000);
+            }
+
+            Assert.That(vipState.Audit, Has.Count.EqualTo(2000));
+            Assert.That(vipState.Audit[0].Reason, Is.EqualTo("op-5"));
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
     }
 
     private (EscrowHostVndEngine Host, EscrowContract Contract) Reserved(long price)

@@ -10,7 +10,7 @@ using HNMO.Persistence.Initialization.VersionSeasonSix;
 using HNMO.PlugIns;
 
 /// <summary>
-/// The master tree nodes which only the Season 9 server suite's tree (<c>IGC_MasterSkillTree.xml</c>) has: Cast Invincibility
+/// The master tree nodes specific to the Season 9 master skill tree: Cast Invincibility
 /// (314) for the Blade Master, Grand Master and High Elf, and the absorption nodes of their third wings (321, 374, 409).
 /// The shared (Season 6.3) data doesn't have them; on a Season 6 instance this update does nothing.
 /// </summary>

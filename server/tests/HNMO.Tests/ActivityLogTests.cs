@@ -498,6 +498,33 @@ public sealed class ActivityLogTests
         };
     }
 
+    /// <summary>Verifies Query reloads new rows persisted by another process into a shared queryable backend.</summary>
+    [Test]
+    public void QueryReloadsNewRowsFromSharedQueryBackend()
+    {
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        var path = HnmoStateStore.ResolveStateFilePath(this._file)!;
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(path, backend);
+
+        var readerStore = new ActivityLogStore(path);
+        Assert.That(readerStore.Query(), Is.Empty);
+
+        var writerEntry = new ActivityLogEntry
+        {
+            Id = "ext-proc-1",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = "shared_acc",
+            ItemSummary = "Remote grant",
+        };
+        backend.UpsertBatch(
+            [new HnmoFeatureRow(ActivityLogStore.FeatureKey, writerEntry.Id, JsonSerializer.Serialize(writerEntry, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }), writerEntry.TimestampUtc, writerEntry.TimestampUtc.AddDays(30))],
+            []);
+
+        var reloaded = readerStore.Query(new ActivityLogQuery { Account = "shared_acc" });
+        Assert.That(reloaded.Select(e => e.Id), Is.EqualTo(new[] { "ext-proc-1" }));
+    }
+
     private static async ValueTask<Player> CreatePlayerAsync(IGameContext context, string login)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);

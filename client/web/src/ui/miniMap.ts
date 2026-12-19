@@ -164,6 +164,7 @@ const FLIPS_CSS = `
 .corner-tr { transform: scaleX(-1); }
 .corner-bl { transform: scaleY(-1); }
 .corner-br { transform: rotate(180deg); }
+.close { left: 604px !important; top: 6px !important; width: 28px !important; height: 28px !important; z-index: 30; }
 `;
 
 const pictureCache = new Map<string, Promise<string | null>>();
@@ -251,7 +252,7 @@ export class MiniMap {
     const isVi = document.documentElement.lang === 'vi';
     const legend = document.createElement('div');
     legend.className = 'hnmo-minimap-legend';
-    legend.style.cssText = 'position:fixed;left:16px;bottom:62px;display:flex;gap:12px;align-items:center;padding:6px 10px;border-radius:6px;background:rgba(12,15,24,0.82);border:1px solid rgba(212,175,95,0.45);color:#eee3c4;font:600 12px/1.2 sans-serif;pointer-events:none;z-index:25;';
+    legend.style.cssText = 'position:fixed;left:12px;top:12px;display:flex;gap:12px;align-items:center;padding:6px 10px;border-radius:6px;background:rgba(12,15,24,0.82);border:1px solid rgba(212,175,95,0.45);color:#eee3c4;font:600 12px/1.2 sans-serif;pointer-events:none;z-index:25;';
     legend.innerHTML = isVi
       ? '<span><b style="color:#ffd86b">▲</b> Bạn</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Cổng</span>'
       : '<span><b style="color:#ffd86b">▲</b> You</span><span><b style="color:#78d6ff">●</b> NPC</span><span><b style="color:#b8ff85">◆</b> Gate</span>';

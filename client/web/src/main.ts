@@ -4,7 +4,7 @@ import { SpeechBalloons } from './game/speechBalloons.js';
 import { getMissingAssetCount, getMissingAssets, type MissingAssetEntry } from './render/missingAssets.js';
 import { setHostTimeZone } from './hostTimeZone.js';
 import { availableLanguages, currentLanguage, initLanguage, onLanguageChange, savedLanguage, setLanguage, translate, type Language } from './i18n.js';
-import { applyGameName, loadGameName } from './gameName.js';
+import { loadGameName } from './gameName.js';
 import { appendSeasonToUrl, readLaunchParamsFromUrl, type LaunchSeasonKey } from './launchSeason.js';
 import { installMobileBridge } from './mobileBridge.js';
 import * as THREE from 'three';
@@ -169,8 +169,7 @@ import { HNMO_BUILD_STAMP, HNMO_PROJECT_ID } from './build.js';
 (globalThis as { __hnmoBuild?: string }).__hnmoBuild = HNMO_BUILD_STAMP;
 console.log(`HNMO build ${HNMO_BUILD_STAMP} (project ${HNMO_PROJECT_ID})`);
 
-// The game's name players see (set in the admin panel): the page shows the default until it's here.
-applyGameName();
+// The game's name players see (set in the admin panel): wait for /game-name.json before updating title or heading.
 void loadGameName();
 
 // The language (English by default): EN and VN buttons and a list of the other languages, on the
@@ -217,13 +216,37 @@ const languageReady = initLanguage().catch(() => undefined);
 // The map the hero is on: its data and the terrain mesh the pointer is cast against.
 export type GameWorld = WorldData & { terrain: TerrainMesh };
 
+/** Public metadata keys served uniformly at /website/data/{s6,s9,arena,classic}. */
+export type RealmMetadataKey = 's6' | 's9' | 'arena' | 'classic';
+
+export function parseWorldSeason(value: unknown): RealmMetadataKey {
+  if (typeof value !== 'string') return 's6';
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 's9' || normalized === 'arena' || normalized === 'classic') return normalized;
+  return 's6';
+}
+
+export function worldSeasonBadge(key: RealmMetadataKey): string {
+  if (key === 's9') return 'S9';
+  if (key === 'arena') return 'Arena';
+  if (key === 'classic') return 'Classic 0.97d';
+  return 'S6.3';
+}
+
+/** Website data path for a realm's host-configured worlds and servers (S6.3 keeps /website/data alias). */
+export function websiteDataUrlForRealm(key: RealmMetadataKey): string {
+  return key === 's6' ? '/website/data' : `/website/data/${key}`;
+}
+
 // The app's state, also exposed as window.__game for automated tests and debugging.
 interface WebsiteServerMeta {
   /** The world's id and its place in the worlds list: servers of one world stand together. */
   worldId?: string;
   worldOrder?: number;
-  /** The season the world plays ('s6' unless the website says otherwise). */
+  /** The asset season the world plays ('s6' or 's9'). */
   season?: SeasonKey;
+  /** The display realm/season of the world ('s6', 's9', 'arena', 'classic'). */
+  worldSeason?: RealmMetadataKey;
   worldLabel?: string;
   /** The host's text for the server choice under the worlds (admin panel, Worlds: "Server choice text"). */
   worldText?: string;
@@ -1079,10 +1102,27 @@ function step(dt: number, rec: PerfRecorder | null): void {
           hotkey: hk >= 0 ? String(hk) : String(slot + 1),
           selected: idx >= 0 && idx === state.skills?.current,
           cooldown: skill > 0 ? skillCooldowns.fraction(skill) : 0,
-          usable: skill > 0,
+          usable: skill > 0 && (!s || skillRequirementsMet(skill, s, heroClassIndex)),
+          skillId: skill,
+          cooldownRemainingSec: skill > 0 ? skillCooldowns.remaining(skill) / 1000 : 0,
         };
       });
       const potionCounts = [0, 1, 2, 3].map((slot) => (state.inventory && state.hotkeys ? state.hotkeys.count(slot, state.inventory.items) : 0));
+      const potionItems = [0, 1, 2, 3].map((slot) => {
+        const bagSlot = state.inventory && state.hotkeys ? state.hotkeys.slotOf(slot, state.inventory.items) : null;
+        return bagSlot !== null ? (state.inventory!.items.get(bagSlot) ?? null) : null;
+      });
+      const ob = state.onboarding?.current;
+      const obStep = ob?.status === 'active' && ob.current ? ob.steps.find((st) => st.id === ob.current!.id) : null;
+      const viHud = currentLanguage() === 'vi';
+      const questSummary = obStep && ob?.current
+        ? {
+            title: (viHud ? obStep.titleVi : obStep.titleEn) || obStep.titleEn,
+            detail: ob.current.target > 1
+              ? `${ob.current.value}/${ob.current.target}`
+              : ((viHud ? obStep.hintVi : obStep.hintEn) || obStep.hintEn),
+          }
+        : null;
       const cfg = gameOptionsWindow?.current;
       state.mobileHud.update({
         heroName: hero.name,
@@ -1113,10 +1153,14 @@ function step(dt: number, rec: PerfRecorder | null): void {
         partyDots,
         targetName: lockedTarget && !lockedTarget.dead ? lockedTarget.name : null,
         targetHealth: lockedTarget && !lockedTarget.dead ? lockedTarget.healthStatus : null,
+        targetIsBoss: !!(lockedTarget && !lockedTarget.dead && /\b(boss|kundun|selupan|medusa|erochim|balgass|nightmare|maya|gorgon|hydra|zaikan|phoenix|hell\s*maine|red\s*dragon|golden\s+dragon|golden\s+tantallos|golden\s+wheel)\b/i.test(lockedTarget.name)),
+        muted: sounds.audio.getSettings().muted,
+        quest: questSummary,
         zen: state.inventory?.money,
         pingMs: state.pingMs,
         skillHotkeys,
         potionCounts,
+        potionItems,
       });
     }
     const position = `${state.hero.cell.x}, ${state.hero.cell.y}`;
@@ -1264,6 +1308,7 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
   if (resuming) endResume();
   // The 3D stage (the desktop's CharacterScene) behind the list; the list's buttons stay the way in.
   const stage = openCharacterStage(characters);
+  let lastCreatedSlot: number | null = null;
   try {
     for (;;) {
       const choices: (CharacterListEntry | typeof NEW_CHARACTER)[] = characters.length < MAX_CHARACTERS ? [...characters, NEW_CHARACTER] : characters;
@@ -1311,7 +1356,8 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       deleteWatch.observe(ui.characters, { subtree: true, attributes: true, attributeFilter: ['class'] });
       deleteRow.append(connectButton, deleteButton);
       ui.characters.append(deleteRow);
-      const pickedSlot = stage?.selectedSlot ?? null;
+      const pickedSlot = lastCreatedSlot ?? stage?.selectedSlot ?? null;
+      lastCreatedSlot = null;
       if (pickedSlot !== null) characterButton(pickedSlot)?.classList.add('selected');
       refreshDelete();
       stageRefresh?.();
@@ -1343,7 +1389,11 @@ async function chooseCharacter(connection: Connection): Promise<CharacterListEnt
       try {
         const result = await createCharacter(connection, created.name, created.classIndex);
         characters.push({ slot: result.CharacterSlot, name: result.CharacterName || created.name, level: result.Level ?? 1, classIndex: created.classIndex, equipment: {} });
-        void stage?.setCharacters(stageList(characters));
+        lastCreatedSlot = result.CharacterSlot;
+        void stage?.setCharacters(stageList(characters)).then(() => {
+          stage.select(result.CharacterSlot);
+          stageRefresh?.();
+        });
       } catch (error) {
         showError(error);
       }
@@ -1619,21 +1669,29 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
     resolve(value);
   };
   return new Promise((resolve) => {
-    form.querySelector('#cancelIt')!.addEventListener('click', () => done(null, resolve), { once: true });
+    const cancel = () => {
+      window.removeEventListener('keydown', onKey);
+      done(null, resolve);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); cancel(); }
+    };
+    window.addEventListener('keydown', onKey);
+    form.querySelector('#cancelIt')!.addEventListener('click', cancel, { once: true });
     form.querySelector('#createIt')!.addEventListener('click', () => {
       const name = nameInput.value.trim();
       const invalid = validateCharacterName(name, currentLanguage());
       if (invalid) { showError(new Error(invalid)); return; }
       if (!creatable[Number(classSelect.value)]) return;
       ui.loginError.hidden = true;
+      window.removeEventListener('keydown', onKey);
       done({ name, classIndex: Number(classSelect.value) }, resolve);
     });
   });
 }
 
 
-/** The worlds and servers of a server program's website data: Season 6.3's at /website/data, Season 9's own program
- * at /website/data/s9 (its server ids start at 0 again). */
+/** The worlds and servers of a server program's website data: /website/data (S6.3), /website/data/s9, /website/data/arena, or /website/data/classic. */
 async function fetchServerMetadata(url = '/website/data'): Promise<Map<number, WebsiteServerMeta>> {
   const meta = new Map<number, WebsiteServerMeta>();
   try {
@@ -1674,6 +1732,7 @@ async function fetchServerMetadata(url = '/website/data'): Promise<Map<number, W
             if (typeof entry.worldId === 'string') existing.worldId = entry.worldId;
             existing.worldOrder = worldOrder;
             existing.season = parseSeason(entry.season);
+            existing.worldSeason = parseWorldSeason(entry.season);
             meta.set(id, existing);
           }
         }
@@ -1753,7 +1812,7 @@ const arenaRealm: ArenaRealm = {
 /** The connect server this page logs in with (Season 6.3's): the Arena's route must differ from it. */
 let seasonSixConnect: { host: string; port: number } | null = null;
 
-/** The servers of an optional realm: its connect server's list (Season 9 and Classic 0.97d with their own world data). */
+/** The servers of an optional realm: its connect server's list paired with its own /website/data/<realm> snapshot. */
 async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
   if (key === 'classic') {
     const [list, meta] = await Promise.all([
@@ -1770,13 +1829,17 @@ async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: {
 
   const [list, meta] = await Promise.all([
     fetchServerList(settings.relay, route),
-    key === 's9' ? fetchServerMetadata('/website/data/s9') : Promise.resolve(new Map<number, WebsiteServerMeta>()),
+    fetchServerMetadata(websiteDataUrlForRealm(key)),
   ]);
-  // A Season 9 program's server ids start at 0 again: its own program's world data names them; a web server without it
-  // falls back to Season 9 worlds of Season 6.3's data. The Arena plays on the base game data, in a column of its own.
-  return list.map((s): SeasonServer => (key === 's9'
-    ? { ...s, connect: route, season: 's9', meta: seasonNineServerMeta(s.id, meta, seasonSixMeta) }
-    : { ...s, connect: route, season: 's6', column: 'arena', meta: undefined }));
+  // Secondary realm server ids start at 0 again: each realm's own /website/data/{s9,arena,classic} snapshot names them,
+  // falling back to matching-season worlds of Season 6.3's data only when its own snapshot has none.
+  return list.map((s): SeasonServer => ({
+    ...s,
+    connect: route,
+    season: key === 's9' ? 's9' : 's6',
+    ...(key === 'arena' ? { column: 'arena' as const } : {}),
+    meta: realmServerMeta(s.id, key, meta, seasonSixMeta),
+  }));
 }
 
 /** The start screen's column of a server. */
@@ -2005,11 +2068,12 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
       continue;
     }
     for (const server of columns[key]) {
-      const world = key === 'arena' ? '' : server.meta?.worldLabel ?? '';
+      const world = server.meta?.worldLabel ?? '';
       const groupName = world || DEFAULT_SERVER_GROUP_NAME;
       let group = byWorld.get(world);
       if (!group) {
-        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${seasonBadge(server.season)})` : world;
+        const displaySeason = server.meta?.worldSeason ?? (key === 'arena' ? 'arena' : server.season);
+        const label = !world ? DEFAULT_SERVER_GROUP_NAME : manySeasons ? `${world} (${worldSeasonBadge(displaySeason)})` : world;
         const rates: string[] = [];
         if (typeof server.meta?.experienceRate === 'number') rates.push(`EXP ${server.meta.experienceRate}×`);
         if (typeof server.meta?.dropRate === 'number' && server.meta.dropRate !== 1) rates.push(`Drop ${server.meta.dropRate}×`);
@@ -3732,7 +3796,9 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
     'rml-hud_status', 'rml-duel_watch_frame', 'rml-duel_watch_spectators', 'rml-empire_guardian_timer',
-    'rml-ultimate_autoplay_window',
+    'rml-ultimate_autoplay_window', 'rml-siege_warfare', 'rml-crywolf', 'rml-blood_castle_time',
+    'rml-chaos_castle_time', 'rml-doppelganger_frame', 'rml-cursed_temple_system',
+    'rml-duel_window', 'rml-master_level_band',
   ]);
   const hasOtherOverlayOpen = (): boolean => {
     if (chat.isOpen || windowMenu.isOpen) return true;
@@ -3744,7 +3810,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     }
     for (const el of document.querySelectorAll<HTMLElement>('.rml-document')) {
       if (el.classList.contains('rml-sys_menu')) continue;
-      if ([...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
+      if (el.dataset.passive === 'true' || [...el.classList].some((cls) => PERSISTENT_HUD_DOCS.has(cls))) continue;
       if (!el.hidden && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden') return true;
     }
     return false;
@@ -3913,6 +3979,17 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
         for (const slot of slots) inventory.repair(slot, true);
         chat.add(`Self-repair requested for ${slots.length} equipped item(s) (2.5× cost).`, 'system');
       });
+    },
+    openQuest: () => {
+      if (onboarding.current?.status === 'active') onboarding.toggle();
+      else quests.toggleMyQuest();
+    },
+    isMuted: () => sounds.audio.getSettings().muted,
+    toggleSound: () => {
+      const next = !sounds.audio.getSettings().muted;
+      sounds.audio.setMuted(next);
+      document.getElementById('soundButton')?.setAttribute('aria-pressed', String(next));
+      return next;
     },
     switchCharacter: state.switchCharacter = () => {
       const switchPlan: ResumePlan = { ...comeBack, character: '', attempt: 0, lostAt: Date.now() };
@@ -4640,11 +4717,17 @@ if (hudTools && hudToolsToggle) {
 requestAnimationFrame(frame);
 }
 
+/** The start screen's data of a secondary realm server: its own /website/data/<realm>, else matching-season world in Season 6.3's data. */
+export function realmServerMeta(id: number, realm: RealmMetadataKey, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
+  const mine = own.get(id);
+  if (mine) return { ...mine, season: realm === 's9' ? 's9' : 's6', worldSeason: realm };
+  const fromBase = seasonSix.get(id);
+  return (fromBase?.worldSeason ?? fromBase?.season) === realm ? fromBase : undefined;
+}
+
 /** The start screen's data of a Season 9 server: its own program's, else a Season 9 world of Season 6.3's data. */
 export function seasonNineServerMeta(id: number, own: Map<number, WebsiteServerMeta>, seasonSix: Map<number, WebsiteServerMeta>): WebsiteServerMeta | undefined {
-  const mine = own.get(id);
-  if (mine) return { ...mine, season: 's9' };
-  return seasonSix.get(id)?.season === 's9' ? seasonSix.get(id) : undefined;
+  return realmServerMeta(id, 's9', own, seasonSix);
 }
 
 export function describeServerChoice(id: number, load: number, meta?: WebsiteServerMeta, vi = currentLanguage() === 'vi', inSeasonColumn = false): string {
@@ -4660,8 +4743,9 @@ export function describeServerChoice(id: number, load: number, meta?: WebsiteSer
   });
   // The season badge comes with a world's name: without the website's data there is one world, Season 6.3.
   // In a season's column of the start screen the column says the season.
+  const displaySeason = meta?.worldSeason ?? meta?.season ?? 's6';
   const badge = meta?.worldLabel && !inSeasonColumn
-    ? ` <span class="season-badge season-${meta.season ?? 's6'}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${seasonBadge(meta.season ?? 's6')}</span>`
+    ? ` <span class="season-badge season-${displaySeason}" title="${vi ? 'Phiên bản của thế giới này' : "This world's season"}">${worldSeasonBadge(displaySeason)}</span>`
     : '';
   const title = meta?.worldLabel ? `${escapeHtml(meta.worldLabel)}${badge} — ${escapeHtml(sharedLabel)}` : escapeHtml(sharedLabel);
   const vipBadge = meta?.vipOnly

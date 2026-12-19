@@ -113,7 +113,7 @@ public static class HostSetupEndpoints
 
         endpoints.MapPost(
                 "/api/internal/shutdown",
-                (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
+                async (HttpContext context, Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime) =>
                 {
                     if (!HostComputerRequest.IsFromHostComputer(context) || WebsitePrefixMiddleware.IsThroughWebsite(context.Request))
                     {
@@ -131,8 +131,30 @@ public static class HostSetupEndpoints
                         return Results.StatusCode(StatusCodes.Status403Forbidden);
                     }
 
+                    var saved = 0;
+                    string? saveError = null;
+                    if (context.RequestServices.GetService(typeof(IDictionary<int, HNMO.Interfaces.IGameServer>)) is IDictionary<int, HNMO.Interfaces.IGameServer> servers)
+                    {
+                        foreach (var server in servers.Values)
+                        {
+                            try
+                            {
+                                saved += await server.SaveAllPlayersAsync().ConfigureAwait(false);
+                            }
+                            catch (Exception ex)
+                            {
+                                saveError ??= ex.Message;
+                            }
+                        }
+                    }
+
+                    if (saveError is not null)
+                    {
+                        return Results.Json(new { ok = false, saved, error = saveError }, statusCode: StatusCodes.Status500InternalServerError);
+                    }
+
                     lifetime.StopApplication();
-                    return Results.Ok(new { ok = true });
+                    return Results.Ok(new { ok = true, saved });
                 })
             .AllowAnonymous()
             .DisableAntiforgery();
@@ -544,6 +566,19 @@ public static class HostSetupEndpoints
             return Results.Json(new { status = "DisclaimerRequired" }, statusCode: StatusCodes.Status400BadRequest);
         }
 
+        var gameAddress = request.GameAddress?.Trim() ?? string.Empty;
+        if (!HNMO.Interfaces.HostSettingsValidator.IsValidGameAddress(gameAddress))
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new { status = "InvalidGameAddress" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
+        if (request.GameAddressRefreshSeconds is { } refresh && refresh != 0 && refresh is < 30 or > 86400)
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new { status = "InvalidGameAddressRefresh" }, statusCode: StatusCodes.Status400BadRequest);
+        }
+
         var created = await service.CreateFirstWithWebsiteKeyAsync(request.Name, request.Email, request.Password, request.Confirmation, context.RequestAborted).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-store";
         if (created.Status == HostAccountStatus.Done)
@@ -555,6 +590,16 @@ public static class HostSetupEndpoints
             settings.HostDisclaimerVersion = string.IsNullOrWhiteSpace(request.DisclaimerVersion)
                 ? HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion
                 : request.DisclaimerVersion.Trim();
+            if (gameAddress.Length > 0)
+            {
+                settings.GameAddress = gameAddress;
+            }
+
+            if (request.GameAddressRefreshSeconds is { } validRefresh)
+            {
+                settings.GameAddressRefreshSeconds = validRefresh;
+            }
+
             HNMO.Interfaces.HostSettingsStore.Save(settingsPath, settings);
 
             var hostName = request.HostName?.Trim() ?? string.Empty;
@@ -631,6 +676,8 @@ public static class HostSetupEndpoints
     /// <param name="HostName">Optional host name saved for developer hub reports.</param>
     /// <param name="HostContact">Optional host contact saved for developer hub reports.</param>
     /// <param name="HeardFrom">Optional allow-listed source tag saved for the first-setup report.</param>
+    /// <param name="GameAddress">Optional public host address (<c>public</c>, DNS name, or IPv4) for gateway hosting.</param>
+    /// <param name="GameAddressRefreshSeconds">Optional lookup refresh interval in seconds (0 or 30..86400).</param>
     public sealed record FirstAccountRequest(
         string? Name,
         string? Email,
@@ -640,7 +687,9 @@ public static class HostSetupEndpoints
         string? DisclaimerVersion = null,
         string? HostName = null,
         string? HostContact = null,
-        string? HeardFrom = null);
+        string? HeardFrom = null,
+        string? GameAddress = null,
+        int? GameAddressRefreshSeconds = null);
 
     /// <summary>The body of the password reset.</summary>
     /// <param name="Name">The login name; empty for the only Administrator.</param>

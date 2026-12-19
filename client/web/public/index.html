@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="apple-touch-icon" href="/images/icon-192.png">
-  <title>HenryN Mu Online</title>
+  <title>{game}</title>
   <style>
     :root { --panel: rgba(10, 12, 20, .86); --line: rgba(255, 255, 255, .14); --gold: #c9a24a; --text: #e6e8ef; --muted: #9aa0b2; --error: #ef7a6c; --hnmo-safe-top: env(safe-area-inset-top, 0px); --hnmo-safe-right: env(safe-area-inset-right, 0px); --hnmo-safe-bottom: env(safe-area-inset-bottom, 0px); --hnmo-safe-left: env(safe-area-inset-left, 0px); --hnmo-keyboard-inset: 0px; }
     html.hnmo-store-mode [data-hnmo-topup-entry], html.hnmo-store-mode a[href*="topup.html"], html.hnmo-store-mode #mobileHud [data-menu-event="hnmo-topup-milestones-open"], html.hnmo-store-mode #touchMore [data-event="hnmo-topup-milestones-open"] { display: none !important; }
@@ -246,13 +246,12 @@
     /* With the touch HUD: below the hero card on the left, clear of the expanded card and windows; 36 px to tap. */
     body.hnmo-modern-hud .hnmo-guide-button { top: max(84px, calc(env(safe-area-inset-top, 0px) + 84px)); height: 36px; min-width: 36px; z-index: 25; }
     body.hnmo-modern-hud:has(.mh-hero.mh-expanded) .hnmo-guide-button { top: max(156px, calc(env(safe-area-inset-top, 0px) + 156px)); }
-    #guide { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 16px; }
-    #guide .frame { position: relative; width: min(900px, 100%); height: min(88vh, 100%); background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-    #guide iframe { width: 100%; height: 100%; border: 0; display: block; }
-    #guide .close { position: absolute; right: 10px; top: 10px; padding: 4px 10px; }
-    #guide .onboarding { position: absolute; right: 80px; top: 10px; padding: 4px 10px; }
-    #guide .timetable { position: absolute; right: 205px; top: 10px; padding: 4px 10px; }
-    body.in-world #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
+    #guide { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 12px; }
+    #guide .frame { position: relative; width: min(900px, 100%); height: min(88vh, 100%); background: #0b0e16; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+    #guide .guide-bar { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 6px; padding: 8px 10px; background: #101522; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+    #guide .guide-bar button { min-height: 36px; padding: 6px 12px; }
+    #guide iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 0; display: block; }
+    body.in-world #hnmoCommunityCorner, body.stage-dialog #hnmoCommunityCorner, body:has(#hud:not([hidden])) #hnmoCommunityCorner { display: none !important; }
     #hnmoCommunityCorner { position: fixed; top: max(12px, env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); z-index: 35; display: inline-flex; align-items: center; gap: 6px; pointer-events: auto; }
     #hnmoCommunityCorner a { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(16, 20, 30, 0.55); border: 1px solid rgba(212, 175, 55, 0.25); color: rgba(230, 232, 239, 0.65); text-decoration: none; transition: color 0.15s, border-color 0.15s, background 0.15s; }
     #hnmoCommunityCorner a:hover, #hnmoCommunityCorner a:focus-visible { color: var(--gold); border-color: var(--gold); background: rgba(27, 20, 8, 0.85); outline: 2px solid var(--gold); outline-offset: 1px; }
@@ -276,7 +275,7 @@
   <div id="stage"><canvas id="view"></canvas></div>
   <div id="labels"></div>
   <div id="guide" hidden role="dialog" aria-label="Guide" data-game-name="{game} guide" data-game-name-attr="aria-label">
-    <div class="frame"><iframe title="Guide" src="about:blank"></iframe><button type="button" class="timetable" id="guideTimetable" title="Event and boss timetable (H)">Timetable (H)</button><button type="button" class="onboarding" id="guideOnboarding" title="The guided first steps for new characters (Y)">New-player guide</button><button type="button" class="close">Close</button></div>
+    <div class="frame"><div class="guide-bar"><button type="button" class="timetable" id="guideTimetable" title="Event and boss timetable (H)">Timetable (H)</button><button type="button" class="onboarding" id="guideOnboarding" title="The guided first steps for new characters (Y)">New-player guide</button><button type="button" class="close">Close</button></div><iframe title="Guide" src="about:blank"></iframe></div>
   </div>
   <div id="hnmoCommunityCorner" aria-label="HNMO links">
     <a id="hnmoStageWebsite" href="https://hnmo.au" target="_blank" rel="noopener noreferrer" title="HNMO website" aria-label="HNMO website"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></a>
@@ -301,7 +300,7 @@
   </div>
   <div id="login">
     <form class="panel" id="loginForm" autocomplete="on">
-      <img data-brand-logo alt="" width="48" height="48" hidden><h1 data-game-name>HenryN Mu Online</h1>
+      <img data-brand-logo alt="" width="48" height="48" hidden><h1 data-game-name></h1>
       <a class="website-login" id="websiteLoginButton" href="/account.html?play=1" data-enter-game>Log in on the website</a>
       <fieldset>
         <div class="row" data-dev-login><label for="username">Account</label><input id="username" name="username" required maxlength="10" autocomplete="username"></div>

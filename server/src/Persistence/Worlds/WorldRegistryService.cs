@@ -452,8 +452,17 @@ public sealed class WorldRegistryService
     /// <param name="utcNow">Current UTC timestamp.</param>
     /// <returns>Grouped world summaries.</returns>
     public IReadOnlyList<WorldPublicSummary> BuildGroupedSnapshot(IEnumerable<IGameServer> gameServers, DateTimeOffset utcNow)
+        => this.BuildGroupedSnapshot(gameServers, utcNow, null);
+
+    /// <summary>Builds grouped world summaries from registered worlds and running servers.</summary>
+    /// <param name="gameServers">Running game servers.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="playerCountSelector">Optional player count selector per live server (defaults to <see cref="IManageableServer.CurrentConnections"/>).</param>
+    /// <returns>Grouped world summaries.</returns>
+    public IReadOnlyList<WorldPublicSummary> BuildGroupedSnapshot(IEnumerable<IGameServer> gameServers, DateTimeOffset utcNow, Func<IGameServer, int>? playerCountSelector)
     {
         ArgumentNullException.ThrowIfNull(gameServers);
+        var selectPlayers = playerCountSelector ?? (static s => s.CurrentConnections);
         var serverList = gameServers.OrderBy(s => s.Id).ToArray();
         this.EnsureDefaultWorld(serverList.Select(s => s.Id));
 
@@ -478,12 +487,13 @@ public sealed class WorldRegistryService
             {
                 if (serverLookup.TryGetValue(sid, out var live) && listedServerIds.Add(sid))
                 {
+                    var running = world.IsRunning && live.ServerState == ServerState.Started;
                     matched.Add(new WorldServerEntry
                     {
                         Id = live.Id,
-                        Players = live.CurrentConnections,
+                        Players = world.IsRunning ? selectPlayers(live) : 0,
                         Capacity = live.MaximumConnections,
-                        IsRunning = live.ServerState == ServerState.Started,
+                        IsRunning = running,
                     });
                 }
             }
@@ -494,12 +504,13 @@ public sealed class WorldRegistryService
                 {
                     if (assignedServerIds.Add(live.Id))
                     {
+                        var running = world.IsRunning && live.ServerState == ServerState.Started;
                         matched.Add(new WorldServerEntry
                         {
                             Id = live.Id,
-                            Players = live.CurrentConnections,
+                            Players = world.IsRunning ? selectPlayers(live) : 0,
                             Capacity = live.MaximumConnections,
-                            IsRunning = live.ServerState == ServerState.Started,
+                            IsRunning = running,
                         });
                     }
                 }
@@ -525,7 +536,7 @@ public sealed class WorldRegistryService
                 ServerChoiceTextEn = world.ServerChoiceTextEn,
                 ServerChoiceTextVi = world.ServerChoiceTextVi,
                 TransferEnabled = world.TransferEnabled,
-                TotalPlayers = matched.Count > 0 ? matched.Sum(s => s.Players) : world.CachedOnlinePlayers,
+                TotalPlayers = world.IsRunning && matched.Count > 0 ? matched.Sum(s => s.Players) : 0,
                 TotalCapacity = matched.Sum(s => s.Capacity),
                 Servers = matched,
             });

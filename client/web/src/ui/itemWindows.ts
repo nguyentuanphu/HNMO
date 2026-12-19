@@ -14,7 +14,7 @@ import { ItemTooltipView, type ScreenBox } from './itemTooltipView.js';
 import type { TooltipCharacter, TooltipLine } from '../game/itemTooltip.js';
 import { isHighValue, isSellingBan } from '../game/itemUse.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const CELL = 20; // the grid's cell pitch in reference pixels (item_grid.rcss --item-cell)
 const PANEL = { width: 190, height: 429 };
@@ -255,10 +255,15 @@ export class ItemWindow<M extends ItemWindowModel = ItemWindowModel> {
   get isOpen(): boolean { return Boolean(this.doc); }
 
   // Panel placement: docked from the right edge, like the original's dock-right column.
-  place(right: number): void {
+  place(right: number, totalWidth = right + PANEL.width): void {
     if (!this.doc) return;
-    const scale = uiScale();
-    Object.assign(this.panel.style, { left: `${window.innerWidth - (right + PANEL.width) * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})` });
+    const scale = fittedPanelScale(totalWidth, PANEL.height);
+    Object.assign(this.panel.style, {
+      left: `${window.innerWidth - (right + PANEL.width) * scale}px`,
+      top: `${fittedDockTop(PANEL.height, scale)}px`,
+      transform: `scale(${scale})`,
+      transformOrigin: 'left top',
+    });
     this.doc.setScale(scale);
     this.model.text_px = nativeTextPx();
     this.doc.update();
@@ -997,6 +1002,9 @@ export class ItemWindows {
   /** The bag opened or closed. */
   onBagToggle: (open: boolean) => void = () => undefined;
   private lastBagOpen = false;
+  private _closeGeneration = 0;
+  /** Monotonic count of closeAll calls, so pending async opens can abort if closed mid-flight. */
+  get closeGeneration(): number { return this._closeGeneration; }
   /** The windows were placed again (a resize, a docked panel). */
   onPlaced: () => void = () => undefined;
 
@@ -1132,6 +1140,7 @@ export class ItemWindows {
 
   closeAll(): void {
     if (this.docked.some((d) => d.window.isOpen && !d.close())) return;
+    this._closeGeneration++;
     this.tooltip.hide();
     if (this.picked.source) this.picked.drop();
     if (this.vault.isOpen) { this.vault.close(); this.inventory.closeVault(); this.vaultEnded(); this.onVaultShown(false); }
@@ -1184,12 +1193,14 @@ export class ItemWindows {
   placeAll(): void {
     const right = this.dockedRight * PANEL.width;
     const extWidth = this.extension.isOpen ? PANEL.width : 0;
-    this.bag.place(right);
-    this.extension.place(right + PANEL.width);
-    this.vault.place(right + PANEL.width + extWidth);
-    this.shop.place(right + PANEL.width + extWidth);
-    this.trade.place(right + PANEL.width + extWidth);
-    for (const d of this.docked) { d.window.place(right + PANEL.width + extWidth); d.window.refresh(); }
+    const secondaryWidth = (this.vault.isOpen || this.shop.isOpen || this.trade.isOpen || this.docked.some((d) => d.window.isOpen)) ? PANEL.width : 0;
+    const totalWidth = right + (this.bag.isOpen ? PANEL.width : 0) + extWidth + secondaryWidth;
+    this.bag.place(right, totalWidth);
+    this.extension.place(right + PANEL.width, totalWidth);
+    this.vault.place(right + PANEL.width + extWidth, totalWidth);
+    this.shop.place(right + PANEL.width + extWidth, totalWidth);
+    this.trade.place(right + PANEL.width + extWidth, totalWidth);
+    for (const d of this.docked) { d.window.place(right + PANEL.width + extWidth, totalWidth); d.window.refresh(); }
     this.bag.refresh();
     this.extension.refresh();
     this.vault.refresh();

@@ -1,6 +1,6 @@
 # Ledger: monster data and monster AI
 
-- Read at commit `4b75b2c5` (origin/claude/hnmo-main-handover-54co2m, 21 Nov 2026), worktree HNMO-fix3b.
+- Read at commit `4b75b2c5` (origin/claude/hnmo-main-handover-54co2m, 21 Nov 2026), isolated audit worktree.
 - Suite files compared (read-only):
   - S6: `the Season 6 suite/.../Files/Data/Monster/Settings/MonsterList.xml` (625 rows), `.../Data/CommonServer.cfg`
   - S9: `the Season 9 suite/.../FileServer/Data/Monsters/MonsterList.xml` (654 rows), `MonsterSpawn.xml`, `.../Data/CommonServer.cfg`

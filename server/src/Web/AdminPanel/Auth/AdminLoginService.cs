@@ -347,6 +347,11 @@ public class AdminLoginService
             await this._externalLogins.RecordLoginTimestampAsync(activeLink.Id, DateTime.UtcNow).ConfigureAwait(false);
         }
 
+        if (pending.PendingHostLink is { } pendingHostLink)
+        {
+            AdminGoogleAuthService.TryPersistPendingHostLink(pendingHostLink, this._logger);
+        }
+
         if (this._auditRepository is not null)
         {
             var auditId = Guid.NewGuid();

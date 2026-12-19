@@ -8,7 +8,7 @@
 //    send (it costs zen), close (asks when something was written).
 // The windows can be dragged by their title; a press brings one to the front.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { openDocument, prepareDocument, syncOpenPanelState, type RmlDocument, type RmlModel } from './rml.js';
 import { askInGame, noticeInGame, promptInGame } from './socialDialogs.js';
 import { keepTypingInside } from './guildWindows.js';
 import { loadWindowSize, saveWindowSize, type BoxWindowBounds } from '../game/chatExtras.js';
@@ -213,6 +213,7 @@ abstract class ShellWindow<M extends ShellModel> {
     if (!this.doc) return;
     this.hidden = true;
     this.doc.host.style.display = 'none';
+    syncOpenPanelState();
     this.onVisibilityChanged(false);
   }
 
@@ -220,6 +221,7 @@ abstract class ShellWindow<M extends ShellModel> {
     if (!this.doc) return;
     this.hidden = false;
     this.doc.host.style.display = '';
+    syncOpenPanelState();
     this.toFront();
     this.onVisibilityChanged(true);
   }

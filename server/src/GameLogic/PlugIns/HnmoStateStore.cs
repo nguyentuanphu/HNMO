@@ -200,25 +200,7 @@ public sealed class HnmoStateStore
         var configured = string.IsNullOrWhiteSpace(timeZoneId)
             ? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.TimeZoneId
             : timeZoneId;
-        var candidates = string.IsNullOrWhiteSpace(configured)
-            ? new[] { "Australia/Sydney", "AUS Eastern Standard Time" }
-            : new[] { configured.Trim(), "Australia/Sydney", "AUS Eastern Standard Time" };
-
-        foreach (var id in candidates)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById(id);
-            }
-            catch (TimeZoneNotFoundException)
-            {
-            }
-            catch (InvalidTimeZoneException)
-            {
-            }
-        }
-
-        return TimeZoneInfo.Utc;
+        return HnmoTime.ResolveZone(configured);
     }
 
     /// <summary>

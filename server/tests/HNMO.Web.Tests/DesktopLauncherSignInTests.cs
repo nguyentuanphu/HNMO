@@ -147,6 +147,33 @@ public class DesktopLauncherSignInTests
         var unsafeResult = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
         using var unsafeDoc = JsonDocument.Parse(JsonSerializer.Serialize(unsafeResult!.Value));
         Assert.That(unsafeDoc.RootElement.GetProperty("logoUrl").GetString(), Is.EqualTo(string.Empty));
+
+        var seasonIds = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .Select(e => e.GetProperty("id").GetString())
+            .ToArray();
+        Assert.That(seasonIds, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+    }
+
+    [Test]
+    public void ReadAppVersion_ResolvesAncestorVersionFileAndPackageVersionJson()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-ver-" + Guid.NewGuid().ToString("N"));
+        var binDir = Path.Combine(root, "server", "bin");
+        Directory.CreateDirectory(binDir);
+        try
+        {
+            var versionFile = Path.Combine(root, "VERSION");
+            File.WriteAllText(versionFile, "2.4.6\n");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.4.6"));
+
+            File.Delete(versionFile);
+            File.WriteAllText(Path.Combine(root, "version.json"), """{"version":"2.5.1","build":"HNMO-TEST"}""");
+            Assert.That(WebsiteController.ReadAppVersion(binDir), Is.EqualTo("2.5.1"));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
     }
 
     [Test]
@@ -357,7 +384,8 @@ public class DesktopLauncherSignInTests
                 var root = disabledDoc.RootElement;
                 Assert.That(root.GetProperty("classicEnabled").GetBoolean(), Is.False);
                 var seasons = ReadSeasonsById(root);
-                Assert.That(seasons.ContainsKey(HnmoSeasonInstance.Classic), Is.False);
+                Assert.That(seasons[HnmoSeasonInstance.Classic].GetProperty("enabled").GetBoolean(), Is.False);
+                Assert.That(seasons[HnmoSeasonInstance.Classic].GetProperty("online").GetBoolean(), Is.False);
             }
         }
         finally
@@ -489,11 +517,13 @@ public class DesktopLauncherSignInTests
         var result = await controller.GetLauncherInfoAsync().ConfigureAwait(false) as OkObjectResult;
         Assert.That(result, Is.Not.Null);
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result!.Value));
-        var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
-        Assert.That(seasons.Any(s => s.GetProperty("id").GetString() == "s9"), Is.False, "Disabled Season 9 must not be advertised even if an S9 world exists in registry");
-        Assert.That(seasons.Any(s => s.GetProperty("id").GetString() == "s6"), Is.True);
+        var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False, "Disabled Season 9 must not be advertised online even if an S9 world exists in registry");
+        Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.True);
 
-        // Also check S9-only omits s6 and routes connectPort to 44506.
+        // Also check S9-only marks s6 offline and routes connectPort + s9 to 44506.
         var s9OnlySettings = new StubHostSettingsService(new HostSettings
         {
             SeasonSixEnabled = false,
@@ -509,10 +539,12 @@ public class DesktopLauncherSignInTests
         Assert.That(s9Result, Is.Not.Null);
         using var s9Doc = JsonDocument.Parse(JsonSerializer.Serialize(s9Result!.Value));
         Assert.That(s9Doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44506));
-        var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
-        Assert.That(s9Seasons.Select(s => s.GetProperty("id").GetString()).ToArray(), Is.EqualTo(new[] { "s9" }));
-        Assert.That(s9Seasons[0].GetProperty("port").GetInt32(), Is.EqualTo(44506));
-        Assert.That(s9Seasons[0].GetProperty("online").GetBoolean(), Is.True);
+        var s9Seasons = s9Doc.RootElement.GetProperty("seasons").EnumerateArray()
+            .ToDictionary(e => e.GetProperty("id").GetString()!, StringComparer.OrdinalIgnoreCase);
+        Assert.That(s9Seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+        Assert.That(s9Seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+        Assert.That(s9Seasons["s9"].GetProperty("port").GetInt32(), Is.EqualTo(44506));
+        Assert.That(s9Seasons["s9"].GetProperty("online").GetBoolean(), Is.True);
     }
 
     [Test]
@@ -537,9 +569,16 @@ public class DesktopLauncherSignInTests
         Assert.Multiple(() =>
         {
             Assert.That(doc.RootElement.GetProperty("connectPort").GetInt32(), Is.EqualTo(44706));
-            var seasons = doc.RootElement.GetProperty("seasons").EnumerateArray().ToList();
-            Assert.That(seasons.Select(s => s.GetProperty("id").GetString()).ToArray(), Is.EqualTo(new[] { "classic" }));
-            Assert.That(seasons[0].GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            var seasons = ReadSeasonsById(doc.RootElement);
+            Assert.That(seasons.Keys, Is.EqualTo(new[] { "s6", "s9", "arena", "classic" }));
+            Assert.That(seasons["classic"].GetProperty("enabled").GetBoolean(), Is.True);
+            Assert.That(seasons["classic"].GetProperty("port").GetInt32(), Is.EqualTo(44706));
+            Assert.That(seasons["s6"].GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(seasons["s6"].GetProperty("online").GetBoolean(), Is.False);
+            Assert.That(seasons["s9"].GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(seasons["s9"].GetProperty("online").GetBoolean(), Is.False);
+            Assert.That(seasons["arena"].GetProperty("enabled").GetBoolean(), Is.False);
+            Assert.That(seasons["arena"].GetProperty("online").GetBoolean(), Is.False);
         });
     }
 

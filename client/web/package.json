@@ -5,12 +5,15 @@
   "description": "HNMO web client.",
   "type": "module",
   "scripts": {
-    "build": "tsc -p . && node tools/build-world-editor.mjs",
+    "build": "tsc -p . && tsc -p tsconfig.workers.json && node tools/build-world-editor.mjs",
     "watch": "tsc -p . --watch --preserveWatchOutput",
-    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -p . --noEmit && tsc -p tsconfig.workers.json --noEmit && tsc -p tsconfig.tests.json && npm run typecheck:server",
+    "typecheck:server": "tsc -p ../../server/src/Web/tsconfig.razor.json --noEmit && tsc -p ../../server/src/Web/tsconfig.admin-scripts.json --noEmit && tsc -p ../../server/src/Web/tsconfig.map-launcher.json --noEmit && tsc -p ../../server/src/Web/Map/tsconfig.json --noEmit",
+    "build:server-ts": "tsc -p ../../server/src/Web/tsconfig.razor.json && tsc -p ../../server/src/Web/tsconfig.admin-scripts.json && tsc -p ../../server/src/Web/tsconfig.map-launcher.json",
     "start": "npm run build && dotnet run --project bridge -c Release",
     "generate-packets": "node tools/generate-packets.mjs",
     "test:e2e": "playwright test",
+    "test:e2e:v3-sweep": "playwright test --grep @visual-sweep-long",
     "test:unit": "node --test tests/*.test.mjs"
   },
   "dependencies": {

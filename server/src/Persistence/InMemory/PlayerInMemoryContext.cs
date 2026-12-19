@@ -65,6 +65,35 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
     }
 
     /// <inheritdoc/>
+    public async ValueTask<IReadOnlySet<string>> ReadBotAccountKeysAsync(CancellationToken cancellationToken = default)
+    {
+        var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var account in allAccounts)
+        {
+            if (!account.IsBot)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(account.LoginName))
+            {
+                keys.Add(account.LoginName);
+            }
+
+            foreach (var character in account.Characters)
+            {
+                if (!string.IsNullOrWhiteSpace(character.Name))
+                {
+                    keys.Add(character.Name);
+                }
+            }
+        }
+
+        return keys;
+    }
+
+    /// <inheritdoc/>
     public async ValueTask<IEnumerable<HNMO.DataModel.Entities.Account>> GetAccountsOrderedByLoginNameAsync(int skip, int count, CancellationToken cancellationToken = default)
     {
         var allAccounts = await this.Provider.GetRepository<Account>().GetAllAsync(cancellationToken).ConfigureAwait(false);
@@ -589,6 +618,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .ConfigureAwait(false);
 
         return accounts
+            .Where(account => !account.IsBot)
             .SelectMany(account => account.Characters)
             .Where(character => character.Name == characterName)
             .Select(character => ToSummary(character, levelAttributeId, masterLevelAttributeId, resetsAttributeId))

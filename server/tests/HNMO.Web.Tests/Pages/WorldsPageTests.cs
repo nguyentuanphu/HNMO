@@ -5,18 +5,37 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading;
 using Bunit;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
-using Moq;
+using HNMO.DataModel.Configuration;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Worlds;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 /// <summary>
 /// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
@@ -96,18 +115,20 @@ public sealed class WorldsPageTests
         Assert.That(result!.StatusCode, Is.EqualTo(200));
     }
 
-    /// <summary>Each world shows its season, and the season can be chosen when a world is made.</summary>
+    /// <summary>Each world shows its season across all 4 realms, and the season can be chosen when a world is made.</summary>
     [Test]
     public void ShowsEachWorldsSeasonAndOffersTheChoice()
     {
         this._registry.UpsertWorld(new WorldDefinition { WorldId = "nine", NameEn = "World Nine", Season = WorldSeason.Season9, ServerIds = [5] });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "arena", NameEn = "Champions Arena", Season = WorldSeason.Arena, ServerIds = [6] });
+        this._registry.UpsertWorld(new WorldDefinition { WorldId = "classic", NameEn = "Classic 0.97d", Season = WorldSeason.Classic, ServerIds = [7] });
 
         var cut = this._context.Render<Worlds>();
 
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
-        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9" }));
+        Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
         var options = cut.FindAll("#tplSeason option").Select(o => o.TextContent.Trim()).ToList();
-        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Classic 0.97d" }));
+        Assert.That(options, Is.EqualTo(new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" }));
     }
 
     /// <summary>
@@ -238,5 +259,179 @@ public sealed class WorldsPageTests
             Assert.That(tplOptions, Does.Contain(nameof(WorldSeason.Classic)));
             Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
         });
+    }
+
+    /// <summary>
+    /// Reproduces i266: requesting <c>GET /worlds</c> over the real <see cref="WebApplicationExtensions.AddAdminPanel"/>
+    /// + <see cref="WebApplicationExtensions.ConfigureAdminPanel"/> pipeline must resolve <see cref="WorldsOperations"/>
+    /// and prerender cleanly without HTTP 500, both with a host <see cref="IServerProvider"/> and in standalone mode.
+    /// </summary>
+    /// <param name="registerServerProvider">Whether the host explicitly registers <see cref="IServerProvider"/>.</param>
+    /// <returns>The test task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AdminPanelHttpGetWorlds_ReturnsOkWithoutServerErrorAsync(bool registerServerProvider)
+    {
+        var prevDir = Directory.GetCurrentDirectory();
+        var prevEmbedded = AdminPanelEnvironment.IsHostingEmbedded;
+        var prevTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-worlds-http-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir.FullName, "logs"));
+            await File.WriteAllTextAsync(Path.Combine(tempDir.FullName, "appsettings.json"), "{}").ConfigureAwait(false);
+            Directory.SetCurrentDirectory(tempDir.FullName);
+
+            var users = new InMemoryAdminUserRepository();
+            var persistence = new InMemoryPersistenceContextProvider();
+            GameConfiguration gameConfig;
+            using (var setup = persistence.CreateNewContext())
+            {
+                gameConfig = setup.CreateNew<GameConfiguration>();
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var migratable = new Mock<IMigratableDatabaseContextProvider>();
+            migratable.Setup(m => m.RepositoryProvider).Returns(persistence.RepositoryProvider);
+            migratable.Setup(m => m.DatabaseExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            migratable.Setup(m => m.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            migratable.Setup(m => m.ApplyAllPendingUpdatesAsync()).Returns(Task.CompletedTask);
+            migratable.Setup(m => m.CreateNewContext()).Returns(() => persistence.CreateNewContext());
+            migratable.Setup(m => m.CreateNewConfigurationContext()).Returns(() => persistence.CreateNewConfigurationContext());
+
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            configSource.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => persistence.CreateNewContext());
+
+            var logs = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+            {
+                ApplicationName = typeof(WebApplicationExtensions).Assembly.GetName().Name,
+                ContentRootPath = tempDir.FullName,
+                EnvironmentName = Environments.Production,
+            });
+            builder.Logging.ClearProviders();
+            builder.Logging.AddProvider(new ListLoggerProvider(logs));
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:Auth:DataProtectionKeyPath"] = Path.Combine(tempDir.FullName, "dp-keys"),
+                ["AdminPanel:Auth:RequireTwoFactor"] = "false",
+            });
+
+            builder.Services.AddSingleton<IAdminUserRepository>(users);
+            builder.Services.AddSingleton<IApiKeyRepository>(new InMemoryApiKeyRepository());
+            builder.Services.AddSingleton(Mock.Of<IAdminAuditRepository>());
+            builder.Services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+            builder.Services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(migratable.Object);
+            builder.Services.AddSingleton(Mock.Of<IGameServerInstanceManager>());
+            builder.Services.AddSingleton(Mock.Of<IConnectServerInstanceManager>());
+            builder.Services.AddSingleton(new PlugInManager([], NullLoggerFactory.Instance, null, null));
+            if (registerServerProvider)
+            {
+                var serverProvider = new Mock<IServerProvider>();
+                serverProvider.SetupGet(p => p.Servers).Returns([]);
+                builder.Services.AddSingleton(serverProvider.Object);
+            }
+
+            builder.AddAdminPanel();
+            builder.Services.AddSingleton<IPersistenceContextProvider>(persistence);
+            builder.Services.AddSingleton(configSource.Object);
+
+            await using var app = builder.Build();
+            app.ConfigureAdminPanel();
+            await app.StartAsync().ConfigureAwait(false);
+
+            AdminLoginResult signInResult;
+            using (var scope = app.Services.CreateScope())
+            {
+                Assert.That(scope.ServiceProvider.GetService<WorldsOperations>(), Is.Not.Null);
+
+                var userManager = scope.ServiceProvider.GetRequiredService<UserManager<AdminUser>>();
+                var admin = new AdminUser { LoginName = "admin", Roles = AdminRoles.Administrator };
+                var create = await userManager.CreateAsync(admin, "WorldsTest#123456").ConfigureAwait(false);
+                Assert.That(create.Succeeded, Is.True);
+
+                var loginSvc = scope.ServiceProvider.GetRequiredService<AdminLoginService>();
+                signInResult = await loginSvc.CheckPasswordAsync("admin", "WorldsTest#123456", isPersistent: false).ConfigureAwait(false);
+                Assert.That(signInResult.Status, Is.EqualTo(AdminLoginStatus.Succeeded));
+            }
+
+            using var client = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = true })
+            {
+                BaseAddress = new Uri(app.Urls.Single()),
+            };
+            using (var signInRes = await client.PostAsJsonAsync(AdminAuthenticationDefaults.SignInEndpointPath, new { ticket = signInResult.Ticket }).ConfigureAwait(false))
+            {
+                Assert.That(signInRes.StatusCode, Is.EqualTo(HttpStatusCode.NoContent));
+            }
+
+            using var response = await client.GetAsync("/worlds").ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"GET /worlds failed with {(int)response.StatusCode}: {body}\nLOGS:\n{string.Join("\n", logs)}");
+            Assert.That(body, Does.Contain("Worlds"));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(prevDir);
+            AdminPanelEnvironment.IsHostingEmbedded = prevEmbedded;
+            AdminPanelEnvironment.AreTestToolsAvailable = prevTestTools;
+            try
+            {
+                tempDir.Delete(true);
+            }
+            catch (IOException)
+            {
+                // Ignore temp cleanup contention.
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="Startup.ConfigureServices"/> / <see cref="AdminOperationsExtensions.AddAdminReadOperations"/>
+    /// resolves <see cref="WorldsOperations"/> even when the host does not pre-register <see cref="IServerProvider"/>.
+    /// </summary>
+    [Test]
+    public void StartupConfigureServices_ResolvesWorldsOperationsWithoutExplicitServerProvider()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>()).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+        services.AddSingleton<IConfigurationChangePublisher>(IConfigurationChangePublisher.None);
+        services.AddSingleton<IList<IManageableServer>>(new List<IManageableServer>());
+
+        new HNMO.Web.AdminPanel.Startup(config).ConfigureServices(services);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        Assert.That(scope.ServiceProvider.GetService<WorldsOperations>(), Is.Not.Null);
+    }
+
+    private sealed class ListLoggerProvider(System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new ListLogger(categoryName, logs);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class ListLogger(string category, System.Collections.Concurrent.ConcurrentQueue<string> logs) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull
+                => null;
+
+            public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                logs.Enqueue($"[{logLevel}] {category}: {formatter(state, exception)} {exception}");
+            }
+        }
     }
 }

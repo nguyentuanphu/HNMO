@@ -8,8 +8,10 @@ using System.Text.Json;
 using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
 using HNMO.GameLogic.PlugIns.Moderation;
+using HNMO.Integrity;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Authorization;
@@ -40,14 +42,25 @@ public sealed class WebsiteLoginTicketController(
     {
         var cancellationToken = this.HttpContext.RequestAborted;
         var loginName = request.LoginName?.Trim() ?? string.Empty;
-        if (loginName.Length is < 3 or > 10 || string.IsNullOrEmpty(request.Password))
+        if (loginName.Length is < 3 or > 10
+            || string.IsNullOrEmpty(request.Password)
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var state = await context.AuthenticateAsync(loginName, request.Password, cancellationToken).ConfigureAwait(false);
+        AccountState? state;
+        try
+        {
+            state = await context.AuthenticateAsync(loginName, request.Password, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (state is null)
         {
             return this.Unauthorized(new { error = "login" });
@@ -85,7 +98,16 @@ public sealed class WebsiteLoginTicketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null)
         {
             return this.NotFound(new { error = "missing" });
@@ -130,7 +152,16 @@ public sealed class WebsiteLoginTicketController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = this.SharedPersistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null)
         {
             return this.NotFound(new { error = "missing" });

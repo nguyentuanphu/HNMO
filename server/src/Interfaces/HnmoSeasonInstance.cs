@@ -104,16 +104,59 @@ public static class HnmoSeasonInstance
         return !string.IsNullOrEmpty(key) && ByKey.ContainsKey(key);
     }
 
-    /// <summary>Reads a season key; unknown or empty values fall back to <see cref="SeasonSix"/>.</summary>
+    /// <summary>Reads a season key; empty selects Season 6.3, while unknown non-empty values fail closed.</summary>
     /// <param name="value">The value, for example of <see cref="EnvironmentVariableName"/>.</param>
-    /// <returns>The normalized realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</returns>
-    public static string Parse(string? value) => Describe(value).Key;
+    /// <returns><see cref="SeasonSix"/>, <see cref="SeasonNine"/>, <see cref="Arena"/>, or <see cref="Classic"/>.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="value"/> is non-empty and not one of <c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>.</exception>
+    public static string Parse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return SeasonSix;
+        }
+
+        return TryParse(value, out var season)
+            ? season
+            : throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', 'arena', or 'classic'.", nameof(value));
+    }
+
+    /// <summary>Tries to read an explicit non-empty season key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</summary>
+    /// <param name="value">The value to parse.</param>
+    /// <param name="season">When this method returns <see langword="true"/>, the canonical season key.</param>
+    /// <returns><see langword="true"/> when <paramref name="value"/> matches a known season key; otherwise <see langword="false"/>.</returns>
+    public static bool TryParse(string? value, out string season)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            season = string.Empty;
+            return false;
+        }
+
+        switch (value.Trim().ToLowerInvariant())
+        {
+            case SeasonSix:
+                season = SeasonSix;
+                return true;
+            case SeasonNine:
+                season = SeasonNine;
+                return true;
+            case Arena:
+                season = Arena;
+                return true;
+            case Classic:
+                season = Classic;
+                return true;
+            default:
+                season = string.Empty;
+                return false;
+        }
+    }
 
     /// <summary>Returns whether <paramref name="season"/> is enabled in <paramref name="settings"/>.</summary>
     /// <param name="settings">The host settings.</param>
     /// <param name="season">The season key.</param>
     /// <returns><c>true</c> if enabled.</returns>
-    public static bool IsEnabled(HostSettings? settings, string season) => Parse(season) switch
+    public static bool IsEnabled(HostSettings? settings, string season) => Describe(season).Key switch
     {
         SeasonNine => settings?.SeasonNineEnabled == true,
         Arena => settings?.ArenaEnabled == true,

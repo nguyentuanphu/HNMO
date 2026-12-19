@@ -7,7 +7,7 @@ namespace HNMO.GameLogic.PlugIns.S6Events;
 using System;
 using System.Collections.Generic;
 
-/// <summary>Wave spawn entry for Valley of Loren assault (<c>IGC_LorenDeep.xml</c>).</summary>
+/// <summary>Wave spawn entry for Valley of Loren assault (Season 6 event rules).</summary>
 /// <param name="MonsterNumber">Monster definition number.</param>
 /// <param name="Count">Number of monsters to spawn.</param>
 public readonly record struct LorenDeepSpawnEntry(short MonsterNumber, ushort Count);

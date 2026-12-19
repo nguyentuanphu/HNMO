@@ -249,12 +249,21 @@ public class PostgresBootstrapCaseConflictTests
         Assert.That(SharedAccountHealth.CurrentCaseConflicts, Is.Not.Null);
         Assert.That(SharedAccountHealth.CurrentCaseConflicts!.ClashingLogins, Is.EquivalentTo(new[] { "Test1", "test1" }));
 
-        // 4. App-level case-insensitive lookup still matches case-insensitively while duplicate index is pending.
+        // 4. Case-clashing lookups refuse fail-closed with bilingual EN/VI guidance while duplicate index is pending; clean S9 accounts resolve normally.
         using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseProvider(sharedConn)))
         {
             var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
             using var ctx = provider.CreateNewPlayerContext(new HNMO.Persistence.EntityFramework.Model.GameConfiguration());
-            Assert.That(await ctx.GetAccountByLoginNameAsync("TEST1").ConfigureAwait(false), Is.Not.Null);
+            var conflictEx = Assert.ThrowsAsync<AccountLoginCaseConflictException>(async () => await ctx.GetAccountByLoginNameAsync("TEST1").ConfigureAwait(false));
+            Assert.That(conflictEx!.Message, Does.Contain("rename").IgnoreCase);
+            Assert.That(conflictEx.Message, Does.Contain("đổi tên").IgnoreCase);
+        }
+
+        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseProvider(s9Conn)))
+        {
+            var s9Provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            using var s9Ctx = s9Provider.CreateNewPlayerContext(new HNMO.Persistence.EntityFramework.Model.GameConfiguration());
+            Assert.That(await s9Ctx.GetAccountByLoginNameAsync("MIRROR1").ConfigureAwait(false), Is.Not.Null);
         }
 
         // 5. Host renames one clashing account manually -> next EnsureSharedSchema call (even without clearing cache) creates the index and clears notice.
@@ -263,6 +272,13 @@ public class PostgresBootstrapCaseConflictTests
 
         Assert.That(await IndexExistsAsync(sharedConn).ConfigureAwait(false), Is.True, "Index must be created automatically once duplicates are resolved.");
         Assert.That(SharedAccountHealth.CurrentCaseConflicts, Is.Null, "Admin Panel case-conflict notice must clear automatically once resolved.");
+
+        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseProvider(sharedConn)))
+        {
+            var provider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            using var ctx = provider.CreateNewPlayerContext(new HNMO.Persistence.EntityFramework.Model.GameConfiguration());
+            Assert.That(await ctx.GetAccountByLoginNameAsync("TEST1").ConfigureAwait(false), Is.Not.Null);
+        }
 
         // 6. Inserting a duplicate differing only by case is now rejected by PostgreSQL index ix_account_login_name_lower (23505).
         var ex = Assert.ThrowsAsync<PostgresException>(() => InsertRawAccountAsync(sharedConn, "TEST1", isTemplate: false, isBot: false));

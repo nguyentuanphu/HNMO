@@ -159,7 +159,6 @@ internal static class ClientDownloadPage
 
         return list;
     }
-
     public static ClientDownloadSeasonSelection ResolveSeason(
         string? rawSeason,
         int basePort,
@@ -676,6 +675,7 @@ internal static class ClientDownloadPage
         var seasonNoteInitial = selection.IsSeasonSelected
             ? $"ConnectServer profile targets {safeSeasonLabel} ({safeHost}:{selection.Port}). Pick the matching world in the launcher."
             : string.Empty;
+
         var clientEnabled = downloadStatus?.Client ?? true;
         var macosComingSoon = downloadStatus?.MacosComingSoon ?? false;
         var macosNoteHtml = macosComingSoon
@@ -698,6 +698,7 @@ internal static class ClientDownloadPage
       <a id="profileDownloadLink" class="btn secondary" href="{safeProfileHref}" download="hnmo-server.json" data-i18n="btnDownloadProfile">Download hnmo-server.json</a>
     </div>
 """;
+
         return $$"""
 <!doctype html>
 <html lang="en"{{htmlThemeAttr}}>
@@ -715,8 +716,8 @@ internal static class ClientDownloadPage
     .brand-logo[hidden] { display: none; }
     h1 { margin: 0; font-size: 22px; color: var(--gold, #c9a24a); line-height: 1.25; }
     .subtitle { margin: 4px 0 0; color: var(--muted, #9aa3b2); font-size: 13px; }
-    .os-note { margin: 10px 0 0; color: #f4e2b4; font-size: 13px; background: rgba(201,162,74,.10); border: 1px solid rgba(201,162,74,.35); border-radius: 8px; padding: 8px 12px; }
-    .notice.paused { background: rgba(201,162,74,.12); border: 1px solid rgba(201,162,74,.5); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+    .os-note { margin: 12px 0 0; color: var(--text, #eef1f7); font-size: 13px; background: var(--gold-soft, rgba(201,162,74,.10)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 8px 12px; }
+    .notice.paused { background: var(--gold-soft, rgba(201,162,74,.12)); border: 1px solid var(--gold, #c9a24a); border-radius: 8px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
     .notice.paused p { margin: 0 0 6px; }
     .notice.paused p:last-child { margin-bottom: 0; }
     .lang-toggle { display: inline-flex; gap: 4px; background: var(--panel-strong, rgba(255,255,255,.04)); border: 1px solid var(--line, rgba(255,255,255,.14)); border-radius: 999px; padding: 3px; }
@@ -766,8 +767,8 @@ internal static class ClientDownloadPage
     <div class="meta-row">
       <span><span data-i18n="serverLabel">Server</span>: <code id="serverEndpoint">{{safeHost}}:{{selection.Port}}</code></span>
       {{seasonBadgeHtml}}
-    </div>{{macosNoteHtml}}
-    {{seasonSwitcherHtml}}
+    </div>
+    {{seasonSwitcherHtml}}{{macosNoteHtml}}
 {{actionsHtml}}
     <div class="box">
       <h2 data-i18n="guideTitle">How to play</h2>

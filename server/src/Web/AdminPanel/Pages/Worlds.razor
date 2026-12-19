@@ -1,5 +1,6 @@
 @page "/worlds"
 @attribute [Authorize(Policy = AdminPolicies.Viewer)]
+@implements IDisposable
 
 @using HNMO.Persistence.Worlds
 @using HNMO.Web.AdminPanel.Auth
@@ -34,6 +35,23 @@
     </div>
 </div>
 
+@if (this._isLoading)
+{
+    <p><em>@HNMO.Web.AdminPanel.Properties.Resources.Loading</em></p>
+}
+else if (this._accessDenied)
+{
+    <div class="alert alert-warning mb-3" role="alert">@this.T("Access denied.", "Không có quyền truy cập.")</div>
+}
+else if (this._loadError)
+{
+    <div class="alert alert-danger mb-3" role="alert">
+        <span>@this._statusMessage</span>
+        <button id="worlds-retry" type="button" class="btn btn-sm btn-outline-danger ms-2" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintRefresh" @onclick="this.LoadDataAsync">@this.T("Retry", "Thử lại")</button>
+    </div>
+}
+else
+{
 @if (!string.IsNullOrEmpty(this._statusMessage))
 {
     <div class="alert @(this._statusIsError ? "alert-danger" : "alert-success") mb-3" role="status">
@@ -75,7 +93,7 @@
                         <td>
                             <div>
                                 <strong>@(this._isVi ? world.NameVi : world.NameEn)</strong>
-                                <span class="badge @(world.Season == WorldSeason.Season9 ? "bg-info text-dark" : world.Season == WorldSeason.Classic ? "bg-warning text-dark" : "bg-secondary") world-season-badge"
+                                <span class="badge @(world.Season switch { WorldSeason.Season9 => "bg-info text-dark", WorldSeason.Arena => "bg-warning text-dark", WorldSeason.Classic => "bg-primary", _ => "bg-secondary" }) world-season-badge"
                                       title="@this.T("The season this world plays", "Phiên bản mà thế giới này chơi")">@world.Season.ToBadge()</span>
                             </div>
                             <small class="text-muted">@(this._isVi ? world.NameEn : world.NameVi)</small>
@@ -161,7 +179,8 @@
                     <select class="form-select" id="editSeason" @bind="this._editingWorld.Season">
                         <option value="@WorldSeason.Season6">Season 6.3</option>
                         <option value="@WorldSeason.Season9">Season 9</option>
-                        <option value="@WorldSeason.Classic">Classic 0.97d</option>
+                        <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
+                        <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Cổ điển 0.97d")</option>
                     </select>
                 </div>
                 <div class="col-md-3">
@@ -267,7 +286,8 @@
                         <select class="form-select" id="tplSeason" @bind="this._templateSeason">
                             <option value="@WorldSeason.Season6">Season 6.3</option>
                             <option value="@WorldSeason.Season9">Season 9</option>
-                            <option value="@WorldSeason.Classic">Classic 0.97d</option>
+                            <option value="@WorldSeason.Arena">@this.T("Arena", "Đấu trường")</option>
+                            <option value="@WorldSeason.Classic">@this.T("Classic 0.97d", "Cổ điển 0.97d")</option>
                         </select>
                     </div>
                     <div class="col-md-6">
@@ -381,3 +401,4 @@
         </div>
     </div>
 </div>
+}

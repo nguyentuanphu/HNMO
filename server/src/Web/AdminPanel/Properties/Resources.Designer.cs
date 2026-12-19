@@ -16835,6 +16835,15 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string ContinueWithGoogleHint => ResourceManager.GetString("ContinueWithGoogleHint", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
+        public static string SignInWithGoogleHub => ResourceManager.GetString("SignInWithGoogleHub", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SignInWithGoogleHubHint => ResourceManager.GetString("SignInWithGoogleHubHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInOfflineFallbackNote => ResourceManager.GetString("GoogleSignInOfflineFallbackNote", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
         public static string OrSignInWithPassword => ResourceManager.GetString("OrSignInWithPassword", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
@@ -16887,6 +16896,12 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string HostSettingsGoogleModeOff => ResourceManager.GetString("HostSettingsGoogleModeOff", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeAuto => ResourceManager.GetString("HostSettingsGoogleModeAuto", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string HostSettingsGoogleModeHubRelay => ResourceManager.GetString("HostSettingsGoogleModeHubRelay", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string HostSettingsGoogleModeDirect => ResourceManager.GetString("HostSettingsGoogleModeDirect", resourceCulture)!;

@@ -67,33 +67,22 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        Guid accountId;
-        int startC;
-        int startP;
-        int startG;
-        await using (var selectAcc = connection.CreateCommand())
+        var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+        if (row is not { } target)
         {
-            selectAcc.Transaction = tx;
-            selectAcc.CommandText = """
-                SELECT "Id", "WCoinC", "WCoinP", "GoblinPoints" FROM data."Account"
-                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
-                LIMIT 1 FOR UPDATE;
-                """;
-            selectAcc.Parameters.AddWithValue("login", loginName);
-            await using var reader = await selectAcc.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                return null;
-            }
-
-            accountId = reader.GetGuid(0);
-            startC = reader.GetInt32(1);
-            startP = reader.GetInt32(2);
-            startG = reader.GetInt32(3);
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return null;
         }
 
-        var settled = await SettlePendingGrantsInTransactionAsync(connection, tx, accountId, startC, startP, startG, nowUtc, cancellationToken).ConfigureAwait(false);
+        var settled = await SettlePendingGrantsInTransactionAsync(
+            connection,
+            tx,
+            target.Id,
+            target.Account.Coins.WCoinC,
+            target.Account.Coins.WCoinP,
+            target.Account.Coins.GoblinPoints,
+            nowUtc,
+            cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountHealth.RecordSuccess();
         return settled;
@@ -102,15 +91,16 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     /// <inheritdoc />
     public async ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
         string loginName,
-        string sydneyDay,
+        string hostDay,
         CashShopCoinType coinType,
         int amount,
         DateTime nowUtc,
         string? grantedBy,
         string? reason,
+        string? realm = null,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(sydneyDay) || amount <= 0 || !Enum.IsDefined(coinType))
+        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(hostDay) || amount <= 0 || !Enum.IsDefined(coinType))
         {
             return null;
         }
@@ -121,34 +111,21 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
             await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-            Guid accountId;
-            int startC;
-            int startP;
-            int startG;
-            await using (var selectAcc = connection.CreateCommand())
+            var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+            if (row is not { } target)
             {
-                selectAcc.Transaction = tx;
-                selectAcc.CommandText = """
-                    SELECT "Id", "WCoinC", "WCoinP", "GoblinPoints" FROM data."Account"
-                    WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
-                    LIMIT 1 FOR UPDATE;
-                    """;
-                selectAcc.Parameters.AddWithValue("login", loginName);
-                await using var reader = await selectAcc.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-                if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
-                    SharedAccountHealth.RecordSuccess();
-                    return null;
-                }
-
-                accountId = reader.GetGuid(0);
-                startC = reader.GetInt32(1);
-                startP = reader.GetInt32(2);
-                startG = reader.GetInt32(3);
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                SharedAccountHealth.RecordSuccess();
+                return null;
             }
 
-            var canonicalReference = $"vip-daily:{accountId:N}:{sydneyDay}";
+            var accountId = target.Id;
+            var startC = target.Account.Coins.WCoinC;
+            var startP = target.Account.Coins.WCoinP;
+            var startG = target.Account.Coins.GoblinPoints;
+
+            var resolvedRealm = SharedCoinRealm.Resolve(realm);
+            var canonicalReference = $"vip-daily:{resolvedRealm}:{accountId:N}:{hostDay}";
             bool wasInserted;
             await using (var insertCmd = connection.CreateCommand())
             {
@@ -188,6 +165,10 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
             SharedAccountHealth.RecordSuccess();
             return new SharedDailyOutboxResult(settled.Balances, settled.AppliedCount, wasInserted, isRefApplied, !isRefApplied);
         }
+        catch (AccountLoginCaseConflictException)
+        {
+            throw;
+        }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
@@ -206,17 +187,32 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         {
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+            if (row is not { } target)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                SharedAccountHealth.RecordSuccess();
+                return false;
+            }
+
             await using var command = connection.CreateCommand();
+            command.Transaction = tx;
             command.CommandText = """
                 UPDATE data."Account"
                 SET "State" = @state
-                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot";
+                WHERE "Id" = @id;
                 """;
             command.Parameters.AddWithValue("state", (int)state);
-            command.Parameters.AddWithValue("login", loginName);
+            command.Parameters.AddWithValue("id", target.Id);
             var updated = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             SharedAccountHealth.RecordSuccess();
             return updated;
+        }
+        catch (AccountLoginCaseConflictException)
+        {
+            throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -236,32 +232,13 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         {
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-            await using var command = connection.CreateCommand();
-            command.CommandText = """
-                SELECT "LoginName", "PasswordHash", "SecurityCode", "EMail", "State", "LanguageIsoCode", "ChatBanUntil", "WCoinC", "WCoinP", "GoblinPoints"
-                FROM data."Account" WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot" LIMIT 1;
-                """;
-            command.Parameters.AddWithValue("login", loginName);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
-            {
-                SharedAccountHealth.RecordSuccess();
-                return null;
-            }
-
-            async ValueTask<string?> TextAsync(int column) =>
-                await reader.IsDBNullAsync(column, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(column);
-            var found = new SharedAccount(
-                reader.GetString(0),
-                await TextAsync(1).ConfigureAwait(false) ?? string.Empty,
-                await TextAsync(2).ConfigureAwait(false) ?? string.Empty,
-                await TextAsync(3).ConfigureAwait(false) ?? string.Empty,
-                (AccountState)reader.GetInt32(4),
-                await TextAsync(5).ConfigureAwait(false),
-                await reader.IsDBNullAsync(6, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(6),
-                new CoinBalances(reader.GetInt32(7), reader.GetInt32(8), reader.GetInt32(9)));
+            var row = await SelectUniqueAccountAsync(connection, null, loginName, forUpdate: false, cancellationToken).ConfigureAwait(false);
             SharedAccountHealth.RecordSuccess();
-            return found;
+            return row?.Account;
+        }
+        catch (AccountLoginCaseConflictException)
+        {
+            throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -281,30 +258,47 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         {
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+            if (row is not { } target)
+            {
+                await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+                SharedAccountHealth.RecordSuccess();
+                return null;
+            }
+
             await using var command = connection.CreateCommand();
+            command.Transaction = tx;
             command.CommandText = """
                 UPDATE data."Account"
                 SET "WCoinC" = ("WCoinC"::bigint + @c)::int,
                     "WCoinP" = ("WCoinP"::bigint + @p)::int,
                     "GoblinPoints" = ("GoblinPoints"::bigint + @g)::int
-                WHERE lower("LoginName") = lower(@login)
-                  AND NOT "IsTemplate"
-                  AND NOT "IsBot"
+                WHERE "Id" = @id
                   AND ("WCoinC"::bigint + @c) BETWEEN 0 AND 2147483647
                   AND ("WCoinP"::bigint + @p) BETWEEN 0 AND 2147483647
                   AND ("GoblinPoints"::bigint + @g) BETWEEN 0 AND 2147483647
                 RETURNING "WCoinC", "WCoinP", "GoblinPoints";
                 """;
-            command.Parameters.AddWithValue("login", loginName);
+            command.Parameters.AddWithValue("id", target.Id);
             command.Parameters.AddWithValue("c", change.WCoinC);
             command.Parameters.AddWithValue("p", change.WCoinP);
             command.Parameters.AddWithValue("g", change.GoblinPoints);
-            await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-            var result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-                ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
-                : (CoinBalances?)null;
+            CoinBalances? result;
+            await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                result = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
+                    : (CoinBalances?)null;
+            }
+
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
             SharedAccountHealth.RecordSuccess();
             return result;
+        }
+        catch (AccountLoginCaseConflictException)
+        {
+            throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -322,27 +316,38 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
     {
         await using var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
+        await using var tx = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var row = await SelectUniqueAccountAsync(connection, tx, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+        if (row is not { } target)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return null;
+        }
 
-        // One statement: the old row is locked and read, then updated, so "before" belongs to exactly this change.
+        await using var command = connection.CreateCommand();
+        command.Transaction = tx;
+
+        // Update the verified single account locked FOR UPDATE; before belongs to this exact change.
         command.CommandText = """
-            WITH old AS (
-                SELECT "Id", "WCoinC", "WCoinP", "GoblinPoints" FROM data."Account"
-                WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
-                FOR UPDATE)
             UPDATE data."Account" AS a
             SET "WCoinC" = GREATEST(0, a."WCoinC" + @c), "WCoinP" = GREATEST(0, a."WCoinP" + @p), "GoblinPoints" = GREATEST(0, a."GoblinPoints" + @g)
-            FROM old WHERE a."Id" = old."Id"
-            RETURNING old."WCoinC", old."WCoinP", old."GoblinPoints", a."WCoinC", a."WCoinP", a."GoblinPoints";
+            WHERE a."Id" = @id
+            RETURNING a."WCoinC", a."WCoinP", a."GoblinPoints";
             """;
-        command.Parameters.AddWithValue("login", loginName);
+        command.Parameters.AddWithValue("id", target.Id);
         command.Parameters.AddWithValue("c", change.WCoinC);
         command.Parameters.AddWithValue("p", change.WCoinP);
         command.Parameters.AddWithValue("g", change.GoblinPoints);
-        await using var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
-            ? (new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2)), new CoinBalances(reader.GetInt32(3), reader.GetInt32(4), reader.GetInt32(5)))
-            : null;
+        CoinBalances? after;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            after = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
+                : null;
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return after is { } afterValue ? (target.Account.Coins, afterValue) : null;
     }
 
     /// <inheritdoc />
@@ -374,36 +379,44 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
                 await begin.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            (Guid Id, SharedAccount Account)? unique;
+            try
+            {
+                unique = await SelectUniqueAccountAsync(connection, null, loginName, forUpdate: true, cancellationToken).ConfigureAwait(false);
+            }
+            catch (AccountLoginCaseConflictException)
+            {
+                await using var conflictRollback = new NpgsqlCommand("ROLLBACK", connection);
+                await conflictRollback.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
+            }
+
             CoinBalances? before = null;
             CoinBalances? after = null;
-            await using (var update = connection.CreateCommand())
+            if (unique is { } target)
             {
+                await using var update = connection.CreateCommand();
                 // A fee the shared balance cannot cover is refused in full (all coin columns stay non-negative).
                 update.CommandText = """
-                    WITH old AS (
-                        SELECT "Id", "WCoinC", "WCoinP", "GoblinPoints" FROM data."Account"
-                        WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
-                        FOR UPDATE)
                     UPDATE data."Account" AS a
                     SET "WCoinC" = a."WCoinC" + @c,
                         "WCoinP" = a."WCoinP" + @p,
                         "GoblinPoints" = a."GoblinPoints" + @g
-                    FROM old
-                    WHERE a."Id" = old."Id"
+                    WHERE a."Id" = @id
                       AND a."WCoinC" + @c >= 0
                       AND a."WCoinP" + @p >= 0
                       AND a."GoblinPoints" + @g >= 0
-                    RETURNING old."WCoinC", old."WCoinP", old."GoblinPoints", a."WCoinC", a."WCoinP", a."GoblinPoints";
+                    RETURNING a."WCoinC", a."WCoinP", a."GoblinPoints";
                     """;
-                update.Parameters.AddWithValue("login", loginName);
+                update.Parameters.AddWithValue("id", target.Id);
                 update.Parameters.AddWithValue("c", change.WCoinC);
                 update.Parameters.AddWithValue("p", change.WCoinP);
                 update.Parameters.AddWithValue("g", change.GoblinPoints);
                 await using var reader = await update.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
                 if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
                 {
-                    before = new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
-                    after = new CoinBalances(reader.GetInt32(3), reader.GetInt32(4), reader.GetInt32(5));
+                    before = target.Account.Coins;
+                    after = new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2));
                 }
             }
 
@@ -634,6 +647,86 @@ public sealed class PostgresSharedAccountStore(string connectionString, ILoggerF
         var before = new CoinBalances(startC, startP, startG);
         var after = new CoinBalances(curC, curP, curG);
         return new SharedCoinGrantApplyResult(after, after - before, appliedIds.Count);
+    }
+
+    private static async ValueTask<(Guid Id, SharedAccount Account)?> SelectUniqueAccountAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? tx,
+        string loginName,
+        bool forUpdate,
+        CancellationToken cancellationToken)
+    {
+        if (SharedAccountHealth.IsCaseConflictLogin(loginName))
+        {
+            if (tx is not null)
+            {
+                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw new AccountLoginCaseConflictException(loginName);
+        }
+
+        await using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = forUpdate
+            ? """
+              SELECT "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "State", "LanguageIsoCode", "ChatBanUntil", "WCoinC", "WCoinP", "GoblinPoints"
+              FROM data."Account"
+              WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
+              ORDER BY "Id"
+              LIMIT 2 FOR UPDATE;
+              """
+            : """
+              SELECT "Id", "LoginName", "PasswordHash", "SecurityCode", "EMail", "State", "LanguageIsoCode", "ChatBanUntil", "WCoinC", "WCoinP", "GoblinPoints"
+              FROM data."Account"
+              WHERE lower("LoginName") = lower(@login) AND NOT "IsTemplate" AND NOT "IsBot"
+              ORDER BY "Id"
+              LIMIT 2;
+              """;
+        command.Parameters.AddWithValue("login", loginName);
+
+        Guid id;
+        SharedAccount account;
+        var count = 0;
+        await using (var reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        {
+            if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return null;
+            }
+
+            async ValueTask<string?> TextAsync(int column) =>
+                await reader.IsDBNullAsync(column, cancellationToken).ConfigureAwait(false) ? null : reader.GetString(column);
+
+            id = reader.GetGuid(0);
+            account = new SharedAccount(
+                reader.GetString(1),
+                await TextAsync(2).ConfigureAwait(false) ?? string.Empty,
+                await TextAsync(3).ConfigureAwait(false) ?? string.Empty,
+                await TextAsync(4).ConfigureAwait(false) ?? string.Empty,
+                (AccountState)reader.GetInt32(5),
+                await TextAsync(6).ConfigureAwait(false),
+                await reader.IsDBNullAsync(7, cancellationToken).ConfigureAwait(false) ? null : reader.GetDateTime(7),
+                new CoinBalances(reader.GetInt32(8), reader.GetInt32(9), reader.GetInt32(10)));
+            count = 1;
+
+            if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                count = 2;
+            }
+        }
+
+        if (count > 1)
+        {
+            if (tx is not null)
+            {
+                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            throw new AccountLoginCaseConflictException(loginName, count);
+        }
+
+        return (id, account);
     }
 
     /// <summary>

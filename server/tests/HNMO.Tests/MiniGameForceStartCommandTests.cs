@@ -12,6 +12,8 @@ using HNMO.GameLogic;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlugIns.ChatCommands;
 using HNMO.GameLogic.PlugIns.PeriodicTasks;
+using HNMO.GameLogic.Properties;
+using HNMO.GameLogic.Views;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -144,6 +146,70 @@ public class MiniGameForceStartCommandTests
         Assert.That(StartMiniGameEventChatCommandPlugInBase.IsDisabledOnServer(this.CreateServerContextMock(serverId: 0).Object, plugIn), Is.False);
     }
 
+    /// <summary>
+    /// Illusion Temple follows the shared mini-game start scope: disabled on excluded servers.
+    /// </summary>
+    [Test]
+    public async Task IllusionTempleForceStartIsSkippedOnExcludedServerAsync()
+    {
+        var (player, strategyMock, _) = await this.CreatePlayerOnServerAsync(isEnabled: false, MiniGameType.IllusionTemple).ConfigureAwait(false);
+
+        await new StartIllusionTempleEventChatCommandPlugIn().HandleCommandAsync(player, "/startit").ConfigureAwait(false);
+
+        strategyMock.Verify(s => s.ForceStart(), Times.Never);
+        strategyMock.Verify(s => s.DisposeRunningGamesAsync(It.IsAny<IGameContext>()), Times.Never);
+    }
+
+    /// <summary>
+    /// When Illusion Temple is already open (e.g. from its schedule), <c>/startit</c> disposes
+    /// the running instance before forcing a new start so the previous run does not swallow it.
+    /// </summary>
+    [Test]
+    public async Task IllusionTempleForceStartDisposesActiveGameBeforeRestartAsync()
+    {
+        var (player, startPlugIn, context, definition) = await this.CreateIllusionTemplePlayerAsync().ConfigureAwait(false);
+
+        // First run opens (simulating a scheduled start before the GM runs /startit).
+        startPlugIn.ForceStart();
+        for (var i = 0; i < 4 && context.MiniGames.TryGetRunningMiniGame(definition, null) is null; i++)
+        {
+            await startPlugIn.ExecuteTaskAsync(context).ConfigureAwait(false);
+        }
+
+        var firstGame = context.MiniGames.TryGetRunningMiniGame(definition, null);
+        Assert.That(firstGame, Is.Not.Null);
+        Assert.That(firstGame!.State, Is.EqualTo(MiniGameState.Open));
+
+        // Now /startit runs while the first instance is still active: it must dispose firstGame and open a fresh one.
+        await new StartIllusionTempleEventChatCommandPlugIn().HandleCommandAsync(player, "/startit").ConfigureAwait(false);
+        Assert.That(firstGame.IsDisposed || firstGame.IsDisposing, Is.True);
+
+        for (var i = 0; i < 4 && context.MiniGames.TryGetRunningMiniGame(definition, null) is not { State: MiniGameState.Open }; i++)
+        {
+            await startPlugIn.ExecuteTaskAsync(context).ConfigureAwait(false);
+        }
+
+        var restartedGame = context.MiniGames.TryGetRunningMiniGame(definition, null);
+        Assert.That(restartedGame, Is.Not.Null);
+        Assert.That(restartedGame!.State, Is.EqualTo(MiniGameState.Open));
+        Assert.That(restartedGame, Is.Not.SameAs(firstGame));
+    }
+
+    /// <summary>
+    /// When no start plug-in is registered, the GM gets the localized unconfigured notice.
+    /// </summary>
+    [Test]
+    public async Task ForceStartShowsNotConfiguredWhenStrategyMissingAsync()
+    {
+        var (player, _, _) = await this.CreatePlayerOnServerAsync(isEnabled: true, MiniGameType.BloodCastle).ConfigureAwait(false);
+
+        await new StartIllusionTempleEventChatCommandPlugIn().HandleCommandAsync(player, "/startit").ConfigureAwait(false);
+
+        var expected = player.GetLocalizedMessage(nameof(PlayerMessage.MiniGameNotConfigured));
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Verify(v => v.ShowMessageAsync(expected, MessageType.BlueNormal), Times.Once);
+    }
+
     private Mock<IGameContext> CreateServerContextMock(byte serverId)
     {
         var contextMock = new Mock<IGameContext>();
@@ -159,7 +225,7 @@ public class MiniGameForceStartCommandTests
         return strategyMock;
     }
 
-    private async ValueTask<(Player Player, Mock<IPeriodicMiniGameStartPlugIn> Strategy, GameServerContext Context)> CreatePlayerOnServerAsync(bool isEnabled)
+    private async ValueTask<(Player Player, Mock<IPeriodicMiniGameStartPlugIn> Strategy, GameServerContext Context)> CreatePlayerOnServerAsync(bool isEnabled, MiniGameType miniGameType = MiniGameType.BloodCastle)
     {
         var gameConfigurationMock = new Mock<GameConfiguration>();
         var mapMock = new Mock<GameMapDefinition>();
@@ -185,7 +251,7 @@ public class MiniGameForceStartCommandTests
         };
 
         var strategyMock = new Mock<IPeriodicMiniGameStartPlugIn>();
-        strategyMock.SetupGet(s => s.Key).Returns(MiniGameType.BloodCastle);
+        strategyMock.SetupGet(s => s.Key).Returns(miniGameType);
         strategyMock.Setup(s => s.IsEventActive(It.IsAny<IGameContext>())).Returns(false);
         strategyMock.Setup(s => s.IsEnabledOn(It.IsAny<IGameContext>())).Returns(isEnabled);
 
@@ -215,5 +281,98 @@ public class MiniGameForceStartCommandTests
 
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
         return (player, strategyMock, context);
+    }
+
+    private async ValueTask<(Player Player, IllusionTempleStartPlugIn StartPlugIn, GameServerContext Context, MiniGameDefinition Definition)> CreateIllusionTemplePlayerAsync()
+    {
+        var mapMock = new Mock<GameMapDefinition>();
+        mapMock.SetupAllProperties();
+        mapMock.Setup(m => m.DropItemGroups).Returns(new List<DropItemGroup>());
+        mapMock.Setup(m => m.MonsterSpawns).Returns(new List<MonsterSpawnArea>());
+        mapMock.Setup(m => m.ExitGates).Returns(new List<ExitGate>());
+        mapMock.Object.Number = 50;
+        mapMock.Object.Name = "Illusion Temple 6";
+        mapMock.Object.IsActive = true;
+        mapMock.Object.TerrainData = new byte[ushort.MaxValue + 3];
+
+        var safezoneMapMock = new Mock<GameMapDefinition>();
+        safezoneMapMock.SetupAllProperties();
+        safezoneMapMock.Setup(m => m.DropItemGroups).Returns(new List<DropItemGroup>());
+        safezoneMapMock.Setup(m => m.MonsterSpawns).Returns(new List<MonsterSpawnArea>());
+        safezoneMapMock.Setup(m => m.ExitGates).Returns(new List<ExitGate>());
+        safezoneMapMock.Object.Number = 0;
+        safezoneMapMock.Object.Name = "Lorencia";
+        safezoneMapMock.Object.IsActive = true;
+        safezoneMapMock.Object.TerrainData = new byte[ushort.MaxValue + 3];
+
+        var entranceGate = new ExitGate
+        {
+            Map = mapMock.Object,
+            X1 = 140,
+            Y1 = 40,
+            X2 = 142,
+            Y2 = 42,
+        };
+        var contextProvider = new InMemoryPersistenceContextProvider();
+        using var persistenceContext = contextProvider.CreateNewContext();
+        var miniGameDefinition = persistenceContext.CreateNew<MiniGameDefinition>();
+        miniGameDefinition.Type = MiniGameType.IllusionTemple;
+        miniGameDefinition.Name = "Illusion Temple 6";
+        miniGameDefinition.GameLevel = 6;
+        miniGameDefinition.IsActive = true;
+        miniGameDefinition.MapCreationPolicy = MiniGameMapCreationPolicy.Shared;
+        miniGameDefinition.EnterDuration = TimeSpan.FromMinutes(5);
+        miniGameDefinition.GameDuration = TimeSpan.FromMinutes(15);
+        miniGameDefinition.ExitDuration = TimeSpan.FromMinutes(1);
+        miniGameDefinition.Entrance = entranceGate;
+        miniGameDefinition.MinimumPlayerCount = 2;
+        miniGameDefinition.MaximumPlayerCount = 10;
+
+        var gameConfigurationMock = new Mock<GameConfiguration>();
+        gameConfigurationMock.SetupGet(c => c.Maps).Returns(new List<GameMapDefinition> { safezoneMapMock.Object, mapMock.Object });
+        gameConfigurationMock.SetupGet(c => c.MiniGameDefinitions).Returns(new List<MiniGameDefinition> { miniGameDefinition });
+        gameConfigurationMock.SetupGet(c => c.Skills).Returns(new List<Skill>());
+        gameConfigurationMock.SetupGet(c => c.CharacterClasses).Returns(new List<CharacterClass>());
+        gameConfigurationMock.SetupGet(c => c.GlobalAttributeCombinations).Returns(new List<AttributeRelationship>());
+        gameConfigurationMock.SetupGet(c => c.GlobalBaseAttributeValues).Returns(new List<ConstValueAttribute>());
+
+        var serverConfigurationMock = new Mock<GameServerConfiguration>();
+        serverConfigurationMock.SetupGet(c => c.Maps).Returns(new List<GameMapDefinition> { safezoneMapMock.Object });
+        var definition = new GameServerDefinition
+        {
+            ServerID = 0,
+            GameConfiguration = gameConfigurationMock.Object,
+            ServerConfiguration = serverConfigurationMock.Object,
+        };
+
+        var plugInManager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        plugInManager.RegisterPlugIn<IPeriodicMiniGameStartPlugIn, IllusionTempleStartPlugIn>();
+        var startPlugIn = plugInManager.GetStrategy<MiniGameType, IPeriodicMiniGameStartPlugIn>(MiniGameType.IllusionTemple) as IllusionTempleStartPlugIn
+            ?? throw new InvalidOperationException("The Illusion Temple start plug-in is missing.");
+        startPlugIn.Configuration = IllusionTempleStartConfiguration.Default;
+        startPlugIn.Configuration.Timetable.Clear();
+
+        var changeMediator = new ConfigurationChangeMediator();
+        var mapInitializer = new GameServerMapInitializer(definition, new NullLogger<GameServerMapInitializer>(), NullDropGenerator.Instance, changeMediator);
+        var context = new GameServerContext(
+            definition,
+            Mock.Of<IGuildServer>(),
+            Mock.Of<IEventPublisher>(),
+            Mock.Of<ILoginServer>(),
+            Mock.Of<IFriendServer>(),
+            contextProvider,
+            mapInitializer,
+            NullLoggerFactory.Instance,
+            plugInManager,
+            NullDropGenerator.Instance,
+            changeMediator,
+            null);
+        mapInitializer.PlugInManager = context.PlugInManager;
+        mapInitializer.PathFinderPool = context.PathFinderPool;
+        context.StopPeriodicTasks();
+        this._teardowns.Add(context);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        return (player, startPlugIn, context, miniGameDefinition);
     }
 }

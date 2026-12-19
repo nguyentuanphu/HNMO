@@ -92,6 +92,14 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
         // As I found out, it's initially about 2 kb in size and gets smaller within further
         // usage. If the previous span was used up, a new piece of memory is getting provided for us.
         packet.Slice(0, 3).CopyTo(this.HeaderBuffer);
+        var headerSize = this.HeaderBuffer.GetPacketHeaderSize();
+        var declaredPacketSize = this.HeaderBuffer.GetPacketSize();
+        if (declaredPacketSize < headerSize || packet.Length != declaredPacketSize || declaredPacketSize > this.MaxPacketSize)
+        {
+            throw new InvalidBlockSizeException(
+                (byte)Math.Clamp(packet.Length, 0, byte.MaxValue),
+                (byte)Math.Clamp(headerSize, 0, byte.MaxValue));
+        }
 
         if (this.HeaderBuffer[0] < 0xC3)
         {
@@ -149,6 +157,13 @@ public class PipelinedSimpleModulusDecryptor : PipelinedSimpleModulusBase, IPipe
         while (rest.Length >= this.EncryptedBlockSize)
         {
             rest.Slice(0, this.EncryptedBlockSize).CopyTo(this._inputBuffer);
+            if (sizeCounter + this.DecryptedBlockSize > output.Length)
+            {
+                throw new InvalidBlockSizeException(
+                    (byte)Math.Clamp(sizeCounter + this.DecryptedBlockSize, 0, byte.MaxValue),
+                    (byte)Math.Clamp(output.Length, 0, byte.MaxValue));
+            }
+
             var outputBlock = output.Slice(sizeCounter, this.DecryptedBlockSize);
             var blockSize = this.DecryptBlock(outputBlock);
             if (this.Counter != null && sizeCounter == 0 && outputBlock[0] != this.Counter.Count)

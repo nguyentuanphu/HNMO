@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Globalization;
+using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using HNMO.DataModel.Configuration;
@@ -12,8 +13,13 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.GiftBox;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -58,7 +64,8 @@ public sealed class WebsiteAccountController(
         }
 
         if (string.IsNullOrWhiteSpace(request.LoginName) || request.LoginName.Length > 10
-            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20)
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -68,19 +75,27 @@ public sealed class WebsiteAccountController(
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         using var context = shared.CreateNewPlayerContext(configuration);
         var offset = request.Page * PageSize;
-        var snapshot = await context.InReadSnapshotAsync(async () =>
+        (Account? Account, IReadOnlyList<CashShopCoinGrant> Grants, IReadOnlyList<CashShopCoinGrant> Pending) snapshot;
+        try
         {
-            var foundAccount = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
-            if (foundAccount is null || foundAccount.IsBot || foundAccount.State is AccountState.Banned or AccountState.TemporarilyBanned)
+            snapshot = await context.InReadSnapshotAsync(async () =>
             {
-                return (Account: (Account?)null, Grants: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>(), Pending: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>());
-            }
+                var foundAccount = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+                if (foundAccount is null || foundAccount.IsBot || foundAccount.State is AccountState.Banned or AccountState.TemporarilyBanned)
+                {
+                    return (Account: (Account?)null, Grants: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>(), Pending: (IReadOnlyList<CashShopCoinGrant>)Array.Empty<CashShopCoinGrant>());
+                }
 
-            var accountId = foundAccount.GetId();
-            var historyGrants = await context.GetCashShopCoinHistoryAsync(accountId, offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
-            var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
-            return (Account: foundAccount, Grants: historyGrants, Pending: pending);
-        }, cancellationToken).ConfigureAwait(false);
+                var accountId = foundAccount.GetId();
+                var historyGrants = await context.GetCashShopCoinHistoryAsync(accountId, offset, PageSize + 1, cancellationToken).ConfigureAwait(false);
+                var pending = await context.GetPendingCashShopCoinGrantsAsync(accountId, cancellationToken).ConfigureAwait(false);
+                return (Account: foundAccount, Grants: historyGrants, Pending: pending);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
 
         if (snapshot.Account is not { } account)
         {
@@ -104,6 +119,7 @@ public sealed class WebsiteAccountController(
         var vipLevel = realmAccount is null ? 0 : (int)realmAccount.GetAccountAttributeValue(Stats.IsVip, DateTime.UtcNow);
         var vipConfig = await PlugInSettings.ReadActiveAsync<VipConfiguration>(persistence, typeof(VipPlugIn), cancellationToken).ConfigureAwait(false);
         var vipTier = vipConfig?.Levels.FirstOrDefault(l => l.Id == vipLevel);
+        var (marketHistory, jewelBankHistory, giftCodeHistory) = await this.ReadEconomyHistoriesAsync(account.LoginName, cancellationToken).ConfigureAwait(false);
         return this.Ok(new
         {
             account.LoginName,
@@ -148,6 +164,9 @@ public sealed class WebsiteAccountController(
             }).ToList(),
             page = request.Page,
             hasMore = grants.Count > PageSize,
+            marketHistory,
+            jewelBankHistory,
+            giftCodeHistory,
         });
     }
 
@@ -159,7 +178,8 @@ public sealed class WebsiteAccountController(
     {
         this.Response.Headers.CacheControl = "no-store";
         if (string.IsNullOrWhiteSpace(request.LoginName) || request.LoginName.Length > 10
-            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20)
+            || string.IsNullOrEmpty(request.Password) || request.Password.Length > 20
+            || HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(request.Password, DeveloperHub.StateFile, out _))
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -176,7 +196,16 @@ public sealed class WebsiteAccountController(
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         using var authentication = shared.CreateNewPlayerContext(configuration);
-        var account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+        Account? account;
+        try
+        {
+            account = await authentication.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, cancellationToken).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
+        }
+
         if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {
             return this.Unauthorized(new { error = "login" });
@@ -267,5 +296,72 @@ public sealed class WebsiteAccountController(
     {
         var total = (long)baseBalance + pending.Where(g => g.CoinType == coinType).Sum(g => (long)g.Amount);
         return (int)Math.Clamp(total, 0L, int.MaxValue);
+    }
+
+    private static string? ResolveExistingStorePath(string? fileName)
+    {
+        var resolved = string.IsNullOrWhiteSpace(fileName) ? null : HnmoStateStore.ResolveStateFilePath(fileName);
+        return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
+    }
+
+    private static string? ResolveExistingGiftCodeStorePath(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return null;
+        }
+
+        var full = Path.GetFullPath(fileName.Trim(), AppContext.BaseDirectory);
+        var resolved = HnmoStateStore.ResolveStateFilePath(full);
+        return resolved is not null && System.IO.File.Exists(resolved) ? resolved : null;
+    }
+
+    private async Task<(IReadOnlyList<object> Market, IReadOnlyList<object> JewelBank, IReadOnlyList<object> GiftCodes)> ReadEconomyHistoriesAsync(
+        string loginName,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<object> marketHistory = [];
+        try
+        {
+            var mktCfg = await PlugInSettings.ReadActiveAsync<MarketConfiguration>(persistence, typeof(MarketPlugIn), () => new MarketConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (mktCfg is { AllowWebsite: true } && ResolveExistingStorePath(mktCfg.FileName) is { } mktPath)
+            {
+                marketHistory = MarketStateWriter.ProjectHistory(new MarketEngine(mktCfg, MarketStore.Open(mktPath), enabled: true), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Item Market history for account overview.");
+        }
+
+        IReadOnlyList<object> jewelBankHistory = [];
+        try
+        {
+            var jbCfg = await PlugInSettings.ReadActiveAsync<JewelBankConfiguration>(persistence, typeof(JewelBankPlugIn), () => new JewelBankConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (jbCfg is { AllowWebsite: true } && ResolveExistingStorePath(jbCfg.FileName) is { } jbPath)
+            {
+                jewelBankHistory = JewelBankStateWriter.ProjectHistory(new JewelBankEngine(jbCfg, JewelBankStore.Open(jbPath), enabled: true), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Jewel Bank history for account overview.");
+        }
+
+        IReadOnlyList<object> giftCodeHistory = [];
+        try
+        {
+            var gcCfg = await PlugInSettings.ReadActiveAsync<GiftCodesConfiguration>(persistence, typeof(GiftCodesPlugIn), () => new GiftCodesConfiguration(), cancellationToken).ConfigureAwait(false);
+            if (gcCfg is { AllowWebsite: true } && ResolveExistingGiftCodeStorePath(gcCfg.FileName) is { } gcPath)
+            {
+                giftCodeHistory = GiftCodeStateWriter.ProjectHistory(new GiftCodeEngine(gcCfg, GiftCodeStore.Open(gcPath)), loginName);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogDebug(ex, "Could not project Gift Code history for account overview.");
+        }
+
+        return (marketHistory, jewelBankHistory, giftCodeHistory);
     }
 }

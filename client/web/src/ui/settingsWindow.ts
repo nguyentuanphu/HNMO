@@ -15,7 +15,7 @@
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { currentSeason } from '../dataRoot.js';
 import { audioSystem, MAX_VOLUME_LEVEL } from '../audio/audioSystem.js';
-import { setUiScalePercent, typographyScale } from './nativeText.js';
+import { fittedPanelScale, setUiScalePercent, typographyScale } from './nativeText.js';
 import { setWordFilter, wordFilterOn } from '../game/chatExtras.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import {
@@ -349,7 +349,8 @@ export class SettingsWindow {
   private place(): void {
     const panel = this.doc?.root;
     if (!panel) return;
-    const scale = typographyScale();
+    const scale = fittedPanelScale(440, 310, typographyScale());
+    this.doc?.setScale(scale);
     panel.style.transform = `translate(-50%, -50%) scale(${scale.toFixed(3)})`;
   }
 

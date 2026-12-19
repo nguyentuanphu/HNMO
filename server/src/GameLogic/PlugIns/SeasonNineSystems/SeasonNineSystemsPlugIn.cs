@@ -207,24 +207,7 @@ public sealed class SeasonNineSystemsPlugIn :
         }
     }
 
-    private static TimeZoneInfo FindRealmTimeZone()
-    {
-        try
-        {
-            return TimeZoneInfo.FindSystemTimeZoneById("Australia/Sydney");
-        }
-        catch (TimeZoneNotFoundException)
-        {
-            try
-            {
-                return TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
-            }
-            catch (TimeZoneNotFoundException)
-            {
-                return TimeZoneInfo.Utc;
-            }
-        }
-    }
+    private static TimeZoneInfo FindRealmTimeZone() => HnmoTime.ResolveZone(null);
 
     private ValueTask ApplyMasterCapAsync(GameContext gameContext)
     {

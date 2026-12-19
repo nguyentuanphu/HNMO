@@ -1,3 +1,4 @@
+import { loadGameName } from './gameName.js';
 import { buildVietQrPayload, renderVietQrSvgDataUrl } from './vietqr.js';
 import { appendRequestedSeason } from './launchSeason.js';
 
@@ -444,14 +445,6 @@ if (isStoreModeActive()) {
     .catch(() => undefined);
 }
 
-void fetch('/game-name.json', { cache: 'no-cache' })
-  .then((r) => (r.ok ? r.json() as Promise<{ name?: unknown }> : null))
-  .then((d) => {
-    const name = d && typeof d.name === 'string' && d.name.trim() ? d.name.trim().slice(0, 60) : null;
-    if (!name) return;
-    document.title = document.title.replace('HenryN Mu Online', name);
-    for (const e of document.querySelectorAll('[data-game-name]')) e.textContent = name;
-  })
-  .catch(() => undefined);
+void loadGameName();
 
 applyLanguage();

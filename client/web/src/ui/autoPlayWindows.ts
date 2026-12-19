@@ -21,7 +21,7 @@ import type { AutoPlayExtras } from '../game/autoPlayExtras.js';
 import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
 import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { nativeTextPx, uiScale, dockTop, fittedPanelScale, fittedDockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 190; // the docked panels' width in reference px
 const SKILL_SLOTS = 6; // attack skills 0-2, buffs 3-5
@@ -488,7 +488,7 @@ export class AutoPlaySettingsWindow {
     const current = this.options.config();
     this.options.onBeforeOpen?.();
     if (current !== this.loadedFrom) this.load(current);
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429, uiScale());
     const parent = this.parent;
     const pending = [
       openDocument('mu_helper_config', this.configModel, { parent, scale }),
@@ -613,13 +613,15 @@ export class AutoPlaySettingsWindow {
   /** Docks the settings window at the right edge and the detail panel beside it; the flyout follows. */
   place(): void {
     if (!this.configDoc || !this.detailDoc || !this.pickerDoc) return;
-    const scale = uiScale();
     const right = this.options.dockRight?.() ?? 0;
+    const totalWidth = right + (1 + (this.detailVisible ? 1 : 0)) * PANEL_WIDTH;
+    const scale = fittedPanelScale(totalWidth, 429, uiScale());
+    const top = fittedDockTop(429, scale);
     const dock = (doc: RmlDocument, column: number) => {
       const panel = doc.$('#panel');
       if (!panel) return;
       Object.assign(panel.style, {
-        left: `${window.innerWidth - (right + (column + 1) * PANEL_WIDTH) * scale}px`, top: `${dockTop()}px`,
+        left: `${window.innerWidth - (right + (column + 1) * PANEL_WIDTH) * scale}px`, top: `${top}px`,
         transform: `scale(${scale})`, transformOrigin: 'left top',
       });
       doc.setScale(scale);

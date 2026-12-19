@@ -11,18 +11,20 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Unified Admin Panel page for inspecting and enabling Season 6.3, Season 9, and Arena.
 /// </summary>
 public partial class SeasonsPage : IDisposable
 {
-    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason);
+    private sealed record RealmLiveStatus(string Season, string State, int? ElapsedSeconds, bool FirstStartNote, string? DownReason, string? LastError);
 
     private HostSettings? _settings;
     private IReadOnlyList<SeasonPanel> _panels = [];
@@ -37,6 +39,10 @@ public partial class SeasonsPage : IDisposable
     private bool _confirmRestart;
     private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = default!;
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -59,6 +65,8 @@ public partial class SeasonsPage : IDisposable
     {
         this.IsHostComputer = HostComputerRequest.IsFromHostComputer(this.HttpContextAccessor.HttpContext);
         this.SeasonNineDataAvailable = Environment.GetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE") != "0";
+        this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+            ?? DeveloperHub.IsHostLinkedToHub();
         this._settings = this.SettingsService.Load();
         if (this._settings is null)
         {
@@ -293,50 +301,46 @@ public partial class SeasonsPage : IDisposable
             }
 
             using var resp = await http.SendAsync(req).ConfigureAwait(false);
-            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode)
+            var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            string? opState = null;
+            string? opId = null;
+            string? opError = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    opState = (doc.RootElement.TryGetProperty("state", out var st) ? st.GetString() : null)
+                        ?? (doc.RootElement.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
+                    opId = doc.RootElement.TryGetProperty("operationId", out var idEl) ? idEl.GetString() : null;
+                    opError = (doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null)
+                        ?? TryExtractLocalizedError(text, isVi);
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
+            if (!resp.IsSuccessStatusCode || string.Equals(opState, "failed", StringComparison.OrdinalIgnoreCase))
             {
                 this._statusMessage = null;
-                this._errors.Add(TryExtractErrorMessage(body) ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed."));
+                this._errors.Add(opError ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed."));
                 await this.FetchRealmStatusesAsync().ConfigureAwait(true);
-                return;
             }
-
-            string? operationId = null;
-            string? opStatus = null;
-            try
+            else if ((resp.StatusCode == System.Net.HttpStatusCode.Accepted || string.Equals(opState, "accepted", StringComparison.OrdinalIgnoreCase))
+                && !string.IsNullOrEmpty(opId))
             {
-                using var doc = JsonDocument.Parse(body);
-                if (doc.RootElement.TryGetProperty("operationId", out var idEl) && idEl.ValueKind == JsonValueKind.String)
-                {
-                    operationId = idEl.GetString();
-                }
-
-                if (doc.RootElement.TryGetProperty("status", out var stEl) && stEl.ValueKind == JsonValueKind.String)
-                {
-                    opStatus = stEl.GetString();
-                }
-            }
-            catch (JsonException)
-            {
-            }
-
-            this._errors.Clear();
-            if (resp.StatusCode == System.Net.HttpStatusCode.Accepted
-                || string.Equals(opStatus, "accepted", StringComparison.OrdinalIgnoreCase))
-            {
+                this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đã tiếp nhận yêu cầu khởi động lại {displayName} — đang chờ các cổng sẵn sàng."
-                    : $"Accepted restart for {displayName} — waiting for ports to become ready.";
+                    ? $"Đang khởi động lại {displayName} (các realm khác vẫn chạy bình thường)."
+                    : $"Restarting {displayName} (other running realms stay up).";
                 await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                 this.EnsurePollingIfStarting();
-                if (!string.IsNullOrEmpty(operationId))
-                {
-                    this.WatchRestartOperation(launcherPort, operationId, displayName, isVi);
-                }
+                _ = this.PollRealmOperationAsync(launcherPort, season, displayName, opId, isVi);
             }
             else
             {
+                this._errors.Clear();
                 this._statusMessage = isVi
                     ? $"Đã khởi động lại {displayName} xong (các realm khác vẫn chạy bình thường)."
                     : $"Restarted {displayName} cleanly (other running realms stayed up).";
@@ -347,69 +351,70 @@ public partial class SeasonsPage : IDisposable
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this._statusMessage = null;
-            this._errors.Add(isVi ? $"Không thể gửi yêu cầu khởi động lại {displayName}: {ex.Message}" : $"Failed to restart {displayName}: {ex.Message}");
+            this._errors.Add(isVi
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
+                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
         }
     }
 
-    private void WatchRestartOperation(int launcherPort, string operationId, string displayName, bool isVi)
+    private async Task PollRealmOperationAsync(int launcherPort, string season, string displayName, string operationId, bool isVi)
     {
-        var token = this._pollCts?.Token ?? CancellationToken.None;
-        _ = Task.Run(async () =>
+        try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-            for (var i = 0; i < 60 && !token.IsCancellationRequested; i++)
+            var deadline = DateTimeOffset.UtcNow.AddMinutes(10);
+            while (DateTimeOffset.UtcNow < deadline)
             {
-                try
+                await Task.Delay(500).ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{launcherPort}/api/control/operations/{Uri.EscapeDataString(operationId)}");
+                if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
-                    using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{launcherPort}/api/control/operations/{Uri.EscapeDataString(operationId)}");
-                    if (Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } hostToken)
-                    {
-                        req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
-                    }
-
-                    using var resp = await http.SendAsync(req, token).ConfigureAwait(false);
-                    if (!resp.IsSuccessStatusCode)
-                    {
-                        break;
-                    }
-
-                    var body = await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-                    using var doc = JsonDocument.Parse(body);
-                    var status = doc.RootElement.TryGetProperty("status", out var st) ? st.GetString() : null;
-                    if (status == "done")
-                    {
-                        await this.InvokeAsync(async () =>
-                        {
-                            this._statusMessage = isVi ? $"{displayName} đã khởi động lại xong." : $"{displayName} restarted.";
-                            await this.FetchRealmStatusesAsync().ConfigureAwait(true);
-                            this.StateHasChanged();
-                        }).ConfigureAwait(false);
-                        return;
-                    }
-
-                    if (status == "failed")
-                    {
-                        var err = TryExtractErrorMessage(body) ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed.");
-                        await this.InvokeAsync(async () =>
-                        {
-                            this._statusMessage = null;
-                            this._errors.Add(err);
-                            await this.FetchRealmStatusesAsync().ConfigureAwait(true);
-                            this.StateHasChanged();
-                        }).ConfigureAwait(false);
-                        return;
-                    }
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", hostToken);
                 }
-                catch (OperationCanceledException)
+
+                using var resp = await http.SendAsync(req).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
                 {
+                    break;
+                }
+
+                var opText = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(opText);
+                var st = (doc.RootElement.TryGetProperty("state", out var stEl) ? stEl.GetString() : null)
+                    ?? (doc.RootElement.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
+                if (string.Equals(st, "done", StringComparison.OrdinalIgnoreCase))
+                {
+                    await this.InvokeAsync(async () =>
+                    {
+                        this._statusMessage = isVi ? $"{displayName} đã khởi động lại xong." : $"{displayName} restarted.";
+                        await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+                        this.StateHasChanged();
+                    }).ConfigureAwait(false);
                     return;
                 }
-                catch
+
+                if (string.Equals(st, "failed", StringComparison.OrdinalIgnoreCase))
                 {
+                    var err = (doc.RootElement.TryGetProperty("error", out var errEl) ? errEl.GetString() : null)
+                        ?? TryExtractLocalizedError(opText, isVi);
+                    await this.InvokeAsync(async () =>
+                    {
+                        this._statusMessage = null;
+                        this._errors.Add(err ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed."));
+                        await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+                        this.StateHasChanged();
+                    }).ConfigureAwait(false);
+                    return;
                 }
             }
-        }, token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            this._statusMessage = null;
+            this._errors.Add(isVi
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."
+                : $"Could not reach launcher to restart {displayName}.");
+        }
     }
 
     private static string? TryExtractJsonProperty(string body, string propertyName)
@@ -480,7 +485,8 @@ public partial class SeasonsPage : IDisposable
                 int? elapsed = item.TryGetProperty("elapsedSeconds", out var eEl) && eEl.ValueKind == JsonValueKind.Number ? eEl.GetInt32() : null;
                 var firstStart = item.TryGetProperty("firstStartNote", out var fEl) && fEl.ValueKind == JsonValueKind.True;
                 var downReason = item.TryGetProperty("downReason", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null;
-                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason);
+                var lastError = item.TryGetProperty("lastError", out var lEl) && lEl.ValueKind == JsonValueKind.String ? lEl.GetString() : null;
+                updated[season] = new RealmLiveStatus(season, state, elapsed, firstStart, downReason, lastError);
             }
 
             this._realmStatuses = updated;
@@ -550,6 +556,7 @@ public partial class SeasonsPage : IDisposable
             "ready" => isVi ? "Sẵn sàng" : "Ready",
             "stopped" => isVi ? "Đã dừng" : "Stopped",
             "restarting" => isVi ? "Đang khởi động lại" : "Restarting",
+            "failed" => isVi ? "Thất bại" : "Failed",
             "off" => isVi ? "Đang tắt" : "Off",
             _ => live.State,
         };
@@ -572,7 +579,7 @@ public partial class SeasonsPage : IDisposable
         {
             "ready" => "text-bg-success",
             "starting" or "restarting" => "text-bg-warning",
-            "stopped" => "text-bg-danger",
+            "stopped" or "failed" => "text-bg-danger",
             _ => "text-bg-secondary",
         };
     }
@@ -621,4 +628,7 @@ public partial class SeasonsPage : IDisposable
 
         return null;
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

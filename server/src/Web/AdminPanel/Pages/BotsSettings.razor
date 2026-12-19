@@ -158,33 +158,30 @@ else
             <div class="row g-3 mb-3">
                 <div class="col-md-4">
                     <label class="form-label" for="bots-max-wear-level">@L("Max bot item upgrade level (0–15)", "Cấp cường hóa trang bị tối đa cho bot (0–15)")</label>
-                    <input id="bots-max-wear-level" type="number" class="form-control form-control-sm" min="0" max="15" @bind="this._maxWearItemLevel" />
+                    <input id="bots-max-wear-level" type="number" class="form-control form-control-sm" min="0" max="15" @bind="cfg.MaxWearItemLevel" />
                     <div class="form-text">@L("Caps what upgrade level bots can equip or bless/soul to.", "Giới hạn cấp độ nâng cấp tối đa bot được mặc và tự ép ngọc.")</div>
                 </div>
                 <div class="col-md-8 d-flex flex-column gap-2 pt-md-2">
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-forbid-boss-golden" @bind="this._forbidBossAndGoldenTargets" />
+                        <input class="form-check-input" type="checkbox" id="bots-forbid-boss-golden" @bind="cfg.ForbidBossAndGoldenTargets" />
                         <label class="form-check-label" for="bots-forbid-boss-golden">@L("Forbid World Boss & Golden Monster targets (yield spots to real players)", "Cấm bot đánh Boss Thế Giới & Quái Hoàng Kim (nhường bãi cho người chơi thật)")</label>
                     </div>
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-allow-exc" @bind="this._allowExcellentGear" />
+                        <input class="form-check-input" type="checkbox" id="bots-allow-exc" @bind="cfg.AllowExcellentGear" />
                         <label class="form-check-label" for="bots-allow-exc">@L("Allow bots to equip Excellent gear", "Cho phép bot trang bị đồ Hoàn Hảo (Excellent)")</label>
                     </div>
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-allow-anc" @bind="this._allowAncientGear" />
+                        <input class="form-check-input" type="checkbox" id="bots-allow-anc" @bind="cfg.AllowAncientGear" />
                         <label class="form-check-label" for="bots-allow-anc">@L("Allow bots to equip Ancient (Set) gear", "Cho phép bot trang bị đồ Thần (Ancient)")</label>
                     </div>
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-auto-wings" @bind="this._autoEquipMilestoneWings" />
+                        <input class="form-check-input" type="checkbox" id="bots-auto-wings" @bind="cfg.AutoEquipMilestoneWings" />
                         <label class="form-check-label" for="bots-auto-wings">@L("Auto-equip milestone wings at Lv 180 / 280 / 400", "Tự trang bị Cánh theo mốc cấp 180 / 280 / 400")</label>
                     </div>
                     <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-hide-public" @bind="this._hideBotsFromPublicListings" />
-                        <label class="form-check-label" for="bots-hide-public">@L("Hide bots from public listings (Shift+R Online tab, status player list, tracker, Discord /char)", "Ẩn bot khỏi danh sách công khai (tab Online Shift+R, danh sách người chơi, tracker, Discord /char)")</label>
-                    </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="this._includeBotsInLoadIndicators" />
+                        <input class="form-check-input" type="checkbox" id="bots-include-load" @bind="cfg.IncludeBotsInLoadIndicators" />
                         <label class="form-check-label" for="bots-include-load">@L("Include bots in public server load indicators & online count", "Tính bot vào chỉ báo tải máy chủ & số lượng online công khai")</label>
+                        <div class="form-text">@L("Bots are always hidden from public rankings, website player counts, activity tracker, and Discord /char.", "Bot luôn được ẩn khỏi bảng xếp hạng công khai, số người chơi trên website, lịch sử hoạt động và lệnh Discord /char.")</div>
                     </div>
                 </div>
             </div>

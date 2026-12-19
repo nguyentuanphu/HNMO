@@ -81,7 +81,8 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                                     request.OperationId!.Value,
                                     debitDelta,
                                     "game",
-                                    player.Logger).ConfigureAwait(false);
+                                    player.Logger,
+                                    player: player).ConfigureAwait(false);
                             }
 
                             return await player.SaveOwnContextAsync().ConfigureAwait(false)
@@ -99,7 +100,8 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
             }
             else if (request.Action == "daily")
             {
-                var daily = new VipDailyCoins(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, wallet, store, player.Logger, MissionCoinGranter.CoinRewardsAllowed(player.GameContext));
+                var currentRealm = SharedCoinRealm.Current;
+                var daily = new VipDailyCoins(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, wallet, store, player.Logger, MissionCoinGranter.CoinRewardsAllowed(player.GameContext), realm: currentRealm);
                 var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
                 if (isSeparateRealm)
                 {
@@ -108,18 +110,19 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                         account,
                         now,
                         () => player.SaveOwnContextAsync(),
-                        (sydneyDay, coinType, amount, grantedBy, reason, ct) =>
+                        (hostDay, coinType, amount, grantedBy, reason, ct) =>
                             SeasonSharedAccounts.SettleDailyOutboxAsync(
                                 SharedAccountStore.Current,
                                 SharedAccountStore.Current as ISharedPersistenceContextProvider,
                                 player.GameContext.Configuration,
                                 account,
-                                sydneyDay,
+                                hostDay,
                                 coinType,
                                 amount,
                                 now,
                                 grantedBy,
                                 reason,
+                                currentRealm,
                                 ct)).ConfigureAwait(false)).Status;
                 }
                 else

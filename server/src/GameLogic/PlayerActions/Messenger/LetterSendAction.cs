@@ -46,6 +46,13 @@ public class LetterSendAction
         {
             using (var context = player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration))
             {
+                var receiverAccount = await context.GetAccountByCharacterNameAsync(receiver).ConfigureAwait(false);
+                if (receiverAccount?.IsBot == true)
+                {
+                    await player.InvokeViewPlugInAsync<ILetterSendResultPlugIn>(p => p.LetterSendResultAsync(LetterSendSuccess.MailboxFull, letterId)).ConfigureAwait(false);
+                    return;
+                }
+
                 var maximumLetters = player.GameContext.Configuration.MaximumLetters;
                 if (maximumLetters > 0 && await context.GetLetterCountAsync(receiver).ConfigureAwait(false) >= maximumLetters)
                 {

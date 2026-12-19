@@ -95,7 +95,7 @@ description: How the HNMO owner works and how to work on HNMO (server, web game,
 - New server data reaches existing saves through an update plug-in (Persistence/Initialization/
   Updates, found by its [PlugIn]/[Guid]); fresh saves through the initializer. To try server
   changes in the local test folder, copy `server/src/Startup/bin/Release/HNMO.*.dll` (and the
-  language folders' HNMO resource DLLs) into `/home/hnmo/HNMO-clip/server/` and restart it.
+  language folders' HNMO resource DLLs) into `/home/hnmo/HNMO/server/` and restart it.
 - Accounts the browser tests use besides test0-9/test300/test400: `ancient` (level 330 Blade
   Knight, red Fenrir), `testgm` (game master: /startbc, /startds, /startcc, /skipwait), `quest1`.
 - Packets can be fed in tests with `window.__game.connection.dispatch(bytes)`.
@@ -130,7 +130,7 @@ description: How the HNMO owner works and how to work on HNMO (server, web game,
 - the Vietnamese client archive can be used for assets the game data is missing (99 sounds came from it); extract only
   the files needed, never run anything from it.
 - Deploying the server to the test folder: `dotnet publish Startup -c Release -r linux-x64 --self-contained
-  -o /home/hnmo/HNMO-clip/server` (keep its ConnectionSettings.xml); copying loose DLLs and deps.json from a
+  -o /home/hnmo/HNMO/server` (keep its ConnectionSettings.xml); copying loose DLLs and deps.json from a
   plain build breaks the self-contained start ("Could not resolve CoreCLR path").
 
 ## Player license (2026-11-15)
@@ -153,8 +153,8 @@ description: How the HNMO owner works and how to work on HNMO (server, web game,
   agents run; tests wait for `__game.chat.input` / `__game.hud.doc` instead of fixed sleeps.
   "ERR_INSUFFICIENT_RESOURCES" in a test = reload + goto at once; leave with `about:blank`, then log in
   again in a `toPass` loop (the server refuses an account still logged in).
-- **Test server restart:** stop `HNMO.Startup`, the old web (`./HNMO` in HNMO-clip/web) and PostgreSQL
-  (`su hnmo -c "/usr/lib/postgresql/16/bin/pg_ctl -D /home/hnmo/HNMO-clip/save/database stop -m fast"`)
+- **Test server restart:** stop `HNMO.Startup`, the old web (`./HNMO` in HNMO/web) and PostgreSQL
+  (`su hnmo -c "/usr/lib/postgresql/16/bin/pg_ctl -D /home/hnmo/HNMO/save/database stop -m fast"`)
   before a full publish, or the publish fails on locked files / port 8080 is taken.
 - **Early packets:** packets that arrive while the map loads are buffered (`earlyPackets` in main.ts);
   a handler set up later must replay them (the offline whispers came in then and were lost).

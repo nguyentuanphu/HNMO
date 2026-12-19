@@ -327,8 +327,8 @@ public partial class GiftCodes : ComponentBase
             var live = JsonSerializer.Deserialize<GiftCodesConfiguration>(JsonSerializer.Serialize(configuration)) ?? new GiftCodesConfiguration();
             this._engine = new GiftCodeEngine(live, GiftCodeStore.Open(live.FileName));
 
-            using var configContext = this.PersistenceContextProvider.CreateNewContext();
-            this._gameConfiguration = (await configContext.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();
+            using var context = this.PersistenceContextProvider.CreateNewContext();
+            this._gameConfiguration = (await context.GetAsync<HNMO.DataModel.Configuration.GameConfiguration>().ConfigureAwait(true)).FirstOrDefault();
         }
         catch (Exception ex)
         {

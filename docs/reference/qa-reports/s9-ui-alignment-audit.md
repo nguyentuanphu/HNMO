@@ -1,4 +1,4 @@
-# S9 theme alignment audit (worktree HNMO-s9art, branch claude/s9-art)
+# S9 theme alignment audit (isolated local QA worktree, branch claude/s9-art)
 
 Checked 4 Dec 2026 on the real client against the local QA package (127.0.0.1:44516, testgm / testgmDw, Lorencia).
 Resolutions: 1024x768 and 1600x900. Screenshot series: `A*` = before (HEAD 614555248, 1024), `C*`/`D*` = after the
@@ -38,12 +38,12 @@ else is modern's art under s9 (the theme inherits modern) and was checked for ov
 | Quest (T) | 1024 / 1600 | FIXED (fd431d54a) | Docked beside the character window. Modern's "Change Castle/Temple" tab label is wider than its tab (modern too). | C11, D11 |
 | Party (P), Guild (G), Window menu (U), Command (D), Chat commands (J), Move (M), Cash shop (X), MU Helper (Z), System menu (Esc), Options | 1024 / 1600 | OK (modern art) | | C12-C23, D12-D22 |
 | Master skill tree (A) | 1024 / 1600 | OK (modern art) | Full-screen panel; HUD stays over its bottom edge (modern too). | C14, D14 |
-| Gens (B) | 1024 / 1600 | FIXED (5 Dec, Help/Gens/message box section) | Drawn from GensFrame; checked without gens (empty name and rank). | `qa-i135/s9-items/` |
+| Gens (B) | 1024 / 1600 | FIXED (5 Dec, Help/Gens/message box section) | Drawn from GensFrame; checked without gens (empty name and rank). | `s9-items/` |
 | Buff strip, minimap/map name box | 1024 / 1600 | OK (modern art) | | E2, E-wide2 |
 | Login / server select | 1024 / 1600 | OK (legacy/modern art) | Not themed by s9 (it applies after the S9 server is chosen). | tmp-e0, tmp-e1, tmp-d1 |
 | Character select | - | NOT CHECKED | Not themed by s9; no screenshot. | |
-| Trade, Personal shop, Chaos machine, Pet | 1024 / 1600 | FIXED (5 Dec, see below) | Drawn from their S9 frames. | `qa-i135/s9-screens/after/` |
-| Help, Gens, message boxes | 1024 / 1600 | FIXED (5 Dec, see the Help/Gens/message box section) | Drawn from their S9 frames. | `qa-i135/s9-items/` |
+| Trade, Personal shop, Chaos machine, Pet | 1024 / 1600 | FIXED (5 Dec, see below) | Drawn from their S9 frames. | `s9-screens/after/` |
+| Help, Gens, message boxes | 1024 / 1600 | FIXED (5 Dec, see the Help/Gens/message box section) | Drawn from their S9 frames. | `s9-items/` |
 
 ## Owner review round 3 (16 items, 4 Dec 2026)
 
@@ -88,12 +88,12 @@ Send-ready 2x crops: before `F2-before-{point,storage-grid}-{1024,1600}.png`, af
 | Tall items spilling below their cells (storage row 3) | FIXED (5d878662e), verified | The items are Devil's Invitation +7, item group 14 number 19: 1 x 1 in the item table, and the server's placement and the occupied tint agree (one cell each, eight in a row). Their model is taller than a cell at its display scale. Each item model is now measured on the screen once per box size and drawn smaller / moved to lie inside its w x h cells; the same for the paperdoll slots (wings inside their box). Applies to every grid window (bag, storage, shop, trade, chaos machine, personal shops) in the s9 theme; legacy and modern unchanged. |
 | Inventory bag | Checked, verified | Same fit; potions and jewels inside their cells. |
 
-## Trade, personal shops, chaos machine, pet (5 Dec 2026, worktree HNMO-s9screens, branch claude/s9-screens)
+## Trade, personal shops, chaos machine, pet (5 Dec 2026, isolated local QA worktree, branch claude/s9-screens)
 
 Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 141,133) at 1024x768 and 1600x900.
 The windows were opened with the console's `$win trade|myshop|purchaseshop|mix|pet` (local toggles): on this
 package a trade request fails on the server (Postgres `55000: prepared transactions are disabled`), so no
-window had items or a partner. Before: `qa-i135/s9-screens/B-{trade,myshop,purchaseshop,mix,pet}.jpg` (base
+window had items or a partner. Before: `s9-screens/B-{trade,myshop,purchaseshop,mix,pet}.jpg` (base
 build, modern art). After: `after/A-<window>-{1024,1600}.jpg`. Side by side (before | after, 1024, right
 third of the screen): `after/BA-<window>-1024.png`. Positions were compared with the S9 frames' own first-frame
 art (`ref/ref-<Frame>.png`) and the frames' element boxes.
@@ -118,10 +118,10 @@ pedestal objects (types 13 to 17, each with marker objects of types 60 and 61 on
 the view. No two characters overlap and the Create/Delete buttons are clear (`after/A2-charselect-{1024,1600}.jpg`).
 Pet and character value split: `after/BA2-pet-1024.png`, `after/BA2-charinfo-1024.png` (left before, right after).
 
-## Help, Gens, message box (5 Dec 2026, worktree HNMO-s9-items, branch claude/s9-items)
+## Help, Gens, message box (5 Dec 2026, isolated local QA worktree, branch claude/s9-items)
 
 Checked on the QA package (127.0.0.1:44516, testgm / testgmDl, Lorencia 142,137) at 1024x768 and 1600x900.
-Shots: `qa-i135/s9-items/{1024,1600}-{help,help-chat,gens,msgbox,msgbox-title,msgbox-item}.jpg`.
+Shots: `s9-items/{1024,1600}-{help,help-chat,gens,msgbox,msgbox-title,msgbox-item}.jpg`.
 
 | Window | Frame (root) | Status | Details |
 |---|---|---|---|

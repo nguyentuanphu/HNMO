@@ -220,6 +220,11 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                         body = "{\"ok\":false}";
                     }
                 }
+                else if (requestLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase))
+                {
+                    statusLine = "HTTP/1.1 200 OK";
+                    body = "{\"ok\":true}";
+                }
                 else if (requestLine.StartsWith("GET /api/internal/endpoints", StringComparison.OrdinalIgnoreCase))
                 {
                     statusLine = "HTTP/1.1 200 OK";

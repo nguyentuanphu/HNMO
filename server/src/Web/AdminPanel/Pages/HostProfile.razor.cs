@@ -8,18 +8,21 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
-using HNMO.Web.AdminPanel.Services;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using QRCoder;
 
@@ -46,6 +49,12 @@ public partial class HostProfile : ComponentBase
     private string _phoneQrSvg = string.Empty;
     private bool _isLoading = true;
     private bool _saving;
+    private bool _isHostComputer;
+    private bool _hubLinkBusy;
+    private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
+
+    [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
 
     /// <summary>Gets or sets the state file path override (tests only).</summary>
     internal static Func<string>? StateFilePathForTests { get; set; }
@@ -129,6 +138,9 @@ public partial class HostProfile : ComponentBase
             }
 
             this._email = this._user?.Email ?? string.Empty;
+            this._isHostComputer = HostComputerRequest.IsFromHostComputer(this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext);
+            this._hubLinkStatus = this.ServiceProvider.GetService<IHostHubLinkService>()?.GetOfflineStatus()
+                ?? DeveloperHub.IsHostLinkedToHub();
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.Text.Json.JsonException)
         {
@@ -336,6 +348,36 @@ public partial class HostProfile : ComponentBase
         }
 
         return Task.CompletedTask;
+    }
+
+    private async Task UnlinkHubAsync()
+    {
+        var hubLink = this.ServiceProvider.GetService<IHostHubLinkService>();
+        if (!this._isHostComputer || this._hubLinkBusy)
+        {
+            return;
+        }
+
+        this._hubLinkBusy = true;
+        try
+        {
+            if (hubLink is not null)
+            {
+                await hubLink.UnlinkAsync().ConfigureAwait(true);
+                this._hubLinkStatus = hubLink.GetOfflineStatus();
+            }
+            else
+            {
+                DeveloperHub.ClearHostAccountLink();
+                this._hubLinkStatus = DeveloperHub.IsHostLinkedToHub();
+            }
+
+            this.ToastService.ShowSuccess(L("HNMO Hub account unlinked cleanly without stopping running realms.", "Đã hủy liên kết tài khoản HNMO Hub mà không dừng các realm đang chạy."));
+        }
+        finally
+        {
+            this._hubLinkBusy = false;
+        }
     }
 
     private sealed record HostPhoneReachSettings(string TunnelUrl, bool PublicDirectoryOptIn, string PublicDirectoryLabel);

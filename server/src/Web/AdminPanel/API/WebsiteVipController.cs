@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="clock">The host clock.</param>
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+/// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
 [ApiController]
 [Route("api/website/account/vip")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -38,10 +39,12 @@ public sealed class WebsiteVipController(
     VipStateStore? state = null,
     TimeProvider? clock = null,
     ISharedPersistenceContextProvider? sharedPersistence = null,
-    string? realm = null) : ControllerBase
+    string? realm = null,
+    Func<TimeZoneInfo>? resolveTimeZone = null) : ControllerBase
 {
     private readonly VipStateStore _state = state ?? VipStateStore.OpenHost();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+    private readonly Func<TimeZoneInfo> _resolveTimeZone = resolveTimeZone ?? HostSettings.CurrentTimeZone;
 
     /// <summary>Reads the authenticated account's paid VIP status, offers and recovery selection.</summary>
     /// <param name="request">The account credentials and optional retry identifier.</param>
@@ -99,7 +102,6 @@ public sealed class WebsiteVipController(
 
             if (action == "state")
             {
-                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, account, this._clock.GetUtcNow().UtcDateTime, cancellationToken, initial).ConfigureAwait(false);
                 return await this.ReplyAsync(configuration, wallet, initial, account, request.OperationId).ConfigureAwait(false);
             }
 
@@ -180,7 +182,7 @@ public sealed class WebsiteVipController(
 
             // A season whose cash shop is off gives no free coins (owner 2026-11-28, classic play).
             var (_, cashShopOn, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), cancellationToken).ConfigureAwait(false);
-            var rewards = new VipDailyCoins(persistence, game, wallet, this._state, logger, cashShopOn);
+            var rewards = new VipDailyCoins(persistence, game, wallet, this._state, logger, cashShopOn, this._resolveTimeZone, effectiveRealm);
             VipDailyResult daily;
             if (isSeparateRealm)
             {
@@ -189,18 +191,19 @@ public sealed class WebsiteVipController(
                     current,
                     nowUtc,
                     () => owned.SaveChangesAsync(cancellationToken),
-                    (sydneyDay, coinType, amount, grantedBy, reason, ct) =>
+                    (hostDay, coinType, amount, grantedBy, reason, ct) =>
                         SeasonSharedAccounts.SettleDailyOutboxAsync(
                             SharedAccountStore.Current,
                             resolvedShared,
                             game,
                             current,
-                            sydneyDay,
+                            hostDay,
                             coinType,
                             amount,
                             nowUtc,
                             grantedBy,
                             reason,
+                            effectiveRealm,
                             ct),
                     cancellationToken).ConfigureAwait(false);
             }
@@ -214,6 +217,10 @@ public sealed class WebsiteVipController(
             }
 
             return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status, cashShopOn: cashShopOn).ConfigureAwait(false);
+        }
+        catch (AccountLoginCaseConflictException ex)
+        {
+            return this.Conflict(new { error = "account_case_conflict", messageEn = ex.MessageEn, messageVi = ex.MessageVi });
         }
         catch (Exception exception)
         {
@@ -248,7 +255,7 @@ public sealed class WebsiteVipController(
             (_, coinRewardsAllowed, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), this.HttpContext.RequestAborted).ConfigureAwait(false);
         }
 
-        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule, realm, coinRewardsAllowed).ConfigureAwait(false);
+        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, this._clock.GetUtcNow().UtcDateTime, operation, status, rule, realm, coinRewardsAllowed, this._resolveTimeZone).ConfigureAwait(false);
         return this.Content(json, "application/json");
     }
 }

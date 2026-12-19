@@ -50,6 +50,8 @@ internal static class Program
     }
 }
 
+internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
+
 internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly string _rootDir;
@@ -65,6 +67,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _readyNotified;
     private bool _diskAlerted;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
+    private DateTimeOffset _processStartedUtc = DateTimeOffset.MinValue;
     private Icon? _currentIcon;
 
     public TrayAppContext(string rootDir, EventWaitHandle showEvent)
@@ -125,21 +128,115 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public TraySettings Settings { get; }
 
+    public string? LastActionError { get; private set; }
+
     public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
 
     public async Task PostJsonAsync(string path, object body)
     {
-        _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        if (!result.IsSuccess)
+        {
+            this.SurfaceActionError(result.ErrorMessage);
+        }
+    }
+
+    internal void SurfaceActionError(string? message)
+    {
+        var text = string.IsNullOrWhiteSpace(message)
+            ? TrayState.FormatControlError(0, null, this.Settings.Language)
+            : message;
+        this.LastActionError = text;
+        if (this._controlForm is { IsDisposed: false } form)
+        {
+            form.SurfaceActionError(text);
+        }
+    }
+
+    public async Task<JsonElement?> GetJsonAsync(string path)
+    {
+        if (this._http is null)
+        {
+            return null;
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(text);
+            return doc.RootElement.Clone();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<bool> DownloadFileAsync(string path, string destinationPath)
+    {
+        if (this._http is null)
+        {
+            return false;
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var bytes = await res.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
+            await File.WriteAllBytesAsync(destinationPath, bytes).ConfigureAwait(true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
     {
-        var (_, json, _) = await this.PostJsonWithStatusAsync(path, body).ConfigureAwait(true);
-        return json;
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        return result.IsSuccess ? result.Body : null;
     }
 
-    public async Task<(bool Ok, JsonElement? Json, string? ErrorMessage)> PostJsonWithStatusAsync(string path, object body)
+    internal async Task<TrayPostResult> PostJsonDetailedAsync(string path, object body)
     {
+        if (this._http is null)
+        {
+            var offlineErr = TrayState.FormatControlError(0, null, this.Settings.Language);
+            this.LastActionError = offlineErr;
+            return new TrayPostResult(false, 0, null, offlineErr);
+        }
+
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         try
         {
@@ -164,34 +261,44 @@ internal sealed class TrayAppContext : ApplicationContext
                 }
                 catch (JsonException)
                 {
+                    // Preserve raw body in ErrorMessage if server returned non-JSON text.
                 }
             }
 
             if (!res.IsSuccessStatusCode)
             {
-                string? err = null;
-                if (parsed is { } root)
-                {
-                    var key = this.Settings.Language == "vi" ? "messageVi" : "messageEn";
-                    if (root.TryGetProperty(key, out var kEl) && kEl.ValueKind == JsonValueKind.String)
-                    {
-                        err = kEl.GetString();
-                    }
-                    else if (root.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String)
-                    {
-                        err = mEl.GetString();
-                    }
-                }
-
-                return (false, parsed, err);
+                var errMsg = TrayState.FormatControlError((int)res.StatusCode, text, this.Settings.Language);
+                this.LastActionError = errMsg;
+                return new TrayPostResult(false, (int)res.StatusCode, parsed, errMsg);
             }
 
-            return (true, parsed, null);
+            this.LastActionError = null;
+            return new TrayPostResult(true, (int)res.StatusCode, parsed, null);
         }
-        catch
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            return (false, null, null);
+            var errMsg = TrayState.FormatControlError(0, ex.Message, this.Settings.Language);
+            this.LastActionError = errMsg;
+            return new TrayPostResult(false, 0, null, errMsg);
         }
+    }
+
+    public static bool TryOpenSafeWebUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)
+            || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var parsed)
+            || !string.IsNullOrEmpty(parsed.UserInfo))
+        {
+            return false;
+        }
+
+        if (parsed.Scheme != Uri.UriSchemeHttps && !(parsed.Scheme == Uri.UriSchemeHttp && parsed.IsLoopback))
+        {
+            return false;
+        }
+
+        OpenUrl(parsed.ToString());
+        return true;
     }
 
     public TrayStatus CurrentStatus => this._status;
@@ -214,6 +321,12 @@ internal sealed class TrayAppContext : ApplicationContext
     public void OpenGame() => OpenUrl(TrayState.GameUrl(TrayState.ReadPorts(this._rootDir).WebPort));
 
     public void OpenAdminPanel() => OpenUrl(TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort));
+
+    public void OpenAdminLoginPage()
+    {
+        var baseUrl = TrayState.AdminUrl(TrayState.ReadPorts(this._rootDir).AdminPort).TrimEnd('/');
+        TryOpenSafeWebUrl($"{baseUrl}/login");
+    }
 
     public void OpenLog()
     {
@@ -249,7 +362,12 @@ internal sealed class TrayAppContext : ApplicationContext
     {
         this._stopping = true;
         this.SetStatus(TrayStatus.Stopping);
-        await this.StopTreeAsync().ConfigureAwait(true);
+        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
+        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        {
+            this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.TruncateNotice(notice, 200), ToolTipIcon.Warning);
+        }
+
         this._stopping = false;
         this._readyNotified = false;
         this.SetStatus(TrayStatus.Starting);
@@ -270,8 +388,17 @@ internal sealed class TrayAppContext : ApplicationContext
 
         this._stopping = true;
         this.SetStatus(TrayStatus.Stopping);
-        await this.StopTreeAsync().ConfigureAwait(true);
-        this.SetStatus(TrayStatus.Stopped);
+        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
+        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        {
+            this.SetStatus(TrayStatus.Error);
+            MessageBox.Show(notice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        else
+        {
+            this.SetStatus(TrayStatus.Stopped);
+        }
+
         this.ExitThread();
     }
 
@@ -344,6 +471,7 @@ internal sealed class TrayAppContext : ApplicationContext
             return;
         }
 
+        this._processStartedUtc = DateTimeOffset.UtcNow;
         this._process = Process.Start(psi);
     }
 
@@ -353,10 +481,16 @@ internal sealed class TrayAppContext : ApplicationContext
         {
             if (!this._stopping)
             {
-                var failed = proc.ExitCode != 0;
+                var lastShutdown = TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
+                var shutdownNotice = TrayState.FormatLastShutdownNotice(lastShutdown, this.Settings.Language);
+                var failed = proc.ExitCode != 0 || shutdownNotice is not null;
                 this.SetStatus(failed ? TrayStatus.Error : TrayStatus.Stopped);
                 this._pollTimer.Stop();
-                if (failed)
+                if (shutdownNotice is not null)
+                {
+                    MessageBox.Show(shutdownNotice, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                else if (proc.ExitCode != 0)
                 {
                     var (text, logName) = TrayState.StoppedMessage(proc.ExitCode);
                     var logFile = Path.Combine(this._rootDir, "save", "logs", logName);
@@ -460,6 +594,13 @@ internal sealed class TrayAppContext : ApplicationContext
                 this._diskAlerted = true;
                 this._notifyIcon.ShowBalloonTip(8000, "HNMO", TrayState.L("Disk space is low.", "Dung lượng ổ đĩa sắp hết.", this.Settings.Language), ToolTipIcon.Warning);
             }
+
+            if (await this.GetJsonAsync("/api/control/hub-link/status").ConfigureAwait(true) is { } hubLink)
+            {
+                var linked = hubLink.TryGetProperty("isLinked", out var lEl) && lEl.ValueKind == JsonValueKind.True;
+                var masked = hubLink.TryGetProperty("maskedEmail", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
+                this._controlForm.ApplyHubLinkStatus(linked, masked);
+            }
         }
         catch
         {
@@ -518,27 +659,44 @@ internal sealed class TrayAppContext : ApplicationContext
         this._controlForm.UpdateStatus(status);
     }
 
-    private async Task StopTreeAsync()
+    private async Task<TrayState.TrayLastShutdown?> StopTreeAsync()
     {
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         var token = TrayState.ReadHostToken(this._rootDir);
+        TrayState.TrayLastShutdown? httpOutcome = null;
+        var reachedControl = false;
         try
         {
+            using var stopClient = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
             using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}/api/control/shutdown");
             if (!string.IsNullOrWhiteSpace(token))
             {
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            await this._http.SendAsync(req).ConfigureAwait(true);
+            using var res = await stopClient.SendAsync(req).ConfigureAwait(true);
+            reachedControl = true;
+            var body = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            httpOutcome = TrayState.TryParseLastShutdownJson(body);
+            if (httpOutcome is { Ok: false })
+            {
+                // Preserve live launcher/DB processes when graceful shutdown reported a refusal/failure instead of force-killing.
+                return httpOutcome;
+            }
+
             if (this._process is not null)
             {
-                await Task.Run(() => this._process.WaitForExit(8000)).ConfigureAwait(true);
+                await Task.Run(() => this._process.WaitForExit(60_000)).ConfigureAwait(true);
             }
         }
         catch
         {
-            // Fallback to tree kill below.
+            // Fallback to tree kill below when the launcher control endpoint is unreachable or timed out.
+        }
+
+        if (reachedControl && httpOutcome is { Ok: true } && this._process is { HasExited: true })
+        {
+            return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
         }
 
         if (this._process is { HasExited: false } proc)
@@ -553,6 +711,7 @@ internal sealed class TrayAppContext : ApplicationContext
             }
         }
 
+        // Defensive cleanup of realm PID files (Season 6.3, Season 9, Arena, and Classic 0.97d managed by GameLauncher).
         foreach (var pidRel in new[] { "server.pid", "server-s9.pid", "server-arena.pid", "server-classic.pid" })
         {
             var pidPath = Path.Combine(this._rootDir, "save", pidRel);
@@ -577,6 +736,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 // Ignore stale PID files.
             }
         }
+
+        return httpOutcome ?? TrayState.ReadLastShutdown(this._rootDir, this._processStartedUtc);
     }
 
     private static void OpenUrl(string url)

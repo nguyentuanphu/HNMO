@@ -11,12 +11,17 @@ using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.Discord;
+using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.Bots;
+using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.InvasionEvents;
+using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using System.Text.Json;
 
 /// <summary>
 /// Tests for the <see cref="DiscordGameDataProvider"/>.
@@ -162,5 +167,125 @@ public class DiscordGameDataProviderTest
         var second = await this._provider.GetRankingAsync(10).ConfigureAwait(false);
 
         Assert.That(second, Is.SameAs(first));
+    }
+
+    /// <summary>
+    /// Nit #1: Verifies <see cref="DiscordGameDataProvider.GetGameServers"/> honors per-realm
+    /// <see cref="BotConfiguration.IncludeBotsInLoadIndicators"/> via <see cref="IGameServerContextProvider"/>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task GetGameServers_HonorsPerRealmIncludeBotsInLoadIndicatorsAsync()
+    {
+        static async ValueTask<HNMO.GameServer.GameServer> CreateRealmAsync(byte id, string description, bool includeBots)
+        {
+            var persistence = new InMemoryPersistenceContextProvider();
+            var gameConfig = new Persistence.BasicModel.GameConfiguration();
+            var mapDef = new Persistence.BasicModel.GameMapDefinition
+            {
+                Number = 0,
+                TerrainData = new byte[ushort.MaxValue + 3],
+            };
+            gameConfig.Maps.Add(mapDef);
+            var serverDef = new GameServerDefinition
+            {
+                ServerID = id,
+                Description = description,
+                GameConfiguration = gameConfig,
+                ServerConfiguration = new Persistence.BasicModel.GameServerConfiguration
+                {
+                    MaximumPlayers = 100,
+                    Maps = { mapDef },
+                },
+            };
+            var plugInManager = new PlugInManager(
+                [
+                    new PlugInConfiguration
+                    {
+                        TypeId = typeof(BotFeaturePlugIn).GUID,
+                        IsActive = true,
+                        CustomConfiguration = JsonSerializer.Serialize(new BotConfiguration { IncludeBotsInLoadIndicators = includeBots }),
+                    },
+                ],
+                NullLoggerFactory.Instance,
+                null,
+                null);
+            var gs = new HNMO.GameServer.GameServer(
+                serverDef,
+                Mock.Of<IGuildServer>(),
+                Mock.Of<IEventPublisher>(),
+                Mock.Of<ILoginServer>(),
+                persistence,
+                Mock.Of<IFriendServer>(),
+                NullLoggerFactory.Instance,
+                plugInManager,
+                new ConfigurationChangeMediator());
+
+            var human = new LoginTestPlayer(gs.Context)
+            {
+                Account = new Persistence.BasicModel.Account { LoginName = $"human_{id}", IsBot = false },
+            };
+            await human.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+            await human.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+            await gs.Context.AddPlayerAsync(human).ConfigureAwait(false);
+
+            for (var i = 0; i < 2; i++)
+            {
+                var bot = new OfflinePlayer(gs.Context)
+                {
+                    Account = new Persistence.BasicModel.Account { LoginName = $"bot_{id}_{i}", IsBot = true },
+                };
+                await bot.PlayerState.TryAdvanceToAsync(PlayerState.LoginScreen).ConfigureAwait(false);
+                await bot.PlayerState.TryAdvanceToAsync(PlayerState.Authenticated).ConfigureAwait(false);
+                await gs.Context.AddPlayerAsync(bot).ConfigureAwait(false);
+            }
+
+            return gs;
+        }
+
+        await using var gsOn = await CreateRealmAsync(1, "Realm S6 (ON)", includeBots: true).ConfigureAwait(false);
+        await using var gsOff = await CreateRealmAsync(2, "Realm Classic (OFF)", includeBots: false).ConfigureAwait(false);
+
+        static IGameServer WrapWithRawCount(HNMO.GameServer.GameServer inner)
+        {
+            var mock = new Mock<IGameServer>();
+            mock.SetupGet(s => s.Id).Returns(inner.Id);
+            mock.SetupGet(s => s.Description).Returns(inner.Description);
+            mock.SetupGet(s => s.ServerState).Returns(ServerState.Started);
+            mock.SetupGet(s => s.CurrentConnections).Returns(() => inner.Context.LoggedInPlayerCount);
+            mock.SetupGet(s => s.MaximumConnections).Returns(inner.MaximumConnections);
+            mock.As<IGameServerContextProvider>().SetupGet(p => p.Context).Returns(inner.Context);
+            return mock.Object;
+        }
+
+        var wrappedOn = WrapWithRawCount(gsOn);
+        var wrappedOff = WrapWithRawCount(gsOff);
+
+        var providerMock = new Mock<IServerProvider>();
+        providerMock.SetupGet(p => p.Servers).Returns([wrappedOn, wrappedOff]);
+        var discordProvider = new DiscordGameDataProvider(
+            providerMock.Object,
+            this._persistence,
+            this._friendServer.Object,
+            this._guildServer.Object,
+            this._plugInManager,
+            () => TimeZoneInfo.Utc);
+
+        var list1 = discordProvider.GetGameServers();
+        Assert.Multiple(() =>
+        {
+            Assert.That(list1.Single(s => s.Id == 1).CurrentPlayers, Is.EqualTo(3));
+            Assert.That(list1.Single(s => s.Id == 2).CurrentPlayers, Is.EqualTo(1));
+        });
+
+        BotFeaturePlugIn.GetConfiguration(gsOff.Context)!.IncludeBotsInLoadIndicators = true;
+        BotFeaturePlugIn.GetConfiguration(gsOn.Context)!.IncludeBotsInLoadIndicators = false;
+
+        var list2 = discordProvider.GetGameServers();
+        Assert.Multiple(() =>
+        {
+            Assert.That(list2.Single(s => s.Id == 1).CurrentPlayers, Is.EqualTo(1));
+            Assert.That(list2.Single(s => s.Id == 2).CurrentPlayers, Is.EqualTo(3));
+        });
     }
 }

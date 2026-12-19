@@ -56,6 +56,31 @@ export function dockTop(): number {
   return Math.max(0, window.innerHeight - HUD_FRAME_HEIGHT * hudScale() - DOCK_LOGICAL_BOTTOM * uiScale());
 }
 
+/**
+ * Scale for a fixed-size RML panel (`panelWidth` x `panelHeight` in design px) so it fits inside
+ * short or narrow viewports (such as landscape phones at 844x390 or portrait tablets) without clipping.
+ */
+export function fittedPanelScale(
+  panelWidth: number,
+  panelHeight: number,
+  baseScale = uiScale(),
+  padX = 16,
+  padY = 20,
+): number {
+  const maxW = Math.max(240, window.innerWidth - padX);
+  const maxH = Math.max(200, window.innerHeight - padY);
+  const fitX = panelWidth > 0 ? maxW / panelWidth : baseScale;
+  const fitY = panelHeight > 0 ? maxH / panelHeight : baseScale;
+  return Math.max(0.45, Math.min(baseScale, fitX, fitY));
+}
+
+/** Top offset for a docked RML panel: keeps desktop HUD alignment when it fits, or centres on short viewports. */
+export function fittedDockTop(panelHeight: number, scale: number, padY = 20): number {
+  const scaledHeight = panelHeight * scale;
+  if (window.innerHeight - HUD_FRAME_HEIGHT * hudScale() >= scaledHeight) return dockTop();
+  return Math.max(Math.round(padY / 2), Math.round((window.innerHeight - scaledHeight) / 2));
+}
+
 /** NativeTextPixelSize: the size the native text renderer draws at, in screen pixels. It grows more slowly than the panels. */
 export function nativeTextPx(role: FontRole = 'normal', width = window.innerWidth, height = window.innerHeight): number {
   const [minimum, maximum] = POINT_RANGE[role];

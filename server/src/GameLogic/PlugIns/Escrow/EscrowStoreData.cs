@@ -42,6 +42,30 @@ public sealed class EscrowStoreData
     /// <summary>Gets or sets latest Trade Credit circulation reconciliation report.</summary>
     public TradeCreditReconciliationReport? LastTradeCreditReconciliation { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether cumulative Trade Credit totals have been seeded from historical ledger entries.</summary>
+    public bool TradeCreditTotalsInitialized { get; set; }
+
+    /// <summary>Gets or sets cumulative Trade Credit units topped up across all time (unaffected by FIFO ledger pruning).</summary>
+    public long TradeCreditTotalTopUpUnits { get; set; }
+
+    /// <summary>Gets or sets cumulative Trade Credit units converted one-way into coins.</summary>
+    public long TradeCreditTotalConvertedToCoinsUnits { get; set; }
+
+    /// <summary>Gets or sets cumulative Trade Credit units paid out via cash-out requests.</summary>
+    public long TradeCreditTotalCashOutPaidUnits { get; set; }
+
+    /// <summary>Gets or sets cumulative Trade Credit fee units collected.</summary>
+    public long TradeCreditTotalFeeUnits { get; set; }
+
+    /// <summary>Gets or sets consumed Trade Credit top-up payment references for idempotency.</summary>
+    public HashSet<string> ProcessedTradeCreditTopUpReferences { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Gets or sets a value indicating whether cumulative fee totals have been seeded from <see cref="FeeLedger"/>.</summary>
+    public bool FeeTotalsInitialized { get; set; }
+
+    /// <summary>Gets or sets cumulative host fee totals keyed by currency across all time.</summary>
+    public Dictionary<string, long> CumulativeFeeTotals { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Gets or sets held items found bound with nobody to give them back to (K3: no holder recorded, entries made
     /// before). They block nothing; an admin returns them to the account which held them (escrow admin page).

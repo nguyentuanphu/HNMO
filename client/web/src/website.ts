@@ -5,6 +5,7 @@ void loadWebsiteSettings();
 import { mountBonusText, mountTierName, mountTooltip } from "./mountChainText.js";
 import { loadGameName, showCommunityLinks } from "./gameName.js";
 import { appendSeasonToUrl, parseLaunchSeason } from "./launchSeason.js";
+import { renderVietQrSvgDataUrl } from "./vietqr.js";
 
 type Language = "en" | "vi";
 const copy = {
@@ -3296,3 +3297,19 @@ seasonFeedRefreshers.push(() => { void refreshNews(); });
 setInterval(() => {
   if (!document.hidden) void refreshNews();
 }, 120000);
+
+function renderPhoneQr(): void {
+  const wrap = document.getElementById("phone-qr-wrap");
+  const img = document.getElementById("phone-qr") as HTMLImageElement | null;
+  if (!wrap || !img) return;
+  try {
+    const targetUrl = `${location.origin}${location.pathname === "/index.html" ? "/home.html" : location.pathname}`;
+    if (new TextEncoder().encode(targetUrl).length > 213) return;
+    img.src = renderVietQrSvgDataUrl(targetUrl);
+    img.alt = targetUrl;
+    wrap.hidden = false;
+  } catch {
+    wrap.hidden = true;
+  }
+}
+renderPhoneQr();

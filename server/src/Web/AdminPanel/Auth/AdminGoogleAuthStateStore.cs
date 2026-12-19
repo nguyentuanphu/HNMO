@@ -63,6 +63,7 @@ public sealed class AdminGoogleAuthStateStore
     private readonly ConcurrentDictionary<string, ExternalLinkChallenge> _linkChallenges = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenJtis = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, JwksCacheBucket> _jwksCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, HubKeyCacheBucket> _hubKeysCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AdminGoogleAuthStateStore"/> class.
@@ -187,7 +188,7 @@ public sealed class AdminGoogleAuthStateStore
     /// <summary>
     /// Creates and stores a single-use OAuth transaction and returns its encrypted correlation cookie payload.
     /// </summary>
-    /// <param name="mode">Resolved OAuth flow mode (<see cref="AdminGoogleSignInMode.Direct"/>).</param>
+    /// <param name="mode">Resolved OAuth flow mode (<see cref="AdminGoogleSignInMode.HubRelay"/> or <see cref="AdminGoogleSignInMode.Direct"/>).</param>
     /// <param name="callbackUrl">Exact expected callback URL (<c>aud</c> / <c>redirect_uri</c>).</param>
     /// <param name="returnUrl">Sanitized relative return URL.</param>
     /// <param name="flowKind">Sign-in vs explicit link flow.</param>
@@ -289,13 +290,15 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="providerSubject">External login subject.</param>
     /// <param name="returnUrl">Sanitized relative return URL.</param>
     /// <param name="isPersistent">Whether the final login cookie should persist.</param>
+    /// <param name="pendingHostLink">Optional server-side Hub host-link receipt held until 2FA succeeds.</param>
     /// <returns>The protected cookie value to send to the browser.</returns>
     public string CreatePendingExternalTwoFactor(
         Guid userId,
         string provider,
         string providerSubject,
         string returnUrl,
-        bool isPersistent = false)
+        bool isPersistent = false,
+        PendingHostLinkReceipt? pendingHostLink = null)
     {
         this.PruneExpired();
 
@@ -307,7 +310,8 @@ public sealed class AdminGoogleAuthStateStore
             providerSubject,
             returnUrl,
             isPersistent,
-            DateTimeOffset.UtcNow + PendingTwoFactorLifetime);
+            DateTimeOffset.UtcNow + PendingTwoFactorLifetime,
+            pendingHostLink);
 
         this._pendingTwoFactor[token] = entry;
         return this._extTwoFactorProtector.Protect(token, PendingTwoFactorLifetime);
@@ -493,6 +497,89 @@ public sealed class AdminGoogleAuthStateStore
             triggeredByUnknownKid ? now : prevUnknownRefresh);
     }
 
+    /// <summary>Gets a cached Hub Ed25519 key for <paramref name="cacheEndpoint"/> if present and fresh.</summary>
+    /// <param name="cacheEndpoint">Normalized Hub public key endpoint URL.</param>
+    /// <param name="requiredKeyId">Requested key identifier, or empty for the latest key.</param>
+    /// <param name="shouldForceRefresh">Outputs whether a cooled-down refresh for an unknown key ID is allowed.</param>
+    /// <returns>The matching <see cref="CachedHubKey"/>, or <see langword="null"/>.</returns>
+    public CachedHubKey? TryGetCachedHubKey(string cacheEndpoint, string? requiredKeyId, out bool shouldForceRefresh)
+    {
+        shouldForceRefresh = false;
+        if (!this._hubKeysCache.TryGetValue(cacheEndpoint, out var bucket))
+        {
+            shouldForceRefresh = true;
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (bucket.ExpiresAtUtc <= now)
+        {
+            shouldForceRefresh = true;
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(requiredKeyId))
+        {
+            return bucket.Latest;
+        }
+
+        if (bucket.Keys.TryGetValue(requiredKeyId.Trim(), out var match))
+        {
+            return match;
+        }
+
+        if (now - bucket.LastUnknownKidRefreshUtc >= UnknownKidRefreshCooldown)
+        {
+            shouldForceRefresh = true;
+        }
+
+        return null;
+    }
+
+    /// <summary>Stores a validated Hub Ed25519 public key into the endpoint cache bucket.</summary>
+    /// <param name="cacheEndpoint">Normalized Hub public key endpoint URL.</param>
+    /// <param name="entry">Validated public key metadata.</param>
+    /// <param name="triggeredByUnknownKeyId">Whether fetched due to an unknown key identifier.</param>
+    public void StoreHubKey(string cacheEndpoint, CachedHubKey entry, bool triggeredByUnknownKeyId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var existingBucket = this._hubKeysCache.TryGetValue(cacheEndpoint, out var existing) ? existing : null;
+        var merged = existingBucket is not null && existingBucket.ExpiresAtUtc > now
+            ? new Dictionary<string, CachedHubKey>(existingBucket.Keys, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, CachedHubKey>(StringComparer.OrdinalIgnoreCase);
+        merged[entry.KeyId] = entry;
+        var prevUnknownRefresh = existingBucket?.LastUnknownKidRefreshUtc ?? DateTimeOffset.MinValue;
+        this._hubKeysCache[cacheEndpoint] = new HubKeyCacheBucket(
+            merged,
+            entry,
+            now + JwksCacheDuration,
+            triggeredByUnknownKeyId ? now : prevUnknownRefresh);
+    }
+
+    /// <summary>Checks whether a key identifier or PEM matches any cached key stored under a different endpoint.</summary>
+    /// <param name="otherCacheEndpoint">Normalized URL of the contrasting Hub key endpoint.</param>
+    /// <param name="keyId">Candidate 16-char key identifier.</param>
+    /// <param name="pemBytes">Candidate PEM bytes.</param>
+    /// <returns><see langword="true"/> if the same key appears under the other purpose endpoint.</returns>
+    public bool IsCachedUnderOtherEndpoint(string otherCacheEndpoint, string keyId, byte[] pemBytes)
+    {
+        if (!this._hubKeysCache.TryGetValue(otherCacheEndpoint, out var bucket))
+        {
+            return false;
+        }
+
+        foreach (var existing in bucket.Keys.Values)
+        {
+            if (string.Equals(existing.KeyId, keyId, StringComparison.OrdinalIgnoreCase)
+                || existing.PublicKeyPem.AsSpan().SequenceEqual(pemBytes))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static string Base64UrlEncode(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
@@ -609,7 +696,7 @@ public sealed class AdminGoogleAuthStateStore
 
     /// <summary>Server-side OAuth transaction metadata.</summary>
     /// <param name="State">Single-use state key.</param>
-    /// <param name="Mode">Flow mode (<see cref="AdminGoogleSignInMode.Direct"/>).</param>
+    /// <param name="Mode">Flow mode (<see cref="AdminGoogleSignInMode.HubRelay"/> or <see cref="AdminGoogleSignInMode.Direct"/>).</param>
     /// <param name="CodeVerifier">PKCE S256 verifier.</param>
     /// <param name="Nonce">Raw OIDC nonce (Model B).</param>
     /// <param name="NonceHash">SHA-256 base64url hash of <paramref name="Nonce"/> (Model A).</param>
@@ -645,6 +732,7 @@ public sealed class AdminGoogleAuthStateStore
         /// <param name="returnUrl">Sanitized relative return URL.</param>
         /// <param name="isPersistent">Whether the cookie persists after verification.</param>
         /// <param name="expiresAtUtc">Expiration timestamp.</param>
+        /// <param name="pendingHostLink">Optional server-side Hub host-link receipt held until TOTP passes.</param>
         public PendingExternalTwoFactor(
             string token,
             Guid userId,
@@ -652,7 +740,8 @@ public sealed class AdminGoogleAuthStateStore
             string providerSubject,
             string returnUrl,
             bool isPersistent,
-            DateTimeOffset expiresAtUtc)
+            DateTimeOffset expiresAtUtc,
+            PendingHostLinkReceipt? pendingHostLink = null)
         {
             this.Token = token;
             this.UserId = userId;
@@ -661,6 +750,7 @@ public sealed class AdminGoogleAuthStateStore
             this.ReturnUrl = returnUrl;
             this.IsPersistent = isPersistent;
             this.ExpiresAtUtc = expiresAtUtc;
+            this.PendingHostLink = pendingHostLink;
         }
 
         /// <summary>Gets the opaque lookup token.</summary>
@@ -684,6 +774,9 @@ public sealed class AdminGoogleAuthStateStore
         /// <summary>Gets the UTC expiration timestamp.</summary>
         public DateTimeOffset ExpiresAtUtc { get; }
 
+        /// <summary>Gets the optional verified Hub host-link receipt held server-side until TOTP succeeds.</summary>
+        public PendingHostLinkReceipt? PendingHostLink { get; }
+
         /// <summary>Gets the remaining verification attempts.</summary>
         public int RemainingAttempts => Volatile.Read(ref this._remainingAttempts);
 
@@ -691,6 +784,45 @@ public sealed class AdminGoogleAuthStateStore
         /// <returns><see langword="true"/> when attempts are exhausted; otherwise <see langword="false"/>.</returns>
         internal bool DecrementAttemptAndShouldInvalidate() => Interlocked.Decrement(ref this._remainingAttempts) <= 0;
     }
+
+    /// <summary>Validated Hub Ed25519 key cached per endpoint and key identifier.</summary>
+    /// <param name="KeyId">16-char lowercase hex SPKI SHA-256 identifier.</param>
+    /// <param name="PublicKeyPem">Validated PEM public key bytes.</param>
+    /// <param name="Purpose">Validated key purpose (<c>"admin"</c> or <c>"hnmo-host-link"</c>).</param>
+    public sealed record CachedHubKey(string KeyId, byte[] PublicKeyPem, string Purpose);
+
+    /// <summary>Server-side Hub host-link receipt held inside pending external 2FA state until TOTP passes.</summary>
+    /// <param name="PayloadBase64">Signed receipt base64 JSON payload.</param>
+    /// <param name="SignatureBase64">Ed25519 signature bytes encoded as base64.</param>
+    /// <param name="KeyId">Signing key ID.</param>
+    /// <param name="AccountToken">Optional Hub account token retained locally for unlink/refresh.</param>
+    /// <param name="MachineId">Host primary machine ID.</param>
+    /// <param name="LegacyMachineId">Host legacy machine ID.</param>
+    /// <param name="FolderCode">Host folder identity code.</param>
+    /// <param name="OverridePublicKeyPem">Optional public key PEM bytes for verification.</param>
+    /// <param name="PinnedPublicKeyPem">Unused legacy field (pinned keys are never persisted or trusted).</param>
+    /// <param name="TargetStateFilePath">Explicit save state file path when <c>DeveloperHub.StateFile</c> is unset.</param>
+    /// <param name="AllowTestOverrides">Test-only marker propagated strictly in-memory from <see cref="AdminGoogleAuthOptions.AllowTestOverrides"/>.</param>
+    /// <param name="SaveHostLinkWithTestKey">Optional test-only callback supplied by <c>HNMO.Web.Tests</c>.</param>
+    public sealed record PendingHostLinkReceipt(
+        string PayloadBase64,
+        string SignatureBase64,
+        string? KeyId,
+        string? AccountToken,
+        string MachineId,
+        string? LegacyMachineId,
+        string? FolderCode,
+        byte[]? OverridePublicKeyPem,
+        string? PinnedPublicKeyPem,
+        string? TargetStateFilePath,
+        bool AllowTestOverrides = false,
+        Func<PendingHostLinkReceipt, HNMO.Integrity.HostLinkValidationResult>? SaveHostLinkWithTestKey = null);
+
+    private sealed record HubKeyCacheBucket(
+        IReadOnlyDictionary<string, CachedHubKey> Keys,
+        CachedHubKey Latest,
+        DateTimeOffset ExpiresAtUtc,
+        DateTimeOffset LastUnknownKidRefreshUtc);
 
     private sealed record StoredLoginCircuitHandoff(LoginCircuitState State, long Sequence);
 
