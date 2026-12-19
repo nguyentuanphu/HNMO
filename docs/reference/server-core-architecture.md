@@ -1,6 +1,6 @@
 # HNMO Server Core & Persistence Architecture
 
-- **Scope Audited:** Server runtime topologies (`server/src/Startup/Program.cs` vs `server/src/Dapr/*`), startup integrity & licensing gates, core server containers (`ConnectServer`, `LoginServer`, `ChatServer`, `GuildServer`, `FriendServer`, `GameServer`), `System.IO.Pipelines` transport/cryptography, `#682` (`AL-9`) reliability & Layer-4 DoS hardening, EF Core source-generated persistence, and multi-season PostgreSQL coordination against `origin/main` (`8bafd5bd9`) with `Classic` track notes where noted.
+- **Scope Audited:** Server runtime topologies (`server/src/Startup/Program.cs` vs `server/src/HNMO.Dapr.sln`), startup integrity & licensing gates, core server containers (`ConnectServer`, `LoginServer`, `ChatServer`, `GuildServer`, `FriendServer`, `GameServer`), `System.IO.Pipelines` transport/cryptography, `#682` (`AL-9`) reliability & Layer-4 DoS hardening, EF Core source-generated persistence, and multi-season PostgreSQL coordination against `origin/main` (`03c09cc71`) with `Classic` and `1.0.8` hardening track notes where noted. See also [s6-s9-and-platform-architecture-108.md](s6-s9-and-platform-architecture-108.md) for Gateway/Bridge, Transactional Core, Shield/Native Security, and Platform/Commercial controls.
 - **Runtime Stack:** `.NET 10` (`net10.0` runtime assemblies; `netstandard2.0` Roslyn analyzers/source generators), `Entity Framework Core 10.0.2`, `Npgsql.EntityFrameworkCore.PostgreSQL 10.0.0`, `System.IO.Pipelines 10.0.1`, `Pipelines.Sockets.Unofficial 2.2.8`, `Dapr 1.16.1`, `Serilog 4.3.0`, `OpenTelemetry 1.19.x` (`server/src/Directory.Packages.props`).
 - **Note on Redactions:** Private signing keys, developer hub internal URLs, deployment IP addresses, and third-party vendor identifiers are omitted; security subsystems are described at architectural boundary level.
 
@@ -54,7 +54,7 @@
 - `LogOffAsync(accountName, serverId)` removes an account entry only if `currentServerId == serverId`, preventing a slow disconnect on an older server from clearing a newer session on another server.
 
 ### 3.4 `ChatServerContainer` & `ChatServer` (`server/src/ChatServer/`)
-- `ChatServerContainer` loads `ChatServerDefinition` and manages `ChatServer` lifecycle (`DefaultMaximumConnections`, client/room cleanup timers, `ChatRoom` locking, `ChatServerListener` decrypt pipeline, `BridgeListenerHost`, and `PreAuthIpGate`).
+- `ChatServerContainer` loads `ChatServerDefinition` and manages `ChatServer` lifecycle (`DefaultMaximumConnections`, client/room cleanup timers, `ChatRoom` locking via `Lock _syncRoot` + `ChatServer._clientsLock`, `ChatServerListener` decrypt pipeline, `BridgeListenerHost`, and `PreAuthIpGate`).
 
 ### 3.5 `GameServerContainer`, `GameServer` & `DefaultTcpGameServerListener`
 - `GameServerContainer` populates `ClientVersionResolver.Register`, instantiates `GameServer` + `GameServerContext` (`_playersByGuild`, normalized `_rivalGuildPairs`, `GameServerMapInitializer`), binds `DefaultTcpGameServerListener` per `GameServerEndpoint`, enforces a `15s` startup readiness timeout (`GameServerRestartException`), and disposes servers in `StopInnerAsync` so periodic timers terminate cleanly.
@@ -109,7 +109,8 @@ Outbound Frame ◄── PipelinedEncryptor (MaxPacketSize = 64 KB) ◄── Ou
 *(Note: When PostgreSQL is unconfigured, `HnmoPlayerStateRowStoreRegistry` automatically isolates state in `InMemoryHnmoPlayerStateRowBackend`.)*
 
 ### 5.3 Multi-Season & Shared Two-Phase Coordination (`HnmoSeasonInstance`, `SharedCoinCoordination`)
-- `origin/main` (`8bafd5bd9`) defines `s6` (primary, `+0`), `s9` (`+100`, `<db>_s9`, `save/s9/`), and `arena` (`+200`, `<db>_arena`, `save/arena/`), plus `Startup/hnmo-worlds.json` logical world mappings; the `Classic` track adds `classic` (`+300`, `<db>_classic`, `save/classic/`).
+- `origin/main` (`03c09cc71`) defines `s6` (primary, `+0`), `s9` (`+100`, `<db>_s9`, `save/s9/`), `arena` (`+200`, `<db>_arena`, `save/arena/`), `HnmoSeasonInstance.ClassicPortOffset = 300`, and `Startup/hnmo-worlds.json` logical world mappings; the `Classic` track completes full `classic` runtime hosting (`+300`, `<db>_classic`, `save/classic/`).
+- **Dapr S3 Split & Auth Hardening:** `server/src/HNMO.Dapr.sln` isolates Dapr hosts (`HNMO.CentralServer.Host`, `HNMO.GameServer.Host`, `HNMO.AdminPanel.Host`, `HNMO.Discord.Host`, `HNMO.Dapr.Common`, `HNMO.ServerClients`); on `origin/main`, `DaprAppTokenAuthorizationFilter` (`APP_API_TOKEN` / `dapr-api-token`) guards Dapr HTTP endpoints, while `1.0.8` S3/shield tracks add `DaprInternalTokenAuthorizationFilter`, `HNMO.Dapr.Tests`, and `PublishSatellitePruning.targets` (`en`/`vi` satellite pruning).
 - Secondary realms share web login tickets (`PostgresSharedLoginTicketStore`), Arena state (`PostgresArenaShared`), and canonical accounts/coins (`PostgresSharedAccountStore`) via PostgreSQL `PREPARE TRANSACTION` GIDs (`SharedCoinGid`: `hnmo:<realm>:<operationId:N>` scoped by `HNMO_REALM_ID` / `SharedCoinRealm`) with startup crash recovery (`SharedCoinCoordinator.RecoverAsync`).
 
 ---
@@ -120,6 +121,7 @@ Outbound Frame ◄── PipelinedEncryptor (MaxPacketSize = 64 KB) ◄── Ou
 - **Concurrency & Eviction:** `DefaultMaxConcurrentPerIp = 64`, `DefaultMaxTrackedEntries = 50_000`.
 - **Token Buckets:** `DefaultBurstPerIp = 48` (`DefaultReplenishPerSecond = 12.0`); per-connection packet limiter `DefaultConnectionRateBurst = 60` (`DefaultConnectionRateReplenishPerSecond = 30.0`).
 - **Strike Isolation:** `DefaultMalformedStrikeThreshold = 5` (single connection) vs `DefaultMalformedIpStrikeThreshold = 25` (`DefaultBanDuration = 2 minutes`), plus loopback and CIDR exemptions (`PreAuthGateOptions`) for NAT/LAN cafes.
+- **Additional `1.0.8` Shield Hardening Track Controls:** Adds `DefaultAuthenticatedConnectionRateBurst = 500` (`250.0` replenish/s) on `PreAuthGateOptions`, `Listener.DefaultBacklog = 512` and `DefaultMaxPendingHandshakes = 256` (bounded socket handshake queue in `server/src/Network/Listener.cs`), `AdminPanelEdgeProtection` (`server/src/Web/AdminPanel/Services/AdminPanelEdgeProtection.cs`), and `AdminMcpExtensions` (`server/src/Web/AdminPanel.Mcp/AdminMcpExtensions.cs`).
 
 ### 6.2 Verified Hardening & Regression Matrix (`#682 AL-9`, `server/tests/HNMO.Tests/CoreNetworkReliabilityTests.cs`)
 
