@@ -25,20 +25,20 @@ Why it matters: the connect server sends each player the game server's address (
 
 ## 3. Ports
 
-Season 9 adds **100** and the Arena adds **200** to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
+Season 9 adds **100**, the Arena adds **200**, and Classic 0.97d adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
 
 Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm. Connect servers start at 44405, one per client definition.
 
-| Role | S6.3 | S9 (+100) | Arena (+200, only if `ArenaEnabled`) | Open to the internet? |
-|---|---|---|---|---|
-| Connect server (HNMO desktop and web) | 44406 | 44506 | 44606 | **yes** |
-| Connect server, classic client definition | 44405 | 44505 | 44605 | only if you use that client |
-| Game servers | 45901-45906 | 46001-46006 | 46101-46106 | **yes** |
-| Chat server | 45980 | 46080 | 46180 | **yes** |
-| Web bridge listeners (game port + 10000) | 54406, 55901-55906, 55980 | 54506, 56001-56006, 56080 | 54606, 56101-56106, 56180 | **no**: bound to 127.0.0.1 (`Listener.cs`, `bridge: true`) |
-| Admin panel | 8095 | 8096 | 8097 | **no**: the launcher binds it to 127.0.0.1 (`Program.cs`, `AdminUrl`) |
-| PostgreSQL | 55432 (one instance) | | | **no**: `listen_addresses=127.0.0.1` (`GameLauncher.cs`) |
-| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | through the reverse proxy (section 5), also for the desktop client's metadata |
+| Role | S6.3 | S9 (+100) | Arena (+200, only if `ArenaEnabled`) | Classic 0.97d (+300, when enabled) | Open to the internet? |
+|---|---|---|---|---|---|
+| Connect server (HNMO desktop and web) | 44406 | 44506 | 44606 | 44706 | **yes** |
+| Connect server, classic client definition | 44405 | 44505 | 44605 | 44705 | only if you use that client |
+| Game servers | 45901-45906 | 46001-46006 | 46101-46106 | 46201-46206 | **yes** |
+| Chat server | 45980 | 46080 | 46180 | 46280 | **yes** |
+| Web bridge listeners (game port + 10000) | 54406, 55901-55906, 55980 | 54506, 56001-56006, 56080 | 54606, 56101-56106, 56180 | 54706, 56201-56206, 56280 | **no**: bound to 127.0.0.1 (`Listener.cs`, `bridge: true`) |
+| Admin panel | 8095 | 8096 | 8097 | 8098 | **no**: the launcher binds it to 127.0.0.1 (`Program.cs`, `AdminUrl`) |
+| PostgreSQL | 55432 (one instance) | | | | **no**: `listen_addresses=127.0.0.1` (`GameLauncher.cs`) |
+| Web game (`WebUrls`, default `http://0.0.0.0:8080`) | 8080 | | | | through the reverse proxy (section 5), also for the desktop client's metadata |
 
 - The bridge offset is `HNMO_BRIDGE_PORT_OFFSET`, default 10000 (`Network/ProxyHeader.cs`).
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
@@ -50,8 +50,9 @@ allow 80, 443                          # reverse proxy (web game, website, deskt
 allow 44406, 45901-45906, 45980        # Season 6.3
 allow 44506, 46001-46006, 46080        # Season 9, if SeasonNineEnabled
 allow 44606, 46101-46106, 46180        # Arena, only if ArenaEnabled
+allow 44706, 46201-46206, 46280        # Classic 0.97d, when Classic is enabled
 allow 22 (or RDP 3389) from your own IPs only
-deny everything else (8080, 8095-8097, 55432, 54406-56199 in particular)
+deny everything else (8080, 8095-8098, 55432, 54406-56299 in particular)
 ```
 
 **Gateway / NAT (B):** forward the same public ports to the same private ports on the server (same number outside and inside). The advertised port is the listener's own port; there is no port mapping.
@@ -83,11 +84,12 @@ The file is read again at each server start, so a change applies after **Restart
 - a client from a private network (10/8, 172.16/12, 192.168/16, 169.254/16) gets the machine's address it used;
 - every other client gets the public address.
 
-**Refresh** (`Network/ConfigurableIpResolver.cs`, `AdvertisedAddressRefresher.cs`):
-- A name or `public` is looked up again on the interval. A new address is logged once ("The advertised address changed from … to …"), and every game server registers again with it.
-- A failed lookup keeps the last good address and logs one warning until a lookup works again.
-- The first lookup at start is fail-safe (`ConfigurableIpResolver.ResolveIPv4Async`): when it fails or takes longer than 15 s, the servers still start and register with 127.127.127.127, the address of the local default. Every client is then told the address it reached this computer on (fine on this computer and the LAN; internet players behind the NAT can't connect yet). One warning is logged ("could not be looked up at start; 127.127.127.127 is used meanwhile").
-- The refresh timer looks it up again; the first good answer is logged as a change from 127.127.127.127 and every game server registers again with it. With `GameAddressRefreshSeconds` = 0 there is no timer, so the fallback stays until the next restart.
+**Refresh and fail-safe startup** (`server/src/GameServer/DefaultTcpGameServerListener.cs`, `server/src/Network/ConfigurableIpResolver.cs`, `server/src/Network/PublicIpResolver.cs`, `server/src/Network/AdvertisedAddressRefresher.cs`, `server/src/Startup/AdvertisedAddressRefreshService.cs`, `server/src/ConnectServer/ConnectServer.cs`; commits `d43b0ddb7`, `040f50c9a`, `ca0eda23b`):
+- **Non-blocking socket bind & ConnectServer registration (`040f50c9a`):** `DefaultTcpGameServerListener.StartAsync` binds the primary TCP listener, the loopback WebSocket bridge listener, and `EndpointRegistry` first, before running any external HTTP lookup. It then calls `ConfigurableIpResolver.ResolveInitialNonBlockingAsync()`, which waits at most `InitialLookupWaitBudget` (**250 ms** default) on `RunInitialLookupLockedAsync`.
+- **250 ms fail-safe fallback (`d43b0ddb7`, `040f50c9a`):** If the initial public IP lookup fails or does not complete within **250 ms** (while `LookupTimeout` for an individual lookup stays 15 s), `ResolveInitialNonBlockingAsync` immediately returns `FallbackAddress` (`127.127.127.127` / `LoopbackIpResolver.LoopbackAddress`, sets `IsUsingFallback = true`) and registers the game server right away so listener startup and `ConnectServer` registration never block. Clients on the same host and LAN keep receiving the local address they connected on while external lookups retry in the background.
+- **Ordered HTTPS provider failover (`ca0eda23b`, `040f50c9a`):** `PublicIpResolver` tries `https://api.ipify.org/?format=text`, `https://ipv4.icanhazip.com/`, and `https://checkip.amazonaws.com/` in order (overridable via `HNMO_PUBLIC_IP_URLS`) with 4 s per-provider timeouts and strict IPv4 parsing that rejects HTML/XML error pages, JSON bodies, and IPv6 literals.
+- **Automatic backoff recovery even when `GameAddressRefreshSeconds = 0` (`040f50c9a`):** `AdvertisedAddressRefreshService` always starts `AdvertisedAddressRefresher` whenever `ConfigurableIpResolver.IsRefreshable` is true (with nullable steady interval: `null` when `GameAddressRefreshSeconds = 0`). While `IsUsingFallback` is active, `AdvertisedAddressRefresher` runs fast exponential backoff retries (**2 s, 5 s, 15 s, 30 s, 60 s**) until a real public IPv4 is obtained, even if steady periodic refresh is off (`0`); once steady periodic refresh is off, the loop stops after leaving fallback.
+- **Atomic re-registration without server-list drop gaps (`040f50c9a`):** When `ConfigurableIpResolver` detects a new address (including recovery from `127.127.127.127` or a steady-interval IP change), it logs `"The advertised address changed from … to …"` once, raises `AddressChanged`, and `ConnectServer.RegisterGameServer` updates `ServerListItem` and `ConnectInfos` atomically in place without removing existing entries. A subsequent failed steady refresh keeps the last good address and logs one warning until a lookup succeeds again.
 
 **Servers run without the launcher** use the same switches by hand:
 - `-resolveIP:<name|ip|public>` or env `RESOLVE_IP`;
@@ -207,6 +209,7 @@ Why not a switch that turns verification off: a client with such a switch can be
   - listener re-registration;
   - the launcher's start line and environment, settings validation;
   - the desktop Arena behaviour;
-  - desktop metadata over HTTPS (i173): the settings, host and port checks, the libcurl policy, and real requests to loopback servers in the tests (a plain HTTP server and an OpenSSL TLS server with a CA made at run time): unknown CA, wrong name, expired certificate, TLS 1.1, redirects, size limit, timeout, and no plain-HTTP fallback (`tests/data/test_metadata_endpoint.cpp`, `test_metadata_transport.cpp`).
+  - desktop metadata over HTTPS (i173): the settings, host and port checks, the libcurl policy, and real requests to loopback servers in the tests (a plain HTTP server and an OpenSSL TLS server with a CA made at run time): unknown CA, wrong name, expired certificate, TLS 1.1, redirects, size limit, timeout, and no plain-HTTP fallback (`tests/data/test_metadata_endpoint.cpp`, `test_metadata_transport.cpp`);
+  - VPS preflight fixture tests (`client/web/tests/vps-preflight.test.mjs` covering `client/web/tools/hnmo/vps-preflight.sh` and `vps-preflight.ps1`: overrides, Classic `+300` ports, `i273` multi-realm DB sections, EN/VI messages, and exit codes `0`/`1`/`2`).
 - **Code reading only:** the port table, firewall and proxy notes in this guide.
 - **Not run on a real VPS, router or cloud NAT:** hairpin NAT behaviour, provider firewalls, DNS TTL, TLS.

@@ -24,6 +24,7 @@ public class CashShopCoinService
     internal const int SummaryGrantCount = 50;
 
     private readonly IPersistenceContextProvider _persistenceContextProvider;
+    private readonly ISharedPersistenceContextProvider? _sharedPersistence;
     private readonly IDataSource<GameConfiguration> _gameConfigurationSource;
 
     /// <summary>
@@ -31,9 +32,14 @@ public class CashShopCoinService
     /// </summary>
     /// <param name="persistenceContextProvider">The persistence context provider.</param>
     /// <param name="gameConfigurationSource">The game configuration source.</param>
-    public CashShopCoinService(IPersistenceContextProvider persistenceContextProvider, IDataSource<GameConfiguration> gameConfigurationSource)
+    /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
+    public CashShopCoinService(
+        IPersistenceContextProvider persistenceContextProvider,
+        IDataSource<GameConfiguration> gameConfigurationSource,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         this._persistenceContextProvider = persistenceContextProvider;
+        this._sharedPersistence = sharedPersistence;
         this._gameConfigurationSource = gameConfigurationSource;
     }
 
@@ -215,6 +221,6 @@ public class CashShopCoinService
     private async ValueTask<IPlayerContext> CreateContextAsync(CancellationToken cancellationToken)
     {
         var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        return this._persistenceContextProvider.CreateNewPlayerContext(gameConfiguration);
+        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateNewPlayerContext(gameConfiguration);
     }
 }

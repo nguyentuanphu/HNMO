@@ -122,6 +122,7 @@ internal sealed class HnmoUpdater
     private readonly IHttpClientFactory _clients;
     private readonly ILogger _logger;
     private readonly object _gate = new();
+    private readonly Func<int>? _resolveAdminPort;
     private readonly Func<string>? _machineIdProvider;
     private readonly Func<string>? _legacyMachineIdProvider;
     private readonly Func<bool>? _isRestoreBlocked;
@@ -153,6 +154,7 @@ internal sealed class HnmoUpdater
     /// <param name="machineIdProvider">Optional override for tests.</param>
     /// <param name="legacyMachineIdProvider">Optional override for tests.</param>
     /// <param name="trust">The signing keys (tests); the ones built into this program by default.</param>
+    /// <param name="resolveAdminPort">Optional resolver for the live primary AdminPanel port.</param>
     /// <param name="isRestoreBlocked">Optional callback checking whether a backup restore is active.</param>
     public HnmoUpdater(
         string root,
@@ -164,13 +166,15 @@ internal sealed class HnmoUpdater
         Func<string>? machineIdProvider = null,
         Func<string>? legacyMachineIdProvider = null,
         UpdateTrust? trust = null,
-        Func<bool>? isRestoreBlocked = null)
+        Func<bool>? isRestoreBlocked = null,
+        Func<int>? resolveAdminPort = null)
     {
         this._root = root;
         this._trust = trust ?? UpdateTrust.Embedded;
         this._saveDir = saveDir;
         this._webPort = webPort;
         this._adminPort = adminPort;
+        this._resolveAdminPort = resolveAdminPort;
         this._clients = clients;
         this._logger = logger;
         this._machineIdProvider = machineIdProvider;
@@ -178,6 +182,8 @@ internal sealed class HnmoUpdater
         this._isRestoreBlocked = isRestoreBlocked;
         this.ReadLastResult();
     }
+
+    private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
@@ -1173,7 +1179,7 @@ internal sealed class HnmoUpdater
             removes,
             backupZip,
             this._webPort,
-            this._adminPort,
+            this.CurrentAdminPort,
             newManifest,
             newSignature,
             extraPorts,
@@ -2231,7 +2237,7 @@ internal static class UpdateApplier
             // no ports to look at: the processes still tell
         }
 
-        return (plan is not null && IsListening(plan.WebPort)) || HnmoProcessesOf(root).Count > 0;
+        return (plan is not null && (PortOwner.ListeningPid(plan.WebPort) is > 0 || IsListening(plan.WebPort))) || HnmoProcessesOf(root).Count > 0;
     }
 
     /// <summary>The processes running a program of this HNMO folder, but this one, the tray, an installer copy and the database.</summary>
@@ -2407,8 +2413,14 @@ internal static class UpdateApplier
     {
         var plan = ReadPlan(updateFolder);
         var ours = HnmoProcessesOf(root);
+        var listenerPid = plan is not null ? PortOwner.ListeningPid(plan.WebPort) : null;
+        if (ours.Count == 0 && listenerPid is { } ownedPid && PortOwner.IsPidOwnedByFolder(ownedPid, root))
+        {
+            ours.Add(ownedPid);
+        }
+
         string message;
-        if (ours.Count == 0 && plan is not null && IsListening(plan.WebPort))
+        if (ours.Count == 0 && plan is not null && (listenerPid is > 0 || IsListening(plan.WebPort)))
         {
             var owner = PortOwner.Describe(plan.WebPort);
             message = $"Port {plan.WebPort} (HNMO's web port) is used by another program{(owner is null ? string.Empty : $": {owner}")}, not by this HNMO. Close it, then start HNMO again"

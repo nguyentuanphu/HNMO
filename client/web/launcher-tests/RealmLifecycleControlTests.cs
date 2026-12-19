@@ -1,0 +1,972 @@
+// <copyright file="RealmLifecycleControlTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Http.Json;
+using System.Net.Sockets;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using HNMO.Interfaces;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
+using NUnit.Framework;
+
+namespace HNMO.Launcher.Tests;
+
+[TestFixture]
+[NonParallelizable]
+public sealed class RealmLifecycleControlTests
+{
+    private TimeSpan _savedGracefulShutdownTimeout;
+    private TimeSpan _savedProcessKillWaitTimeout;
+    private TimeSpan _savedControlSyncWaitTimeout;
+    private TimeSpan _savedEndpointWaitWindow;
+
+    [SetUp]
+    public void SetUp()
+    {
+        this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
+        this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
+        this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
+        this._savedEndpointWaitWindow = GameLauncher.EndpointWaitWindow;
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromSeconds(5);
+        GameLauncher.ProcessKillWaitTimeout = TimeSpan.FromSeconds(2);
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(30);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(30);
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+        GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
+        GameLauncher.ControlSyncWaitTimeout = this._savedControlSyncWaitTimeout;
+        GameLauncher.EndpointWaitWindow = this._savedEndpointWaitWindow;
+    }
+
+    [Test]
+    public async Task RepeatedRealmRestarts_PerRealmS6S9Arena_KeepSiblingsSavePlayersAndPreserveDbAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: true).ConfigureAwait(false);
+
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var initialS6 = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        var initialS9 = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+        var initialArena = await env.ReadCurrentPidAsync("arena").ConfigureAwait(false);
+        Assert.That(new[] { initialS6, initialS9, initialArena }.Distinct().Count(), Is.EqualTo(3), "Each realm runs as its own OS process");
+
+        var currentPids = new Dictionary<string, int>
+        {
+            ["s6"] = initialS6,
+            ["s9"] = initialS9,
+            ["arena"] = initialArena,
+        };
+
+        foreach (var realm in new[] { "s6", "s9", "arena" })
+        {
+            for (var round = 1; round <= 2; round++)
+            {
+                using var resp = await env.Http.PostAsJsonAsync($"/api/control/realms/{realm}/restart", new { }).ConfigureAwait(false);
+                var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"{realm} restart round {round}: {body}");
+                using var doc = JsonDocument.Parse(body);
+                Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("done"));
+                Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
+
+                var oldPid = currentPids[realm];
+                var newPid = await env.ReadCurrentPidAsync(realm).ConfigureAwait(false);
+                Assert.That(newPid, Is.Not.EqualTo(oldPid), $"{realm} restart round {round} must spawn a new PID");
+                currentPids[realm] = newPid;
+
+                var events = await env.ReadEventsAsync(realm).ConfigureAwait(false);
+                var savedIdx = events.FindLastIndex(line => line == $"SAVED:{oldPid}");
+                var exitedIdx = events.FindLastIndex(line => line == $"EXITED:{oldPid}:0");
+                var startedIdx = events.FindLastIndex(line => line.StartsWith($"STARTED:{newPid}:", StringComparison.Ordinal));
+                Assert.That(savedIdx, Is.GreaterThanOrEqualTo(0), $"{realm} round {round}: missing SAVED:{oldPid}");
+                Assert.That(exitedIdx, Is.GreaterThan(savedIdx), $"{realm} round {round}: EXITED must follow SAVED");
+                Assert.That(startedIdx, Is.GreaterThan(exitedIdx), $"{realm} round {round}: replacement must start AFTER old exit");
+
+                // Siblings kept identical OS PIDs and stayed listening.
+                foreach (var sibling in currentPids.Keys.Where(k => k != realm))
+                {
+                    Assert.That(await env.QueryLiveAdminPidAsync(sibling).ConfigureAwait(false), Is.EqualTo(currentPids[sibling]), $"{realm} restart round {round} changed sibling {sibling} PID");
+                    Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor(sibling), CancellationToken.None).ConfigureAwait(false), Is.True, $"{realm} restart round {round} dropped sibling {sibling}");
+                }
+            }
+        }
+
+        var pgEvents = await env.ReadPgEventsAsync().ConfigureAwait(false);
+        Assert.That(pgEvents.Count(line => line == "PG_STARTED"), Is.EqualTo(1), "PostgreSQL stayed running across all realm restarts");
+        Assert.That(pgEvents, Does.Not.Contain("PG_STOPPED"), "PostgreSQL was never stopped during realm restarts");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        pgEvents = await env.ReadPgEventsAsync().ConfigureAwait(false);
+        Assert.That(pgEvents, Does.Contain("PG_STOPPED"));
+    }
+
+    [Test]
+    public async Task StopSeasonSixAlone_KeepsPostgresAliveAndSeasonNineSelfHealsOnCrashAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+        using var stopResp = await env.Http.PostAsJsonAsync("/api/control/realms/s6/stop", new { }).ConfigureAwait(false);
+        Assert.That(stopResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(await env.ReadEventsAsync("s6").ConfigureAwait(false), Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+
+        var pgEvents = await env.ReadPgEventsAsync().ConfigureAwait(false);
+        Assert.That(pgEvents, Does.Not.Contain("PG_STOPPED"), "Stopping S6 while S9 runs must keep PostgreSQL up");
+        Assert.That(await env.QueryLiveAdminPidAsync("s9").ConfigureAwait(false), Is.EqualTo(s9Pid));
+
+        // Simulate unexpected crash of S9 while S6 stays intentionally stopped:
+        // _primaryIntentionalStop must NOT suppress S9 self-heal.
+        using (var s9Proc = Process.GetProcessById(s9Pid))
+        {
+            s9Proc.Kill(entireProcessTree: true);
+            await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+        }
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
+        int? healedPid = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            var events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            var startLines = events.Where(e => e.StartsWith("STARTED:", StringComparison.Ordinal)).ToList();
+            if (startLines.Count >= 2 && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false))
+            {
+                healedPid = int.Parse(startLines[^1].Split(':')[1]);
+                break;
+            }
+
+            await Task.Delay(150).ConfigureAwait(false);
+        }
+
+        Assert.That(healedPid, Is.Not.Null.And.Not.EqualTo(s9Pid), "S9 must self-heal after unexpected exit even when S6 is stopped");
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false), Is.False, "S6 remains stopped");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task EnsureDatabaseRunning_RecoversWhenPostgresDiedWhileFlaggedStartedAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        // Simulate PostgreSQL crashing externally while GameLauncher._databaseStarted is still true.
+        File.Delete(Path.Combine(env.SaveDir, "database", "pg.running"));
+
+        var restartOutcome = await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false);
+        Assert.That(restartOutcome.State, Is.EqualTo(RealmOperationState.Done), restartOutcome.MessageEn);
+
+        var pgEvents = await env.ReadPgEventsAsync().ConfigureAwait(false);
+        Assert.That(pgEvents.Count(line => line == "PG_STARTED"), Is.EqualTo(2), "EnsureDatabaseRunningLockedAsync must detect dead PostgreSQL and restart it");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task SaveRestorePending_BlocksAllStartAndRestartPathsAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+
+        await File.WriteAllTextAsync(Path.Combine(env.RootDir, "version.json"), """{"version":"1.0.6"}""").ConfigureAwait(false);
+        var updateFolder = Path.Combine(env.SaveDir, "updates", "1.0.7");
+        Directory.CreateDirectory(updateFolder);
+        var plan = new UpdatePlan(
+            env.RootDir,
+            "1.0.6",
+            "1.0.7",
+            Path.Combine(updateFolder, "files"),
+            Path.Combine(updateFolder, "backup"),
+            [],
+            [],
+            Path.Combine(updateFolder, "save-backup.zip"),
+            8080,
+            env.AdminPortFor("s6"));
+        await File.WriteAllTextAsync(Path.Combine(updateFolder, "plan.json"), JsonSerializer.Serialize(plan)).ConfigureAwait(false);
+        UpdateApplier.WriteVerifyMarker(updateFolder, UpdateApplier.VerifyMarker.For(plan, started: true) with { FilesBack = true, SaveBack = false });
+
+        Assert.That(UpdateApplier.IsSaveRestorePending(env.RootDir), Is.Not.Null.And.Not.Empty);
+
+        var startS6 = await env.Launcher.StartRealmOutcomeAsync("s6").ConfigureAwait(false);
+        var restartS9 = await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false);
+        var startAll = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        var restartAll = await env.Launcher.RestartGameOutcomeAsync().ConfigureAwait(false);
+
+        foreach (var outcome in new[] { startS6, restartS9, startAll, restartAll })
+        {
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(outcome.HttpStatusCode, Is.EqualTo(409));
+            Assert.That(outcome.MessageKey, Is.EqualTo("saveRestorePending"));
+        }
+
+        using var httpResp = await env.Http.PostAsJsonAsync("/api/control/realms/s6/start", new { }).ConfigureAwait(false);
+        Assert.That(httpResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+        var body = await httpResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+        Assert.That(body, Does.Contain("saveRestorePending"));
+        Assert.That(File.Exists(Path.Combine(env.ServerDir, "s6.events.log")), Is.False, "No realm process may spawn while save restore is pending");
+    }
+
+    [Test]
+    public async Task GracefulStopFailuresAndPreflightRejections_ReturnFailedNeverOkTrueAsync()
+    {
+        GameLauncher.GracefulShutdownTimeout = TimeSpan.FromMilliseconds(450);
+
+        // 1. Timeout on shutdown (hang-on-shutdown): must report Failed (500), never 200 ok:true, and old process must be gone.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var oldS9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+            env.SetDirective("s9", "hang-on-shutdown", string.Empty);
+
+            using var resp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/restart", new { }).ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("gracefulStopFailed"));
+            Assert.That(ProcessAlive(oldS9Pid), Is.False, "Old hung process must have exited before returning");
+
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // 2. Save error (fail-save-exit -> HTTP 500 & exit code 9): must report Failed (500) and never spawn duplicate server.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            env.SetDirective("s6", "fail-save-exit", string.Empty);
+
+            var outcome = await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(outcome.HttpStatusCode, Is.EqualTo(500));
+            Assert.That(outcome.MessageKey, Is.EqualTo("gracefulStopFailed"));
+            var events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            Assert.That(events, Does.Contain($"SAVE_FAILED:{oldS6Pid}"));
+            Assert.That(events.Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)), Is.EqualTo(1), "Must not start a replacement when graceful save failed");
+
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // 3. StopDatabase failure (fail-pg-stop -> exit code 1): StopGameOutcomeAsync returns Failed.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            await File.WriteAllTextAsync(Path.Combine(env.SaveDir, "database", "fail-pg-stop"), string.Empty).ConfigureAwait(false);
+
+            using var stopResp = await env.Http.PostAsJsonAsync("/api/control/stop", new { }).ConfigureAwait(false);
+            Assert.That(stopResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            var stopBody = await stopResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(stopBody, Does.Contain("gracefulStopFailed").And.Contain("PostgreSQL"));
+        }
+
+        // 4. Missing Data_S9, Port-in-use, and Early exit crash return Failed (400 / 409 / 500), never ok:true.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, s9DataAvailable: false).ConfigureAwait(false))
+        {
+            using var missingDataResp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/start", new { }).ConfigureAwait(false);
+            Assert.That(missingDataResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(await missingDataResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("s9DataMissing"));
+        }
+
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            using var occupier = new TcpListener(IPAddress.Loopback, env.ConnectPortFor("s9"));
+            occupier.Start();
+
+            using var portResp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/start", new { }).ConfigureAwait(false);
+            Assert.That(portResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(await portResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("portInUse"));
+            occupier.Stop();
+
+            env.SetDirective("s9", "fail-early-exit", string.Empty);
+            using var earlyResp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/start", new { }).ConfigureAwait(false);
+            Assert.That(earlyResp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError));
+            Assert.That(await earlyResp.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("processExitedEarly"));
+        }
+    }
+
+    [Test]
+    public async Task SlowBootReturns202Accepted_AndOperationPollingTransitionsToDoneAsync()
+    {
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromMilliseconds(250);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromMilliseconds(250);
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        env.SetDirective("s9", "start-delay-ms", "1400");
+
+        using var resp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/start", new { }).ConfigureAwait(false);
+        Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+        using var initialDoc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+        Assert.That(initialDoc.RootElement.GetProperty("status").GetString(), Is.EqualTo("accepted"));
+        Assert.That(initialDoc.RootElement.GetProperty("accepted").GetBoolean(), Is.True);
+        var opId = initialDoc.RootElement.GetProperty("operationId").GetString()!;
+        Assert.That(opId, Is.Not.Null.And.Not.Empty);
+
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(8);
+        string? finalStatus = null;
+        while (DateTime.UtcNow < deadline)
+        {
+            using var pollResp = await env.Http.GetAsync($"/api/control/operations/{opId}").ConfigureAwait(false);
+            using var pollDoc = JsonDocument.Parse(await pollResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+            finalStatus = pollDoc.RootElement.GetProperty("status").GetString();
+            if (finalStatus == "done")
+            {
+                Assert.That(pollResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                break;
+            }
+
+            await Task.Delay(80).ConfigureAwait(false);
+        }
+
+        Assert.That(finalStatus, Is.EqualTo("done"));
+        Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.True);
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task ConcurrencyAndGeneration_DoubleClickStopDuringStartRestartAllDuringRealmRestartAndCancelAsync()
+    {
+        // 1. Double-click on same realm start: second call immediately receives 409 operationInProgress.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            env.SetDirective("s9", "start-delay-ms", "900");
+            var firstTask = env.Launcher.StartRealmOutcomeAsync("s9");
+            await Task.Delay(120).ConfigureAwait(false);
+
+            var secondOutcome = await env.Launcher.StartRealmOutcomeAsync("s9").ConfigureAwait(false);
+            var duplicateRestartOutcome = await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false);
+
+            Assert.That(secondOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(secondOutcome.HttpStatusCode, Is.EqualTo(409));
+            Assert.That(secondOutcome.MessageKey, Is.EqualTo("operationInProgress"));
+            Assert.That(duplicateRestartOutcome.HttpStatusCode, Is.EqualTo(409));
+
+            var firstOutcome = await firstTask.ConfigureAwait(false);
+            Assert.That(firstOutcome.State, Is.EqualTo(RealmOperationState.Done));
+            Assert.That((await env.ReadEventsAsync("s9").ConfigureAwait(false)).Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)), Is.EqualTo(1));
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // 2. Stop during start: aborts start cleanly, stops child process, leaves zero orphan S9 processes.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            env.SetDirective("s9", "start-delay-ms", "2000");
+            var startTask = env.Launcher.StartRealmOutcomeAsync("s9");
+            await Task.Delay(150).ConfigureAwait(false);
+
+            var stopOutcome = await env.Launcher.StopRealmOutcomeAsync("s9").ConfigureAwait(false);
+            var startOutcome = await startTask.ConfigureAwait(false);
+
+            Assert.That(stopOutcome.State, Is.EqualTo(RealmOperationState.Done));
+            Assert.That(startOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(startOutcome.MessageKey, Is.EqualTo("cancelled"));
+
+            await Task.Delay(250).ConfigureAwait(false);
+            Assert.That(await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s9"), CancellationToken.None).ConfigureAwait(false), Is.False, "Stopped start must leave no orphan S9 listener");
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // 3. Restart-all during realm restart: _lifecycleLock coordinates cleanly; both finish without deadlock and final PIDs are fresh.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var initialS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var initialS9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            env.SetDirective("s9", "save-delay-ms", "450");
+            env.SetDirective("s9", "start-delay-ms", "200");
+            var realmRestartTask = env.Http.PostAsJsonAsync("/api/control/realms/s9/restart", new { });
+            await Task.Delay(120).ConfigureAwait(false);
+            var hostRestartTask = env.Http.PostAsJsonAsync("/api/control/restart", new { });
+
+            using var realmResp = await realmRestartTask.ConfigureAwait(false);
+            using var hostResp = await hostRestartTask.ConfigureAwait(false);
+
+            Assert.That(hostResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), await hostResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+            Assert.That((int)realmResp.StatusCode, Is.AnyOf(200, 409), "In-flight realm restart either completed before host restart or was cleanly superseded");
+
+            Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.Not.EqualTo(initialS6Pid));
+            Assert.That(await env.QueryLiveAdminPidAsync("s9").ConfigureAwait(false), Is.Not.EqualTo(initialS9Pid));
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // 4. Cancelled caller CancellationToken: releases slot & _lifecycleLock so next start succeeds cleanly.
+        await using (var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false))
+        {
+            env.SetDirective("s9", "start-delay-ms", "2000");
+            using var cts = new CancellationTokenSource(120);
+            Assert.CatchAsync<OperationCanceledException>(async () => await env.Launcher.StartRealmOutcomeAsync("s9", cts.Token).ConfigureAwait(false));
+
+            await Task.Delay(150).ConfigureAwait(false);
+            env.ClearDirective("s9", "start-delay-ms");
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            var cleanupStop = await env.Launcher.StopRealmOutcomeAsync("s9").ConfigureAwait(false);
+            Assert.That(cleanupStop.State, Is.EqualTo(RealmOperationState.Done));
+            var retryOutcome = await env.Launcher.StartRealmOutcomeAsync("s9").ConfigureAwait(false);
+            Assert.That(retryOutcome.State, Is.EqualTo(RealmOperationState.Done), "Cancelled prior call must never poison slot or lock");
+
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+    }
+
+    [Test]
+    public async Task RealPostgres_LauncherRestartsPreserveDataAndStopCleanlyAsync()
+    {
+        var pgBin = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES_BIN");
+        if (string.IsNullOrWhiteSpace(pgBin) || !Directory.Exists(pgBin))
+        {
+            Assert.Ignore("Set HNMO_TEST_POSTGRES_BIN to a PostgreSQL bin folder (initdb, pg_ctl, psql) to run real-PostgreSQL lifecycle tests.");
+            return;
+        }
+
+        GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
+        GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(120);
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, realPostgresBinDir: pgBin).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var postmasterBefore = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
+        var pgPidBefore = postmasterBefore.Split('\n')[0].Trim();
+
+        // Create and verify real PostgreSQL table & row in hnmo.
+        await env.RunRealPsqlAsync("hnmo", "CREATE TABLE IF NOT EXISTS i264_probe (id INT PRIMARY KEY, note TEXT); INSERT INTO i264_probe VALUES (1, 'survives') ON CONFLICT DO NOTHING;").ConfigureAwait(false);
+
+        // Restart S6 then S9 cleanly while real PostgreSQL stays up continuously.
+        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var postmasterAfter = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
+        Assert.That(postmasterAfter.Split('\n')[0].Trim(), Is.EqualTo(pgPidBefore), "Real PostgreSQL postmaster PID must stay unchanged across realm restarts");
+
+        var note = (await env.RunRealPsqlAsync("hnmo", "SELECT note FROM i264_probe WHERE id = 1;").ConfigureAwait(false)).Trim();
+        Assert.That(note, Is.EqualTo("survives"));
+
+        // Stopping S6 alone keeps real PostgreSQL alive.
+        Assert.That((await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That((await env.RunRealPsqlAsync("hnmo", "SELECT note FROM i264_probe WHERE id = 1;").ConfigureAwait(false)).Trim(), Is.EqualTo("survives"));
+
+        // Stopping whole host exits pg_ctl cleanly (code 0).
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "postmaster.pid")), Is.False, "Real PostgreSQL stopped cleanly on host stop");
+    }
+
+    [Test]
+    public async Task HttpClientDisconnectDuringRestart_StillCompletesRestartAndLeavesSeasonSixRunningAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        using (var warm = await env.Http.GetAsync("/api/control/logs").ConfigureAwait(false))
+        {
+            Assert.That(warm.IsSuccessStatusCode, Is.True);
+        }
+
+        env.SetDirective("s6", "save-delay-ms", "1500");
+
+        // Simulate closing the browser tab right after hitting Restart S6: HTTP request cancels mid-stop!
+        using (var httpAbortCts = new CancellationTokenSource(500))
+        {
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await env.Http.PostAsJsonAsync("/api/control/realms/s6/restart", new { }, httpAbortCts.Token).ConfigureAwait(false));
+        }
+
+        // Wait cleanly until S6 finishes stopping cleanly AND starting a replacement process.
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(25);
+        var restarted = false;
+        while (DateTime.UtcNow < deadline)
+        {
+            var events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            if (events.Contains($"SAVED:{oldS6Pid}")
+                && events.Contains($"EXITED:{oldS6Pid}:0")
+                && events.Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)) >= 2
+                && await GameLauncher.IsPortOpenAsync(env.ConnectPortFor("s6"), CancellationToken.None).ConfigureAwait(false))
+            {
+                restarted = true;
+                break;
+            }
+
+            await Task.Delay(100).ConfigureAwait(false);
+        }
+
+        Assert.That(restarted, Is.True, "Disconnecting HTTP caller mid-restart must NOT leave S6 stopped or half-restarted.");
+        var newS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        Assert.That(newS6Pid, Is.Not.EqualTo(oldS6Pid));
+        Assert.That(ProcessAlive(newS6Pid), Is.True);
+        Assert.That(env.Launcher.DownReason, Is.Null, "Completed restart must clear DownReason.");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    [Test]
+    public async Task CheckStartRealm_EvaluatesInsideLifecycleLock_RejectsStaleDisabledStartAsync()
+    {
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        // Stop S6 first while keeping S9 up.
+        Assert.That((await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var eventsBefore = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+
+        // Hold _lifecycleLock via an S9 restart whose graceful shutdown saves for 800ms.
+        env.SetDirective("s9", "save-delay-ms", "800");
+        var holdLockTask = env.Launcher.RestartRealmOutcomeAsync("s9");
+        await Task.Delay(120).ConfigureAwait(false);
+
+        // Launch StartRealm("s6") while S6 is STILL enabled in settings: it must wait on _lifecycleLock.
+        var s6StartTask = env.Launcher.StartRealmOutcomeAsync("s6");
+        await Task.Delay(100).ConfigureAwait(false);
+
+        // Disable S6 on disk while S9 restart STILL holds _lifecycleLock!
+        var settingsPath = Path.Combine(env.SaveDir, HostSettingsStore.FileName);
+        var current = HostSettingsStore.TryLoad(settingsPath)!;
+        current.SeasonSixEnabled = false;
+        current.SeasonNineEnabled = true;
+        HostSettingsStore.Save(settingsPath, current);
+
+        Assert.That((await holdLockTask.ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var s6StartOutcome = await s6StartTask.ConfigureAwait(false);
+
+        Assert.That(s6StartOutcome.State, Is.EqualTo(RealmOperationState.Failed));
+        Assert.That(s6StartOutcome.MessageKey, Is.EqualTo("seasonDisabled"), "CheckStartRealm must evaluate inside _lifecycleLock against latest settings.");
+        var eventsAfter = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+        Assert.That(eventsAfter.Count, Is.EqualTo(eventsBefore.Count), "Disabled S6 must NOT spawn after concurrent setting change.");
+
+        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+    }
+
+    private static bool ProcessAlive(int pid)
+    {
+        try
+        {
+            using var p = Process.GetProcessById(pid);
+            return !p.HasExited;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
+    }
+
+    internal sealed class TestHostEnv : IAsyncDisposable
+    {
+        private readonly WebApplication _app;
+        private readonly HttpClient _upstream;
+        private readonly LauncherOptions _options;
+        private readonly int _baseConnectPort;
+        private readonly int _baseAdminPort;
+        private readonly bool _usesRealPostgres;
+
+        private TestHostEnv(
+            string rootDir,
+            string saveDir,
+            string serverDir,
+            string postgresDir,
+            int baseConnectPort,
+            int baseAdminPort,
+            bool usesRealPostgres,
+            LauncherOptions options,
+            GameLauncher launcher,
+            WebApplication app,
+            HttpClient upstream,
+            HttpClient http)
+        {
+            this.RootDir = rootDir;
+            this.SaveDir = saveDir;
+            this.ServerDir = serverDir;
+            this.PostgresDir = postgresDir;
+            this._baseConnectPort = baseConnectPort;
+            this._baseAdminPort = baseAdminPort;
+            this._usesRealPostgres = usesRealPostgres;
+            this._options = options;
+            this.Launcher = launcher;
+            this._app = app;
+            this._upstream = upstream;
+            this.Http = http;
+        }
+
+        public string RootDir { get; }
+        public string SaveDir { get; }
+        public string ServerDir { get; }
+        public string PostgresDir { get; }
+        public GameLauncher Launcher { get; }
+        public HttpClient Http { get; }
+        public LauncherOptions Options => this._options;
+
+        public int ConnectPortFor(string season) => season switch
+        {
+            "s9" => this._baseConnectPort + 100,
+            "arena" => this._baseConnectPort + 200,
+            "classic" => this._baseConnectPort + 300,
+            _ => this._baseConnectPort,
+        };
+
+        public int AdminPortFor(string season) => season switch
+        {
+            "s9" => this._baseAdminPort + 1,
+            "arena" => this._baseAdminPort + 2,
+            "classic" => this._baseAdminPort + 3,
+            _ => this._baseAdminPort,
+        };
+
+        public void SetDirective(string season, string key, string value)
+            => File.WriteAllText(Path.Combine(this.ServerDir, $"{season}.{key}"), value);
+
+        public void ClearDirective(string season, string key)
+        {
+            var path = Path.Combine(this.ServerDir, $"{season}.{key}");
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+
+        public async Task<int> ReadCurrentPidAsync(string season)
+        {
+            var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (File.Exists(pidFile) && int.TryParse((await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim(), out var pid))
+                {
+                    return pid;
+                }
+
+                await Task.Delay(30).ConfigureAwait(false);
+            }
+
+            throw new AssertionException($"Missing {pidFile}");
+        }
+
+        public Task<List<string>> ReadEventsAsync(string season)
+            => ReadLogLinesSharedAsync(Path.Combine(this.ServerDir, $"{season}.events.log"));
+
+        public Task<List<string>> ReadPgEventsAsync()
+            => ReadLogLinesSharedAsync(Path.Combine(this.SaveDir, "database", "pg.events.log"));
+
+        private static async Task<List<string>> ReadLogLinesSharedAsync(string path)
+        {
+            if (!File.Exists(path))
+            {
+                return [];
+            }
+
+            for (var attempt = 0; attempt < 10; attempt++)
+            {
+                try
+                {
+                    await using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var sr = new StreamReader(fs);
+                    var lines = new List<string>();
+                    while (await sr.ReadLineAsync().ConfigureAwait(false) is { } line)
+                    {
+                        lines.Add(line);
+                    }
+
+                    return lines;
+                }
+                catch (IOException) when (attempt < 9)
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+            }
+
+            return [];
+        }
+
+        public async Task<int?> QueryLiveAdminPidAsync(string season)
+        {
+            try
+            {
+                using var resp = await this.Http.GetAsync($"http://127.0.0.1:{this.AdminPortFor(season)}/api/internal/endpoints").ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode)
+                {
+                    return null;
+                }
+
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                return doc.RootElement.GetProperty("processId").GetInt32();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        public async Task<string> RunRealPsqlAsync(string database, string sql)
+        {
+            var psi = new ProcessStartInfo(Path.Combine(this.PostgresDir, OperatingSystem.IsWindows() ? "psql.exe" : "psql"))
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            psi.ArgumentList.Add("-h");
+            psi.ArgumentList.Add("127.0.0.1");
+            psi.ArgumentList.Add("-p");
+            psi.ArgumentList.Add(this._options.DatabasePort.ToString());
+            psi.ArgumentList.Add("-U");
+            psi.ArgumentList.Add("postgres");
+            psi.ArgumentList.Add("-d");
+            psi.ArgumentList.Add(database);
+            psi.ArgumentList.Add("-t");
+            psi.ArgumentList.Add("-A");
+            psi.ArgumentList.Add("-v");
+            psi.ArgumentList.Add("ON_ERROR_STOP=1");
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(sql);
+            psi.Environment["PGPASSWORD"] = this._options.DatabasePassword;
+            using var proc = Process.Start(psi)!;
+            var stdout = await proc.StandardOutput.ReadToEndAsync().ConfigureAwait(false);
+            var stderr = await proc.StandardError.ReadToEndAsync().ConfigureAwait(false);
+            await proc.WaitForExitAsync().ConfigureAwait(false);
+            Assert.That(proc.ExitCode, Is.EqualTo(0), $"psql failed: {stderr} {stdout}");
+            return stdout;
+        }
+
+        public static async Task<TestHostEnv> CreateAsync(
+            bool s6Enabled,
+            bool s9Enabled,
+            bool arenaEnabled,
+            bool s9DataAvailable = true,
+            string? realPostgresBinDir = null,
+            bool hubLinked = true,
+            bool classicEnabled = false)
+        {
+            var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
+            var saveDir = Path.Combine(rootDir, "save");
+            var serverDir = Path.Combine(rootDir, "server");
+            var publicDir = Path.Combine(rootDir, "public");
+            var fakePgDir = Path.Combine(rootDir, "postgres", "bin");
+            Directory.CreateDirectory(saveDir);
+            Directory.CreateDirectory(serverDir);
+            Directory.CreateDirectory(publicDir);
+
+            var fakeBuildDir = LocateFakeRealmHostBuildDir();
+            CopyFakeRuntime(fakeBuildDir, serverDir, "FakeRealmHost");
+            var postgresDir = realPostgresBinDir ?? fakePgDir;
+            if (realPostgresBinDir is null)
+            {
+                Directory.CreateDirectory(fakePgDir);
+                CopyFakeRuntime(fakeBuildDir, fakePgDir, "pg_ctl");
+                CopyFakeRuntime(fakeBuildDir, fakePgDir, "initdb");
+                CopyFakeRuntime(fakeBuildDir, fakePgDir, "psql");
+            }
+
+            var baseConnectPort = ReserveFreePortBlock([0, 100, 200, 300]);
+            var baseAdminPort = ReserveFreePortBlock([0, 1, 2, 3]);
+            var dbPort = ReserveFreePortBlock([0]);
+            var settingsPath = Path.Combine(saveDir, HostSettingsStore.FileName);
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                ConnectServerPort = baseConnectPort,
+                AdminPort = baseAdminPort,
+                DatabasePort = dbPort,
+                SeasonSixEnabled = s6Enabled,
+                SeasonNineEnabled = s9Enabled,
+                ArenaEnabled = arenaEnabled,
+                ClassicEnabled = classicEnabled,
+            });
+
+            var options = new LauncherOptions
+            {
+                Enabled = true,
+                SavePath = saveDir,
+                ServerPath = serverDir,
+                ServerProgram = "FakeRealmHost",
+                PostgresPath = postgresDir,
+                DatabasePort = dbPort,
+                DatabasePassword = "test-db-password",
+                SettingsFilePath = settingsPath,
+                HostSetupToken = "test-host-token",
+                AdminUrl = $"http://127.0.0.1:{baseAdminPort}",
+                ConnectServerPort = baseConnectPort,
+                SeasonSixEnabled = s6Enabled,
+                SeasonNineEnabled = s9Enabled,
+                ArenaEnabled = arenaEnabled,
+                ClassicEnabled = classicEnabled,
+                SeasonNineDataAvailable = s9DataAvailable,
+            };
+
+            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            if (hubLinked)
+            {
+                launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");
+            }
+            var builder = WebApplication.CreateBuilder();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            builder.Services.AddRateLimiter(r => r.AddFixedWindowLimiter("per-visitor", l => { l.PermitLimit = 200; l.Window = TimeSpan.FromMinutes(1); }));
+            var app = builder.Build();
+            app.UseRateLimiter();
+            var upstream = new HttpClient();
+            ControlEndpoints.Map(app, launcher, null, options, rootDir, publicDir, upstream, NullLogger.Instance);
+            await app.StartAsync().ConfigureAwait(false);
+
+            var http = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+            http.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
+            return new TestHostEnv(rootDir, saveDir, serverDir, postgresDir, baseConnectPort, baseAdminPort, realPostgresBinDir is not null, options, launcher, app, upstream, http);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            foreach (var season in new[] { "s6", "s9", "arena", "classic" })
+            {
+                var eventsFile = Path.Combine(this.ServerDir, $"{season}.events.log");
+                if (!File.Exists(eventsFile))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    foreach (var line in await File.ReadAllLinesAsync(eventsFile).ConfigureAwait(false))
+                    {
+                        if (line.StartsWith("STARTED:", StringComparison.Ordinal)
+                            && int.TryParse(line.Split(':')[1], out var pid))
+                        {
+                            try
+                            {
+                                using var p = Process.GetProcessById(pid);
+                                if (!p.HasExited)
+                                {
+                                    p.Kill(entireProcessTree: true);
+                                    await p.WaitForExitAsync().ConfigureAwait(false);
+                                }
+                            }
+                            catch
+                            {
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            try
+            {
+                await this.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+            }
+
+            if (this._usesRealPostgres && File.Exists(Path.Combine(this.SaveDir, "database", "postmaster.pid")))
+            {
+                try
+                {
+                    using var p = Process.Start(new ProcessStartInfo(
+                        Path.Combine(this.PostgresDir, OperatingSystem.IsWindows() ? "pg_ctl.exe" : "pg_ctl"),
+                        ["stop", "-D", Path.Combine(this.SaveDir, "database"), "-m", "immediate", "-w", "-t", "5"])
+                    {
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    });
+                    p?.WaitForExit(10_000);
+                }
+                catch
+                {
+                }
+            }
+
+            this.Http.Dispose();
+            this._upstream.Dispose();
+            await this._app.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                if (Directory.Exists(this.RootDir))
+                {
+                    Directory.Delete(this.RootDir, recursive: true);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private static string LocateFakeRealmHostBuildDir()
+        {
+            var projectDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", ".."));
+            var tfm = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)).Name;
+            var config = new DirectoryInfo(Path.GetDirectoryName(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))!).Name;
+            var preferred = Path.Combine(projectDir, "FakeRealmHost", "bin", config, tfm);
+            if (File.Exists(Path.Combine(preferred, "FakeRealmHost.dll")))
+            {
+                return preferred;
+            }
+
+            var fallback = Directory.EnumerateFiles(Path.Combine(projectDir, "FakeRealmHost", "bin"), "FakeRealmHost.dll", SearchOption.AllDirectories).First();
+            return Path.GetDirectoryName(fallback)!;
+        }
+
+        private static void CopyFakeRuntime(string buildDir, string destDir, string targetExeBaseName)
+        {
+            foreach (var asset in new[] { "FakeRealmHost.dll", "FakeRealmHost.deps.json", "FakeRealmHost.runtimeconfig.json" })
+            {
+                var src = Path.Combine(buildDir, asset);
+                if (File.Exists(src))
+                {
+                    File.Copy(src, Path.Combine(destDir, asset), overwrite: true);
+                }
+            }
+
+            var exeExt = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+            var srcExe = Path.Combine(buildDir, "FakeRealmHost" + exeExt);
+            File.Copy(srcExe, Path.Combine(destDir, targetExeBaseName + exeExt), overwrite: true);
+        }
+
+        private static int ReserveFreePortBlock(int[] offsets)
+        {
+            for (var attempt = 0; attempt < 200; attempt++)
+            {
+                var candidate = 47000 + Random.Shared.Next(0, 12000);
+                var bound = new List<TcpListener>();
+                try
+                {
+                    foreach (var offset in offsets)
+                    {
+                        var listener = new TcpListener(IPAddress.Loopback, candidate + offset);
+                        listener.Start();
+                        bound.Add(listener);
+                    }
+
+                    return candidate;
+                }
+                catch (SocketException)
+                {
+                }
+                finally
+                {
+                    foreach (var listener in bound)
+                    {
+                        listener.Stop();
+                    }
+                }
+            }
+
+            throw new InvalidOperationException("Could not reserve a free port block for lifecycle test.");
+        }
+    }
+}

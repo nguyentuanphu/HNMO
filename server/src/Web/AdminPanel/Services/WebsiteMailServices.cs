@@ -23,7 +23,8 @@ internal static class WebsiteMailServices
             HnmoStateStore.Open(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName))!,
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.TryAddSingleton(provider => new WebsiteEmailChallengeStore(
-            HnmoPlayerStateRowStoreRegistry.GetBackend(provider.GetRequiredService<WebsiteMailSettingsStore>().StatePath),
+            provider.GetService<ISharedPersistenceContextProvider>()?.RowBackend
+                ?? HnmoPlayerStateRowStoreRegistry.GetBackend(provider.GetRequiredService<WebsiteMailSettingsStore>().StatePath),
             provider.GetRequiredService<IDataProtectionProvider>()));
         services.TryAddSingleton<IWebsiteConfirmationMail, SmtpWebsiteConfirmationMail>();
     }

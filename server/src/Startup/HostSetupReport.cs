@@ -37,15 +37,25 @@ internal static class HostSetupReport
             servers.Add(context.Id);
         }
 
-        var seasons = new JsonArray { "s6" };
+        var seasons = new JsonArray();
+        if (settings is null || settings.SeasonSixEnabled)
+        {
+            seasons.Add(HnmoSeasonInstance.SeasonSix);
+        }
+
         if (settings?.SeasonNineEnabled == true)
         {
-            seasons.Add("s9");
+            seasons.Add(HnmoSeasonInstance.SeasonNine);
         }
 
         if (settings?.ArenaEnabled == true)
         {
-            seasons.Add("arena");
+            seasons.Add(HnmoSeasonInstance.Arena);
+        }
+
+        if (settings?.ClassicEnabled == true)
+        {
+            seasons.Add(HnmoSeasonInstance.Classic);
         }
 
         return new JsonObject

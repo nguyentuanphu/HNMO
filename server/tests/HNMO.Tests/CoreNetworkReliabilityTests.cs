@@ -291,10 +291,113 @@ public class CoreNetworkReliabilityTests
         Assert.That(captured, Is.TypeOf<InvalidBlockSizeException>());
     }
 
-    private sealed class ExposedSimpleModulusDecryptor(PipeReader source)
-        : PipelinedSimpleModulusDecryptor(source, DefaultServerKey)
+    /// <summary>
+    /// Verifies that <see cref="PipelinedSimpleModulusDecryptor"/> rejects 1–2 byte <c>0xC1</c>/<c>0xC3</c> frames
+    /// and empty <c>0xC4</c> frames cleanly without <see cref="ArgumentOutOfRangeException"/> even when invoked directly.
+    /// </summary>
+    /// <param name="rawFrame">The malformed frame bytes.</param>
+    /// <returns>The async task.</returns>
+    [TestCase(new byte[] { 0xC1 })]
+    [TestCase(new byte[] { 0xC1, 0x02 })]
+    [TestCase(new byte[] { 0xC3 })]
+    [TestCase(new byte[] { 0xC3, 0x02 })]
+    [TestCase(new byte[] { 0xC3, 0x02, 0x00 })]
+    [TestCase(new byte[] { 0xC4, 0x00, 0x03 })]
+    public async Task SimpleModulusDecryptor_DirectReadPacket_RejectsShortAndEmptyFramesCleanlyAsync(byte[] rawFrame)
     {
-        public ValueTask<bool> InvokeReadPacketAsync(ReadOnlySequence<byte> packet) => this.ReadPacketAsync(packet);
+        var pipe = new Pipe();
+        var decryptor = new ExposedSimpleModulusDecryptor(pipe.Reader);
+
+        Exception? captured = null;
+        try
+        {
+            await decryptor.InvokeReadPacketAsync(new ReadOnlySequence<byte>(rawFrame)).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            captured = ex;
+        }
+        finally
+        {
+            await pipe.Writer.CompleteAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(captured, Is.TypeOf<InvalidBlockSizeException>());
+    }
+
+    /// <summary>
+    /// Verifies that a <see cref="Connection"/> wrapped in <see cref="PipelinedDecryptor"/> closes only the offending
+    /// connection gracefully on a forged <c>Variant.New</c> <c>blockSize == 0</c> (<c>0xC3</c> or <c>0xC4</c>) frame
+    /// without affecting a sibling connection.
+    /// </summary>
+    /// <param name="packetType">The encrypted packet header (<c>0xC3</c> or <c>0xC4</c>).</param>
+    /// <returns>The async task.</returns>
+    [TestCase((byte)0xC3)]
+    [TestCase((byte)0xC4)]
+    public async Task SimpleModulusDecryptor_ConnectionWithPipelinedDecryptor_ClosesSingleConnectionOnZeroBlockSizeWithoutAffectingSiblingAsync(byte packetType)
+    {
+        var plainPipe = new Pipe();
+        var encryptor = new PipelinedSimpleModulusEncryptor(plainPipe.Writer, PipelinedSimpleModulusEncryptor.DefaultClientKey);
+        byte[] sourcePacket = packetType == 0xC4
+            ? [0xC4, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+            : [0xC3, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+        await encryptor.Writer.WriteAsync(sourcePacket).ConfigureAwait(false);
+        await encryptor.Writer.CompleteAsync().ConfigureAwait(false);
+        var forged = await ReadAllBytesAsync(plainPipe.Reader).WaitAsync(TestTimeout).ConfigureAwait(false);
+        var checksum = forged[^1];
+        forged[^2] = (byte)(0x00 ^ checksum ^ 0x3D);
+
+        var attackerDuplex = new DuplexPipe();
+        using var attackerConn = new Connection(
+            attackerDuplex,
+            new PipelinedDecryptor(attackerDuplex.ReceivePipe.Reader),
+            null,
+            NullLogger<Connection>.Instance);
+        Exception? malformedException = null;
+        attackerConn.MalformedPacketReceived += ex => malformedException = ex;
+        var attackerTask = attackerConn.BeginReceiveAsync();
+
+        var cleanDuplex = new DuplexPipe();
+        using var cleanConn = new Connection(
+            cleanDuplex,
+            new PipelinedDecryptor(cleanDuplex.ReceivePipe.Reader),
+            null,
+            NullLogger<Connection>.Instance);
+        var cleanReceived = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        cleanConn.PacketReceived += seq =>
+        {
+            cleanReceived.TrySetResult(seq.ToArray());
+            return ValueTask.CompletedTask;
+        };
+        var cleanTask = cleanConn.BeginReceiveAsync();
+
+        try
+        {
+            await attackerDuplex.ReceivePipe.Writer.WriteAsync(forged).ConfigureAwait(false);
+            await WaitUntilAsync(() => !attackerConn.Connected).ConfigureAwait(false);
+            await attackerTask.WaitAsync(TestTimeout).ConfigureAwait(false);
+
+            Assert.That(attackerConn.Connected, Is.False);
+            Assert.That(malformedException, Is.TypeOf<InvalidBlockSizeException>());
+
+            var cleanClientOut = new Pipe();
+            var cleanEncryptor = new PipelinedXor32Encryptor(new PipelinedSimpleModulusEncryptor(cleanClientOut.Writer, PipelinedSimpleModulusEncryptor.DefaultClientKey).Writer);
+            var validPacket = new byte[] { 0xC3, 0x06, 0x11, 0x01, 0x02, 0x03 };
+            await cleanEncryptor.Writer.WriteAsync(validPacket).ConfigureAwait(false);
+            await cleanEncryptor.Writer.CompleteAsync().ConfigureAwait(false);
+            var wireBytes = await ReadAllBytesAsync(cleanClientOut.Reader).WaitAsync(TestTimeout).ConfigureAwait(false);
+            await cleanDuplex.ReceivePipe.Writer.WriteAsync(wireBytes).ConfigureAwait(false);
+
+            var delivered = await cleanReceived.Task.WaitAsync(TestTimeout).ConfigureAwait(false);
+            Assert.That(delivered, Is.EqualTo(validPacket));
+            Assert.That(cleanConn.Connected, Is.True);
+        }
+        finally
+        {
+            await cleanDuplex.ReceivePipe.Writer.CompleteAsync().ConfigureAwait(false);
+            await cleanConn.DisconnectAsync().ConfigureAwait(false);
+            await cleanTask.WaitAsync(TestTimeout).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -702,5 +805,11 @@ public class CoreNetworkReliabilityTests
             this._observers.Remove(observer);
             return ValueTask.CompletedTask;
         }
+    }
+
+    private sealed class ExposedSimpleModulusDecryptor(PipeReader source)
+        : PipelinedSimpleModulusDecryptor(source, DefaultServerKey)
+    {
+        public ValueTask<bool> InvokeReadPacketAsync(ReadOnlySequence<byte> packet) => this.ReadPacketAsync(packet);
     }
 }

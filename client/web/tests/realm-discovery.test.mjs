@@ -3,6 +3,7 @@
 // the 5 s freshness, the 60 s stale display, 404/503/offline/bad answers, port and duplicate checks, late answers, and
 // that nothing is ever dialed from the loading, unknown or stale states.
 // Run: node --test client/web/tests/*.test.mjs (after npm run build).
+import fs from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const load = (file) => import(pathToFileURL(path.resolve(__dirname, '../public/js/net', file)).href);
-const { RealmDiscovery, parseSeasons, routeOf, validPort } = await load('realmDiscovery.js');
+const { INITIAL_DISCOVERY_BUDGET_MS, RealmDiscovery, parseSeasons, parseSeasonSix, refreshInitialDiscovery, routeOf, validPort } = await load('realmDiscovery.js');
 const { RealmServers, realmOfServer } = await load('realmServers.js');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -383,4 +384,93 @@ test('Season 6.3 servers pick at once without any check', async () => {
   assert.equal((await source.choice).id, 0);
   assert.equal(calls.length, before);
   source.dispose();
+});
+
+test('parseSeasonSix and RealmDiscovery hide S6 when s6 is false and discover classic cleanly', async () => {
+  assert.deepEqual(parseSeasonSix({ s6: false, connect: { s6: null, s9: 44506, arena: null, classic: 44706 } }), { kind: 'disabled' });
+  assert.deepEqual(parseSeasonSix({ connect: { s6: 44406, s9: 44506, arena: null } }), { kind: 'active', port: 44406 });
+  assert.deepEqual(
+    parseSeasons({ s6: false, connect: { s6: null, s9: 44506, arena: null, classic: 44706 } }),
+    {
+      s9: { kind: 'active', port: 44506 },
+      arena: { kind: 'disabled' },
+      classic: { kind: 'active', port: 44706 },
+    },
+  );
+
+  const { clock, discovery } = setup([json({ s6: false, connect: { s6: null, s9: null, arena: null, classic: 44706 } })]);
+  await discovery.refresh();
+  await clock.advance(0);
+  assert.deepEqual(discovery.seasonSixView(), { state: 'disabled', stale: false });
+  assert.deepEqual(discovery.view('classic'), { state: 'active', port: 44706, stale: false });
+  assert.deepEqual(discovery.view('s9'), { state: 'disabled', stale: false });
+});
+
+test('S9-only mode: s6 disabled disables 44406, resolves S9 route without collision, and auto-picks single S9 server', async () => {
+  const s9Payload = { s6: false, s9: true, connect: { s6: null, s9: 44506, arena: null } };
+  assert.deepEqual(parseSeasonSix(s9Payload), { kind: 'disabled' });
+  const parsed = parseSeasons(s9Payload);
+  assert.deepEqual(parsed, { s9: { kind: 'active', port: 44506 }, arena: { kind: 'disabled' } });
+
+  const env = setup([json(s9Payload)]);
+  await env.discovery.refresh();
+  assert.deepEqual(env.discovery.seasonSixView(), { state: 'disabled', stale: false });
+
+  const disabledS6Route = { host: 'h', port: 0 };
+  const route = routeOf({ kind: 'active', port: 44506 }, disabledS6Route);
+  assert.deepEqual(route, { host: 'h', port: 44506 });
+
+  const source = new RealmServers({
+    discovery: env.discovery,
+    seasonSix: disabledS6Route,
+    base: [],
+    loadRealm: (_key, r) => Promise.resolve([server(7, { connect: r, season: 's9' })]),
+  });
+  await env.clock.advance(0);
+  await env.clock.advance(0);
+  assert.deepEqual(source.seasonSix(), { state: 'disabled', stale: false, reason: undefined });
+  assert.equal(source.decided, true);
+  assert.equal((await source.choice).season, 's9');
+  assert.equal((await source.choice).connect.port, 44506);
+  source.dispose();
+});
+
+test('main.ts does not block the start screen on an unbounded discovery.refresh() wait', () => {
+  const mainPath = path.resolve(__dirname, '../src/main.ts');
+  const mainSrc = fs.readFileSync(mainPath, 'utf8');
+  assert.doesNotMatch(
+    mainSrc,
+    /await\s+discovery\.refresh\(\)\s*;/,
+    'main.ts must bound initial discovery wait so a hung /data/seasons.json never stalls the start screen for 8.5 s',
+  );
+  assert.match(mainSrc, /refreshInitialDiscovery\(discovery\)/);
+});
+
+test('refreshInitialDiscovery bounds hung discovery at <=800ms, returns immediately when S6 is disabled, and never rejects', async () => {
+  const clock = makeClock();
+  const delay = (ms) => new Promise((resolve) => clock.after(ms, resolve));
+
+  // 1. Hung /data/seasons.json settles cleanly at INITIAL_DISCOVERY_BUDGET_MS (800ms) while letting background refresh run.
+  const hangEnv = setup([hang]);
+  let settled = false;
+  const boundedWait = refreshInitialDiscovery(hangEnv.discovery, INITIAL_DISCOVERY_BUDGET_MS, delay)
+    .then(() => { settled = true; });
+  await clock.advance(INITIAL_DISCOVERY_BUDGET_MS - 1);
+  assert.equal(settled, false);
+  await clock.advance(1);
+  assert.equal(settled, true);
+  assert.equal(hangEnv.calls.length, 1);
+
+  // 2. Fast response (e.g. S6 disabled / S9-only) completes immediately without consuming the timeout budget.
+  const fastEnv = setup([json({ s6: false, s9: true, connect: { s6: null, s9: 44506, arena: null } })]);
+  let fastDone = false;
+  const fastWait = refreshInitialDiscovery(fastEnv.discovery, INITIAL_DISCOVERY_BUDGET_MS, delay)
+    .then(() => { fastDone = true; });
+  await tick();
+  assert.equal(fastDone, true);
+  assert.deepEqual(fastEnv.discovery.seasonSixView(), { state: 'disabled', stale: false });
+  await fastWait;
+
+  // 3. Rejection inside discovery.refresh() is caught silently so startup still renders the start screen.
+  await assert.doesNotReject(() => refreshInitialDiscovery({ refresh: () => Promise.reject(new Error('network boom')) }, 50, delay));
 });

@@ -2,6 +2,9 @@ export type DownloadStatusLanguage = 'en' | 'vi';
 
 export interface DownloadStatusState {
   client: boolean;
+  clientMacos?: boolean;
+  clientMacosComingSoon?: boolean;
+  clientMacosMessage?: string | null;
   server: boolean;
   windows: boolean;
   macos: boolean;
@@ -19,6 +22,9 @@ export interface DownloadStatusNotice {
 
 const DEFAULT_STATUS: DownloadStatusState = {
   client: true,
+  clientMacos: false,
+  clientMacosComingSoon: false,
+  clientMacosMessage: null,
   server: true,
   windows: true,
   macos: true,
@@ -44,13 +50,20 @@ export function parseDownloadStatus(raw: unknown): DownloadStatusState {
   }
 
   const record = raw as Record<string, unknown>;
+  const client = record.client !== false;
   const server = record.server !== false;
+  const macosFlag = record.macos !== false;
   const macosComingSoon = record.macosComingSoon === true;
+  const clientMacosComingSoon = record.clientMacosComingSoon === true;
+  const clientMacos = client && macosFlag && !clientMacosComingSoon && record.clientMacos === true;
   return {
-    client: record.client !== false,
+    client,
+    clientMacos,
+    clientMacosComingSoon,
+    clientMacosMessage: clientMacosComingSoon ? (cleanMessage(record.clientMacosMessage) ?? 'macOS version coming soon') : null,
     server,
     windows: server && record.windows !== false,
-    macos: server && record.macos !== false && !macosComingSoon,
+    macos: server && macosFlag && !macosComingSoon,
     macosComingSoon,
     macosMessage: macosComingSoon ? (cleanMessage(record.macosMessage) ?? 'macOS version coming soon') : null,
     linux: server && record.linux !== false,
@@ -65,7 +78,7 @@ export function formatDownloadStatusNotice(
 ): DownloadStatusNotice {
   const vi = lang === 'vi';
   const clientPaused = !status.client;
-  const macosComingSoon = status.macosComingSoon;
+  const macosComingSoon = !status.clientMacos && (status.macosComingSoon || status.clientMacosComingSoon === true);
 
   if (clientPaused) {
     const base = vi

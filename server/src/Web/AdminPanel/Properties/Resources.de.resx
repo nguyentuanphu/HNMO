@@ -2761,7 +2761,7 @@
     <value>Season 9</value>
   </data>
   <data name="SeasonSixButtonHint" xml:space="preserve">
-    <value>Die klassischen Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 6.3.</value>
+    <value>Die Season-6.3-Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 6.3.</value>
   </data>
   <data name="SeasonNineButtonHint" xml:space="preserve">
     <value>Die neueren Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 9.</value>
@@ -2834,6 +2834,9 @@
   </data>
   <data name="SeasonsSaved" xml:space="preserve">
     <value>Season-Einstellungen gespeichert.</value>
+  </data>
+  <data name="SeasonSixRealmRule" xml:space="preserve">
+    <value>Season-6.3-Server. Kann deaktiviert werden, solange ein anderer spielbarer Server aktiv ist (kann nicht ausgeschaltet sein, solange Arena aktiv ist).</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Season-Schalter wurden geändert. Starte HNMO neu, damit der Launcher die aktualisierten Welten startet oder stoppt.</value>
@@ -2936,5 +2939,41 @@
   </data>
   <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
     <value>Wenn HNMO Hub nicht erreichbar ist oder Sie offline sind, melden Sie sich unten mit Ihrem Admin-Benutzernamen und Passwort an.</value>
+  </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Klassischer 4-Klassen-Fortschritt (0.97d)</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Classic 0.97d ist deaktiviert</value>
+  </data>
+  <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
+    <value>Wenn Season 6.3 deaktiviert ist, läuft sie nur im Hintergrund für Admin-Panel und gemeinsame Dienste mit geschlossenen Spielports.</value>
+  </data>
+  <data name="SeasonsBackgroundBadge" xml:space="preserve">
+    <value>Hintergrund</value>
+  </data>
+  <data name="SeasonsHubLinkBannerLabel" xml:space="preserve">
+    <value>HNMO Hub (Google):</value>
+  </data>
+  <data name="SeasonsHubLinkStatusLinked" xml:space="preserve">
+    <value>Verknüpft — alle 4 Seasons kostenlos freigeschaltet.</value>
+  </data>
+  <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
+    <value>Nicht verknüpft — Offline- oder nicht verknüpfte Hosts können jeweils nur 1 spielbare Season starten. Melde dich über HNMO Hub mit Google an, um alle 4 Seasons kostenlos freizuschalten.</value>
+  </data>
+  <data name="SeasonsHubLinkManageCta" xml:space="preserve">
+    <value>Hub-Verknüpfung verwalten</value>
+  </data>
+  <data name="SeasonsHubLinkSignInCta" xml:space="preserve">
+    <value>Mit Google anmelden (HNMO Hub)</value>
+  </data>
+  <data name="SeasonsHubLimitToggleHint" xml:space="preserve">
+    <value>Offline-/Unverknüpft-Limit: Deaktiviere zuerst andere aktive Seasons oder verknüpfe dein HNMO-Hub-Konto (Google), um alle 4 Seasons kostenlos freizuschalten.</value>
+  </data>
+  <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
+    <value>Arena benötigt sowohl Season 6.3 als auch Season 9. Verknüpfe dein HNMO-Hub-Konto (Google), um mehrere Seasons kostenlos gleichzeitig zu starten.</value>
   </data>
 </root>

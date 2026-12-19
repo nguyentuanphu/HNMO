@@ -32,6 +32,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     private readonly IServerProvider _servers;
     private readonly IHostLicenseProvider _licences;
     private readonly ILogger<DeveloperHubWeeklyService> _logger;
+    private readonly Func<bool> _isPrimaryHub;
     private readonly DateTime _startedUtc = DateTime.UtcNow;
 
     /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class.</summary>
@@ -39,17 +40,27 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
     /// <param name="licences">The licence provider.</param>
     /// <param name="logger">The logger.</param>
     public DeveloperHubWeeklyService(IServerProvider servers, IHostLicenseProvider licences, ILogger<DeveloperHubWeeklyService> logger)
+        : this(servers, licences, logger, isPrimaryHub: null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="DeveloperHubWeeklyService"/> class for tests.</summary>
+    /// <param name="servers">The servers of this program.</param>
+    /// <param name="licences">The licence provider.</param>
+    /// <param name="logger">The logger.</param>
+    /// <param name="isPrimaryHub">Optional override determining whether this instance owns folder-wide hub tasks.</param>
+    internal DeveloperHubWeeklyService(IServerProvider servers, IHostLicenseProvider licences, ILogger<DeveloperHubWeeklyService> logger, Func<bool>? isPrimaryHub)
     {
         this._servers = servers;
         this._licences = licences;
         this._logger = logger;
+        this._isPrimaryHub = isPrimaryHub ?? IsPrimaryHubInstance;
     }
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // Only the main program sends (Season 9 and the Arena run in the same folder with the same licence).
-        if (HnmoSeasonInstance.IsSecondary || DeveloperHub.Url.Length == 0)
+        if (DeveloperHub.Url.Length == 0)
         {
             return;
         }
@@ -69,6 +80,10 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         }
     }
 
+    private static bool IsPrimaryHubInstance()
+        => HnmoSeasonInstance.IsPrimaryHubInstance(
+            HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)));
+
     private static DateTime? TryStartTime()
     {
         try
@@ -83,6 +98,12 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
     private async Task RunOnceAsync()
     {
+        // Re-evaluate primary hub dynamically on every tick so disabling S6 at runtime promotes S9 without restart (N5).
+        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
+        {
+            return;
+        }
+
         try
         {
             var now = DateTime.UtcNow;
@@ -261,9 +282,11 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             ["health"] = new JsonObject { ["crashes"] = crashes, ["errors"] = DeveloperHub.TakeErrors(), ["integrity"] = DeveloperHub.Integrity },
             ["features"] = new JsonObject
             {
+                ["season6"] = settings?.SeasonSixEnabled ?? true,
                 ["season9"] = settings?.SeasonNineEnabled == true,
                 ["arena"] = settings?.ArenaEnabled == true,
-                ["expRate"] = first is null ? 0 : (int)Math.Round(first.Configuration.ExperienceRate),
+                ["classic"] = settings?.ClassicEnabled == true,
+                ["expRate"] = settings?.SeasonSixEnabled == false || first is null ? 0 : (int)Math.Round(first.Configuration.ExperienceRate),
                 ["dropRate"] = 0,
                 ["plugins"] = plugins,
             },
