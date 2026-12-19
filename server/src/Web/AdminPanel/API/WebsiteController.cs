@@ -104,14 +104,24 @@ public sealed class WebsiteController(
         var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
         var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
-        var s9Port = connectPort + 100 <= 65535 ? connectPort + 100 : 44506;
+        static int OffsetPort(int basePort, int offset, int fallback) =>
+            basePort + offset is >= 1 and <= 65535 ? basePort + offset : fallback;
+        var s9Port = OffsetPort(connectPort, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
+        var arenaPort = OffsetPort(connectPort, HnmoSeasonInstance.ArenaPortOffset, 44606);
+        var classicPort = OffsetPort(connectPort, HnmoSeasonInstance.ClassicPortOffset, 44706);
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
+        bool IsSeasonOnline(string key, bool allowProcessFallback = false) =>
+            (allowProcessFallback && running.Length > 0 && string.Equals(HnmoSeasonInstance.Current, key, StringComparison.OrdinalIgnoreCase))
+            || worlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && w.IsRunning);
+
         var seasons = new[]
         {
-            new { id = "s6", name = "Season 6.3", port = connectPort, online = running.Length > 0 },
-            new { id = "s9", name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, "s9", StringComparison.OrdinalIgnoreCase)) },
+            new { id = "s6", name = "Season 6.3", port = connectPort, online = IsSeasonOnline("s6", allowProcessFallback: true) || (running.Length > 0 && !worlds.Any()) },
+            new { id = "s9", name = "Season 9", port = s9Port, online = IsSeasonOnline("s9", allowProcessFallback: true) },
+            new { id = "arena", name = "Arena", port = arenaPort, online = IsSeasonOnline("arena", allowProcessFallback: true) },
+            new { id = "classic", name = "Classic 0.97d", port = classicPort, online = IsSeasonOnline("classic") },
         };
 
         return this.Ok(new
@@ -163,20 +173,59 @@ public sealed class WebsiteController(
             : string.Empty;
     }
 
-    private static string ReadAppVersion()
+    /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
+    /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>
+    /// <returns>The resolved semantic version string.</returns>
+    internal static string ReadAppVersion(string? baseDirectory = null)
     {
-        var baseDir = AppContext.BaseDirectory;
-        var versionFile = Path.Combine(baseDir, "VERSION");
-        if (System.IO.File.Exists(versionFile))
+        if (TryReadVersionFromTree(baseDirectory ?? AppContext.BaseDirectory) is { } fromBase)
         {
-            var text = System.IO.File.ReadAllText(versionFile).Trim();
-            if (!string.IsNullOrEmpty(text))
+            return fromBase;
+        }
+
+        if (baseDirectory is null)
+        {
+            if (PackageBuildInfo.Running.Version is { Length: > 0 } runningVersion)
             {
-                return text;
+                return runningVersion;
+            }
+
+            if (TryReadVersionFromTree(Directory.GetCurrentDirectory()) is { } fromCwd)
+            {
+                return fromCwd;
             }
         }
 
         return typeof(WebsiteController).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
+    }
+
+    private static string? TryReadVersionFromTree(string? startDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(startDirectory))
+        {
+            return null;
+        }
+
+        var dir = new DirectoryInfo(Path.GetFullPath(startDirectory));
+        for (var depth = 0; depth < 12 && dir is not null; depth++, dir = dir.Parent)
+        {
+            var versionFile = Path.Combine(dir.FullName, "VERSION");
+            if (System.IO.File.Exists(versionFile))
+            {
+                var text = System.IO.File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+
+            if (PackageBuildInfo.Read(dir.FullName).Version is { Length: > 0 } packageVersion)
+            {
+                return packageVersion;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>
