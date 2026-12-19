@@ -12,10 +12,10 @@
 <PageHelp Text="@Resources.VipManagerHelp" />
 <div class="alert alert-info py-2 mb-3" id="vip-scope-clarity" role="status">
     @this.Name(
-        "Packages saved here apply to this season's realm database. Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (VIP tab, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first.",
-        "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (mục VIP, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước.")
+        "Packages saved here apply to this season's realm database. Players buy VIP with coins (W Coin C, W Coin P, or Goblin Points) on the website Account page (/account.html#vip, offline) or in-game (Alt+U on Web). Buying the same level extends expiry; changing levels requires expiry or admin removal first. Classic 0.97d notes: in-game Web VIP starts hidden/disabled until saved & enabled here; native 0.97d Desktop clients purchase on /account.html#vip while offline; and daily free coins do not apply when the Cash Shop is turned off.",
+        "Các gói lưu ở đây áp dụng cho cơ sở dữ liệu của mùa (season) hiện tại. Người chơi mua VIP bằng coin (W Coin C, W Coin P hoặc Goblin Points) tại trang Tài khoản trên website (/account.html#vip, khi offline) hoặc trong game (Alt+U bản Web). Mua cùng hạng sẽ cộng dồn hạn sử dụng; đổi hạng cần hết hạn hoặc Admin gỡ trước. Lưu ý Classic 0.97d: VIP trong game bản Web mặc định ẩn/tắt cho tới khi lưu & bật tại đây; bản Desktop 0.97d mua tại /account.html#vip khi offline; và coin miễn phí hằng ngày không áp dụng khi tắt Cash Shop.")
 </div>
-@if (this._message is { } message) { <p class="alert alert-info" role="status">@message</p> }
+@if (this._message is { } message) { <p id="vip-status-message" class="alert @(this._messageIsWarning ? "alert-warning" : "alert-info")" role="status">@message</p> }
 @if (this._loading && this._snapshot is null)
 {
     <p><em>@Resources.Loading</em></p>
@@ -57,13 +57,17 @@ else if (this._snapshot is { } snapshot)
                 var offerIndex = index;
                 var offer = level.Offers[offerIndex];
                 <div class="row g-2 mb-2">
-                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@offer.Days" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
-                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="0" max="2147483647" title="@Resources.VipManagerPriceHint" value="@offer.Price" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
+                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerDays<input class="form-control" type="number" min="1" max="3650" title="@Resources.VipManagerDaysHint" value="@this.OfferDaysValue(level, offerIndex)" @onchange="e => this.OfferDays(level, offerIndex, e)" /></label></div>
+                    <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerPrice<input class="form-control" type="number" min="1" max="2147483647" title="@Resources.VipManagerPriceHint" value="@this.OfferPriceValue(level, offerIndex)" @onchange="e => this.OfferPrice(level, offerIndex, e)" /></label></div>
                     <div class="col-12 col-sm-6 col-md"><label>@Resources.VipManagerCurrency<select class="form-select" title="@Resources.VipManagerCurrencyHint" value="@offer.CoinType" @onchange="e => this.OfferCoin(level, offerIndex, e)">@foreach (var coin in Enum.GetValues<CashShopCoinType>()) { <option value="@coin">@this.Coin(coin)</option> }</select></label></div>
-                    <div class="col-12 col-sm-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => level.Offers.RemoveAt(offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
+                    <div class="col-12 col-sm-auto align-self-end"><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveOfferHint" @onclick="() => this.RemoveOffer(level, offerIndex)">@Resources.VipManagerRemoveOffer</button></div>
                 </div>
             }
-            <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this._configuration.Levels.Remove(level)">@Resources.VipManagerRemoveLevel</button></div>
+            @if (level.Offers.Count == 0)
+            {
+                <p class="text-warning small mb-2">@this.Name("Add at least 1 duration offer before saving this VIP level.", "Hãy thêm ít nhất 1 gói thời hạn trước khi lưu hạng VIP này.")</p>
+            }
+            <div><button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddOfferHint" disabled="@(level.Offers.Count >= 4)" @onclick="() => this.AddOffer(level)">@Resources.VipManagerAddOffer</button><button class="btn btn-outline-danger" title="@Resources.VipManagerRemoveLevelHint" @onclick="() => this.RemoveLevel(level)">@Resources.VipManagerRemoveLevel</button></div>
         </div>
     }
     <button class="btn btn-outline-primary me-2" title="@Resources.VipManagerAddLevelHint" disabled="@(this._configuration.Levels.Count >= 12)" @onclick="this.AddLevel">@Resources.VipManagerAddLevel</button>

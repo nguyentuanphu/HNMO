@@ -99,7 +99,7 @@ public partial class ThemeSelector : IAsyncDisposable
         var themeEscaped = Uri.EscapeDataString(next);
         var uriEscaped = Uri.EscapeDataString(uri);
 
-        var fullUri = $"/Theme/Set?theme={themeEscaped}&redirectUri={uriEscaped}";
+        var fullUri = $"Theme/Set?theme={themeEscaped}&redirectUri={uriEscaped}";
         this.NavigationManager.NavigateTo(fullUri, forceLoad: true);
     }
 }
