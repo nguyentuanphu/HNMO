@@ -307,6 +307,7 @@ public sealed class AdminEdgeHardeningTests
                 using var req = new HttpRequestMessage(HttpMethod.Post, "/mcp");
                 req.Headers.Add("X-Api-Key", $"omu_fabricated_attacker_key_{i}");
                 req.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.77");
+                req.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
                 req.Headers.Accept.ParseAdd("application/json, text/event-stream");
                 req.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
                 using var res = await client.SendAsync(req).ConfigureAwait(false);
@@ -316,6 +317,7 @@ public sealed class AdminEdgeHardeningTests
             using var throttledReq = new HttpRequestMessage(HttpMethod.Post, "/mcp");
             throttledReq.Headers.Add("X-Api-Key", "omu_fabricated_attacker_key_3");
             throttledReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.77");
+            throttledReq.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
             throttledReq.Headers.Accept.ParseAdd("application/json, text/event-stream");
             throttledReq.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
             using var throttledRes = await client.SendAsync(throttledReq).ConfigureAwait(false);
@@ -326,6 +328,7 @@ public sealed class AdminEdgeHardeningTests
             using var legitimateReq = new HttpRequestMessage(HttpMethod.Post, "/mcp");
             legitimateReq.Headers.Add("X-Api-Key", viewerKey);
             legitimateReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.78");
+            legitimateReq.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
             legitimateReq.Headers.Accept.ParseAdd("application/json, text/event-stream");
             legitimateReq.Content = JsonContent.Create(new { jsonrpc = "2.0", id = 1, method = "ping" });
             using var legitimateRes = await client.SendAsync(legitimateReq).ConfigureAwait(false);
@@ -404,6 +407,7 @@ public sealed class AdminEdgeHardeningTests
             builder.Services.AddAdminMcp(builder.Configuration);
 
             await using var app = builder.Build();
+            app.UseAdminPanelForwardedHeaders();
             app.UseAdminMcpProtection();
             app.ConfigureAdminPanel();
             app.MapAdminMcp();
