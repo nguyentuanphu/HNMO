@@ -149,6 +149,11 @@ TEST_CASE("D12-D14 scope switch preserves reconnect data and explicit RestoreSlo
     RestoreSlotCooldowns(memory, L"s9:0", L"acct1", L"Hero", skills, delays, 3, T0 + 500ms);
     CHECK(delays == std::array<int, 3>{2500, 0, 0});
 
+    memory.PruneExpired(T0 + 2s);
+    CHECK_FALSE(memory.Empty());
+    memory.PruneExpired(T0 + 3s);
+    CHECK(memory.Empty());
+
     memory.Clear();
     CHECK(memory.Empty());
 }

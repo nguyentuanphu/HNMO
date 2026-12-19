@@ -241,6 +241,17 @@ body {
 	display: none;
 }
 
+#developer_credit {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(8 * var(--px));
+	text-align: center;
+	font-size: 10rem;
+	color: #b8b0a0;
+	pointer-events: none;
+}
+
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound
    Editor's Events tab gives each kind its sound (interfaceClick). */
 .server-group-btn { click-sound: select; }

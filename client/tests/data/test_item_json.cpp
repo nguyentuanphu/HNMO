@@ -2,9 +2,15 @@
 
 #include "Data/GameData/ItemData/ItemDataValidation.h"
 #include "Data/GameData/ItemData/ItemJsonFormat.h"
+#include "Data/DataHandler/ItemData/ItemJsonStorage.h"
 #include "Data/GameData/ItemData/ItemStatFile.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -1035,4 +1041,62 @@ TEST_CASE("A slot saved as a number before phase 3 still loads [data][items]")
     CHECK(HasIssue(result.issues, ItemDataIssueSeverity::Warning, "slot"));
     CHECK_FALSE(HasFatal(result.issues));
     CHECK(WriteItemGroupJson(0, result.items).find(R"("slot": "wings")") != std::string::npos);
+}
+
+TEST_CASE("LoadItemDataDirectory merges active PAK JSONs with stray loose JSON files without shadowing [data][items][item_json]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(Data::SeasonData::HnmoPak pak) { Data::SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { Data::SeasonData::ResetPakForTests(); }
+    };
+
+    const auto root = std::filesystem::temp_directory_path() /
+        ("mu_item_json_pak_merge_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    const auto itemsDir = root / "Data" / "Items";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(itemsDir);
+
+    // Loose disk files: one extra Custom.json plus a same-named mixed-case copy that should deduplicate cleanly.
+    {
+        std::ofstream out(itemsDir / "Custom.json", std::ios::binary);
+        out << R"({"formatVersion": 1, "group": 0, "items": [{"number": 1, "name": "Loose Custom Sword"}]})";
+    }
+    {
+        std::ofstream out(itemsDir / "Group00_Sword.json", std::ios::binary);
+        out << R"({"formatVersion": 1, "group": 0, "items": [{"number": 0, "name": "Stale Loose Kris"}]})";
+    }
+
+    const ScopedPak scopedPak(Data::SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"Data/Items/group00_sword.json",
+         R"({"formatVersion": 1, "group": 0, "items": [{"number": 0, "name": "Pak Kris"}]})"},
+        {"Data/Items/Group01_Axe.json",
+         R"({"formatVersion": 1, "group": 1, "items": [{"number": 0, "name": "Pak Small Axe"}]})"},
+    }));
+
+    const ItemDataLoadResult loaded = LoadItemDataDirectory(itemsDir);
+    bool sawLooseCustom = false;
+    bool sawPakKris = false;
+    bool sawPakAxe = false;
+    int group0Number0Count = 0;
+    for (const ItemDefinition& item : loaded.items)
+    {
+        if (item.group == 0 && item.number == 1 && item.names.Get("en") == "Loose Custom Sword")
+            sawLooseCustom = true;
+        if (item.group == 0 && item.number == 0)
+        {
+            ++group0Number0Count;
+            if (item.names.Get("en") == "Pak Kris")
+                sawPakKris = true;
+        }
+        if (item.group == 1 && item.number == 0 && item.names.Get("en") == "Pak Small Axe")
+            sawPakAxe = true;
+    }
+
+    CHECK(sawLooseCustom);
+    CHECK(sawPakKris);
+    CHECK(sawPakAxe);
+    CHECK(group0Number0Count == 1);
+
+    std::filesystem::remove_all(root);
 }

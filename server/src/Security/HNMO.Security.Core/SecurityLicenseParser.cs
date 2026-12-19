@@ -24,9 +24,20 @@ public static class SecurityLicenseParser
     /// <summary>Maximum allowed length of a normalized feature identifier.</summary>
     public const int MaxFeatureIdLength = 48;
 
-    /// <summary>Validates and normalizes a feature identifier matching <c>[a-z0-9][a-z0-9:_-]{1,47}</c>.</summary>
+    /// <summary>Maximum number of feature identifiers accepted in a license or feature-policy array.</summary>
+    public const int MaxFeatureCount = 256;
+
+    /// <summary>Canonicalizes legacy feature identifiers (for example <c>ultimate-autoplay:boss-alerts</c>) without validating syntax.</summary>
+    /// <param name="normalizedLowercaseId">Lowercase trimmed feature identifier.</param>
+    /// <returns>Canonical identifier.</returns>
+    public static string CanonicalizeFeatureAlias(string normalizedLowercaseId)
+        => string.Equals(normalizedLowercaseId, "ultimate-autoplay:boss-alerts", StringComparison.Ordinal)
+            ? "ultimate-autoplay:boss-focus"
+            : normalizedLowercaseId;
+
+    /// <summary>Validates, normalizes, and canonicalizes a feature identifier matching <c>[a-z0-9][a-z0-9:_-]{1,47}</c>.</summary>
     /// <param name="value">Raw feature identifier.</param>
-    /// <returns>The normalized lowercase identifier, or <c>null</c> if invalid.</returns>
+    /// <returns>The canonical normalized lowercase identifier, or <c>null</c> if invalid.</returns>
     public static string? NormalizeFeatureId(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -60,7 +71,7 @@ public static class SecurityLicenseParser
             }
         }
 
-        return normalized;
+        return CanonicalizeFeatureAlias(normalized);
     }
 
     /// <summary>Normalizes a season identifier token without falling back to a default season.</summary>
@@ -230,7 +241,8 @@ public static class SecurityLicenseParser
             $"Licensed to {payload.Licensee}: up to {payload.MaxPlayers} players at once{until}.",
             payload.Seasons,
             payload.Folders,
-            payload.Features);
+            payload.Features,
+            payload.FeatureAddonOnly);
     }
 
     private static LicenseValidationResult Default(LicenseValidationStatus status, string message)
@@ -462,7 +474,7 @@ public static class SecurityLicenseParser
                             if (reader.TokenType == JsonTokenType.String)
                             {
                                 var normalized = NormalizeFeatureId(reader.GetString());
-                                if (normalized is not null && seen.Add(normalized))
+                                if (normalized is not null && features.Count < MaxFeatureCount && seen.Add(normalized))
                                 {
                                     features.Add(normalized);
                                 }
@@ -474,6 +486,22 @@ public static class SecurityLicenseParser
                         }
 
                         payload.Features = features;
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("featureAddonOnly"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType is JsonTokenType.True or JsonTokenType.False)
+                    {
+                        payload.FeatureAddonOnly = reader.GetBoolean();
                     }
                     else
                     {
@@ -526,5 +554,6 @@ public static class SecurityLicenseParser
         public List<string>? Features;
         public int Folders;
         public long? Revision;
+        public bool FeatureAddonOnly;
     }
 }

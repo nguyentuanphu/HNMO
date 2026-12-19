@@ -2,6 +2,7 @@
 #include "UI/MuHelper/UltimateAutoPlayWindow.h"
 
 #include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/SeasonNineClientState.h"
 #include "MUHelper/MuHelper.h"
 #include "MUHelper/MuHelperHnmoState.h"
 #include "UI/Core/WindowSystem.h"
@@ -35,15 +36,22 @@ namespace mu::ui::window
             return false;
 
         m_pNewUIMng = pNewUIMng;
-        m_RmlView.Ensure();
+        m_pNewUIMng->AddUIObj(INTERFACE_ULTIMATE_AUTOPLAY, this);
         Show(true);
         return true;
     }
 
     void CUltimateAutoPlayWindow::Release()
     {
+        if (m_RmlView.Document())
+            m_RmlView.Document()->Hide();
         m_RmlView.Release();
-        m_pNewUIMng = nullptr;
+
+        if (m_pNewUIMng)
+        {
+            m_pNewUIMng->RemoveUIObj(this);
+            m_pNewUIMng = nullptr;
+        }
     }
 
     bool CUltimateAutoPlayWindow::Update()
@@ -52,11 +60,41 @@ namespace mu::ui::window
         return true;
     }
 
+    bool CUltimateAutoPlayWindow::ShouldShowHud() const
+    {
+        const auto& state = MUHelper::HnmoState();
+        return IsVisible()
+            && GameLogic::SeasonNine::ClientState().MuHelperEnabled()
+            && state.Policy().enabled
+            && state.Settings().showUltimateHud;
+    }
+
+    void CUltimateAutoPlayWindow::OpenSettings() const
+    {
+        if (!GameLogic::SeasonNine::ClientState().MuHelperEnabled())
+            return;
+
+        if (g_pNewUISystem && g_pNewUISystem->GetNewUIManager() == m_pNewUIMng && m_pNewUIMng != nullptr)
+        {
+            g_pNewUISystem->Show(INTERFACE_MUHELPER);
+            return;
+        }
+
+        if (m_pNewUIMng)
+            m_pNewUIMng->ShowInterface(INTERFACE_MUHELPER, true);
+    }
+
     void CUltimateAutoPlayWindow::SyncDocVisibility(bool sceneAllowsShow)
     {
-        m_RmlView.Ensure();
-        const auto& state = MUHelper::HnmoState();
-        const bool show = sceneAllowsShow && IsVisible() && state.Policy().enabled && state.Settings().showUltimateHud;
+        const bool show = sceneAllowsShow && ShouldShowHud();
+        if (!show && !m_RmlView.Document())
+            return;
+
+        if (show)
+            SyncRmlModel();
+        else
+            SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::visible, "visible", false);
+
         UI::RmlBridge::SyncDocumentVisibility(m_RmlView.Document(), show);
     }
 
@@ -88,20 +126,24 @@ namespace mu::ui::window
                 MUHelper::HnmoState().SetOnTrip(true, "Town");
             });
         c.BindEventCallback("uap_open",
-            [](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
+            [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
             {
-                if (g_pNewUISystem)
-                    g_pNewUISystem->Show(INTERFACE_MUHELPER);
+                OpenSettings();
             });
         c.BindEventCallback("uap_minimize",
             [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&)
             {
                 m_minimized = !m_minimized;
+                SyncRmlModel();
             });
     }
 
     void CUltimateAutoPlayWindow::SyncRmlModel()
     {
+        const bool shouldShow = ShouldShowHud();
+        if (!shouldShow && !m_RmlView.Document())
+            return;
+
         m_RmlView.Ensure();
         if (!m_RmlView.Document())
             return;
@@ -111,7 +153,7 @@ namespace mu::ui::window
         const auto& stats = state.Stats();
         const bool active = MUHelper::g_MuHelper.IsActive();
         const bool onTrip = state.OnTrip();
-        const bool visible = policy.enabled && state.Settings().showUltimateHud;
+        const bool visible = shouldShow;
 
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::visible, "visible", visible);
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::minimized, "minimized", m_minimized);
@@ -134,7 +176,7 @@ namespace mu::ui::window
             active ? Tx("Stop", "Dừng") : Tx("Start", "Chạy"));
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::townLabel, "town_label", Tx("Town", "Về thành"));
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::openLabel, "open_label",
-            Tx("Ultimate (Alt+Z)", "Cài đặt (Alt+Z)"));
+            Tx("Settings (Z)", "Cài đặt (Z)"));
         SyncField(m_RmlView.Binder(), &UltimateAutoPlayRmlModel::minimizeLabel, "minimize_label",
             Rml::String(m_minimized ? "+" : "-"));
     }

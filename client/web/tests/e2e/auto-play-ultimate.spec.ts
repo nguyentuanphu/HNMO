@@ -166,8 +166,11 @@ test('Free vs VIP vs Higher VIP policy gates Extras town trips and Ultimate auto
     },
   });
   const bronze = makeExtrasHarness(bronzePolicy);
+  expect(bronze.extras.settings.returnWhenBagFull).toBe(false);
+  expect(bronze.extras.settings.preset).toBe('custom');
   expect(bronze.extras.isFeatureAllowed('extrasTown')).toBe(true);
   expect(bronze.extras.isFeatureVipLocked('manaSdPotions')).toBe(true);
+  bronze.extras.save({ ...bronze.extras.settings, returnWhenBagFull: true });
   bronze.setState({ mana: 10, shield: 10, full: true, hasJewels: true });
   bronze.extras.update(10_000);
   expect(bronze.counts().manaDrinks).toBe(0);

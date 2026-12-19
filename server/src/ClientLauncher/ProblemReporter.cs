@@ -122,8 +122,22 @@ public static class ProblemReporter
     /// Creates a sanitized diagnostic zip file in <paramref name="outputZipPath"/> (or Desktop/client folder)
     /// and returns its path and included entries.
     /// </summary>
+    /// <param name="clientDir">Client installation root directory.</param>
+    /// <param name="outputZipPath">Optional explicit output zip path.</param>
+    /// <returns>Summary of the created report archive.</returns>
     public static ProblemReportResult CreateReport(string clientDir, string? outputZipPath = null)
-        => CreateReport(clientDir, outputZipPath, TimeProvider.System, MaxReportsPerWindow);
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir: null, TimeProvider.System, MaxReportsPerWindow);
+
+    /// <summary>
+    /// Creates a sanitized diagnostic zip file in <paramref name="outputZipPath"/> (or Desktop/client folder),
+    /// discovering primary, PID-suffixed, rotated, and fallback client error logs.
+    /// </summary>
+    /// <param name="clientDir">Client installation root directory.</param>
+    /// <param name="outputZipPath">Optional explicit output zip path.</param>
+    /// <param name="fallbackLogDir">Optional fallback log directory (defaults to <c>%LOCALAPPDATA%\HNMO\logs</c>).</param>
+    /// <returns>Summary of the created report archive.</returns>
+    public static ProblemReportResult CreateReport(string clientDir, string? outputZipPath, string? fallbackLogDir)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir, TimeProvider.System, MaxReportsPerWindow);
 
     /// <summary>
     /// Creates a sanitized diagnostic zip file using an explicit <see cref="TimeProvider"/> and burst cap.
@@ -136,6 +150,23 @@ public static class ProblemReporter
     public static ProblemReportResult CreateReport(
         string clientDir,
         string? outputZipPath,
+        TimeProvider timeProvider,
+        int maxReportsPerWindow = MaxReportsPerWindow)
+        => CreateReport(clientDir, outputZipPath, fallbackLogDir: null, timeProvider, maxReportsPerWindow);
+
+    /// <summary>
+    /// Creates a sanitized diagnostic zip file using an explicit fallback log directory, <see cref="TimeProvider"/>, and burst cap.
+    /// </summary>
+    /// <param name="clientDir">The client installation directory.</param>
+    /// <param name="outputZipPath">Optional destination archive path.</param>
+    /// <param name="fallbackLogDir">Optional fallback log directory (defaults to <c>%LOCALAPPDATA%\HNMO\logs</c>).</param>
+    /// <param name="timeProvider">Clock used for rate-limit enforcement.</param>
+    /// <param name="maxReportsPerWindow">Maximum reports allowed per <see cref="RateLimitWindow"/>.</param>
+    /// <returns>Summary of the created report archive.</returns>
+    public static ProblemReportResult CreateReport(
+        string clientDir,
+        string? outputZipPath,
+        string? fallbackLogDir,
         TimeProvider timeProvider,
         int maxReportsPerWindow = MaxReportsPerWindow)
     {
@@ -166,9 +197,12 @@ public static class ProblemReporter
 
             using (var archive = ZipFile.Open(tempZip, ZipArchiveMode.Create))
             {
-                if (TryWriteSanitizedLog(archive, Path.Combine(fullClientDir, "HNMO-error.log")))
+                foreach (var (logPath, entryName) in DiscoverLogFiles(fullClientDir, fallbackLogDir))
                 {
-                    entries.Add("HNMO-error.log");
+                    if (TryWriteSanitizedLog(archive, logPath, entryName))
+                    {
+                        entries.Add(entryName);
+                    }
                 }
 
                 var safeConfigJson = TruncateUtf8ToByteLimit(
@@ -285,6 +319,17 @@ public static class ProblemReporter
         return redacted;
     }
 
+    internal static string? GetDefaultFallbackLogDirectory()
+    {
+        var localAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        if (string.IsNullOrWhiteSpace(localAppData))
+        {
+            localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        }
+
+        return string.IsNullOrWhiteSpace(localAppData) ? null : Path.Combine(localAppData, "HNMO", "logs");
+    }
+
     private enum BoundedLineStatus
     {
         Complete,
@@ -324,7 +369,99 @@ public static class ProblemReporter
         return Path.Combine(baseDir, $"HNMO-report-{stamp}-{Guid.NewGuid():N}.zip");
     }
 
-    private static bool TryWriteSanitizedLog(ZipArchive archive, string logPath)
+    private static IReadOnlyList<(string FilePath, string EntryName)> DiscoverLogFiles(string clientDir, string? fallbackLogDir)
+    {
+        const int maxDiscoveredLogs = 16;
+        var discovered = new List<(string FilePath, string EntryName)>();
+        var seenEntryNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void CollectFromDirectory(string? directory, string entryPrefix)
+        {
+            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+            {
+                return;
+            }
+
+            string[] candidates;
+            try
+            {
+                candidates = Directory.GetFiles(directory, "HNMO-error*.log", SearchOption.TopDirectoryOnly);
+            }
+            catch (IOException)
+            {
+                return;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+
+            Array.Sort(candidates, (a, b) =>
+            {
+                var nameA = Path.GetFileName(a);
+                var nameB = Path.GetFileName(b);
+                var isPrimaryA = string.Equals(nameA, "HNMO-error.log", StringComparison.OrdinalIgnoreCase);
+                var isPrimaryB = string.Equals(nameB, "HNMO-error.log", StringComparison.OrdinalIgnoreCase);
+                if (isPrimaryA != isPrimaryB)
+                {
+                    return isPrimaryA ? -1 : 1;
+                }
+
+                return string.Compare(nameA, nameB, StringComparison.OrdinalIgnoreCase);
+            });
+
+            foreach (var candidate in candidates)
+            {
+                if (discovered.Count >= maxDiscoveredLogs)
+                {
+                    break;
+                }
+
+                var fileName = Path.GetFileName(candidate);
+                if (!IsClientErrorLogFileName(fileName))
+                {
+                    continue;
+                }
+
+                var entryName = string.IsNullOrEmpty(entryPrefix) ? fileName : $"{entryPrefix}/{fileName}";
+                if (seenEntryNames.Add(entryName))
+                {
+                    discovered.Add((candidate, entryName));
+                }
+            }
+        }
+
+        var fullClientDir = Path.GetFullPath(clientDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        CollectFromDirectory(fullClientDir, string.Empty);
+
+        var resolvedFallback = string.IsNullOrWhiteSpace(fallbackLogDir)
+            ? GetDefaultFallbackLogDirectory()
+            : fallbackLogDir;
+        if (!string.IsNullOrWhiteSpace(resolvedFallback))
+        {
+            var fullFallback = Path.GetFullPath(resolvedFallback).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            if (!string.Equals(fullFallback, fullClientDir, StringComparison.OrdinalIgnoreCase))
+            {
+                CollectFromDirectory(fullFallback, "fallback-logs");
+            }
+        }
+
+        return discovered;
+    }
+
+    private static bool IsClientErrorLogFileName(string fileName)
+    {
+        if (string.Equals(fileName, "HNMO-error.log", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return fileName.StartsWith("HNMO-error.", StringComparison.OrdinalIgnoreCase)
+            && fileName.EndsWith(".log", StringComparison.OrdinalIgnoreCase)
+            && !fileName.Equals("HNMO-error..log", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool TryWriteSanitizedLog(ZipArchive archive, string logPath, string entryName)
     {
         if (!File.Exists(logPath))
         {
@@ -378,7 +515,7 @@ public static class ProblemReporter
                 return false;
             }
 
-            var entry = archive.CreateEntry("HNMO-error.log", CompressionLevel.Optimal);
+            var entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
             using var entryStream = entry.Open();
             buffer.Position = 0;
             buffer.CopyTo(entryStream);

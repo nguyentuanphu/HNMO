@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.Services;
 
 using System.Reflection;
 using System.Security.Claims;
+using HNMO.GameLogic;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 
@@ -112,11 +113,26 @@ public static class AdminNavAccess
     /// <param name="season">The season of this panel.</param>
     /// <returns><c>true</c> when the page is shown.</returns>
     public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season)
+        => IsVisible(entry, allowedPolicies, networkAnalyzerAvailable, season, featureGate: null);
+
+    /// <summary>
+    /// Whether a menu page is shown to a person after checking authorization policy, deployment availability, season,
+    /// and runtime Hub/host feature gates (<paramref name="featureGate"/> or <see cref="HubFeatureGate.Default"/>).
+    /// </summary>
+    /// <param name="entry">The menu page.</param>
+    /// <param name="allowedPolicies">The policies the person passes.</param>
+    /// <param name="networkAnalyzerAvailable">Whether the packet analyzer service is registered.</param>
+    /// <param name="season">The season of this panel.</param>
+    /// <param name="featureGate">Optional runtime feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><c>true</c> when the page is shown.</returns>
+    public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(entry);
+        var gate = featureGate ?? HubFeatureGate.Default;
         return CanOpen(entry.Route, allowedPolicies)
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
-            && entry.IsShownIn(season);
+            && entry.IsShownIn(season)
+            && gate.IsRouteAllowed(entry.Route);
     }
 
     /// <summary>
@@ -128,6 +144,17 @@ public static class AdminNavAccess
     /// <param name="allowedPolicies">The policies the person passes.</param>
     /// <returns><c>true</c> when the page behind the link can be opened.</returns>
     public static bool CanOpenUrl(string? url, IReadOnlySet<string> allowedPolicies)
+        => CanOpenUrl(url, allowedPolicies, featureGate: null);
+
+    /// <summary>
+    /// Whether a link inside the panel leads to a page <paramref name="allowedPolicies"/> may open and is allowed
+    /// by the runtime Hub/host feature gate (<paramref name="featureGate"/> or <see cref="HubFeatureGate.Default"/>).
+    /// </summary>
+    /// <param name="url">The base-relative link.</param>
+    /// <param name="allowedPolicies">The policies the person passes.</param>
+    /// <param name="featureGate">Optional runtime feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><c>true</c> when the page behind the link can be opened.</returns>
+    public static bool CanOpenUrl(string? url, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(allowedPolicies);
         var path = url ?? string.Empty;
@@ -135,6 +162,11 @@ public static class AdminNavAccess
         if (cut >= 0)
         {
             path = path[..cut];
+        }
+
+        if (!(featureGate ?? HubFeatureGate.Default).IsRouteAllowed(path))
+        {
+            return false;
         }
 
         var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);

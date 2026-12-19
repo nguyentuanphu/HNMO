@@ -79,6 +79,35 @@ public static partial class ServerPlanText
         return freeLimitsNow ? (reason.En + tailEn, reason.Vi + tailVi) : reason;
     }
 
+    /// <summary>
+    /// Gets whether a valid server plan activates commercial feature add-ons or multi-folder
+    /// entitlements even when the concurrent player cap remains at the base tier.
+    /// </summary>
+    /// <param name="status">The plan status.</param>
+    /// <returns><c>true</c> if paid add-ons are active.</returns>
+    public static bool HasActivePaidAddons(LicenseStatusInfo? status)
+        => status is { IsValid: true } s
+           && (s.FeatureAddonOnly || s.Features is { Count: > 0 } || s.Folders > 1);
+
+    /// <summary>
+    /// Formats a localized add-on summary line for the Server Plan page without forbidden wording.
+    /// </summary>
+    /// <param name="status">The valid plan status.</param>
+    /// <param name="vi">Whether Vietnamese text is requested.</param>
+    /// <returns>Localized summary text, or an empty string when no add-on entitlement is active.</returns>
+    public static string AddonSummary(LicenseStatusInfo status, bool vi)
+    {
+        if (!HasActivePaidAddons(status))
+        {
+            return string.Empty;
+        }
+
+        var prefix = vi ? "Gói mở rộng thương mại: đang bật" : "Commercial add-ons: active";
+        return status.Features is { Count: > 0 } features
+            ? $"{prefix} ({string.Join(", ", features)})"
+            : prefix;
+    }
+
     [GeneratedRegex(@"expired on (\d{4}-\d{2}-\d{2})", RegexOptions.CultureInvariant)]
     private static partial Regex EndedOn();
 }

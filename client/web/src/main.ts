@@ -1800,6 +1800,7 @@ const arenaRealm: ArenaRealm = {
     const fresh = await realmDiscovery().requireFresh();
     if (!fresh.fresh) return fresh.reason;
     const observation = fresh.realms.arena;
+    if (!observation) return { kind: 'bad-schema' };
     if (observation.kind === 'disabled') return 'closed';
     if (observation.kind === 'unknown') return observation.reason;
     return seasonSixConnect && routeOf(observation, seasonSixConnect) ? 'open' : { kind: 'bad-port' };
@@ -1811,6 +1812,19 @@ let seasonSixConnect: { host: string; port: number } | null = null;
 
 /** The servers of an optional realm: its connect server's list paired with its own /website/data/<realm> snapshot. */
 async function loadRealmServers(settings: LoginSettings, key: RealmKey, route: { host: string; port: number }, seasonSixMeta: Map<number, WebsiteServerMeta>): Promise<SeasonServer[]> {
+  if (key === 'classic') {
+    const [list, meta] = await Promise.all([
+      fetchServerList(settings.relay, route),
+      fetchServerMetadata('/website/data/classic'),
+    ]);
+    return list.map((s): SeasonServer => ({
+      ...s,
+      connect: route,
+      season: 'classic',
+      meta: { ...(meta.get(s.id) ?? {}), season: 'classic' },
+    }));
+  }
+
   const [list, meta] = await Promise.all([
     fetchServerList(settings.relay, route),
     fetchServerMetadata(websiteDataUrlForRealm(key)),
@@ -1860,7 +1874,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   const connectServer = { host: settings.host, port: Number(settings.port) };
   seasonSixConnect = connectServer;
   setStatus('Asking the connect server for game servers…');
-  // Season 9 and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
+  // Season 9, Classic and the Arena run as their own programs with their own connect servers (seasons.json says their ports);
   // check seasons discovery first so we never dial 44406 when Season 6.3 is disabled.
   const discovery = realmDiscovery();
   await refreshInitialDiscovery(discovery);
@@ -1879,8 +1893,11 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   if (resume) {
     // Coming back after a lost connection: the same server (confirmed afresh when it is another realm's), then the same character.
     const otherRealm = s6Disabled || resume.connect.port !== effectiveConnect.port;
+    const resumeRealm: RealmKey | undefined = otherRealm
+      ? (resume.column === 'arena' ? 'arena' : resume.column === 'classic' ? 'classic' : 's9')
+      : undefined;
     const back = await travelDestination(settings, effectiveConnect, base, serverMeta, {
-      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: otherRealm ? (resume.column === 'arena' ? 'arena' : 's9') : undefined,
+      column: resume.column, serverId: resume.serverId, port: resume.connect.port, realm: resumeRealm,
     });
     quickPlayCharacter = resume.character;
     ui.servers.hidden = true;
@@ -1894,7 +1911,7 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
     if (go === 'home' && !home) throw new DestinationGoneError(destinationGone());
     const target = go === 'arena'
       ? await travelDestination(settings, effectiveConnect, base, serverMeta, { column: 'arena', realm: 'arena' })
-      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && home!.column === 's9' ? 's9' : undefined });
+      : await travelDestination(settings, effectiveConnect, base, serverMeta, { column: home!.column, serverId: home!.serverId, realm: s6Disabled && (home!.column === 's9' || home!.column === 'classic') ? home!.column : undefined });
     ui.servers.hidden = true;
     try {
       await enterChosenServer(settings, target, ticket);
@@ -1914,7 +1931,13 @@ async function playOnline(settings: LoginSettings, ticket?: string, go?: 'arena'
   });
   // A moment for the answer (it is usually there at once): with one Season 6.3 server and every other realm closed there
   // is nothing to choose and no list flashes by; otherwise the list shows now and the realms fill in place.
-  await Promise.race([source.choice, whenSettled(discovery, preferredSeason && preferredSeason !== 's6' ? 5_000 : 500)]);
+  const secondaryPreferred: RealmKey | null = preferredSeason === 's9' || preferredSeason === 'classic' || preferredSeason === 'arena'
+    ? preferredSeason
+    : null;
+  await Promise.race([
+    source.choice,
+    secondaryPreferred ? source.waitForRealm(secondaryPreferred, 5_000) : whenSettled(discovery, 500),
+  ]);
   if (!source.decided && preferredSeason) {
     const preferredServers = source.servers().filter((s) => (columnOfServer(s) as string) === preferredSeason);
     if (preferredServers.length === 1) {
@@ -1989,13 +2012,13 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const stopUpdates = source.subscribe(() => {
     selectWindow?.update(serverSelectGroups(source, vi));
     const list = source.servers();
-    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+    if (!done && list.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
       source.pick(list[0]);
     }
   });
   // If only one server is already open and other realms aren't loading, skip the choice immediately.
   const initialServers = source.servers();
-  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('arena').state !== 'loading') {
+  if (initialServers.length === 1 && source.realm('s9').state !== 'loading' && source.realm('classic').state !== 'loading' && source.realm('arena').state !== 'loading') {
     queueMicrotask(() => { if (!done) source.pick(initialServers[0]); });
   }
   // The stage went (it could not load, or the plain screens came on): its window goes, the plain list stays live.
@@ -2034,9 +2057,9 @@ function serverSelectGroups(source: RealmServers<SeasonServer>, vi: boolean): Se
   const texts = seasonColumnTexts(vi);
   const columns = groupBySeason(servers, columnOfServer);
   const pending = (key: RealmKey): boolean => { const realmState = source.realm(key).state; return realmState === 'loading' || realmState === 'unknown'; };
-  const manySeasons = (['s6', 's9', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
+  const manySeasons = (['s6', 's9', 'classic', 'arena'] as const).filter((key) => columns[key].length || (key !== 's6' && pending(key))).length > 1;
   const groups: ServerSelectGroup<SeasonServer>[] = [];
-  for (const key of ['s6', 's9', 'arena'] as const) {
+  for (const key of ['s6', 's9', 'classic', 'arena'] as const) {
     const byWorld = new Map<string, ServerSelectGroup<SeasonServer>>();
     if (key !== 's6' && !columns[key].length && pending(key)) {
       groups.push({ label: texts.heading[key], description: `${texts.heading[key]}: ${realmNote(source.realm(key), vi).text}`, servers: [] });
@@ -2933,6 +2956,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   });
   settingsWindow.attachExtras({
     extras: autoPlayExtras,
+    isActive: () => autoPlay.active,
+    onToggleActive: () => autoPlay.toggle(),
     mapName,
     onRequestPolicy: () => connection.send('ClientToServer', 'HnmoUltimateAutoPlayRequest', {}),
     onAutoPickSkills,

@@ -43,8 +43,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(guide).toContainText(vi ? 'Hộ vệ hư cấu' : 'Fictional guardian');
     await expect(guide).toContainText('4–10');
     expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/combat-guide', { recursive: true });
-    await guide.screenshot({ path: `docs/screenshots/combat-guide/guide-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/combat-guide', { recursive: true });
+    await guide.screenshot({ path: `test-results/screenshots/combat-guide/guide-${language}-${viewport.width}.png` });
     await picker.selectOption('2');
     await expect(guide).toContainText(vi ? 'Người kết liễu hoặc nhóm của họ có quyền nhặt ban đầu.' : 'The finishing player or their party gets initial pickup rights.');
     await expect(guide).toContainText(vi ? 'Máy chủ này chưa cấu hình boss thế giới.' : 'No world bosses are configured on this server.');

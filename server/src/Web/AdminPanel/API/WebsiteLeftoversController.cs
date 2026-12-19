@@ -15,6 +15,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
+[RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
 [Route("api/website/leftovers")]
 public sealed class WebsiteLeftoversController(IPersistenceContextProvider persistence) : ControllerBase
 {

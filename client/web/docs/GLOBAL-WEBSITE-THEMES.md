@@ -24,11 +24,11 @@ This is the first additive website foundation. Existing pages, feature IDs, acco
 
 All records in the private preview and these screenshots are fictional. Native feature modules are retained; unavailable sample services continue to display their original availability messages. / Dữ liệu và ảnh trong bản xem là mẫu; giữ mô-đun thật và thông báo dịch vụ chưa có dữ liệu mẫu.
 
-![Six home designs](screenshots/global-themes/home-comparison.webp)
 
-![Retained approved profiles on phones](screenshots/global-themes/profile-comparison.webp)
 
-![Native account panels on phones](screenshots/global-themes/account-comparison.webp)
+
+
+
 
 The screenshot folder has each of seven pages at390px and1440px for every skin: home, account, approved profile, game login, top-up, guide and calculator. Tables scroll within their card. Phone controls use a single shared account-language pair, balanced action rows and44px minimum targets. / Có ảnh từng trang ở390px và1440px cho cả sáu theme; bảng cuộn trong khung, nút điện thoại thống nhất và bộ ngôn ngữ tài khoản không lặp.
 

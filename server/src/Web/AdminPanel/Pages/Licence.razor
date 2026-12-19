@@ -27,6 +27,10 @@
                     <li>@L("For", "Cho"): <strong>@holder</strong></li>
                 }
                 <li>@L($"Up to {status.MaximumPlayers} players at once", $"Tối đa {status.MaximumPlayers} người chơi cùng lúc")</li>
+                @if (ServerPlanText.AddonSummary(status, IsVi) is { Length: > 0 } addonSummary)
+                {
+                    <li id="server-plan-addons">@addonSummary</li>
+                }
                 <li>@L("Seasons", "Season"): @(status.Seasons is { Count: > 0 } seasons ? string.Join(", ", seasons.Select(SeasonText)) : L("all", "tất cả"))</li>
                 <li>@(status.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</li>
                 <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>

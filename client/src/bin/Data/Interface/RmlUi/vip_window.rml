@@ -8,19 +8,49 @@
 	<div id="panel" class="hnmo-panel">
 		<div class="hnmo-header">
 			<span class="hnmo-title">{{title}}</span>
-			<div class="hnmo-close" data-event-click="vp_close">×</div>
+			<span class="hnmo-hotkey">{{hotkey_hint}}</span>
+			<div id="vp_btn_close_x" class="hnmo-close" data-event-click="vp_close">×</div>
 		</div>
 		<div class="hnmo-note" data-if="loading">{{loading_label}}</div>
 		<div class="hnmo-scroll" data-if="loading == false">
-			<div class="hnmo-section">{{status_text}}</div>
-			<div class="hnmo-row" data-for="t : tiers">
-				<span class="hnmo-row-title">{{t.name}}</span>
-				<span class="hnmo-row-sub">{{t.perks}}</span>
+			<div id="vp_disabled" class="hnmo-section" data-if="enabled == false">{{disabled_text}}</div>
+			<div id="vp_active" class="hnmo-section hnmo-card" data-if="has_active">
+				<span class="hnmo-section-head">{{active_head}}</span>
+				<span class="hnmo-row-title">{{active_name}}</span>
+				<span class="hnmo-row-sub">{{active_perks}}</span>
+				<span class="hnmo-row-sub">{{active_until}}</span>
 			</div>
+			<div id="vp_legacy" class="hnmo-section" data-if="has_legacy">{{legacy_text}}</div>
+			<div id="vp_pending" class="hnmo-section hnmo-pending" data-if="has_pending">
+				<span class="hnmo-row-sub">{{pending_text}}</span>
+				<div id="vp_btn_retry" class="hnmo-btn hnmo-btn-inline" data-class-disabled="busy" data-event-click="vp_retry">{{retry_label}}</div>
+			</div>
+			<div id="vp_daily" class="hnmo-section" data-if="show_daily">
+				<span class="hnmo-section-head">{{daily_head}}</span>
+				<div class="hnmo-inline-row">
+					<span class="hnmo-row-sub">{{daily_text}}</span>
+					<div id="vp_btn_daily" class="hnmo-btn hnmo-btn-inline" data-class-disabled="!daily_available || busy" data-event-click="vp_daily">{{daily_label}}</div>
+				</div>
+			</div>
+			<div class="hnmo-section" data-if="enabled">
+				<span class="hnmo-section-head">{{offers_head}}</span>
+				<div class="hnmo-note" data-if="offers_empty">{{empty_offers_label}}</div>
+				<div id="vp_offers">
+					<div class="hnmo-row hnmo-offer" data-for="t : tiers" data-class-selected="t.selected" data-event-click="vp_select(t.index)">
+						<div class="hnmo-offer-top">
+							<span class="hnmo-row-title">{{t.name}}</span>
+							<span class="hnmo-price">{{t.price_text}}</span>
+						</div>
+						<span class="hnmo-row-sub">{{t.perks}}</span>
+					</div>
+				</div>
+			</div>
+			<div id="vp_status" class="hnmo-status" data-if="has_status">{{status_text}}</div>
 		</div>
 		<div class="hnmo-footer">
-			<div class="hnmo-btn" data-event-click="vp_refresh">{{refresh_label}}</div>
-			<div class="hnmo-btn" data-event-click="vp_close">{{close_label}}</div>
+			<div id="vp_btn_buy" class="hnmo-btn hnmo-btn-primary" data-class-disabled="!can_buy" data-event-click="vp_buy">{{buy_label}}</div>
+			<div id="vp_btn_refresh" class="hnmo-btn" data-class-disabled="busy" data-event-click="vp_refresh">{{refresh_label}}</div>
+			<div id="vp_btn_close" class="hnmo-btn" data-event-click="vp_close">{{close_label}}</div>
 		</div>
 	</div>
 </body>

@@ -22,8 +22,8 @@ for (const [language, viewport] of [['en', {width:1440,height:900}], ['vi', {wid
     }
     await expect(panel.locator('#item-history-results')).toContainText('FixtureHunter');
     expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/jewel-tracker', { recursive:true });
-    await panel.screenshot({ path:`docs/screenshots/jewel-tracker/tracker-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/jewel-tracker', { recursive:true });
+    await panel.screenshot({ path:`test-results/screenshots/jewel-tracker/tracker-${language}-${viewport.width}.png` });
   });
 }
 

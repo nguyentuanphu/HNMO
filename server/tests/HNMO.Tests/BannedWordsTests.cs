@@ -72,7 +72,8 @@ public class BannedWordsTests
     {
         var cfg = new BannedWordsConfiguration();
 
-        Assert.That(BannedWordsEngine.EvaluateName("Admin", cfg).IsMatched, Is.False);
+        Assert.That(BannedWordsEngine.EvaluateName("Admin", cfg).IsMatched, Is.True);
+        Assert.That(BannedWordsEngine.EvaluateName("Hostel", cfg).IsMatched, Is.False);
         Assert.That(BannedWordsEngine.EvaluateName("Classic", cfg).IsMatched, Is.False);
         Assert.That(BannedWordsEngine.EvaluateName("MinhHieu", cfg).IsMatched, Is.False);
 
@@ -80,6 +81,37 @@ public class BannedWordsTests
         Assert.That(BannedWordsEngine.EvaluateName("Dm123", cfg).IsMatched, Is.True);
         Assert.That(BannedWordsEngine.EvaluateName("PlayerFuck", cfg).IsMatched, Is.True);
         Assert.That(BannedWordsEngine.EvaluateName("du_ma_pro", new BannedWordsConfiguration { EnglishWords = [], VietnameseWords = ["du ma"] }).IsMatched, Is.True);
+    }
+
+    /// <summary>Verifies reserved name terms never censor or match chat while still blocking names.</summary>
+    [Test]
+    public void EngineDoesNotCensorReservedNameTermsInChatWhileStillBlockingNames()
+    {
+        var cfg = new BannedWordsConfiguration();
+
+        foreach (var safeChat in new[]
+        {
+            "server admin support",
+            "server lag",
+            "ask admin",
+            "need support",
+            "gm mod dev sys host staff owner system hnmo hotro quantri",
+            "administrator gamemaster moderator developer henryn official quantrivien nhanvien",
+        })
+        {
+            var chatResult = BannedWordsEngine.EvaluateChat(safeChat, cfg);
+            Assert.That(chatResult.IsMatched, Is.False, safeChat);
+            Assert.That(chatResult.FilteredText, Is.EqualTo(safeChat), safeChat);
+        }
+
+        var mixedChat = BannedWordsEngine.EvaluateChat("server lag fuck admin", cfg);
+        Assert.That(mixedChat.IsMatched, Is.True);
+        Assert.That(mixedChat.FilteredText, Is.EqualTo("server lag **** admin"));
+
+        foreach (var reservedName in new[] { "admin", "gm", "hnmo", "server", "support", "hotro", "quantri", "HostHN", "MyHnmo" })
+        {
+            Assert.That(BannedWordsEngine.EvaluateName(reservedName, cfg).IsMatched, Is.True, reservedName);
+        }
     }
 
     /// <summary>Verifies disabled plug-in leaves chat untouched and active plug-in censors normal chat and /post.</summary>
@@ -203,6 +235,62 @@ public class BannedWordsTests
             .Verify(v => v.ShowGuildCreateResultAsync(GuildCreateErrorDetail.GuildAlreadyExist), Times.Once);
         Mock.Get(guildCreator.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
             .Verify(v => v.ShowMessageAsync(It.Is<string>(m => m.Contains("restricted words")), MessageType.BlueNormal), Times.Once);
+    }
+
+    /// <summary>Verifies active plug-in leaves reserved terms unchanged in chat and still blocks reserved names when chat filtering is disabled.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async ValueTask PlugInLeavesReservedNameTermsUnchangedInChatAndEnforcesNamesWhenChatFilterDisabledAsync()
+    {
+        var chatAndNameCfg = CreatePlugInConfig(new BannedWordsConfiguration
+        {
+            ChatAction = BannedWordChatAction.Censor,
+            FilterChat = true,
+            FilterCharacterNames = true,
+            FilterGuildNames = true,
+        });
+        var chatCtx = GameContextTestHelper.CreateGameContext([chatAndNameCfg]);
+        var sender = await PlayerTestHelper.CreatePlayerAsync(chatCtx).ConfigureAwait(false);
+        var observer = await PlayerTestHelper.CreatePlayerAsync(chatCtx).ConfigureAwait(false);
+        sender.Observers.Add(observer);
+
+        await new ChatMessageAction().ChatMessageAsync(sender, sender.SelectedCharacter!.Name, "server admin support", false).ConfigureAwait(false);
+        await new ChatMessageAction().ChatMessageAsync(sender, sender.SelectedCharacter.Name, "server lag ask admin need support", false).ConfigureAwait(false);
+
+        var observerView = Mock.Get(observer.ViewPlugIns.GetPlugIn<IChatViewPlugIn>()!);
+        observerView.Verify(v => v.ChatMessageAsync("server admin support", sender.SelectedCharacter.Name, ChatMessageType.Normal), Times.Once);
+        observerView.Verify(v => v.ChatMessageAsync("server lag ask admin need support", sender.SelectedCharacter.Name, ChatMessageType.Normal), Times.Once);
+
+        sender.SelectedCharacter.Name = "Hero";
+        sender.Money = 10_000; // /post costs 1,000 zen
+        await chatCtx.AddPlayerAsync(observer).ConfigureAwait(false);
+        var postPlugIn = new HNMO.GameLogic.PlugIns.ChatCommands.PostChatCommandPlugIn();
+        await postPlugIn.HandleCommandAsync(sender, "/post server lag ask admin need support").ConfigureAwait(false);
+        observerView.Verify(v => v.ChatMessageAsync("Hero: server lag ask admin need support", "[POST]", ChatMessageType.Gens), Times.Once);
+
+        // With FilterChat = false (plug-in active), chat passes untouched while reserved names remain enforced.
+        var namesOnlyCfg = CreatePlugInConfig(new BannedWordsConfiguration
+        {
+            ChatAction = BannedWordChatAction.Block,
+            FilterChat = false,
+            FilterCharacterNames = true,
+            FilterGuildNames = true,
+        });
+        var namesOnlyCtx = GameContextTestHelper.CreateGameContext([namesOnlyCfg]);
+        var nameSender = await PlayerTestHelper.CreatePlayerAsync(namesOnlyCtx).ConfigureAwait(false);
+        var nameObserver = await PlayerTestHelper.CreatePlayerAsync(namesOnlyCtx).ConfigureAwait(false);
+        nameSender.Observers.Add(nameObserver);
+
+        await new ChatMessageAction().ChatMessageAsync(nameSender, nameSender.SelectedCharacter!.Name, "fuck server admin", false).ConfigureAwait(false);
+        Mock.Get(nameObserver.ViewPlugIns.GetPlugIn<IChatViewPlugIn>()!)
+            .Verify(v => v.ChatMessageAsync("fuck server admin", nameSender.SelectedCharacter.Name, ChatMessageType.Normal), Times.Once);
+
+        Assert.That(await BannedWordsPlugIn.IsCharacterNameAllowedAsync(nameSender, "admin").ConfigureAwait(false), Is.False);
+        Assert.That(await BannedWordsPlugIn.IsCharacterNameAllowedAsync(nameSender, "gm").ConfigureAwait(false), Is.False);
+        Assert.That(await BannedWordsPlugIn.IsCharacterNameAllowedAsync(nameSender, "hnmo").ConfigureAwait(false), Is.False);
+        Assert.That(await BannedWordsPlugIn.IsGuildNameAllowedAsync(nameSender, "admin").ConfigureAwait(false), Is.False);
+        Assert.That(await BannedWordsPlugIn.IsGuildNameAllowedAsync(nameSender, "MyHnmo").ConfigureAwait(false), Is.False);
+        Assert.That(await BannedWordsPlugIn.IsCharacterNameAllowedAsync(nameSender, "Hostel").ConfigureAwait(false), Is.True);
     }
 
     private static PlugInConfiguration CreatePlugInConfig(BannedWordsConfiguration cfg) =>

@@ -995,3 +995,25 @@ TEST_CASE(
     CHECK_FALSE(classic.postProcessing);
     CHECK_FALSE(classic.antialiasing);
 }
+
+TEST_CASE("Desktop saved UI locale falls back to en for legacy or unknown INI codes [config][ui][u2]")
+{
+    const ExecutableConfigFile file;
+    GameConfig& config = GameConfig::GetInstance();
+
+    for (const char* legacyLocale : {"de", "zh-CN", "ja", "es", "unknown", ""})
+    {
+        CAPTURE(legacyLocale);
+        file.Write(std::string("[UI]\nLocale=") + legacyLocale + "\n");
+        config.Load();
+        CHECK(config.GetUILocale() == L"en");
+    }
+
+    for (const char* viLocale : {"vi", "VI", "  vi  "})
+    {
+        CAPTURE(viLocale);
+        file.Write(std::string("[UI]\nLocale=") + viLocale + "\n");
+        config.Load();
+        CHECK(config.GetUILocale() == L"vi");
+    }
+}

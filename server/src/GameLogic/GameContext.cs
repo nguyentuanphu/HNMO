@@ -84,11 +84,19 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     private readonly Lock _loginStateLock = new();
 
-    private readonly IDisposable _configChangeHandlerRegistration;
+    private readonly IDisposable? _configChangeHandlerRegistration;
+
+    private readonly IDisposable? _featureGateSubscription;
+
+    private readonly EventHandler? _offLevelGateChangedHandler;
 
     private readonly ILogger<GameContext> _logger;
 
     private int _periodicTasksStopped;
+
+    private int _managedResourcesDisposed;
+
+    private int _activityLogsFlushed;
 
     /// <summary>
     /// The number of places which are reserved by logins in progress, see <see cref="TryReserveLoginPlace"/>.
@@ -136,6 +144,20 @@ public class GameContext : AsyncDisposable, IGameContext
             this._recoverTimer = new Timer(this.RecoverTimerElapsed, null, this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
             this._tasksTimer = new Timer(this.ExecutePeriodicTasks, null, 1000, 1000);
             this.FeaturePlugIns = new FeaturePlugInContainer(this.PlugInManager);
+            if (!this.PlugInManager.HasRuntimePolicyGate)
+            {
+                this._featureGateSubscription = HubFeatureGate.Default.BindPlugInManager(this.PlugInManager);
+            }
+
+            var weakSelf = new WeakReference<GameContext>(this);
+            this._offLevelGateChangedHandler = (_, _) =>
+            {
+                if (weakSelf.TryGetTarget(out var ctx) && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                {
+                    _ = Task.Run(() => ctx.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().AsTask());
+                }
+            };
+            HubFeatureGate.Default.FeatureAvailabilityChanged += this._offLevelGateChangedHandler;
             this.MiniGames = new MiniGameManager(this, mapInitializer);
             this.MiniGames.GameMapCreated += (_, map) => this.GameMapCreated?.Invoke(this, map);
             this.MiniGames.GameMapRemoved += (_, map) => this.GameMapRemoved?.Invoke(this, map);
@@ -294,8 +316,8 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
         {
-            this._tasksTimer.Change(Timeout.Infinite, Timeout.Infinite);
-            this._recoverTimer.Change(Timeout.Infinite, Timeout.Infinite);
+            StopTimerSafely(this._tasksTimer);
+            StopTimerSafely(this._recoverTimer);
         }
     }
 
@@ -608,11 +630,56 @@ public class GameContext : AsyncDisposable, IGameContext
     protected override async ValueTask DisposeAsyncCore()
     {
         this.StopPeriodicTasks();
-        this._configChangeHandlerRegistration.Dispose();
-        await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
-        await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
-        PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);
+        if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+        {
+            await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
+            await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
+            this._configChangeHandlerRegistration?.Dispose();
+            this._featureGateSubscription?.Dispose();
+            if (this._offLevelGateChangedHandler is not null)
+            {
+                HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+            }
+
+            this.FlushPendingActivityLogsSafely();
+        }
         await base.DisposeAsyncCore().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc/>
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            this.StopPeriodicTasks();
+            if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+            {
+                this._recoverTimer.Dispose();
+                this._tasksTimer.Dispose();
+                this._configChangeHandlerRegistration?.Dispose();
+                this._featureGateSubscription?.Dispose();
+                if (this._offLevelGateChangedHandler is not null)
+                {
+                    HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+                }
+
+                this.FlushPendingActivityLogsSafely();
+            }
+        }
+
+        base.Dispose(disposing);
+    }
+
+    private static void StopTimerSafely(Timer timer)
+    {
+        try
+        {
+            timer.Change(Timeout.Infinite, Timeout.Infinite);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Concurrent disposal already tore down the timer.
+        }
     }
 
     private static long[] CreateExpTable(string experienceFormula, short maximumLevel)
@@ -745,9 +812,41 @@ public class GameContext : AsyncDisposable, IGameContext
         this.MasterExperienceTable = CreateExpTable(this.Configuration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, this.Configuration.MaximumMasterLevel);
     }
 
+    private void FlushPendingActivityLogsSafely()
+    {
+        if (Interlocked.Exchange(ref this._activityLogsFlushed, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            PlugIns.ActivityLog.ActivityLogStore.FlushAllPending(this._logger);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceWarning($"Activity log flush during GameContext disposal failed: {ex.Message}");
+        }
+    }
+
     private ValueTask OnGameConfigurationChangeAsync(Action unregisterAction, GameConfiguration gameConfiguration, GameContext context)
     {
-        this._recoverTimer.Change(gameConfiguration.RecoveryInterval, gameConfiguration.RecoveryInterval);
+        if (!this.ShouldExecutePeriodicTasks || Volatile.Read(ref this._managedResourcesDisposed) != 0)
+        {
+            unregisterAction();
+            return ValueTask.CompletedTask;
+        }
+
+        try
+        {
+            this._recoverTimer.Change(gameConfiguration.RecoveryInterval, gameConfiguration.RecoveryInterval);
+        }
+        catch (ObjectDisposedException)
+        {
+            unregisterAction();
+            return ValueTask.CompletedTask;
+        }
+
         this.ExperienceTable = CreateExpTable(gameConfiguration.ExperienceFormula ?? DefaultExperienceFormula, gameConfiguration.MaximumLevel);
         this.MasterExperienceTable = CreateExpTable(gameConfiguration.MasterExperienceFormula ?? DefaultMasterExperienceFormula, gameConfiguration.MaximumMasterLevel);
         return ValueTask.CompletedTask;
@@ -777,10 +876,20 @@ public class GameContext : AsyncDisposable, IGameContext
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "VSTHRD100:Avoid async void methods", Justification = "Catching all Exceptions.")]
     private async void RecoverTimerElapsed(object? state)
     {
+        if (!this.ShouldExecutePeriodicTasks)
+        {
+            return;
+        }
+
         try
         {
             await this.ForEachPlayerAsync(player =>
             {
+                if (!this.ShouldExecutePeriodicTasks)
+                {
+                    return Task.CompletedTask;
+                }
+
                 if (player.SelectedCharacter != null && !player.PlayerState.CurrentState.IsDisconnectedOrFinished())
                 {
                     return player.RegenerateAsync();

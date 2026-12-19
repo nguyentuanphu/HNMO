@@ -118,11 +118,12 @@ def project_attributes(element):
 def project_markup(root, state):
     leftovers = {"labels.seconds": "s", "shop_owner_text": "Shop owner",
                  "title": "Personal Store", "c.count": "", "it.name": "",
-                 "hunt_range": "6", "pick_range": "6",
+                 "hunt_range": "0", "pick_range": "0",
+                 "status_text": "Stopped", "toggle_helper_label": "Start",
                  "hnmo.stat_exp": "0", "hnmo.stat_kills": "0",
-                 "hnmo.stat_time": "00:00", "hnmo.stat_trips": "0",
-                 "hnmo.stat_zen": "0", "hnmo.target_priority_label": "Closest",
-                 "hnmo.tier_label": "Standard"}
+                 "hnmo.stat_time": "00:00:00", "hnmo.stat_trips": "0",
+                 "hnmo.stat_zen": "0", "hnmo.target_priority_label": "Nearest",
+                 "hnmo.spots_text": "0 / 8", "hnmo.tier_label": "Tier: Free (Standard only)"}
     for element in root.iter():
         if element.text and "{{" in element.text:
             def _replace(match):

@@ -118,21 +118,25 @@ public sealed class WorkflowStructureTests
             Assert.That(releaseMacos.Raw, Does.Contain("github.ref == 'refs/heads/main'"));
             Assert.That(releaseMacos.Raw, Does.Contain("github.event_name == 'push' || github.event_name == 'workflow_dispatch'"));
             Assert.That(releaseMacos.Raw, Does.Contain("HNMO_MACOS_ONLY: \"1\""));
+            Assert.That(releaseMacos.Raw, Does.Contain("verify-macos-zip.py --zip HNMO-macos.zip --folder per-os/macos/HNMO"));
             Assert.That(releaseMacos.Raw, Does.Contain("publish-latest-macos.sh"));
             Assert.That(releaseMacos.Raw, Does.Contain("per-os/macos/HNMO/manifest.json"));
             Assert.That(releaseMacos.Raw, Does.Contain("steps.hub.outcome == 'success' && steps.hub.outputs.hub_accepted == 'true'"));
             Assert.That(releaseMacos.Raw, Does.Contain("mirror-macos-release.sh"));
+            Assert.That(releaseMacos.Raw, Does.Contain("steps.hub.outputs.accepted_manifest_sha256"));
 
             var hubScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "publish-latest-macos.sh"));
             var mirrorScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "mirror-macos-release.sh"));
+            var publishScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "publish-latest.sh"));
             Assert.That(hubScript, Does.Contain("publish-latest.sh"));
             Assert.That(hubScript, Does.Contain("--macos-manifest-sha256"));
             Assert.That(hubScript, Does.Contain("--commit-sha"));
-            var publishScript = File.ReadAllText(Path.Combine(repoRoot, "client", "web", "tools", "hnmo", "publish-latest.sh"));
             Assert.That(publishScript, Does.Contain("resp_commit_sha"));
             Assert.That(mirrorScript, Does.Contain("release upload"));
             Assert.That(mirrorScript, Does.Contain("--clobber"));
             Assert.That(mirrorScript, Does.Contain("behind|ahead|diverged"));
+            Assert.That(mirrorScript, Does.Contain("accepted_manifest_sha256"));
+            Assert.That(mirrorScript, Does.Contain("verify-macos-zip.py"));
 
             var releaseMacosClosure = ComputeTransitiveNeeds(needsGraph, "release-macos");
             Assert.That(releaseMacosClosure, Does.Contain("sign-macos"));

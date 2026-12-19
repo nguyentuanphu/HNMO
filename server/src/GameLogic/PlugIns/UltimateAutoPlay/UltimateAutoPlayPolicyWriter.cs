@@ -34,21 +34,39 @@ public static class UltimateAutoPlayPolicyWriter
     /// <param name="plugInActive">Whether the plug-in is active.</param>
     /// <param name="vipLevel">The player's effective VIP level.</param>
     /// <returns>The policy JSON.</returns>
-    public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel)
+    public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel) =>
+        Write(cfg, plugInActive, vipLevel, null);
+
+    /// <summary>Builds the JSON policy payload for a player after applying Hub and host feature-gate switches.</summary>
+    /// <param name="cfg">The settings.</param>
+    /// <param name="plugInActive">Whether the plug-in is active.</param>
+    /// <param name="vipLevel">The player's effective VIP level.</param>
+    /// <param name="featureGate">Optional runtime feature gate (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>The policy JSON, or <see cref="DisabledPolicyJson"/> when <c>ultimate-autoplay:plug-in</c> is disabled.</returns>
+    public static string Write(UltimateAutoPlayConfiguration cfg, bool plugInActive, int vipLevel, IHubFeatureGate? featureGate)
     {
+        var gate = featureGate ?? HubFeatureGate.Default;
+        if (!gate.IsFeatureAllowed("ultimate-autoplay:plug-in"))
+        {
+            return DisabledPolicyJson;
+        }
+
+        UltimateFeatureMode Clamp(UltimateFeatureMode mode, string featureId)
+            => gate.IsFeatureAllowed(featureId) ? mode : UltimateFeatureMode.Off;
+
         var effectiveVipLevel = Math.Max(0, vipLevel);
         var enabled = plugInActive && cfg.Enabled;
         var features = new Dictionary<string, object>(9)
         {
-            ["sparkleGuide"] = Feature(cfg.SparkleGuide, enabled, effectiveVipLevel),
-            ["extrasTown"] = Feature(cfg.ExtrasTown, enabled, effectiveVipLevel),
-            ["manaSdPotions"] = Feature(cfg.ManaSdPotions, enabled, effectiveVipLevel),
-            ["jewelDeposit"] = Feature(cfg.JewelDeposit, enabled, effectiveVipLevel),
-            ["targetPriority"] = Feature(cfg.TargetPriority, enabled, effectiveVipLevel),
-            ["patrol"] = Feature(cfg.Patrol, enabled, effectiveVipLevel),
-            ["survival"] = Feature(cfg.Survival, enabled, effectiveVipLevel),
-            ["bossFocus"] = Feature(cfg.BossFocus, enabled, effectiveVipLevel),
-            ["presetsStats"] = Feature(cfg.PresetsAndStats, enabled, effectiveVipLevel),
+            ["sparkleGuide"] = Feature(Clamp(cfg.SparkleGuide, "ultimate-autoplay:sparkle-guide"), enabled, effectiveVipLevel),
+            ["extrasTown"] = Feature(Clamp(cfg.ExtrasTown, "ultimate-autoplay:extras-town"), enabled, effectiveVipLevel),
+            ["manaSdPotions"] = Feature(Clamp(cfg.ManaSdPotions, "ultimate-autoplay:mana-sd"), enabled, effectiveVipLevel),
+            ["jewelDeposit"] = Feature(Clamp(cfg.JewelDeposit, "ultimate-autoplay:jewel-deposit"), enabled, effectiveVipLevel),
+            ["targetPriority"] = Feature(Clamp(cfg.TargetPriority, "ultimate-autoplay:target-priority"), enabled, effectiveVipLevel),
+            ["patrol"] = Feature(Clamp(cfg.Patrol, "ultimate-autoplay:patrol"), enabled, effectiveVipLevel),
+            ["survival"] = Feature(Clamp(cfg.Survival, "ultimate-autoplay:survival"), enabled, effectiveVipLevel),
+            ["bossFocus"] = Feature(Clamp(cfg.BossFocus, "ultimate-autoplay:boss-focus"), enabled, effectiveVipLevel),
+            ["presetsStats"] = Feature(Clamp(cfg.PresetsAndStats, "ultimate-autoplay:presets-stats"), enabled, effectiveVipLevel),
         };
 
         return JsonSerializer.Serialize(new { v = 2, enabled, isVip = effectiveVipLevel > 0, vipLevel = effectiveVipLevel, features }, JsonOptions);

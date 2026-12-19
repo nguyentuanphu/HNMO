@@ -122,11 +122,73 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
+    /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
+    /// game listeners. False only when running S6.3 as background AdminPanel + shared ConnectServer with S6.3 disabled.
+    /// </summary>
+    /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
+    /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
+    public static bool ShouldStartGameServersForCurrentSeason(
+        HNMO.Interfaces.HostSettings? settings = null,
+        string? season = null,
+        bool? isHubLinked = null)
+    {
+        var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        bool linked;
+        if (isHubLinked.HasValue)
+        {
+            linked = isHubLinked.Value;
+        }
+        else if (settings is null)
+        {
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
+            linked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+        }
+        else
+        {
+            linked = false;
+        }
+
+        return HNMO.Interfaces.HnmoSeasonInstance.IsPlayableSeason(live, season, linked);
+    }
+
+    /// <summary>
+    /// Validates <c>HNMO_SEASON</c> before touching <see cref="HnmoSeasonInstance.Current"/> so an invalid typo exits
+    /// with a clear localized error message instead of throwing <see cref="TypeInitializationException"/>.
+    /// </summary>
+    /// <param name="rawSeason">Raw <c>HNMO_SEASON</c> value.</param>
+    /// <param name="errorMessage">Clear human-readable failure message when invalid.</param>
+    /// <returns><see langword="true"/> when empty or canonical; otherwise <see langword="false"/>.</returns>
+    internal static bool TryValidateRequestedSeason(string? rawSeason, out string errorMessage)
+    {
+        if (string.IsNullOrWhiteSpace(rawSeason) || HNMO.Interfaces.HnmoSeasonInstance.TryParse(rawSeason, out _))
+        {
+            errorMessage = string.Empty;
+            return true;
+        }
+
+        var trimmed = rawSeason.Trim();
+        errorMessage = $"Invalid {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}'. Supported values: 's6', 's9', 'arena', or 'classic'. / "
+            + $"Giá trị {HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName}='{trimmed}' không hợp lệ. Chỉ hỗ trợ: 's6', 's9', 'arena', hoặc 'classic'.";
+        return false;
+    }
+
+    /// <summary>
     /// The main method.
     /// </summary>
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        if (!TryValidateRequestedSeason(
+                Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName),
+                out var invalidSeasonError))
+        {
+            await Console.Error.WriteLineAsync(invalidSeasonError).ConfigureAwait(false);
+            Environment.ExitCode = 1;
+            return;
+        }
+
         // The build this process runs (the folder's version.json now), kept apart from what is installed later.
         _ = PackageBuildInfo.CaptureRunning(PackageBuildInfo.DefaultFolder());
         using var exitCts = new CancellationTokenSource();
@@ -206,11 +268,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
         }
 
+        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        {
+            throw new StartupCancelledException(
+                $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
+        }
+
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
-            await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
             await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            if (ShouldStartGameServersForCurrentSeason())
+            {
+                await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+                await Task.WhenAll(this._gameServers.Values.Select(g => g.StartAsync().AsTask())).ConfigureAwait(false);
+            }
         }
     }
 
@@ -872,16 +943,35 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
     }
 
-    private sealed class HostLicenseProvider : IHostLicenseProvider
+    internal sealed class HostLicenseProvider : IHostLicenseProvider
     {
+        private readonly Func<byte[]?, DateOnly, PlayerLicense>? _licenseEvaluator;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HostLicenseProvider"/> class.
+        /// </summary>
+        public HostLicenseProvider()
+            : this(null)
+        {
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="HostLicenseProvider"/> class with a custom verifier for tests.
+        /// </summary>
+        /// <param name="licenseEvaluator">Optional custom license evaluator.</param>
+        internal HostLicenseProvider(Func<byte[]?, DateOnly, PlayerLicense>? licenseEvaluator)
+        {
+            this._licenseEvaluator = licenseEvaluator;
+        }
+
         public LicenseStatusInfo GetStatus(string? configuredPath)
         {
             var resolved = ResolvePath(configuredPath);
             var exists = File.Exists(resolved);
-            return Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
+            return this.Describe(exists ? File.ReadAllBytes(resolved) : null, resolved, exists);
         }
 
-        public LicenseStatusInfo Check(byte[] content) => Describe(content, string.Empty, true);
+        public LicenseStatusInfo Check(byte[] content) => this.Describe(content, string.Empty, true);
 
         public LicenseStatusInfo Apply(string? configuredPath)
         {
@@ -889,9 +979,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             var bytes = status.Exists ? File.ReadAllBytes(status.ResolvedPath) : null;
             DeveloperHub.LicenceFile = bytes is null ? null : System.Text.Encoding.UTF8.GetString(bytes);
             var enforced = LicensedPlayerLimit.ApplyLicence(bytes, DateTime.UtcNow);
-            if (enforced <= LicensedPlayerLimit.DefaultMaximum)
+            if (!status.IsValid || !LicensedPlayerLimit.HasVerifiedEntitlement)
             {
                 status = status with { IsValid = false, MaximumPlayers = enforced, Licensee = null };
+            }
+            else if (enforced != status.MaximumPlayers)
+            {
+                status = status with { MaximumPlayers = enforced };
             }
 
             if (status.IsValid)
@@ -901,17 +995,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
 
             return status;
-        }
-
-        private static LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
-        {
-            var license = PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
-            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
-            {
-                license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
-            }
-
-            return new LicenseStatusInfo(license.MaximumPlayers, license.Message, PlayerLicense.MachineId, resolved, exists, license.IsValid, license.Licensee, license.Expires, license.Seasons, license.Folders);
         }
 
         private static string ResolvePath(string? configuredPath)
@@ -935,6 +1018,32 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             candidates.Add(Path.Combine(folder, PlayerLicense.FileName));
             candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
             return candidates.FirstOrDefault(File.Exists) ?? candidates[0];
+        }
+
+        private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var license = this._licenseEvaluator?.Invoke(content, today)
+                ?? PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, today, PlayerLicense.LegacyMachineId);
+            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
+            {
+                license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
+            }
+
+            var hasEntitlement = license.IsValid && (license.MaximumPlayers > LicensedPlayerLimit.DefaultMaximum || license.HasCommercialAddonEntitlement);
+            return new LicenseStatusInfo(
+                license.MaximumPlayers,
+                license.Message,
+                PlayerLicense.MachineId,
+                resolved,
+                exists,
+                hasEntitlement,
+                hasEntitlement ? license.Licensee : null,
+                license.Expires,
+                license.Seasons,
+                license.Folders,
+                license.Features,
+                license.FeatureAddonOnly);
         }
     }
 

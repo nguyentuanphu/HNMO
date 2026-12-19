@@ -17,9 +17,7 @@ internal sealed class PortalOptions
 
     public Func<string>? ResolveApiBaseUrl { get; set; }
 
-    public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
-
-    public string EffectiveApiBaseUrl => this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
+    public string EffectiveApiBaseUrl => this.PlayableApiBaseUrlResolver?.Invoke() ?? this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
 
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
 
@@ -31,6 +29,9 @@ internal sealed class PortalOptions
 
     public int ConnectServerPort { get; set; } = 44406;
 
+    /// <summary>Gets or sets an optional base URL resolver for the primary playable realm's admin panel.</summary>
+    internal Func<string>? PlayableApiBaseUrlResolver { get; set; }
+
     public Func<int>? ResolveConnectServerPort { get; set; }
 
     public int EffectiveConnectServerPort => this.ResolveConnectServerPort?.Invoke() ?? this.ConnectServerPort;
@@ -38,11 +39,22 @@ internal sealed class PortalOptions
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
 
+    public IReadOnlyDictionary<string, string>? SecondaryApiBaseUrls { get; set; }
+
+    public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
+
+    public IReadOnlyDictionary<string, string>? SecondaryApiKeys { get; set; }
+
+    public Func<string, string?>? ResolveSecondaryApiKey { get; set; }
+
     /// <summary>Optional dynamic resolver for Season 9's admin API URL (null when disabled).</summary>
     public Func<string?>? SeasonNineApiBaseUrl { get; set; }
 
     /// <summary>Optional dynamic resolver for Arena's admin API URL (null when disabled).</summary>
     public Func<string?>? ArenaApiBaseUrl { get; set; }
+
+    /// <summary>Optional dynamic resolver for Classic 0.97d's admin API URL (null when disabled).</summary>
+    public Func<string?>? ClassicApiBaseUrl { get; set; }
 }
 
 internal sealed record GoogleSignInRequest(string Credential, string? LoginName, string? Password, string? NewPassword);
@@ -69,6 +81,8 @@ internal sealed class Portal(
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
     private readonly object _launcherInfoGate = new();
     private JsonObject? _lastGoodLauncherInfo;
+
+    internal RealmReadiness? WebReadiness { get; set; } = readiness;
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
@@ -195,13 +209,17 @@ internal sealed class Portal(
         }
 
         var seasonParam = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
+        string? targetApiKey = null;
         string targetBase;
         if (action == "overview")
         {
-            if (this.TryResolveSeasonBaseUrl(context, allowSecondary: true, out targetBase) is { } seasonError)
+            if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var overviewBaseOverride, out var overviewSeason, out var seasonError))
             {
-                return seasonError;
+                return seasonError!;
             }
+
+            targetBase = overviewBaseOverride ?? options.EffectiveApiBaseUrl;
+            targetApiKey = this.ResolveApiKeyForSeason(overviewSeason);
         }
         else
         {
@@ -223,7 +241,7 @@ internal sealed class Portal(
             : new { loginName, password, page };
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload, baseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload, apiKey: targetApiKey, baseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
@@ -237,7 +255,7 @@ internal sealed class Portal(
 
             if (response.StatusCode == HttpStatusCode.OK
                 && action == "overview"
-                && seasonParam is not ("s6" or "season6" or "season-6" or "s9" or "season9" or "season-9" or "arena")
+                && seasonParam is not ("s6" or "season6" or "season-6" or "s9" or "season9" or "season-9" or "arena" or "classic")
                 && text.StartsWith('{'))
             {
                 text = await this.MergeSecondaryOverviewHistoriesAsync(text, payload, context.RequestAborted).ConfigureAwait(false);
@@ -294,45 +312,6 @@ internal sealed class Portal(
         catch (Exception error) when (error is HttpRequestException or JsonException) { return Results.Json(new { error = "server" }, statusCode: 502); }
     }
 
-    private IResult? TryResolveSeasonBaseUrl(HttpContext context, bool allowSecondary, out string apiBaseUrl)
-    {
-        apiBaseUrl = options.EffectiveApiBaseUrl;
-        if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
-        {
-            return null;
-        }
-
-        if (raw.Count != 1)
-        {
-            return Results.BadRequest();
-        }
-
-        var key = raw[0]!.Trim().ToLowerInvariant();
-        if (key is HNMO.Interfaces.HnmoSeasonInstance.SeasonSix
-            or HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
-            or HNMO.Interfaces.HnmoSeasonInstance.Arena
-            or "classic")
-        {
-            var resolved = options.ResolveSecondaryApiBaseUrl is not null
-                ? options.ResolveSecondaryApiBaseUrl(key)
-                : key switch
-                {
-                    HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => options.SeasonNineApiBaseUrl?.Invoke(),
-                    HNMO.Interfaces.HnmoSeasonInstance.Arena => options.ArenaApiBaseUrl?.Invoke(),
-                    _ => options.EffectiveApiBaseUrl,
-                };
-            if (string.IsNullOrWhiteSpace(resolved))
-            {
-                return Results.Json(new { error = "season-not-connected", season = key }, statusCode: StatusCodes.Status404NotFound);
-            }
-
-            apiBaseUrl = resolved;
-            return null;
-        }
-
-        return Results.BadRequest();
-    }
-
     private string ResolveSeasonApiBase(HttpContext context, out IResult? disabledError)
     {
         var season = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
@@ -384,22 +363,41 @@ internal sealed class Portal(
                 return url;
             }
         }
+        else if (season is "classic")
+        {
+            if (options.ClassicApiBaseUrl is { } resolver)
+            {
+                var url = resolver();
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    disabledError = Results.Json(new { error = "season_disabled" }, statusCode: 503);
+                    return options.EffectiveApiBaseUrl;
+                }
+
+                return url;
+            }
+        }
 
         return options.EffectiveApiBaseUrl;
     }
 
     private async Task<string> MergeSecondaryOverviewHistoriesAsync(string s6Json, object overviewPayload, CancellationToken cancellationToken)
     {
-        var primaryBase = options.EffectiveApiBaseUrl.TrimEnd('/');
+        var baseUrl = options.EffectiveApiBaseUrl.TrimEnd('/');
         var targets = new List<(string Season, string Url)>();
-        if (options.SeasonNineApiBaseUrl?.Invoke() is { Length: > 0 } s9Url && !string.Equals(s9Url.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
+        if (options.SeasonNineApiBaseUrl?.Invoke() is { Length: > 0 } s9Url && !string.Equals(s9Url.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("s9", s9Url));
         }
 
-        if (options.ArenaApiBaseUrl?.Invoke() is { Length: > 0 } arenaUrl && !string.Equals(arenaUrl.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
+        if (options.ArenaApiBaseUrl?.Invoke() is { Length: > 0 } arenaUrl && !string.Equals(arenaUrl.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("arena", arenaUrl));
+        }
+
+        if (options.ClassicApiBaseUrl?.Invoke() is { Length: > 0 } classicUrl && !string.Equals(classicUrl.TrimEnd('/'), baseUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            targets.Add(("classic", classicUrl));
         }
 
         if (targets.Count == 0)
@@ -639,6 +637,11 @@ internal sealed class Portal(
         }
 
         var loginName = request.LoginName.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(loginName, "^[A-Za-z0-9]{3,10}$"))
+        {
+            return Results.Json(new { error = "The account name needs 3 to 10 ASCII letters or digits (A-Z, a-z, 0-9)." }, statusCode: 400);
+        }
+
         var welcomeReference = $"welcome-{loginName.ToLowerInvariant()}";
         using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
@@ -665,7 +668,8 @@ internal sealed class Portal(
 
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);
             case HttpStatusCode.BadRequest:
-                return Results.Json(new { error = "The account name needs 3 to 10 characters and the password 3 to 20 (letters, digits and symbols, no spaces in the name)." }, statusCode: 400);
+                var apiError = await ReadApiErrorAsync(response, context.RequestAborted).ConfigureAwait(false);
+                return Results.Json(new { error = apiError ?? "The account name needs 3 to 10 ASCII letters or digits, and the password 3 to 20 characters." }, statusCode: 400);
             default:
                 logger.LogWarning("Registration failed: {Status} {Body}", response.StatusCode, await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false));
                 return Results.Json(new { error = "The game server didn't accept the registration. Ask the host to check the API key." }, statusCode: 502);
@@ -684,6 +688,39 @@ internal sealed class Portal(
 
         logger.LogInformation("Registered account {Account} from {Address}.", loginName, address);
         return Results.Json(new { created = true, coins = this.StartingCoinsText });
+    }
+
+    private static async Task<string?> ReadApiErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var key in new[] { "error", "detail", "message", "title" })
+                {
+                    if (doc.RootElement.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String)
+                    {
+                        var text = prop.GetString();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            return text;
+                        }
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 
     // The host pastes the API key here once; only from this computer.
@@ -988,7 +1025,8 @@ internal sealed class Portal(
 
     private string? TryBuildFallbackLauncherInfoJson()
     {
-        if (readiness is null || !readiness.All().Any(r => IsRealmReadyOnline(r)))
+        var effectiveReadiness = this.WebReadiness ?? readiness;
+        if (effectiveReadiness is null || !effectiveReadiness.All().Any(r => IsRealmReadyOnline(r)))
         {
             return null;
         }
@@ -1062,13 +1100,21 @@ internal sealed class Portal(
             }
         }
 
-        var readinessStates = readiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
+        var effectiveReadiness = this.WebReadiness ?? readiness;
+        var readinessStates = effectiveReadiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
         var merged = new JsonArray();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var anyOnline = false;
 
         foreach (var (id, defaultName, offset) in CanonicalRealms)
         {
+            // Keep disabled host seasons (such as S6.3 on S9-only / Classic-only hosts) hidden when omitted upstream and disabled in readiness.
+            var enabledInReadiness = readinessStates is not null && readinessStates.TryGetValue(id, out var readyState) && readyState.Enabled;
+            if (upstreamById.Count > 0 && !upstreamById.ContainsKey(id) && !enabledInReadiness)
+            {
+                continue;
+            }
+
             seen.Add(id);
             upstreamById.TryGetValue(id, out var existing);
             var entry = existing?.DeepClone().AsObject() ?? new JsonObject();
@@ -1082,11 +1128,11 @@ internal sealed class Portal(
             var resolvedPort = ReadPort(entry["port"]) ?? defaultPort;
             var resolvedOnline = entry["online"] is JsonValue onlineVal && onlineVal.TryGetValue<bool>(out var on) && on;
 
-            if (readiness is not null)
+            if (effectiveReadiness is not null)
             {
                 var state = readinessStates is not null && readinessStates.TryGetValue(id, out var found)
                     ? found
-                    : readiness.Get(id);
+                    : effectiveReadiness.Get(id);
                 if (state.ConnectServerPort is >= 1 and <= 65535)
                 {
                     resolvedPort = state.ConnectServerPort;
@@ -1121,7 +1167,7 @@ internal sealed class Portal(
         }
 
         payload["seasons"] = merged;
-        if (readiness is not null)
+        if (effectiveReadiness is not null)
         {
             payload["status"] = anyOnline ? "online" : "offline";
         }
@@ -1632,14 +1678,127 @@ internal sealed class Portal(
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
         this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones", allowSecondary: true);
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
+    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
     {
-        if (this.TryResolveSeasonBaseUrl(context, allowSecondary, out var targetBase) is { } seasonError)
+        baseUrlOverride = null;
+        resolvedSeason = null;
+        errorResult = null;
+        if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var seasonValues) || seasonValues.Count == 0)
         {
-            return seasonError;
+            return true;
         }
 
-        if (string.IsNullOrEmpty(this.ApiKey))
+        if (seasonValues.Count > 1)
+        {
+            errorResult = Results.Json(new { error = "invalid-season" }, statusCode: 400);
+            return false;
+        }
+
+        var raw = seasonValues[0]?.Trim();
+        if (string.IsNullOrEmpty(raw))
+        {
+            return true;
+        }
+
+        var canonical = raw.ToLowerInvariant() switch
+        {
+            "s6" or "season6" or "season-6" or "season6.3" => HnmoSeasonInstance.SeasonSix,
+            "s9" or "season9" or "season-9" => HnmoSeasonInstance.SeasonNine,
+            "arena" => HnmoSeasonInstance.Arena,
+            "classic" or "classic0.97d" or "0.97d" => HnmoSeasonInstance.Classic,
+            _ => null,
+        };
+        if (canonical is null)
+        {
+            errorResult = Results.Json(new { error = "invalid-season" }, statusCode: 400);
+            return false;
+        }
+
+        resolvedSeason = canonical;
+        if (canonical == HnmoSeasonInstance.SeasonSix)
+        {
+            if (options.ResolveSecondaryApiBaseUrl is { } s6Resolver)
+            {
+                var s6Url = s6Resolver(HnmoSeasonInstance.SeasonSix);
+                if (string.IsNullOrWhiteSpace(s6Url)
+                    || !Uri.TryCreate(s6Url, UriKind.Absolute, out var s6Uri)
+                    || s6Uri.Scheme is not ("http" or "https"))
+                {
+                    errorResult = Results.NotFound(new { error = "season-not-connected", season = HnmoSeasonInstance.SeasonSix });
+                    return false;
+                }
+
+                baseUrlOverride = s6Url;
+            }
+
+            return true;
+        }
+
+        var candidate = options.ResolveSecondaryApiBaseUrl?.Invoke(canonical);
+        if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiBaseUrls is not null)
+        {
+            candidate = options.SecondaryApiBaseUrls
+                .FirstOrDefault(pair => string.Equals(pair.Key, canonical, StringComparison.OrdinalIgnoreCase))
+                .Value;
+        }
+
+        if (string.IsNullOrWhiteSpace(candidate) && options.ResolveSecondaryApiBaseUrl is null)
+        {
+            candidate = canonical switch
+            {
+                HnmoSeasonInstance.SeasonNine => options.SeasonNineApiBaseUrl?.Invoke(),
+                HnmoSeasonInstance.Arena => options.ArenaApiBaseUrl?.Invoke(),
+                HnmoSeasonInstance.Classic => options.ClassicApiBaseUrl?.Invoke(),
+                _ => null,
+            };
+        }
+
+        if (string.IsNullOrWhiteSpace(candidate)
+            || !Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+            || uri.Scheme is not ("http" or "https"))
+        {
+            errorResult = Results.NotFound(new { error = "season-not-connected", season = canonical });
+            return false;
+        }
+
+        baseUrlOverride = candidate;
+        return true;
+    }
+
+    private string? ResolveApiKeyForSeason(string? canonicalSeason)
+    {
+        if (!string.IsNullOrWhiteSpace(canonicalSeason) && canonicalSeason != HnmoSeasonInstance.SeasonSix)
+        {
+            var candidate = options.ResolveSecondaryApiKey?.Invoke(canonicalSeason);
+            if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiKeys is not null)
+            {
+                candidate = options.SecondaryApiKeys
+                    .FirstOrDefault(pair => string.Equals(pair.Key, canonicalSeason, StringComparison.OrdinalIgnoreCase))
+                    .Value;
+            }
+
+            if (!string.IsNullOrWhiteSpace(candidate))
+            {
+                var trimmed = candidate.Trim();
+                if (WebsiteKeyFile.IsHeaderSafe(trimmed))
+                {
+                    return trimmed;
+                }
+            }
+        }
+
+        return this.ApiKey;
+    }
+
+    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
+    {
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary, out var baseUrlOverride, out var resolvedSeason, out var seasonError))
+        {
+            return seasonError!;
+        }
+
+        var effectiveApiKey = allowSecondary ? this.ResolveApiKeyForSeason(resolvedSeason) : this.ApiKey;
+        if (string.IsNullOrEmpty(effectiveApiKey))
         {
             return Results.Json(new { error = "setup" }, statusCode: 503);
         }
@@ -1654,9 +1813,19 @@ internal sealed class Portal(
             return Results.Json(new { error = "request" }, statusCode: 400);
         }
 
+        var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
+        if (!allowSecondary)
+        {
+            targetBaseUrl = this.ResolveSeasonApiBase(context, out var disabledError);
+            if (disabledError is not null)
+            {
+                return disabledError;
+            }
+        }
+
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, baseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

@@ -308,6 +308,48 @@ public class HostWindowFormTests
     }
 
     /// <summary>
+    /// Host window footer must permanently show the developer credit in EN and VI without clipping,
+    /// and update live when the language setting changes.
+    /// </summary>
+    /// <param name="language">The initial UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void Footer_DisplaysDeveloperCredit_AndUpdatesOnLanguageSwitch(string language)
+    {
+        const string expectedEn = "Powered by HNMO, developed by HenryN";
+        const string expectedVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+
+        using var form = CreateForm(language, out _);
+        form.PerformLayout();
+
+        var expectedInitial = language == "vi" ? expectedVi : expectedEn;
+        var creditLabel = DescendantsOf<Label>(form).FirstOrDefault(l => l.Text == expectedInitial);
+        Assert.That(creditLabel, Is.Not.Null, $"HostWindowForm footer must show '{expectedInitial}'");
+        Assert.That(creditLabel!.UseMnemonic, Is.False);
+        Assert.That(creditLabel.Visible, Is.True);
+
+        var measured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(measured.Width));
+        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(measured.Height));
+
+        var bodyScrollPanel = GetPrivateField<Panel>(form, "_bodyScrollPanel");
+        var headerPanel = GetPrivateField<Panel>(form, "_headerPanel");
+        var footerBar = creditLabel.Parent!;
+        Assert.That(footerBar.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height));
+        Assert.That(footerBar.Bounds.IntersectsWith(bodyScrollPanel.Bounds), Is.False, "Footer must not overlap body scroll panel");
+        Assert.That(footerBar.Bounds.IntersectsWith(headerPanel.Bounds), Is.False, "Footer must not overlap header panel");
+
+        form.SetLanguage(language == "vi" ? "en" : "vi");
+        form.PerformLayout();
+
+        var expectedSwitched = language == "vi" ? expectedEn : expectedVi;
+        Assert.That(creditLabel.Text, Is.EqualTo(expectedSwitched));
+        var switchedMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
+        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(switchedMeasured.Width));
+        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(switchedMeasured.Height));
+    }
+
+    /// <summary>
     /// Settings tab includes the HNMO Hub (Google) link status and action controls in EN and VI without licence wording.
     /// </summary>
     /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>

@@ -6,6 +6,7 @@
 
 #include <array>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,16 @@ namespace Rml { class ElementDocument; class Element; class Event; }
 namespace UI::Options
 {
 using DisplayResolution = std::pair<int, int>;
+
+struct LanguageOption
+{
+    const char* code;
+    const wchar_t* label;
+};
+
+// Desktop player options expose strictly English ("en") and Vietnamese ("vi").
+const std::vector<LanguageOption>& AvailableDesktopLanguages();
+int FindDesktopLanguageIndex(std::string_view localeCode);
 
 std::vector<DisplayResolution> NormalizeDisplayResolutions(std::vector<DisplayResolution> resolutions);
 int FindExactDisplayResolutionIndex(const std::vector<DisplayResolution>& resolutions, int width, int height);

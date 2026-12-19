@@ -59,7 +59,8 @@ public sealed record FeaturePolicyClaims(
     {
         for (int i = 0; i < list.Count; i++)
         {
-            if (string.Equals(list[i], normalizedId, StringComparison.Ordinal))
+            var entry = SecurityLicenseParser.NormalizeFeatureId(list[i]);
+            if (entry is not null && string.Equals(entry, normalizedId, StringComparison.Ordinal))
             {
                 return true;
             }

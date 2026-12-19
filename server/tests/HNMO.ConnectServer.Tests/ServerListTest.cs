@@ -170,6 +170,29 @@ internal class ServerListTest
         AssertLoadPercentage(packet, 10, 100);
     }
 
+    /// <summary>
+    /// Ensures server load percentage is computed against <see cref="ServerList.EffectiveMaximumConnectionsProvider"/>
+    /// when smaller than <see cref="ServerListItem.MaximumConnections"/>, and refreshes live when updated.
+    /// </summary>
+    [Test]
+    public void ServerLoadUsesEffectiveCapacityWhenCappedLowerThanMaximumConnections()
+    {
+        var cap = 10;
+        var serverList = CreateServerList(season: 1);
+        serverList.EffectiveMaximumConnectionsProvider = () => cap;
+        var item = AddServer(serverList, serverId: 1, maximumConnections: 1000);
+        item.CurrentConnections = 10;
+
+        Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)100));
+        var packet = serverList.Serialize();
+        AssertLoadPercentage(packet, 1, 100);
+
+        cap = 100;
+        serverList.RefreshLoads();
+        Assert.That(item.ServerLoadPercentage, Is.EqualTo((byte)10));
+        AssertLoadPercentage(serverList.Cache, 1, 10);
+    }
+
     private static ServerList CreateServerList(byte season)
     {
         return new ServerList(new ClientVersion(season, season == 0 ? (byte)97 : (byte)6, ClientLanguage.Invariant));

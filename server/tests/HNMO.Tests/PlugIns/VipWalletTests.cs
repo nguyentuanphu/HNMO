@@ -754,6 +754,38 @@ public class VipWalletTests
         Assert.That(await this._context.GetPendingCashShopCoinGrantsAsync(this._account.GetId()).ConfigureAwait(false), Has.Count.EqualTo(2));
     }
 
+    /// <summary>Simulates PostgreSQL timestamptz microsecond truncation on persisted grants across state reads, daily claims, and renewals.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task MatchActiveProofSurvivesPostgresMicrosecondTruncationAsync()
+    {
+        var subMicroNow = Now.AddTicks(7);
+        var purchase = await this.BuyAsync(Guid.NewGuid(), subMicroNow).ConfigureAwait(false);
+        Assert.That(purchase.Status, Is.EqualTo("Applied"));
+
+        // PostgreSQL timestamp with time zone stores microseconds (10 ticks), whereas JSON receipts preserve 100ns ticks.
+        foreach (var grant in this._account.AttributeGrants)
+        {
+            if (grant.ValidUntil is { } until)
+            {
+                grant.ValidUntil = VipWallet.TruncateToMicrosecond(until);
+            }
+        }
+
+        await this._context.SaveChangesAsync().ConfigureAwait(false);
+
+        var active = await this._wallet.ReadActiveAsync(this._context, this._account, subMicroNow).ConfigureAwait(false);
+        Assert.That(active, Is.Not.Null);
+        Assert.That(active!.Intent.Plan.LevelId, Is.EqualTo(1));
+
+        var rewards = new VipDailyCoins(this._provider, this._game, this._wallet, this._store, NullLogger.Instance);
+        var daily = await rewards.ClaimAsync(this._context, this._account, subMicroNow).ConfigureAwait(false);
+        Assert.That((daily.Status, daily.Amount), Is.EqualTo(("DailyApplied", 10)));
+
+        var renew = await this.BuyAsync(Guid.NewGuid(), subMicroNow.AddMinutes(1)).ConfigureAwait(false);
+        Assert.That(renew.Status, Is.EqualTo("Applied"));
+    }
+
     private ValueTask<VipWalletResult> BuyAsync(Guid operation, DateTime now)
         => this._wallet.PurchaseAsync(this._context, this._account, operation, 1, 7, now, () => this._context.SaveChangesAsync());
 }

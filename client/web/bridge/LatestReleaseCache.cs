@@ -59,7 +59,12 @@ internal sealed record HubDownloadStatus(
     string? MacosTag,
     bool Linux,
     bool AutoUpdates,
-    string? ClientUrl = null)
+    string? ClientUrl = null,
+    bool ClientMacos = false,
+    bool ClientMacosComingSoon = false,
+    string? ClientMacosMessage = null,
+    string? ClientMacosTag = null,
+    string? ClientMacosUrl = null)
 {
     /// <summary>Fail-open default used when the hub cannot be reached or is turned off.</summary>
     public static readonly HubDownloadStatus FailOpen = new(
@@ -72,7 +77,12 @@ internal sealed record HubDownloadStatus(
         MacosTag: null,
         Linux: true,
         AutoUpdates: true,
-        ClientUrl: null);
+        ClientUrl: null,
+        ClientMacos: false,
+        ClientMacosComingSoon: false,
+        ClientMacosMessage: null,
+        ClientMacosTag: null,
+        ClientMacosUrl: null);
 }
 
 /// <summary>

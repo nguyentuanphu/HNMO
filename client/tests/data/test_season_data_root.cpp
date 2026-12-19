@@ -395,6 +395,138 @@ TEST_CASE("HnmoPak lists immediate files by extension and immediate subdirectori
           std::vector<std::string>{"legacy", "modern"});
 }
 
+TEST_CASE("Data_S9 directory enumeration merges layer0 and layer1 and rejects missing paths [data][season_data]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(SeasonData::HnmoPak pak) { SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { SeasonData::ResetPakForTests(); }
+    };
+
+    auto pak = SeasonData::HnmoPak::CreateFromLayeredKeysForTests(
+        {
+            "data/world96/encterrain96.map",
+            "data/world96/base_only.bmd",
+            "data/effect/base/flare.bmd",
+        },
+        {
+            "data/world96/s9_overlay.bmd",
+            "data/world96/base_only.bmd",
+            "data/effect/custom/s9_fx.bmd",
+            "data/s9only/exclusive.ozj",
+        });
+
+    const ScopedPak scopedPak(std::move(pak));
+
+    CHECK(SeasonData::PakDirectoryExists(L"Data_S9/World96"));
+    CHECK(SeasonData::PakDirectoryExists(L"Data_S9/Effect/Custom"));
+    CHECK(SeasonData::PakDirectoryExists(L"Data_S9/S9Only"));
+    CHECK_FALSE(SeasonData::PakDirectoryExists(L"Data/S9Only"));
+    CHECK_FALSE(SeasonData::PakDirectoryExists(L"Data_S9/MissingDir"));
+    CHECK_FALSE(SeasonData::PakDirectoryExists(L"Data_S9/../Effect/Base"));
+
+    CHECK(SeasonData::ListPakFiles(L"Data_S9\\World96", ".bmd") ==
+          std::vector<std::string>{"base_only.bmd", "s9_overlay.bmd"});
+    CHECK(SeasonData::ListPakFiles(L"Data/World96", ".bmd") ==
+          std::vector<std::string>{"base_only.bmd"});
+    CHECK(SeasonData::ListPakFiles(L"Data_S9/MissingDir", ".bmd").empty());
+
+    CHECK(SeasonData::ListPakSubdirectories(L"Data_S9/Effect") ==
+          std::vector<std::string>{"base", "custom"});
+    CHECK(SeasonData::ListPakSubdirectories(L"Data/Effect") ==
+          std::vector<std::string>{"base"});
+    CHECK(SeasonData::ListPakSubdirectories(L"Data_S9/MissingDir").empty());
+}
+
+TEST_CASE("packaged layout rejects directory masks, deleted parent pak, and detects dev vs shipped deterministically [data][season_data]")
+{
+    const TempFolder root;
+
+    // NC-2: fake directory at game/Data/hnmo.pak must NOT shadow parent packaged root.
+    {
+        const auto clientDir = root.path / "dir_mask_client";
+        const auto gameDir = clientDir / "game";
+        std::filesystem::create_directories(gameDir / "Data" / "hnmo.pak");
+        WriteFile(clientDir / "Data" / "hnmo.pak");
+        CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
+        CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
+    }
+
+    // NC-10: parent/Data/hnmo.pak deleted while manifest + HNMO.exe remain resolves up to clientDir and fails closed.
+    {
+        const auto clientDir = root.path / "damaged_packaged_client";
+        const auto gameDir = clientDir / "game";
+        std::filesystem::create_directories(gameDir);
+        WriteFile(clientDir / "HNMO.exe");
+        WriteFile(clientDir / "Data" / "hnmo.pak.manifest.json");
+
+        for (int iteration = 0; iteration < 32; ++iteration)
+        {
+            CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
+            CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
+        }
+
+        std::string err;
+        CHECK_FALSE(SeasonData::InitializePak(err, clientDir / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+
+        // Even deleting all 3 PAK artifacts still resolves up beside HNMO.exe and requires PAK.
+        std::filesystem::remove_all(clientDir / "Data");
+        std::filesystem::create_directories(clientDir / "Data");
+        CHECK(SeasonData::ResolveWorkingDirectory(gameDir) == clientDir);
+        CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
+        err.clear();
+        CHECK_FALSE(SeasonData::InitializePak(err, clientDir / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+
+    // Dev build layouts stay in place and remain in loose mode.
+    {
+        const auto releaseDir = root.path / "dev_out" / "Release";
+        std::filesystem::create_directories(releaseDir / "Data" / "Local");
+        CHECK(SeasonData::ResolveWorkingDirectory(releaseDir) == releaseDir);
+        CHECK_FALSE(SeasonData::DetectPackagedClientLayout(releaseDir));
+
+        const auto devGameDir = root.path / "dev_parent" / "game";
+        std::filesystem::create_directories(devGameDir / "Data" / "Local");
+        WriteFile(root.path / "dev_parent" / "HNMO.exe");
+        CHECK(SeasonData::ResolveWorkingDirectory(devGameDir) == devGameDir);
+        CHECK_FALSE(SeasonData::DetectPackagedClientLayout(devGameDir));
+    }
+}
+
+TEST_CASE("old loose-file player install with HNMO.exe or version stamp and stale Data requires pak instead of booting loose assets [data][season_data]")
+{
+    const TempFolder root;
+
+    // Case 1: Single-folder old loose install (HNMO.exe next to stale Data/Local, without hnmo.pak).
+    {
+        const auto staleRoot = root.path / "stale_single_root";
+        WriteFile(staleRoot / "HNMO.exe");
+        WriteFile(staleRoot / "Data" / "Local" / "Item.bmd");
+
+        CHECK(SeasonData::DetectPackagedClientLayout(staleRoot));
+        std::string err;
+        CHECK_FALSE(SeasonData::InitializePak(err, staleRoot / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+
+    // Case 2: Shipped client/game layout with parent version stamp + stale game/Data/Local (without hnmo.pak).
+    {
+        const auto clientRoot = root.path / "stale_shipped_root";
+        const auto gameDir = clientRoot / "game";
+        std::filesystem::create_directories(gameDir);
+        WriteFile(clientRoot / "HNMO.exe");
+        WriteFile(clientRoot / "client-version.txt");
+        WriteFile(gameDir / "Data" / "Local" / "Item.bmd");
+
+        CHECK(SeasonData::DetectPackagedClientLayout(gameDir));
+        std::string err;
+        CHECK_FALSE(SeasonData::InitializePak(err, gameDir / "Data", true));
+        CHECK(err.find("Repair files") != std::string::npos);
+    }
+}
+
 namespace
 {
 std::string StripCmakeComments(std::string_view text)

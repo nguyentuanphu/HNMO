@@ -53,6 +53,12 @@ internal class ServerList
     public byte[]? Cache { get; private set; }
 
     /// <summary>
+    /// Gets or sets an optional provider returning the effective licensed maximum player cap
+    /// so server load percentages reflect active host limits.
+    /// </summary>
+    internal Func<int>? EffectiveMaximumConnectionsProvider { get; set; }
+
+    /// <summary>
     /// Gets the <see cref="IGameServerEntry"/>s of this list.
     /// </summary>
     public IEnumerable<IGameServerEntry> Items
@@ -196,6 +202,25 @@ internal class ServerList
         finally
         {
             this._lock.ExitUpgradeableReadLock();
+        }
+    }
+
+    /// <summary>
+    /// Recomputes cached load percentages for all registered game servers after an effective limit change.
+    /// </summary>
+    internal void RefreshLoads()
+    {
+        this._lock.EnterReadLock();
+        try
+        {
+            foreach (var server in this._servers)
+            {
+                server.UpdateServerLoad();
+            }
+        }
+        finally
+        {
+            this._lock.ExitReadLock();
         }
     }
 

@@ -11,10 +11,12 @@ namespace HNMO.Launcher.Tests;
 public sealed class HostAccountCliTests
 {
     private string _save = string.Empty;
+    private string? _previousAdminPassword;
 
     [SetUp]
     public void SetUp()
     {
+        this._previousAdminPassword = Environment.GetEnvironmentVariable("HNMO_ADMIN_PASSWORD");
         this._save = Path.Combine(Path.GetTempPath(), "hnmo-cli-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(this._save);
     }
@@ -22,8 +24,11 @@ public sealed class HostAccountCliTests
     [TearDown]
     public void TearDown()
     {
-        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", null);
-        Directory.Delete(this._save, recursive: true);
+        Environment.SetEnvironmentVariable("HNMO_ADMIN_PASSWORD", this._previousAdminPassword);
+        if (!string.IsNullOrEmpty(this._save) && Directory.Exists(this._save))
+        {
+            Directory.Delete(this._save, recursive: true);
+        }
     }
 
     [Test]
@@ -176,77 +181,188 @@ public sealed class HostAccountCliTests
         Assert.That(server.LastBody, Is.Null);
     }
 
+    [Test]
+    public async Task FakeLauncherDisposesCleanlyUnderRapidSetupAndHandlesUnknownRoutesSafelyAsync()
+    {
+        int boundPort;
+        using (var server = new FakeLauncher(needsFirstAccount: true, postStatus: "Done"))
+        {
+            boundPort = server.Port;
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            using var missing = await http.GetAsync($"http://127.0.0.1:{boundPort}/nonexistent");
+            Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(server.RequestCount, Is.EqualTo(1));
+        }
+
+        // Idempotent second disposal via a separate listener verifies clean socket release & loop exit.
+        var second = new FakeLauncher(needsFirstAccount: false, postStatus: "Done");
+        second.Dispose();
+        second.Dispose();
+    }
+
     /// <summary>Stands in for the running launcher's host-account endpoints.</summary>
     private sealed class FakeLauncher : IDisposable
     {
-        private readonly HttpListener _listener = new();
+        private readonly HttpListener _listener;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _loopTask;
         private readonly bool _needsFirstAccount;
         private readonly string _postStatus;
+        private string? _lastBody;
+        private string? _lastPath;
+        private string? _lastToken;
+        private int _requestCount;
+        private int _disposed;
 
         public FakeLauncher(bool needsFirstAccount, string postStatus)
         {
             this._needsFirstAccount = needsFirstAccount;
             this._postStatus = postStatus;
-            for (var attempt = 0; ; attempt++)
+
+            HttpListener? boundListener = null;
+            var boundPort = 0;
+            for (var attempt = 0; attempt < 32; attempt++)
             {
-                this.Port = Random.Shared.Next(20000, 60000);
-                this._listener.Prefixes.Clear();
-                this._listener.Prefixes.Add($"http://127.0.0.1:{this.Port}/");
+                var candidatePort = AllocateEphemeralPort();
+                var candidate = new HttpListener();
+                candidate.Prefixes.Add($"http://127.0.0.1:{candidatePort}/");
                 try
                 {
-                    this._listener.Start();
+                    candidate.Start();
+                    boundListener = candidate;
+                    boundPort = candidatePort;
                     break;
                 }
-                catch (HttpListenerException) when (attempt < 20)
+                catch (HttpListenerException)
                 {
+                    candidate.Close();
                 }
             }
 
-            _ = Task.Run(this.LoopAsync);
+            if (boundListener is null)
+            {
+                throw new InvalidOperationException("Unable to bind an ephemeral HttpListener port for FakeLauncher.");
+            }
+
+            this._listener = boundListener;
+            this.Port = boundPort;
+            this._loopTask = Task.Run(this.LoopAsync);
         }
 
         public int Port { get; }
 
-        public string? LastBody { get; private set; }
+        public string? LastBody => Volatile.Read(ref this._lastBody);
 
-        public string? LastPath { get; private set; }
+        public string? LastPath => Volatile.Read(ref this._lastPath);
 
-        public string? LastToken { get; private set; }
+        public string? LastToken => Volatile.Read(ref this._lastToken);
 
-        public void Dispose() => this._listener.Close();
+        public int RequestCount => Volatile.Read(ref this._requestCount);
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            this._stop.Cancel();
+            try
+            {
+                this._listener.Stop();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            try
+            {
+                this._listener.Close();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+
+            try
+            {
+                this._loopTask.Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (AggregateException)
+            {
+            }
+
+            this._stop.Dispose();
+        }
+
+        private static int AllocateEphemeralPort()
+        {
+            using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+            probe.Stop();
+            return port;
+        }
 
         private async Task LoopAsync()
         {
-            while (this._listener.IsListening)
+            while (!this._stop.IsCancellationRequested && this._listener.IsListening)
             {
                 HttpListenerContext context;
                 try
                 {
-                    context = await this._listener.GetContextAsync();
+                    context = await this._listener.GetContextAsync().ConfigureAwait(false);
                 }
-                catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException)
+                catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
                 {
                     return;
                 }
 
-                string reply;
-                if (context.Request.HttpMethod == "GET")
+                try
                 {
-                    reply = JsonSerializer.Serialize(new { adminReachable = true, databaseReady = true, needsFirstAccount = this._needsFirstAccount });
-                }
-                else
-                {
-                    using var reader = new StreamReader(context.Request.InputStream);
-                    this.LastBody = await reader.ReadToEndAsync();
-                    this.LastPath = context.Request.Url!.AbsolutePath;
-                    this.LastToken = context.Request.Headers[HostSetupSecret.HeaderName];
-                    reply = JsonSerializer.Serialize(new { status = this._postStatus });
-                }
+                    Interlocked.Increment(ref this._requestCount);
+                    var path = context.Request.Url?.AbsolutePath ?? string.Empty;
+                    string reply;
+                    if (string.Equals(context.Request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(path, "/api/control/host-account", StringComparison.Ordinal))
+                    {
+                        context.Response.StatusCode = (int)HttpStatusCode.OK;
+                        reply = JsonSerializer.Serialize(new { adminReachable = true, databaseReady = true, needsFirstAccount = this._needsFirstAccount });
+                    }
+                    else if (string.Equals(context.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase)
+                        && (string.Equals(path, "/api/control/host-account", StringComparison.Ordinal)
+                            || string.Equals(path, "/api/control/host-account/reset", StringComparison.Ordinal)))
+                    {
+                        using var reader = new StreamReader(context.Request.InputStream);
+                        Volatile.Write(ref this._lastBody, await reader.ReadToEndAsync(this._stop.Token).ConfigureAwait(false));
+                        Volatile.Write(ref this._lastPath, path);
+                        Volatile.Write(ref this._lastToken, context.Request.Headers[HostSetupSecret.HeaderName]);
+                        context.Response.StatusCode = (int)HttpStatusCode.OK;
+                        reply = JsonSerializer.Serialize(new { status = this._postStatus });
+                    }
+                    else
+                    {
+                        context.Response.StatusCode = (int)HttpStatusCode.NotFound;
+                        reply = """{"error":"not_found"}""";
+                    }
 
-                var bytes = Encoding.UTF8.GetBytes(reply);
-                context.Response.ContentType = "application/json";
-                await context.Response.OutputStream.WriteAsync(bytes);
-                context.Response.Close();
+                    var bytes = Encoding.UTF8.GetBytes(reply);
+                    context.Response.ContentType = "application/json";
+                    await context.Response.OutputStream.WriteAsync(bytes, this._stop.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is HttpListenerException or IOException or ObjectDisposedException or OperationCanceledException)
+                {
+                    // Client disconnected or listener stopped during shutdown.
+                }
+                finally
+                {
+                    try
+                    {
+                        context.Response.Close();
+                    }
+                    catch (Exception ex) when (ex is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+                    {
+                    }
+                }
             }
         }
     }

@@ -386,6 +386,26 @@ test('Season 6.3 servers pick at once without any check', async () => {
   source.dispose();
 });
 
+test('parseSeasonSix and RealmDiscovery hide S6 when s6 is false and discover classic cleanly', async () => {
+  assert.deepEqual(parseSeasonSix({ s6: false, connect: { s6: null, s9: 44506, arena: null, classic: 44706 } }), { kind: 'disabled' });
+  assert.deepEqual(parseSeasonSix({ connect: { s6: 44406, s9: 44506, arena: null } }), { kind: 'active', port: 44406 });
+  assert.deepEqual(
+    parseSeasons({ s6: false, connect: { s6: null, s9: 44506, arena: null, classic: 44706 } }),
+    {
+      s9: { kind: 'active', port: 44506 },
+      arena: { kind: 'disabled' },
+      classic: { kind: 'active', port: 44706 },
+    },
+  );
+
+  const { clock, discovery } = setup([json({ s6: false, connect: { s6: null, s9: null, arena: null, classic: 44706 } })]);
+  await discovery.refresh();
+  await clock.advance(0);
+  assert.deepEqual(discovery.seasonSixView(), { state: 'disabled', stale: false });
+  assert.deepEqual(discovery.view('classic'), { state: 'active', port: 44706, stale: false });
+  assert.deepEqual(discovery.view('s9'), { state: 'disabled', stale: false });
+});
+
 test('S9-only mode: s6 disabled disables 44406, resolves S9 route without collision, and auto-picks single S9 server', async () => {
   const s9Payload = { s6: false, s9: true, connect: { s6: null, s9: 44506, arena: null } };
   assert.deepEqual(parseSeasonSix(s9Payload), { kind: 'disabled' });

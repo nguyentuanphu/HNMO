@@ -15,7 +15,7 @@ using HNMO.Persistence.EntityFramework;
 [TestFixture]
 public class HnmoSeasonInstanceTest
 {
-    /// <summary>Only "s9" is Season 9 and "arena" the Arena; anything else, or nothing, is Season 6.3.</summary>
+    /// <summary>Canonical keys ("s6", "s9", "arena", "classic") and empty/null map cleanly; unknown values throw.</summary>
     /// <param name="value">The environment variable's value.</param>
     /// <param name="expected">The season.</param>
     [TestCase(null, "s6")]
@@ -27,15 +27,15 @@ public class HnmoSeasonInstanceTest
     [TestCase(" s9 ", "s9")]
     [TestCase("arena", "arena")]
     [TestCase(" ARENA ", "arena")]
+    [TestCase("classic", "classic")]
+    [TestCase(" CLASSIC ", "classic")]
     public void ReadsTheSeason(string? value, string expected)
     {
         Assert.That(HnmoSeasonInstance.Parse(value), Is.EqualTo(expected));
     }
 
-    /// <summary>Unknown non-empty values including classic or season9 must fail closed instead of falling back to s6.</summary>
-    /// <param name="value">An unsupported non-empty season value.</param>
-    [TestCase("classic")]
-    [TestCase("Classic")]
+    /// <summary>Unknown non-empty season keys fail closed instead of silently mapping to Season 6.3.</summary>
+    /// <param name="value">The invalid season key.</param>
     [TestCase("season9")]
     [TestCase("unknown")]
     public void UnknownNonEmptySeasonFailsClosed(string value)

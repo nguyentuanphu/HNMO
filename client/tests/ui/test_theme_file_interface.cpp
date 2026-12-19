@@ -10,12 +10,20 @@
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlScaleInputs.h"
 #include "Data/GameConfig/GameConfig.h"
+#include "Data/SeasonData/HnmoPak.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/Scaling/UITransform.h"
 #include "UI/Options/OptionWindow.h"
 #include "UI/Dialogs/GenericConfirmDialog.h"
 #include "UI/Core/WindowCommon.h"
 #include "UI/Core/SceneUICoordinator.h"
 #include "Character/CharMakeWin.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "UI/Windows/LoginWin.h"
+#include "UI/Windows/ServerSelWin.h"
+#include "I18N/All.h"
+#include "I18N/Dialog.h"
+#include "I18N/Game.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/ComputedValues.h>
@@ -29,6 +37,7 @@
 #include <string>
 
 extern bool g_bWndActive;
+extern const wchar_t* szServerIpAddress;
 
 namespace
 {
@@ -635,4 +644,246 @@ TEST_CASE("font fallback tokens that name each other end at the bundled face [ui
     const UI::RmlBridge::ThemeInheritance theme(fixture.Theme("child"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a") == std::optional<std::string>("Liberation Sans"));
     CHECK(UI::RmlBridge::ResolveThemeFontToken(theme, "font-a-style") == std::optional<std::string>("normal"));
+}
+
+TEST_CASE("DiscoverAvailableThemes merges active PAK themes with loose disk themes without shadowing [ui][rml-theme]")
+{
+    struct ScopedPak
+    {
+        explicit ScopedPak(Data::SeasonData::HnmoPak pak) { Data::SeasonData::SetPakForTests(std::move(pak)); }
+        ~ScopedPak() { Data::SeasonData::ResetPakForTests(); }
+    };
+
+    Fixture fixture;
+    fixture.Write(fixture.Theme("custom") / "base.rcss", "body { color: #112233; }\n");
+    fixture.Write(fixture.Theme("legacy") / "base.rcss", "body { color: #445566; }\n");
+    fixture.ActivateRoot();
+
+    const ScopedPak scopedPak(Data::SeasonData::HnmoPak::CreateFromEntriesForTests({
+        {"Data/Interface/RmlUi/themes/legacy/base.rcss", "body { color: #010203; }\n"},
+        {"Data/Interface/RmlUi/themes/modern/base.rcss", "body { color: #040506; }\n"},
+    }));
+
+    const std::vector<std::string> themes = UI::RmlBridge::DiscoverAvailableThemes();
+    CHECK(themes == std::vector<std::string>{"custom", "legacy", "modern"});
+}
+
+TEST_CASE("Desktop Options offer strictly English and Tieng Viet languages and neutral host localization strings [ui][options][u2][u4]")
+{
+    struct LocaleRestorer
+    {
+        std::string prevLocale = I18N::GetCurrentLocale() ? I18N::GetCurrentLocale() : "en";
+        std::wstring prevConfigLocale = GameConfig::GetInstance().GetUILocale();
+        ~LocaleRestorer()
+        {
+            I18N::SetLocale(prevLocale.c_str());
+            GameConfig::GetInstance().SetUILocale(prevConfigLocale);
+        }
+    } restoreLocale;
+
+    I18N::SetLocale("en");
+    GameConfig::GetInstance().SetUILocale(L"en");
+
+    Fixture fixture;
+    fixture.Write(fixture.Theme("legacy") / "base.rcss", "body { color: white; }");
+    fixture.Write(fixture.root / "Data/Interface/RmlUi/option_window.rml",
+        "<rml><head></head><body data-model='option_window'>"
+        "<div id='panel' class='fullscreen'>"
+        "<span id='lang-selected'>{{ language_value_label }}</span>"
+        "<span id='lang-index'>{{ language_index }}</span>"
+        "<div id='lang-choices'><span data-for='label : language_labels'>[{{ label }}]</span></div>"
+        "<button id='pick-vi' data-event-click='option_dropdown_option_click(3, 1)'>VI</button>"
+        "<button id='pick-invalid' data-event-click='option_dropdown_option_click(3, 2)'>Invalid</button>"
+        "</div></body></rml>");
+    fixture.ActivateRoot();
+    UI::RmlBridge::SetActiveThemeName("legacy");
+
+    mu::ui::window::CManager manager;
+    mu::ui::window::COptionWindow options;
+    REQUIRE(options.Create(&manager));
+    options.Show(true);
+    auto update = [&] { options.Update(); fixture.context->Update(); };
+    auto document = [&] { return fixture.context->GetDocument(0); };
+    for (int frame = 0; frame < 6; ++frame)
+        update();
+    REQUIRE(document() != nullptr);
+
+    const std::string expectedViUtf8 = "Ti\xE1\xBA\xBFng Vi\xE1\xBB\x87t";
+    const auto& languageOptions = UI::Options::AvailableDesktopLanguages();
+    REQUIRE(languageOptions.size() == 2);
+    CHECK(std::string(languageOptions[0].code) == "en");
+    CHECK(std::wstring(languageOptions[0].label) == L"English");
+    CHECK(std::string(languageOptions[1].code) == "vi");
+    CHECK(std::wstring(languageOptions[1].label) == L"Ti\x1EBFng Vi\x1EC7t");
+    CHECK(UI::Options::FindDesktopLanguageIndex("de") == 0);
+    CHECK(UI::Options::FindDesktopLanguageIndex("zh-CN") == 0);
+    CHECK(UI::Options::FindDesktopLanguageIndex("VI") == 1);
+
+    CHECK(document()->GetElementById("lang-selected")->GetInnerRML() == "English");
+    Rml::Element* langChoices = document()->GetElementById("lang-choices");
+    REQUIRE(langChoices != nullptr);
+    std::vector<std::string> renderedLanguages;
+    for (int i = 0; i < langChoices->GetNumChildren(); ++i)
+    {
+        Rml::Element* child = langChoices->GetChild(i);
+        if (child != nullptr && child->GetComputedValues().display() != Rml::Style::Display::None)
+        {
+            renderedLanguages.push_back(child->GetInnerRML());
+        }
+    }
+    CHECK(renderedLanguages == std::vector<std::string>{"[English]", "[" + expectedViUtf8 + "]"});
+
+    document()->GetElementById("pick-vi")->DispatchEvent(Rml::EventId::Click, {});
+    update();
+    CHECK(std::string(I18N::GetCurrentLocale()) == "vi");
+    CHECK(document()->GetElementById("lang-selected")->GetInnerRML() == expectedViUtf8);
+    CHECK(document()->GetElementById("lang-index")->GetInnerRML() == "1");
+
+    document()->GetElementById("pick-invalid")->DispatchEvent(Rml::EventId::Click, {});
+    update();
+    CHECK(std::string(I18N::GetCurrentLocale()) == "vi");
+    CHECK(document()->GetElementById("lang-index")->GetInnerRML() == "1");
+
+    // U4: English and Vietnamese host/account localization strings must not hardcode "HNMO".
+    I18N::SetLocale("en");
+    const std::wstring enAskPwd = I18N::Game::PleaseEnterYourWEBZENCOMPassword;
+    const std::wstring enSite = I18N::Game::PleaseCheckOnHttpMuonlineWebzenComSite;
+    const std::wstring enEnterPwdDot = I18N::Game::EnterYourWEBZENCOMPassword;
+    const std::wstring enEnterPwd = I18N::Game::EnterYourWEBZENCOMPassword697;
+    const std::wstring enGuide = I18N::Dialog::Text9;
+    CHECK(enAskPwd.find(L"HNMO") == std::wstring::npos);
+    CHECK(enSite.find(L"HNMO") == std::wstring::npos);
+    CHECK(enEnterPwdDot.find(L"HNMO") == std::wstring::npos);
+    CHECK(enEnterPwd.find(L"HNMO") == std::wstring::npos);
+    CHECK(enGuide.find(L"HNMO") == std::wstring::npos);
+
+    I18N::SetLocale("vi");
+    const std::wstring viAskPwd = I18N::Game::PleaseEnterYourWEBZENCOMPassword;
+    const std::wstring viSite = I18N::Game::PleaseCheckOnHttpMuonlineWebzenComSite;
+    const std::wstring viEnterPwdDot = I18N::Game::EnterYourWEBZENCOMPassword;
+    const std::wstring viEnterPwd = I18N::Game::EnterYourWEBZENCOMPassword697;
+    const std::wstring viGuide = I18N::Dialog::Text9;
+    CHECK(viAskPwd.find(L"HNMO") == std::wstring::npos);
+    CHECK(viSite.find(L"HNMO") == std::wstring::npos);
+    CHECK(viEnterPwdDot.find(L"HNMO") == std::wstring::npos);
+    CHECK(viEnterPwd.find(L"HNMO") == std::wstring::npos);
+    CHECK(viGuide.find(L"HNMO") == std::wstring::npos);
+    CHECK(viAskPwd != enAskPwd);
+    CHECK(viSite != enSite);
+    CHECK(viEnterPwdDot != enEnterPwdDot);
+    CHECK(viEnterPwd != enEnterPwd);
+    CHECK(viGuide != enGuide);
+}
+
+TEST_CASE("Login and server-select screens render localized developer credit in EN and VI [ui][rml-theme]")
+{
+    struct LocaleRestorer
+    {
+        std::string prevLocale = I18N::GetCurrentLocale() ? I18N::GetCurrentLocale() : "en";
+        const wchar_t* prevIp = szServerIpAddress;
+        LocaleRestorer()
+        {
+            szServerIpAddress = L"";
+        }
+        ~LocaleRestorer()
+        {
+            GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+            szServerIpAddress = prevIp;
+            I18N::SetLocale(prevLocale.c_str());
+        }
+    } restoreLocale;
+
+    Fixture fixture;
+    const std::filesystem::path assets = MU_RMLUI_DIR;
+    std::filesystem::create_directories(fixture.root / "Data/Interface");
+    std::filesystem::copy(assets, fixture.root / "Data/Interface/RmlUi", std::filesystem::copy_options::recursive);
+    fixture.ActivateRoot();
+    for (const char* name : {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "DejaVuSans.ttf", "DejaVuSans-Bold.ttf"})
+        REQUIRE(Rml::LoadFontFace((std::filesystem::path(MU_FONT_DIR) / name).generic_string()));
+
+    auto serverSel = std::make_unique<CServerSelWin>();
+    auto login = std::make_unique<CLoginWin>();
+    struct WindowCleanup
+    {
+        CServerSelWin* serverSel;
+        CLoginWin* login;
+        ~WindowCleanup()
+        {
+            if (serverSel)
+            {
+                serverSel->Release();
+                CSceneUICoordinator::Instance().GetNewStyleMng().RemoveUIObj(serverSel);
+            }
+            if (login)
+            {
+                login->Release();
+                CSceneUICoordinator::Instance().GetNewStyleMng().RemoveUIObj(login);
+            }
+        }
+    } cleanup{serverSel.get(), login.get()};
+
+    serverSel->Create();
+    login->Create();
+    serverSel->Show(true);
+    login->Show(true);
+
+    auto findDocumentByTitle = [&](std::string_view title) -> Rml::ElementDocument*
+    {
+        for (int i = 0; i < fixture.context->GetNumDocuments(); ++i)
+        {
+            Rml::ElementDocument* doc = fixture.context->GetDocument(i);
+            if (doc != nullptr && doc->GetTitle() == title)
+                return doc;
+        }
+        return nullptr;
+    };
+
+    const std::string expectedEn = "Powered by HNMO, developed by HenryN";
+    const std::string expectedVi = "V\xE1\xBA\xADn h\xC3\xA0nh b\xE1\xBB\x9Fi HNMO, ph\xC3\xA1t tri\xE1\xBB\x83n b\xE1\xBB\x9Fi HenryN";
+
+    for (const char* theme : {"legacy", "modern", "classic", "s9"})
+    {
+        CAPTURE(theme);
+        if (std::string_view(theme) == "s9")
+            GameLogic::SeasonNine::RealmSessionCache::Instance().SwitchRealm(
+                GameLogic::SeasonNine::RealmKey::SeasonNine, 44506);
+        else
+            GameLogic::SeasonNine::RealmSessionCache::Instance().ClearAll();
+
+        UI::RmlBridge::SetActiveThemeName(theme);
+        UI::RmlBridge::ReloadAllThemedDocuments();
+        serverSel->Show(true);
+        login->Show(true);
+
+        I18N::SetLocale("en");
+        serverSel->Update();
+        login->Update();
+        login->Render();
+        fixture.context->Update();
+
+        Rml::ElementDocument* serverDoc = findDocumentByTitle("Select Server");
+        Rml::ElementDocument* loginDoc = findDocumentByTitle("Login");
+        REQUIRE(serverDoc != nullptr);
+        REQUIRE(loginDoc != nullptr);
+
+        Rml::Element* serverCredit = serverDoc->GetElementById("developer_credit");
+        Rml::Element* loginCredit = loginDoc->GetElementById("developer_credit");
+        REQUIRE(serverCredit != nullptr);
+        REQUIRE(loginCredit != nullptr);
+        CHECK(serverCredit->GetComputedValues().display() != Rml::Style::Display::None);
+        CHECK(loginCredit->GetComputedValues().display() != Rml::Style::Display::None);
+        CHECK(serverCredit->GetInnerRML() == expectedEn);
+        CHECK(loginCredit->GetInnerRML() == expectedEn);
+        CHECK(serverCredit->GetInnerRML().find("made by HenryN") == std::string::npos);
+        CHECK(loginCredit->GetInnerRML().find("made by HenryN") == std::string::npos);
+
+        I18N::SetLocale("vi");
+        serverSel->Update();
+        login->Update();
+        login->Render();
+        fixture.context->Update();
+
+        CHECK(serverCredit->GetInnerRML() == expectedVi);
+        CHECK(loginCredit->GetInnerRML() == expectedVi);
+    }
 }

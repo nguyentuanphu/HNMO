@@ -279,4 +279,223 @@ public class WebsiteVipControllerTests
         /// <inheritdoc />
         public override DateTimeOffset GetUtcNow() => new(Now);
     }
+
+    /// <summary>Secondary realms mirror shared accounts on demand and commit VIP purchases against the canonical coin store.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task SecondaryRealmMirrorsSharedAccountAndCoordinatesCoinsAsync()
+    {
+        var secondaryProvider = new InMemoryPersistenceContextProvider();
+        GameConfiguration secondaryGame;
+        using (var setup = secondaryProvider.CreateNewContext())
+        {
+            secondaryGame = setup.CreateNew<GameConfiguration>();
+            foreach (var attribute in new[] { Stats.IsVip, Stats.BonusExperienceRate, Stats.MoneyAmountRate })
+            {
+                secondaryGame.Attributes.Add(setup.CreateNew<AttributeDefinition>(attribute.Id, attribute.Designation, attribute.Description));
+            }
+
+            var vipPlugin = setup.CreateNew<PlugInConfiguration>();
+            vipPlugin.TypeId = typeof(VipPlugIn).GUID;
+            vipPlugin.IsActive = true;
+            vipPlugin.CustomConfiguration = JsonSerializer.Serialize(new VipConfiguration { Enabled = true });
+            var cashShop = setup.CreateNew<PlugInConfiguration>();
+            cashShop.TypeId = typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn).GUID;
+            cashShop.IsActive = true;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configurations = new Mock<IDataSource<GameConfiguration>>();
+        configurations.Setup(source => source.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(secondaryGame);
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.TryReserveAccountAsync("sharedvip", It.IsAny<int>())).ReturnsAsync(true);
+        login.Setup(l => l.ReleaseAccountReservationAsync("sharedvip", It.IsAny<int>())).Returns(ValueTask.CompletedTask);
+        var sharedStore = new InMemoryCoordinatedSharedStore(new SharedAccount(
+            "sharedvip",
+            BCrypt.Net.BCrypt.HashPassword("secret", 4),
+            string.Empty,
+            "vip@example.test",
+            AccountState.Normal,
+            "en",
+            null,
+            new CoinBalances(500, 0, 0)));
+        var controller = new WebsiteVipController(
+            secondaryProvider,
+            configurations.Object,
+            login.Object,
+            NullLogger<WebsiteVipController>.Instance,
+            VipStateStore.CreateInMemory(),
+            new FixedClock(),
+            sharedAccountStore: sharedStore)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        // 1. State mirrors shared account from S6 into secondary DB even before in-game login.
+        var stateJson = Content(await controller.StateAsync(new("sharedvip", "secret")).ConfigureAwait(false));
+        Assert.That(stateJson.GetProperty("enabled").GetBoolean(), Is.True);
+        var firstOffer = stateJson.GetProperty("offers")[0];
+
+        // 2. Wrong canonical password fails closed (401) even after mirroring.
+        Assert.That(await controller.StateAsync(new("sharedvip", "wrong")).ConfigureAwait(false), Is.InstanceOf<UnauthorizedObjectResult>());
+
+        // 3. Purchase coordinates canonical debit + local entitlement commit.
+        var purchaseRequest = new WebsiteVipRequest(
+            "sharedvip",
+            "secret",
+            Guid.NewGuid(),
+            firstOffer.GetProperty("levelId").GetInt32(),
+            firstOffer.GetProperty("days").GetInt32(),
+            firstOffer.GetProperty("offerToken").GetString());
+        var purchaseJson = Content(await controller.PurchaseAsync(purchaseRequest).ConfigureAwait(false));
+        Assert.That(purchaseJson.GetProperty("status").GetString(), Is.EqualTo("Applied"));
+        Assert.That(sharedStore.Account.Coins.WCoinC, Is.EqualTo(500 - firstOffer.GetProperty("price").GetInt32()));
+        Assert.That(sharedStore.PreparedCommits, Is.EqualTo(1));
+
+        // 4. Daily claim writes local pending grant and settles canonical GoblinPoints cleanly.
+        var dailyJson = Content(await controller.DailyAsync(new("sharedvip", "secret")).ConfigureAwait(false));
+        Assert.That(dailyJson.GetProperty("status").GetString(), Is.EqualTo("DailyApplied"));
+        Assert.That(sharedStore.Account.Coins.GoblinPoints, Is.EqualTo(purchaseJson.GetProperty("active").GetProperty("dailyCoins").GetInt32()));
+
+        // 5. If canonical coins drop below the offer price concurrently, secondary purchase refuses without granting free VIP.
+        sharedStore.Account = sharedStore.Account with { Coins = new CoinBalances(1, 0, 0) };
+        var secondOffer = stateJson.GetProperty("offers")[0];
+        var insufficientRequest = new WebsiteVipRequest(
+            "sharedvip",
+            "secret",
+            Guid.NewGuid(),
+            secondOffer.GetProperty("levelId").GetInt32(),
+            secondOffer.GetProperty("days").GetInt32(),
+            secondOffer.GetProperty("offerToken").GetString());
+        var refusedJson = Content(await controller.PurchaseAsync(insufficientRequest).ConfigureAwait(false));
+        Assert.That(refusedJson.GetProperty("status").GetString(), Is.Not.EqualTo("Applied"));
+    }
+
+    private sealed class InMemoryCoordinatedSharedStore(SharedAccount initial) : ICoordinatedSharedCoinStore
+    {
+        private readonly Dictionary<string, CoinBalances> _prepared = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _dailyReferences = new(StringComparer.Ordinal);
+
+        public SharedAccount Account { get; set; } = initial;
+
+        public int PreparedCommits { get; private set; }
+
+        public ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<SharedAccount?>(
+                string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase) ? this.Account : null);
+
+        public ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                return ValueTask.FromResult<CoinBalances?>(null);
+            }
+
+            var current = this.Account.Coins;
+            var next = new CoinBalances(
+                checked((int)Math.Clamp((long)current.WCoinC + change.WCoinC, 0L, int.MaxValue)),
+                checked((int)Math.Clamp((long)current.WCoinP + change.WCoinP, 0L, int.MaxValue)),
+                checked((int)Math.Clamp((long)current.GoblinPoints + change.GoblinPoints, 0L, int.MaxValue)));
+            this.Account = this.Account with { Coins = next };
+            return ValueTask.FromResult<CoinBalances?>(next);
+        }
+
+        public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
+            string loginName,
+            string hostDay,
+            CashShopCoinType coinType,
+            int amount,
+            DateTime nowUtc,
+            string? grantedBy,
+            string? reason,
+            string? realm = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrWhiteSpace(hostDay)
+                || amount <= 0
+                || !Enum.IsDefined(coinType))
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(null);
+            }
+
+            var reference = $"vip-daily:{SharedCoinRealm.Resolve(realm)}:{loginName.ToUpperInvariant()}:{hostDay}";
+            if (!this._dailyReferences.Add(reference))
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(this.Account.Coins, 0, false, true, false));
+            }
+
+            var current = this.Account.Coins;
+            var currentBalance = coinType switch
+            {
+                CashShopCoinType.WCoinC => current.WCoinC,
+                CashShopCoinType.WCoinP => current.WCoinP,
+                _ => current.GoblinPoints,
+            };
+            if ((long)currentBalance + amount > int.MaxValue)
+            {
+                return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(current, 0, true, false, true));
+            }
+
+            var next = coinType switch
+            {
+                CashShopCoinType.WCoinC => current with { WCoinC = current.WCoinC + amount },
+                CashShopCoinType.WCoinP => current with { WCoinP = current.WCoinP + amount },
+                _ => current with { GoblinPoints = current.GoblinPoints + amount },
+            };
+            this.Account = this.Account with { Coins = next };
+            return ValueTask.FromResult<SharedDailyOutboxResult?>(new SharedDailyOutboxResult(next, 1, true, true, false));
+        }
+
+        public ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(string loginName, CoinBalances change, string gid, long operationLockKey, CancellationToken cancellationToken = default)
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                return ValueTask.FromResult<PreparedCoinTransaction?>(null);
+            }
+
+            var before = this.Account.Coins;
+            var after = new CoinBalances(before.WCoinC + change.WCoinC, before.WCoinP + change.WCoinP, before.GoblinPoints + change.GoblinPoints);
+            if (after.WCoinC < 0 || after.WCoinP < 0 || after.GoblinPoints < 0)
+            {
+                return ValueTask.FromResult<PreparedCoinTransaction?>(null);
+            }
+
+            this._prepared[gid] = after;
+            return ValueTask.FromResult<PreparedCoinTransaction?>(new PreparedCoinTransaction(gid, before, after, NoopLock.Instance));
+        }
+
+        public ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            if (this._prepared.Remove(gid, out var after))
+            {
+                this.Account = this.Account with { Coins = after };
+            }
+
+            this.PreparedCommits++;
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            this._prepared.Remove(gid);
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IReadOnlyList<string>>(this._prepared.Keys.ToList());
+
+        public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(NoopLock.Instance);
+
+        public ValueTask<IAsyncDisposable?> TryLockOperationAsync(long operationLockKey, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(NoopLock.Instance);
+
+        private sealed class NoopLock : IAsyncDisposable
+        {
+            public static readonly NoopLock Instance = new();
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
 }

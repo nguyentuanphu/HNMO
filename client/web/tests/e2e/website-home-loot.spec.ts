@@ -58,8 +58,8 @@ for (const [width, language] of [[390, 'vi'], [1440, 'en']] as const) {
     await expect(guide).toContainText(vi ? '2 ngày' : '2 days');
     await expect(guide).toContainText(vi ? 'Cửa hàng coin: Có.' : 'Cash shop: Yes.');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await gear.screenshot({ path: `docs/screenshots/home-loot/gear-${language}-${width}.png` });
-    await drops.screenshot({ path: `docs/screenshots/home-loot/drops-${language}-${width}.png` });
+    await gear.screenshot({ path: `test-results/screenshots/home-loot/gear-${language}-${width}.png` });
+    await drops.screenshot({ path: `test-results/screenshots/home-loot/drops-${language}-${width}.png` });
     await page.locator('#server').selectOption('8');
     await expect(gear).toHaveCount(0);
     await expect(drops).toHaveCount(0);
