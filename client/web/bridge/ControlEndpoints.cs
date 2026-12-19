@@ -365,7 +365,8 @@ internal static class ControlEndpoints
 
             var s6 = live?.SeasonSixEnabled ?? opts.SeasonSixEnabled;
             var s9 = live?.SeasonNineEnabled ?? opts.SeasonNineEnabled;
-            var arena = (live?.ArenaEnabled ?? opts.ArenaEnabled) && s6 && s9;
+            var classic = live?.ClassicEnabled ?? opts.ClassicEnabled;
+            var arena = (live?.ArenaEnabled ?? opts.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             if (s6)
             {
                 yield return UrlAt(opts.AdminUrl, 0, live?.AdminPort);
@@ -381,7 +382,7 @@ internal static class ControlEndpoints
                 yield return UrlAt(opts.AdminUrl, 2, live?.AdminPort);
             }
 
-            if (live?.ClassicEnabled ?? opts.ClassicEnabled)
+            if (classic)
             {
                 yield return opts.ClassicAdminUrl;
             }
@@ -810,8 +811,9 @@ internal static class ControlEndpoints
 
             var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
             var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
-            var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
             var classicOn = hostSettings?.ClassicEnabled ?? launcher?.IsClassicEnabled() ?? options.ClassicEnabled;
+            var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled)
+                && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
             var snapshots = new List<JsonElement>();
             var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var adminUrls = new List<(string Season, string Url)>();
@@ -940,7 +942,7 @@ internal static class ControlEndpoints
 
             if (string.IsNullOrWhiteSpace(body.Season) || body.Season.Equals("arena", StringComparison.OrdinalIgnoreCase))
             {
-                if (launcher?.IsArenaEnabled() ?? ((options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled)))
+                if (launcher?.IsArenaEnabled() ?? (options.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(options.SeasonSixEnabled, options.SeasonNineEnabled, options.ClassicEnabled)))
                 {
                     targets.Add(options.ArenaAdminUrl);
                 }
@@ -2092,8 +2094,8 @@ internal static class ControlEndpoints
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
-        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && s6Enabled && s9Enabled;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
+        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;

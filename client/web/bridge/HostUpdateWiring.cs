@@ -64,8 +64,10 @@ internal static class HostUpdateWiring
             }
 
             if ((live?.ArenaEnabled ?? options.ArenaEnabled)
-                && (live?.SeasonSixEnabled ?? options.SeasonSixEnabled)
-                && (live?.SeasonNineEnabled ?? options.SeasonNineEnabled))
+                && HnmoSeasonInstance.HasArenaDependencies(
+                    live?.SeasonSixEnabled ?? options.SeasonSixEnabled,
+                    live?.SeasonNineEnabled ?? options.SeasonNineEnabled,
+                    live?.ClassicEnabled ?? options.ClassicEnabled))
             {
                 urls.Add(At(2));
             }

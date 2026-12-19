@@ -322,8 +322,8 @@ portalOptions.ResolveSecondaryApiBaseUrl = season =>
     var l = LoadLiveSettings();
     var s6 = l?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9 = l?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6 && s9;
     var classic = l?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
     return season switch
     {
         HnmoSeasonInstance.SeasonSix => s6 ? AdminAt(0, l?.AdminPort) : null,
@@ -456,8 +456,8 @@ IReadOnlyList<RealmSource> RealmSources()
     var adminPort = live?.AdminPort;
     var s6Enabled = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9Enabled = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6Enabled && s9Enabled;
     var classicEnabled = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    var arenaEnabled = (live?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
     return
     [
         new RealmSource(HnmoSeasonInstance.SeasonSix, AdminAt(0, adminPort), s6Enabled, connectPort),
@@ -778,8 +778,8 @@ List<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata,
     var liveDownloadSettings = File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
     var s6On = liveDownloadSettings?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9On = liveDownloadSettings?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && s6On && s9On;
     var classicOn = liveDownloadSettings?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    var arenaOn = (liveDownloadSettings?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
     var baseConnectPort = liveDownloadSettings?.ConnectServerPort ?? launcherOptions.ConnectServerPort;
 
     var list = metadata.Seasons.Where(s =>

@@ -312,7 +312,7 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// N4: Loading a legacy 1.0.7 settings file that saved <c>ArenaEnabled = true</c> with Season 6.3 or Season 9 off
+    /// N4: Loading a legacy 1.0.7 settings file that saved <c>ArenaEnabled = true</c> without Classic or both Season 6.3 and Season 9
     /// must normalize <c>ArenaEnabled = false</c> in memory and expose a notice WITHOUT silently rewriting the file
     /// on disk until the host explicitly saves.
     /// </summary>
@@ -342,6 +342,28 @@ public class HostSettingsTests
     }
 
     /// <summary>
+    /// i306: Loading settings with Arena and Classic enabled (Season 6.3 and Season 9 off) must keep ArenaEnabled true,
+    /// raise no auto-disable notice, and pass validation when Hub-linked.
+    /// </summary>
+    [Test]
+    public void ArenaWithClassicOnly_PreservesArenaEnabledOnLoadAndValidatesWhenHubLinked()
+    {
+        var path = Path.Combine(this._tempDir, "hnmo-arena-classic.json");
+        const string json = """{"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":true,"ClassicEnabled":true}""";
+        File.WriteAllText(path, json);
+
+        var loaded = HostSettingsStore.LoadOrMigrate(path, Path.Combine(this._tempDir, "missing-web.json"), Path.Combine(this._tempDir, "missing-conn.xml"));
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.ArenaEnabled, Is.True);
+            Assert.That(loaded.ClassicEnabled, Is.True);
+            Assert.That(loaded.ArenaAutoDisabledOnLoad, Is.False);
+            Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False);
+            Assert.That(HostSettingsValidator.Validate(loaded, isHubLinked: true), Is.Empty);
+        });
+    }
+
+    /// <summary>
     /// Enforces structural Season/Arena rules and unlinked 1-season vs. Hub-linked 4-season validation in EN and VI.
     /// </summary>
     [TestCase(true, false, false, false, true, true, null)]
@@ -350,10 +372,12 @@ public class HostSettingsTests
     [TestCase(true, true, false, false, false, false, "HNMO Hub")]
     [TestCase(true, true, false, false, true, true, null)]
     [TestCase(true, true, true, true, true, true, null)]
+    [TestCase(false, false, true, true, true, true, null)]
+    [TestCase(false, false, true, true, false, false, "HNMO Hub")]
     [TestCase(false, false, false, false, true, false, "Enable at least one playable season")]
-    [TestCase(false, false, true, false, true, false, "Arena requires both")]
-    [TestCase(true, false, true, false, true, false, "Arena requires both")]
-    [TestCase(false, true, true, false, true, false, "Arena requires both")]
+    [TestCase(false, false, true, false, true, false, "Arena requires Classic or both")]
+    [TestCase(true, false, true, false, true, false, "Arena requires Classic or both")]
+    [TestCase(false, true, true, false, true, false, "Arena requires Classic or both")]
     public void SeasonAndArenaCombinationsAreEnforcedInEnglishAndVietnamese(
         bool s6,
         bool s9,

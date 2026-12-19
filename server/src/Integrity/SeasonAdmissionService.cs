@@ -13,7 +13,7 @@ using HNMO.Interfaces;
 ///   <item><description>AdminPanel, ConnectServer, PostgreSQL, and background S6.3 (<see cref="HostSettings.SeasonSixEnabled"/> == false) never count as a season.</description></item>
 ///   <item><description>Unlinked hosts may run any ONE playable season (<c>s6</c>, <c>s9</c>, or <c>classic</c>).</description></item>
 ///   <item><description>Verified HNMO Hub host link (<see cref="HostHubLinkStatus.IsLinked"/>) unlocks all 4 concurrent seasons (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</description></item>
-///   <item><description><c>arena</c> always requires both <c>s6</c> and <c>s9</c>.</description></item>
+///   <item><description><c>arena</c> requires <c>classic</c>, or both <c>s6</c> and <c>s9</c>.</description></item>
 ///   <item><description>Grandfathered multi-season hosts keep running and can re-save without being blocked.</description></item>
 /// </list>
 /// Paid plans and local admin Google OAuth never bypass this gate.
@@ -141,13 +141,13 @@ public sealed class SeasonAdmissionService : ISeasonAdmissionService
                 LinkStatus: linkStatus);
         }
 
-        if (proposed.ArenaEnabled && (!proposed.SeasonSixEnabled || !proposed.SeasonNineEnabled))
+        if (proposed.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(proposed))
         {
             return new SeasonAdmissionDecision(
                 false,
                 "arenaRequiresBoth",
-                "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu phải bật đồng thời cả Season 6.3 và Season 9.",
+                "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
+                "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.",
                 IsGrandfathered: false,
                 EnabledCount: enabledCount,
                 MaxAllowed: maxAllowed,
