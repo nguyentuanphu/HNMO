@@ -717,13 +717,7 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
     }
 
     const auto hasPakAt = [](const std::filesystem::path& candidate) -> bool {
-        if (candidate.empty())
-        {
-            return false;
-        }
-        std::error_code ec;
-        const bool exists = std::filesystem::exists(candidate / DataFolder / L"hnmo.pak", ec);
-        return !ec && exists;
+        return !candidate.empty() && IsRegularFile(candidate / DataFolder / L"hnmo.pak");
     };
 
     if (hasPakAt(dir))
