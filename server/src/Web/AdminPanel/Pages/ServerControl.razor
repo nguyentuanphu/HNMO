@@ -220,6 +220,18 @@
                     </button>
                 </div>
             }
+            @if (this._restoreAnywayFile is not null)
+            {
+                <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="server-control-restore-anyway">
+                    <span>@L("Restore it anyway? The realms it lacks keep today's data.", "Vẫn khôi phục? Các cụm thiếu trong bản sao lưu giữ dữ liệu hiện tại.")</span>
+                    <button type="button" class="btn btn-sm btn-danger" id="server-control-restore-anyway-yes" @onclick="this.RestoreAnywayAsync">
+                        @L("Restore anyway", "Vẫn khôi phục")
+                    </button>
+                    <button type="button" class="btn btn-sm btn-secondary" id="server-control-restore-anyway-cancel" @onclick="() => this._restoreAnywayFile = null">
+                        @L("Cancel", "Huỷ")
+                    </button>
+                </div>
+            }
             @if (this._status.Backups.Count == 0)
             {
                 <p class="text-muted small mb-0">@L("No backups yet.", "Chưa có bản sao lưu nào.")</p>
@@ -232,6 +244,7 @@
                             <tr>
                                 <th>@L("File", "Tệp")</th>
                                 <th>@L("Size", "Kích thước")</th>
+                                <th>@L("Realms", "Cụm máy chủ")</th>
                                 <th></th>
                             </tr>
                         </thead>
@@ -239,12 +252,13 @@
                             @foreach (var backup in this._status.Backups.Take(10))
                             {
                                 <tr>
-                                    <td><code>@backup.File</code></td>
+                                    <td><code>@backup.FileName</code></td>
                                     <td>@($"{backup.SizeBytes / (1024d * 1024d):0.0} MB")</td>
+                                    <td class="server-control-backup-realms">@RealmsText(backup.Databases)</td>
                                     <td class="text-end">
                                         <button type="button" class="btn btn-sm btn-outline-danger"
                                                 disabled="@this._busy"
-                                                @onclick="() => this._confirmRestoreFile = backup.File">
+                                                @onclick="() => this._confirmRestoreFile = backup.FileName">
                                             @L("Restore", "Khôi phục")
                                         </button>
                                     </td>

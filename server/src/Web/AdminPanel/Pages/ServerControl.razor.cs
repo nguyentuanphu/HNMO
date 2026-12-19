@@ -25,6 +25,8 @@ public partial class ServerControl : ComponentBase, IDisposable
     private ControlStatusDto? _status;
     private List<PortStatusDto> _ports = [];
     private string? _confirmRestoreFile;
+    private string? _restoreAnywayFile;
+    private string? _lastMessageKey;
     private string? _error;
     private string? _message;
     private bool _busy;
@@ -263,6 +265,7 @@ public partial class ServerControl : ComponentBase, IDisposable
     {
         this._busy = true;
         this._error = null;
+        this._lastMessageKey = null;
         try
         {
             using var request = CreateLauncherRequest(HttpMethod.Post, path, body);
@@ -338,6 +341,7 @@ public partial class ServerControl : ComponentBase, IDisposable
             }
 
             this._message = null;
+            this._lastMessageKey = op?.MessageKey;
             this._error = TryReadErrorMessage(rawText ?? string.Empty)
                 ?? op?.Error
                 ?? op?.Message
@@ -368,7 +372,52 @@ public partial class ServerControl : ComponentBase, IDisposable
             return;
         }
 
+        this._restoreAnywayFile = null;
         await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file }).ConfigureAwait(true);
+
+        // i273: the backup lacks a realm database this HNMO has; the launcher said which, and nothing changed. The host
+        // may restore it anyway after reading that.
+        if (this._lastMessageKey == "restoreMissingRealms")
+        {
+            this._restoreAnywayFile = file;
+        }
+    }
+
+    private async Task RestoreAnywayAsync()
+    {
+        var file = this._restoreAnywayFile;
+        this._restoreAnywayFile = null;
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return;
+        }
+
+        await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowMissingRealms = true }).ConfigureAwait(true);
+    }
+
+    /// <summary>The realms a backup holds, in the host's words (i273).</summary>
+    /// <param name="databases">The databases the launcher listed, or null for a backup made before they were recorded.</param>
+    /// <returns>The realm names, or what is known of them.</returns>
+    internal static string RealmsText(IReadOnlyList<string>? databases)
+    {
+        if (databases is null)
+        {
+            return L("Unknown (older backup)", "Không rõ (bản cũ)");
+        }
+
+        if (databases.Count == 0)
+        {
+            return L("Save files only", "Chỉ file lưu");
+        }
+
+        return string.Join(", ", databases.Select(db => db switch
+        {
+            "hnmo" => "Season 6.3",
+            "hnmo_s9" => "Season 9",
+            "hnmo_arena" => "Arena",
+            "hnmo_classic" or "classic" => "Classic 0.97d",
+            _ => db,
+        }));
     }
 
     private async Task RollbackSnapshotAsync(string snapshotId) =>
@@ -503,11 +552,11 @@ public partial class ServerControl : ComponentBase, IDisposable
         string? WebReason,
         string? LastError);
 
-    private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message);
+    private sealed record ControlOperationDto(string? OperationId, string? State, bool Ok, string? Error, string? Message, string? MessageKey = null);
 
     private sealed record SecondaryDto(string Season, string Name, bool Enabled, bool Running, string? DownReason);
 
-    private sealed record BackupDto(string File, long SizeBytes);
+    private sealed record BackupDto(string FileName, long SizeBytes, IReadOnlyList<string>? Databases = null);
 
     private sealed record DiskDto(long FreeMb);
 

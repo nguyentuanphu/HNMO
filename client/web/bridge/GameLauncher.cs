@@ -1356,7 +1356,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         string fileName,
         InstallIdChoice choice,
         bool allowDatabaseRestore,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool allowMissingRealms = false)
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         if (this.IsRestoreBlockedByUpdate(fileName, fullSaveDir))
@@ -1432,7 +1433,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 p => OwnerOnlyPermissions.RestrictFile(p, logger),
                 runId => Volatile.Write(ref this._activeRestoreRunId, runId),
                 logger,
-                CancellationToken.None).ConfigureAwait(false);
+                CancellationToken.None,
+                allowMissingRealms: allowMissingRealms).ConfigureAwait(false);
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }
