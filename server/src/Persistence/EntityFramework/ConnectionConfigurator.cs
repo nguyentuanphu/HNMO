@@ -277,6 +277,73 @@ public static class ConnectionConfigurator
         }
     }
 
+    /// <summary>
+    /// Parses a PostgreSQL <c>SHOW max_prepared_transactions</c> value.
+    /// </summary>
+    /// <param name="value">The raw value returned by PostgreSQL.</param>
+    /// <param name="maxPreparedTransactions">The parsed non-negative integer when valid.</param>
+    /// <returns><see langword="true"/> if <paramref name="value"/> parsed to an integer greater than or equal to zero.</returns>
+    public static bool TryParsePreparedTransactions(string? value, out int maxPreparedTransactions)
+    {
+        if (int.TryParse(
+                value?.Trim(),
+                System.Globalization.NumberStyles.Integer,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var parsed)
+            && parsed >= 0)
+        {
+            maxPreparedTransactions = parsed;
+            return true;
+        }
+
+        maxPreparedTransactions = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// Queries PostgreSQL's <c>SHOW max_prepared_transactions</c> setting without pooling.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The parsed <c>max_prepared_transactions</c> value (0 or greater); <see langword="null"/> if it could not be read.</returns>
+    public static async Task<int?> DetectPreparedTransactionsAsync(string connectionString, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return null;
+        }
+
+        try
+        {
+            var builder = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, Timeout = 5 };
+            foreach (var database in new[] { builder.Database, "postgres" }.Where(d => !string.IsNullOrEmpty(d)).Distinct())
+            {
+                builder.Database = database;
+                try
+                {
+                    await using var connection = new NpgsqlConnection(builder.ConnectionString);
+                    await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                    await using var command = connection.CreateCommand();
+                    command.CommandText = "SHOW max_prepared_transactions";
+                    var value = Convert.ToString(
+                        await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false),
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    return TryParsePreparedTransactions(value, out var parsed) ? parsed : null;
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
+                {
+                    // The target database does not exist yet; fall back to the maintenance database.
+                }
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is NpgsqlException or ArgumentException or InvalidOperationException or TimeoutException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>
     public const int DefaultLockTimeoutMs = 10_000;
 

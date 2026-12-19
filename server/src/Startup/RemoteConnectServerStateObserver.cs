@@ -1,0 +1,349 @@
+// <copyright file="RemoteConnectServerStateObserver.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Startup;
+
+using System;
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using HNMO.Interfaces;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+/// <summary>
+/// An <see cref="IGameServerStateObserver"/> that publishes game server registrations, periodic heartbeats,
+/// and unregistrations to a loopback shared host over HTTP using <c>X-HNMO-Host-Token</c>.
+/// </summary>
+public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver, IAsyncDisposable, IDisposable
+{
+    /// <summary>
+    /// The HTTP header used to authenticate requests to the shared host.
+    /// </summary>
+    public const string HostTokenHeaderName = "X-HNMO-Host-Token";
+
+    /// <summary>
+    /// The default per-request HTTP timeout.
+    /// </summary>
+    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// The maximum allowed per-request HTTP timeout.
+    /// </summary>
+    public static readonly TimeSpan MaxRequestTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The default background heartbeat interval.
+    /// </summary>
+    public static readonly TimeSpan DefaultHeartbeatInterval = TimeSpan.FromSeconds(10);
+
+    private const string RegisterPath = "internal/connect-server/register";
+    private const string HeartbeatPath = "internal/connect-server/heartbeat";
+    private const string UnregisterPath = "internal/connect-server/unregister";
+
+    private readonly HttpClient _httpClient;
+    private readonly string _hostToken;
+    private readonly ILogger _logger;
+    private readonly TimeSpan _requestTimeout;
+    private readonly TimeSpan _heartbeatInterval;
+    private readonly ConcurrentDictionary<ushort, RegisteredServerState> _servers = new();
+    private readonly Channel<ObserverCommand> _commands = Channel.CreateUnbounded<ObserverCommand>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly CancellationTokenSource _lifecycleCts = new();
+    private readonly Task _commandWorker;
+    private readonly Task _heartbeatWorker;
+    private int _disposed;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RemoteConnectServerStateObserver"/> class.
+    /// </summary>
+    /// <param name="sharedHostBaseUri">The loopback HTTP/HTTPS base URI of the shared host.</param>
+    /// <param name="hostToken">The shared host setup token sent in <see cref="HostTokenHeaderName"/>.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="httpMessageHandler">Optional HTTP message handler (primarily for testing).</param>
+    /// <param name="requestTimeout">Optional bounded per-request timeout (defaults to 5 seconds, capped at 30 seconds).</param>
+    /// <param name="heartbeatInterval">Optional heartbeat interval (defaults to 10 seconds).</param>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="sharedHostBaseUri"/> is null.</exception>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="sharedHostBaseUri"/> is not a loopback HTTP(S) URI, <paramref name="hostToken"/> is empty, or intervals are out of range.</exception>
+    public RemoteConnectServerStateObserver(
+        Uri sharedHostBaseUri,
+        string hostToken,
+        ILogger<RemoteConnectServerStateObserver>? logger = null,
+        HttpMessageHandler? httpMessageHandler = null,
+        TimeSpan? requestTimeout = null,
+        TimeSpan? heartbeatInterval = null)
+    {
+        ArgumentNullException.ThrowIfNull(sharedHostBaseUri);
+        if (!sharedHostBaseUri.IsAbsoluteUri
+            || (sharedHostBaseUri.Scheme != Uri.UriSchemeHttp && sharedHostBaseUri.Scheme != Uri.UriSchemeHttps)
+            || !sharedHostBaseUri.IsLoopback)
+        {
+            throw new ArgumentException("Shared host URI must be an absolute loopback http:// or https:// URI.", nameof(sharedHostBaseUri));
+        }
+
+        if (string.IsNullOrWhiteSpace(hostToken))
+        {
+            throw new ArgumentException("Host token must not be null or whitespace.", nameof(hostToken));
+        }
+
+        var timeout = requestTimeout ?? DefaultRequestTimeout;
+        if (timeout <= TimeSpan.Zero || timeout > MaxRequestTimeout)
+        {
+            throw new ArgumentException($"Request timeout must be between 0 and {MaxRequestTimeout.TotalSeconds} seconds.", nameof(requestTimeout));
+        }
+
+        var interval = heartbeatInterval ?? DefaultHeartbeatInterval;
+        if (interval <= TimeSpan.Zero)
+        {
+            throw new ArgumentException("Heartbeat interval must be greater than zero.", nameof(heartbeatInterval));
+        }
+
+        this._hostToken = hostToken;
+        this._logger = logger ?? NullLogger<RemoteConnectServerStateObserver>.Instance;
+        this._requestTimeout = timeout;
+        this._heartbeatInterval = interval;
+
+        var normalizedBase = sharedHostBaseUri.AbsoluteUri.EndsWith('/')
+            ? sharedHostBaseUri
+            : new Uri(sharedHostBaseUri.AbsoluteUri + "/");
+        this._httpClient = httpMessageHandler is not null
+            ? new HttpClient(httpMessageHandler, disposeHandler: false)
+            : new HttpClient();
+        this._httpClient.BaseAddress = normalizedBase;
+        this._httpClient.Timeout = Timeout.InfiniteTimeSpan;
+
+        this._commandWorker = Task.Run(() => this.ProcessCommandsAsync(this._lifecycleCts.Token));
+        this._heartbeatWorker = Task.Run(() => this.RunHeartbeatLoopAsync(this._lifecycleCts.Token));
+    }
+
+    /// <inheritdoc />
+    public void RegisterGameServer(ServerInfo gameServer, IPEndPoint publicEndPoint)
+    {
+        ArgumentNullException.ThrowIfNull(gameServer);
+        ArgumentNullException.ThrowIfNull(publicEndPoint);
+
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
+        var request = new ConnectServerRegisterRequest(
+            gameServer.Id,
+            gameServer.Description,
+            gameServer.CurrentConnections,
+            gameServer.MaximumConnections,
+            publicEndPoint.Address.ToString(),
+            publicEndPoint.Port);
+        this._servers[gameServer.Id] = new RegisteredServerState(
+            gameServer.Id,
+            gameServer.CurrentConnections,
+            gameServer.MaximumConnections);
+        this._commands.Writer.TryWrite(ObserverCommand.ForRegister(request));
+    }
+
+    /// <inheritdoc />
+    public void UnregisterGameServer(ushort gameServerId)
+    {
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
+        this._servers.TryRemove(gameServerId, out _);
+        this._commands.Writer.TryWrite(ObserverCommand.ForUnregister(new ConnectServerUnregisterRequest(gameServerId)));
+    }
+
+    /// <inheritdoc />
+    public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
+    {
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
+        if (!this._servers.TryGetValue(serverId, out var existing))
+        {
+            return;
+        }
+
+        var updated = existing with { CurrentConnections = currentConnections };
+        this._servers[serverId] = updated;
+        this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections)));
+    }
+
+    /// <summary>
+    /// Immediately sends a heartbeat for all currently registered servers.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public async Task SendHeartbeatsAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var state in this._servers.Values)
+        {
+            var payload = new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections);
+            await this.PostJsonAsync(HeartbeatPath, payload, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Stops the background loops, drains queued commands, and unregisters any remaining game servers.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the shutdown operation.</returns>
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+        {
+            return;
+        }
+
+        this._commands.Writer.TryComplete();
+
+        try
+        {
+            await this._commandWorker.WaitAsync(this._requestTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+        }
+
+        await this._lifecycleCts.CancelAsync().ConfigureAwait(false);
+
+        try
+        {
+            await this._heartbeatWorker.WaitAsync(this._requestTimeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+        }
+
+        var remainingIds = this._servers.Keys.ToArray();
+        this._servers.Clear();
+        foreach (var serverId in remainingIds)
+        {
+            await this.PostJsonAsync(UnregisterPath, new ConnectServerUnregisterRequest(serverId), cancellationToken).ConfigureAwait(false);
+        }
+
+        this._httpClient.Dispose();
+        this._lifecycleCts.Dispose();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        await this.StopAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        this.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+    }
+
+    private async Task ProcessCommandsAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            while (await this._commands.Reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                while (this._commands.Reader.TryRead(out var command))
+                {
+                    await this.ExecuteCommandAsync(command, cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Drain any already-queued register/unregister commands cleanly using a bounded token?
+            // Unregistering remaining servers is handled by StopAsync().
+        }
+    }
+
+    private async Task ExecuteCommandAsync(ObserverCommand command, CancellationToken cancellationToken)
+    {
+        switch (command.Kind)
+        {
+            case CommandKind.Register:
+                await this.PostJsonAsync(RegisterPath, command.Register!, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Heartbeat:
+                await this.PostJsonAsync(HeartbeatPath, command.Heartbeat!, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.Unregister:
+                await this.PostJsonAsync(UnregisterPath, command.Unregister!, cancellationToken).ConfigureAwait(false);
+                break;
+        }
+    }
+
+    private async Task RunHeartbeatLoopAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(this._heartbeatInterval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                await this.SendHeartbeatsAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task PostJsonAsync<TPayload>(string relativePath, TPayload payload, CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(this._requestTimeout);
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, relativePath)
+            {
+                Content = JsonContent.Create(payload),
+            };
+            request.Headers.TryAddWithoutValidation(HostTokenHeaderName, this._hostToken);
+
+            using var response = await this._httpClient.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                this._logger.LogWarning(
+                    "Shared host call {Path} returned HTTP {StatusCode}.",
+                    relativePath,
+                    (int)response.StatusCode);
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                this._logger.LogWarning(ex, "Shared host call {Path} failed.", relativePath);
+            }
+        }
+    }
+
+    private enum CommandKind
+    {
+        Register,
+        Heartbeat,
+        Unregister,
+    }
+
+    private sealed record RegisteredServerState(ushort ServerId, int CurrentConnections, int MaximumConnections);
+
+    private sealed record ObserverCommand(
+        CommandKind Kind,
+        ConnectServerRegisterRequest? Register = null,
+        ConnectServerHeartbeatRequest? Heartbeat = null,
+        ConnectServerUnregisterRequest? Unregister = null)
+    {
+        public static ObserverCommand ForRegister(ConnectServerRegisterRequest request) => new(CommandKind.Register, Register: request);
+
+        public static ObserverCommand ForHeartbeat(ConnectServerHeartbeatRequest request) => new(CommandKind.Heartbeat, Heartbeat: request);
+
+        public static ObserverCommand ForUnregister(ConnectServerUnregisterRequest request) => new(CommandKind.Unregister, Unregister: request);
+    }
+}

@@ -17,11 +17,17 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// The connect server.
 /// </summary>
-public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, IConnectionSource
+public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, IConnectionSource, IRemoteConnectServerRegistry
 {
+    /// <summary>
+    /// The default lease TTL reported by <see cref="Register(ConnectServerRegisterRequest)"/>.
+    /// </summary>
+    public static readonly TimeSpan DefaultLeaseTtl = TimeSpan.FromSeconds(30);
+
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
     private readonly ServerList _serverList;
+    private readonly Dictionary<ushort, DateTime> _lastSeenUtc = new();
     private readonly Lock _registrationLock = new();
     private ServerState _serverState;
 
@@ -227,6 +233,8 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
                         this._serverList.Add(serverListItem);
                     }
                 }
+
+                this._lastSeenUtc[gameServer.Id] = DateTime.UtcNow;
             }
         }
         catch (Exception ex)
@@ -258,8 +266,143 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         this._serverList.RefreshLoads();
     }
 
+    /// <summary>
+    /// Gets the last UTC timestamp when the specified game server registered or reported a heartbeat, if known.
+    /// </summary>
+    /// <param name="gameServerId">The game server identifier.</param>
+    /// <returns>The last seen UTC timestamp, or <see langword="null"/> if not tracked.</returns>
+    public DateTime? GetLastSeenUtc(ushort gameServerId)
+    {
+        lock (this._registrationLock)
+        {
+            return this._lastSeenUtc.TryGetValue(gameServerId, out var lastSeen) ? lastSeen : null;
+        }
+    }
+
+    /// <summary>
+    /// Updates a registered game server's connection count and records a heartbeat timestamp.
+    /// </summary>
+    /// <param name="gameServerId">The game server identifier.</param>
+    /// <param name="currentConnections">The current connection count.</param>
+    /// <param name="nowUtc">The UTC timestamp of the heartbeat.</param>
+    /// <param name="maximumConnections">Optional updated maximum connection count.</param>
+    /// <returns><see langword="true"/> if the server was registered and updated; otherwise <see langword="false"/>.</returns>
+    public bool RecordHeartbeat(ushort gameServerId, int currentConnections, DateTime nowUtc, int? maximumConnections = null)
+    {
+        lock (this._registrationLock)
+        {
+            var serverListItem = this._serverList.GetItem(gameServerId);
+            if (serverListItem is null)
+            {
+                return false;
+            }
+
+            if (maximumConnections is > 0)
+            {
+                serverListItem.MaximumConnections = maximumConnections.Value;
+            }
+
+            serverListItem.CurrentConnections = currentConnections;
+            this._lastSeenUtc[gameServerId] = nowUtc.ToUniversalTime();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Unregisters game servers whose last registration or heartbeat timestamp is older than <paramref name="ttl"/>
+    /// relative to <paramref name="nowUtc"/>. A non-positive <paramref name="ttl"/> is a no-op.
+    /// </summary>
+    /// <param name="ttl">The maximum allowed silence duration before expiring an entry.</param>
+    /// <param name="nowUtc">The current UTC timestamp.</param>
+    /// <returns>The number of stale game servers removed.</returns>
+    public int ExpireStaleGameServers(TimeSpan ttl, DateTime nowUtc)
+    {
+        if (ttl <= TimeSpan.Zero)
+        {
+            return 0;
+        }
+
+        var cutoff = nowUtc.ToUniversalTime() - ttl;
+        var removed = 0;
+        lock (this._registrationLock)
+        {
+            List<ushort>? expired = null;
+            foreach (var (serverId, lastSeenUtc) in this._lastSeenUtc)
+            {
+                if (lastSeenUtc < cutoff)
+                {
+                    expired ??= new List<ushort>();
+                    expired.Add(serverId);
+                }
+            }
+
+            if (expired is null)
+            {
+                return 0;
+            }
+
+            foreach (var serverId in expired)
+            {
+                this._logger.LogInformation("GameServer {0} lease expired (cutoff {1:O}); unregistering", serverId, cutoff);
+                this.UnregisterGameServerCore(serverId);
+                removed++;
+            }
+        }
+
+        return removed;
+    }
+
+    /// <inheritdoc />
+    public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
+    {
+        if (!ConnectServerRegistryValidator.TryValidateRegister(request, out var endPoint, out var error) || endPoint is null)
+        {
+            throw new ArgumentException(error ?? "Invalid registration request.", nameof(request));
+        }
+
+        var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+        this.RegisterGameServer(serverInfo, endPoint);
+        var registeredAt = this.GetLastSeenUtc(request.ServerId) ?? DateTime.UtcNow;
+        return new ConnectServerRegisterResponse(true, request.ServerId, registeredAt, (int)DefaultLeaseTtl.TotalSeconds);
+    }
+
+    /// <inheritdoc />
+    public bool Heartbeat(ConnectServerHeartbeatRequest request)
+    {
+        if (!ConnectServerRegistryValidator.TryValidateHeartbeat(request, out var error))
+        {
+            throw new ArgumentException(error ?? "Invalid heartbeat request.", nameof(request));
+        }
+
+        return this.RecordHeartbeat(request.ServerId, request.CurrentConnections, DateTime.UtcNow, request.MaximumConnections);
+    }
+
+    /// <inheritdoc />
+    public bool Unregister(ConnectServerUnregisterRequest request)
+    {
+        if (!ConnectServerRegistryValidator.TryValidateUnregister(request, out var error))
+        {
+            throw new ArgumentException(error ?? "Invalid unregister request.", nameof(request));
+        }
+
+        lock (this._registrationLock)
+        {
+            var existed = this._serverList.GetItem(request.ServerId) is not null
+                || this._lastSeenUtc.ContainsKey(request.ServerId)
+                || this.ConnectInfos.ContainsKey(request.ServerId);
+            if (!existed)
+            {
+                return false;
+            }
+
+            this.UnregisterGameServerCore(request.ServerId);
+            return true;
+        }
+    }
+
     private void UnregisterGameServerCore(ushort gameServerId)
     {
+        this._lastSeenUtc.Remove(gameServerId);
         var serverListItem = this._serverList.GetItem(gameServerId);
         if (serverListItem != null)
         {
@@ -271,13 +414,17 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     /// <inheritdoc />
     public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
     {
-        var serverListItem = this._serverList.GetItem(serverId);
-        if (serverListItem is null)
+        lock (this._registrationLock)
         {
-            return;
-        }
+            var serverListItem = this._serverList.GetItem(serverId);
+            if (serverListItem is null)
+            {
+                return;
+            }
 
-        serverListItem.CurrentConnections = currentConnections;
+            serverListItem.CurrentConnections = currentConnections;
+            this._lastSeenUtc[serverId] = DateTime.UtcNow;
+        }
     }
 
     private void CreatePlugins()
