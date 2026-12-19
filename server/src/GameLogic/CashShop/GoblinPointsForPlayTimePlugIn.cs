@@ -86,14 +86,14 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
     private bool IsEligible(Player player, GoblinPointsForPlayTimeConfiguration configuration)
     {
         return player.PlayerState.CurrentState == PlayerState.EnteredWorld
-               && player.Account is not null
+               && player.Account is { IsBot: false }
                && (configuration.IncludeOfflineLeveling || player is not OfflinePlayer)
                && (player.Attributes?[Stats.Level] ?? 0) >= configuration.MinimumLevel;
     }
 
     private async ValueTask GivePointsAsync(Player player, int points)
     {
-        if (points <= 0 || player.Account is not { } account)
+        if (points <= 0 || player.Account is not { IsBot: false } account)
         {
             return;
         }

@@ -27,12 +27,12 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     private const short SeasonSixMasterLevelCap = 200;
     private const short SeasonNineMasterLevelCap = 330;
 
-    private static readonly (SkillNumber Number, string LocalizedName, short Distance, int Mana, SkillType Type, SkillTarget Target)[] SeasonNineOnlySkills =
+    private static readonly (SkillNumber Number, byte ScrollNumber, string LocalizedName, string LocalizedScrollName, short Distance, int Mana, SkillType Type, SkillTarget Target)[] SeasonNineOnlySkills =
     [
-        (SkillNumber.SpellOfProtection, "Spell of Protection||vi=Phép Bảo Hộ||de=Schutzzauber||zh-CN=守护咒语", 0, 30, SkillType.Buff, SkillTarget.Explicit),
-        (SkillNumber.SpellOfRestriction, "Spell of Restriction||vi=Phép Trói Buộc||de=Bannzauber||zh-CN=束缚咒语", 3, 30, SkillType.Other, SkillTarget.Explicit),
-        (SkillNumber.SpellOfPursuit, "Spell of Pursuit||vi=Phép Truy Đuổi||de=Verfolgungszauber||zh-CN=追击咒语", 0, 30, SkillType.Buff, SkillTarget.Explicit),
-        (SkillNumber.ShieldBurnS9, "Shield-Burn||vi=Thiêu Đốt Khiên SD||de=Schildbrand||zh-CN=护盾焚烧", 3, 30, SkillType.Other, SkillTarget.Explicit),
+        (SkillNumber.SpellOfProtection, 37, "Spell of Protection||vi=Phép Bảo Hộ||de=Schutzzauber||zh-CN=守护咒语", "Scroll of Protection||vi=Sách Phép Bảo Hộ||de=Schriftrolle des Schutzes||zh-CN=守护术卷轴", 0, 30, SkillType.Buff, SkillTarget.Explicit),
+        (SkillNumber.SpellOfRestriction, 38, "Spell of Restriction||vi=Phép Trói Buộc||de=Bannzauber||zh-CN=束缚咒语", "Scroll of Restriction||vi=Sách Phép Trói Buộc||de=Schriftrolle des Banns||zh-CN=束缚术卷轴", 3, 30, SkillType.Other, SkillTarget.Explicit),
+        (SkillNumber.SpellOfPursuit, 39, "Spell of Pursuit||vi=Phép Truy Đuổi||de=Verfolgungszauber||zh-CN=追击咒语", "Scroll of Pursuit||vi=Sách Phép Truy Đuổi||de=Schriftrolle der Verfolgung||zh-CN=追击术卷轴", 0, 30, SkillType.Buff, SkillTarget.Explicit),
+        (SkillNumber.ShieldBurnS9, 40, "Shield-Burn||vi=Thiêu Đốt Khiên SD||de=Schildbrand||zh-CN=护盾焚烧", "Scroll of Shield-Burn||vi=Sách Thiêu Đốt Khiên SD||de=Schriftrolle des Schildbrands||zh-CN=护盾焚烧卷轴", 3, 30, SkillType.Other, SkillTarget.Explicit),
     ];
 
     /// <summary>Initializes a new instance of the <see cref="SeasonNineSystemsUpdatePlugIn"/> class.</summary>
@@ -57,11 +57,11 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
     public override DateTime CreatedAt => new(2026, 11, 26, 9, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
-    /// <remarks>Version 3: Skills 618-620 cost 30 mana matching the Season 9 client skill table and have active plug-ins.</remarks>
-    public override int Version => 3;
+    /// <remarks>Version 4: Registers learnable Group 15 monster-drop scrolls (37-40) for Season 9 skills 618-621.</remarks>
+    public override int Version => 4;
 
     /// <inheritdoc />
-    public override DateTime UpdatedAt => new(2026, 11, 27, 15, 0, 0, DateTimeKind.Utc);
+    public override DateTime UpdatedAt => new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
 
     /// <inheritdoc />
     protected override ValueTask ApplySeasonNineAsync(IContext context, GameConfiguration gameConfiguration)
@@ -119,6 +119,38 @@ public class SeasonNineSystemsUpdatePlugIn : SeasonNineUpdatePlugInBase
             foreach (var cls in qualified.Where(c => !skill.QualifiedCharacters.Contains(c)))
             {
                 skill.QualifiedCharacters.Add(cls);
+            }
+
+            if (gameConfiguration.Items.FirstOrDefault(i => i.Group == 15 && i.Number == spec.ScrollNumber) is not { } scroll)
+            {
+                scroll = context.CreateNew<ItemDefinition>();
+                scroll.Group = 15;
+                scroll.Number = spec.ScrollNumber;
+                scroll.Width = 1;
+                scroll.Height = 2;
+                scroll.Name = new LocalizedString(spec.LocalizedScrollName);
+                scroll.DropLevel = 95;
+                scroll.DropsFromMonsters = true;
+                scroll.Durability = 1;
+                scroll.Value = 350000;
+                scroll.Skill = skill;
+                scroll.SetGuid(scroll.Group, scroll.Number);
+                gameConfiguration.Items.Add(scroll);
+            }
+            else
+            {
+                scroll.Skill ??= skill;
+                scroll.DropsFromMonsters = true;
+            }
+
+            foreach (var notQualified in scroll.QualifiedCharacters.Where(c => !qualified.Contains(c)).ToList())
+            {
+                scroll.QualifiedCharacters.Remove(notQualified);
+            }
+
+            foreach (var cls in qualified.Where(c => !scroll.QualifiedCharacters.Contains(c)))
+            {
+                scroll.QualifiedCharacters.Add(cls);
             }
         }
 

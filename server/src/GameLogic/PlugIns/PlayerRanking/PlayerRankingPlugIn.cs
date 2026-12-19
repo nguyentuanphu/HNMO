@@ -68,7 +68,9 @@ public sealed class PlayerRankingPlugIn :
 
         var onlinePlayers = await player.GameContext.GetPlayersAsync().ConfigureAwait(false);
         var onlineNames = new HashSet<string>(
-            onlinePlayers.Where(p => p.SelectedCharacter is not null).Select(p => p.SelectedCharacter!.Name),
+            onlinePlayers
+                .Where(p => p.SelectedCharacter is not null && p.Account?.IsBot != true)
+                .Select(p => p.SelectedCharacter!.Name),
             StringComparer.OrdinalIgnoreCase);
 
         var characters = snapshot.Characters.Select((c, index) => new
@@ -83,7 +85,7 @@ public sealed class PlayerRankingPlugIn :
         }).ToList();
 
         var online = cfg.ShowOnlineLeaderboard
-            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount)
+            ? PlayerRankingEngine.BuildOnlineRanking(onlinePlayers, topCount, excludeBots: true)
             : [];
 
         var myName = player.SelectedCharacter?.Name ?? string.Empty;

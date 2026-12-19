@@ -167,9 +167,12 @@ public class BotSkillProgressionPlugIn : ICharacterLevelUpPlugIn
         // so the few points of a single level-up don't round the small-weight stats down to nothing.
         foreach (var (stat, amount) in BotProgression.SplitPoints(points, weights, CapacityOf, InvestedOf, minimums))
         {
-            if (amount > 0)
+            var remaining = amount;
+            while (remaining > 0)
             {
-                await IncreaseStatsAction.IncreaseStatsAsync(player, stat, (ushort)amount).ConfigureAwait(false);
+                var chunk = (ushort)Math.Min(remaining, ushort.MaxValue);
+                await IncreaseStatsAction.IncreaseStatsAsync(player, stat, chunk).ConfigureAwait(false);
+                remaining -= chunk;
             }
         }
     }
@@ -191,7 +194,7 @@ public class BotSkillProgressionPlugIn : ICharacterLevelUpPlugIn
             if (itemGrantedSkillNumbers.Contains(skill.Number)
                 || !BotProgression.MayBotOwnSkill(skill)
                 || !skill.QualifiedCharacters.Contains(characterClass)
-                || skillList.ContainsSkill((ushort)skill.Number)
+                || skillList.ContainsSkill(skill.Number.ToUnsigned())
                 || !BotProgression.MeetsRequirements(skill, GetValue))
             {
                 continue;

@@ -150,12 +150,27 @@ public sealed class EscrowDirectVndEngine
         };
     }
 
+    /// <summary>Masks a seller webhook secret for list projections, leaving at most a short suffix hint.</summary>
+    /// <param name="secret">Raw webhook secret.</param>
+    /// <returns>Masked secret or empty string.</returns>
+    public static string MaskWebhookSecret(string? secret)
+    {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = secret.Trim();
+        return trimmed.Length <= 4 ? "****" : $"****{trimmed[^4..]}";
+    }
+
     /// <summary>Builds a privacy-safe projection of <paramref name="contract"/> for a caller.</summary>
     /// <param name="contract">Source contract.</param>
     /// <param name="viewerLogin">Viewing player login (empty = anonymous website).</param>
     /// <param name="isAdmin">Admin panel callers can always inspect bank &amp; dispute details.</param>
+    /// <param name="redactForList">When true, masks webhook secrets and strips inline receipt image payloads from list responses.</param>
     /// <returns>Projected DTO object preserving redaction rules.</returns>
-    public static EscrowContract ProjectForViewer(EscrowContract contract, string viewerLogin, bool isAdmin = false)
+    public static EscrowContract ProjectForViewer(EscrowContract contract, string viewerLogin, bool isAdmin = false, bool redactForList = false)
     {
         if (contract.DirectVnd is null)
         {
@@ -206,7 +221,9 @@ public sealed class EscrowDirectVndEngine
                 BankAccountNumber = showBankDetails ? contract.DirectVnd.BankAccountNumber : string.Empty,
                 BankAccountName = showBankDetails ? contract.DirectVnd.BankAccountName : string.Empty,
                 PaymentReference = showBankDetails ? contract.DirectVnd.PaymentReference : string.Empty,
-                WebhookSecret = showSecret ? contract.DirectVnd.WebhookSecret : string.Empty,
+                WebhookSecret = showSecret
+                    ? (redactForList ? MaskWebhookSecret(contract.DirectVnd.WebhookSecret) : contract.DirectVnd.WebhookSecret)
+                    : string.Empty,
                 WebhookVerified = contract.DirectVnd.WebhookVerified,
                 WebhookNote = contract.DirectVnd.WebhookNote,
                 SellerBondCurrency = contract.DirectVnd.SellerBondCurrency,
@@ -222,7 +239,7 @@ public sealed class EscrowDirectVndEngine
                 BuyerMarkedPaidAtUtc = contract.DirectVnd.BuyerMarkedPaidAtUtc,
                 BuyerNote = contract.DirectVnd.BuyerNote,
                 ReceiptMime = showReceipt ? contract.DirectVnd.ReceiptMime : string.Empty,
-                ReceiptBase64 = showReceipt ? contract.DirectVnd.ReceiptBase64 : string.Empty,
+                ReceiptBase64 = showReceipt && !redactForList ? contract.DirectVnd.ReceiptBase64 : string.Empty,
                 DisputeOpenedAtUtc = contract.DirectVnd.DisputeOpenedAtUtc,
                 DisputeOpenedBy = contract.DirectVnd.DisputeOpenedBy,
                 DisputeReason = contract.DirectVnd.DisputeReason,
@@ -287,7 +304,8 @@ public sealed class EscrowDirectVndEngine
             return ("MissingBankDetails", null);
         }
 
-        if (sellerBondCoins < 0 || (this._cfg.DirectVndMaxSellerBondCoins >= 0 && sellerBondCoins > this._cfg.DirectVndMaxSellerBondCoins))
+        var maxBond = Math.Max(0, this._cfg.DirectVndMaxSellerBondCoins);
+        if (sellerBondCoins < 0 || sellerBondCoins > maxBond)
         {
             return ("InvalidSellerBond", null);
         }
@@ -374,7 +392,7 @@ public sealed class EscrowDirectVndEngine
 
             if (serviceFee.SellerFeePaid > 0)
             {
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
@@ -383,7 +401,6 @@ public sealed class EscrowDirectVndEngine
                     Currency = contract.DirectVnd.ServiceFeeCurrency.ToString(),
                     FeeAmount = serviceFee.SellerFeePaid,
                 });
-                TrimLedgerLocked(data);
             }
 
             data.Contracts.Insert(0, contract);
@@ -463,7 +480,7 @@ public sealed class EscrowDirectVndEngine
 
             if (buyerFee > 0)
             {
-                data.FeeLedger.Insert(0, new EscrowFeeLedgerEntry
+                EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
                 {
                     TimestampUtc = utcNow,
                     TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
@@ -472,10 +489,52 @@ public sealed class EscrowDirectVndEngine
                     Currency = contract.DirectVnd.ServiceFeeCurrency.ToString(),
                     FeeAmount = buyerFee,
                 });
-                TrimLedgerLocked(data);
             }
 
             return (true, ("Ok", (EscrowContract?)contract));
+        });
+    }
+
+    /// <summary>Reverts an unpaid Direct VND reservation if saving the buyer's debited coin balance fails.</summary>
+    /// <param name="contractId">Contract identifier.</param>
+    /// <param name="buyerLogin">Reserving buyer login.</param>
+    /// <returns><see langword="true"/> when reverted back to Open.</returns>
+    public bool ReleaseReservationOnSaveFailure(string contractId, string buyerLogin)
+    {
+        return this._store.Mutate(data =>
+        {
+            var c = data.Contracts.FirstOrDefault(x => string.Equals(x.ContractId, contractId, StringComparison.OrdinalIgnoreCase));
+            if (c?.DirectVnd is null
+                || c.Status != EscrowContractStatus.ReservedForPayment
+                || !string.Equals(c.AcceptedByLogin, buyerLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, false);
+            }
+
+            if (c.BuyerTotalDebit > 0)
+            {
+                var removed = data.FeeLedger.FirstOrDefault(f =>
+                    string.Equals(f.ContractId, c.ContractId, StringComparison.OrdinalIgnoreCase)
+                    && f.FeeAmount == c.BuyerTotalDebit);
+                if (removed is not null)
+                {
+                    data.FeeLedger.Remove(removed);
+                    if (data.FeeTotalsInitialized && data.CumulativeFeeTotals.TryGetValue(removed.Currency, out var total))
+                    {
+                        data.CumulativeFeeTotals[removed.Currency] = Math.Max(0, total - removed.FeeAmount);
+                    }
+                }
+            }
+
+            c.Status = EscrowContractStatus.Open;
+            c.AcceptedByLogin = string.Empty;
+            c.AcceptedByCharacter = string.Empty;
+            c.DirectVnd.ReservedAtUtc = null;
+            c.DirectVnd.PaymentDeadlineUtc = null;
+            c.DirectVnd.PaymentDeadlineSydney = string.Empty;
+            c.DirectVnd.ExtendedOnce = false;
+            c.DirectVnd.PaymentReference = GeneratePaymentReference();
+            return (true, true);
         });
     }
 
@@ -499,9 +558,19 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("WrongBuyer", (EscrowContract?)null));
             }
 
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
+            }
+
             if (c.Status != EscrowContractStatus.ReservedForPayment)
             {
                 return (false, ("NotReserved", (EscrowContract?)null));
+            }
+
+            if (c.DirectVnd.PaymentDeadlineUtc is { } dl && utcNow >= dl)
+            {
+                return (false, ("PaymentWindowExpired", (EscrowContract?)null));
             }
 
             if (c.DirectVnd.ExtendedOnce)
@@ -556,9 +625,19 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("WrongBuyer", (EscrowContract?)null));
             }
 
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
+            }
+
             if (c.Status != EscrowContractStatus.ReservedForPayment)
             {
                 return (false, ("NotReserved", (EscrowContract?)null));
+            }
+
+            if (c.DirectVnd.PaymentDeadlineUtc is { } dl && utcNow >= dl)
+            {
+                return (false, ("PaymentWindowExpired", (EscrowContract?)null));
             }
 
             c.Status = EscrowContractStatus.BuyerMarkedPaid;
@@ -588,6 +667,11 @@ public sealed class EscrowDirectVndEngine
             if (!string.Equals(c.SellerLogin, sellerLogin, StringComparison.OrdinalIgnoreCase))
             {
                 return (false, ("NotSeller", (EscrowContract?)null));
+            }
+
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
             }
 
             if (c.Status is not (EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid))
@@ -657,6 +741,11 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("WebhookNotConfigured", (EscrowContract?)null));
             }
 
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
+            }
+
             if (c.Status is not (EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid))
             {
                 return (false, ("InvalidState", (EscrowContract?)null));
@@ -689,6 +778,11 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("AmountOrReferenceMismatch", (EscrowContract?)null));
             }
 
+            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The payment webhook", utcNow))
+            {
+                return (true, ("ItemBound", (EscrowContract?)c));
+            }
+
             data.UsedWebhookNonces.Insert(0, new EscrowWebhookNonceEntry
             {
                 ContractId = c.ContractId,
@@ -699,11 +793,6 @@ public sealed class EscrowDirectVndEngine
             if (data.UsedWebhookNonces.Count > MaxStoredNonces)
             {
                 data.UsedWebhookNonces = data.UsedWebhookNonces.Take(MaxStoredNonces).ToList();
-            }
-
-            if (EscrowEngine.RefuseBoundCompletionLocked(c, "The payment webhook", utcNow))
-            {
-                return (true, ("ItemBound", (EscrowContract?)c));
             }
 
             CompleteDirectSwapLocked(this._cfg, data, c, utcNow, viaWebhook: true, webhookNote: $"Verified webhook nonce={nonce}");
@@ -727,11 +816,21 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("NotFound", (EscrowContract?)null));
             }
 
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
+            }
+
             var isParticipant = string.Equals(c.SellerLogin, actorLogin, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(c.AcceptedByLogin, actorLogin, StringComparison.OrdinalIgnoreCase);
             if (!isParticipant)
             {
                 return (false, ("NotParticipant", (EscrowContract?)null));
+            }
+
+            if (c.FrozenByAdmin || c.Status == EscrowContractStatus.Frozen)
+            {
+                return (false, ("Frozen", (EscrowContract?)null));
             }
 
             if (c.Status is not (EscrowContractStatus.ReservedForPayment or EscrowContractStatus.BuyerMarkedPaid))
@@ -769,7 +868,22 @@ public sealed class EscrowDirectVndEngine
                     }
                     else
                     {
-                        c.Status = EscrowContractStatus.Open;
+                        if (c.BuyerTotalDebit > 0)
+            {
+                var removed = data.FeeLedger.FirstOrDefault(f =>
+                    string.Equals(f.ContractId, c.ContractId, StringComparison.OrdinalIgnoreCase)
+                    && f.FeeAmount == c.BuyerTotalDebit);
+                if (removed is not null)
+                {
+                    data.FeeLedger.Remove(removed);
+                    if (data.FeeTotalsInitialized && data.CumulativeFeeTotals.TryGetValue(removed.Currency, out var total))
+                    {
+                        data.CumulativeFeeTotals[removed.Currency] = Math.Max(0, total - removed.FeeAmount);
+                    }
+                }
+            }
+
+            c.Status = EscrowContractStatus.Open;
                         c.AcceptedByLogin = string.Empty;
                         c.AcceptedByCharacter = string.Empty;
                         dv.ReservedAtUtc = null;
@@ -943,11 +1057,4 @@ public sealed class EscrowDirectVndEngine
         });
     }
 
-    private static void TrimLedgerLocked(EscrowStoreData data)
-    {
-        if (data.FeeLedger.Count > MaxFeeLedgerEntries)
-        {
-            data.FeeLedger = data.FeeLedger.Take(MaxFeeLedgerEntries).ToList();
-        }
-    }
 }

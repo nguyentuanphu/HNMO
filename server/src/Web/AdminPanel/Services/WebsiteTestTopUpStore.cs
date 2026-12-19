@@ -27,6 +27,8 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
 {
     private const string SettingsSection = "websiteTestTopUp";
     private const string OrdersSection = "websiteTestTopUpOrders";
+    private const int MaxStoredOrders = 500;
+    private const int MaxStripeFlags = 500;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly object _gate = new();
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -100,6 +102,7 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
 
             var order = new TestTopUpOrder(operation, account, package, now, Provider: provider);
             orders.Add(operation, order);
+            TrimOrders(orders);
             state.WriteSection(OrdersSection, orders, JsonOptions);
             return order;
         }
@@ -164,6 +167,12 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
             var flags = new Dictionary<string, string>(this.StripeFlags(), StringComparer.Ordinal);
             if (flags.TryAdd(intent, reason))
             {
+                while (flags.Count > MaxStripeFlags)
+                {
+                    var oldestKey = flags.Keys.First();
+                    flags.Remove(oldestKey);
+                }
+
                 state.WriteSection("websiteStripeTestFlags", flags, JsonOptions);
             }
         }
@@ -183,6 +192,25 @@ internal sealed class WebsiteTestTopUpStore(HnmoStateStore state, AdminAuditSett
     }
 
     private static DateOnly HostDay(DateTimeOffset stamp, TimeZoneInfo zone) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(stamp, zone).DateTime);
+
+    private static void TrimOrders(Dictionary<Guid, TestTopUpOrder> orders)
+    {
+        if (orders.Count <= MaxStoredOrders)
+        {
+            return;
+        }
+
+        var drop = orders.Values
+            .OrderBy(o => o.CreditedAt is null ? 1 : 0)
+            .ThenBy(o => o.CreatedAt)
+            .Take(orders.Count - MaxStoredOrders)
+            .Select(o => o.Id)
+            .ToList();
+        foreach (var id in drop)
+        {
+            orders.Remove(id);
+        }
+    }
 
     private Dictionary<Guid, TestTopUpOrder> ReadOrders() => state.ReadSection<Dictionary<Guid, TestTopUpOrder>>(OrdersSection, JsonOptions) ?? [];
 }

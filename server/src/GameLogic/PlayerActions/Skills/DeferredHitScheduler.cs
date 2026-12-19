@@ -107,7 +107,7 @@ public sealed class DeferredHitScheduler
             return;
         }
 
-        _ = Task.Run(() => this.RunWavefrontSweepAsync(ticks, remainingAttacks));
+        _ = DetachedTask.Run(() => this.RunWavefrontSweepAsync(ticks, remainingAttacks));
     }
 
     /// <summary>
@@ -181,7 +181,7 @@ public sealed class DeferredHitScheduler
 
     private void ScheduleHit(IAttackable target, TimeSpan delay, int projectileIndex)
     {
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

@@ -1350,6 +1350,42 @@
   <data name="BotConfiguration_ProofOfConceptAccounts_Description" xml:space="preserve">
     <value>Tên đăng nhập của các tài khoản có sẵn, cách nhau bằng dấu phẩy, để điều khiển như bot, ngoài số bot được tạo.</value>
   </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Name" xml:space="preserve">
+    <value>Cấm đánh Boss &amp; nhường bãi cho người chơi</value>
+  </data>
+  <data name="BotConfiguration_ForbidBossAndGoldenTargets_Description" xml:space="preserve">
+    <value>Khi bật, bot sẽ bỏ qua World Boss và Quái Hoàng Kim, đồng thời nhường bãi nếu có người chơi thật đang đánh gần đó.</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Name" xml:space="preserve">
+    <value>Cấp cường hóa trang bị tối đa</value>
+  </data>
+  <data name="BotConfiguration_MaxWearItemLevel_Description" xml:space="preserve">
+    <value>Cấp độ nâng cấp tối đa (0-15) mà bot có thể mặc hoặc đập đồ và cánh.</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Name" xml:space="preserve">
+    <value>Cho phép mặc đồ Hoàn Hảo</value>
+  </data>
+  <data name="BotConfiguration_AllowExcellentGear_Description" xml:space="preserve">
+    <value>Khi bật, bot được phép trang bị vũ khí, khiên, giáp và phụ kiện Hoàn Hảo.</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Name" xml:space="preserve">
+    <value>Cho phép mặc đồ Thần</value>
+  </data>
+  <data name="BotConfiguration_AllowAncientGear_Description" xml:space="preserve">
+    <value>Khi bật, bot được phép trang bị trang bị Thần.</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Name" xml:space="preserve">
+    <value>Tự trang bị cánh theo mốc cấp</value>
+  </data>
+  <data name="BotConfiguration_AutoEquipMilestoneWings_Description" xml:space="preserve">
+    <value>Khi bật, bot tự nhận cánh ở mốc cấp 180, 280 và 400 (giới hạn theo Cấp cường hóa trang bị tối đa).</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Name" xml:space="preserve">
+    <value>Tính bot vào chỉ số tải server</value>
+  </data>
+  <data name="BotConfiguration_IncludeBotsInLoadIndicators_Description" xml:space="preserve">
+    <value>Khi bật, bot đang online được tính vào mức tải server và số lượng kết nối.</value>
+  </data>
   <data name="BotSelfDefensePlugIn_Name" xml:space="preserve">
     <value>Bot tự vệ</value>
   </data>
