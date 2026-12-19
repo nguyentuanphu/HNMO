@@ -234,7 +234,7 @@ public class KanturuGatewayPlugIn : NpcTalkPlugInBase
         // Start the creation while the player reads the dialog, so entering itself
         // feels like any other map. Failures are logged inside and surface as a
         // clean rejection on entry.
-        _ = Task.Run(() => KanturuTowerEntry.EnsureTowerGameAsync(player, miniGameDefinition).AsTask());
+        _ = DetachedTask.Run(() => KanturuTowerEntry.EnsureTowerGameAsync(player, miniGameDefinition).AsTask());
     }
 
     private readonly record struct KanturuDialogInfo(KanturuState State, byte DetailState, bool CanEnter, int UserCount, TimeSpan RemainTime);

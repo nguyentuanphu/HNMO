@@ -62,11 +62,9 @@ public sealed class WebsiteEscrowController(
                 .Where(c => c.Status == EscrowContractStatus.Open && string.IsNullOrWhiteSpace(c.TargetBuyer))
                 .OrderByDescending(c => c.CreatedAtUtc)
                 .Take(100)
-                .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty), string.Empty)))
+                .Select(c => ToPublicContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, string.Empty, redactForList: true), string.Empty)))
                 .ToList();
-            var feeTotals = data.FeeLedger
-                .GroupBy(f => f.Currency, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.Sum(x => x.FeeAmount), StringComparer.OrdinalIgnoreCase);
+            var feeTotals = engine.GetCumulativeFeeTotals();
             return new
             {
                 v = 1,
@@ -112,7 +110,7 @@ public sealed class WebsiteEscrowController(
                     || string.Equals(c.AcceptedByLogin, login, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(c => c.CreatedAtUtc)
                 .Take(60)
-                .Select(c => ToAccountContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login), login), login))
+                .Select(c => ToAccountContractDto(EscrowHostVndEngine.ProjectForViewer(EscrowDirectVndEngine.ProjectForViewer(c, login, redactForList: true), login), login))
                 .ToList();
             var owed = data.OwedDeliveries
                 .Where(o => string.Equals(o.RecipientLogin, login, StringComparison.OrdinalIgnoreCase))
@@ -219,10 +217,25 @@ public sealed class WebsiteEscrowController(
             return this.StatusCode(403, new { error = "DirectVndDisabledOrUnacknowledged" });
         }
 
+        const int maxWebhookBytes = 64 * 1024;
         string rawBody;
-        using (var reader = new StreamReader(this.Request.Body, Encoding.UTF8))
+        using (var buffer = new MemoryStream())
         {
-            rawBody = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
+            var chunk = new byte[4096];
+            int totalRead = 0;
+            int bytesRead;
+            while ((bytesRead = await this.Request.Body.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
+            {
+                totalRead += bytesRead;
+                if (totalRead > maxWebhookBytes)
+                {
+                    return this.StatusCode(413, new { error = "PayloadTooLarge" });
+                }
+
+                await buffer.WriteAsync(chunk.AsMemory(0, bytesRead), ct).ConfigureAwait(false);
+            }
+
+            rawBody = Encoding.UTF8.GetString(buffer.ToArray());
         }
 
         var signature = this.Request.Headers["X-HNMO-Signature"].FirstOrDefault() ?? string.Empty;
@@ -333,6 +346,16 @@ public sealed class WebsiteEscrowController(
             return this.BadRequest(new { error = err });
         }
 
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            Id = $"esc-webreceipt-{Guid.NewGuid():N}",
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Trade,
+            Account = account.LoginName,
+            PartnerAccount = updated.SellerLogin,
+            Details = $"Buyer marked Direct VND paid via website on {updated.ContractId} ({updated.PriceAmount:N0} VND)",
+        });
+
         return this.Ok(new { v = 1, result = "Ok", contractId = updated.ContractId, status = updated.Status.ToString() });
     }
 
@@ -416,6 +439,7 @@ public sealed class WebsiteEscrowController(
         c.Items,
         c.CreatedAtSydney,
         c.ExpiresAtSydney,
+        hasReceipt = !string.IsNullOrEmpty(c.DirectVnd?.ReceiptMime) || !string.IsNullOrEmpty(c.DirectVnd?.ReceiptBase64),
         c.DirectVnd,
         c.HostVnd,
     };

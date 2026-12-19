@@ -33,6 +33,22 @@ export function perHour(value: number, elapsedMs: number): number {
 }
 
 const HNMO_TABS_CSS = `
+#panel:not(.hnmo-onepage-panel) .sharp-text,
+#panel:not(.hnmo-onepage-panel) .checkbox-label,
+#panel:not(.hnmo-onepage-panel) [id$="_label"],
+#panel #btn_init_label,
+#panel #btn_save_label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#panel #cb_orig_position .checkbox-label { max-width: calc(70px * var(--root-scale, 1)); }
+#panel:not(.hnmo-onepage-panel) #basic_skill_label { max-width: calc(38px * var(--root-scale, 1)); }
+#panel:not(.hnmo-onepage-panel) #activation1_label { left: 61px; max-width: calc(70px * var(--root-scale, 1)); }
+#panel:not(.hnmo-onepage-panel) #tab_0_label,
+#panel:not(.hnmo-onepage-panel) #tab_1_label,
+#panel:not(.hnmo-onepage-panel) #tab_2_label { padding: 0 2px; box-sizing: border-box; }
+#panel #btn_init_label, #panel #btn_save_label { padding: 0 3px; box-sizing: border-box; }
 #panel.hnmo-hnmo-tab #box_extension,
 #panel.hnmo-hnmo-tab #extension_used,
 #panel.hnmo-hnmo-tab #extension_none { display: none !important; }

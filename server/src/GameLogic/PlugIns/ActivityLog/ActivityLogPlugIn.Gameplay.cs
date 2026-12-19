@@ -40,7 +40,9 @@ public sealed partial class ActivityLogPlugIn
     }
 
     internal void RecordPartialPickup(Player player, ActivityItemState before, Item target, double quantity)
-        => this.RecordItemStates(ActivityKind.Pickup, player, "PartialStack", [before], CaptureItems([target]), quantity);
+    {
+        this.RecordItemStates(ActivityKind.Pickup, player, "PartialStack", [before], CaptureItems([target]), quantity);
+    }
 
     internal void RecordCraft(Player player, CraftingResult result, string recipe, ActivityItemState[] before, IEnumerable<Item>? finished)
     {
@@ -100,6 +102,7 @@ public sealed partial class ActivityLogPlugIn
             PvpMode = ResolvePvpMode(killer, defeated),
             ServerId = (defeated.GameContext as IGameServerContext)?.Id,
             MapNumber = defeated.CurrentMap?.Definition.Number,
+            IsBot = Bots.BotFairnessRules.IsBot(killer) || Bots.BotFairnessRules.IsBot(defeated),
         });
     }
 
@@ -151,6 +154,7 @@ public sealed partial class ActivityLogPlugIn
             ServerId = (player.GameContext as IGameServerContext)?.Id,
             MapNumber = player.CurrentMap?.Definition.Number,
             Details = details,
+            IsBot = Bots.BotFairnessRules.IsBot(player),
         });
     }
 }

@@ -6,6 +6,7 @@ namespace HNMO.Web.AdminPanel.API;
 
 using System.IO;
 using System.Threading;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.News;
 using HNMO.GameLogic.PlugIns.Vip;
@@ -77,7 +78,7 @@ public sealed class WebsiteController(
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var registered = servers.Values.OfType<IGameServer>().OrderBy(s => s.Id).ToArray();
         var hostSettings = this.LoadHostSettings();
-        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow)
+        var worlds = registry.BuildGroupedSnapshot(registered, DateTimeOffset.UtcNow, GetPublicPlayerCount)
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
@@ -108,12 +109,12 @@ public sealed class WebsiteController(
         var nowUtc = DateTimeOffset.UtcNow;
         var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var hostSettings = this.LoadHostSettings();
-        var allWorlds = registry.BuildGroupedSnapshot(registered, nowUtc);
+        var allWorlds = registry.BuildGroupedSnapshot(registered, nowUtc, GetPublicPlayerCount);
         var visibleWorlds = allWorlds
             .Where(w => HnmoSeasonInstance.TryParse(w.Season, out var canonical)
                 && HnmoSeasonInstance.IsEnabled(hostSettings, canonical))
             .ToArray();
-        var playersOnline = started.Sum(s => s.CurrentConnections);
+        var playersOnline = registered.Sum(GetPublicPlayerCount);
 
         WebsiteConfiguration? siteConfig = null;
         GameNameConfiguration? gameConfig = null;
@@ -248,6 +249,13 @@ public sealed class WebsiteController(
     private static WorldRegistryService CreateDefaultWorldRegistry() =>
         new(defaultSeason: WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current));
 
+    private static int GetPublicPlayerCount(IGameServer server)
+        => server is IGameServerContextProvider provider
+            ? provider.Context.HumanLoggedInPlayerCount
+            : server.ServerState == ServerState.Started
+                ? server.CurrentConnections
+                : 0;
+
     private static string SafeLogoUrl(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -348,7 +356,7 @@ public sealed class WebsiteController(
 
         var nowUtc = DateTimeOffset.UtcNow;
         var registry = worldRegistry ?? new WorldRegistryService();
-        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc);
+        var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))
             .GroupBy(x => x.ServerId)
@@ -385,7 +393,7 @@ public sealed class WebsiteController(
                     isOpen = ownerWorld?.IsOpen ?? true,
                     openingDateUtc = ownerWorld?.OpeningDateUtc,
                     openingDateSydney = ownerWorld?.OpeningDateSydney ?? string.Empty,
-                    players = context.PlayerCount,
+                    players = context.HumanLoggedInPlayerCount,
                     capacity = context.ServerConfiguration.MaximumPlayers,
                     context.ExperienceRate,
                     context.MasterExperienceRate,

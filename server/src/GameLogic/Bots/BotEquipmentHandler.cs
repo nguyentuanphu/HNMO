@@ -155,6 +155,7 @@ internal static class BotEquipmentHandler
             || player.SelectedCharacter?.CharacterClass is not { } characterClass
             || player.Inventory is not { } inventory
             || !IsWearableCandidate(player, definition, characterClass)
+            || !BotFairnessRules.IsGearAllowed(player, item)
             || !player.CompliesRequirements(item))
         {
             return null;
@@ -239,6 +240,7 @@ internal static class BotEquipmentHandler
     private static bool IsWearableCandidate(Player player, ItemDefinition definition, CharacterClass characterClass)
     {
         if (definition.ItemSlot is not { ItemSlots.Count: > 0 }
+            || definition.ItemSlot.ItemSlots.Contains(InventoryConstants.PetSlot)
             || definition.IsAmmunition
             || !definition.QualifiedCharacters.Contains(characterClass))
         {

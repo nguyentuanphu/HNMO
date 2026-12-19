@@ -176,7 +176,7 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(saved.ProofOfConceptAccounts, Is.EqualTo("Ann, Bob"));
     }
 
-    /// <summary><see cref="BotsSettings"/> exposes and round-trips all 7 fairness, gear-cap, and public-visibility controls.</summary>
+    /// <summary><see cref="BotsSettings"/> exposes and round-trips all 6 fairness, gear-cap, and load-indicator controls directly on <see cref="BotConfiguration"/>.</summary>
     [Test]
     public async Task BotsSettingsSavesFairnessAndVisibilityJsonPropertiesAsync()
     {
@@ -196,7 +196,6 @@ public sealed class AdminPanelConsolidationTests
                   "AllowExcellentGear": false,
                   "AllowAncientGear": true,
                   "AutoEquipMilestoneWings": false,
-                  "HideBotsFromPublicListings": false,
                   "IncludeBotsInLoadIndicators": false
                 }
                 """;
@@ -212,13 +211,13 @@ public sealed class AdminPanelConsolidationTests
         Assert.That(page.Find("#bots-forbid-boss-golden").HasAttribute("checked"), Is.False);
         Assert.That(page.Find("#bots-max-wear-level").GetAttribute("value"), Is.EqualTo("13"));
         Assert.That(page.Find("#bots-allow-anc").HasAttribute("checked"), Is.True);
+        Assert.That(page.FindAll("#bots-hide-public"), Is.Empty);
 
         page.Find("#bots-forbid-boss-golden").Change(true);
         page.Find("#bots-max-wear-level").Change("11");
         page.Find("#bots-allow-exc").Change(true);
         page.Find("#bots-allow-anc").Change(false);
         page.Find("#bots-auto-wings").Change(true);
-        page.Find("#bots-hide-public").Change(true);
         page.Find("#bots-include-load").Change(false);
         await page.Find("#bots-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
 
@@ -233,8 +232,17 @@ public sealed class AdminPanelConsolidationTests
             Assert.That(json["AllowExcellentGear"]?.GetValue<bool>(), Is.True);
             Assert.That(json["AllowAncientGear"]?.GetValue<bool>(), Is.False);
             Assert.That(json["AutoEquipMilestoneWings"]?.GetValue<bool>(), Is.True);
-            Assert.That(json["HideBotsFromPublicListings"]?.GetValue<bool>(), Is.True);
             Assert.That(json["IncludeBotsInLoadIndicators"]?.GetValue<bool>(), Is.False);
+
+            var cfgSource = bunit.Services.GetRequiredService<IDataSource<GameConfiguration>>();
+            var typedCfg = row.GetConfiguration<BotConfiguration>(new ByDataSourceReferenceHandler(cfgSource));
+            Assert.That(typedCfg, Is.Not.Null);
+            Assert.That(typedCfg!.ForbidBossAndGoldenTargets, Is.True);
+            Assert.That(typedCfg.MaxWearItemLevel, Is.EqualTo(11));
+            Assert.That(typedCfg.AllowExcellentGear, Is.True);
+            Assert.That(typedCfg.AllowAncientGear, Is.False);
+            Assert.That(typedCfg.AutoEquipMilestoneWings, Is.True);
+            Assert.That(typedCfg.IncludeBotsInLoadIndicators, Is.False);
         }, LoadTimeout);
     }
 

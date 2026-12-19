@@ -123,6 +123,60 @@ public class ShieldBurnSkillPlugInTests
         Assert.That(caster.Attributes[Stats.CurrentMana], Is.EqualTo(10));
     }
 
+    /// <summary>
+    /// Verifies Season 9 skills 618-621 receive Group 15 monster-drop scrolls (37-40) via
+    /// <see cref="HNMO.Persistence.Initialization.Updates.SeasonNine.SeasonNineSystemsUpdatePlugIn"/>,
+    /// so a normal qualified player can consume them via <see cref="HNMO.GameLogic.PlayerActions.ItemConsumeActions.LearnablesConsumeHandlerPlugIn"/> and learn each skill.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task NormalPlayerCanObtainAndLearnSeasonNineSkillsViaScrollConsumeAsync()
+    {
+        var pluginConfig = new PlugInConfiguration
+        {
+            TypeId = typeof(SeasonNineSystemsPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(new SeasonNineSystemsConfiguration { Enabled = true, SeasonNineSkillsEnabled = true }),
+        };
+        var gameContext = GameContextTestHelper.CreateGameContext([pluginConfig]);
+        SeasonNineSystemsPlugIn.Get(gameContext)!.IsSeasonNineRealm = () => true;
+
+        var persistence = new HNMO.Persistence.InMemory.InMemoryPersistenceContextProvider();
+        using var ctx = persistence.CreateNewContext();
+        var gameConfig = (GameConfiguration)gameContext.Configuration;
+        var wizardClass = new HNMO.Persistence.BasicModel.CharacterClass { Id = Guid.NewGuid(), Number = 0, Name = "Dark Wizard", CanGetCreated = true };
+        var rfClass = new HNMO.Persistence.BasicModel.CharacterClass { Id = Guid.NewGuid(), Number = 24, Name = "Rage Fighter", CanGetCreated = true };
+        gameConfig.CharacterClasses.Add(wizardClass);
+        gameConfig.CharacterClasses.Add(rfClass);
+        var manaAttr = new HNMO.Persistence.BasicModel.AttributeDefinition(Stats.CurrentMana.Id, "CurrentMana", "");
+        gameConfig.Attributes.Add(manaAttr);
+
+        var update = new HNMO.Persistence.Initialization.Updates.SeasonNine.SeasonNineSystemsUpdatePlugIn(() => true);
+        await update.ApplyUpdateAsync(ctx, gameConfig).ConfigureAwait(false);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.SelectedCharacter!.CharacterClass = wizardClass;
+
+        var consumeAction = new HNMO.GameLogic.PlayerActions.ItemConsumeActions.ItemConsumeAction();
+        foreach (var (scrollNumber, skillNumber) in new (byte Scroll, short Skill)[] { (37, 618), (38, 619), (39, 620), (40, 621) })
+        {
+            var scrollDef = gameConfig.Items.FirstOrDefault(i => i.Group == 15 && i.Number == scrollNumber);
+            Assert.That(scrollDef, Is.Not.Null, $"Scroll 15:{scrollNumber} must exist");
+            Assert.That(scrollDef!.DropsFromMonsters, Is.True, $"Scroll 15:{scrollNumber} must drop from monsters");
+            Assert.That(scrollDef.Skill?.Number, Is.EqualTo(skillNumber));
+            Assert.That(scrollDef.QualifiedCharacters.Contains(wizardClass), Is.True);
+            Assert.That(scrollDef.QualifiedCharacters.Contains(rfClass), Is.False);
+
+            var scrollItem = ctx.CreateNew<HNMO.Persistence.BasicModel.Item>();
+            scrollItem.Definition = scrollDef;
+            scrollItem.Durability = 1;
+            Assert.That(await player.Inventory!.AddItemAsync(scrollItem).ConfigureAwait(false), Is.True);
+
+            await consumeAction.HandleConsumeRequestAsync(player, scrollItem.ItemSlot, 0, HNMO.GameLogic.PlayerActions.ItemConsumeActions.FruitUsage.Undefined).ConfigureAwait(false);
+            Assert.That(player.SkillList!.ContainsSkill((ushort)skillNumber), Is.True, $"Player must learn S9 skill {skillNumber} on scroll consume");
+        }
+    }
+
     private static void AssertNothingHappened(Player caster, Player target)
     {
         Assert.Multiple(() =>

@@ -17,6 +17,7 @@
     <OutputPath>bin\Release\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Integrity\HNMO.Integrity.csproj" />
     <Content Include="HNMO.ico" />
   </ItemGroup>
   <PropertyGroup>
