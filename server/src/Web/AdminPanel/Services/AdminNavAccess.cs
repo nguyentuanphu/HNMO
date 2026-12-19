@@ -95,12 +95,21 @@ public static class AdminNavAccess
         return allowed;
     }
 
-    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/>.</summary>
+    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/> and active Hub feature policy.</summary>
     /// <param name="route">The page route.</param>
     /// <param name="allowedPolicies">The policies the person passes (from <see cref="AllowedPoliciesAsync"/>).</param>
     /// <returns><c>true</c> when the page can be opened.</returns>
-    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies) =>
-        PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy);
+    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies)
+        => CanOpen(route, allowedPolicies, null);
+
+    /// <summary>Whether a page may be shown to a person who passes <paramref name="allowedPolicies"/> and active Hub feature policy.</summary>
+    /// <param name="route">The page route.</param>
+    /// <param name="allowedPolicies">The policies the person passes (from <see cref="AllowedPoliciesAsync"/>).</param>
+    /// <param name="featureGate">Optional Hub runtime feature gate override.</param>
+    /// <returns><c>true</c> when the page can be opened.</returns>
+    public static bool CanOpen(string? route, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
+        => (PolicyFor(route) is not { } policy || allowedPolicies.Contains(policy))
+           && (featureGate ?? HubFeatureGate.Default).IsRouteAllowed(route);
 
     /// <summary>
     /// Whether a menu page is shown to a person: they may open it (<see cref="CanOpen"/>), it exists in this deployment
@@ -128,11 +137,9 @@ public static class AdminNavAccess
     public static bool IsVisible(AdminNavEntry entry, IReadOnlySet<string> allowedPolicies, bool networkAnalyzerAvailable, string season, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var gate = featureGate ?? HubFeatureGate.Default;
-        return CanOpen(entry.Route, allowedPolicies)
+        return CanOpen(entry.Route, allowedPolicies, featureGate)
             && ExistsHere(entry.Route, networkAnalyzerAvailable)
-            && entry.IsShownIn(season)
-            && gate.IsRouteAllowed(entry.Route);
+            && entry.IsShownIn(season);
     }
 
     /// <summary>
@@ -157,6 +164,12 @@ public static class AdminNavAccess
     public static bool CanOpenUrl(string? url, IReadOnlySet<string> allowedPolicies, IHubFeatureGate? featureGate)
     {
         ArgumentNullException.ThrowIfNull(allowedPolicies);
+        var effectiveGate = featureGate ?? HubFeatureGate.Default;
+        if (!effectiveGate.IsRouteAllowed(url))
+        {
+            return false;
+        }
+
         var path = url ?? string.Empty;
         var cut = path.IndexOfAny(['?', '#']);
         if (cut >= 0)

@@ -180,12 +180,94 @@ public sealed class HnmoStateStore
     public static HnmoStateStore? Open(string? filePath, string? legacySectionKey = null)
     {
         var resolved = ResolveStateFilePath(filePath);
+        return OpenResolved(resolved, legacySectionKey);
+    }
+
+    /// <summary>
+    /// Opens or returns the host-wide shared <see cref="HnmoStateStore"/> at the root save location
+    /// without season subfolder redirection (so host-wide sections are shared across s6, s9, classic, and arena).
+    /// </summary>
+    /// <param name="filePath">The configured or explicit state file path, or <c>null</c>/whitespace for in-memory only.</param>
+    /// <param name="legacySectionKey">Optional legacy section key.</param>
+    /// <returns>The shared store, or <c>null</c> when <paramref name="filePath"/> is empty.</returns>
+    public static HnmoStateStore? OpenShared(string? filePath, string? legacySectionKey = null)
+        => OpenResolved(ResolveSharedStateFilePath(filePath), legacySectionKey);
+
+    /// <summary>
+    /// Opens or returns the realm-scoped <see cref="HnmoStateStore"/> for <paramref name="realm"/>
+    /// (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).
+    /// </summary>
+    /// <param name="filePath">Base state file path, or <c>null</c>/whitespace for in-memory only.</param>
+    /// <param name="realm">Target realm key (<c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>).</param>
+    /// <param name="legacySectionKey">Optional legacy section key.</param>
+    /// <returns>The realm-scoped store, or <c>null</c> when <paramref name="filePath"/> is empty.</returns>
+    public static HnmoStateStore? OpenForRealm(string? filePath, string? realm, string? legacySectionKey = null)
+        => OpenResolved(ResolveRealmStateFilePath(filePath, realm), legacySectionKey);
+
+    /// <summary>Normalizes a realm identifier to <c>s6</c>, <c>s9</c>, <c>classic</c>, or <c>arena</c>.</summary>
+    /// <param name="realm">Raw realm/season identifier.</param>
+    /// <returns>Normalized realm identifier, or current season (<c>s6</c>/<c>s9</c>/<c>arena</c>) when blank/unknown.</returns>
+    public static string NormalizeRealmKey(string? realm)
+    {
+        var trimmed = realm?.Trim().ToLowerInvariant();
+        return trimmed switch
+        {
+            "s6" or "seasonsix" or "season6" => HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
+            "s9" or "seasonnine" or "season9" => HNMO.Interfaces.HnmoSeasonInstance.SeasonNine,
+            "arena" => HNMO.Interfaces.HnmoSeasonInstance.Arena,
+            "classic" or "0.97d" or "097d" => "classic",
+            _ => HNMO.Interfaces.HnmoSeasonInstance.Current,
+        };
+    }
+
+    /// <summary>Resolves the unredirected shared state file path across all realms.</summary>
+    /// <param name="filePath">Base state file path.</param>
+    /// <returns>Resolved shared file path, or <c>null</c> when blank.</returns>
+    public static string? ResolveSharedStateFilePath(string? filePath)
+        => ResolveStateFilePath(filePath, HnmoSaveFolder.Default, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix);
+
+    /// <summary>Resolves the state file path scoped to a specific realm (<c>s6</c>, <c>s9</c>, <c>classic</c>, <c>arena</c>).</summary>
+    /// <param name="filePath">Base state file path.</param>
+    /// <param name="realm">Target realm identifier.</param>
+    /// <returns>Resolved realm file path, or <c>null</c> when blank.</returns>
+    public static string? ResolveRealmStateFilePath(string? filePath, string? realm)
+    {
+        var shared = ResolveSharedStateFilePath(filePath);
+        if (shared is null)
+        {
+            return null;
+        }
+
+        var normalizedRealm = NormalizeRealmKey(realm);
+        if (string.Equals(normalizedRealm, HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, StringComparison.Ordinal))
+        {
+            return shared;
+        }
+
+        var dir = Path.GetDirectoryName(shared);
+        var fileName = Path.GetFileName(shared);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            var leafDir = Path.GetFileName(dir);
+            if (string.Equals(leafDir, normalizedRealm, StringComparison.OrdinalIgnoreCase))
+            {
+                return shared;
+            }
+        }
+
+        return string.IsNullOrEmpty(dir)
+            ? Path.Combine(normalizedRealm, fileName)
+            : Path.Combine(dir, normalizedRealm, fileName);
+    }
+
+    private static HnmoStateStore? OpenResolved(string? resolved, string? legacySectionKey)
+    {
         if (resolved is null)
         {
             return null;
         }
 
-        return resolved is null ? null : Shared.GetOrAdd(
+        return Shared.GetOrAdd(
             resolved,
             path => new Lazy<HnmoStateStore>(() => new HnmoStateStore(path, legacySectionKey), LazyThreadSafetyMode.ExecutionAndPublication)).Value;
     }
