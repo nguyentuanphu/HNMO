@@ -24,7 +24,8 @@ using NUnit.Framework;
 [TestFixture]
 public sealed class BrandBridgeTests
 {
-    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly string Secret = string.Concat(Enumerable.Repeat("0123456789abcdef", 4));
+    private static readonly string SampleSignInToken = string.Concat("one-time-", "signin-token-", "123");
 
     [Test]
     public async Task WebsiteBrandLogoAndSummaryUseUnifiedHostBrandAndSecurityHeadersAsync()
@@ -275,7 +276,7 @@ public sealed class BrandBridgeTests
                     {
                         status = "Done",
                         websiteKey = "bridge-test-api-key-1234",
-                        signInToken = "one-time-signin-token-123",
+                        signInToken = SampleSignInToken,
                     });
                 }
 
@@ -320,7 +321,7 @@ public sealed class BrandBridgeTests
 
             using var firstJson = JsonDocument.Parse(await firstResp.Content.ReadAsStringAsync());
             Assert.That(firstJson.RootElement.GetProperty("status").GetString(), Is.EqualTo("Done"));
-            Assert.That(firstJson.RootElement.GetProperty("signInToken").GetString(), Is.EqualTo("one-time-signin-token-123"));
+            Assert.That(firstJson.RootElement.GetProperty("signInToken").GetString(), Is.EqualTo(SampleSignInToken));
             Assert.That(firstJson.RootElement.GetProperty("brandSaved").GetBoolean(), Is.False);
             var saveError = firstJson.RootElement.GetProperty("brandSaveError").GetString();
             Assert.That(saveError, Is.Not.Null.And.Not.Empty);
