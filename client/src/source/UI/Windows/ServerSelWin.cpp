@@ -186,10 +186,11 @@ void CServerSelWin::ReapFinishedWorkers()
     {
         if (it->first && it->first->done.load(std::memory_order_acquire))
         {
-            if (it->first->seq != m_realmSwitchSeq && !it->first->initialDiscoveryOnly)
+            if (it->first->seq != m_realmSwitchSeq)
             {
                 mu::log::Get("data")->info(
-                    "[AL-11] Generation guard dropped stale worker '{}' seq={} (active seq={})",
+                    "[AL-11] Generation guard dropped stale {} worker '{}' seq={} (active seq={})",
+                    it->first->initialDiscoveryOnly ? "initialDiscoveryOnly" : "switch",
                     it->first->realmKey, it->first->seq, m_realmSwitchSeq);
             }
             if (it->second.joinable())
@@ -222,6 +223,7 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
             const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
             if (job->initialDiscoveryOnly)
             {
+                const auto initialActiveRealm = cache.ActiveRealm();
                 const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(job->endpoint);
                 const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", 500);
                 if (resp.ok)
@@ -232,27 +234,58 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
                         job->discovery = discovery;
                         const auto portRealm = GameLogic::SeasonNine::FindRealmOfConnectPort(
                             discovery, job->fallbackPort);
-                        job->targetRealm = portRealm ? *portRealm : cache.ActiveRealm();
+                        job->targetRealm = portRealm ? *portRealm : initialActiveRealm;
                         job->connectPort = job->fallbackPort;
                         job->canDial = portRealm.has_value();
-                        // Apply discovery & refresh website snapshot on this worker cleanly.
-                        auto& mutCache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-                        mutCache.SetDiscovery(discovery);
-                        if (job->canDial && *portRealm != mutCache.ActiveRealm())
+
+                        if (GameLogic::SeasonNine::IsRealmSupportedOnDesktop(job->targetRealm) &&
+                            GameLogic::SeasonNine::CanDialRealm(discovery, job->targetRealm))
                         {
-                            mutCache.SwitchRealm(*portRealm, job->connectPort);
-                            mutCache.SetDiscovery(discovery);
+                            const std::string dataPath =
+                                (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
+                                    ? "/website/data/s9"
+                                    : "/website/data";
+                            const auto dataResp = fetch(job->endpoint.BaseUrl() + dataPath, 2500);
+                            if (!dataResp.ok)
+                            {
+                                job->failureKind = dataResp.failureKind != GameLogic::SeasonNine::RealmFailureKind::None
+                                                       ? dataResp.failureKind
+                                                       : GameLogic::SeasonNine::RealmFailureKind::Network;
+                            }
+                            else
+                            {
+                                auto snap = GameLogic::SeasonNine::ParseWebsiteDataJson(dataResp.body);
+                                const std::string expectedSeason =
+                                    (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine) ? "s9" : "s6";
+                                bool seasonMatches = snap.ok;
+                                if (seasonMatches)
+                                {
+                                    for (const auto& w : snap.worlds)
+                                    {
+                                        if (w.season != expectedSeason)
+                                        {
+                                            seasonMatches = false;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (seasonMatches)
+                                {
+                                    job->snapshot = std::move(snap);
+                                    job->metaOk = true;
+                                }
+                                else
+                                {
+                                    job->failureKind = snap.ok
+                                                           ? GameLogic::SeasonNine::RealmFailureKind::WrongTarget
+                                                           : (snap.errorKind != GameLogic::SeasonNine::RealmFailureKind::None
+                                                                  ? snap.errorKind
+                                                                  : GameLogic::SeasonNine::RealmFailureKind::BadSchema);
+                                }
+                            }
                         }
-                        if (!GameLogic::SeasonNine::RefreshRealmMetadata(job->endpoint, mutCache.ActiveRealm(),
-                                                                         &job->failureKind))
-                        {
-                            job->metaOk = false;
-                        }
-                        else
-                        {
-                            job->metaOk = true;
-                        }
-                        if (mutCache.ActiveRealm() == GameLogic::SeasonNine::RealmKey::SeasonNine)
+
+                        if (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
                         {
                             const auto tS9Start = std::chrono::steady_clock::now();
                             job->s9BundleChecked = true;
@@ -430,8 +463,7 @@ void CServerSelWin::Show(bool bShow)
     if (bShow)
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' &&
-            (!m_pendingSwitchJob || !m_pendingSwitchJob->initialDiscoveryOnly))
+        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
             const auto endpoint = CurrentMetadataEndpoint();
             if (endpoint.ok)
@@ -954,6 +986,19 @@ bool CServerSelWin::Update()
             auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
             if (job->initialDiscoveryOnly)
             {
+                if (job->discovery.ok)
+                {
+                    cache.SetDiscovery(job->discovery);
+                    if (job->canDial && job->targetRealm != cache.ActiveRealm())
+                    {
+                        cache.SwitchRealm(job->targetRealm, job->connectPort);
+                        cache.SetDiscovery(job->discovery);
+                    }
+                }
+                if (job->snapshot.has_value() && job->snapshot->ok)
+                {
+                    cache.ApplyWebsiteDataIfCurrent(cache.Generation(), job->targetRealm, *job->snapshot);
+                }
                 if (!job->metaOk && job->failureKind != GameLogic::SeasonNine::RealmFailureKind::None)
                 {
                     LogMetadataFailure(job->failureKind, job->endpoint.BaseUrl());
