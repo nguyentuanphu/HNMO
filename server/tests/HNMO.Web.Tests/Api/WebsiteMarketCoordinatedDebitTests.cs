@@ -1,0 +1,220 @@
+// <copyright file="WebsiteMarketCoordinatedDebitTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Api;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.Seasons;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel.API;
+using Moq;
+
+/// <summary>
+/// Regression tests verifying <see cref="WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync"/>
+/// commits atomically, enforces idempotency, and rolls back cleanly on refusal or simulated failures.
+/// </summary>
+[TestFixture]
+public class WebsiteMarketCoordinatedDebitTests
+{
+    /// <summary>Verifies successful debit commits canonically and repeat calls are idempotent without double-debiting.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CoordinatedDebitCommitsOnceAndIsIdempotentAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var config = new GameConfiguration();
+        var account = await SeedBuyerAsync(persistence, config, "buyer1", wCoinC: 1000).ConfigureAwait(false);
+        var store = new FakeCoordinatedStore(new SharedAccount("buyer1", "h", string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(1000, 0, 0)));
+        var listing = new MarketListing { Id = "lst-100", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 300 };
+
+        using var context = persistence.CreateNewPlayerContext(config);
+        var first = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+        var second = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+            Assert.That(second, Is.EqualTo(SharedCoinCommitOutcome.AlreadyCommitted));
+            Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(700));
+            Assert.That(account.WCoinC, Is.EqualTo(700));
+            Assert.That(store.PendingPreparedCount, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Verifies insufficient canonical balance returns <see cref="SharedCoinCommitOutcome.Refused"/> with zero partial state.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CoordinatedDebitRefusesInsufficientFundsCleanlyAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var config = new GameConfiguration();
+        var account = await SeedBuyerAsync(persistence, config, "buyer2", wCoinC: 100).ConfigureAwait(false);
+        var store = new FakeCoordinatedStore(new SharedAccount("buyer2", "h", string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(100, 0, 0)));
+        var listing = new MarketListing { Id = "lst-200", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 500 };
+
+        using var context = persistence.CreateNewPlayerContext(config);
+        var outcome = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.EqualTo(SharedCoinCommitOutcome.Refused));
+            Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(100));
+            Assert.That(account.WCoinC, Is.EqualTo(100));
+            Assert.That(store.PendingPreparedCount, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Verifies a simulated local commit failure rolls back the prepared canonical debit cleanly.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CoordinatedDebitRollsBackCanonicalOnLocalCommitFailureAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var config = new GameConfiguration();
+        var account = await SeedBuyerAsync(persistence, config, "buyer3", wCoinC: 800).ConfigureAwait(false);
+        var store = new FakeCoordinatedStore(new SharedAccount("buyer3", "h", string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(800, 0, 0)));
+        var listing = new MarketListing { Id = "lst-300", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 250 };
+
+        var failingContext = new Mock<IPlayerContext>();
+        failingContext
+            .Setup(c => c.SaveChangesWithAssetOperationAsync(It.IsAny<AssetOperationRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("simulated local DB crash"));
+
+        var outcome = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, failingContext.Object, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.EqualTo(SharedCoinCommitOutcome.Refused));
+            Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(800));
+            Assert.That(account.WCoinC, Is.EqualTo(800));
+            Assert.That(store.PendingPreparedCount, Is.EqualTo(0));
+            Assert.That(store.RollbackCount, Is.EqualTo(1));
+        });
+    }
+
+    /// <summary>Verifies a canonical outage during prepare returns <see cref="SharedCoinCommitOutcome.Uncertain"/> without mutating local balance.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CoordinatedDebitReturnsUncertainOnPrepareFailureAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var config = new GameConfiguration();
+        var account = await SeedBuyerAsync(persistence, config, "buyer4", wCoinC: 800).ConfigureAwait(false);
+        var store = new Mock<ICoordinatedSharedCoinStore>();
+        store.Setup(s => s.BeginPreparedCoinChangeAsync(It.IsAny<string>(), It.IsAny<CoinBalances>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("canonical DB offline"));
+
+        using var context = persistence.CreateNewPlayerContext(config);
+        var listing = new MarketListing { Id = "lst-400", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 250 };
+        var outcome = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store.Object, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(outcome, Is.EqualTo(SharedCoinCommitOutcome.Uncertain));
+            Assert.That(account.WCoinC, Is.EqualTo(800));
+        });
+    }
+
+    private static async Task<Account> SeedBuyerAsync(InMemoryPersistenceContextProvider persistence, GameConfiguration config, string login, int wCoinC)
+    {
+        using var setup = persistence.CreateNewPlayerContext(config);
+        var account = setup.CreateNew<Account>();
+        account.LoginName = login;
+        account.PasswordHash = "hash";
+        account.State = AccountState.Normal;
+        account.WCoinC = wCoinC;
+        await setup.SaveChangesAsync().ConfigureAwait(false);
+        return account;
+    }
+
+    private sealed class FakeCoordinatedStore(SharedAccount initial) : ICoordinatedSharedCoinStore
+    {
+        private readonly Dictionary<string, CoinBalances> _prepared = new(StringComparer.Ordinal);
+
+        public SharedAccount Account { get; set; } = initial;
+
+        public int PendingPreparedCount => this._prepared.Count;
+
+        public int RollbackCount { get; private set; }
+
+        public ValueTask<SharedAccount?> FindAsync(string loginName, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<SharedAccount?>(
+                string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase) ? this.Account : null);
+
+        public ValueTask<CoinBalances?> AddCoinsAsync(string loginName, CoinBalances change, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<CoinBalances?>(null);
+
+        public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(
+            string loginName, string hostDay, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, string? realm = null, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<SharedDailyOutboxResult?>(null);
+
+        public ValueTask<PreparedCoinTransaction?> BeginPreparedCoinChangeAsync(string loginName, CoinBalances change, string gid, long operationLockKey, CancellationToken cancellationToken = default)
+        {
+            if (!string.Equals(loginName, this.Account.LoginName, StringComparison.OrdinalIgnoreCase))
+            {
+                return ValueTask.FromResult<PreparedCoinTransaction?>(null);
+            }
+
+            var before = this.Account.Coins;
+            var after = new CoinBalances(before.WCoinC + change.WCoinC, before.WCoinP + change.WCoinP, before.GoblinPoints + change.GoblinPoints);
+            if (after.WCoinC < 0 || after.WCoinP < 0 || after.GoblinPoints < 0)
+            {
+                return ValueTask.FromResult<PreparedCoinTransaction?>(null);
+            }
+
+            this._prepared[gid] = after;
+            return ValueTask.FromResult<PreparedCoinTransaction?>(new PreparedCoinTransaction(gid, before, after, NoopLock.Instance));
+        }
+
+        public ValueTask CommitPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            if (this._prepared.Remove(gid, out var after))
+            {
+                this.Account = this.Account with { Coins = after };
+            }
+
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask RollbackPreparedAsync(string gid, CancellationToken cancellationToken = default)
+        {
+            if (this._prepared.Remove(gid))
+            {
+                this.RollbackCount++;
+            }
+
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<IReadOnlyList<string>> ListPreparedTransactionsAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IReadOnlyList<string>>(this._prepared.Keys.ToList());
+
+        public ValueTask<IAsyncDisposable?> TryAcquireRecoveryLockAsync(string realmId, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(NoopLock.Instance);
+
+        public ValueTask<IAsyncDisposable?> TryLockOperationAsync(long operationLockKey, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<IAsyncDisposable?>(NoopLock.Instance);
+
+        private sealed class NoopLock : IAsyncDisposable
+        {
+            public static readonly NoopLock Instance = new();
+
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+}

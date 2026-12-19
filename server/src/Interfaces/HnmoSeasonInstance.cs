@@ -18,6 +18,9 @@ public static class HnmoSeasonInstance
     /// <summary>The environment variable which names the season (<c>s6</c> or <c>s9</c>).</summary>
     public const string EnvironmentVariableName = "HNMO_SEASON";
 
+    /// <summary>The environment variable enabling an opt-in split Season 6.3 database (<c>hnmo_s6</c>) separate from the shared database (<c>hnmo</c>).</summary>
+    public const string SplitSeasonSixDatabaseEnvVar = "HNMO_SPLIT_S6_DB";
+
     /// <summary>The key of Season 6.3, the default.</summary>
     public const string SeasonSix = "s6";
 
@@ -133,14 +136,60 @@ public static class HnmoSeasonInstance
     /// <returns>The database name.</returns>
     public static string DatabaseNameFor(string? season) => DatabaseNameFor(Parse(season), "hnmo");
 
+    /// <summary>
+    /// Returns whether opt-in split Season 6.3 database mode (<c>hnmo_s6</c>) is enabled via <see cref="SplitSeasonSixDatabaseEnvVar"/>.
+    /// Defaults to <see langword="false"/> so existing all-in-one installations stay on <c>hnmo</c>.
+    /// </summary>
+    /// <returns><see langword="true"/> when <see cref="SplitSeasonSixDatabaseEnvVar"/> is set to a truthy value (<c>1</c>, <c>true</c>, <c>yes</c>, <c>on</c>).</returns>
+    public static bool IsSplitSeasonSixEnabled()
+        => IsSplitSeasonSixEnabled(Environment.GetEnvironmentVariable(SplitSeasonSixDatabaseEnvVar));
+
+    /// <summary>
+    /// Parses a raw <see cref="SplitSeasonSixDatabaseEnvVar"/> value.
+    /// </summary>
+    /// <param name="rawValue">The raw environment variable value.</param>
+    /// <returns><see langword="true"/> for <c>1</c>, <c>true</c>, <c>yes</c>, or <c>on</c> (case-insensitive); otherwise <see langword="false"/>.</returns>
+    public static bool IsSplitSeasonSixEnabled(string? rawValue)
+    {
+        if (string.IsNullOrWhiteSpace(rawValue))
+        {
+            return false;
+        }
+
+        return rawValue.Trim().ToLowerInvariant() is "1" or "true" or "yes" or "on";
+    }
+
+    /// <summary>
+    /// Returns whether the specified season uses a realm database separate from the shared account database (<c>hnmo</c>).
+    /// Secondary seasons always do; Season 6.3 only does when opt-in split mode is enabled.
+    /// </summary>
+    /// <param name="season">Optional season key; defaults to <see cref="Current"/>.</param>
+    /// <param name="splitSeasonSix">Optional override for <see cref="IsSplitSeasonSixEnabled()"/>.</param>
+    /// <returns><see langword="true"/> when the realm DB is separate from the shared DB.</returns>
+    public static bool UsesSeparateSharedDatabase(string? season = null, bool? splitSeasonSix = null)
+    {
+        var canonical = string.IsNullOrWhiteSpace(season) ? Current : Parse(season);
+        return canonical != SeasonSix || (splitSeasonSix ?? IsSplitSeasonSixEnabled());
+    }
+
     /// <summary>The database of a season: Season 6.3 keeps the configured name, secondary realms append <c>_s9</c>, <c>_arena</c>, or <c>_classic</c>.</summary>
     /// <param name="season">The season key.</param>
     /// <param name="databaseName">The configured database name (Season 6.3's).</param>
     /// <returns>The season's database name.</returns>
     public static string DatabaseNameFor(string season, string databaseName)
+        => DatabaseNameFor(season, databaseName, splitSeasonSix: false);
+
+    /// <summary>
+    /// The database of a season, optionally splitting Season 6.3 onto <c>{databaseName}_s6</c> when <paramref name="splitSeasonSix"/> is <see langword="true"/>.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="databaseName">The configured base database name.</param>
+    /// <param name="splitSeasonSix">When <see langword="true"/>, Season 6.3 maps to <c>{databaseName}_s6</c>.</param>
+    /// <returns>The season's database name.</returns>
+    public static string DatabaseNameFor(string season, string databaseName, bool splitSeasonSix)
     {
         var canonical = Parse(season);
-        if (canonical == SeasonSix || string.IsNullOrWhiteSpace(databaseName))
+        if (string.IsNullOrWhiteSpace(databaseName) || (canonical == SeasonSix && !splitSeasonSix))
         {
             return databaseName;
         }
@@ -150,12 +199,12 @@ public static class HnmoSeasonInstance
             : databaseName + "_" + canonical;
     }
 
-    /// <summary>The shared (Season 6.3) database of a season's database: <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
+    /// <summary>The shared database of a season's database: <c>hnmo_s6</c>, <c>hnmo_s9</c>, <c>hnmo_arena</c>, and <c>hnmo_classic</c> give <c>hnmo</c>.</summary>
     /// <param name="databaseName">A season's database name.</param>
     /// <returns>The shared database name.</returns>
     public static string SharedDatabaseName(string databaseName)
     {
-        foreach (var season in SecondarySeasons)
+        foreach (var season in AllSeasons)
         {
             if (databaseName.EndsWith("_" + season.Key, StringComparison.OrdinalIgnoreCase))
             {

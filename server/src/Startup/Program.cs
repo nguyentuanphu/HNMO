@@ -1404,20 +1404,26 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
-        if (!HnmoSeasonInstance.IsSecondary)
+        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             return;
         }
 
+        await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
+            builder.ToString(),
+            ConnectionConfigurator.DetectPreparedTransactionsAsync,
+            loggerFactory.CreateLogger(typeof(ConnectionConfigurator)),
+            cancellationToken).ConfigureAwait(false);
+
         var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
-        this._logger.Information("{Season}: accounts and coins are shared with Season 6.3 (database {Database}).", SeasonLabel, builder.Database);
+        this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
     }
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)
     {
-        if (!HnmoSeasonInstance.IsSecondary || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
+        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase() || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
         {
             return;
         }

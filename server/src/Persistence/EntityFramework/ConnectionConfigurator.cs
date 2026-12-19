@@ -143,7 +143,7 @@ public static class ConnectionConfigurator
     /// </summary>
     /// <param name="contextType">The type of the context.</param>
     /// <returns>The pool size.</returns>
-    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.IsSecondary));
+    public static int PoolSizeFor(Type contextType) => DatabaseConnectionLimits.PoolSize(ShippedPoolSizeFor(contextType, HnmoSeasonInstance.UsesSeparateSharedDatabase()));
 
     /// <summary>
     /// Gets the pool size of the specified context type at <see cref="DatabaseConnectionLimits.ServerMaxConnections"/>.
@@ -342,6 +342,57 @@ public static class ConnectionConfigurator
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Returns whether PostgreSQL <c>max_prepared_transactions &gt;= 1</c> preflight is required for the given season configuration.
+    /// </summary>
+    /// <param name="season">Optional season key; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
+    /// <param name="splitSeasonSix">Optional override for <see cref="HnmoSeasonInstance.IsSplitSeasonSixEnabled()"/>.</param>
+    /// <returns><see langword="true"/> when the realm database is separate from the shared database.</returns>
+    public static bool RequiresPreparedTransactionsPreflight(string? season = null, bool? splitSeasonSix = null)
+        => HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitSeasonSix);
+
+    /// <summary>
+    /// Verifies that PostgreSQL supports prepared transactions (<c>max_prepared_transactions &gt;= 1</c>).
+    /// Throws <see cref="InvalidOperationException"/> when PostgreSQL explicitly reports <c>0</c>.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The detected <c>max_prepared_transactions</c> value, or <see langword="null"/> if unknown.</returns>
+    public static Task<int?> EnsurePreparedTransactionsSupportedAsync(string connectionString, CancellationToken cancellationToken = default)
+        => EnsurePreparedTransactionsSupportedAsync(connectionString, DetectPreparedTransactionsAsync, logger: null, cancellationToken);
+
+    /// <summary>
+    /// Verifies prepared transaction support using an injectable detector delegate.
+    /// </summary>
+    /// <param name="connectionString">The connection string to probe.</param>
+    /// <param name="detectAsync">Delegate querying PostgreSQL's <c>max_prepared_transactions</c> setting.</param>
+    /// <param name="logger">Optional logger for warnings when the setting cannot be read.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The detected <c>max_prepared_transactions</c> value, or <see langword="null"/> if unknown.</returns>
+    /// <exception cref="InvalidOperationException">Thrown when PostgreSQL reports <c>max_prepared_transactions == 0</c>.</exception>
+    public static async Task<int?> EnsurePreparedTransactionsSupportedAsync(
+        string connectionString,
+        Func<string, CancellationToken, Task<int?>> detectAsync,
+        ILogger? logger = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(detectAsync);
+        var value = await detectAsync(connectionString, cancellationToken).ConfigureAwait(false);
+        if (value == 0)
+        {
+            throw new InvalidOperationException(
+                "PostgreSQL reports max_prepared_transactions = 0, which disables two-phase shared-coin commits required for split/secondary realms. " +
+                "Configure max_prepared_transactions >= 1 in postgresql.conf and restart PostgreSQL.");
+        }
+
+        if (value is null)
+        {
+            logger?.LogWarning("Could not read PostgreSQL max_prepared_transactions; continuing without preflight verification.");
+        }
+
+        return value;
     }
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>

@@ -76,7 +76,7 @@ public static class SeasonSharedAccounts
     {
         if (store is null)
         {
-            if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            if (HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
             {
                 SharedAccountHealth.RecordOutage();
                 return SharedAccountMirrorStatus.Unavailable;
