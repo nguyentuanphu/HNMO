@@ -112,7 +112,6 @@ internal sealed class HostWindowForm : Form
     private readonly Button _opsMaintenanceBtn;
     private readonly Button _opsLogsBtn;
     private readonly Button _opsPlayersBtn;
-    private readonly Label _developerCreditLabel;
 
     private readonly Panel _hubCard;
     private readonly Label _hubCardTitle;
@@ -687,28 +686,9 @@ internal sealed class HostWindowForm : Form
         this._bodyScrollPanel.Controls.Add(this._contentGrid);
         this._bodyScrollPanel.Controls.Add(this._kpiTable);
 
-        var footerBar = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 26,
-            BackColor = BgDark,
-            Padding = new Padding(16, 2, 16, 4),
-        };
-        this._developerCreditLabel = new Label
-        {
-            Dock = DockStyle.Fill,
-            ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 8.5f),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
-            UseMnemonic = false,
-        };
-        footerBar.Controls.Add(this._developerCreditLabel);
-
         this.Controls.Add(this._bodyScrollPanel);
         this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._bannersContainer);
-        this.Controls.Add(footerBar);
         this.Controls.Add(this._headerPanel);
 
         this._clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -1089,7 +1069,6 @@ internal sealed class HostWindowForm : Form
         this._creditFooterLabel.Visible = true;
         this._hubLinkBtn.Text = this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)");
         this._hubUnlinkBtn.Text = this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub");
-        this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
 
         if (this._lastSummary is { } summary)

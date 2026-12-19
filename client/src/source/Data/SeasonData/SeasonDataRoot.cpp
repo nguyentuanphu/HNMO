@@ -490,6 +490,7 @@ bool InitializePak(std::string& errorOut, const std::filesystem::path& dataDir, 
             : (dataDir.has_parent_path() ? dataDir.parent_path() : std::filesystem::current_path());
         const auto detachedManifest = dataDir / L"hnmo.client.integrity.json";
         const auto detachedSig = dataDir / L"hnmo.client.integrity.json.sig";
+        std::error_code ec;
         if (std::filesystem::exists(detachedManifest, ec) || std::filesystem::exists(detachedSig, ec))
         {
             if (!VerifyClientIntegrity(errorOut, rootDir, DefaultPakPublicKeyPem))
