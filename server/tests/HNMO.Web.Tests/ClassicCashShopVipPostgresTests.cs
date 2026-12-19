@@ -1095,8 +1095,8 @@ public sealed class ClassicCashShopVipPostgresTests
         public ValueTask<SharedCoinGrantApplyResult?> ApplyPendingGrantsAsync(string loginName, DateTime nowUtc, CancellationToken cancellationToken = default)
             => this.FailWrites ? ValueTask.FromException<SharedCoinGrantApplyResult?>(new InvalidOperationException("Simulated canonical outage.")) : inner.ApplyPendingGrantsAsync(loginName, nowUtc, cancellationToken);
 
-        public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(string loginName, string sydneyDay, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, CancellationToken cancellationToken = default)
-            => this.FailWrites ? ValueTask.FromException<SharedDailyOutboxResult?>(new InvalidOperationException("Simulated canonical outage.")) : inner.EnqueueAndApplyKeyedDailyGrantAsync(loginName, sydneyDay, coinType, amount, nowUtc, grantedBy, reason, cancellationToken);
+        public ValueTask<SharedDailyOutboxResult?> EnqueueAndApplyKeyedDailyGrantAsync(string loginName, string sydneyDay, CashShopCoinType coinType, int amount, DateTime nowUtc, string? grantedBy, string? reason, string? realm = null, CancellationToken cancellationToken = default)
+            => this.FailWrites ? ValueTask.FromException<SharedDailyOutboxResult?>(new InvalidOperationException("Simulated canonical outage.")) : inner.EnqueueAndApplyKeyedDailyGrantAsync(loginName, sydneyDay, coinType, amount, nowUtc, grantedBy, reason, realm, cancellationToken);
 
         public ValueTask<bool> SetAccountStateAsync(string loginName, AccountState state, CancellationToken cancellationToken = default) => inner.SetAccountStateAsync(loginName, state, cancellationToken);
 

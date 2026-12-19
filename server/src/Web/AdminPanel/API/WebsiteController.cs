@@ -455,9 +455,6 @@ public sealed class WebsiteController(
         });
     }
 
-    private static WorldRegistryService CreateDefaultWorldRegistry() =>
-        new(defaultSeason: WorldSeasonExtensions.ParseSeasonKey(HnmoSeasonInstance.Current));
-
     /// <summary>
     /// The event's name in a language, from the server's translations of its start plug-in
     /// ("BloodCastleStartPlugIn_Name"); the type itself when there is none.

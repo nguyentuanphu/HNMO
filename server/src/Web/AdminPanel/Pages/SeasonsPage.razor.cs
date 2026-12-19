@@ -709,6 +709,4 @@ public partial class SeasonsPage : IDisposable
         return null;
     }
 
-    private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }
