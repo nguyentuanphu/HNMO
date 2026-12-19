@@ -27,7 +27,7 @@ public class GuildRequestAnswerAction
         }
 
         var lastGuildRequester = player.LastGuildRequester;
-        if (lastGuildRequester?.SelectedCharacter is null)
+        if (lastGuildRequester?.SelectedCharacter is null || Bots.BotFairnessRules.IsBot(lastGuildRequester))
         {
             return;
         }

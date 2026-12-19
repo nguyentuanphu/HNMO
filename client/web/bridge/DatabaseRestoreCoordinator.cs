@@ -192,7 +192,8 @@ internal static class DatabaseRestoreCoordinator
         ILogger? logger,
         CancellationToken cancellationToken,
         string databaseHost = "127.0.0.1",
-        string databaseUsername = "postgres")
+        string databaseUsername = "postgres",
+        bool allowMissingRealms = false)
     {
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
@@ -243,6 +244,15 @@ internal static class DatabaseRestoreCoordinator
                     databaseUsername).ConfigureAwait(false);
                 existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
                 toSnapshot = targets.Where(existingSet.Contains).Distinct(StringComparer.Ordinal).ToList();
+
+                // i273: a backup without a realm database that this HNMO has would put the shared accounts and coins
+                // (hnmo) back in time while that realm keeps today's characters. Refused before anything changes, unless
+                // the host has seen the list and chose to restore anyway.
+                var leftAsTheyAre = existingDbs.Where(db => !targets.Contains(db, StringComparer.Ordinal)).ToList();
+                if (leftAsTheyAre.Count > 0 && !allowMissingRealms)
+                {
+                    throw new RestoreMissingRealmsException(leftAsTheyAre);
+                }
 
                 if (toSnapshot.Count > 0)
                 {
@@ -1357,4 +1367,16 @@ internal static class DatabaseRestoreCoordinator
             }
         }
     }
+}
+
+/// <summary>
+/// i273: the backup has no dump of realm databases this HNMO has; restoring it would leave them as they are while the
+/// shared database goes back in time. The host restores only after seeing the list.
+/// </summary>
+internal sealed class RestoreMissingRealmsException(IReadOnlyList<string> databases)
+    : InvalidOperationException(
+        $"This backup has no copy of {string.Join(", ", databases)}: those realms would keep today's data while the rest goes back to the backup. Restore anyway only if that is what you want. / Bản sao lưu này không có {string.Join(", ", databases)}: các cụm đó giữ dữ liệu hiện tại trong khi phần còn lại quay về bản sao lưu. Chỉ khôi phục nếu bạn muốn như vậy.")
+{
+    /// <summary>Gets the databases that would stay as they are.</summary>
+    public IReadOnlyList<string> Databases { get; } = databases;
 }

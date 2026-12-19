@@ -17,7 +17,8 @@ internal sealed class WebsiteTestBankConfirmation(
     WebsiteTestTopUpStore store,
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
-    CashShopCoinService coins)
+    CashShopCoinService coins,
+    ISharedPersistenceContextProvider? sharedPersistence = null)
 {
     private readonly SemaphoreSlim _confirmation = new(1, 1);
 
@@ -80,7 +81,7 @@ internal sealed class WebsiteTestBankConfirmation(
         }
 
         var game = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        using var players = persistence.CreateNewPlayerContext(game);
+        using var players = SharedPersistenceResolver.Resolve(persistence, sharedPersistence).CreateNewPlayerContext(game);
         if (await players.GetByIdAsync<Account>(order.AccountId, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account
             || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
         {

@@ -71,17 +71,19 @@ public static class PlayerRankingEngine
     }
 
     /// <summary>
-    /// Builds the ranked online-players list excluding template players and game masters.
+    /// Builds the ranked online-players list excluding template players and game masters (and optionally bots).
     /// </summary>
     /// <param name="players">All active players on the game context.</param>
     /// <param name="topCount">Maximum entries to return.</param>
+    /// <param name="excludeBots">Whether to exclude bot accounts from the online ranking.</param>
     /// <returns>Sorted online character rows.</returns>
-    public static IReadOnlyList<OnlineRankingRow> BuildOnlineRanking(IEnumerable<Player> players, int topCount)
+    public static IReadOnlyList<OnlineRankingRow> BuildOnlineRanking(IEnumerable<Player> players, int topCount, bool excludeBots = true)
     {
         ArgumentNullException.ThrowIfNull(players);
         var limit = Math.Clamp(topCount, 1, 100);
         return players
             .Where(p => !p.IsTemplatePlayer
+                     && (!excludeBots || p.Account?.IsBot != true)
                      && p.SelectedCharacter is { CharacterStatus: CharacterStatus.Normal } c
                      && !string.IsNullOrWhiteSpace(c.Name))
             .Select(p => new

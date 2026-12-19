@@ -17,4 +17,5 @@ namespace HNMO.GameLogic.PlugIns.Vip;
 /// <param name="DailyCoins">The purchased daily bonus amount.</param>
 /// <param name="DailyCoinType">The purchased daily currency.</param>
 /// <param name="Administration">Host attribution for a zero-cost administrative grant; null for player purchases.</param>
-public sealed record VipWalletIntent(Guid AccountId, Guid OperationId, VipPurchasePlan Plan, VipMembership Membership, int ExperiencePercent, int ZenPercent, string NameEn, string NameVi, List<Guid> PreviousGrantIds, int DailyCoins = 0, CashShopCoinType DailyCoinType = CashShopCoinType.GoblinPoints, VipAdministrativeGrant? Administration = null);
+/// <param name="Realm">Pinned realm identifier (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>); null defaults to the active realm.</param>
+public sealed record VipWalletIntent(Guid AccountId, Guid OperationId, VipPurchasePlan Plan, VipMembership Membership, int ExperiencePercent, int ZenPercent, string NameEn, string NameVi, List<Guid> PreviousGrantIds, int DailyCoins = 0, CashShopCoinType DailyCoinType = CashShopCoinType.GoblinPoints, VipAdministrativeGrant? Administration = null, string? Realm = null);

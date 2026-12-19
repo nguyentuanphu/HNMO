@@ -21,6 +21,7 @@ using Microsoft.Extensions.Logging;
 /// <param name="servers">The known game-server channels.</param>
 /// <param name="loginServer">The current account/server mapping.</param>
 /// <param name="logger">The diagnostic logger, which never receives credentials.</param>
+/// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/account/missions")]
 [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
@@ -29,7 +30,8 @@ public sealed class WebsiteAccountMissionsController(
     IDataSource<GameConfiguration> configurations,
     IServerProvider servers,
     ILoginServer loginServer,
-    ILogger<WebsiteAccountMissionsController> logger) : ControllerBase
+    ILogger<WebsiteAccountMissionsController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Reads only the authenticated account's selected character.</summary>
     /// <param name="request">The credentials and owned character.</param>
@@ -61,8 +63,8 @@ public sealed class WebsiteAccountMissionsController(
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var configuration = await configurations.GetOwnerAsync(Guid.Empty, timeout.Token).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(request.LoginName.Trim(), request.Password, timeout.Token).ConfigureAwait(false);
-        if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
+        var account = await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, request.LoginName, request.Password, timeout.Token).ConfigureAwait(false);
+        if (account is null)
         {
             return this.Unauthorized(new { error = "login" });
         }

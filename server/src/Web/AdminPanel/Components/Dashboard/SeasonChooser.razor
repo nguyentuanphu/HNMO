@@ -19,7 +19,7 @@
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">
                     <span class="season-button-name">@title</span>
-                    <span class="season-button-hint">@(panel.Season == HnmoSeasonInstance.Arena ? Resources.ArenaOff : Resources.SeasonNineOff)</span>
+                    <span class="season-button-hint">@OffHint(panel.Season)</span>
                 </div>
             }
             else
@@ -43,6 +43,15 @@
 
 @code {
     private IReadOnlyList<SeasonPanel> _panels = [];
+
+    private static string OffHint(string season) => season switch
+    {
+        HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.SeasonSix => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Đang tắt. Bật trong Các Season & Thế giới."
+            : "Off. Switch it on in Seasons settings.",
+        _ => Resources.SeasonNineOff,
+    };
 
     /// <inheritdoc />
     protected override void OnInitialized()

@@ -408,7 +408,7 @@ public partial class RepoHygieneGuardTests
 
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
-        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "61840016f66095c15d05f91be2e09762665512002f8a84e6628978bb8cd7803d"),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "bbe7d404e15fba86be6f65a8200629b069edb74959fd4c0251fddd9fb1a59f69"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
         new("client/web/launcher-tests/ControlEndpointsTests.cs", "29f0a55eaec9731c0f280cc533469fbca58d2de8a88598f78b7e5e9dec353ff6"),
         new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121"),

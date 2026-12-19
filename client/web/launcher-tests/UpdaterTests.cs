@@ -83,7 +83,7 @@ public class UpdaterTests
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
             {
-                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json", HNMO.Interfaces.ControlOperations.BackupContentsEntryName }));
             }
 
             // A backup from before this rule, holding the updater's helper: the restore leaves the running helper alone.
@@ -117,7 +117,7 @@ public class UpdaterTests
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.OpenRead(zipPath))
             {
-                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json", HNMO.Interfaces.ControlOperations.BackupContentsEntryName }));
             }
 
             // A backup from before this rule still holds one: the restore leaves the running secret alone.
@@ -212,7 +212,7 @@ public class UpdaterTests
             var zipPath = Path.Combine(save, "backups", backup.FileName);
             using (var zip = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Update))
             {
-                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json" }));
+                Assert.That(zip.Entries.Select(e => e.FullName), Is.EquivalentTo(new[] { "save/hnmo-settings.json", HNMO.Interfaces.ControlOperations.BackupContentsEntryName }));
                 using var writer = new StreamWriter(zip.CreateEntry("save/seats/m1.lock").Open());
                 writer.Write("old");
             }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const { groupBySeason, seasonColumnTexts } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/seasonColumns.js')).href);
+const { groupBySeason, mountSeasonChooser, seasonColumnTexts } = await import(pathToFileURL(path.resolve(__dirname, '../public/js/ui/seasonColumns.js')).href);
 
 test('servers go to their world\'s season, in the order they came', () => {
   const seasons = new Map([[0, 's6'], [1, 's9'], [2, 's6'], [3, 's9']]);
@@ -31,4 +31,53 @@ test('the texts exist in English and Vietnamese', () => {
     }
   }
   assert.notEqual(seasonColumnTexts(true).empty, seasonColumnTexts(false).empty);
+});
+
+test('mountSeasonChooser hides Season 6.3 column when S6 is disabled and has no servers', () => {
+  const created = [];
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    activeElement: null,
+    createElement: (tag) => {
+      const attrs = {};
+      const children = [];
+      const el = {
+        tagName: tag.toUpperCase(),
+        className: '',
+        hidden: false,
+        textContent: '',
+        innerHTML: '',
+        dataset: {},
+        children,
+        classList: { add: () => {} },
+        setAttribute: (k, v) => { attrs[k] = v; },
+        getAttribute: (k) => attrs[k],
+        append: (...nodes) => { children.push(...nodes); },
+        replaceChildren: () => { children.length = 0; },
+        after: (node) => { created.push(node); },
+        remove: () => {},
+        addEventListener: () => {},
+        get nextElementSibling() { return null; },
+        get previousElementSibling() { return null; },
+      };
+      return el;
+    },
+  };
+  try {
+    const container = globalThis.document.createElement('div');
+    const source = {
+      servers: () => [{ id: 0, season: 's9', label: 'S9' }],
+      realm: (key) => (key === 's9' ? { state: 'active', stale: false } : { state: 'disabled', stale: false }),
+      seasonSix: () => ({ state: 'disabled', stale: false }),
+      subscribe: () => () => {},
+      retry: () => {},
+      pick: () => {},
+    };
+    const stop = mountSeasonChooser(container, source, (s) => s.season, (s) => String(s.id), (s) => s.label, false);
+    const seasons = created.filter((n) => n?.dataset?.season).map((n) => n.dataset.season);
+    assert.deepEqual(seasons, ['s9']);
+    stop();
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

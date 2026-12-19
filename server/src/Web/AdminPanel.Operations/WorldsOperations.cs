@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
@@ -47,7 +48,9 @@ public sealed class WorldsOperations(
                 .ToArray();
             if (matched.Length > 0)
             {
-                world.CachedOnlinePlayers = matched.Sum(s => s.CurrentConnections);
+                world.CachedOnlinePlayers = matched.Sum(s => s is IGameServerContextProvider provider
+                    ? provider.Context.LoadIndicatorPlayerCount
+                    : s.CurrentConnections);
             }
         }
 

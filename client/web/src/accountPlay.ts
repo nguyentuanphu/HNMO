@@ -14,6 +14,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     backToLauncher: 'Back to the launcher',
     playDesktop: 'Play on desktop',
     downloadDesktop: 'Get the desktop client',
+    seasonLabel: 'Season',
     pressDesktopAgain: 'then press Play on desktop again.',
     signedInMsg: 'Signed in. Click Play now to enter the game.',
     loginWrong: 'Wrong account name or password.',
@@ -34,6 +35,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     backToLauncher: 'Quay lại trình khởi chạy',
     playDesktop: 'Chơi trên máy tính',
     downloadDesktop: 'Tải game máy tính',
+    seasonLabel: 'Phiên bản',
     pressDesktopAgain: 'sau đó bấm Chơi trên máy tính lại.',
     signedInMsg: 'Đã đăng nhập. Bấm Chơi ngay để vào game.',
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
@@ -68,6 +70,11 @@ function applyPlayLanguage(): void {
   for (const element of document.querySelectorAll<HTMLElement>('#play [data-pt]')) {
     const key = element.dataset.pt;
     if (key) element.textContent = pt(key);
+  }
+  const desktopSeasonEl = document.getElementById('desktopSeasonSelect');
+  if (desktopSeasonEl) {
+    desktopSeasonEl.setAttribute('aria-label', pt('seasonLabel'));
+    desktopSeasonEl.title = pt('seasonLabel');
   }
   for (const b of document.querySelectorAll<HTMLElement>('[data-play-lang]')) {
     b.setAttribute('aria-pressed', String(b.dataset.playLang === playLang));
@@ -163,7 +170,11 @@ type LauncherInfoPayload = LauncherInfoSummary & { name?: string; serverId?: str
 async function fetchLauncherInfoAsync(): Promise<LauncherInfoPayload | null> {
   try {
     const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
-    if (res.ok) return (await res.json()) as LauncherInfoPayload;
+    if (res.ok) {
+      const info = (await res.json()) as LauncherInfoPayload;
+      syncDesktopSeasonOptions(info);
+      return info;
+    }
   } catch {
     // offline fallback
   }
@@ -171,12 +182,42 @@ async function fetchLauncherInfoAsync(): Promise<LauncherInfoPayload | null> {
   return null;
 }
 
+function syncDesktopSeasonOptions(info: LauncherInfoPayload | null): void {
+  const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
+  if (!select) return;
+  const list = Array.isArray(info?.seasons)
+    ? info.seasons.filter((s) => s && typeof s.id === 'string' && s.online !== false)
+    : [];
+  if (list.length <= 1) {
+    select.replaceChildren();
+    select.hidden = true;
+    return;
+  }
+
+  const currentValue = select.value;
+  const resolved = resolveDesktopLaunchTarget(currentValue ? `?season=${encodeURIComponent(currentValue)}` : location.search, info);
+  select.replaceChildren(
+    ...list.map((s) => {
+      const option = document.createElement('option');
+      option.value = s.id;
+      option.textContent = (s as { name?: string }).name || s.id;
+      return option;
+    }),
+  );
+  select.value = list.some((s) => s.id === resolved.season) ? resolved.season : list[0].id;
+  select.hidden = false;
+}
+
 async function launchDesktopAsync(): Promise<void> {
   byId('desktopFallbackNotice').hidden = true;
   const info = await fetchLauncherInfoAsync();
 
   const host = location.hostname || 'localhost';
-  const { season, port } = resolveDesktopLaunchTarget(location.search, info);
+  const select = document.getElementById('desktopSeasonSelect') as HTMLSelectElement | null;
+  const selected = select && !select.hidden && select.value ? select.value : '';
+  const { season, port } = selected
+    ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
+    : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
   const name = info?.name || document.title || 'HNMO Server';
   const serverId = info?.serverId || '';

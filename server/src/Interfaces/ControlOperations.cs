@@ -5,6 +5,7 @@
 namespace HNMO.Interfaces;
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -94,6 +95,7 @@ public static class ControlOperations
             File.Delete(tempZip);
         }
 
+        IReadOnlyList<string> databases = [];
         using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
         {
             if (Directory.Exists(fullSaveDir))
@@ -113,12 +115,22 @@ public static class ControlOperations
             if (!string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath))
             {
                 zip.CreateEntryFromFile(databaseDumpSqlPath, "database.sql", CompressionLevel.Optimal);
+                databases = ReadDumpDatabases(databaseDumpSqlPath);
+            }
+
+            // i273: which realm databases the backup holds, read by the backup list without opening database.sql.
+            var contents = zip.CreateEntry(BackupContentsEntryName, CompressionLevel.Optimal);
+            using (var stream = contents.Open())
+            {
+                JsonSerializer.Serialize(stream, new BackupContents(1, databases));
             }
         }
 
         File.Move(tempZip, zipPath, overwrite: true);
         var info = new FileInfo(zipPath);
-        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow));
+        var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
+        BackupDumpCache[Path.GetFullPath(zipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
+        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases);
     }
 
     /// <summary>
@@ -190,6 +202,47 @@ public static class ControlOperations
     }
 
     /// <summary>
+    /// Inspects whether a backup archive contains a <c>database.sql</c> dump entry.
+    /// Results are cached by file path, byte length, and last-write timestamp.
+    /// </summary>
+    /// <param name="zipPath">Full path to the backup archive.</param>
+    /// <returns><c>true</c> if a <c>database.sql</c> entry exists; otherwise <c>false</c>.</returns>
+    public static bool BackupHasDatabaseDump(string zipPath)
+    {
+        if (string.IsNullOrWhiteSpace(zipPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fullPath = Path.GetFullPath(zipPath);
+            var info = new FileInfo(fullPath);
+            if (!info.Exists)
+            {
+                return false;
+            }
+
+            var ticks = info.LastWriteTimeUtc.Ticks;
+            if (BackupDumpCache.TryGetValue(fullPath, out var cached)
+                && cached.Length == info.Length
+                && cached.LastWriteTicks == ticks)
+            {
+                return cached.HasDump;
+            }
+
+            using var zip = ZipFile.OpenRead(fullPath);
+            var hasDump = zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
+            BackupDumpCache[fullPath] = (info.Length, ticks, hasDump);
+            return hasDump;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Lists backup archives in <c>save/backups</c>, newest first.
     /// </summary>
     /// <param name="saveDirectory">The <c>save/</c> directory.</param>
@@ -205,8 +258,70 @@ public static class ControlOperations
         return Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
             .Select(path => new FileInfo(path))
             .OrderByDescending(f => f.LastWriteTimeUtc)
-            .Select(f => new BackupInfo(f.Name, f.Length, FormatSydneyTime(new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero))))
+            .Select(f => new BackupInfo(
+                f.Name,
+                f.Length,
+                FormatSydneyTime(new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)),
+                BackupHasDatabaseDump(f.FullName),
+                ReadBackupDatabases(f.FullName)))
             .ToArray();
+    }
+
+    /// <summary>The name of the small entry in a backup that lists its realm databases (i273).</summary>
+    public const string BackupContentsEntryName = "backup-contents.json";
+
+    /// <summary>
+    /// The realm databases in a database dump the backup takes: the names of its <c>-- HNMO_DB_BEGIN</c> sections, or
+    /// <c>hnmo</c> alone for a dump of one database (the format before Season 9 and Arena had their own).
+    /// </summary>
+    /// <param name="dumpPath">The dump file.</param>
+    /// <returns>The databases, in the dump's order.</returns>
+    public static IReadOnlyList<string> ReadDumpDatabases(string dumpPath)
+    {
+        const string Begin = "-- HNMO_DB_BEGIN ";
+        var names = new List<string>();
+        using (var reader = new StreamReader(dumpPath))
+        {
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.StartsWith(Begin, StringComparison.Ordinal))
+                {
+                    var name = line[Begin.Length..].Trim();
+                    if (name.Length > 0 && !names.Contains(name, StringComparer.Ordinal))
+                    {
+                        names.Add(name);
+                    }
+                }
+            }
+        }
+
+        return names.Count > 0 ? names : ["hnmo"];
+    }
+
+    /// <summary>
+    /// The realm databases a backup holds, from its <see cref="BackupContentsEntryName"/>: empty without a database dump,
+    /// null when the backup is older than that entry or cannot be read.
+    /// </summary>
+    /// <param name="zipPath">The backup archive.</param>
+    /// <returns>The databases, or null when not recorded.</returns>
+    public static IReadOnlyList<string>? ReadBackupDatabases(string zipPath)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            var entry = zip.GetEntry(BackupContentsEntryName);
+            if (entry is null || entry.Length > 64 * 1024)
+            {
+                return null;
+            }
+
+            using var stream = entry.Open();
+            return JsonSerializer.Deserialize<BackupContents>(stream)?.Databases;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -1123,4 +1238,6 @@ public static class ControlOperations
             // The restore itself is done; a log that can't be written doesn't undo it.
         }
     }
+
+    private static readonly ConcurrentDictionary<string, (long Length, long LastWriteTicks, bool HasDump)> BackupDumpCache = new(PathComparer);
 }

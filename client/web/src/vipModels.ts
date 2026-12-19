@@ -24,10 +24,12 @@ export interface VipOperation {
   levelId: number;
   days: number;
   offerToken: string;
+  realm?: string;
 }
 
 export interface VipStateView {
   enabled: boolean;
+  realm?: string;
   accountKey?: string;
   legacyLevel?: number | null;
   active: (VipBenefits & { levelId: number; nameEn: string; nameVi: string; untilUtc: string }) | null;

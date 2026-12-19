@@ -139,6 +139,53 @@ public sealed class PlayerContextSaveGuardTests
     }
 
     /// <summary>
+    /// Minor 5a: <see cref="SeasonSharedAccounts.SaveVipWithCoordinatedCoinsAsync"/> must refuse before touching
+    /// canonical storage or local persistence when the player's saves are disabled (<see cref="Player.SavesDisabled"/> /
+    /// <see cref="ISaveBlockingContext.SavesBlocked"/>). Negative control: when saves are enabled, the store is reached.
+    /// </summary>
+    /// <param name="savesOff">Whether the player's saves are disabled.</param>
+    /// <returns>A task.</returns>
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task SaveVipWithCoordinatedCoinsRefusesWhenSavesAreOffAsync(bool savesOff)
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var account = new Account { LoginName = "guard-vip-" + Guid.NewGuid().ToString("N")[..8], WCoinC = 500 };
+        player.Account = account;
+        var store = new Mock<ICoordinatedSharedCoinStore>();
+        store.Setup(s => s.FindAsync(account.LoginName, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SharedAccount(account.LoginName, string.Empty, string.Empty, string.Empty, AccountState.Normal, null, null, CoinBalances.Of(account)));
+        store.Setup(s => s.TryLockOperationAsync(It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IAsyncDisposable?)null);
+
+        if (savesOff)
+        {
+            player.DisableSavesForTests();
+        }
+
+        var outcome = await SeasonSharedAccounts.SaveVipWithCoordinatedCoinsAsync(
+            store.Object,
+            player.PersistenceContext,
+            () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
+            account,
+            Guid.NewGuid(),
+            new CoinBalances(-100, 0, 0),
+            "game",
+            NullLogger.Instance,
+            "s9").ConfigureAwait(false);
+
+        if (savesOff)
+        {
+            Assert.That(outcome, Is.Not.EqualTo(HNMO.GameLogic.PlugIns.Vip.VipSaveOutcome.Saved));
+            Assert.That(store.Invocations, Is.Empty, "coordinated VIP save must not reach shared store when saves are off");
+        }
+        else
+        {
+            Assert.That(store.Invocations, Is.Not.Empty, "negative control: enabled saves may reach the shared store");
+        }
+    }
+
+    /// <summary>
     /// <see cref="RemotePlayer"/> handles a received packet through <see cref="Player.HandlePacketExclusiveAsync"/>: once the
     /// player's packets are dropped, a packet reaches no handler. Negative control: with saves on, it does.
     /// </summary>

@@ -73,7 +73,7 @@ public class ChainLightningSkillPlugIn : IAreaSkillPlugIn
 
         await observable.ForEachWorldObserverAsync<IShowChainLightningPlugIn>(o => o.ShowLightningChainAnimationAsync(attacker, skillEntry.Skill!, [target, secondTarget, thirdTarget]), true).ConfigureAwait(false);
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             await Task.Delay(300).ConfigureAwait(false);
 

@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "None",
+    "moduleDetection": "legacy",
+    "rootDir": "Map/Scripts",
+    "outDir": "Map/wwwroot/js"
+  },
+  "files": [
+    "Map/Scripts/map-launcher.ts"
+  ]
+}

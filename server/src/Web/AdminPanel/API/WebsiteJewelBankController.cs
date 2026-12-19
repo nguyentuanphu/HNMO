@@ -9,6 +9,8 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.JewelBank;
 using HNMO.GameLogic.PlugIns.ResetOptions;
 using HNMO.Interfaces;
@@ -32,7 +34,8 @@ public sealed class WebsiteJewelBankController(
     IDataSource<GameConfiguration> gameConfigurationSource,
     ILoginServer loginServer,
     IServerProvider serverProvider,
-    ILogger<WebsiteJewelBankController> logger) : ControllerBase
+    ILogger<WebsiteJewelBankController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Gets public Jewel Bank rules.</summary>
     /// <returns>Plain-ASCII JSON.</returns>
@@ -65,7 +68,7 @@ public sealed class WebsiteJewelBankController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -88,7 +91,7 @@ public sealed class WebsiteJewelBankController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -176,7 +179,7 @@ public sealed class WebsiteJewelBankController(
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using (var check = persistence.CreateNewPlayerContext(configuration))
         {
-            if (await AuthenticateAsync(check, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } checkedAccount)
+            if (await this.AuthenticateAsync(check, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } checkedAccount)
             {
                 return this.Unauthorized(new { error = "login" });
             }
@@ -224,10 +227,12 @@ public sealed class WebsiteJewelBankController(
                     "application/json");
             }
 
+            var coins = Math.Max(0, engine.Configuration.ClearMasterCoins);
+            var coinType = engine.Configuration.ClearMasterCoinType;
             var plan = new ResetPlan();
-            if (engine.Configuration.ClearMasterCoins > 0)
+            if (coins > 0)
             {
-                plan.Coins.Add(new ResetCoinCost(engine.Configuration.ClearMasterCoinType, engine.Configuration.ClearMasterCoins));
+                plan.Coins.Add(new ResetCoinCost(coinType, coins));
             }
 
             if (!ResetApplier.TryTakeCoins(account, plan))
@@ -243,8 +248,26 @@ public sealed class WebsiteJewelBankController(
             }
 
             var refunded = await ResetApplier.ClearMasterSkillsOfflineAsync(character, context).ConfigureAwait(false);
+            ResetCoinHistory.Record(context, account, plan, CashShopBalanceReason.ClearMaster);
             await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
             engine.RecordClearMaster(login, character.Name, refunded, "website", DateTime.UtcNow);
+            var activityCfg = serverProvider.Servers
+                .OfType<IGameServerContextProvider>()
+                .Select(s => ActivityLogPlugIn.Get(s.Context)?.Configuration)
+                .FirstOrDefault(c => c is not null);
+            ActivityLogPlugIn.RecordExternal(
+                new ActivityLogEntry
+                {
+                    Id = $"jb-web-clr-{Guid.NewGuid():N}",
+                    TimestampUtc = DateTime.UtcNow,
+                    Kind = ActivityKind.Administration,
+                    Account = login,
+                    Character = character.Name,
+                    ZenDelta = -zen,
+                    Details = $"Cleared {refunded} master point(s) via website Jewel Bank (fee: {zen:N0} Zen, {coins} {coinType}).",
+                },
+                activityCfg?.FileName,
+                activityCfg?.RetentionDays ?? 30);
             return this.Content(
                 await this.SerializeAccountResponseAsync(engine, account, "ClearedMaster", $"Refunded {refunded} master point(s) on {character.Name}.", $"Đã hoàn {refunded} điểm master cho {character.Name}.").ConfigureAwait(false),
                 "application/json");
@@ -255,16 +278,8 @@ public sealed class WebsiteJewelBankController(
         }
     }
 
-    private static async Task<Account?> AuthenticateAsync(IPlayerContext context, string? loginName, string? password, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken);
 
     private async Task<string> SerializeAccountResponseAsync(
         JewelBankEngine engine,
@@ -274,7 +289,7 @@ public sealed class WebsiteJewelBankController(
         string? messageVi = null)
     {
         var (balances, pending) = await this.ReadBankAsync(account).ConfigureAwait(false);
-        var stateJson = JewelBankStateWriter.WriteAccountState(engine, balances, pending, 0, 0, bagJewels: null, result, messageEn, messageVi);
+        var stateJson = JewelBankStateWriter.WriteAccountState(engine, balances, pending, 0, 0, bagJewels: null, result, messageEn, messageVi, account.LoginName);
         var busy = false;
         try
         {
