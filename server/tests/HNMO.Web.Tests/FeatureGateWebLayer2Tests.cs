@@ -223,8 +223,17 @@ public class FeatureGateWebLayer2Tests
         {
             var menu = navCtx.Render<NavMenu>();
             menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(15));
-            menu.Find("#nav-group-profile").Click();
-            menu.Find("#nav-group-world").Click();
+            if (menu.Find("#nav-group-profile").GetAttribute("aria-expanded") != "true")
+            {
+                menu.Find("#nav-group-profile").Click();
+            }
+
+            if (menu.Find("#nav-group-world").GetAttribute("aria-expanded") != "true")
+            {
+                menu.Find("#nav-group-world").Click();
+            }
+
+            menu.WaitForState(() => menu.FindAll("a[href='host-profile']").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(menu.FindAll("a[href='vip']"), Is.Empty);
             Assert.That(menu.FindAll("a[href='world-editor']"), Is.Empty);
             Assert.That(menu.FindAll("a[href='host-profile']"), Is.Not.Empty);
