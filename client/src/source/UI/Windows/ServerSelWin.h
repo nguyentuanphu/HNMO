@@ -68,7 +68,7 @@ public:
     void SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
                                         std::function<void(std::string_view)> onHostTitle);
 
-    /// Handles a realm tab click ("s6", "s9", "arena") from RmlUi.
+    /// Handles a realm tab click ("s6", "s9", "classic", "arena") from RmlUi.
     void RmlClickSelectRealm(const Rml::String& realmKey);
     /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
     bool SwitchRealmByKey(std::string_view realmKey);
@@ -106,10 +106,6 @@ private:
     // the login screen reconnected and the fresh list is up.
     void ResumeServerPick(int connectIndex);
 
-    /// Handles a realm tab click ("s6", "s9", "classic", "arena") from RmlUi.
-    void RmlClickSelectRealm(const Rml::String& realmKey);
-    /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
-    bool SwitchRealmByKey(std::string_view realmKey);
     /// Queues the realm's UI theme (s9 for Season 9, the configured one otherwise) for Update().
     void QueueThemeForRealm(GameLogic::SeasonNine::RealmKey realm);
 
