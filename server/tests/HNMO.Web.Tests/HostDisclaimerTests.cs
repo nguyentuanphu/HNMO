@@ -128,6 +128,48 @@ public sealed class HostDisclaimerTests
         }
     }
 
+    /// <summary>Verifies that <c>POST /api/host-setup/first-account</c> rejects invalid optional <c>GameAddress</c> inputs.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task FirstAccountEndpointRejectsInvalidGameAddressAsync()
+    {
+        var previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, null);
+        try
+        {
+            var services = new ServiceCollection();
+            services.AddLogging();
+            var httpContext = new DefaultHttpContext
+            {
+                RequestServices = services.BuildServiceProvider(),
+            };
+            httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+            httpContext.Request.Host = new HostString("127.0.0.1:8095");
+            httpContext.Response.Body = new MemoryStream();
+
+            var result = await HostSetupEndpoints.HandleFirstAccountAsync(
+                httpContext,
+                new HostSetupEndpoints.FirstAccountRequest(
+                    "admin",
+                    "host@example.com",
+                    "very-strong-host-pass",
+                    "very-strong-host-pass",
+                    DisclaimerAccepted: true,
+                    GameAddress: "http://evil.example"),
+                null!);
+            await result.ExecuteAsync(httpContext);
+
+            Assert.That(httpContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+            httpContext.Response.Body.Position = 0;
+            using var doc = await JsonDocument.ParseAsync(httpContext.Response.Body);
+            Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("InvalidGameAddress"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, previousToken);
+        }
+    }
+
     private static BunitContext BuildBunitContext()
     {
         var ctx = new BunitContext();

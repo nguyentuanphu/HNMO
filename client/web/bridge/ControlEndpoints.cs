@@ -55,13 +55,15 @@ internal static class HostRestartCountdown
         Func<CancellationToken, Task> restartAllAsync)
     {
         CancellationToken token;
+        CancellationTokenSource myCts;
         lock (Gate)
         {
             _cts?.Cancel();
             _cts?.Dispose();
-            _cts = new CancellationTokenSource();
+            myCts = new CancellationTokenSource();
+            _cts = myCts;
             _targetUtc = DateTimeOffset.UtcNow.AddMinutes(totalMinutes);
-            token = _cts.Token;
+            token = myCts.Token;
         }
 
         var schedule = NoticeMinutesFor(totalMinutes);
@@ -92,10 +94,14 @@ internal static class HostRestartCountdown
             {
                 lock (Gate)
                 {
-                    _cts?.Dispose();
-                    _cts = null;
-                    _targetUtc = null;
+                    if (ReferenceEquals(_cts, myCts))
+                    {
+                        _cts = null;
+                        _targetUtc = null;
+                    }
                 }
+
+                myCts.Dispose();
             }
         });
     }
@@ -108,6 +114,8 @@ internal sealed record ControlServiceRequest(string Action);
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
 internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null);
+
+internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
 internal sealed record ControlClientUpdatePublishRequest(
     string Version,
@@ -248,6 +256,30 @@ internal static class ControlEndpoints
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
+        var tunnel = new CloudflaredTunnelService(contentRoot, logger);
+        app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
+
+        static IEnumerable<string> ActiveAdminTargets(LauncherOptions opts)
+        {
+            var live = !string.IsNullOrWhiteSpace(opts.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(opts.SettingsFilePath)
+                : null;
+            yield return opts.AdminUrl;
+            if (live?.SeasonNineEnabled ?? opts.SeasonNineEnabled)
+            {
+                yield return opts.SeasonNineAdminUrl;
+            }
+
+            if (live?.ArenaEnabled ?? opts.ArenaEnabled)
+            {
+                yield return opts.ArenaAdminUrl;
+            }
+
+            if (live?.ClassicEnabled ?? opts.ClassicEnabled)
+            {
+                yield return opts.ClassicAdminUrl;
+            }
+        }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -368,6 +400,10 @@ internal static class ControlEndpoints
                 launcherEnabled = options.Enabled,
                 isLaunching = launcher?.IsLaunching ?? false,
                 lastError = launcher?.LastError,
+                lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
+                operations = launcher?.RecentOperations() ?? [],
+                restoreSnapshots = launcher?.PruneAndListPendingSnapshots()
+                    ?? ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir),
                 setupNeeded = !File.Exists(setupMarker),
                 autoStartEnabled = IsAutoStartEnabled(),
                 serviceInstalled = IsServiceInstalled(),
@@ -449,6 +485,31 @@ internal static class ControlEndpoints
             }));
         });
 
+        var hostStopping = app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        static IResult ToOperationHttpResult(ControlOperationResult op) => op.State switch
+        {
+            "done" => Results.Ok(op),
+            "accepted" => Results.Accepted($"/api/control/operations/{op.OperationId}", op),
+            _ => Results.Json(op, statusCode: StatusCodes.Status409Conflict),
+        };
+
+        app.MapGet("/api/control/operations/{operationId}", (string operationId, HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher is null)
+            {
+                return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
+            }
+
+            return launcher.TryGetOperation(operationId) is { } op
+                ? Results.Ok(op)
+                : Results.NotFound(new { message = "Operation not found.", messageKey = "operationNotFound" });
+        });
+
         app.MapPost("/api/control/start", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
@@ -461,38 +522,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var outcome = await launcher.TryBeginStartGameAsync(ctx.RequestAborted).ConfigureAwait(false);
-            if (!outcome.Accepted)
-            {
-                return Results.Json(
-                    new
-                    {
-                        ok = false,
-                        accepted = false,
-                        message = outcome.MessageEn,
-                        messageEn = outcome.MessageEn,
-                        messageVi = outcome.MessageVi,
-                        messageKey = outcome.MessageKey,
-                    },
-                    statusCode: outcome.StatusCode);
-            }
-
-            if (!outcome.AlreadyRunning)
-            {
-                _ = Task.Run(() => launcher.StartGameAsync(CancellationToken.None));
-            }
-
-            return Results.Json(
-                new
-                {
-                    ok = true,
-                    accepted = true,
-                    alreadyRunning = outcome.AlreadyRunning,
-                    status = outcome.AlreadyRunning ? "running" : "starting",
-                    message = outcome.MessageEn,
-                    messageKey = outcome.MessageKey,
-                },
-                statusCode: outcome.StatusCode);
+            var op = await launcher.BeginControlOperationAsync("start", null, ct => launcher.StartGameOutcomeAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapPost("/api/control/seasons/sync", async (HttpContext ctx) =>
@@ -507,7 +538,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var sync = await launcher.SyncSecondaryProgramsDetailedAsync(ctx.RequestAborted).ConfigureAwait(false);
+            // Do not bind secondary realm sync to ctx.RequestAborted so closing the tab never leaves enabled realms half-stopped.
+            var sync = await launcher.SyncSecondaryProgramsDetailedAsync(hostStopping).ConfigureAwait(false);
             if (!sync.Accepted)
             {
                 return Results.Json(
@@ -560,43 +592,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var admission = await launcher.CheckAdmissionForStartAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            if (!admission.Allowed)
-            {
-                return Results.Json(
-                    new
-                    {
-                        ok = false,
-                        accepted = false,
-                        season = normalized,
-                        message = admission.ReasonEn,
-                        messageEn = admission.ReasonEn,
-                        messageVi = admission.ReasonVi,
-                        messageKey = admission.ReasonKey,
-                    },
-                    statusCode: StatusCodes.Status409Conflict);
-            }
-
-            if (normalized == HnmoSeasonInstance.SeasonSix)
-            {
-                _ = Task.Run(() => launcher.RestartRealmDetailedAsync(normalized, CancellationToken.None));
-                return Results.Accepted(value: new { ok = true, accepted = true, status = "restarting", season = normalized });
-            }
-
-            var outcome = await launcher.RestartRealmDetailedAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Json(
-                new
-                {
-                    ok = outcome.Accepted,
-                    accepted = outcome.Accepted,
-                    season = normalized,
-                    status = outcome.MessageKey,
-                    message = outcome.MessageEn,
-                    messageEn = outcome.MessageEn,
-                    messageVi = outcome.MessageVi,
-                    messageKey = outcome.MessageKey,
-                },
-                statusCode: outcome.StatusCode);
+            var op = await launcher.BeginControlOperationAsync("restart", normalized, ct => launcher.RestartRealmOutcomeAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapPost("/api/control/realms/{season}/start", async (string season, HttpContext ctx) =>
@@ -616,76 +613,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var admission = await launcher.CheckAdmissionForStartAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            if (!admission.Allowed)
-            {
-                return Results.Json(
-                    new
-                    {
-                        ok = false,
-                        accepted = false,
-                        season = normalized,
-                        message = admission.ReasonEn,
-                        messageEn = admission.ReasonEn,
-                        messageVi = admission.ReasonVi,
-                        messageKey = admission.ReasonKey,
-                    },
-                    statusCode: StatusCodes.Status409Conflict);
-            }
-
-            if (normalized == HnmoSeasonInstance.SeasonSix)
-            {
-                var outcome = await launcher.TryBeginStartGameAsync(ctx.RequestAborted).ConfigureAwait(false);
-                if (!outcome.Accepted)
-                {
-                    return Results.Json(
-                        new
-                        {
-                            ok = false,
-                            accepted = false,
-                            season = normalized,
-                            message = outcome.MessageEn,
-                            messageEn = outcome.MessageEn,
-                            messageVi = outcome.MessageVi,
-                            messageKey = outcome.MessageKey,
-                        },
-                        statusCode: outcome.StatusCode);
-                }
-
-                if (!outcome.AlreadyRunning)
-                {
-                    _ = Task.Run(() => launcher.StartGameAsync(CancellationToken.None));
-                }
-
-                return Results.Json(
-                    new
-                    {
-                        ok = true,
-                        accepted = true,
-                        alreadyRunning = outcome.AlreadyRunning,
-                        season = normalized,
-                        status = outcome.AlreadyRunning ? "running" : "starting",
-                        message = outcome.MessageEn,
-                        messageKey = outcome.MessageKey,
-                    },
-                    statusCode: outcome.StatusCode);
-            }
-
-            var startOutcome = await launcher.StartRealmDetailedAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Json(
-                new
-                {
-                    ok = startOutcome.Accepted,
-                    accepted = startOutcome.Accepted,
-                    alreadyRunning = startOutcome.AlreadyRunning,
-                    season = normalized,
-                    status = startOutcome.MessageKey,
-                    message = startOutcome.MessageEn,
-                    messageEn = startOutcome.MessageEn,
-                    messageVi = startOutcome.MessageVi,
-                    messageKey = startOutcome.MessageKey,
-                },
-                statusCode: startOutcome.StatusCode);
+            var op = await launcher.BeginControlOperationAsync("start", normalized, ct => launcher.StartRealmOutcomeAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapPost("/api/control/realms/{season}/stop", async (string season, HttpContext ctx) =>
@@ -705,8 +634,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Unknown realm.", messageKey = "unknownRealm" });
             }
 
-            var ok = await launcher.StopRealmAsync(normalized, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(new { ok, season = normalized });
+            var op = await launcher.BeginControlOperationAsync("stop", normalized, ct => launcher.StopRealmDetailedAsync(normalized, ct), waitToken: CancellationToken.None, operationToken: CancellationToken.None).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapGet("/api/control/host-window/summary", async (HttpContext ctx) =>
@@ -783,6 +712,7 @@ internal static class ControlEndpoints
                 snapshots,
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 scheduledRestart = HostRestartCountdown.Status(),
+                lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
             });
         });
 
@@ -892,7 +822,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl, options.ClassicAdminUrl })
+            foreach (var target in ActiveAdminTargets(options))
             {
                 try
                 {
@@ -922,7 +852,7 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl, options.ClassicAdminUrl })
+            foreach (var target in ActiveAdminTargets(options))
             {
                 try
                 {
@@ -965,7 +895,7 @@ internal static class ControlEndpoints
                     var text = minLeft == 0
                         ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
                         : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
-                    foreach (var target in new[] { options.AdminUrl, options.SeasonNineAdminUrl, options.ArenaAdminUrl, options.ClassicAdminUrl })
+                    foreach (var target in ActiveAdminTargets(options))
                     {
                         try
                         {
@@ -1048,12 +978,14 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(new { ok = true });
+            var op = await launcher.BeginControlOperationAsync("stop", null, ct => launcher.StopGameDetailedAsync(ct), waitToken: CancellationToken.None, operationToken: CancellationToken.None).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
-        // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): stops the game, the database and this program.
-        app.MapPost("/api/control/shutdown", (HttpContext ctx) =>
+        // "Stop HNMO" (owner's choice 2026-11-21: no console window to close): serializes on GameLauncher's lifecycle lock,
+        // saves players across all realms and stops PostgreSQL cleanly, persists the truth to last-shutdown.json, and flushes
+        // the real outcome before stopping Kestrel (#569 P1).
+        app.MapPost("/api/control/shutdown", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -1061,13 +993,38 @@ internal static class ControlEndpoints
             }
 
             logger.LogInformation("Stopping HNMO (asked from {Page}).", ctx.Request.Headers.Referer.ToString());
-            _ = Task.Run(async () =>
+            var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
+            var outcome = launcher is not null
+                ? await launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false)
+                : GameLauncher.CreateNoLauncherShutdownOutcome();
+
+            ctx.Response.OnCompleted(() =>
             {
-                await Task.Delay(250).ConfigureAwait(false); // let the HTTP response go out first
-                launcher?.RequestShutdownStop();
-                app.Services.GetRequiredService<IHostApplicationLifetime>().StopApplication();
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(75).ConfigureAwait(false);
+                    lifetime.StopApplication();
+                });
+                return Task.CompletedTask;
             });
-            return Results.Ok(new { ok = true });
+
+            var payload = new
+            {
+                ok = outcome.Ok,
+                state = outcome.State,
+                realmsSaved = outcome.RealmsSaved,
+                allRealmsExited = outcome.AllRealmsExited,
+                databaseStopped = outcome.DatabaseStopped,
+                forceKilledRealms = outcome.ForceKilledRealms,
+                error = outcome.Error,
+                message = outcome.Ok ? outcome.SummaryEn : (outcome.Error ?? outcome.SummaryEn),
+                summaryEn = outcome.SummaryEn,
+                summaryVi = outcome.SummaryVi,
+                completedUtc = outcome.CompletedUtc,
+            };
+            return outcome.Ok
+                ? Results.Ok(payload)
+                : Results.Json(payload, statusCode: StatusCodes.Status409Conflict);
         });
 
         // HNMO updates (owner's choice, 2026-11-21: the host presses "Update"; Updater.cs). The HNMO folder is the one
@@ -1075,7 +1032,18 @@ internal static class ControlEndpoints
         var adminPort = Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var adminUri) ? adminUri.Port : 8095;
         // The build this launcher runs (version.json when it started), kept apart from what is installed later.
         PackageBuildInfo.CaptureRunning(Path.GetFullPath(Path.Combine(contentRoot, "..")));
-        var updater = new HnmoUpdater(Path.GetFullPath(Path.Combine(contentRoot, "..")), saveDir, options.WebPort, adminPort, app.Services.GetRequiredService<IHttpClientFactory>(), logger);
+        var updater = new HnmoUpdater(
+            Path.GetFullPath(Path.Combine(contentRoot, "..")),
+            saveDir,
+            options.WebPort,
+            adminPort,
+            app.Services.GetRequiredService<IHttpClientFactory>(),
+            logger,
+            isRestoreBlocked: () => (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress);
+        if (launcher is not null)
+        {
+            launcher.IsUpdateInProgress = () => updater.IsBusy;
+        }
 
         // The host update flow (owner, 12 Dec 2026; HostUpdateService.cs): a weekly look at the latest file, the banners and
         // the popup, and the install by itself at the host's quiet time through this updater.
@@ -1114,7 +1082,10 @@ internal static class ControlEndpoints
             if (!ok)
             {
                 logger.LogWarning("Could not start the update: {Reason}", message);
-                return Results.BadRequest(new { message, messageKey = "updateFailed" });
+                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
+                return restoreBlocked
+                    ? Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" })
+                    : Results.BadRequest(new { message, messageKey = "updateFailed" });
             }
 
             return Results.Ok(new { ok, message });
@@ -1132,24 +1103,8 @@ internal static class ControlEndpoints
                 return Results.BadRequest(new { message = "Launcher is disabled.", messageKey = "launcherDisabled" });
             }
 
-            var check = await launcher.TryBeginRestartGameAsync(ctx.RequestAborted).ConfigureAwait(false);
-            if (!check.Accepted)
-            {
-                return Results.Json(
-                    new
-                    {
-                        ok = false,
-                        accepted = false,
-                        message = check.MessageEn,
-                        messageEn = check.MessageEn,
-                        messageVi = check.MessageVi,
-                        messageKey = check.MessageKey,
-                    },
-                    statusCode: check.StatusCode);
-            }
-
-            _ = Task.Run(() => launcher.RestartGameAsync(CancellationToken.None));
-            return Results.Ok(new { ok = true, accepted = true, status = "restarting" });
+            var op = await launcher.BeginControlOperationAsync("restart", null, ct => launcher.RestartGameOutcomeAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            return ToOperationHttpResult(op);
         });
 
         app.MapGet("/api/control/logs", (HttpContext ctx) =>
@@ -1378,6 +1333,17 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(req.FileName, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot, req.FileName)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    message = "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.",
+                });
+            }
+
             InstallIdChoice choice;
             switch (req.InstallId)
             {
@@ -1404,30 +1370,37 @@ internal static class ControlEndpoints
                     return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
                 }
 
+                // Do not bind stop/restore to ctx.RequestAborted after validation so a closed tab never aborts mid-restore.
+                bool dbRestored;
                 if (launcher is not null)
                 {
-                    await launcher.StopGameAsync(ctx.RequestAborted).ConfigureAwait(false);
+                    var outcome = await launcher.ExecuteBackupRestoreAsync(
+                        saveDir,
+                        req.FileName,
+                        choice,
+                        allowDatabaseRestore: options.Enabled,
+                        CancellationToken.None).ConfigureAwait(false);
+                    if (!outcome.Ok)
+                    {
+                        return Results.Json(
+                            new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" },
+                            statusCode: outcome.StatusCode);
+                    }
+
+                    dbRestored = outcome.DbRestored;
+                }
+                else
+                {
+                    dbRestored = false;
+                    await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+                        saveDir,
+                        req.FileName,
+                        choice,
+                        onOpenDatabaseSql: null).ConfigureAwait(false);
                 }
 
-                var sqlPath = ControlOperations.RestoreBackupZip(saveDir, req.FileName, choice);
-                logger.LogInformation("Restored {File} (install id choice: {Choice}).", req.FileName, choice);
+                logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
                 SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
-                var dbRestored = false;
-                if (sqlPath is not null && File.Exists(sqlPath))
-                {
-                    try
-                    {
-                        if (launcher is not null && options.Enabled)
-                        {
-                            await launcher.RestoreDatabaseSqlAsync(sqlPath, ctx.RequestAborted).ConfigureAwait(false);
-                            dbRestored = true;
-                        }
-                    }
-                    finally
-                    {
-                        File.Delete(sqlPath);
-                    }
-                }
 
                 if (dbRestored)
                 {
@@ -1442,6 +1415,85 @@ internal static class ControlEndpoints
             {
                 return RestoreFailure(ex, logger);
             }
+        });
+
+        app.MapPost("/api/control/restore-snapshots/rollback", async (HttpContext ctx, ControlSnapshotActionRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var hnmoRoot = Path.GetFullPath(Path.Combine(contentRoot, ".."));
+            if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(null, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot)))
+            {
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = "restoreBlockedByUpdate",
+                    message = "Cannot roll back a restore snapshot while an update is in progress. / Không thể hoàn tác bản chụp trong khi đang cập nhật.",
+                });
+            }
+
+            try
+            {
+                if (launcher is not null)
+                {
+                    var outcome = await launcher.RollbackPendingSnapshotAsync(saveDir, req.SnapshotId, options.Enabled, CancellationToken.None).ConfigureAwait(false);
+                    if (!outcome.Ok)
+                    {
+                        return Results.Json(new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" }, statusCode: outcome.StatusCode);
+                    }
+
+                    SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+                    return Results.Ok(new { ok = true, dbRestored = outcome.DbRestored, message = outcome.Error });
+                }
+
+                var snapDir = ControlOperations.ResolveRestoreSnapshotDirectory(saveDir, req.SnapshotId);
+                if (snapDir is null)
+                {
+                    return Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
+                }
+
+                var manifest = ControlOperations.TryReadRestoreSnapshotManifest(snapDir);
+                if (!ControlOperations.IsRollbackEligibleManifest(manifest))
+                {
+                    return Results.Json(
+                        new
+                        {
+                            ok = false,
+                            messageKey = "incompleteSnapshotCannotRollback",
+                            message = "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.",
+                        },
+                        statusCode: StatusCodes.Status409Conflict);
+                }
+
+                ControlOperations.RollbackLiveSaveFilesFromSnapshot(saveDir, snapDir);
+                Directory.Delete(snapDir, recursive: true);
+                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+                return Results.Ok(new { ok = true, dbRestored = false, message = "Rolled back save files from crash snapshot. / Đã khôi phục tệp lưu về bản chụp trước sự cố." });
+            }
+            catch (Exception ex)
+            {
+                return RestoreFailure(ex, logger);
+            }
+        });
+
+        app.MapPost("/api/control/restore-snapshots/discard", (HttpContext ctx, ControlSnapshotActionRequest req) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            if (launcher?.IsRestoreInProgress == true)
+            {
+                return Results.Conflict(new { ok = false, message = "Cannot discard snapshot while restore is in progress. / Không thể xoá bản chụp trong khi đang khôi phục." });
+            }
+
+            return ControlOperations.DiscardRestoreSnapshot(saveDir, req.SnapshotId)
+                ? Results.Ok(new { ok = true, message = "Snapshot discarded. / Đã xoá bản chụp khôi phục." })
+                : Results.NotFound(new { ok = false, message = "Snapshot not found. / Không tìm thấy bản chụp khôi phục." });
         });
 
         app.MapGet("/api/control/updates", async (HttpContext ctx) =>
@@ -1499,13 +1551,13 @@ internal static class ControlEndpoints
             var gameAddress = (req.GameAddress ?? string.Empty).Trim();
             if (!HostSettingsValidator.IsValidGameAddress(gameAddress))
             {
-                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "invalidGameAddress" });
+                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "haInvalidGameAddress" });
             }
 
-            var gameAddressRefreshSeconds = req.GameAddressRefreshSeconds ?? 300;
-            if (gameAddressRefreshSeconds != 0 && gameAddressRefreshSeconds is < 30 or > 86400)
+            var refreshSeconds = req.GameAddressRefreshSeconds ?? 300;
+            if (refreshSeconds != 0 && refreshSeconds is < 30 or > 86400)
             {
-                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400 seconds.", messageKey = "invalidGameAddressRefreshSeconds" });
+                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 or between 30 and 86400.", messageKey = "haInvalidGameAddressRefresh" });
             }
 
             Directory.CreateDirectory(saveDir);
@@ -1531,7 +1583,7 @@ internal static class ControlEndpoints
             settings["DatabasePort"] = req.DatabasePort;
             settings["PublicAddress"] = publicAddr;
             settings["GameAddress"] = gameAddress;
-            settings["GameAddressRefreshSeconds"] = gameAddressRefreshSeconds;
+            settings["GameAddressRefreshSeconds"] = refreshSeconds;
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;
@@ -1542,6 +1594,8 @@ internal static class ControlEndpoints
             options.AdminUrl = $"http://127.0.0.1:{req.AdminPort}";
             options.ConnectServerPort = req.ConnectServerPort;
             options.DatabasePort = req.DatabasePort;
+            options.GameAddress = gameAddress;
+            options.GameAddressRefreshSeconds = refreshSeconds;
             options.OpenBrowserUrl = $"http://{publicAddr}:{req.WebPort}/";
             if (portalOptions is not null)
             {
@@ -1568,13 +1622,55 @@ internal static class ControlEndpoints
         // Public host-branded desktop client update endpoints (i130).
         app.MapGet("/api/client-update/manifest.json", () =>
         {
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
-            return manifest is null ? Results.NotFound() : Results.Ok(manifest);
+            var manifestPath = HNMO.Web.ClientUpdateService.TryResolveManifestPath(saveDir);
+            return manifestPath is null
+                ? Results.NotFound()
+                : Results.File(manifestPath, "application/json; charset=utf-8");
+        });
+
+        app.MapGet("/api/client-update/manifest.json.sig", () =>
+        {
+            var sigPath = HNMO.Web.ClientUpdateService.TryResolveManifestSigPath(saveDir);
+            return sigPath is null
+                ? Results.NotFound()
+                : Results.File(sigPath, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/public-key.pem", () =>
+        {
+            var pubPath = HNMO.Web.ClientUpdateService.SigningPublicKeyPath(saveDir);
+            return File.Exists(pubPath)
+                ? Results.File(pubPath, "application/x-pem-file; charset=utf-8")
+                : Results.NotFound();
         });
 
         app.MapGet("/api/client-update/files/{**path}", (string? path) =>
         {
             var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path);
+            return resolved is null
+                ? Results.NotFound()
+                : Results.File(resolved, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/manifest.json", (string generationId) =>
+        {
+            var manifestPath = HNMO.Web.ClientUpdateService.TryResolveManifestPath(saveDir, generationId);
+            return manifestPath is null
+                ? Results.NotFound()
+                : Results.File(manifestPath, "application/json; charset=utf-8");
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/manifest.json.sig", (string generationId) =>
+        {
+            var sigPath = HNMO.Web.ClientUpdateService.TryResolveManifestSigPath(saveDir, generationId);
+            return sigPath is null
+                ? Results.NotFound()
+                : Results.File(sigPath, "application/octet-stream");
+        });
+
+        app.MapGet("/api/client-update/generations/{generationId}/files/{**path}", (string generationId, string? path) =>
+        {
+            var resolved = HNMO.Web.ClientUpdateService.TryResolveFile(saveDir, path, generationId);
             return resolved is null
                 ? Results.NotFound()
                 : Results.File(resolved, "application/octet-stream");
@@ -1601,11 +1697,21 @@ internal static class ControlEndpoints
             });
         });
 
-        app.MapPost("/api/control/client-update/publish", (HttpContext ctx, ControlClientUpdatePublishRequest req) =>
+        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
                 return Forbidden();
+            }
+
+            ControlClientUpdatePublishRequest? req;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
             }
 
             if (req is null || string.IsNullOrWhiteSpace(req.Version))
@@ -1625,6 +1731,56 @@ internal static class ControlEndpoints
                 filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
                 manifest,
             });
+        });
+
+        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(tunnel.GetStatus());
+        });
+
+        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            CloudflaredStartRequest? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            var (ok, statusCode, error, status) = await tunnel
+                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
+                .ConfigureAwait(false);
+            return ok
+                ? Results.Ok(status)
+                : Results.Json(new { error, status }, statusCode: statusCode);
+        });
+
+        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
         });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
@@ -1674,7 +1830,7 @@ internal static class ControlEndpoints
             {
                 return Results.BadRequest();
             }
-        });
+        }).RequireRateLimiting("per-visitor");
     }
 
     /// <summary>
@@ -1805,6 +1961,31 @@ internal static class ControlEndpoints
                 options.DatabasePort = dbPort;
             }
 
+            if (root.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String && dpw.GetString() is { Length: > 0 } dbPassword)
+            {
+                options.DatabasePassword = dbPassword;
+            }
+
+            if (root.TryGetProperty("SeasonNineEnabled", out var s9) && s9.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.SeasonNineEnabled = s9.GetBoolean();
+            }
+
+            if (root.TryGetProperty("ArenaEnabled", out var ar) && ar.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.ArenaEnabled = ar.GetBoolean();
+            }
+
+            if (root.TryGetProperty("GameAddress", out var ga) && ga.ValueKind == JsonValueKind.String)
+            {
+                options.GameAddress = ga.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("GameAddressRefreshSeconds", out var gr) && gr.TryGetInt32(out var refresh) && refresh > 0)
+            {
+                options.GameAddressRefreshSeconds = refresh;
+            }
+
             if (root.TryGetProperty("OpenBrowserUrl", out var ob) && ob.GetString() is { Length: > 0 } openUrl)
             {
                 options.OpenBrowserUrl = openUrl;
@@ -1864,6 +2045,52 @@ internal static class ControlEndpoints
 
     internal static async Task RunPgDumpAsync(string pgDumpPath, int port, string password, string outFile, CancellationToken cancellationToken)
     {
+        var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
+        var databases = await GameLauncher.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken).ConfigureAwait(false);
+        if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
+        {
+            await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var tempFiles = new List<string>(databases.Count);
+        var tempOut = outFile + ".multi.tmp";
+        try
+        {
+            await using (var combined = new StreamWriter(tempOut, append: false, System.Text.Encoding.UTF8))
+            {
+                foreach (var db in databases)
+                {
+                    var part = $"{outFile}.{db}.part.tmp";
+                    tempFiles.Add(part);
+                    await RunSinglePgDumpAsync(pgDumpPath, port, password, db, part, cancellationToken).ConfigureAwait(false);
+                    await combined.WriteLineAsync($"-- HNMO_DB_BEGIN {db}").ConfigureAwait(false);
+                    using (var reader = new StreamReader(part, System.Text.Encoding.UTF8))
+                    {
+                        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+                        {
+                            await combined.WriteLineAsync(line).ConfigureAwait(false);
+                        }
+                    }
+
+                    await combined.WriteLineAsync($"-- HNMO_DB_END {db}").ConfigureAwait(false);
+                }
+            }
+
+            File.Move(tempOut, outFile, overwrite: true);
+        }
+        finally
+        {
+            TryDeleteFile(tempOut);
+            foreach (var part in tempFiles)
+            {
+                TryDeleteFile(part);
+            }
+        }
+    }
+
+    private static async Task RunSinglePgDumpAsync(string pgDumpPath, int port, string password, string database, string outFile, CancellationToken cancellationToken)
+    {
         var psi = new ProcessStartInfo(pgDumpPath)
         {
             UseShellExecute = false,
@@ -1878,14 +2105,14 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add("postgres");
         psi.ArgumentList.Add("-f");
         psi.ArgumentList.Add(outFile);
-        psi.ArgumentList.Add("hnmo");
+        psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
         await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         if (proc.ExitCode != 0)
         {
             var err = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            throw new InvalidOperationException($"pg_dump failed: {err}");
+            throw new InvalidOperationException($"pg_dump failed ({database}): {err}");
         }
     }
 

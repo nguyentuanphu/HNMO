@@ -80,5 +80,9 @@ foreach ($asset in @(
 $smokeHeaders = @{}
 $smokeTokenFile = Join-Path $PackageDir 'save\host-setup.token'
 if (Test-Path $smokeTokenFile) { $smokeHeaders['X-HNMO-Host-Token'] = (Get-Content $smokeTokenFile -Raw).Trim() }
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -Headers $smokeHeaders -TimeoutSec 5 | Out-Null
+$shutdownResp = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8080/api/control/shutdown" -Headers $smokeHeaders -TimeoutSec 25
+if (-not ($shutdownResp.ok -eq $true -and $shutdownResp.realmsSaved -eq $true -and $shutdownResp.allRealmsExited -eq $true -and $shutdownResp.databaseStopped -eq $true)) {
+    $details = $shutdownResp | ConvertTo-Json -Compress
+    throw "Clean shutdown did not confirm realmsSaved/allRealmsExited/databaseStopped: $details"
+}
 Write-Host "Windows package smoke test passed."

@@ -125,11 +125,49 @@ internal sealed class GameFiles : IDisposable
             return false;
         }
 
-        var bytes = await File.ReadAllBytesAsync(file, context.RequestAborted).ConfigureAwait(false);
-        var (offset, contentType) = Unwrap(file, bytes);
-        context.Response.ContentType = contentType;
-        context.Response.Headers.CacheControl = "public, max-age=86400";
-        await context.Response.Body.WriteAsync(bytes.AsMemory(offset), context.RequestAborted).ConfigureAwait(false);
+        var info = new FileInfo(file);
+        var etag = $"\"{info.LastWriteTimeUtc.Ticks:x}-{info.Length:x}\"";
+        context.Response.Headers.ETag = etag;
+        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
+
+        var ifNoneMatch = context.Request.Headers.IfNoneMatch;
+        for (var i = 0; i < ifNoneMatch.Count; i++)
+        {
+            var tag = ifNoneMatch[i]?.Trim();
+            if (tag == "*" || string.Equals(tag, etag, StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status304NotModified;
+                return true;
+            }
+        }
+
+        var ext = Path.GetExtension(file);
+        if (ext.Equals(".ozj", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".ozt", StringComparison.OrdinalIgnoreCase)
+            || ext.Equals(".ozp", StringComparison.OrdinalIgnoreCase))
+        {
+            var bytes = await File.ReadAllBytesAsync(file, context.RequestAborted).ConfigureAwait(false);
+            var (offset, contentType) = Unwrap(file, bytes);
+            context.Response.ContentType = contentType;
+            context.Response.ContentLength = bytes.Length - offset;
+            if (!HttpMethods.IsHead(context.Request.Method))
+            {
+                await context.Response.Body.WriteAsync(bytes.AsMemory(offset), context.RequestAborted).ConfigureAwait(false);
+            }
+
+            return true;
+        }
+
+        var plainType = ext.Equals(".tga", StringComparison.OrdinalIgnoreCase)
+            ? "image/x-tga"
+            : ContentTypes.GetValueOrDefault(ext, "application/octet-stream");
+        context.Response.ContentType = plainType;
+        context.Response.ContentLength = info.Length;
+        if (!HttpMethods.IsHead(context.Request.Method))
+        {
+            await context.Response.SendFileAsync(file, context.RequestAborted).ConfigureAwait(false);
+        }
+
         return true;
     }
 
@@ -143,7 +181,7 @@ internal sealed class GameFiles : IDisposable
             return;
         }
 
-        context.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
+        context.Response.Headers.CacheControl = "public, no-cache, must-revalidate";
         if (entry.Compression == HpkCompression.Zstd)
         {
             context.Response.Headers.Append("Vary", "Accept-Encoding");
@@ -194,13 +232,16 @@ internal sealed class GameFiles : IDisposable
         var rangeLength = totalLength;
         var isPartial = false;
 
-        if (rangeHeader is { Unit.Value: "bytes", Ranges.Count: 1 })
+        var ifRange = context.Request.Headers.IfRange.ToString().Trim();
+        var ifRangeMatches = string.IsNullOrEmpty(ifRange) || string.Equals(ifRange, etag, StringComparison.Ordinal);
+
+        if (ifRangeMatches && rangeHeader is { Unit.Value: "bytes", Ranges.Count: 1 })
         {
             var range = rangeHeader.Ranges.First();
-            if (totalLength == 0)
+            if (totalLength == 0 || (!range.From.HasValue && !range.To.HasValue))
             {
                 context.Response.StatusCode = StatusCodes.Status416RangeNotSatisfiable;
-                context.Response.Headers.ContentRange = "bytes */0";
+                context.Response.Headers.ContentRange = $"bytes */{totalLength}";
                 return;
             }
 
@@ -484,6 +525,11 @@ internal sealed class GameFiles : IDisposable
             if (part is "." or ".." || part.Contains('\\'))
             {
                 return null;
+            }
+
+            if (this._directories.Count > 4096)
+            {
+                this._directories.Clear();
             }
 
             var entries = this._directories.GetOrAdd(current, ListDirectory);

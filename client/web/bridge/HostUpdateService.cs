@@ -79,7 +79,7 @@ internal sealed class HostUpdateService
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private bool _started;
+    private int _started;
 
     /// <summary>Initializes a new instance of the <see cref="HostUpdateService"/> class.</summary>
     /// <param name="saveDir">The save folder.</param>
@@ -151,7 +151,17 @@ internal sealed class HostUpdateService
     /// <returns>The view.</returns>
     public HostUpdateView View()
     {
-        var state = Load(this.StatePath);
+        this._gate.Wait();
+        HostUpdateState state;
+        try
+        {
+            state = Load(this.StatePath);
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+
         var (quiet, zone) = this._settings();
         var current = this._actions.CurrentVersion;
         string? Local(DateTime? utc) => utc is { } value ? HostUpdatePlanner.FormatLocal(value, zone) : null;
@@ -222,12 +232,11 @@ internal sealed class HostUpdateService
     /// <param name="stopping">Ends the loop.</param>
     public void Start(TimeSpan interval, CancellationToken stopping)
     {
-        if (this._started)
+        if (Interlocked.Exchange(ref this._started, 1) != 0)
         {
             return;
         }
 
-        this._started = true;
         _ = Task.Run(async () =>
         {
             var atStart = true;

@@ -31,7 +31,7 @@
 </section>
 
 @code {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(25) };
     private bool _confirmStop;
     private bool _stopped;
 
@@ -76,11 +76,47 @@
                 return;
             }
 
-            this.ToastService.ShowError(L($"The launcher answered {(int)response.StatusCode}.", $"Chương trình khởi động trả lời {(int)response.StatusCode}."));
+            var errorMessage = await TryReadErrorMessageAsync(response).ConfigureAwait(true);
+            this.ToastService.ShowError(errorMessage ?? L($"The launcher answered {(int)response.StatusCode}.", $"Chương trình khởi động trả lời {(int)response.StatusCode}."));
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             this.ToastService.ShowError(L("The launcher didn't answer (is HNMO started from its folder?).", "Chương trình khởi động không trả lời (HNMO có được mở từ thư mục của nó không?)."));
         }
+    }
+
+    private static async Task<string?> TryReadErrorMessageAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync().ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            if (isVi && root.TryGetProperty("summaryVi", out var vi) && vi.ValueKind == System.Text.Json.JsonValueKind.String && vi.GetString() is { Length: > 0 } viText)
+            {
+                return viText;
+            }
+
+            if (root.TryGetProperty("summaryEn", out var en) && en.ValueKind == System.Text.Json.JsonValueKind.String && en.GetString() is { Length: > 0 } enText)
+            {
+                return enText;
+            }
+
+            if (root.TryGetProperty("message", out var msg) && msg.ValueKind == System.Text.Json.JsonValueKind.String && msg.GetString() is { Length: > 0 } msgText)
+            {
+                return msgText;
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+        }
+
+        return null;
     }
 }
