@@ -392,7 +392,8 @@ export async function verifyWindowLifecycleAndClose(
       innerHeight: window.innerHeight,
       scrollWidth: document.documentElement.scrollWidth,
       suppressionActive,
-      hudSuppressed: checkSuppressed('#touchFight') && checkSuppressed('#touchBar') && checkSuppressed('#mobileHud .mh-left-cluster'),
+      // mobileHud.ts & touchControls.ts keep #touchBar toggleable while suppressing #touchFight, #touchMore, and mobile HUD clusters.
+      hudSuppressed: checkSuppressed('#touchFight') && checkSuppressed('#touchMore') && checkSuppressed('#mobileHud .mh-right-tools') && checkSuppressed('#mobileHud .mh-left-cluster'),
     };
   }, { hostSel: opts.hostSelector ?? null, panelSel: opts.panelSelector });
 
