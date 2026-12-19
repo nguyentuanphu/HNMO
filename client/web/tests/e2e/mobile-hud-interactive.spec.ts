@@ -233,13 +233,14 @@ async function runMobileLandscapeControlSweep(
       // Keep default true if settings probe unavailable.
     }
     const cls = document.body.classList;
+    const cs = (window as unknown as LiveGameWindow).__game.cashShop;
     return {
       noCashShop: cls.contains('hnmo-no-cash-shop'),
       noVip: cls.contains('hnmo-no-vip') || !vipEnabled,
       noMuHelper: cls.contains('hnmo-no-mu-helper'),
       noEscrow: cls.contains('hnmo-no-escrow'),
       isClassicBody: cls.contains('hnmo-classic-realm'),
-      hasCashShopScript: Boolean((window as unknown as LiveGameWindow).__game.cashShop?.script),
+      hasCashShopAvailable: Boolean(cs?.available ?? cs?.script),
     };
   }, vipSettingsUrl);
 
@@ -261,7 +262,7 @@ async function runMobileLandscapeControlSweep(
     await expect(page.locator('#mobileAutoToggle')).toBeHidden();
   }
 
-  if (compat.seasonColumn === 'classic' || realmFlags.noCashShop || !realmFlags.hasCashShopScript) {
+  if (compat.seasonColumn === 'classic' || realmFlags.noCashShop || !realmFlags.hasCashShopAvailable) {
     await assertTargetUnoccludedAndTap(page, { selector: menuBtnSelector, label: 'Open Menu Trade group (no-shop)' });
     await expect(page.locator('#mobileHudSheet')).toBeVisible({ timeout: 15_000 });
     await assertTargetUnoccludedAndTap(page, {

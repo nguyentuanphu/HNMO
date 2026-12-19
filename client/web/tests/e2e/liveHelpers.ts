@@ -227,6 +227,7 @@ export interface LiveGameState {
     leave(index: number): void;
   };
   cashShop?: {
+    available?: boolean;
     coins: { wCoinC: number; wCoinP: number; goblinPoints: number };
     script?: {
       zones(): readonly unknown[];
