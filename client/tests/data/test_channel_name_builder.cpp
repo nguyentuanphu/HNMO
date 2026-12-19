@@ -304,10 +304,13 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
     REQUIRE(cases.is_array());
     REQUIRE(cases.size() >= 14);
 
+    CHECK(Data::ServerList::MaxServerGroupNameLength >= 64);
+
     std::set<std::string> realms;
     std::set<std::string> langs;
     bool hasHostOverride = false;
     bool hasUnsetFallback = false;
+    bool hasLongVietnamese = false;
 
     for (const auto& entry : cases)
     {
@@ -341,10 +344,17 @@ TEST_CASE("ChannelNameBuilder: shared server/channel formatting matches web fixt
             hasHostOverride = true;
         else if (expected.rfind("World 1", 0) == 0)
             hasUnsetFallback = true;
+        if (entry.value("lang", std::string{}) == "vi" && groupName.size() > 32)
+        {
+            std::string trimmed = groupName;
+            CHECK_FALSE(Core::Text::CutToUtf16Length(trimmed, Data::ServerList::MaxServerGroupNameLength));
+            hasLongVietnamese = true;
+        }
     }
 
     CHECK(realms == std::set<std::string>{"s6", "s9", "arena", "classic"});
     CHECK(langs == std::set<std::string>{"en", "vi"});
     CHECK(hasHostOverride);
     CHECK(hasUnsetFallback);
+    CHECK(hasLongVietnamese);
 }

@@ -156,6 +156,18 @@
     "expected": "Cổ điển 0.97d-1 (PvP) 30%"
   },
   {
+    "id": "classic-vi-long-host-override",
+    "realm": "classic",
+    "lang": "vi",
+    "groupName": "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)",
+    "channel": 1,
+    "description": "",
+    "vip": false,
+    "pvp": false,
+    "load": 12,
+    "expected": "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)-1 (Non-PvP) 12%"
+  },
+  {
     "id": "classic-unset-fallback",
     "realm": "classic",
     "lang": "vi",

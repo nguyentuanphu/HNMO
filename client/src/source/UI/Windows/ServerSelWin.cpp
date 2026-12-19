@@ -130,6 +130,8 @@ const char* RealmSwitchingStatusText(GameLogic::SeasonNine::RealmKey realm)
         return vi ? "Đang chuyển Season 9..." : "Switching to Season 9...";
     case RealmKey::Arena:
         return vi ? "Đang chuyển Arena..." : "Switching to Arena...";
+    case RealmKey::Classic:
+        return vi ? "Đang chuyển Cổ điển 0.97d..." : "Switching to Classic 0.97d...";
     case RealmKey::SeasonSix:
     default:
         return vi ? "Đang chuyển Season 6.3..." : "Switching to Season 6.3...";
@@ -258,10 +260,7 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
                         if (GameLogic::SeasonNine::IsRealmSupportedOnDesktop(job->targetRealm) &&
                             GameLogic::SeasonNine::CanDialRealm(discovery, job->targetRealm))
                         {
-                            const std::string dataPath =
-                                (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
-                                    ? "/website/data/s9"
-                                    : "/website/data";
+                            const std::string dataPath(GameLogic::SeasonNine::WebsiteDataPathForRealm(job->targetRealm));
                             const auto dataResp = fetch(job->endpoint.BaseUrl() + dataPath, 2500);
                             if (!dataResp.ok)
                             {
@@ -272,8 +271,8 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
                             else
                             {
                                 auto snap = GameLogic::SeasonNine::ParseWebsiteDataJson(dataResp.body);
-                                const std::string expectedSeason =
-                                    (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine) ? "s9" : "s6";
+                                const std::string_view expectedSeason =
+                                    GameLogic::SeasonNine::SeasonKeyForRealm(job->targetRealm);
                                 bool seasonMatches = snap.ok;
                                 if (seasonMatches)
                                 {
@@ -667,8 +666,27 @@ void CServerSelWin::Show(bool bShow)
         m_fitPending = true;
 }
 
+void CServerSelWin::SyncHostWorldNamesFromCache()
+{
+    if (g_ServerListManager == nullptr)
+        return;
+    const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+    const GameLogic::SeasonNine::RealmKey realm = cache.ActiveRealm();
+    const auto snapshot = cache.GetWebsiteData(realm);
+    if (!snapshot.has_value() || !snapshot->ok)
+    {
+        g_ServerListManager->ClearHostWorldNames();
+        return;
+    }
+    const char* localeRaw = I18N::GetCurrentLocale();
+    const std::string_view locale = localeRaw != nullptr ? std::string_view(localeRaw) : std::string_view("en");
+    g_ServerListManager->SetHostWorldNames(GameLogic::SeasonNine::BuildHostWorldGroupNames(
+        *snapshot, locale, GameLogic::SeasonNine::SeasonKeyForRealm(realm)));
+}
+
 void CServerSelWin::UpdateDisplay()
 {
+    SyncHostWorldNamesFromCache();
     auto& model = m_RmlView.GetModel();
 
     model.realms.clear();
@@ -676,10 +694,11 @@ void CServerSelWin::UpdateDisplay()
     if (cache.Discovery().ok)
     {
         struct RealmMeta { GameLogic::SeasonNine::RealmKey realm; const char* key; const char* label; };
-        constexpr std::array<RealmMeta, 3> kRealms{{
+        const std::array<RealmMeta, 4> kRealms{{
             {GameLogic::SeasonNine::RealmKey::SeasonSix, "s6", "Season 6.3"},
             {GameLogic::SeasonNine::RealmKey::SeasonNine, "s9", "Season 9"},
             {GameLogic::SeasonNine::RealmKey::Arena, "arena", "Arena"},
+            {GameLogic::SeasonNine::RealmKey::Classic, "classic", IsVietnameseLocale() ? "Cổ điển 0.97d" : "Classic 0.97d"},
         }};
         // Only the realms this client can enter: no Arena tab in this release, also when the server runs one.
         const auto shownRealms = GameLogic::SeasonNine::RealmTabsToShow(cache.Discovery());
@@ -1000,6 +1019,11 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         targetRealm = RealmKey::Arena;
         fallbackPort = 44606;
     }
+    else if (realmKey == "classic")
+    {
+        targetRealm = RealmKey::Classic;
+        fallbackPort = 44706;
+    }
     else
     {
         return false;
@@ -1196,6 +1220,7 @@ bool CServerSelWin::Update()
                     {
                         cache.SwitchRealm(job->targetRealm, job->connectPort);
                         cache.SetDiscovery(job->discovery);
+                        g_ServerListManager->ClearHostWorldNames();
                         StartLauncherInfoTitleFetch(job->endpoint, cache.Generation());
                     }
                     else if (!GameLogic::SeasonNine::CanDialRealm(job->discovery, cache.ActiveRealm()))
@@ -1207,6 +1232,7 @@ bool CServerSelWin::Update()
                             g_ServerPort = preferredPort;
                             cache.SwitchRealm(*preferred, preferredPort);
                             cache.SetDiscovery(job->discovery);
+                            g_ServerListManager->ClearHostWorldNames();
                             QueueThemeForRealm(*preferred);
                             if (portChanged && SocketClient != nullptr)
                             {
@@ -1279,6 +1305,7 @@ bool CServerSelWin::Update()
                         DeleteSocket();
                     }
                     g_ServerListManager->Release();
+                    g_ServerListManager->ClearHostWorldNames();
                     m_iSelectServerBtnIndex = -1;
                     m_pSelectServerGroup = nullptr;
 
