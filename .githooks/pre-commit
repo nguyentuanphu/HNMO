@@ -349,7 +349,23 @@ const PUBLIC_IP_ALLOWLIST = [
   { relPath: "server/tests/HNMO.Network.Tests/IpAddressResolverFactoryTests.cs", ip: ip4(1, 2, 3, 4) },
   { relPath: "server/tests/HNMO.Tests/AccountSafetyTest.cs", ip: ip4(1, 2, 3, 4) },
   { relPath: "server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", ip: ip4(100, 63, 255, 255) },
-  { relPath: "server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", ip: ip4(100, 128, 0, 0) }
+  { relPath: "server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", ip: ip4(100, 128, 0, 0) },
+  // Cloudflare published IPv4 proxy ranges for HNMO_TRUST_CLOUDFLARE forwarded headers
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(173, 245, 48, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(103, 21, 244, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(103, 22, 200, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(103, 31, 4, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(141, 101, 64, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(108, 162, 192, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(190, 93, 240, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(188, 114, 96, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(197, 234, 240, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(198, 41, 128, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(162, 158, 0, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(104, 16, 0, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(104, 24, 0, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(172, 64, 0, 0) },
+  { relPath: "client/web/bridge/Program.cs", ip: ip4(131, 0, 72, 0) }
 ];
 
 const K5_STRUCTURAL_NAMES = new Set([".gitignore", ".gitmodules", "package-lock.json"]);
