@@ -27,6 +27,7 @@ using HNMO.Persistence.AdminAuth;
 /// <param name="rows">Optional isolated moderation row store (defaults to shared host row store).</param>
 /// <param name="activity">Optional isolated Activity Log callback.</param>
 /// <param name="writeSettings">Optional read-only write protection settings.</param>
+/// <param name="sharedPersistence">Optional shared-account persistence provider (<c>hnmo</c>).</param>
 public sealed class BanAdminOperations(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
@@ -35,14 +36,31 @@ public sealed class BanAdminOperations(
     TimeProvider clock,
     IHnmoPlayerStateRowBackend? rows = null,
     Action<ActivityLogEntry>? activity = null,
-    AdminWriteSettings? writeSettings = null)
+    AdminWriteSettings? writeSettings = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null)
 {
     private readonly IHnmoPlayerStateRowBackend? _injectedRows = rows;
     private IHnmoPlayerStateRowBackend? _rows = rows;
 
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence, this._injectedRows);
+
     private IHnmoPlayerStateRowBackend Rows => this._rows ??= HnmoPlayerStateRowStoreRegistry.GetBackend(Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName));
 
+    private IHnmoPlayerStateRowBackend SharedRows => this._injectedRows
+        ?? this.SharedPersistence.RowBackend
+        ?? (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+            ? throw new InvalidOperationException("Shared row backend is unavailable on secondary realms; refusing fallback to realm store.")
+            : this.Rows);
+
     private BanManagerService Service => new(this.Rows);
+
+    private BanManagerService SharedService => new(this.SharedRows);
+
+    private static bool IsSharedKind(BanTargetKind kind)
+        => kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.NetworkBan or BanTargetKind.DeviceBan;
+
+    private BanManagerService ServiceFor(BanTargetKind kind)
+        => this._injectedRows is null && IsSharedKind(kind) ? this.SharedService : this.Service;
 
     /// <summary>Searches moderation records with optional text, type, and active filter.</summary>
     /// <param name="query">Search text.</param>
@@ -65,7 +83,7 @@ public sealed class BanAdminOperations(
             AdminRoles.Viewer,
             "moderation_search",
             new { query, kind = kindFilter?.ToString(), activeOnly, offset, limit },
-            _ => ValueTask.FromResult(this.Service.Search(query, kindFilter, activeOnly, clock.GetUtcNow().UtcDateTime, offset, limit)),
+            _ => ValueTask.FromResult(this.SearchCombined(query, kindFilter, activeOnly, clock.GetUtcNow().UtcDateTime, offset, limit)),
             cancellationToken);
 
     /// <summary>Issues a timed or permanent account/character ban, chat mute, or salted network/device ban.</summary>
@@ -116,9 +134,10 @@ public sealed class BanAdminOperations(
                     }
 
                     var cfg = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                    using var context = persistence.CreateNewPlayerContext(cfg);
                     if (kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute)
                     {
+                        var shared = this.SharedPersistence;
+                        using var context = shared.CreateNewPlayerContext(cfg);
                         var account = await context.GetAccountByLoginNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false)
                             ?? throw new AdminOperationException($"Account '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
                         canonicalTarget = account.LoginName;
@@ -140,10 +159,28 @@ public sealed class BanAdminOperations(
                                 }
 
                                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                                    persistence,
+                                    shared,
+                                    cfg,
+                                    account.LoginName,
+                                    shadow =>
+                                    {
+                                        if (kind == BanTargetKind.AccountBan)
+                                        {
+                                            shadow.State = account.State;
+                                        }
+                                        else
+                                        {
+                                            shadow.ChatBanUntil = account.ChatBanUntil;
+                                        }
+                                    },
+                                    cancellationToken).ConfigureAwait(false);
                             }).ConfigureAwait(false);
                     }
                     else
                     {
+                        using var context = persistence.CreateNewPlayerContext(cfg);
                         var owner = await context.GetAccountByCharacterNameAsync(canonicalTarget, cancellationToken).ConfigureAwait(false);
                         var character = owner?.Characters.FirstOrDefault(c => c.Name.Equals(canonicalTarget, StringComparison.OrdinalIgnoreCase))
                             ?? throw new AdminOperationException($"Character '{canonicalTarget}' not found.", AdminOperationErrorKind.InvalidInput);
@@ -168,7 +205,7 @@ public sealed class BanAdminOperations(
                 BanRecord created;
                 try
                 {
-                    created = this.Service.Issue(kind, canonicalTarget, reasonEn, reasonVi, actor.Id, now, expiresAtUtc);
+                    created = this.ServiceFor(kind).Issue(kind, canonicalTarget, reasonEn, reasonVi, actor.Id, now, expiresAtUtc);
                 }
                 catch (ArgumentException ex)
                 {
@@ -203,15 +240,14 @@ public sealed class BanAdminOperations(
             {
                 AccountWriteOperations.ValidateReason(unbanReason);
                 var now = clock.GetUtcNow().UtcDateTime;
-                var updated = this.Service.Lift(recordId, actor.Id, unbanReason, now)
+                var updated = this.LiftRecord(recordId, actor.Id, unbanReason, now)
                     ?? throw new AdminOperationException("Moderation record not found.", AdminOperationErrorKind.InvalidInput);
 
                 if (updated.Kind is BanTargetKind.AccountBan or BanTargetKind.AccountMute or BanTargetKind.CharacterBan)
                 {
                     var cfg = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                    using var context = persistence.CreateNewPlayerContext(cfg);
                     if (updated.Kind == BanTargetKind.AccountBan
-                        && !this.Service.HasOtherActiveAccountBan(updated.TargetDisplay, now))
+                        && !this.ServiceFor(updated.Kind).HasOtherActiveAccountBan(updated.TargetDisplay, now))
                     {
                         await TryMutateOfflineAccountAsync(
                             login,
@@ -219,6 +255,8 @@ public sealed class BanAdminOperations(
                             cancellationToken,
                             async () =>
                             {
+                                var shared = this.SharedPersistence;
+                                using var context = shared.CreateNewPlayerContext(cfg);
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } account
                                     && account.State is AccountState.Banned or AccountState.TemporarilyBanned)
                                 {
@@ -229,6 +267,13 @@ public sealed class BanAdminOperations(
 
                                     account.State = AccountState.Normal;
                                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                                        persistence,
+                                        shared,
+                                        cfg,
+                                        account.LoginName,
+                                        shadow => shadow.State = AccountState.Normal,
+                                        cancellationToken).ConfigureAwait(false);
                                 }
                             }).ConfigureAwait(false);
                     }
@@ -240,27 +285,39 @@ public sealed class BanAdminOperations(
                             cancellationToken,
                             async () =>
                             {
+                                var shared = this.SharedPersistence;
+                                using var context = shared.CreateNewPlayerContext(cfg);
                                 if (await context.GetAccountByLoginNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } mutedAccount)
                                 {
                                     mutedAccount.ChatBanUntil = null;
                                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                    await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                                        persistence,
+                                        shared,
+                                        cfg,
+                                        mutedAccount.LoginName,
+                                        shadow => shadow.ChatBanUntil = null,
+                                        cancellationToken).ConfigureAwait(false);
                                 }
                             }).ConfigureAwait(false);
                     }
-                    else if (updated.Kind == BanTargetKind.CharacterBan
-                        && await context.GetAccountByCharacterNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } owner
-                        && owner.Characters.FirstOrDefault(c => c.Name.Equals(updated.TargetDisplay, StringComparison.OrdinalIgnoreCase)) is { } character
-                        && character.CharacterStatus == CharacterStatus.Banned)
+                    else if (updated.Kind == BanTargetKind.CharacterBan)
                     {
-                        await TryMutateOfflineAccountAsync(
-                            login,
-                            owner.LoginName,
-                            cancellationToken,
-                            async () =>
-                            {
-                                character.CharacterStatus = CharacterStatus.Normal;
-                                await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                            }).ConfigureAwait(false);
+                        using var context = persistence.CreateNewPlayerContext(cfg);
+                        if (await context.GetAccountByCharacterNameAsync(updated.TargetDisplay, cancellationToken).ConfigureAwait(false) is { } owner
+                            && owner.Characters.FirstOrDefault(c => c.Name.Equals(updated.TargetDisplay, StringComparison.OrdinalIgnoreCase)) is { } character
+                            && character.CharacterStatus == CharacterStatus.Banned)
+                        {
+                            await TryMutateOfflineAccountAsync(
+                                login,
+                                owner.LoginName,
+                                cancellationToken,
+                                async () =>
+                                {
+                                    character.CharacterStatus = CharacterStatus.Normal;
+                                    await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                                }).ConfigureAwait(false);
+                        }
                     }
                 }
 
@@ -268,6 +325,43 @@ public sealed class BanAdminOperations(
                 return updated;
             },
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private (IReadOnlyList<BanRecord> Items, int Total) SearchCombined(
+        string? query,
+        BanTargetKind? kindFilter,
+        bool activeOnly,
+        DateTime nowUtc,
+        int offset,
+        int limit)
+    {
+        if (this._injectedRows is not null || ReferenceEquals(this.SharedRows, this.Rows))
+        {
+            return this.Service.Search(query, kindFilter, activeOnly, nowUtc, offset, limit);
+        }
+
+        var sharedMatches = this.SharedService.Search(query, kindFilter, activeOnly, nowUtc, 0, 200).Items;
+        var realmMatches = this.Service.Search(query, kindFilter, activeOnly, nowUtc, 0, 200).Items;
+        var combined = sharedMatches
+            .Concat(realmMatches)
+            .GroupBy(r => r.Id, StringComparer.Ordinal)
+            .Select(g => g.First())
+            .OrderByDescending(r => r.CreatedAtUtc)
+            .ToArray();
+        var boundedOffset = Math.Max(0, offset);
+        var boundedLimit = Math.Clamp(limit, 1, 200);
+        return (combined.Skip(boundedOffset).Take(boundedLimit).ToArray(), combined.Length);
+    }
+
+    private BanRecord? LiftRecord(string recordId, string actorId, string unbanReason, DateTime nowUtc)
+    {
+        if (this._injectedRows is null && !ReferenceEquals(this.SharedRows, this.Rows)
+            && this.SharedService.Lift(recordId, actorId, unbanReason, nowUtc) is { } sharedUpdated)
+        {
+            return sharedUpdated;
+        }
+
+        return this.Service.Lift(recordId, actorId, unbanReason, nowUtc);
     }
 
     private static async ValueTask TryMutateOfflineAccountAsync(

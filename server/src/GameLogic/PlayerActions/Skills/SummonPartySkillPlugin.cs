@@ -44,7 +44,7 @@ public class SummonPartySkillPlugin : TargetedSkillPluginBase
         var cancellationTokenSource = new SkillCancellationTokenSource();
         player.SkillCancelTokenSource = cancellationTokenSource;
 
-        _ = Task.Run(() => this.RunSummonPartyAsync(player, cancellationTokenSource));
+        _ = DetachedTask.Run(() => this.RunSummonPartyAsync(player, cancellationTokenSource).AsTask());
     }
 
     /// <summary>

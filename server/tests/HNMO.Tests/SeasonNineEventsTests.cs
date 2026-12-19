@@ -5,9 +5,25 @@
 namespace HNMO.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.Items;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.NPC;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using MonsterDefinition = HNMO.Persistence.BasicModel.MonsterDefinition;
+using GameMapDefinition = HNMO.Persistence.BasicModel.GameMapDefinition;
+using CharacterClass = HNMO.Persistence.BasicModel.CharacterClass;
+using ItemDefinition = HNMO.Persistence.BasicModel.ItemDefinition;
+using PlugInConfiguration = HNMO.PlugIns.PlugInConfiguration;
 
 /// <summary>
 /// Unit tests for <see cref="SeasonNineEventsEngine"/>, <see cref="SeasonNineEventsStore"/>, and default suite config.
@@ -98,5 +114,301 @@ public class SeasonNineEventsTests
                 File.Delete(path);
             }
         }
+    }
+
+    /// <summary>Verifies clearing Acheron Guardian obelisks and defenders delivers configured rewards and records victory history.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task AcheronGuardian_ClearingObelisksAndDefenders_DeliversRewardsAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-ach-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                FileName = path,
+                AcheronGuardianRewardZen = 2_500_000,
+                AcheronGuardianRewardCoins = 0,
+                AcheronGuardianRewardItemGroup = 12,
+                AcheronGuardianRewardItemNumber = 212,
+            };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [92, 96]).ConfigureAwait(false);
+            await hero.WarpToAsync(new ExitGate { Map = context.Configuration.Maps.First(m => m.Number == 92), X1 = 85, X2 = 85, Y1 = 45, Y2 = 45 }).ConfigureAwait(false);
+
+            var result = await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], "acheron").ConfigureAwait(false);
+            Assert.That(result, Is.EqualTo("Ok"));
+            Assert.That(plugIn.IsEventLive("acheron"), Is.True);
+
+            var spawned = CollectMonsters(context, [92, 96]);
+            Assert.That(spawned, Is.Not.Empty);
+
+            foreach (var mob in spawned)
+            {
+                await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plugIn.IsEventLive("acheron"), Is.False);
+                Assert.That(hero.Money, Is.EqualTo(2_500_000));
+                Assert.That(hero.Inventory!.Items.Any(i => i.Definition?.Group == 12 && i.Definition.Number == 212), Is.True);
+                Assert.That(SeasonNineEventsStore.Open(path).Snapshot().History.Any(h => h.EventKey == "acheron" && h.Summary.Contains("Victory")), Is.True);
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>Verifies clearing Arca Battle obelisks and elementals awards the winning guild/scorer.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ArcaBattle_ClearingMobs_DeliversWinnerRewardsAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-arca-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                FileName = path,
+                ArcaBattleWinnerZen = 3_000_000,
+                ArcaBattleWinnerCoins = 0,
+            };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [92, 96]).ConfigureAwait(false);
+
+            Assert.That(await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], "arca").ConfigureAwait(false), Is.EqualTo("Ok"));
+
+            var spawned = CollectMonsters(context, [92, 96]);
+            Assert.That(spawned, Is.Not.Empty);
+            foreach (var mob in spawned)
+            {
+                await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plugIn.IsEventLive("arca"), Is.False);
+                Assert.That(hero.Money, Is.EqualTo(3_000_000));
+                Assert.That(SeasonNineEventsStore.Open(path).Snapshot().History.Any(h => h.EventKey == "arca" && h.Summary.Contains("Conquered")), Is.True);
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>Verifies Chaos Castle Survival shrinks outer players, resolves Final stage, and delivers Gift 14:257 + Badge 13:276.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ChaosCastleSurvival_ShrinksAndDeliversFinalStageGiftAndBadgeAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-ccs-{Guid.NewGuid():N}.json");
+        try
+        {
+            var finalUtc = new DateTime(2026, 11, 21, 10, 15, 0, DateTimeKind.Utc);
+            var currentUtc = finalUtc;
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                TimeZone = "UTC",
+                FileName = path,
+                ChaosCastleSurvivalFinalDay = 21,
+                ChaosCastleSurvivalDurationMinutes = 10,
+                ChaosCastleSurvivalDailyTimes = [],
+                ChaosCastleSurvivalWinnerZen = 4_000_000,
+                ChaosCastleSurvivalWinnerCoins = 0,
+                ChaosCastleSurvivalFinalAwardItemGroup = 13,
+                ChaosCastleSurvivalFinalAwardItemNumber = 276,
+            };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [97]).ConfigureAwait(false);
+            plugIn.UtcNow = () => currentUtc;
+
+            var outsider = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+            outsider.Account!.IsBot = false;
+            outsider.SelectedCharacter!.Name = "EdgeVictim";
+            await context.AddPlayerAsync(outsider).ConfigureAwait(false);
+
+            var map97 = context.Configuration.Maps.First(m => m.Number == 97);
+            await hero.WarpToAsync(new ExitGate { Map = map97, X1 = 33, X2 = 33, Y1 = 91, Y2 = 91 }).ConfigureAwait(false);
+            await hero.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+            await outsider.WarpToAsync(new ExitGate { Map = map97, X1 = 60, X2 = 60, Y1 = 91, Y2 = 91 }).ConfigureAwait(false);
+            await outsider.ClientReadyAfterMapChangeAsync().ConfigureAwait(false);
+
+            Assert.That(await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], "ccs").ConfigureAwait(false), Is.EqualTo("Ok"));
+
+            // Advance 8 minutes (80% elapsed -> stage 3 safeRadius 8): outsider at (60,91) is eliminated and warped to Lorencia.
+            currentUtc = finalUtc.AddMinutes(8);
+            plugIn.ForceStart();
+            await plugIn.ExecuteTaskAsync((GameContext)context).ConfigureAwait(false);
+            Assert.That(outsider.SelectedCharacter!.CurrentMap!.Number, Is.Zero, "player outside shrinking safe radius is eliminated to map 0");
+            Assert.That(outsider.CurrentMap, Is.Null, "eliminated player was removed from Chaos Castle Survival map");
+
+            // Hero clears all CCS monsters and wins Final stage rewards.
+            var mobs = CollectMonsters(context, [97]);
+            Assert.That(mobs, Is.Not.Empty);
+            foreach (var mob in mobs)
+            {
+                await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plugIn.IsEventLive("ccs"), Is.False);
+                Assert.That(hero.Money, Is.EqualTo(4_000_000));
+                Assert.That(hero.Inventory!.Items.Any(i => i.Definition?.Group == 14 && i.Definition.Number == 257), Is.True, "Final stage Gift of High Knights (14:257)");
+                Assert.That(hero.Inventory!.Items.Any(i => i.Definition?.Group == 13 && i.Definition.Number == 276), Is.True, "Champion Badge (13:276)");
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    /// <summary>Verifies Tormented Square advances waves sequentially and delivers rewards on final wave clear.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task TormentedSquare_AdvancesWavesAndDeliversRewardsAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"hnmo-s9e-tsq-{Guid.NewGuid():N}.json");
+        try
+        {
+            var cfg = new SeasonNineEventsConfiguration
+            {
+                Enabled = true,
+                FileName = path,
+                TormentedSquareRoundsCount = 3,
+                TormentedSquareWinnerZen = 5_000_000,
+                TormentedSquareWinnerCoins = 0,
+            };
+            var (context, plugIn, hero) = await CreateEventTestHarnessAsync(cfg, [102]).ConfigureAwait(false);
+            var map102 = context.Configuration.Maps.First(m => m.Number == 102);
+            await hero.WarpToAsync(new ExitGate { Map = map102, X1 = 127, X2 = 127, Y1 = 128, Y2 = 128 }).ConfigureAwait(false);
+
+            Assert.That(await SeasonNineEventsPlugIn.TriggerEventNowAsync([context], "tsquare").ConfigureAwait(false), Is.EqualTo("Ok"));
+
+            for (var round = 1; round <= 3; round++)
+            {
+                var expectedMobId = SeasonNineEventsEngine.TormentedSquareRounds[round - 1].MonsterNumber;
+                var roundMobs = CollectMonsters(context, [102]).Where(m => m.Definition.Number == expectedMobId).ToList();
+                Assert.That(roundMobs, Is.Not.Empty, $"Expected wave {round} monster {expectedMobId}");
+                foreach (var mob in roundMobs)
+                {
+                    await plugIn.AttackableGotKilledAsync(mob, hero).ConfigureAwait(false);
+                }
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plugIn.IsEventLive("tsquare"), Is.False);
+                Assert.That(hero.Money, Is.EqualTo(5_000_000));
+                Assert.That(SeasonNineEventsStore.Open(path).Snapshot().History.Any(h => h.EventKey == "tsquare" && h.Summary.Contains("Cleared 3 waves")), Is.True);
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    private static async Task<(IGameContext Context, SeasonNineEventsPlugIn PlugIn, Player Hero)> CreateEventTestHarnessAsync(
+        SeasonNineEventsConfiguration cfg,
+        params short[] mapNumbers)
+    {
+        var plugInCfg = new PlugInConfiguration
+        {
+            TypeId = typeof(SeasonNineEventsPlugIn).GUID,
+            IsActive = true,
+            CustomConfiguration = JsonSerializer.Serialize(cfg),
+        };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        foreach (var mapNum in mapNumbers)
+        {
+            if (context.Configuration.Maps.All(m => m.Number != mapNum))
+            {
+                context.Configuration.Maps.Add(new GameMapDefinition
+                {
+                    Number = mapNum,
+                    Name = $"Map{mapNum}",
+                    TerrainData = new byte[ushort.MaxValue + 3],
+                });
+            }
+        }
+
+        var monsterIds = new HashSet<short>([598, 644, 645]);
+        foreach (var id in SeasonNineEventsEngine.AcheronGuardianMonsterIds.Take(3))
+        {
+            monsterIds.Add(id);
+        }
+
+        foreach (var id in SeasonNineEventsEngine.ArcaBattleMonsterIds.Take(3))
+        {
+            monsterIds.Add(id);
+        }
+
+        foreach (var round in SeasonNineEventsEngine.TormentedSquareRounds.Take(3))
+        {
+            monsterIds.Add(round.MonsterNumber);
+        }
+
+        foreach (var mobId in monsterIds)
+        {
+            context.Configuration.Monsters.Add(new MonsterDefinition
+            {
+                Number = mobId,
+                Designation = $"Mob{mobId}",
+                ObjectKind = NpcObjectKind.Monster,
+            });
+        }
+
+        context.Configuration.Items.Add(new ItemDefinition { Group = 12, Number = 212, Name = "Arca's Prophecy", Width = 1, Height = 1, MaximumItemLevel = 15, Durability = 1 });
+        context.Configuration.Items.Add(new ItemDefinition { Group = 14, Number = 254, Name = "Gift of Henchmen", Width = 1, Height = 1, MaximumItemLevel = 0, Durability = 1 });
+        context.Configuration.Items.Add(new ItemDefinition { Group = 14, Number = 256, Name = "Gift of Knights", Width = 1, Height = 1, MaximumItemLevel = 0, Durability = 1 });
+        context.Configuration.Items.Add(new ItemDefinition { Group = 14, Number = 257, Name = "Gift of High Knights", Width = 1, Height = 1, MaximumItemLevel = 0, Durability = 1 });
+        context.Configuration.Items.Add(new ItemDefinition { Group = 13, Number = 276, Name = "Conqueror's Badge", Width = 1, Height = 1, MaximumItemLevel = 0, Durability = 1 });
+
+        var plugIn = SeasonNineEventsPlugIn.Get(context)!;
+        plugIn.IsSeasonNineRealm = () => true;
+
+        var hero = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
+        hero.Account!.LoginName = "s9_hero_acc";
+        hero.Account.IsBot = false;
+        hero.SelectedCharacter!.Name = "S9Hero";
+        hero.IsAlive = true;
+        await context.AddPlayerAsync(hero).ConfigureAwait(false);
+        return (context, plugIn, hero);
+    }
+
+    private static List<Monster> CollectMonsters(IGameContext context, params short[] mapNumbers)
+    {
+        var result = new List<Monster>();
+        foreach (var num in mapNumbers)
+        {
+            var map = context.GetMapAsync((ushort)num).AsTask().GetAwaiter().GetResult();
+            if (map is null)
+            {
+                continue;
+            }
+
+            result.AddRange(map.GetAttackableNpcs().OfType<Monster>());
+        }
+
+        return result;
     }
 }

@@ -132,6 +132,13 @@ public static class TrayState
             {
                 adminPort = a;
             }
+
+            var s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
+            var s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
+            if (!s6On && s9On && adminPort + 1 <= 65535)
+            {
+                adminPort++;
+            }
         }
         catch
         {
@@ -262,15 +269,195 @@ public static class TrayState
 
     public static string RealmStateLabel(string? state, int? elapsedSeconds, string? language = null) => state switch
     {
-        "ready" => L("Ready", "Sẵn sàng", language),
+        "ready" => L("Running", "Đang chạy", language),
         "starting" => elapsedSeconds is { } sec ? $"{L("Starting", "Đang khởi động", language)} ({sec}s)" : L("Starting", "Đang khởi động", language),
         "restarting" => elapsedSeconds is { } rsec ? $"{L("Restarting", "Đang khởi động lại", language)} ({rsec}s)" : L("Restarting", "Đang khởi động lại", language),
         "stopped" => L("Stopped", "Đã dừng", language),
-        _ => L("Off", "Đang tắt", language),
+        _ => L("Off", "Đã dừng", language),
     };
 
     public static string FormatRecentEntry(DateTime timestamp, string message) =>
         $"[{timestamp:HH:mm:ss}] {TruncateNotice(message, 120)}";
+
+    public static string FormatCountdownClock(int? remainingSeconds)
+    {
+        if (remainingSeconds is null or < 0)
+        {
+            return "0:00";
+        }
+
+        var mins = remainingSeconds.Value / 60;
+        var secs = remainingSeconds.Value % 60;
+        return $"{mins}:{secs:D2}";
+    }
+
+    public static string FormatBackupSize(long sizeBytes)
+    {
+        if (sizeBytes < 0)
+        {
+            return "0 KB";
+        }
+
+        if (sizeBytes >= 1024L * 1024L)
+        {
+            return $"{sizeBytes / (1024.0 * 1024.0):0.0} MB";
+        }
+
+        return $"{Math.Max(1L, (sizeBytes + 512L) / 1024L)} KB";
+    }
+
+    public static string FormatBackupClockTime(string? createdSydney)
+    {
+        if (string.IsNullOrWhiteSpace(createdSydney))
+        {
+            return "—";
+        }
+
+        var trimmed = createdSydney.Trim();
+        return trimmed.Length >= 16 && trimmed[10] == ' ' ? trimmed.Substring(11, 5) : trimmed;
+    }
+
+    public static string FormatBackupDumpBadge(bool hasDatabaseDump, string? language = null) => hasDatabaseDump
+        ? L("DB dump included", "Có sao lưu CSDL", language)
+        : L("Config only (no DB)", "Chỉ cấu hình (không CSDL)", language);
+
+    public static string BuildRestoreConfirmationMessage(
+        string fileName,
+        string createdSydney,
+        long sizeBytes,
+        bool hasDatabaseDump,
+        string? language = null)
+    {
+        var sizeText = FormatBackupSize(sizeBytes);
+        var scope = hasDatabaseDump
+            ? L("Target: Save configuration + PostgreSQL database (database.sql).", "Mục tiêu: Khôi phục cấu hình lưu + cơ sở dữ liệu PostgreSQL (database.sql).", language)
+            : L("Target: Save configuration files ONLY (this backup has no database.sql dump; player database will remain unchanged).", "Mục tiêu: CHỈ khôi phục tệp cấu hình (bản sao lưu này không có database.sql; dữ liệu người chơi trong CSDL giữ nguyên).", language);
+        return $"{fileName}\n{L("Created", "Thời gian", language)}: {FormatOrDash(createdSydney)}  ·  {L("Size", "Dung lượng", language)}: {sizeText}\n\n{scope}";
+    }
+
+    public static (string Text, string Tone) ResolveHostBadge(
+        TrayStatus status,
+        bool? desktopReady,
+        bool webGame,
+        bool maintenanceMode,
+        string? language = null)
+    {
+        if (status == TrayStatus.Starting)
+        {
+            return (L("Starting", "Đang khởi động", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopping)
+        {
+            return (L("Stopping", "Đang tắt", language), "warn");
+        }
+
+        if (status == TrayStatus.Stopped)
+        {
+            return (L("Stopped", "Đã dừng", language), "neutral");
+        }
+
+        if (status == TrayStatus.Error)
+        {
+            return (L("Error", "Lỗi", language), "bad");
+        }
+
+        if (maintenanceMode)
+        {
+            return (L("Maintenance", "Đang bảo trì", language), "warn");
+        }
+
+        if (desktopReady == true && !webGame)
+        {
+            return (L("Check connection", "Cần kiểm tra kết nối", language), "warn");
+        }
+
+        return (L("Host running", "Host đang hoạt động", language), "healthy");
+    }
+
+    public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
+    {
+        if (!string.IsNullOrWhiteSpace(responseBody))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(responseBody);
+                var root = doc.RootElement;
+                if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                {
+                    if (TryReadString(root, "message", out var msg))
+                    {
+                        return TruncateNotice(msg, 240);
+                    }
+
+                    if (TryReadString(root, "messageKey", out var key) || TryReadString(root, "error", out key))
+                    {
+                        var mapped = key switch
+                        {
+                            "offlineSingleSeasonLimit" => L(
+                                "Offline mode allows only one season running at a time. Stop the running realm first.",
+                                "Chế độ ngoại tuyến chỉ cho phép chạy một season cùng lúc. Hãy dừng realm đang chạy trước.",
+                                language),
+                            "restoreInProgress" => L(
+                                "A backup or restore operation is already in progress. Please wait.",
+                                "Đang thực hiện sao lưu hoặc khôi phục. Vui lòng chờ.",
+                                language),
+                            "installIdChoiceRequired" => L(
+                                "This backup belongs to another installation folder. Confirm the restore target.",
+                                "Bản sao lưu thuộc thư mục cài đặt khác. Vui lòng xác nhận mục tiêu khôi phục.",
+                                language),
+                            _ => null,
+                        };
+                        if (!string.IsNullOrWhiteSpace(mapped))
+                        {
+                            return mapped;
+                        }
+                    }
+
+                    if (TryReadString(root, "detail", out var detail))
+                    {
+                        return TruncateNotice(detail, 240);
+                    }
+
+                    if (TryReadString(root, "error", out var err))
+                    {
+                        return TruncateNotice(err, 240);
+                    }
+
+                    if (TryReadString(root, "reason", out var reason))
+                    {
+                        return TruncateNotice(reason, 240);
+                    }
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                // Non-JSON response body falls back to plain text below.
+            }
+
+            return TruncateNotice(responseBody, 240);
+        }
+
+        return statusCode > 0
+            ? L($"Action failed (HTTP {statusCode}).", $"Thao tác thất bại (HTTP {statusCode}).", language)
+            : L("Could not reach the HNMO server.", "Không thể kết nối tới máy chủ HNMO.", language);
+    }
+
+    private static bool TryReadString(System.Text.Json.JsonElement root, string propName, out string value)
+    {
+        if (root.TryGetProperty(propName, out var el) && el.ValueKind == System.Text.Json.JsonValueKind.String)
+        {
+            var raw = el.GetString();
+            if (!string.IsNullOrWhiteSpace(raw))
+            {
+                value = raw.Trim();
+                return true;
+            }
+        }
+
+        value = string.Empty;
+        return false;
+    }
 
     public const string LastShutdownFileName = "last-shutdown.json";
 

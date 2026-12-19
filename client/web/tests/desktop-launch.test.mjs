@@ -42,6 +42,25 @@ test('resolveDesktopLaunchTarget fails closed to s6 on invalid or unknown season
   );
 });
 
+test('resolveDesktopLaunchTarget selects S9 when S6 is absent or offline in seasons list', () => {
+  const s9OnlyInfo = {
+    connectPort: 44506,
+    seasons: [{ id: 's9', name: 'Season 9', port: 44506, online: true }],
+  };
+  assert.deepEqual(resolveDesktopLaunchTarget('', s9OnlyInfo), { season: 's9', port: 44506 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=s6', s9OnlyInfo), { season: 's9', port: 44506 });
+
+  const s6OfflineInfo = {
+    connectPort: 44406,
+    seasons: [
+      { id: 's6', name: 'Season 6.3', port: 44406, online: false },
+      { id: 's9', name: 'Season 9', port: 44506, online: true },
+    ],
+  };
+  assert.deepEqual(resolveDesktopLaunchTarget('', s6OfflineInfo), { season: 's9', port: 44506 });
+  assert.deepEqual(resolveDesktopLaunchTarget('?season=s9', s6OfflineInfo), { season: 's9', port: 44506 });
+});
+
 test('buildClientDownloadHref and applyDesktopDownloadLinks rewrite download links with active season', () => {
   assert.equal(buildClientDownloadHref('?season=s9', sampleInfo), '/download/client?season=s9');
   assert.equal(buildClientDownloadHref('?season=arena', null), '/download/client?season=arena');
@@ -62,14 +81,16 @@ test('buildClientDownloadHref and applyDesktopDownloadLinks rewrite download lin
   assert.equal(attrs.get('fallback:href'), '/download/client?season=s9');
 });
 
-test('account.html delegates desktop launch season/port resolution to accountPlay.js and desktopLaunch.js', () => {
+test('account.html renders desktop season selector and delegates desktop launch to accountPlay.js and desktopLaunch.js', () => {
   const html = fs.readFileSync(path.join(webDir, 'public', 'account.html'), 'utf8');
   const accountPlay = fs.readFileSync(path.join(webDir, 'public', 'js', 'accountPlay.js'), 'utf8');
+  assert.match(html, /id="desktopSeasonSelect"/);
   assert.match(html, /<script type="module" src="\/js\/accountPlay\.js"><\/script>/);
   assert.match(html, /<a id="downloadDesktopLink" href="\/download\/client"/);
   assert.doesNotMatch(html, /hnmo\.au\/downloads\/#players/);
   assert.match(accountPlay, /import\s*\{\s*resolveDesktopLaunchTarget\s*\}\s*from\s*'\.\/desktopLaunch\.js'/);
   assert.match(accountPlay, /resolveDesktopLaunchTarget\(location\.search,\s*info\)/);
+  assert.match(accountPlay, /desktopSeasonSelect/);
   assert.match(accountPlay, /applyDesktopDownloadLinks\(document,\s*season\)/);
   assert.match(accountPlay, /'X-HNMO-Session':\s*'1'/);
   assert.match(accountPlay, /\/portal\/desktop-ticket/);

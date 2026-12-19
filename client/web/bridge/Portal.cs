@@ -7,12 +7,19 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using HNMO.Integrity;
 using HNMO.Interfaces;
 
 internal sealed class PortalOptions
 {
     public string ApiBaseUrl { get; set; } = "http://127.0.0.1:8095";
+
+    public Func<string>? ResolveApiBaseUrl { get; set; }
+
+    public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
+
+    public string EffectiveApiBaseUrl => this.ResolveApiBaseUrl?.Invoke() ?? this.ApiBaseUrl;
 
     public string ApiKeyFile { get; set; } = "../save/api-key.txt";
 
@@ -23,6 +30,10 @@ internal sealed class PortalOptions
     public int RegistrationsPerHourPerAddress { get; set; } = 5;
 
     public int ConnectServerPort { get; set; } = 44406;
+
+    public Func<int>? ResolveConnectServerPort { get; set; }
+
+    public int EffectiveConnectServerPort => this.ResolveConnectServerPort?.Invoke() ?? this.ConnectServerPort;
 
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
@@ -38,11 +49,26 @@ internal sealed record GoogleSignInRequest(string Credential, string? LoginName,
 
 internal sealed record RegisterRequest(string LoginName, string Password, string? EMail);
 
-internal sealed class Portal(PortalOptions options, string contentRoot, HttpClient http, ILogger<Portal> logger)
+internal sealed class Portal(
+    PortalOptions options,
+    string contentRoot,
+    HttpClient http,
+    ILogger<Portal> logger,
+    RealmReadiness? readiness = null)
 {
+    private static readonly (string Id, string DefaultName, int Offset)[] CanonicalRealms =
+    [
+        (HnmoSeasonInstance.SeasonSix, "Season 6.3", 0),
+        (HnmoSeasonInstance.SeasonNine, "Season 9", HnmoSeasonInstance.SeasonNinePortOffset),
+        (HnmoSeasonInstance.Arena, "Arena", HnmoSeasonInstance.ArenaPortOffset),
+        ("classic", "Classic 0.97d", HnmoSeasonInstance.ClassicPortOffset),
+    ];
+
     private static readonly TimeSpan RateWindow = TimeSpan.FromHours(1);
     private readonly ConcurrentDictionary<IPAddress, List<DateTime>> _registrations = new();
     private readonly WebsiteSessions _sessions = new(TimeProvider.System);
+    private readonly object _launcherInfoGate = new();
+    private JsonObject? _lastGoodLauncherInfo;
 
     private string KeyFile => Path.GetFullPath(Path.Combine(contentRoot, options.ApiKeyFile));
 
@@ -106,20 +132,20 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             WebsiteSessions.IsSameOrigin(context)
                 ? portal.ForwardSignedJsonAsync(context, "api/website/test-topup/orders", "Test top-up")
                 : Task.FromResult<IResult>(Results.StatusCode(StatusCodes.Status403Forbidden)))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP"))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/state", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/purchase", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/purchase", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/vip/daily", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/vip/daily", "Account VIP", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/state", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/tracker/privacy", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/tracker/privacy", "Tracker privacy"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/request", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/request", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/email/confirm", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/confirm", "Account email"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box"))).RequireRateLimiting("per-visitor");
-        app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box"))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/setup", (Func<HttpContext, Task<IResult>>)portal.SetupAsync);
-        app.MapGet("/website/settings", (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
+        app.MapMethods("/website/settings", new[] { "GET", "HEAD" }, (Func<HttpContext, Task<IResult>>)portal.WebsiteSettingsAsync);
         app.MapGet("/api/website/launcher-info", (Func<HttpContext, Task<IResult>>)portal.LauncherInfoAsync);
         app.MapPost("/portal/login-ticket", (Func<HttpContext, Task<IResult>>)portal.LoginTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
@@ -169,10 +195,21 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         }
 
         var seasonParam = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
-        var apiBase = this.ResolveSeasonApiBase(seasonParam, out var disabledError);
-        if (disabledError is not null)
+        string targetBase;
+        if (action == "overview")
         {
-            return disabledError;
+            if (this.TryResolveSeasonBaseUrl(context, allowSecondary: true, out targetBase) is { } seasonError)
+            {
+                return seasonError;
+            }
+        }
+        else
+        {
+            targetBase = this.ResolveSeasonApiBase(seasonParam, out var disabledError);
+            if (disabledError is not null)
+            {
+                return disabledError;
+            }
         }
 
         string Field(string name, int maximum) => body?.GetValueOrDefault(name) is { ValueKind: JsonValueKind.String } value
@@ -186,7 +223,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             : new { loginName, password, page };
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload, baseUrl: apiBase), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, $"api/website/account/{action}", payload, baseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
@@ -257,6 +294,45 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
         catch (Exception error) when (error is HttpRequestException or JsonException) { return Results.Json(new { error = "server" }, statusCode: 502); }
     }
 
+    private IResult? TryResolveSeasonBaseUrl(HttpContext context, bool allowSecondary, out string apiBaseUrl)
+    {
+        apiBaseUrl = options.EffectiveApiBaseUrl;
+        if (!allowSecondary || !context.Request.Query.TryGetValue("season", out var raw) || raw.Count == 0 || string.IsNullOrWhiteSpace(raw[0]))
+        {
+            return null;
+        }
+
+        if (raw.Count != 1)
+        {
+            return Results.BadRequest();
+        }
+
+        var key = raw[0]!.Trim().ToLowerInvariant();
+        if (key is HNMO.Interfaces.HnmoSeasonInstance.SeasonSix
+            or HNMO.Interfaces.HnmoSeasonInstance.SeasonNine
+            or HNMO.Interfaces.HnmoSeasonInstance.Arena
+            or "classic")
+        {
+            var resolved = options.ResolveSecondaryApiBaseUrl is not null
+                ? options.ResolveSecondaryApiBaseUrl(key)
+                : key switch
+                {
+                    HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => options.SeasonNineApiBaseUrl?.Invoke(),
+                    HNMO.Interfaces.HnmoSeasonInstance.Arena => options.ArenaApiBaseUrl?.Invoke(),
+                    _ => options.EffectiveApiBaseUrl,
+                };
+            if (string.IsNullOrWhiteSpace(resolved))
+            {
+                return Results.Json(new { error = "season-not-connected", season = key }, statusCode: StatusCodes.Status404NotFound);
+            }
+
+            apiBaseUrl = resolved;
+            return null;
+        }
+
+        return Results.BadRequest();
+    }
+
     private string ResolveSeasonApiBase(HttpContext context, out IResult? disabledError)
     {
         var season = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
@@ -266,7 +342,21 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     private string ResolveSeasonApiBase(string? season, out IResult? disabledError)
     {
         disabledError = null;
-        if (season is "s9" or "season9" or "season-9")
+        if (season is "s6" or "season6" or "season-6")
+        {
+            if (options.ResolveSecondaryApiBaseUrl is { } secResolver)
+            {
+                var url = secResolver(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix);
+                if (string.IsNullOrWhiteSpace(url))
+                {
+                    disabledError = Results.Json(new { error = "season-not-connected", season = "s6" }, statusCode: StatusCodes.Status404NotFound);
+                    return options.EffectiveApiBaseUrl;
+                }
+
+                return url;
+            }
+        }
+        else if (season is "s9" or "season9" or "season-9")
         {
             if (options.SeasonNineApiBaseUrl is { } resolver)
             {
@@ -274,7 +364,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
                 if (string.IsNullOrWhiteSpace(url))
                 {
                     disabledError = Results.Json(new { error = "season_disabled" }, statusCode: 503);
-                    return options.ApiBaseUrl;
+                    return options.EffectiveApiBaseUrl;
                 }
 
                 return url;
@@ -288,25 +378,26 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
                 if (string.IsNullOrWhiteSpace(url))
                 {
                     disabledError = Results.Json(new { error = "season_disabled" }, statusCode: 503);
-                    return options.ApiBaseUrl;
+                    return options.EffectiveApiBaseUrl;
                 }
 
                 return url;
             }
         }
 
-        return options.ApiBaseUrl;
+        return options.EffectiveApiBaseUrl;
     }
 
     private async Task<string> MergeSecondaryOverviewHistoriesAsync(string s6Json, object overviewPayload, CancellationToken cancellationToken)
     {
+        var primaryBase = options.EffectiveApiBaseUrl.TrimEnd('/');
         var targets = new List<(string Season, string Url)>();
-        if (options.SeasonNineApiBaseUrl?.Invoke() is { Length: > 0 } s9Url && !string.Equals(s9Url.TrimEnd('/'), options.ApiBaseUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+        if (options.SeasonNineApiBaseUrl?.Invoke() is { Length: > 0 } s9Url && !string.Equals(s9Url.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("s9", s9Url));
         }
 
-        if (options.ArenaApiBaseUrl?.Invoke() is { Length: > 0 } arenaUrl && !string.Equals(arenaUrl.TrimEnd('/'), options.ApiBaseUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase))
+        if (options.ArenaApiBaseUrl?.Invoke() is { Length: > 0 } arenaUrl && !string.Equals(arenaUrl.TrimEnd('/'), primaryBase, StringComparison.OrdinalIgnoreCase))
         {
             targets.Add(("arena", arenaUrl));
         }
@@ -391,9 +482,6 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
                     if (rootNode[key] is not System.Text.Json.Nodes.JsonArray dstArr)
                     {
                         dstArr = [];
-                        foreach (var existing in dstArr)
-                        {
-                        }
                         rootNode[key] = dstArr;
                     }
                     else
@@ -436,7 +524,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
 
     private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
     {
-        var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrl ?? options.ApiBaseUrl), path));
+        var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrl ?? options.EffectiveApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
         if (body is not null)
         {
@@ -656,7 +744,7 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     // What the website's pages may know (the Google client id and whether website login is required); the admin path never leaves the server.
     private async Task<IResult> WebsiteSettingsAsync(HttpContext context)
     {
-        var (clientId, requireWebsiteLogin, theme, brand) = await this.PublicSettingsAsync(context.RequestAborted).ConfigureAwait(false);
+        var (clientId, requireWebsiteLogin, theme, brand, vipEnabled, hostTimeZoneId) = await this.PublicSettingsAsync(context.RequestAborted).ConfigureAwait(false);
         context.Response.Headers.CacheControl = "no-cache";
         return Results.Json(new
         {
@@ -664,20 +752,22 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             requireWebsiteLogin,
             theme,
             brand,
-            connectServerPort = options.ConnectServerPort > 0 ? options.ConnectServerPort : 44406,
+            vipEnabled,
+            hostTimeZoneId,
+            connectServerPort = options.EffectiveConnectServerPort > 0 ? options.EffectiveConnectServerPort : 44406,
         });
     }
 
-    private async Task<(string? GoogleClientId, bool RequireWebsiteLogin, string Theme, IReadOnlyDictionary<string, string> Brand)> PublicSettingsAsync(CancellationToken cancellationToken)
+    private async Task<(string? GoogleClientId, bool RequireWebsiteLogin, string Theme, IReadOnlyDictionary<string, string> Brand, bool? VipEnabled, string? HostTimeZoneId)> PublicSettingsAsync(CancellationToken cancellationToken)
     {
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(500));
-            using var response = await http.GetAsync(new Uri(new Uri(options.ApiBaseUrl), "api/website/settings/public"), timeoutCts.Token).ConfigureAwait(false);
+            using var response = await http.GetAsync(new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/settings/public"), timeoutCts.Token).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return (null, false, "classic", new Dictionary<string, string>());
+                return (null, false, "classic", new Dictionary<string, string>(), null, null);
             }
 
             using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false));
@@ -685,11 +775,17 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             var googleClientId = root.TryGetProperty("googleClientId", out var value) && value.GetString() is { Length: > 0 } id ? id : null;
             var requireWebsiteLogin = root.TryGetProperty("requireWebsiteLogin", out var req) && req.ValueKind == JsonValueKind.True;
             var theme = root.TryGetProperty("theme", out var appearance) && appearance.ValueKind == JsonValueKind.String ? appearance.GetString() : null;
-            return (googleClientId, requireWebsiteLogin, theme ?? "classic", ReadPublicBrand(root));
+            bool? vipEnabled = root.TryGetProperty("vipEnabled", out var vip) && vip.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? vip.GetBoolean()
+                : null;
+            var hostTimeZoneId = root.TryGetProperty("hostTimeZoneId", out var tz) && tz.ValueKind == JsonValueKind.String && tz.GetString()?.Trim() is { Length: > 0 and <= 128 } tzId
+                ? tzId
+                : null;
+            return (googleClientId, requireWebsiteLogin, theme ?? "classic", ReadPublicBrand(root), vipEnabled, hostTimeZoneId);
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, false, "classic", new Dictionary<string, string>());
+            return (null, false, "classic", new Dictionary<string, string>(), null, null);
         }
     }
 
@@ -866,16 +962,245 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             if (response.StatusCode == HttpStatusCode.OK && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
-                return Results.Content(text, "application/json", statusCode: 200);
+                var merged = this.MergeLauncherInfoJson(text);
+                return Results.Content(merged ?? text, "application/json", statusCode: 200);
+            }
+
+            if (this.TryBuildFallbackLauncherInfoJson() is { } fallbackJson)
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(fallbackJson, "application/json", statusCode: 200);
             }
 
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
         catch (HttpRequestException)
         {
+            if (this.TryBuildFallbackLauncherInfoJson() is { } fallbackJson)
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(fallbackJson, "application/json", statusCode: 200);
+            }
+
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
     }
+
+    private string? TryBuildFallbackLauncherInfoJson()
+    {
+        if (readiness is null || !readiness.All().Any(r => IsRealmReadyOnline(r)))
+        {
+            return null;
+        }
+
+        JsonObject? cached;
+        lock (this._launcherInfoGate)
+        {
+            cached = this._lastGoodLauncherInfo?.DeepClone().AsObject();
+        }
+
+        if (cached is null)
+        {
+            return null;
+        }
+
+        cached["description"] ??= string.Empty;
+        cached["news"] ??= new JsonArray();
+        cached["logoUrl"] ??= string.Empty;
+        cached["status"] = "offline";
+        cached["maintenanceNote"] = string.Empty;
+        cached["playersOnline"] = 0;
+        cached["webPlayUrl"] ??= "/account.html#play";
+        return this.MergeLauncherInfoObject(cached);
+    }
+
+    private string? MergeLauncherInfoJson(string upstreamText)
+    {
+        try
+        {
+            if (JsonNode.Parse(upstreamText) is not JsonObject payload)
+            {
+                return null;
+            }
+
+            if (payload["serverId"] is JsonValue idVal && idVal.TryGetValue<string>(out var serverId) && !string.IsNullOrWhiteSpace(serverId)
+                && payload["name"] is JsonValue nameVal && nameVal.TryGetValue<string>(out var name) && !string.IsNullOrWhiteSpace(name))
+            {
+                lock (this._launcherInfoGate)
+                {
+                    this._lastGoodLauncherInfo = payload.DeepClone().AsObject();
+                }
+            }
+
+            return this.MergeLauncherInfoObject(payload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private string MergeLauncherInfoObject(JsonObject payload)
+    {
+        var upstreamVersion = payload["version"] is JsonValue uv && uv.TryGetValue<string>(out var uvStr) ? uvStr : null;
+        payload["version"] = this.ResolveLauncherVersion(upstreamVersion);
+
+        var fallbackConnectPort = options.EffectiveConnectServerPort is >= 1 and <= 65535 ? options.EffectiveConnectServerPort : 44406;
+        var connectPort = ReadPort(payload["connectPort"]) ?? fallbackConnectPort;
+        var upstreamById = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
+        var upstreamOrder = new List<string>();
+        if (payload["seasons"] is JsonArray upstreamSeasons)
+        {
+            foreach (var item in upstreamSeasons)
+            {
+                if (item is JsonObject obj && obj["id"] is JsonValue idVal && idVal.TryGetValue<string>(out var idStr) && !string.IsNullOrWhiteSpace(idStr))
+                {
+                    var key = idStr.Trim();
+                    upstreamById[key] = obj;
+                    upstreamOrder.Add(key);
+                }
+            }
+        }
+
+        var readinessStates = readiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
+        var merged = new JsonArray();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var anyOnline = false;
+
+        foreach (var (id, defaultName, offset) in CanonicalRealms)
+        {
+            seen.Add(id);
+            upstreamById.TryGetValue(id, out var existing);
+            var entry = existing?.DeepClone().AsObject() ?? new JsonObject();
+            entry["id"] = id;
+            if (entry["name"] is not JsonValue nameVal || !nameVal.TryGetValue<string>(out var existingName) || string.IsNullOrWhiteSpace(existingName))
+            {
+                entry["name"] = defaultName;
+            }
+
+            var defaultPort = connectPort + offset is >= 1 and <= 65535 ? connectPort + offset : 44406 + offset;
+            var resolvedPort = ReadPort(entry["port"]) ?? defaultPort;
+            var resolvedOnline = entry["online"] is JsonValue onlineVal && onlineVal.TryGetValue<bool>(out var on) && on;
+
+            if (readiness is not null)
+            {
+                var state = readinessStates is not null && readinessStates.TryGetValue(id, out var found)
+                    ? found
+                    : readiness.Get(id);
+                if (state.ConnectServerPort is >= 1 and <= 65535)
+                {
+                    resolvedPort = state.ConnectServerPort;
+                }
+
+                resolvedOnline = IsRealmReadyOnline(state);
+                entry["state"] = state.State;
+            }
+
+            entry["port"] = resolvedPort;
+            entry["online"] = resolvedOnline;
+            if (resolvedOnline)
+            {
+                anyOnline = true;
+            }
+
+            merged.Add(entry);
+        }
+
+        foreach (var key in upstreamOrder)
+        {
+            if (seen.Add(key) && upstreamById.TryGetValue(key, out var extra))
+            {
+                var clone = extra.DeepClone().AsObject();
+                if (clone["online"] is JsonValue extraOn && extraOn.TryGetValue<bool>(out var on) && on)
+                {
+                    anyOnline = true;
+                }
+
+                merged.Add(clone);
+            }
+        }
+
+        payload["seasons"] = merged;
+        if (readiness is not null)
+        {
+            payload["status"] = anyOnline ? "online" : "offline";
+        }
+
+        return payload.ToJsonString();
+    }
+
+    private string ResolveLauncherVersion(string? upstreamVersion)
+    {
+        if (TryReadLocalPackageVersion(contentRoot) is { } localVersion)
+        {
+            return localVersion;
+        }
+
+        if (PackageBuildInfo.Running.Version is { Length: > 0 } runningVersion)
+        {
+            return runningVersion;
+        }
+
+        if (!string.IsNullOrWhiteSpace(upstreamVersion))
+        {
+            return upstreamVersion.Trim();
+        }
+
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        for (var depth = 0; depth < 12 && dir is not null; depth++, dir = dir.Parent)
+        {
+            var versionFile = Path.Combine(dir.FullName, "VERSION");
+            if (File.Exists(versionFile))
+            {
+                var text = File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+        }
+
+        return typeof(Portal).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
+    }
+
+    private static string? TryReadLocalPackageVersion(string root)
+    {
+        if (string.IsNullOrWhiteSpace(root))
+        {
+            return null;
+        }
+
+        var candidates = new[]
+        {
+            Path.GetFullPath(root),
+            Path.GetFullPath(Path.Combine(root, "..")),
+        };
+        foreach (var dir in candidates)
+        {
+            var versionFile = Path.Combine(dir, "VERSION");
+            if (File.Exists(versionFile))
+            {
+                var text = File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+
+            if (PackageBuildInfo.Read(dir).Version is { Length: > 0 } packageVersion)
+            {
+                return packageVersion;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsRealmReadyOnline(RealmReadinessState state) =>
+        state.Enabled && (state.WebReady || string.Equals(state.State, ReadinessStates.Ready, StringComparison.OrdinalIgnoreCase));
+
+    private static int? ReadPort(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<int>(out var port) && port is >= 1 and <= 65535 ? port : null;
 
     private async Task<IResult> DesktopTicketAsync(HttpContext context)
     {
@@ -1305,10 +1630,15 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
     }
 
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
-        this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones");
+        this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones", allowSecondary: true);
 
-    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label)
+    private async Task<IResult> ForwardSignedJsonAsync(HttpContext context, string apiPath, string label, bool allowSecondary = false)
     {
+        if (this.TryResolveSeasonBaseUrl(context, allowSecondary, out var targetBase) is { } seasonError)
+        {
+            return seasonError;
+        }
+
         if (string.IsNullOrEmpty(this.ApiKey))
         {
             return Results.Json(new { error = "setup" }, statusCode: 503);
@@ -1324,15 +1654,9 @@ internal sealed class Portal(PortalOptions options, string contentRoot, HttpClie
             return Results.Json(new { error = "request" }, statusCode: 400);
         }
 
-        var apiBase = this.ResolveSeasonApiBase(context, out var disabledError);
-        if (disabledError is not null)
-        {
-            return disabledError;
-        }
-
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, baseUrl: apiBase), context.RequestAborted).ConfigureAwait(false);
+            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, baseUrl: targetBase), context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {

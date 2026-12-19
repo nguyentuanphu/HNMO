@@ -878,4 +878,7 @@
   <data name="MiningAreaLarge" xml:space="preserve">
     <value>Mining Area (Large)</value>
   </data>
+  <data name="Medusa" xml:space="preserve">
+    <value>Medusa</value>
+  </data>
 </root>

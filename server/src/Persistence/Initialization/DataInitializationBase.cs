@@ -98,7 +98,11 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
         {
             this.GameConfiguration = temporaryContext.CreateNew<GameConfiguration>();
             this.GameConfiguration.SetGuid(1);
-            this.CreateSystemConfiguration(temporaryContext);
+            if (!(await temporaryContext.GetAsync<SystemConfiguration>().ConfigureAwait(false)).Any())
+            {
+                this.CreateSystemConfiguration(temporaryContext);
+            }
+
             using var tempSuspension = temporaryContext.SuspendChangeNotifications();
             await temporaryContext.SaveChangesAsync().ConfigureAwait(false);
         }

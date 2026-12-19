@@ -262,8 +262,32 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
             }
         }
 
+        if (HNMO.Persistence.SharedAccountStore.Current is { } sharedStore)
+        {
+            var updated = await sharedStore.SetAccountStateAsync(account.LoginName, accountState).ConfigureAwait(false);
+            if (!updated && sharedStore is HNMO.Persistence.IPersistenceContextProvider sharedProvider)
+            {
+                using var sharedContext = sharedProvider.CreateNewPlayerContext(gameMaster.GameContext.Configuration);
+                if (await sharedContext.GetAccountByLoginNameAsync(account.LoginName).ConfigureAwait(false) is { } sharedAccount)
+                {
+                    sharedAccount.State = accountState;
+                    updated = await sharedContext.SaveChangesAsync().ConfigureAwait(false);
+                }
+            }
+
+            if (!updated)
+            {
+                return false;
+            }
+        }
+        else if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        {
+            return false;
+        }
+
         account.State = accountState;
         await context.SaveChangesAsync().ConfigureAwait(false);
+
         return true;
     }
 

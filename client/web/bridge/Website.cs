@@ -2,7 +2,6 @@
 internal static class Website
 {
     private const int MaxProxyBodyBytes = 65_536;
-
     public static void Map(
         WebApplication app,
         PortalOptions options,
@@ -87,7 +86,7 @@ internal static class Website
                 return resolveClassicApiBaseUrl?.Invoke();
             }
 
-            return options.ApiBaseUrl;
+            return options.EffectiveApiBaseUrl;
         }
 
         Forward(app, "/website/server-guide", "api/website/server-guide", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
@@ -166,7 +165,7 @@ internal static class Website
         Forward(app, "/website/catchup", "api/website/catchup", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/season-plan", "api/website/season-plan", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/leftovers", "api/website/leftovers", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
-        Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
+        Forward(app, "/website/mounts", "api/website/mounts", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy, stringQueryKeys: ["login"]);
         Forward(app, "/website/party-spots", "api/website/party-spots", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/event-alerts", "api/website/event-alerts", options, clients, resolveBaseUrl: ResolveTargetForSeason, rateLimitPolicy: readPolicy);
         ForwardPost(app, "/website/event-alerts/subscribe", "api/website/event-alerts/subscribe", options, clients, resolveBaseUrl: ResolveTargetForSeason);
@@ -210,7 +209,7 @@ internal static class Website
         app.MapPost(route, async (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            var baseUrl = resolveBaseUrl is null ? options.ApiBaseUrl : resolveBaseUrl(context);
+            var baseUrl = resolveBaseUrl is null ? options.EffectiveApiBaseUrl : resolveBaseUrl(context);
             if (string.IsNullOrWhiteSpace(baseUrl))
             {
                 return Results.Json(new { error = "season_disabled" }, statusCode: 503);
@@ -248,7 +247,7 @@ internal static class Website
         app.MapPost("/test-topup/stripe/webhook", async (HttpContext context) =>
         {
             const int MaximumBodyLength = 128 * 1024;
-            var baseUrl = resolveBaseUrl is null ? options.ApiBaseUrl : resolveBaseUrl(context);
+            var baseUrl = resolveBaseUrl is null ? options.EffectiveApiBaseUrl : resolveBaseUrl(context);
             if (string.IsNullOrWhiteSpace(baseUrl))
             {
                 return Results.Json(new { error = "season_disabled" }, statusCode: 503);
@@ -302,11 +301,12 @@ internal static class Website
         Func<HttpContext, string?>? resolveBaseUrl = null,
         string? rateLimitPolicy = null,
         string? guidQueryKey = null,
-        string[]? integerQueryKeys = null)
+        string[]? integerQueryKeys = null,
+        string[]? stringQueryKeys = null)
     {
         var endpoint = app.MapGet(route, async (HttpContext context) =>
         {
-            var resolved = resolveBaseUrl is not null ? resolveBaseUrl(context) : (apiBaseUrl ?? options.ApiBaseUrl);
+            var resolved = resolveBaseUrl is not null ? resolveBaseUrl(context) : (apiBaseUrl ?? options.EffectiveApiBaseUrl);
             if (string.IsNullOrWhiteSpace(resolved))
             {
                 var requestedSeason = context.Request.Query["season"].ToString().Trim().ToLowerInvariant();
@@ -318,7 +318,7 @@ internal static class Website
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
 
-            return await ForwardGetAsync(context, apiPath, options, clients, resolved, guidQueryKey, integerQueryKeys).ConfigureAwait(false);
+            return await ForwardGetAsync(context, apiPath, options, clients, resolved, guidQueryKey, integerQueryKeys, stringQueryKeys).ConfigureAwait(false);
         });
         if (!string.IsNullOrWhiteSpace(rateLimitPolicy))
         {
@@ -333,7 +333,8 @@ internal static class Website
         IHttpClientFactory clients,
         string apiBaseUrl,
         string? guidQueryKey,
-        string[]? integerQueryKeys)
+        string[]? integerQueryKeys,
+        string[]? stringQueryKeys = null)
     {
         context.Response.Headers.CacheControl = "no-store";
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
@@ -341,6 +342,20 @@ internal static class Website
         try
         {
             var query = QueryString.Empty;
+            foreach (var key in stringQueryKeys ?? [])
+            {
+                if (context.Request.Query.TryGetValue(key, out var input))
+                {
+                    var raw = input.Count == 1 ? input[0]?.Trim() : null;
+                    if (input.Count != 1 || string.IsNullOrEmpty(raw) || raw.Length > 32 || raw.Any(char.IsControl))
+                    {
+                        return Results.BadRequest();
+                    }
+
+                    query = query.Add(key, raw);
+                }
+            }
+
             foreach (var key in integerQueryKeys ?? [])
             {
                 if (context.Request.Query.TryGetValue(key, out var input))
@@ -387,5 +402,36 @@ internal static class Website
         {
             return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }
+    }
+
+    private static void ForwardOptional(WebApplication app, string route, string apiPath, IHttpClientFactory clients, Func<string?> resolveBaseUrl, Func<IResult> whenDisabled)
+    {
+        app.MapGet(route, async (HttpContext context) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var baseUrl = resolveBaseUrl();
+            if (string.IsNullOrWhiteSpace(baseUrl))
+            {
+                return whenDisabled();
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                var source = new Uri(new Uri(baseUrl), apiPath);
+                using var response = await clients.CreateClient().GetAsync(source, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                return Results.Content(await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false), "application/json");
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        });
     }
 }

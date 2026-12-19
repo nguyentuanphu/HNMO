@@ -19,13 +19,22 @@
 #include "Engine/AI/GOBoid.h"
 #include "GameLogic/Pets/w_PetProcess.h"
 #include "World/MapInfra/MapManager.h"
+#include "World/MapInfra/SeasonSharedAssets.h"
 #include "UI/Core/SceneUICoordinator.h"
+#include "UI/RmlBridge/RmlTheme.h"
 #include "UI/Windows/CreditWin.h"
 #include "Core/Input/Input.h"
 #include "Network/Server/WSclient.h"
+#include "Data/GameConfig/GameConfig.h"
+#include "GameLogic/SeasonNine/MetadataEndpoint.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
+#include "Core/Utilities/StringUtils.h"
 #include "Network/Reconnect/ReconnectManager.h"
 #include "Core/Utilities/Log/muConsoleDebug.h"
+#include "Core/Utilities/Log/MuLogger.h"
+#include <algorithm>
+#include <chrono>
+#include <string>
 #include "I18N/All.h"
 #include "Engine/Object/ZzzCharacter.h"
 #include "SceneCommon.h"
@@ -288,16 +297,155 @@ static void StartLoginSceneCamera()
     CCameraMove::GetInstancePtr()->SetTourMode(TRUE, FALSE, 0);  // Start from waypoint 0
 }
 
-// The Realm became known on the login screen and wants the other season's scene (Scenes/SeasonNineSceneState.h):
-// the scene's world is loaded again, between frames, and its camera started again.
-static void ReloadLoginSceneForRealm()
+namespace
 {
-    gMapManager.LoadWorld(WD_73NEW_LOGIN_SCENE);
-    g_loginCamera.Reset();
-    StartLoginSceneCamera();
-    g_fMULogoAlpha = 0;
-    g_ErrorReport.Write(L"> Login scene loaded again for the Realm (%ls).\r\n",
-                        Scenes::SeasonNineScene::IsLoginSceneSeasonNine() ? L"Season 9" : L"Season 6.3");
+enum class LoginRealmReloadStage
+{
+    Idle,
+    SeasonAssets,
+    WorldLoad,
+};
+
+struct LoginRealmReloadState
+{
+    LoginRealmReloadStage stage = LoginRealmReloadStage::Idle;
+    bool targetSeasonNine = false;
+    std::chrono::steady_clock::time_point startedAt{};
+    int frames = 0;
+};
+
+LoginRealmReloadState& GetLoginRealmReloadState()
+{
+    static LoginRealmReloadState state;
+    return state;
+}
+
+struct RealmSwitchTelemetryState
+{
+    bool active = false;
+    std::string label;
+    std::chrono::steady_clock::time_point startedAt{};
+    double maxFrameMs = 0.0;
+    int frames = 0;
+};
+
+RealmSwitchTelemetryState& GetRealmSwitchTelemetry()
+{
+    static RealmSwitchTelemetryState state;
+    return state;
+}
+} // namespace
+
+void BeginRealmSwitchTelemetry(const char* targetLabel)
+{
+    auto& tel = GetRealmSwitchTelemetry();
+    tel.active = true;
+    tel.label = targetLabel != nullptr ? targetLabel : "";
+    tel.startedAt = std::chrono::steady_clock::now();
+    tel.maxFrameMs = 0.0;
+    tel.frames = 0;
+}
+
+void EndRealmSwitchTelemetry(bool cancelled)
+{
+    auto& tel = GetRealmSwitchTelemetry();
+    if (!tel.active)
+    {
+        return;
+    }
+    const double totalMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tel.startedAt).count();
+    mu::log::Get("data")->info(
+        "[AL-11] Realm switch {} ({}): click_to_ready={:.1f} ms, max_frame_ms={:.1f} ms, frames={}",
+        cancelled ? "ABORTED" : "COMPLETE", tel.label, totalMs, tel.maxFrameMs, tel.frames);
+    tel.active = false;
+}
+
+void RecordRealmSwitchFrameMs(double frameMs)
+{
+    auto& tel = GetRealmSwitchTelemetry();
+    if (!tel.active)
+    {
+        return;
+    }
+    ++tel.frames;
+    tel.maxFrameMs = std::max(tel.maxFrameMs, frameMs);
+}
+
+bool IsLoginSceneRealmReloadPending()
+{
+    if (GetLoginRealmReloadState().stage != LoginRealmReloadStage::Idle || gMapManager.IsLoginWorldReloadActive())
+    {
+        return true;
+    }
+    return SceneFlag == LOG_IN_SCENE && InitLogIn && CurrentProtocolState != RECEIVE_LOG_IN_SUCCESS &&
+           Scenes::SeasonNineScene::LoginSceneNeedsReload();
+}
+
+// The Realm became known on the login screen and wants the other season's scene (Scenes/SeasonNineSceneState.h):
+// the scene's shared assets and world load incrementally between frames so the window keeps drawing.
+void StepLoginSceneRealmReload(double budgetMs)
+{
+    if (SceneFlag != LOG_IN_SCENE || !InitLogIn || CurrentProtocolState == RECEIVE_LOG_IN_SUCCESS)
+    {
+        return;
+    }
+    LoginRealmReloadState& state = GetLoginRealmReloadState();
+    const bool wantS9 = Scenes::SeasonNineScene::WantsSeasonNine(WD_73NEW_LOGIN_SCENE);
+
+    if (Scenes::SeasonNineScene::LoginSceneNeedsReload())
+    {
+        if (state.stage == LoginRealmReloadStage::Idle || state.targetSeasonNine != wantS9)
+        {
+            state = {};
+            state.targetSeasonNine = wantS9;
+            state.startedAt = std::chrono::steady_clock::now();
+            if (gMapManager.PrepareLoginDataSeasonAsync(WD_73NEW_LOGIN_SCENE))
+            {
+                state.stage = LoginRealmReloadStage::SeasonAssets;
+            }
+            else
+            {
+                gMapManager.BeginLoginWorldReload(WD_73NEW_LOGIN_SCENE);
+                state.stage = LoginRealmReloadStage::WorldLoad;
+            }
+        }
+    }
+    else if (state.stage == LoginRealmReloadStage::Idle)
+    {
+        return;
+    }
+
+    ++state.frames;
+    if (state.stage == LoginRealmReloadStage::SeasonAssets)
+    {
+        if (World::SeasonSharedAssets::StepAsyncReload(budgetMs))
+        {
+            return;
+        }
+        gMapManager.BeginLoginWorldReload(WD_73NEW_LOGIN_SCENE);
+        state.stage = LoginRealmReloadStage::WorldLoad;
+        return;
+    }
+
+    if (state.stage == LoginRealmReloadStage::WorldLoad)
+    {
+        if (gMapManager.StepLoginWorldReload(budgetMs))
+        {
+            return;
+        }
+        g_loginCamera.Reset();
+        StartLoginSceneCamera();
+        g_fMULogoAlpha = 0;
+        const double totalMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - state.startedAt).count();
+        mu::log::Get("data")->info(
+            "[AL-11] ReloadLoginSceneForRealm ({}) async complete: total_elapsed={:.1f} ms, frames={}",
+            Scenes::SeasonNineScene::IsLoginSceneSeasonNine() ? "Season 9" : "Season 6.3", totalMs, state.frames);
+        g_ErrorReport.Write(L"> Login scene loaded again for the Realm (%ls).\r\n",
+                            Scenes::SeasonNineScene::IsLoginSceneSeasonNine() ? L"Season 9" : L"Season 6.3");
+        state.stage = LoginRealmReloadStage::Idle;
+    }
 }
 
 void CreateLogInScene()
@@ -338,6 +486,44 @@ void CreateLogInScene()
         // The role of this endpoint is what config.ini declares (ServerRole) or, for a bare host and port from a
         // launcher, the classic port range.
         const ConnectionKind kind = ClassifyEndpointKind(g_ServerPort, g_ServerRole);
+        if (kind == ConnectionKind::ConnectServer && !cache.Discovery().ok && szServerIpAddress[0] != L'\0')
+        {
+            const auto& config = GameConfig::GetInstance();
+            GameLogic::SeasonNine::MetadataEndpointSettings settings;
+            settings.host = StringUtils::WideToNarrow(szServerIpAddress);
+            settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+            settings.localWebHttp = config.GetLocalWebHttp();
+            settings.port = config.GetWebPort();
+            settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
+            const auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
+            if (endpoint.ok)
+            {
+                const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
+                const auto resp = fetch(endpoint.BaseUrl() + "/data/seasons.json", 500);
+                if (resp.ok)
+                {
+                    const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
+                    if (discovery.ok)
+                    {
+                        auto& mutableCache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+                        mutableCache.SetDiscovery(discovery);
+                        if (!GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort)))
+                        {
+                            if (const auto preferred = GameLogic::SeasonNine::PreferredDesktopRealm(discovery))
+                            {
+                                g_ServerPort = discovery.For(*preferred).port;
+                                mutableCache.SwitchRealm(*preferred, g_ServerPort);
+                                mutableCache.SetDiscovery(discovery);
+                            }
+                        }
+                        if (GameLogic::SeasonNine::CanDialRealm(discovery, mutableCache.ActiveRealm()))
+                        {
+                            (void)GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, mutableCache.ActiveRealm());
+                        }
+                    }
+                }
+            }
+        }
         if (kind == ConnectionKind::GameServer || cache.CanDialConnectEndpoint(cache.ActiveRealm()))
         {
             ConnectForLogin(szServerIpAddress, g_ServerPort, kind);
@@ -378,7 +564,11 @@ static void UpdateLogInSceneView()
 #ifdef _EDITOR
     g_Camera.ViewFar = DevEditor_GetLoginTerrainDist();
 #else
-    g_Camera.ViewFar = LoginSceneCameraDefaults::RENDER_TERRAIN_DIST;
+    // World95 (S9 harbor stage) extends far past S6.3's archway tour distance; expanding ViewFar for S9 alone keeps
+    // S6.3/Arena/Classic unchanged while drawing and fogging the S9 ship and distant harbor cleanly.
+    g_Camera.ViewFar = Scenes::SeasonNineScene::IsLoginSceneSeasonNine()
+                           ? 22000.0f
+                           : LoginSceneCameraDefaults::RENDER_TERRAIN_DIST;
 #endif
     g_Camera.ViewNear = 100.f; // Push near plane out to preserve z-buffer precision
 
@@ -415,14 +605,9 @@ void NewMoveLogInScene()
     if (!InitLogIn)
         return;
 
-    if (Scenes::SeasonNineScene::LoginSceneNeedsReload() && CurrentProtocolState != RECEIVE_LOG_IN_SUCCESS)
-    {
-        ReloadLoginSceneForRealm();
-    }
-
     PlayLogInSceneMusic();
 
-    if (!g_CreditWin.IsVisible())
+    if (!g_CreditWin.IsVisible() && !gMapManager.IsLoginWorldReloadActive())
     {
         InitTerrainLight();
         MoveObjects();
@@ -511,7 +696,7 @@ bool NewRenderLogInScene(HDC hDC)
     BeginOpengl(viewport.x, viewport.y, viewport.width, viewport.height);
     Scenes::Lighting::SubmitSceneLighting();
 
-    if (!g_CreditWin.IsVisible())
+    if (!g_CreditWin.IsVisible() && !gMapManager.IsLoginWorldReloadActive())
     {
         {
             FRAME_PROFILE(Terrain);

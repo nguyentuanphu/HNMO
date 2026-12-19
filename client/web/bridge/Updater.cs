@@ -77,7 +77,9 @@ internal sealed record UpdateStatus(
     PackageBuildInfo? Running = null,
     PackageBuildInfo? AvailableBuild = null,
     string? OfferProblem = null,
-    bool OfferSigned = false);
+    bool OfferSigned = false,
+    bool Planned = false,
+    long DownloadedBytes = 0);
 
 /// <summary>Checks for, downloads and starts the installation of HNMO updates (the launcher's side).</summary>
 internal sealed class HnmoUpdater
@@ -120,6 +122,7 @@ internal sealed class HnmoUpdater
     private readonly IHttpClientFactory _clients;
     private readonly ILogger _logger;
     private readonly object _gate = new();
+    private readonly Func<int>? _resolveAdminPort;
     private readonly Func<string>? _machineIdProvider;
     private readonly Func<string>? _legacyMachineIdProvider;
     private readonly Func<bool>? _isRestoreBlocked;
@@ -138,6 +141,8 @@ internal sealed class HnmoUpdater
     private string? _message;
     private long _downloadBytes;
     private int _changedFiles;
+    private bool _planned;
+    private long _downloadedBytes;
 
     /// <summary>Initializes a new instance of the <see cref="HnmoUpdater"/> class.</summary>
     /// <param name="root">The HNMO folder (the one with version.json and manifest.json).</param>
@@ -149,6 +154,7 @@ internal sealed class HnmoUpdater
     /// <param name="machineIdProvider">Optional override for tests.</param>
     /// <param name="legacyMachineIdProvider">Optional override for tests.</param>
     /// <param name="trust">The signing keys (tests); the ones built into this program by default.</param>
+    /// <param name="resolveAdminPort">Optional resolver for the live primary AdminPanel port.</param>
     /// <param name="isRestoreBlocked">Optional callback checking whether a backup restore is active.</param>
     public HnmoUpdater(
         string root,
@@ -160,13 +166,15 @@ internal sealed class HnmoUpdater
         Func<string>? machineIdProvider = null,
         Func<string>? legacyMachineIdProvider = null,
         UpdateTrust? trust = null,
-        Func<bool>? isRestoreBlocked = null)
+        Func<bool>? isRestoreBlocked = null,
+        Func<int>? resolveAdminPort = null)
     {
         this._root = root;
         this._trust = trust ?? UpdateTrust.Embedded;
         this._saveDir = saveDir;
         this._webPort = webPort;
         this._adminPort = adminPort;
+        this._resolveAdminPort = resolveAdminPort;
         this._clients = clients;
         this._logger = logger;
         this._machineIdProvider = machineIdProvider;
@@ -174,6 +182,8 @@ internal sealed class HnmoUpdater
         this._isRestoreBlocked = isRestoreBlocked;
         this.ReadLastResult();
     }
+
+    private int CurrentAdminPort => this._resolveAdminPort?.Invoke() is int p and > 0 ? p : this._adminPort;
 
     /// <summary>
     /// Gets how the last update check ended (the host update flow, HostUpdateService.cs, tells a refusal from an offline
@@ -325,7 +335,7 @@ internal sealed class HnmoUpdater
                 this.ReadLastResult();
             }
 
-            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null);
+            return new UpdateStatus(this.CurrentVersion, this._latest, this._notes, IsNewer(this._latest, this.CurrentVersion), this._state, this._percent, this._message, this._downloadBytes, this._changedFiles, PackageBuildInfo.Read(this._root), PackageBuildInfo.Running, this._latest is null ? null : this._availableBuild, this._offerProblem, this._latest is not null && this._signedOffer is not null, this._planned, this._downloadedBytes);
         }
     }
 
@@ -361,11 +371,24 @@ internal sealed class HnmoUpdater
 
             this._state = "downloading";
             this._percent = 0;
+            this.ResetDownloadProgress();
             this._message = null;
         }
 
         _ = Task.Run(() => this.RunAsync(stopHnmo));
         return (true, "The update started.");
+    }
+
+    /// <summary>
+    /// A new download starts with no plan yet: until the installed files are checked against the release, the counts are
+    /// unknown, and the admin page says it is preparing instead of showing "0 changed files (0 MB)".
+    /// </summary>
+    private void ResetDownloadProgress()
+    {
+        this._planned = false;
+        this._changedFiles = 0;
+        this._downloadBytes = 0;
+        this._downloadedBytes = 0;
     }
 
     private void ClearAuthorizedOffer(string? problem = null)
@@ -942,6 +965,7 @@ internal sealed class HnmoUpdater
 
             this._state = "downloading";
             this._percent = 0;
+            this.ResetDownloadProgress();
             this._message = "Downloading the update (it installs at the host's quiet time)";
         }
 
@@ -1067,6 +1091,8 @@ internal sealed class HnmoUpdater
         {
             this._changedFiles = copies.Count;
             this._downloadBytes = toFetch.Where(c => !localByHash.ContainsKey(c.Sha256)).Sum(c => c.Size);
+            this._downloadedBytes = 0;
+            this._planned = true;
             this._message = null;
         }
 
@@ -1094,6 +1120,10 @@ internal sealed class HnmoUpdater
                         ? $"{filesUrl}?path={Uri.EscapeDataString(file.Path.Replace('\\', '/'))}"
                         : $"{filesUrl}/{file.Sha256.ToLowerInvariant()}";
                     await DownloadAsync(http, fileUrl, target, file.Sha256, signed is not null || file.Size > 0 ? file.Size : -1, bearerToken, machineId, cancellationToken).ConfigureAwait(false);
+                    lock (this._gate)
+                    {
+                        this._downloadedBytes += file.Size;
+                    }
                 }
             }
 
@@ -1149,7 +1179,7 @@ internal sealed class HnmoUpdater
             removes,
             backupZip,
             this._webPort,
-            this._adminPort,
+            this.CurrentAdminPort,
             newManifest,
             newSignature,
             extraPorts,
@@ -3496,7 +3526,9 @@ internal static class UpdateApplier
     /// <returns>Whether the restore succeeded, its database included.</returns>
     internal static async Task<bool> PostRollbackRestoreAsync(HttpClient http, int webPort, string zip)
     {
-        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup" }).ConfigureAwait(false);
+        // i273: the way back restores the backup from before the update even when the new version made a realm database
+        // that backup lacks (the old version never uses it), so it never stops on the missing-realm question.
+        using var restore = await http.PostAsJsonAsync($"http://127.0.0.1:{webPort}/api/control/restore", new { FileName = zip, InstallId = "takeBackup", AllowMissingRealms = true }).ConfigureAwait(false);
         if (!restore.IsSuccessStatusCode)
         {
             return false;
