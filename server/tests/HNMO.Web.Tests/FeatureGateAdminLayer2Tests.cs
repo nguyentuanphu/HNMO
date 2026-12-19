@@ -547,6 +547,199 @@ public sealed class FeatureGateAdminLayer2Tests
         Assert.That(doc.RootElement.GetProperty("links").GetProperty("discord").GetString(), Is.EqualTo(string.Empty));
     }
 
+    /// <summary>
+    /// Verifies Hub unreachability, corrupt/tampered/expired policy errors, full 7-group kills, and unlinked fail-open fallback
+    /// never lock the Host <c>Administrator</c> out of AdminPanel authorization, navigation, <c>/</c>, <c>/server-plan</c>,
+    /// <c>/account/security</c>, or core host-control routes.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task AdminPanel_NeverLocksHostOut_AcrossHubUnreachablePolicyErrorsAndFullFeatureKillAsync()
+    {
+        AdminPanelEnvironment.IsHostingEmbedded = true;
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var now = DateTimeOffset.UtcNow;
+
+        var bootstrap = new BootstrapAdminUserProvider(
+            Options.Create(new AdminPanelAuthOptions()),
+            new PasswordHasher<AdminUser>(),
+            new AdminUserSecretProtector(new EphemeralDataProtectionProvider(), NullLogger<AdminUserSecretProtector>.Instance),
+            NullLogger<BootstrapAdminUserProvider>.Instance);
+        var handler = new AdminAccessRequirementHandler(new AdminUserAvailabilityService(new InMemoryAdminUserRepository(), bootstrap), auditSettings: null);
+        var owner = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "owner"), new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "Cookies"));
+        var delegatedClaims = AdminPermissionRegistry.CreatePermissionClaims(new Dictionary<string, AdminPermissionLevel>
+        {
+            [AdminPermissionRegistry.Players] = AdminPermissionLevel.Change,
+        }).Prepend(new Claim(ClaimTypes.Name, "staff"));
+        var delegated = new ClaimsPrincipal(new ClaimsIdentity(delegatedClaims, "Cookies"));
+        var adminPolicies = new HashSet<string>(StringComparer.Ordinal)
+        {
+            AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.CashShop, AdminPolicies.Viewer,
+        };
+        var persistence = new InMemoryPersistenceContextProvider();
+
+        async Task AssertHostAccessIntactAsync(string regimeLabel, bool expectRbacAllowed, bool expectVipAllowed)
+        {
+            foreach (var role in new string?[] { null, AdminRoles.Administrator, AdminRoles.Operator, AdminRoles.CashShop, AdminRoles.Viewer })
+            {
+                var ownerCtx = new AuthorizationHandlerContext([new AdminAccessRequirement(role)], owner, null);
+                await handler.HandleAsync(ownerCtx).ConfigureAwait(false);
+                Assert.That(ownerCtx.HasSucceeded, Is.True, $"{regimeLabel}: Host Administrator must pass role={role ?? "<any>"}.");
+            }
+
+            var delegatedCtx = new AuthorizationHandlerContext([new AdminAccessRequirement(AdminRoles.Operator)], delegated, null);
+            await handler.HandleAsync(delegatedCtx).ConfigureAwait(false);
+            Assert.That(delegatedCtx.HasSucceeded, Is.EqualTo(expectRbacAllowed), $"{regimeLabel}: delegated operator mismatch.");
+
+            foreach (var recoveryRoute in new[] { "", "host", "server-plan", "licence", "account/security", "login", "access-denied", "error", "server-control", "host-settings", "seasons", "host-profile", "plugins" })
+            {
+                Assert.That(HubFeatureGate.Default.IsRouteAllowed(recoveryRoute), Is.True, $"{regimeLabel}: HubFeatureGate blocked '{recoveryRoute}'.");
+                Assert.That(AdminNavAccess.CanOpen(recoveryRoute, adminPolicies), Is.True, $"{regimeLabel}: AdminNavAccess blocked '{recoveryRoute}'.");
+            }
+
+            Assert.That(HubFeatureGate.Default.IsRouteAllowed("vip"), Is.EqualTo(expectVipAllowed), $"{regimeLabel}: /vip route expectation mismatch.");
+            Assert.That(HubFeatureGate.Default.IsRouteAllowed("bots"), Is.EqualTo(expectVipAllowed), $"{regimeLabel}: /bots route expectation mismatch.");
+
+            using (var navCtx = CreateNavMenuContext())
+            {
+                var menu = navCtx.Render<NavMenu>();
+                menu.WaitForState(
+                    () => menu.FindAll("#nav-scope-legend").Count == 1 && menu.FindAll("#nav-group-profile").Count == 1,
+                    TimeSpan.FromSeconds(10));
+                if (menu.FindAll("#nav-group-items-profile").Count == 0)
+                {
+                    await menu.Find("#nav-group-profile").ClickAsync().ConfigureAwait(false);
+                    menu.WaitForState(() => menu.FindAll("#nav-group-items-profile").Count == 1, TimeSpan.FromSeconds(10));
+                }
+
+                Assert.That(menu.FindAll("a[href='server-plan']"), Has.Count.EqualTo(1), $"{regimeLabel}: /server-plan missing from NavMenu.");
+                Assert.That(menu.FindAll("a[href='account/security']"), Has.Count.EqualTo(1), $"{regimeLabel}: /account/security missing from NavMenu.");
+                Assert.That(menu.FindAll("a[href='server-control']"), Has.Count.EqualTo(1), $"{regimeLabel}: /server-control missing from NavMenu.");
+                Assert.That(menu.FindAll("a[href='host-settings']"), Has.Count.EqualTo(1), $"{regimeLabel}: /host-settings missing from NavMenu.");
+                Assert.That(menu.FindAll("a[href='vip']"), Has.Count.EqualTo(expectVipAllowed ? 1 : 0), $"{regimeLabel}: /vip nav visibility mismatch.");
+            }
+
+            using var layoutCtx = CreateLayoutContext(persistence);
+            var nav = layoutCtx.Services.GetRequiredService<NavigationManager>();
+            foreach (var safeUrl in new[] { "/", "/server-plan", "/account/security", "/server-control", "/host-settings" })
+            {
+                nav.NavigateTo(safeUrl);
+                var safeLayout = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+                {
+                    builder.OpenElement(0, "div");
+                    builder.AddAttribute(1, "id", "host-safe-body");
+                    builder.AddContent(2, safeUrl);
+                    builder.CloseElement();
+                }));
+                Assert.That(safeLayout.FindAll("#feature-gate-route-guard"), Is.Empty, $"{regimeLabel}: '{safeUrl}' must never show feature-gate guard.");
+                Assert.That(safeLayout.Find("#host-safe-body").TextContent, Is.EqualTo(safeUrl), $"{regimeLabel}: '{safeUrl}' must render body.");
+            }
+
+            nav.NavigateTo("/vip");
+            var vipLayout = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "id", "vip-body");
+                builder.AddContent(2, "VIP_BODY");
+                builder.CloseElement();
+            }));
+            if (expectVipAllowed)
+            {
+                Assert.That(vipLayout.FindAll("#feature-gate-route-guard"), Is.Empty, $"{regimeLabel}: /vip must render when default-ON.");
+                Assert.That(vipLayout.Find("#vip-body").TextContent, Is.EqualTo("VIP_BODY"));
+            }
+            else
+            {
+                Assert.That(vipLayout.FindAll("#vip-body"), Is.Empty, $"{regimeLabel}: /vip body must be blocked when killed.");
+                Assert.That(vipLayout.Find("#feature-gate-route-guard a[href='server-plan']"), Is.Not.Null);
+            }
+        }
+
+        // Regime 1: All 7 feature groups killed + EnforceFeatureGates=true, followed by unreachable Hub outage.
+        ApplySignedPolicy(
+            priv,
+            revision: 100,
+            issuedAt: now.AddMinutes(-5),
+            expiresAt: now.AddDays(13),
+            enforceFeatureGates: true,
+            globalDisable: ["payments-vip", "ultimate-autoplay", "enterprise-security", "scale-bots", "studio-content", "whitelabel-classic", "auto-tunnel"]);
+        using (var offlineClient = new HttpClient(new ThrowingHttpMessageHandler(() => new HttpRequestException("hub unreachable"))))
+        {
+            _ = await DeveloperHub.CheckForUpdateAsync("v1", client: offlineClient).ConfigureAwait(false);
+        }
+
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Valid));
+        await AssertHostAccessIntactAsync("Regime1_HubUnreachable_Full7GroupKill", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+
+        // Regime 2: Corrupt developer-hub.json (Malformed) fails closed on features, never on Host AdminPanel.
+        File.WriteAllText(DeveloperHub.StateFile!, "{corrupt-policy-state");
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
+        await AssertHostAccessIntactAsync("Regime2_MalformedPolicyFile", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+
+        // Regime 3: Tampered signature (InvalidSignature) in persisted store fails closed on features, never on Host AdminPanel.
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        var (otherPriv, _) = CreateEd25519KeyPair();
+        var wrongKeyBytes = SignFeaturePolicy(
+            otherPriv,
+            DeveloperHub.MachineId,
+            revision: 101,
+            issuedAt: now.AddMinutes(-5),
+            expiresAt: now.AddDays(13),
+            enforceFeatureGates: false);
+        File.WriteAllText(DeveloperHub.StateFile!, new JsonObject
+        {
+            ["FeaturePolicy"] = JsonNode.Parse(wrongKeyBytes),
+            ["FeaturePolicyRevision"] = 101,
+        }.ToJsonString());
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.InvalidSignature));
+        await AssertHostAccessIntactAsync("Regime3_InvalidSignature", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+
+        // Regime 4: Expired (>14d window elapsed) gated policy (Expired) fails closed on features, never on Host AdminPanel.
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        if (File.Exists(DeveloperHub.StateFile!))
+        {
+            File.Delete(DeveloperHub.StateFile!);
+        }
+
+        var expiredIssuedAt = now.AddDays(-10);
+        var expiredPolicyBytes = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 102,
+            issuedAt: expiredIssuedAt,
+            expiresAt: now.AddDays(-1),
+            enforceFeatureGates: true,
+            enabledFeatures: ["enterprise-security:rbac-audit", "payments-vip:vip"]);
+        DeveloperHub.RememberFolderLimits(
+            new JsonObject { ["featurePolicy"] = JsonNode.Parse(expiredPolicyBytes) },
+            expiredIssuedAt.UtcDateTime,
+            expiredIssuedAt);
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+        await AssertHostAccessIntactAsync("Regime4_ExpiredGatedPolicy", expectRbacAllowed: false, expectVipAllowed: false).ConfigureAwait(false);
+
+        // Regime 5: Unlinked / Hub-off default-ON fallback (Missing) restores full feature access cleanly.
+        DeveloperHub.ResetMemoryState();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        if (File.Exists(DeveloperHub.StateFile!))
+        {
+            File.Delete(DeveloperHub.StateFile!);
+        }
+
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        Assert.That(DeveloperHub.EvaluateFeaturePolicy(now.UtcDateTime).Status, Is.EqualTo(FeaturePolicyStatus.Missing));
+        await AssertHostAccessIntactAsync("Regime5_UnlinkedDefaultOn", expectRbacAllowed: true, expectVipAllowed: true).ConfigureAwait(false);
+    }
+
+    private sealed class ThrowingHttpMessageHandler(Func<Exception> exceptionFactory) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromException<HttpResponseMessage>(exceptionFactory());
+    }
+
     private static void AssertControllerFeature(Type controllerType, string expectedFeature, bool allowDisabledGet)
     {
         var attr = controllerType.GetCustomAttribute<RequiresHubFeatureAttribute>();

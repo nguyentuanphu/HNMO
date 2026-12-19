@@ -48,6 +48,7 @@ public static partial class DeveloperHub
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly Lock StateLock = new();
     private static readonly Dictionary<string, (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures)> LastVerifiedKillsByStore = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, PersistedPolicySnapshot> LastVerifiedPoliciesByStore = new(StringComparer.OrdinalIgnoreCase);
     private static int _peakPlayers;
     private static int _errors;
     private static DeveloperHubState? _memoryState;
@@ -423,7 +424,9 @@ public static partial class DeveloperHub
 
                     if (!fileExists)
                     {
-                        LastVerifiedKillsByStore.Remove(StateKeyOf(file));
+                        var key = StateKeyOf(file);
+                        LastVerifiedKillsByStore.Remove(key);
+                        LastVerifiedPoliciesByStore.Remove(key);
                         state = new DeveloperHubState();
                     }
                     else
@@ -437,6 +440,10 @@ public static partial class DeveloperHub
                             }
 
                             state = JsonSerializer.Deserialize<DeveloperHubState>(utf8) ?? new DeveloperHubState();
+                            if (state.FeaturePolicy is null)
+                            {
+                                LastVerifiedPoliciesByStore.Remove(StateKeyOf(file));
+                            }
                         }
                         catch (JsonException)
                         {
@@ -448,7 +455,21 @@ public static partial class DeveloperHub
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                     fileReadSucceeded = false;
-                    state = new DeveloperHubState();
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && utcOffset <= cached.ValidUntilUtc
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem))
+                    {
+                        return cached.State;
+                    }
+
+                    state = LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var snapshot)
+                        ? snapshot.ToState()
+                        : new DeveloperHubState();
                 }
             }
 
@@ -480,7 +501,13 @@ public static partial class DeveloperHub
         {
             lock (StateLock)
             {
-                LastVerifiedKillsByStore[StateKeyOf(file)] = (effective.GlobalDisable, effective.DisabledFeatures);
+                var key = StateKeyOf(file);
+                LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
+                if (state.FeaturePolicy is not null)
+                {
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+                }
+
                 if (!useSharedCache)
                 {
                     Interlocked.Increment(ref _policyCacheEpoch);
@@ -988,6 +1015,7 @@ public static partial class DeveloperHub
         {
             _memoryState = null;
             LastVerifiedKillsByStore.Clear();
+            LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
             Interlocked.Increment(ref _policyCacheEpoch);
             _cachedFeaturePolicy = null;
@@ -1020,6 +1048,15 @@ public static partial class DeveloperHub
         else
         {
             LastVerifiedKillsByStore.Remove(key);
+        }
+
+        if (state.FeaturePolicy is not null)
+        {
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+        }
+        else if (state.FeaturePolicyRevision == 0 && state.LastVerifiedGlobalDisable.Count == 0 && state.LastVerifiedDisabledFeatures.Count == 0)
+        {
+            LastVerifiedPoliciesByStore.Remove(key);
         }
     }
 
@@ -1240,4 +1277,30 @@ public static partial class DeveloperHub
         byte[]? TestKeyPem,
         DateTimeOffset ValidUntilUtc,
         HNMO.Integrity.EffectiveFeaturePolicyState State);
+
+    private sealed record PersistedPolicySnapshot(
+        JsonObject? FeaturePolicy,
+        long FeaturePolicyRevision,
+        string? FeaturePolicyClockHighWaterUtc,
+        IReadOnlyList<string> LastVerifiedGlobalDisable,
+        IReadOnlyList<string> LastVerifiedDisabledFeatures)
+    {
+        public static PersistedPolicySnapshot FromState(DeveloperHubState state)
+            => new(
+                state.FeaturePolicy?.DeepClone().AsObject(),
+                state.FeaturePolicyRevision,
+                state.FeaturePolicyClockHighWaterUtc,
+                [.. state.LastVerifiedGlobalDisable],
+                [.. state.LastVerifiedDisabledFeatures]);
+
+        public DeveloperHubState ToState()
+            => new()
+            {
+                FeaturePolicy = this.FeaturePolicy?.DeepClone().AsObject(),
+                FeaturePolicyRevision = this.FeaturePolicyRevision,
+                FeaturePolicyClockHighWaterUtc = this.FeaturePolicyClockHighWaterUtc,
+                LastVerifiedGlobalDisable = [.. this.LastVerifiedGlobalDisable],
+                LastVerifiedDisabledFeatures = [.. this.LastVerifiedDisabledFeatures],
+            };
+    }
 }
