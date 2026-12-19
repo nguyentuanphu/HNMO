@@ -368,7 +368,7 @@ public sealed class HubFeatureGate : IHubFeatureGate
 
     /// <inheritdoc />
     public IReadOnlyList<string> GetHostPausedFeatures()
-        => this.ReadPausedState(realm: null).List;
+        => this.ReadPausedState(realmOverride: null).List;
 
     /// <inheritdoc />
     public IReadOnlyList<string> GetHostPausedFeatures(string? realm)
