@@ -1299,6 +1299,7 @@ function render(): void {
           selectedRealmSeason = worldSeason;
           render();
           if (activeSeason() !== previousSeason) refreshSeasonFeeds();
+          else if (details) renderDetails();
         });
         buttons.append(btn);
       }
@@ -1359,6 +1360,7 @@ async function refresh(): Promise<void> {
   const itemHistoryStatus = refreshItemHistoryLink();
   (element("refresh") as HTMLButtonElement).disabled = true;
   element("connection").textContent = t("loading");
+  const previousSelected = selected;
   try {
     const response = await fetch("/website/data", {
       cache: "no-store",
@@ -1413,6 +1415,7 @@ async function refresh(): Promise<void> {
     snapshot = null;
   } // Clear old numbers rather than present them as live.
   render();
+  if (selected !== previousSelected && details) renderDetails();
   await itemHistoryStatus;
   (element("refresh") as HTMLButtonElement).disabled = false;
 }
