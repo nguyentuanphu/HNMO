@@ -49,7 +49,7 @@ interface ControlStatus {
     unacknowledgedCount: number;
     incidents?: CrashIncident[];
   };
-  backups?: Array<{ fileName: string; createdSydney: string; sizeBytes: number }>;
+  backups?: Array<{ fileName: string; createdSydney: string; sizeBytes: number; databases?: string[] | null }>;
   backupTotalBytes?: number;
   restoreSnapshots?: Array<{ id: string; createdSydney: string; backupFileName?: string; hasSaveFiles?: boolean; databases?: string[]; canRollback?: boolean; state?: string }>;
 }
@@ -371,6 +371,11 @@ const dynamicCopy: Record<string, [string, string]> = {
   restoreIdIntro: ['"{file}" was made in another HNMO folder. Current save/database data here will be overwritten.', '"{file}" được tạo ở một thư mục HNMO khác. Dữ liệu lưu/cơ sở dữ liệu hiện tại ở đây sẽ bị ghi đè.'],
   installIdChoiceRequired: ['This backup comes from another HNMO folder: choose which server identity to use.', 'Bản sao lưu này đến từ thư mục HNMO khác: hãy chọn danh tính máy chủ.'],
   installIdChoiceInvalid: ["The identity choice wasn't understood: pick one of the two options again.", 'Không hiểu lựa chọn danh tính: hãy chọn lại một trong hai mục.'],
+  restoreMissingRealms: ['This backup lacks a realm this server has', 'Bản sao lưu thiếu một cụm mà máy chủ này có'],
+  restoreAnyway: ['{detail}\n\nRestore anyway? The realms it lacks keep today\'s data.', '{detail}\n\nVẫn khôi phục? Các cụm thiếu trong bản sao lưu giữ dữ liệu hiện tại.'],
+  backupRealmsUnknown: ['Realms: unknown (older backup)', 'Cụm: không rõ (bản cũ)'],
+  backupRealmsNone: ['Save files only', 'Chỉ file lưu'],
+  backupRealms: ['Realms: {list}', 'Cụm: {list}'],
   restoredDatabase: ['Backup and database restored. Start the server to play.', 'Đã khôi phục bản sao lưu và cơ sở dữ liệu. Hãy khởi động máy chủ để chơi.'],
   restoredFiles: ['Save files restored. Start the server to use the restored save.', 'Đã khôi phục tệp lưu. Hãy khởi động máy chủ để dùng bản đã khôi phục.'],
   restoreRealmsStillRunning: ['Cannot restore while a realm is running and could not be stopped. Stop all realms and try again.', 'Không thể khôi phục khi một cụm máy chủ vẫn đang chạy và chưa thể dừng. Hãy tắt tất cả cụm rồi thử lại.'],
@@ -583,9 +588,24 @@ async function api<T = Record<string, unknown>>(url: string, method = 'GET', bod
       : typeof data.error === 'string' && data.error.trim()
         ? data.error.trim()
         : '';
-    throw new Error(detail ? `${fallback}: ${detail}` : fallback);
+    throw new ApiError(detail ? `${fallback}: ${detail}` : fallback, messageKey, detail);
   }
   return data as T;
+}
+
+/** An error answer of the control API, with its message key (i273: restoreMissingRealms asks the host first). */
+class ApiError extends Error {
+  constructor(message: string, readonly messageKey: string, readonly detail: string) {
+    super(message);
+  }
+}
+
+/** The realms a backup holds, in the host's words (i273). */
+function backupRealmsText(databases: string[] | null | undefined): string {
+  if (databases == null) return copy('backupRealmsUnknown');
+  if (databases.length === 0) return copy('backupRealmsNone');
+  const names: Record<string, string> = { hnmo: 'Season 6.3', hnmo_s9: 'Season 9', hnmo_arena: 'Arena', hnmo_classic: 'Classic 0.97d', classic: 'Classic 0.97d' };
+  return copy('backupRealms', { list: databases.map((db) => names[db] ?? db).join(', ') });
 }
 
 async function pollOperationAndReport(
@@ -1019,7 +1039,7 @@ async function refresh(): Promise<void> {
       for (const b of s.backups || []) {
         const tr = document.createElement('tr');
         const kb = Math.max(1, Math.round(b.sizeBytes / 1024));
-        tr.innerHTML = `<td>${esc(b.fileName)}</td><td>${esc(b.createdSydney)}</td><td>${kb} KB</td><td><button type="button" data-restore="${esc(b.fileName)}">${copy('restore')}</button></td>`;
+        tr.innerHTML = `<td>${esc(b.fileName)}<br><small>${esc(backupRealmsText(b.databases))}</small></td><td>${esc(b.createdSydney)}</td><td>${kb} KB</td><td><button type="button" data-restore="${esc(b.fileName)}">${copy('restore')}</button></td>`;
         tbody.appendChild(tr);
       }
       tbody.querySelectorAll<HTMLButtonElement>('button[data-restore]').forEach((btn) => {
@@ -1043,7 +1063,16 @@ async function refresh(): Promise<void> {
             return;
           }
           try {
-            const r = await api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', installId ? { fileName: file, installId } : { fileName: file });
+            const body: Record<string, unknown> = installId ? { fileName: file, installId } : { fileName: file };
+            let r: { dbRestored?: boolean };
+            try {
+              r = await api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', body);
+            } catch (e) {
+              // i273: the backup lacks a realm database this server has; nothing changed. Ask before restoring anyway.
+              if (!(e instanceof ApiError) || e.messageKey !== 'restoreMissingRealms') throw e;
+              if (!window.confirm(copy('restoreAnyway', { detail: e.detail || e.message }))) return;
+              r = await api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', { ...body, allowMissingRealms: true });
+            }
             showMsg(copy(r.dbRestored ? 'restoredDatabase' : 'restoredFiles'));
             void refresh();
           } catch (e) {

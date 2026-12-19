@@ -205,7 +205,7 @@ internal sealed record ControlServiceRequest(string Action);
 
 // InstallId: the host's choice for a backup from another HNMO folder, "takeBackup" or "keepThisFolder" (none: a backup of
 // this folder; a backup from another folder is then refused with 409 installIdChoiceRequired).
-internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null);
+internal sealed record ControlRestoreRequest(string FileName, string? InstallId = null, bool AllowMissingRealms = false);
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
@@ -1482,7 +1482,8 @@ internal static class ControlEndpoints
                         req.FileName,
                         choice,
                         allowDatabaseRestore: options.Enabled,
-                        CancellationToken.None).ConfigureAwait(false);
+                        CancellationToken.None,
+                        allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
                         return Results.Json(
@@ -1950,6 +1951,12 @@ internal static class ControlEndpoints
         if (ex is InstallIdChoiceRequiredException)
         {
             return Results.Conflict(new { message = ex.Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+        }
+
+        if (ex is HNMO.Web.RestoreMissingRealmsException missing)
+        {
+            logger.LogWarning("Restore refused: the backup has no copy of {Databases}.", string.Join(", ", missing.Databases));
+            return Results.Conflict(new { ok = false, message = ex.Message, messageKey = "restoreMissingRealms", missingDatabases = missing.Databases });
         }
 
         logger.LogError(ex, "Restore failed.");
