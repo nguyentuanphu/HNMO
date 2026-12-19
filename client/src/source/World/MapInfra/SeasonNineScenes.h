@@ -44,14 +44,22 @@ struct ScenePose
 
 // Where a character of the account stands in the Season 9 character select scene and which way it faces
 // (the game's Angle[2], degrees): the scene's five pedestals (objects 13 to 17 of EncTerrain94.obj), slot 0 on
-// the left of the view, each character facing the camera.
+// the left of the view, with fixed yaws [115, 90, 75, 60, 35] and z = 169.5 (or 194.5 with a Dark Horse).
 struct CharacterPlace
 {
     float x = 0.f;
     float y = 0.f;
     float angle = 0.f;
 };
+inline constexpr std::array<float, 5> FixedCharacterYaws = {115.f, 90.f, 75.f, 60.f, 35.f};
+inline constexpr float CharacterBaseHeight = 169.5f;
+inline constexpr float CharacterDarkHorseHeight = 194.5f;
+
 [[nodiscard]] CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot);
+[[nodiscard]] constexpr float HeightOfSlot(bool darkHorse = false) noexcept
+{
+    return darkHorse ? CharacterDarkHorseHeight : CharacterBaseHeight;
+}
 
 // Which scene the login screen shows. The Realm is known only once the server list's discovery answered (the
 // Season 9 connect port in config.ini, or a realm tab); before that the login screen shows the scene of the last

@@ -132,6 +132,7 @@ std::optional<ScenePose> ReadCameraFile(std::span<const std::uint8_t> file)
 
 CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot)
 {
+    (void)scene;
     // The five pedestals of the scene (EncTerrain94.obj, object types 13 to 17, each with its markers, types
     // 60 and 61, on it), from the left of the view to the right.
     constexpr std::array<std::array<float, 2>, 5> Pedestals = {{
@@ -146,11 +147,7 @@ CharacterPlace PlaceOfSlot(const ScenePose& scene, int slot)
     CharacterPlace place;
     place.x = Pedestals[index][0];
     place.y = Pedestals[index][1];
-    // Each faces the camera. The game's Angle[2] = a faces (sin a, -cos a): the Season 6.3 middle place, at
-    // 75, faces its camera at yaw -75.
-    const float dx = scene.cameraPosition[0] - place.x;
-    const float dy = scene.cameraPosition[1] - place.y;
-    place.angle = std::atan2(dx, -dy) * 180.f / Pi;
+    place.angle = FixedCharacterYaws[index];
     return place;
 }
 

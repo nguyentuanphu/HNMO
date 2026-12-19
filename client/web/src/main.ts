@@ -1429,8 +1429,12 @@ let stageLabelsClose: (() => void) | null = null;
  * login and character scenes over it). While it loads only the background and the loading bar show (body.stage-pending);
  * the plain lists show when it can't load (no WebGL) or with the plain screens option. One stage serves both choices: the world isn't loaded again between them.
  */
-function startStage(): CharacterStage {
-  if (characterStage) return characterStage;
+function startStage(season: SeasonKey = 's6'): CharacterStage {
+  const normalizedSeason: SeasonKey = season === 's9' ? 's9' : 's6';
+  if (characterStage) {
+    if (characterStage.season === normalizedSeason) return characterStage;
+    releaseStage();
+  }
   // The labels over the characters and the discreet HNMO mark at the top (owner 2026-11-28).
   const labels = document.createElement('div');
   labels.id = 'stageLabels';
@@ -1444,6 +1448,7 @@ function startStage(): CharacterStage {
     camera,
     canvas: ui.canvas,
     labelParent: labels,
+    season: normalizedSeason,
     playSound: () => { const sound = characterSelectedSound(); if (sound) audioSystem().play(sound); },
     onSelectionChange: (slot) => stageHooks.onSelectionChange?.(slot),
     onEnter: (slot) => stageHooks.onEnter?.(slot),
@@ -1542,7 +1547,7 @@ function openCharacterStage(characters: CharacterListEntry[]): CharacterStage | 
     if (slot !== null) characterButton(slot)?.classList.add('selected');
     refreshPlates();
   };
-  const stage = startStage();
+  const stage = startStage(currentSeason());
   stageHooks.onSelectionChange = (slot) => mark(slot);
   stageHooks.onEnter = (slot) => characterButton(slot)?.click();
   // A new window size lays the plates out again (their rem follows the screen, ui/rml.ts sceneRemPx).
@@ -1991,7 +1996,7 @@ function chooseServerOnStage(source: RealmServers<SeasonServer>): Promise<Season
   const unmountBar = mountRealmBar(source, vi);
   // The plain screens (game options): the list alone, no world 74.
   if (plainScreensOn()) return source.choice.finally(() => { unmountList(); unmountBar(); });
-  const stage = startStage();
+  const stage = startStage(currentSeason());
   let selectWindow: ServerSelectWindow<SeasonServer> | null = null;
   let done = false;
   void (stageLoaded ?? Promise.resolve(false)).then(async (ok) => {

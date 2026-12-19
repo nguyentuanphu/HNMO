@@ -69,7 +69,7 @@ TEST_CASE("Season 9 scenes: the camera text needs every camera value")
     CHECK_FALSE(Scenes::ReadCameraFile(std::vector<std::uint8_t>{'M', 'A', 'P'}).has_value());
 }
 
-TEST_CASE("Season 9 scenes: the five character places are the scene's pedestals, facing the camera")
+TEST_CASE("Season 9 scenes: the five character places use fixed yaws and Dark Horse-aware heights")
 {
     const Scenes::ScenePose scene = Scenes::DefaultCharacterScenePose();
     const float dx = scene.heroPosition[0] - scene.cameraPosition[0];
@@ -77,12 +77,13 @@ TEST_CASE("Season 9 scenes: the five character places are the scene's pedestals,
     const float distance = std::hypot(dx, dy);
     const float fx = dx / distance, fy = dy / distance;
 
-    // The middle pedestal (object type 15 of EncTerrain94.obj), facing the camera like the scene's yaw.
+    // The middle pedestal (object type 15 of EncTerrain94.obj), using the five fixed yaws [115, 90, 75, 60, 35].
     const auto middle = Scenes::PlaceOfSlot(scene, 2);
     CHECK(middle.x == doctest::Approx(13384.f));
     CHECK(middle.y == doctest::Approx(12503.f));
-    CHECK(middle.angle == doctest::Approx(80.f).epsilon(0.02));
+    CHECK(middle.angle == doctest::Approx(75.f));
 
+    constexpr std::array<float, 5> expectedYaws = {115.f, 90.f, 75.f, 60.f, 35.f};
     float lastAcross = -1e9f;
     for (int slot = 0; slot < 5; ++slot)
     {
@@ -94,13 +95,15 @@ TEST_CASE("Season 9 scenes: the five character places are the scene's pedestals,
         CHECK(across > lastAcross + 200.f);
         lastAcross = across;
         CHECK(std::abs(across) < along * std::tan(17.5f * 3.14159265f / 180.f) * 4.f / 3.f);
-        // Facing the camera: Angle[2] = a faces (sin a, -cos a).
-        const float a = place.angle * 3.14159265f / 180.f;
-        const float toCamera = std::hypot(px, py);
-        CHECK(std::sin(a) * -px / toCamera + -std::cos(a) * -py / toCamera == doctest::Approx(1.f).epsilon(0.001));
+        CHECK(place.angle == doctest::Approx(expectedYaws[slot]));
     }
     CHECK(Scenes::PlaceOfSlot(scene, -1).x == doctest::Approx(Scenes::PlaceOfSlot(scene, 0).x));
+    CHECK(Scenes::PlaceOfSlot(scene, -1).angle == doctest::Approx(115.f));
     CHECK(Scenes::PlaceOfSlot(scene, 9).y == doctest::Approx(Scenes::PlaceOfSlot(scene, 4).y));
+    CHECK(Scenes::PlaceOfSlot(scene, 9).angle == doctest::Approx(35.f));
+
+    CHECK(Scenes::HeightOfSlot(false) == doctest::Approx(169.5f));
+    CHECK(Scenes::HeightOfSlot(true) == doctest::Approx(194.5f));
 }
 
 TEST_CASE("Season 9 scenes: the login screen's scene before and after the Realm is known")
