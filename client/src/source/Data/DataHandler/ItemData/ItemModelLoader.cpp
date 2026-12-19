@@ -19,6 +19,7 @@
 #include "Render/Models/ZzzBMD.h"
 
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -304,37 +305,124 @@ void OpenModels(const LookNames& lookNames)
     }
 }
 
-SeasonNineModelsReport OpenSeasonNineModels(const LookNames& lookNames)
+namespace
 {
-    SeasonNineModelsReport report;
+// Check whether `itemTypes` needs opening and runs `OpenModel`/`OpenSharedModel` + `OpenModelTextures` for one entry.
+void ReopenSingleModelEntry(int itemType, const LookNames& lookNames,
+                            std::map<std::string, int, std::less<>>& sharedModelsOpenedBy)
+{
+    const ItemModelDefinition* model = g_ItemModelDatabase.Find(itemType);
+    if (model == nullptr)
+    {
+        if (IsValidItemType(itemType))
+        {
+            Models[ToModelSlot(itemType)].Release();
+        }
+        return;
+    }
+    const bool opens = model->model.empty() || !sharedModelsOpenedBy.contains(model->model);
+    if (model->model.empty())
+    {
+        OpenModel(itemType, *model, lookNames);
+    }
+    else
+    {
+        OpenSharedModel(itemType, *model, lookNames, sharedModelsOpenedBy);
+        // A shared model whose file did not open leaves each of its items
+        // without a model, not with the one its slot had before.
+        if (sharedModelsOpenedBy.find(model->model)->second == NotOpened)
+        {
+            Models[ToModelSlot(itemType)].Release();
+        }
+    }
+    if (opens && Models[ToModelSlot(itemType)].NumMeshs > 0)
+    {
+        OpenModelTextures(itemType, *model);
+    }
+}
+} // namespace
+
+SeasonNineModelLoadState PrepareSeasonNineModels()
+{
+    SeasonNineModelLoadState state;
     if (Models == nullptr)
     {
-        return report;
+        state.prepared = true;
+        return state;
     }
-    std::vector<int> itemTypes;
     ForEachModel(
         [&](int itemType, const ItemModelDefinition& model)
         {
             if (IsSeasonNineModelFile(model.file))
             {
-                itemTypes.push_back(itemType);
+                state.itemTypes.push_back(itemType);
             }
         });
-    report.items = static_cast<int>(itemTypes.size());
-    if (!IsSeasonNineActive())
+    state.deactivate = !IsSeasonNineActive();
+    state.problemsBefore = g_problems.size();
+    state.prepared = true;
+    return state;
+}
+
+bool StepSeasonNineModels(SeasonNineModelLoadState& state, const LookNames& lookNames, double budgetMs,
+                          SeasonNineModelsReport* outReport)
+{
+    if (!state.prepared)
     {
-        // Season 6.3 has none of them: their slots are emptied, as at startup.
-        for (const int itemType : itemTypes)
-        {
-            Models[ToModelSlot(itemType)].Release();
-        }
-        return report;
+        state = PrepareSeasonNineModels();
     }
-    report.problems = ReopenModels(itemTypes, lookNames);
-    report.opened = static_cast<int>(std::ranges::count_if(
-        itemTypes, [](int itemType) { return Models[ToModelSlot(itemType)].NumMeshs > 0; }));
-    mu::log::Get(LoggerName)->info("Item models: {} of {} Season 9 items opened from Data_S9 ({} problems logged)",
-                                   report.opened, report.items, report.problems.size());
+    if (Models != nullptr && state.nextIndex < state.itemTypes.size())
+    {
+        const auto start = std::chrono::steady_clock::now();
+        while (state.nextIndex < state.itemTypes.size())
+        {
+            const int itemType = state.itemTypes[state.nextIndex++];
+            if (state.deactivate)
+            {
+                Models[ToModelSlot(itemType)].Release();
+            }
+            else
+            {
+                ReopenSingleModelEntry(itemType, lookNames, state.sharedModelsOpenedBy);
+            }
+            const double elapsedMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            if (elapsedMs >= budgetMs)
+            {
+                return state.nextIndex < state.itemTypes.size();
+            }
+        }
+    }
+
+    if (outReport != nullptr)
+    {
+        outReport->items = static_cast<int>(state.itemTypes.size());
+        if (Models != nullptr && !state.deactivate)
+        {
+            const std::size_t problemsBefore = std::min(state.problemsBefore, g_problems.size());
+            outReport->problems.assign(std::make_move_iterator(g_problems.begin() + problemsBefore),
+                                       std::make_move_iterator(g_problems.end()));
+            g_problems.resize(problemsBefore);
+            outReport->opened = static_cast<int>(std::ranges::count_if(
+                state.itemTypes, [](int itemType) { return Models[ToModelSlot(itemType)].NumMeshs > 0; }));
+            mu::log::Get(LoggerName)->info("Item models: {} of {} Season 9 items opened from Data_S9 ({} problems logged)",
+                                           outReport->opened, outReport->items, outReport->problems.size());
+        }
+    }
+    else if (Models != nullptr && !state.deactivate && g_problems.size() > state.problemsBefore)
+    {
+        g_problems.resize(state.problemsBefore);
+    }
+    return false;
+}
+
+SeasonNineModelsReport OpenSeasonNineModels(const LookNames& lookNames)
+{
+    SeasonNineModelLoadState state = PrepareSeasonNineModels();
+    SeasonNineModelsReport report;
+    while (StepSeasonNineModels(state, lookNames, 1e9, &report))
+    {
+    }
     return report;
 }
 
@@ -376,34 +464,7 @@ std::vector<ItemModelProblem> ReopenModels(std::span<const int> itemTypes, const
     std::map<std::string, int, std::less<>> sharedModelsOpenedBy;
     for (const int itemType : itemTypes)
     {
-        const ItemModelDefinition* model = g_ItemModelDatabase.Find(itemType);
-        if (model == nullptr)
-        {
-            if (IsValidItemType(itemType))
-            {
-                Models[ToModelSlot(itemType)].Release();
-            }
-            continue;
-        }
-        const bool opens = model->model.empty() || !sharedModelsOpenedBy.contains(model->model);
-        if (model->model.empty())
-        {
-            OpenModel(itemType, *model, lookNames);
-        }
-        else
-        {
-            OpenSharedModel(itemType, *model, lookNames, sharedModelsOpenedBy);
-            // A shared model whose file did not open leaves each of its items
-            // without a model, not with the one its slot had before.
-            if (sharedModelsOpenedBy.find(model->model)->second == NotOpened)
-            {
-                Models[ToModelSlot(itemType)].Release();
-            }
-        }
-        if (opens && Models[ToModelSlot(itemType)].NumMeshs > 0)
-        {
-            OpenModelTextures(itemType, *model);
-        }
+        ReopenSingleModelEntry(itemType, lookNames, sharedModelsOpenedBy);
     }
 
     std::vector<ItemModelProblem> problems(std::make_move_iterator(g_problems.begin() + problemsBefore),

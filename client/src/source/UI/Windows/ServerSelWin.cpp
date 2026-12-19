@@ -16,6 +16,7 @@
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "UI/RmlBridge/S9ThemeLayout.h"
 #include "Core/Utilities/Log/ErrorReport.h"
+#include "Scenes/LoginScene.h"
 #include "Scenes/SceneCore.h"
 #include "Core/Globals/_enum.h"
 
@@ -29,10 +30,14 @@
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/Event.h>
 #include "Core/Color/Rgb.h"
+#include "Core/Utilities/Log/MuLogger.h"
 #include "Data/GameData/ServerListData/LoadBar.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <optional>
 #include <set>
 #include <string>
@@ -105,7 +110,56 @@ std::optional<Data::ServerList::CoveredSegments> MeasureCoveredSegments(Rml::Ele
         return std::nullopt;
     return Data::ServerList::GetCoveredSegments(spans, left, left + width);
 }
+bool IsVietnameseLocale()
+{
+    const char* locale = I18N::GetCurrentLocale();
+    return locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') && (locale[1] == 'i' || locale[1] == 'I');
+}
+
+const char* RealmSwitchingStatusText(GameLogic::SeasonNine::RealmKey realm)
+{
+    using GameLogic::SeasonNine::RealmKey;
+    const bool vi = IsVietnameseLocale();
+    switch (realm)
+    {
+    case RealmKey::SeasonNine:
+        return vi ? "Đang chuyển Season 9..." : "Switching to Season 9...";
+    case RealmKey::Arena:
+        return vi ? "Đang chuyển Arena..." : "Switching to Arena...";
+    case RealmKey::SeasonSix:
+    default:
+        return vi ? "Đang chuyển Season 6.3..." : "Switching to Season 6.3...";
+    }
+}
+
+const char* RealmLoadingStageText()
+{
+    return IsVietnameseLocale() ? "Đang tải bối cảnh..." : "Loading scene...";
+}
 } // namespace
+
+struct CServerSelWin::RealmSwitchJob
+{
+    uint64_t seq = 0;
+    std::string realmKey;
+    GameLogic::SeasonNine::RealmKey targetRealm = GameLogic::SeasonNine::RealmKey::SeasonSix;
+    uint16_t fallbackPort = 44406;
+    GameLogic::SeasonNine::MetadataEndpoint endpoint;
+    std::filesystem::path localS9Dir;
+
+    std::atomic<bool> done{false};
+    bool initialDiscoveryOnly = false;
+    bool metaOk = false;
+    GameLogic::SeasonNine::RealmFailureKind failureKind = GameLogic::SeasonNine::RealmFailureKind::None;
+    bool canDial = false;
+    uint16_t connectPort = 0;
+    GameLogic::SeasonNine::SeasonsDiscoveryResult discovery;
+    std::optional<GameLogic::SeasonNine::WebsiteDataSnapshot> snapshot;
+    bool s9BundleChecked = false;
+    GameLogic::SeasonNine::S9ImportResult s9Import;
+    double networkMetaMs = 0.0;
+    double packEnsureMs = 0.0;
+};
 
 CServerSelWin g_ServerSelWin;
 
@@ -115,7 +169,180 @@ CServerSelWin::CServerSelWin()
 
 CServerSelWin::~CServerSelWin()
 {
+    ++m_realmSwitchSeq;
+    for (auto& [job, worker] : m_switchWorkers)
+    {
+        (void)job;
+        if (worker.joinable())
+            worker.join();
+    }
+    m_switchWorkers.clear();
     Release();
+}
+
+void CServerSelWin::ReapFinishedWorkers()
+{
+    for (auto it = m_switchWorkers.begin(); it != m_switchWorkers.end();)
+    {
+        if (it->first && it->first->done.load(std::memory_order_acquire))
+        {
+            if (it->first->seq != m_realmSwitchSeq)
+            {
+                mu::log::Get("data")->info(
+                    "[AL-11] Generation guard dropped stale {} worker '{}' seq={} (active seq={})",
+                    it->first->initialDiscoveryOnly ? "initialDiscoveryOnly" : "switch",
+                    it->first->realmKey, it->first->seq, m_realmSwitchSeq);
+            }
+            if (it->second.joinable())
+                it->second.join();
+            it = m_switchWorkers.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
+void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
+{
+    if (m_pendingSwitchJob && !m_pendingSwitchJob->done.load(std::memory_order_acquire) &&
+        !m_pendingSwitchJob->initialDiscoveryOnly)
+    {
+        mu::log::Get("data")->info(
+            "[AL-11] SwitchRealm('{}') seq={} supersedes in-flight '{}' seq={}",
+            job->realmKey, job->seq, m_pendingSwitchJob->realmKey, m_pendingSwitchJob->seq);
+    }
+    ReapFinishedWorkers();
+    m_pendingSwitchJob = job;
+    m_switchWorkers.emplace_back(
+        job,
+        std::thread(
+            [job]()
+            {
+            const auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+            if (job->initialDiscoveryOnly)
+            {
+                const auto initialActiveRealm = cache.ActiveRealm();
+                const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(job->endpoint);
+                const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", 500);
+                if (resp.ok)
+                {
+                    const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
+                    if (discovery.ok)
+                    {
+                        job->discovery = discovery;
+                        const auto portRealm = GameLogic::SeasonNine::FindRealmOfConnectPort(
+                            discovery, job->fallbackPort);
+                        job->targetRealm = portRealm ? *portRealm : initialActiveRealm;
+                        job->connectPort = job->fallbackPort;
+                        job->canDial = portRealm.has_value();
+
+                        if (GameLogic::SeasonNine::IsRealmSupportedOnDesktop(job->targetRealm) &&
+                            GameLogic::SeasonNine::CanDialRealm(discovery, job->targetRealm))
+                        {
+                            const std::string dataPath =
+                                (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
+                                    ? "/website/data/s9"
+                                    : "/website/data";
+                            const auto dataResp = fetch(job->endpoint.BaseUrl() + dataPath, 2500);
+                            if (!dataResp.ok)
+                            {
+                                job->failureKind = dataResp.failureKind != GameLogic::SeasonNine::RealmFailureKind::None
+                                                       ? dataResp.failureKind
+                                                       : GameLogic::SeasonNine::RealmFailureKind::Network;
+                            }
+                            else
+                            {
+                                auto snap = GameLogic::SeasonNine::ParseWebsiteDataJson(dataResp.body);
+                                const std::string expectedSeason =
+                                    (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine) ? "s9" : "s6";
+                                bool seasonMatches = snap.ok;
+                                if (seasonMatches)
+                                {
+                                    for (const auto& w : snap.worlds)
+                                    {
+                                        if (w.season != expectedSeason)
+                                        {
+                                            seasonMatches = false;
+                                            break;
+                                        }
+                                    }
+                                }
+                                if (seasonMatches)
+                                {
+                                    job->snapshot = std::move(snap);
+                                    job->metaOk = true;
+                                }
+                                else
+                                {
+                                    job->failureKind = snap.ok
+                                                           ? GameLogic::SeasonNine::RealmFailureKind::WrongTarget
+                                                           : (snap.errorKind != GameLogic::SeasonNine::RealmFailureKind::None
+                                                                  ? snap.errorKind
+                                                                  : GameLogic::SeasonNine::RealmFailureKind::BadSchema);
+                                }
+                            }
+                        }
+
+                        if (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
+                        {
+                            const auto tS9Start = std::chrono::steady_clock::now();
+                            job->s9BundleChecked = true;
+                            job->s9Import = GameLogic::SeasonNine::EnsureS9BundleFromLocalOrHost(
+                                job->endpoint.ok ? &job->endpoint : nullptr, job->localS9Dir);
+                            job->packEnsureMs =
+                                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tS9Start)
+                                    .count();
+                        }
+                        job->done.store(true, std::memory_order_release);
+                        return;
+                    }
+                }
+                else
+                {
+                    job->failureKind = resp.failureKind;
+                }
+                job->metaOk = false;
+                job->done.store(true, std::memory_order_release);
+                return;
+            }
+
+            const auto tMetaStart = std::chrono::steady_clock::now();
+            job->metaOk =
+                GameLogic::SeasonNine::RefreshRealmMetadata(job->endpoint, job->targetRealm, &job->failureKind);
+            job->networkMetaMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tMetaStart).count();
+            if (!job->metaOk)
+            {
+                job->done.store(true, std::memory_order_release);
+                return;
+            }
+
+            job->discovery = cache.Discovery();
+            job->canDial = GameLogic::SeasonNine::CanDialRealm(job->discovery, job->targetRealm);
+            if (!job->canDial)
+            {
+                job->done.store(true, std::memory_order_release);
+                return;
+            }
+
+            const auto& obs = job->discovery.For(job->targetRealm);
+            job->connectPort = (obs.port != 0) ? obs.port : job->fallbackPort;
+            job->snapshot = cache.GetWebsiteData(job->targetRealm);
+
+            if (job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
+            {
+                const auto tS9Start = std::chrono::steady_clock::now();
+                job->s9BundleChecked = true;
+                job->s9Import = GameLogic::SeasonNine::EnsureS9BundleFromLocalOrHost(
+                    job->endpoint.ok ? &job->endpoint : nullptr, job->localS9Dir);
+                job->packEnsureMs =
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tS9Start).count();
+            }
+
+                job->done.store(true, std::memory_order_release);
+            }));
 }
 
 void CServerSelWin::Create()
@@ -236,36 +463,19 @@ void CServerSelWin::Show(bool bShow)
     if (bShow)
     {
         auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
-        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0')
+        if (!cache.Discovery().ok && szServerIpAddress[0] != L'\0' && !m_pendingSwitchJob)
         {
             const auto endpoint = CurrentMetadataEndpoint();
-            const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(endpoint);
-            const auto resp = endpoint.ok ? fetch(endpoint.BaseUrl() + "/data/seasons.json", 500)
-                                          : GameLogic::SeasonNine::HttpFetchResult{};
-            if (endpoint.ok && !resp.ok)
-                LogMetadataFailure(resp.failureKind, endpoint.BaseUrl());
-            if (resp.ok)
+            if (endpoint.ok)
             {
-                const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);
-                if (discovery.ok)
-                {
-                    cache.SetDiscovery(discovery);
-                    // A client started on another realm's connect port (config.ini, a launcher) is in that
-                    // realm without a tab click: the Season 9 port is the Season 9 Realm, with its map files.
-                    const auto portRealm =
-                        GameLogic::SeasonNine::FindRealmOfConnectPort(discovery, static_cast<uint16_t>(g_ServerPort));
-                    if (portRealm && *portRealm != cache.ActiveRealm())
-                    {
-                        cache.SwitchRealm(*portRealm, static_cast<uint16_t>(g_ServerPort));
-                        cache.SetDiscovery(discovery);
-                        QueueThemeForRealm(*portRealm);
-                    }
-                    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
-                    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, cache.ActiveRealm(), &refreshFailure))
-                        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
-                }
+                auto job = std::make_shared<RealmSwitchJob>();
+                job->seq = ++m_realmSwitchSeq;
+                job->initialDiscoveryOnly = true;
+                job->fallbackPort = static_cast<uint16_t>(g_ServerPort);
+                job->endpoint = endpoint;
+                job->localS9Dir = std::filesystem::current_path() / "Data_S9";
+                StartRealmWorker(std::move(job));
             }
-            UpdateDisplay();
         }
     }
 
@@ -594,6 +804,7 @@ void CServerSelWin::RmlClickSelectRealm(const Rml::String& realmKey)
 bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
 {
     using GameLogic::SeasonNine::RealmKey;
+    const auto clickStart = std::chrono::steady_clock::now();
     RealmKey targetRealm = RealmKey::SeasonSix;
     uint16_t fallbackPort = 44406;
     if (realmKey == "s6")
@@ -619,12 +830,14 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     if (!GameLogic::SeasonNine::IsRealmSupportedOnDesktop(targetRealm))
     {
         // No request and no reconnect: the realm stays as it is.
-        m_RmlView.GetModel().realmStatusText = "This realm is not available in this client.";
+        mu::log::Get("data")->info("[AL-11] SwitchRealm('{}') rejected in 0.0 ms (unsupported on desktop)", realmKey);
+        m_RmlView.GetModel().realmStatusText =
+            IsVietnameseLocale() ? "Cụm máy chủ này chưa khả dụng trên bản desktop."
+                                 : "This realm is not available in this client.";
         UpdateDisplay();
         return false;
     }
 
-    auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
     const auto endpoint = CurrentMetadataEndpoint();
     if (!endpoint.ok)
     {
@@ -634,58 +847,25 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         return false;
     }
 
-    auto refreshFailure = GameLogic::SeasonNine::RealmFailureKind::None;
-    if (!GameLogic::SeasonNine::RefreshRealmMetadata(endpoint, targetRealm, &refreshFailure))
-    {
-        LogMetadataFailure(refreshFailure, endpoint.BaseUrl());
-        m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataFailure(refreshFailure);
-        UpdateDisplay();
-        return false;
-    }
-    if (!GameLogic::SeasonNine::CanDialRealm(cache.Discovery(), targetRealm))
-    {
-        m_RmlView.GetModel().realmStatusText = "Realm is unavailable or disabled.";
-        UpdateDisplay();
-        return false;
-    }
+    auto job = std::make_shared<RealmSwitchJob>();
+    job->seq = ++m_realmSwitchSeq;
+    job->realmKey = std::string(realmKey);
+    job->targetRealm = targetRealm;
+    job->fallbackPort = fallbackPort;
+    job->endpoint = endpoint;
+    job->localS9Dir = std::filesystem::current_path() / "Data_S9";
 
-    const auto& obs = cache.Discovery().For(targetRealm);
-    const uint16_t connectPort = (obs.port != 0) ? obs.port : fallbackPort;
-    const auto validatedDiscovery = cache.Discovery();
-    const auto validatedSnapshot = cache.GetWebsiteData(targetRealm);
+    BeginRealmSwitchTelemetry(job->realmKey.c_str());
+    m_realmSwitchVisualActive = false;
+    m_RmlView.GetModel().realmStatusText = RealmSwitchingStatusText(targetRealm);
+    m_RmlView.MarkDirty("realm_status_text");
+    StartRealmWorker(std::move(job));
 
-    m_RmlView.GetModel().realmStatusText.clear();
-    cache.SwitchRealm(targetRealm, connectPort);
-    cache.SetDiscovery(validatedDiscovery);
-    if (validatedSnapshot.has_value() && validatedSnapshot->ok)
-    {
-        cache.ApplyWebsiteDataIfCurrent(cache.Generation(), targetRealm, *validatedSnapshot);
-    }
-    if (!cache.CanDialConnectEndpoint(targetRealm))
-    {
-        m_RmlView.GetModel().realmStatusText = "Realm validation failed.";
-        UpdateDisplay();
-        return false;
-    }
-
-    g_ServerPort = connectPort;
-    if (SocketClient != nullptr)
-    {
-        DeleteSocket();
-    }
-    g_ServerListManager->Release();
-    m_iSelectServerBtnIndex = -1;
-    m_pSelectServerGroup = nullptr;
-    UpdateDisplay();
-
-    if (ConnectForLogin(szServerIpAddress, connectPort, ConnectionKind::ConnectServer) == FALSE)
-    {
-        m_RmlView.GetModel().realmStatusText = "Failed to connect to the selected realm.";
-        UpdateDisplay();
-        return false;
-    }
-
-    QueueThemeForRealm(targetRealm);
+    const double clickDispatchMs =
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clickStart).count();
+    mu::log::Get("data")->info(
+        "[AL-11] SwitchRealm('{}') click dispatched async worker on render thread in {:.1f} ms",
+        std::string(realmKey), clickDispatchMs);
     return true;
 }
 
@@ -798,6 +978,129 @@ bool CServerSelWin::UpdateMouseEvent()
 
 bool CServerSelWin::Update()
 {
+    if (m_pendingSwitchJob && m_pendingSwitchJob->done.load(std::memory_order_acquire))
+    {
+        const std::shared_ptr<RealmSwitchJob> job = std::move(m_pendingSwitchJob);
+        if (job->seq == m_realmSwitchSeq)
+        {
+            auto& cache = GameLogic::SeasonNine::RealmSessionCache::Instance();
+            if (job->initialDiscoveryOnly)
+            {
+                if (job->discovery.ok)
+                {
+                    cache.SetDiscovery(job->discovery);
+                    if (job->canDial && job->targetRealm != cache.ActiveRealm())
+                    {
+                        cache.SwitchRealm(job->targetRealm, job->connectPort);
+                        cache.SetDiscovery(job->discovery);
+                    }
+                }
+                if (job->snapshot.has_value() && job->snapshot->ok)
+                {
+                    cache.ApplyWebsiteDataIfCurrent(cache.Generation(), job->targetRealm, *job->snapshot);
+                }
+                if (!job->metaOk && job->failureKind != GameLogic::SeasonNine::RealmFailureKind::None)
+                {
+                    LogMetadataFailure(job->failureKind, job->endpoint.BaseUrl());
+                }
+                if (job->s9BundleChecked && job->s9Import.ok)
+                {
+                    UI::RmlBridge::SetValidatedS9BundleDir(job->s9Import.bundleDir);
+                    m_validatedS9ThisSwitch = true;
+                }
+                if (job->canDial && job->targetRealm == GameLogic::SeasonNine::RealmKey::SeasonNine)
+                {
+                    QueueThemeForRealm(job->targetRealm);
+                }
+                UpdateDisplay();
+            }
+            else if (!job->metaOk)
+            {
+                mu::log::Get("data")->info("[AL-11] SwitchRealm('{}') worker aborted at network metadata ({:.1f} ms)",
+                                           job->realmKey, job->networkMetaMs);
+                LogMetadataFailure(job->failureKind, job->endpoint.BaseUrl());
+                m_RmlView.GetModel().realmStatusText = GameLogic::SeasonNine::DescribeMetadataFailure(job->failureKind);
+                UpdateDisplay();
+                EndRealmSwitchTelemetry(true);
+            }
+            else if (!job->canDial)
+            {
+                m_RmlView.GetModel().realmStatusText =
+                    IsVietnameseLocale() ? "Cụm máy chủ hiện không khả dụng." : "Realm is unavailable or disabled.";
+                UpdateDisplay();
+                EndRealmSwitchTelemetry(true);
+            }
+            else
+            {
+                cache.SwitchRealm(job->targetRealm, job->connectPort);
+                cache.SetDiscovery(job->discovery);
+                if (job->snapshot.has_value() && job->snapshot->ok)
+                {
+                    cache.ApplyWebsiteDataIfCurrent(cache.Generation(), job->targetRealm, *job->snapshot);
+                }
+                if (!cache.CanDialConnectEndpoint(job->targetRealm))
+                {
+                    m_RmlView.GetModel().realmStatusText =
+                        IsVietnameseLocale() ? "Xác thực cụm máy chủ thất bại." : "Realm validation failed.";
+                    UpdateDisplay();
+                    EndRealmSwitchTelemetry(true);
+                }
+                else
+                {
+                    g_ServerPort = job->connectPort;
+                    if (SocketClient != nullptr)
+                    {
+                        DeleteSocket();
+                    }
+                    g_ServerListManager->Release();
+                    m_iSelectServerBtnIndex = -1;
+                    m_pSelectServerGroup = nullptr;
+
+                    if (job->s9BundleChecked)
+                    {
+                        if (job->s9Import.ok)
+                        {
+                            UI::RmlBridge::SetValidatedS9BundleDir(job->s9Import.bundleDir);
+                            m_validatedS9ThisSwitch = true;
+                        }
+                        else
+                        {
+                            m_validatedS9ThisSwitch = false;
+                            if (!job->s9Import.errorCode.empty())
+                            {
+                                g_ErrorReport.Write(L"> S9 interface pack import failed: %hs\r\n",
+                                                    job->s9Import.errorCode.c_str());
+                            }
+                        }
+                    }
+
+                    const auto tSockStart = std::chrono::steady_clock::now();
+                    if (ConnectForLogin(szServerIpAddress, job->connectPort, ConnectionKind::ConnectServer) == FALSE)
+                    {
+                        m_RmlView.GetModel().realmStatusText =
+                            IsVietnameseLocale() ? "Không thể kết nối tới cụm máy chủ đã chọn."
+                                                 : "Failed to connect to the selected realm.";
+                        UpdateDisplay();
+                        EndRealmSwitchTelemetry(true);
+                    }
+                    else
+                    {
+                        const double sockMs =
+                            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tSockStart)
+                                .count();
+                        mu::log::Get("data")->info(
+                            "[AL-11] SwitchRealm('{}') worker ready: network_meta={:.1f} ms (worker), pack_ensure={:.1f} ms (worker, cacheHit={}), connect_socket={:.1f} ms (render)",
+                            job->realmKey, job->networkMetaMs, job->packEnsureMs, job->s9Import.cacheHit, sockMs);
+                        m_RmlView.GetModel().realmStatusText = RealmLoadingStageText();
+                        m_realmSwitchVisualActive = true;
+                        UpdateDisplay();
+                        QueueThemeForRealm(job->targetRealm);
+                    }
+                }
+            }
+        }
+    }
+
     if (!m_pendingThemeName.empty())
     {
         const std::string targetTheme = std::move(m_pendingThemeName);
@@ -808,25 +1111,30 @@ bool CServerSelWin::Update()
         if (GameLogic::SeasonNine::RealmSessionCache::Instance().IsCurrentGeneration(targetGen) &&
             UI::RmlBridge::GetActiveThemeName() != targetTheme)
         {
-            if (targetTheme == "s9")
-            {
-                const auto endpoint = CurrentMetadataEndpoint();
-                const auto localS9 = std::filesystem::current_path() / "Data_S9";
-                const auto imported = GameLogic::SeasonNine::EnsureS9BundleFromLocalOrHost(
-                    endpoint.ok ? &endpoint : nullptr, localS9);
-                if (imported.ok)
-                {
-                    UI::RmlBridge::ResetS9BundleCache();
-                }
-                else if (!imported.errorCode.empty())
-                {
-                    g_ErrorReport.Write(L"> S9 interface pack import failed: %hs\r\n",
-                                        imported.errorCode.c_str());
-                }
-            }
-            UI::RmlBridge::SetActiveThemeName(targetTheme);
-            UI::RmlBridge::ReloadAllThemedDocuments();
+            const auto tThemeStart = std::chrono::steady_clock::now();
+            const bool revalidate = (targetTheme != "s9") || !m_validatedS9ThisSwitch;
+            m_validatedS9ThisSwitch = false;
+            UI::RmlBridge::SetActiveThemeName(targetTheme, revalidate);
+            const double setThemeMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tThemeStart).count();
+            UI::RmlBridge::BeginAsyncThemeReload();
+            mu::log::Get("data")->info(
+                "[AL-11] Theme swap queued ('{}'): set_theme={:.1f} ms, docs_queued=async",
+                targetTheme, setThemeMs);
         }
+    }
+
+    if (m_realmSwitchVisualActive && !m_pendingSwitchJob && m_pendingThemeName.empty() &&
+        !UI::RmlBridge::HasPendingVisibleThemeReload() && !IsLoginSceneRealmReloadPending())
+    {
+        m_realmSwitchVisualActive = false;
+        ReapFinishedWorkers();
+        if (m_RmlView.GetModel().realmStatusText == RealmLoadingStageText())
+        {
+            m_RmlView.GetModel().realmStatusText.clear();
+            UpdateDisplay();
+        }
+        EndRealmSwitchTelemetry(false);
     }
 
     if (m_fitPending || WindowWidth != m_fitWindowWidth || WindowHeight != m_fitWindowHeight)

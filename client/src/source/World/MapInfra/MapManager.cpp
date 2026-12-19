@@ -48,27 +48,38 @@ namespace
 // Season 9's login and character select scenes (Data_S9/Object94, Object95): their objects name textures
 // that only the effect folder has (e.g. star01_R.jpg in Data_S9/Effect), so it is searched too. A texture found
 // nowhere is logged, not shown in a message box: the scene still draws.
+void LogSceneObjectTextureProblems(int model, const std::vector<std::wstring>& folders,
+                                   const std::vector<TextureProblem>& problems)
+{
+    for (const TextureProblem& problem : problems)
+    {
+        if (problem.usedInstead.empty())
+        {
+            mu::log::Get("data")->warn("Season 9 scene object {}: texture {} of mesh {} is in none of {}, {}",
+                                       model + 1, Core::Text::ToUtf8(problem.fileName.c_str()), problem.mesh,
+                                       Core::Text::ToUtf8(folders[0].c_str()),
+                                       Core::Text::ToUtf8(folders[1].c_str()));
+        }
+    }
+}
+
+void OpenSingleSceneObjectTexture(int model, const wchar_t* objectFolder)
+{
+    if (Models[model].NumMeshs <= 0)
+    {
+        return;
+    }
+    const std::vector<std::wstring> folders{objectFolder, L"Effect\\"};
+    std::vector<TextureProblem> problems;
+    gLoadData.OpenTexture(model, folders, problems);
+    LogSceneObjectTextureProblems(model, folders, problems);
+}
+
 void OpenSeasonNineSceneTextures(const wchar_t* objectFolder)
 {
-    const std::vector<std::wstring> folders{objectFolder, L"Effect\\"};
     for (int model = MODEL_WORLD_OBJECT; model < MAX_WORLD_OBJECTS; ++model)
     {
-        if (Models[model].NumMeshs <= 0)
-        {
-            continue;
-        }
-        std::vector<TextureProblem> problems;
-        gLoadData.OpenTexture(model, folders, problems);
-        for (const TextureProblem& problem : problems)
-        {
-            if (problem.usedInstead.empty())
-            {
-                mu::log::Get("data")->warn("Season 9 scene object {}: texture {} of mesh {} is in none of {}, {}",
-                                           model + 1, Core::Text::ToUtf8(problem.fileName.c_str()), problem.mesh,
-                                           Core::Text::ToUtf8(folders[0].c_str()),
-                                           Core::Text::ToUtf8(folders[1].c_str()));
-            }
-        }
+        OpenSingleSceneObjectTexture(model, objectFolder);
     }
 }
 } // namespace
@@ -988,7 +999,7 @@ namespace
 // monsters and NPCs of the last map are released below. A map only
 // Season 9 has is loaded from Data_S9 in any case: the server that sent it is a Season 9 server even when
 // the client did not learn its realm (no realm discovery), and Data has no files for it.
-void ApplyRealmDataSeason(int serverMap)
+bool ApplyRealmDataSeasonState(int serverMap, bool setSceneLoaded)
 {
     using Data::SeasonData::Season;
     // The login and character select scenes: Season 9's while its Realm plays, and on the login screen before
@@ -998,14 +1009,17 @@ void ApplyRealmDataSeason(int serverMap)
                                        : GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveRealm() ==
                                                  GameLogic::SeasonNine::RealmKey::SeasonNine ||
                                              World::SeasonNineMaps::IsSeasonNineMap(serverMap);
-    Scenes::SeasonNineScene::SetLoaded(serverMap, sceneWorld && seasonNine);
+    if (setSceneLoaded)
+    {
+        Scenes::SeasonNineScene::SetLoaded(serverMap, sceneWorld && seasonNine);
+    }
     const Season season = seasonNine ? Season::SeasonNine : Season::SeasonSix;
     // The Season 9 monsters and NPCs (Data/Monsters/Season9/) exist only in its Realm.
     g_MonsterDatabase.SetSeasonEntriesActive(seasonNine);
     g_MonsterModelDatabase.SetSeasonModelsActive(seasonNine);
     if (season == Data::SeasonData::ActiveSeason())
     {
-        return;
+        return false;
     }
     Data::SeasonData::SetActiveSeason(season);
     if (seasonNine)
@@ -1017,11 +1031,317 @@ void ApplyRealmDataSeason(int serverMap)
     {
         mu::log::Get("data")->info("Season 6.3 Realm: map files from Data only");
     }
+    return true;
+}
+
+void ApplyRealmDataSeason(int serverMap)
+{
+    if (!ApplyRealmDataSeasonState(serverMap, true))
+    {
+        return;
+    }
     // The item, player and skill models, the effect textures and the sounds loaded at startup: the active
     // season's copies, in place, before the map loads.
     World::SeasonSharedAssets::Reload();
 }
+
+enum class LoginWorldReloadPhase
+{
+    Idle,
+    SetupTerrain,
+    TileBitmaps,
+    WorldModels,
+    FinalizeObjects,
+};
+
+struct LoginWorldReloadState
+{
+    LoginWorldReloadPhase phase = LoginWorldReloadPhase::Idle;
+    int map = WD_73NEW_LOGIN_SCENE;
+    int mapWorld = 75;
+    int tileCursor = 0;
+    int modelCursor = MODEL_WORLD_OBJECT;
+    int slices = 0;
+    double maxSliceMs = 0.0;
+    std::chrono::steady_clock::time_point startedAt{};
+};
+
+LoginWorldReloadState& GetLoginWorldReloadState()
+{
+    static LoginWorldReloadState state;
+    return state;
+}
+
+bool LoadLoginTileByStep(int step, const wchar_t* worldName, bool seasonNineScene)
+{
+    wchar_t fileName[128];
+    if (step == 0)
+    {
+        LoadBitmap(L"Logo\\MU-logo.tga", BITMAP_LOG_IN + 16, GL_LINEAR);
+        LoadBitmap(L"Logo\\MU-logo_g.jpg", BITMAP_LOG_IN + 17, GL_LINEAR);
+        LoadBitmap(L"Object8\\light01.jpg", BITMAP_SHINES, GL_LINEAR, GL_REPEAT);
+        return true;
+    }
+    if (step >= 1 && step <= 32)
+    {
+        const int idx = step - 1;
+        if (idx < 10)
+            mu_swprintf(fileName, L"Object8\\wt0%d.jpg", idx);
+        else
+            mu_swprintf(fileName, L"Object8\\wt%d.jpg", idx);
+        LoadBitmap(fileName, BITMAP_WATER + idx, GL_LINEAR, GL_REPEAT, false);
+        return true;
+    }
+    if (step == 33)
+    {
+        mu_swprintf(fileName, L"%ls\\TileGrass01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGrass02.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 1, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGround01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 2, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGround02.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 3, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGround03.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 4, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileWater01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 5, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileWood01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 6, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 7, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock02.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 8, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock03.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 9, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\AlphaTile01.Tga", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 10, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock05.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 11, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock06.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 12, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileRock07.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 13, GL_NEAREST, GL_REPEAT, false);
+        return true;
+    }
+    if (step >= 34 && step <= 49)
+    {
+        const int extIdx = step - 33;
+        if (extIdx >= 10)
+            mu_swprintf(fileName, L"%ls\\ExtTile%d.jpg", worldName, extIdx);
+        else
+            mu_swprintf(fileName, L"%ls\\ExtTile0%d.jpg", worldName, extIdx);
+        LoadBitmap(fileName, BITMAP_MAPTILE + 13 + extIdx, GL_NEAREST, GL_REPEAT, false);
+        return true;
+    }
+    if (step == 50)
+    {
+        mu_swprintf(fileName, L"%ls\\TileGrass01.tga", worldName);
+        LoadBitmap(fileName, BITMAP_MAPGRASS, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGrass02.tga", worldName);
+        LoadBitmap(fileName, BITMAP_MAPGRASS + 1, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\TileGrass03.tga", worldName);
+        LoadBitmap(fileName, BITMAP_MAPGRASS + 2, GL_NEAREST, GL_REPEAT, false);
+        mu_swprintf(fileName, L"%ls\\leaf01.tga", worldName);
+        LoadBitmap(fileName, BITMAP_LEAF1, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        mu_swprintf(fileName, L"%ls\\leaf01.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_LEAF1, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        mu_swprintf(fileName, L"%ls\\leaf02.jpg", worldName);
+        LoadBitmap(fileName, BITMAP_LEAF2, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        LoadBitmap(L"World1\\rain01.tga", BITMAP_RAIN, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        LoadBitmap(L"World1\\rain02.tga", BITMAP_RAIN_CIRCLE, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        LoadBitmap(L"World10\\rain03.tga", BITMAP_RAIN_CIRCLE + 1, GL_NEAREST, GL_CLAMP_TO_EDGE, false);
+        (void)seasonNineScene;
+        return true;
+    }
+    return false;
+}
 } // namespace
+
+bool CMapManager::PrepareLoginDataSeasonAsync(int serverMap)
+{
+    if (!ApplyRealmDataSeasonState(serverMap, false))
+    {
+        return false;
+    }
+    World::SeasonSharedAssets::BeginAsyncReload();
+    return true;
+}
+
+void CMapManager::BeginLoginWorldReload(int Map)
+{
+    ApplyRealmDataSeasonState(Map, true);
+    SetServerMap(Map);
+    LoginWorldReloadState& state = GetLoginWorldReloadState();
+    state = {};
+    state.phase = LoginWorldReloadPhase::SetupTerrain;
+    state.map = Map;
+    state.mapWorld = GetFilesFolder(this->WorldActive);
+    state.startedAt = std::chrono::steady_clock::now();
+}
+
+bool CMapManager::IsLoginWorldReloadActive() const
+{
+    return GetLoginWorldReloadState().phase != LoginWorldReloadPhase::Idle;
+}
+
+bool CMapManager::StepLoginWorldReload(double budgetMs)
+{
+    LoginWorldReloadState& state = GetLoginWorldReloadState();
+    if (state.phase == LoginWorldReloadPhase::Idle)
+    {
+        return false;
+    }
+
+    const auto sliceStart = std::chrono::steady_clock::now();
+    ++state.slices;
+    const auto elapsedMs = [&sliceStart]()
+    {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - sliceStart).count();
+    };
+
+    wchar_t worldName[32];
+    mu_swprintf(worldName, L"World%d", state.mapWorld);
+
+    while (state.phase != LoginWorldReloadPhase::Idle)
+    {
+        switch (state.phase)
+        {
+        case LoginWorldReloadPhase::SetupTerrain:
+        {
+            this->DeleteObjects();
+            DeleteNpcs();
+            DeleteMonsters();
+            ClearItems();
+            ClearCharacters(HeroKey);
+            RemoveAllShopTitleExceptHero();
+
+            g_Direction.Init();
+            g_Direction.HeroFallingDownInit();
+            g_Direction.DeleteMonster();
+            M39Kanturu3rd::Kanturu3rdInit();
+            g_Direction.m_CKanturu.m_iKanturuState = 0;
+            g_Direction.m_CKanturu.m_iMayaState = 0;
+            g_Direction.m_CKanturu.m_iNightmareState = 0;
+
+            World::MapObjectSounds::LoadForMap(GetServerMap(), GetServerStage());
+            battleCastle::Init();
+
+            wchar_t fileName[128];
+            mu_swprintf(fileName, L"Data\\%ls\\EncTerrain%d.map", worldName, state.mapWorld);
+            int iResult = OpenTerrainMapping(fileName);
+            if (state.mapWorld != iResult && -1 != iResult)
+            {
+                state.phase = LoginWorldReloadPhase::Idle;
+                return false;
+            }
+
+            if (state.mapWorld != World::SeasonNineScenes::LoginSceneFolder)
+            {
+                mu_swprintf(fileName, L"Data\\%ls\\CWScript%d.cws", worldName, state.mapWorld);
+                CCameraMove::GetInstancePtr()->LoadCameraWalkScript(fileName);
+            }
+
+            mu_swprintf(fileName, L"Data\\%ls\\EncTerrain%d.att", worldName, state.mapWorld);
+            iResult = OpenTerrainAttribute(fileName);
+            if (state.mapWorld != iResult && -1 != iResult)
+            {
+                state.phase = LoginWorldReloadPhase::Idle;
+                return false;
+            }
+
+            mu_swprintf(fileName, L"%ls\\TerrainHeight.bmp", worldName);
+            if (IsTerrainHeightExtMap(this->WorldActive) == true)
+                CreateTerrain(fileName, true);
+            else
+                CreateTerrain(fileName);
+
+            mu_swprintf(fileName, L"%ls\\TerrainLight.jpg", worldName);
+            OpenTerrainLight(fileName);
+
+            state.phase = LoginWorldReloadPhase::TileBitmaps;
+            state.tileCursor = 0;
+            break;
+        }
+        case LoginWorldReloadPhase::TileBitmaps:
+        {
+            const Audio::SoundLoads::ScopedLoadWhere loadsFor(gMapManager.WorldActive);
+            std::optional<TextureLoadBatch> sliceBatch(std::in_place);
+            const bool isS9Scene = state.mapWorld == World::SeasonNineScenes::LoginSceneFolder;
+            while (state.tileCursor <= 50)
+            {
+                LoadLoginTileByStep(state.tileCursor++, worldName, isS9Scene);
+                if (elapsedMs() >= budgetMs && state.tileCursor <= 50)
+                {
+                    sliceBatch.reset();
+                    state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                    return true;
+                }
+            }
+            sliceBatch.reset();
+            state.phase = LoginWorldReloadPhase::WorldModels;
+            state.modelCursor = MODEL_WORLD_OBJECT;
+            break;
+        }
+        case LoginWorldReloadPhase::WorldModels:
+        {
+            const Audio::SoundLoads::ScopedLoadWhere loadsFor(gMapManager.WorldActive);
+            std::optional<TextureLoadBatch> sliceBatch(std::in_place);
+            wchar_t modelDir[32];
+            wchar_t texDir[32];
+            mu_swprintf(modelDir, L"Data\\Object%d\\", state.mapWorld);
+            mu_swprintf(texDir, L"Object%d\\", state.mapWorld);
+            const bool isS9Scene = state.mapWorld == World::SeasonNineScenes::LoginSceneFolder ||
+                                   state.mapWorld == World::SeasonNineScenes::CharacterSceneFolder;
+
+            while (state.modelCursor < MAX_WORLD_OBJECTS)
+            {
+                const int model = state.modelCursor++;
+                gLoadData.AccessModel(model, modelDir, L"Object", model + 1, true);
+                if (isS9Scene)
+                    OpenSingleSceneObjectTexture(model, texDir);
+                else
+                    gLoadData.OpenTexture(model, texDir);
+
+                if (elapsedMs() >= budgetMs && state.modelCursor < MAX_WORLD_OBJECTS)
+                {
+                    sliceBatch.reset();
+                    state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+                    return true;
+                }
+            }
+            sliceBatch.reset();
+            state.phase = LoginWorldReloadPhase::FinalizeObjects;
+            break;
+        }
+        case LoginWorldReloadPhase::FinalizeObjects:
+        {
+            wchar_t fileName[128];
+            mu_swprintf(fileName, L"Data\\%ls\\EncTerrain%d.obj", worldName, state.mapWorld);
+            OpenObjectsEnc(fileName);
+            CreateWaterTerrain(this->WorldActive);
+            Bitmaps.LogTextureFilteringSummary("world loaded");
+            state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+            const double totalMs =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - state.startedAt).count();
+            mu::log::Get("render")->info(
+                "[AL-11] StepLoginWorldReload World {} finished in {:.1f} ms (slices={}, max_slice={:.1f} ms)",
+                state.mapWorld, totalMs, state.slices, state.maxSliceMs);
+            state.phase = LoginWorldReloadPhase::Idle;
+            return false;
+        }
+        case LoginWorldReloadPhase::Idle:
+            return false;
+        }
+
+        if (elapsedMs() >= budgetMs && state.phase != LoginWorldReloadPhase::Idle)
+        {
+            state.maxSliceMs = std::max(state.maxSliceMs, elapsedMs());
+            return true;
+        }
+    }
+    return false;
+}
 
 void CMapManager::LoadWorld(int Map)
 {
