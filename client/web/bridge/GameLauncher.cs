@@ -304,7 +304,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             adminUrl = s.AdminUrl(),
         }).ToList();
 
-    internal IReadOnlyList<object> RealmStatusSnapshots()
+    internal IReadOnlyList<object> RealmStatusSnapshots(IReadOnlyDictionary<string, int>? onlineCounts = null)
     {
         var now = DateTimeOffset.UtcNow;
         var s6Enabled = this.IsSeasonSixEnabled();
@@ -327,6 +327,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(s6StartedTicks, TimeSpan.Zero)).TotalSeconds)
             : null;
         var s6ConnectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
+        var s6Online = onlineCounts is not null && onlineCounts.TryGetValue(HnmoSeasonInstance.SeasonSix, out var s6Cnt) ? s6Cnt : 0;
 
         var list = new List<object>(1 + this._secondary.Length)
         {
@@ -338,6 +339,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running = s6Running,
                 webReady = s6WebReady,
                 state = s6State,
+                onlineCount = s6Online,
                 elapsedSeconds = s6Elapsed,
                 firstStartNote = false,
                 downReason = s6Running ? null : this._downReason,
@@ -369,6 +371,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var elapsed = state is "starting" or "restarting" && startedTicks > 0
                 ? (int?)Math.Max(0, (int)(now - new DateTimeOffset(startedTicks, TimeSpan.Zero)).TotalSeconds)
                 : null;
+            var online = onlineCounts is not null && onlineCounts.TryGetValue(s.Season, out var secCnt) ? secCnt : 0;
             list.Add(new
             {
                 season = s.Season,
@@ -377,6 +380,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 running,
                 webReady,
                 state,
+                onlineCount = online,
                 elapsedSeconds = elapsed,
                 firstStartNote = s.Season == HnmoSeasonInstance.SeasonNine && state is "starting" or "restarting",
                 downReason = running ? null : s.DownReason,

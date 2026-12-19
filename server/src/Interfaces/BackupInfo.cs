@@ -17,11 +17,17 @@ using System.Text.Json;
 /// <param name="FileName">Archive file name.</param>
 /// <param name="SizeBytes">Archive size in bytes.</param>
 /// <param name="CreatedSydney">Creation timestamp formatted in Sydney time.</param>
+/// <param name="HasDatabaseDump">Whether the archive contains a database dump (<c>database.sql</c>).</param>
 /// <param name="Databases">
 /// The realm databases inside (<c>hnmo</c> is Season 6.3 and the shared accounts, <c>hnmo_s9</c>, <c>hnmo_arena</c>,
 /// <c>hnmo_classic</c>): empty when the backup has no database dump, null for a backup made before HNMO recorded it.
 /// </param>
-public sealed record BackupInfo(string FileName, long SizeBytes, string CreatedSydney, IReadOnlyList<string>? Databases = null);
+public sealed record BackupInfo(
+    string FileName,
+    long SizeBytes,
+    string CreatedSydney,
+    bool HasDatabaseDump = false,
+    IReadOnlyList<string>? Databases = null);
 
 /// <summary>The <c>backup-contents.json</c> entry of a backup (i273): which realm databases its dump holds.</summary>
 /// <param name="Format">The entry's format, 1.</param>

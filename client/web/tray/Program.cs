@@ -50,6 +50,8 @@ internal static class Program
     }
 }
 
+internal readonly record struct TrayPostResult(bool IsSuccess, int StatusCode, JsonElement? Body, string? ErrorMessage);
+
 internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly string _rootDir;
@@ -126,77 +128,38 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public TraySettings Settings { get; }
 
+    public string? LastActionError { get; private set; }
+
     public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
 
     public async Task PostJsonAsync(string path, object body)
     {
-        _ = await this.PostJsonForResultAsync(path, body).ConfigureAwait(true);
-    }
-
-    public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
-    {
-        var (_, json, _) = await this.PostJsonWithStatusAsync(path, body).ConfigureAwait(true);
-        return json;
-    }
-
-    public async Task<(bool Ok, JsonElement? Json, string? ErrorMessage)> PostJsonWithStatusAsync(string path, object body)
-    {
-        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
-        try
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        if (!result.IsSuccess)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}{path}")
-            {
-                Content = JsonContent.Create(body),
-            };
-            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
-            {
-                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
-            }
-
-            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
-            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
-            JsonElement? parsed = null;
-            if (!string.IsNullOrWhiteSpace(text))
-            {
-                try
-                {
-                    using var doc = JsonDocument.Parse(text);
-                    parsed = doc.RootElement.Clone();
-                }
-                catch (JsonException)
-                {
-                }
-            }
-
-            if (!res.IsSuccessStatusCode)
-            {
-                string? err = null;
-                if (parsed is { } root)
-                {
-                    var key = this.Settings.Language == "vi" ? "messageVi" : "messageEn";
-                    if (root.TryGetProperty(key, out var kEl) && kEl.ValueKind == JsonValueKind.String)
-                    {
-                        err = kEl.GetString();
-                    }
-                    else if (root.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String)
-                    {
-                        err = mEl.GetString();
-                    }
-                }
-
-                return (false, parsed, err);
-            }
-
-            return (true, parsed, null);
+            this.SurfaceActionError(result.ErrorMessage);
         }
-        catch
+    }
+
+    internal void SurfaceActionError(string? message)
+    {
+        var text = string.IsNullOrWhiteSpace(message)
+            ? TrayState.FormatControlError(0, null, this.Settings.Language)
+            : message;
+        this.LastActionError = text;
+        if (this._controlForm is { IsDisposed: false } form)
         {
-            return (false, null, null);
+            form.SurfaceActionError(text);
         }
     }
 
     public async Task<JsonElement?> GetJsonAsync(string path)
     {
+        if (this._http is null)
+        {
+            return null;
+        }
+
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         try
         {
@@ -224,6 +187,99 @@ internal sealed class TrayAppContext : ApplicationContext
         catch
         {
             return null;
+        }
+    }
+
+    public async Task<bool> DownloadFileAsync(string path, string destinationPath)
+    {
+        if (this._http is null)
+        {
+            return false;
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}{path}");
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            if (!res.IsSuccessStatusCode)
+            {
+                return false;
+            }
+
+            var bytes = await res.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
+            await File.WriteAllBytesAsync(destinationPath, bytes).ConfigureAwait(true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task<JsonElement?> PostJsonForResultAsync(string path, object body)
+    {
+        var result = await this.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        return result.IsSuccess ? result.Body : null;
+    }
+
+    internal async Task<TrayPostResult> PostJsonDetailedAsync(string path, object body)
+    {
+        if (this._http is null)
+        {
+            var offlineErr = TrayState.FormatControlError(0, null, this.Settings.Language);
+            this.LastActionError = offlineErr;
+            return new TrayPostResult(false, 0, null, offlineErr);
+        }
+
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"http://127.0.0.1:{webPort}{path}")
+            {
+                Content = JsonContent.Create(body),
+            };
+            if (TrayState.ReadHostToken(this._rootDir) is { Length: > 0 } token)
+            {
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
+            }
+
+            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
+            JsonElement? parsed = null;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(text);
+                    parsed = doc.RootElement.Clone();
+                }
+                catch (JsonException)
+                {
+                    // Preserve raw body in ErrorMessage if server returned non-JSON text.
+                }
+            }
+
+            if (!res.IsSuccessStatusCode)
+            {
+                var errMsg = TrayState.FormatControlError((int)res.StatusCode, text, this.Settings.Language);
+                this.LastActionError = errMsg;
+                return new TrayPostResult(false, (int)res.StatusCode, parsed, errMsg);
+            }
+
+            this.LastActionError = null;
+            return new TrayPostResult(true, (int)res.StatusCode, parsed, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            var errMsg = TrayState.FormatControlError(0, ex.Message, this.Settings.Language);
+            this.LastActionError = errMsg;
+            return new TrayPostResult(false, 0, null, errMsg);
         }
     }
 

@@ -1,6 +1,7 @@
 // Shared gold-framed dark modal panel for HNMO game windows (reuses game typography and i18n).
 
 import { onLanguageChange } from '../i18n.js';
+import { syncOpenPanelState } from './rml.js';
 
 const CSS = `
 .hnmo-modal {
@@ -80,13 +81,13 @@ const CSS = `
 .hnmo-err { color: #ef7a6c; }
 .hnmo-bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 .hnmo-bar > div { height: 100%; background: linear-gradient(90deg, #a88232, #f1cf7a); transition: width 0.2s; }
-@media (max-width: 920px), (pointer: coarse) {
+@media (pointer: coarse) {
   .hnmo-modal {
     top: auto;
     bottom: env(safe-area-inset-bottom, 0px);
     transform: translateX(-50%);
     width: min(680px, 100vw);
-    max-height: min(78vh, 520px);
+    max-height: min(calc(100vh - 20px), 520px);
     border-radius: 14px 14px 0 0;
   }
   .hnmo-modal-head {
@@ -105,6 +106,32 @@ const CSS = `
     background: rgba(255, 233, 168, 0.35);
   }
   .hnmo-btn, .hnmo-modal-close { min-height: 36px; }
+}
+@media (max-width: 920px) {
+  body.hnmo-modern-hud .hnmo-modal {
+    top: auto;
+    bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateX(-50%);
+    width: min(680px, 100vw);
+    max-height: min(calc(100vh - 20px), 520px);
+    border-radius: 14px 14px 0 0;
+  }
+  body.hnmo-modern-hud .hnmo-modal-head {
+    padding: 12px 16px;
+    border-radius: 13px 13px 0 0;
+  }
+  body.hnmo-modern-hud .hnmo-modal-head::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 5px;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 233, 168, 0.35);
+  }
+  body.hnmo-modern-hud .hnmo-btn, body.hnmo-modern-hud .hnmo-modal-close { min-height: 36px; }
 }
 `;
 
@@ -179,12 +206,14 @@ export class HnmoModalPanel {
   open(): void {
     this.openState = true;
     this.root.hidden = false;
+    syncOpenPanelState();
   }
 
   close(): void {
     if (!this.openState) return;
     this.openState = false;
     this.root.hidden = true;
+    syncOpenPanelState();
     this.onCloseCallback?.();
   }
 }
@@ -200,6 +229,7 @@ function ensurePanelStyle(): void {
       position: fixed; inset: 0; z-index: 65; display: flex; align-items: center; justify-content: center;
       background: rgba(6, 7, 10, 0.62); pointer-events: auto; font-family: system-ui, -apple-system, sans-serif;
     }
+    .hnmo-panel-backdrop[hidden] { display: none !important; }
     .hnmo-panel {
       width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 36px);
       display: flex; flex-direction: column;
@@ -214,7 +244,7 @@ function ensurePanelStyle(): void {
     .hnmo-panel-title { font-size: 16px; font-weight: 700; color: #f2cf78; margin: 0; }
     .hnmo-panel-close {
       background: #3a2e1d; border: 1px solid #7f6435; color: #efe6d2;
-      border-radius: 4px; width: 28px; height: 28px; cursor: pointer; font-size: 15px; line-height: 1;
+      border-radius: 4px; width: 36px; height: 36px; min-width: 36px; min-height: 36px; cursor: pointer; font-size: 16px; line-height: 1;
     }
     .hnmo-panel-close:hover { background: #524026; }
     .hnmo-panel-body {
@@ -273,7 +303,7 @@ export function createHnmoPanel(id: string, title: string, onClose?: () => void)
   const backdrop = document.createElement('div');
   backdrop.className = 'hnmo-panel-backdrop';
   backdrop.id = id;
-  backdrop.style.display = 'none';
+  backdrop.hidden = true;
 
   const panel = document.createElement('div');
   panel.className = 'hnmo-panel';
@@ -301,8 +331,9 @@ export function createHnmoPanel(id: string, title: string, onClose?: () => void)
   document.body.appendChild(backdrop);
 
   const close = () => {
-    if (backdrop.style.display === 'none') return;
-    backdrop.style.display = 'none';
+    if (backdrop.hidden) return;
+    backdrop.hidden = true;
+    syncOpenPanelState();
     onClose?.();
   };
 
@@ -311,7 +342,7 @@ export function createHnmoPanel(id: string, title: string, onClose?: () => void)
     if (e.target === backdrop) close();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && backdrop.style.display !== 'none') {
+    if (e.key === 'Escape' && !backdrop.hidden) {
       e.stopPropagation();
       close();
     }
@@ -322,9 +353,12 @@ export function createHnmoPanel(id: string, title: string, onClose?: () => void)
     panel,
     titleEl,
     body,
-    open: () => { backdrop.style.display = 'flex'; },
+    open: () => {
+      backdrop.hidden = false;
+      syncOpenPanelState();
+    },
     close,
-    isOpen: () => backdrop.style.display !== 'none',
+    isOpen: () => !backdrop.hidden,
     setTitle: (text: string) => { titleEl.textContent = text; },
   };
 }

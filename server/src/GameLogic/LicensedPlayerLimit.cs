@@ -369,7 +369,7 @@ public static class LicensedPlayerLimit
         Interlocked.Exchange(ref _publishAgain, 1);
         if (Interlocked.Exchange(ref _publishing, 1) == 0)
         {
-            _ = Task.Run(() =>
+            _ = DetachedTask.Run(() =>
             {
                 try
                 {

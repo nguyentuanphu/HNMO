@@ -119,6 +119,48 @@ public interface IPlayerContext : IContext
         return result;
     }
 
+    /// <summary>
+    /// Gets login names and character names belonging to bot accounts without loading full account graphs.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The bot account login names and bot character names.</returns>
+    async ValueTask<IReadOnlySet<string>> ReadBotAccountKeysAsync(CancellationToken cancellationToken = default)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        const int pageSize = 500;
+        for (var skip = 0; ; skip += pageSize)
+        {
+            var page = (await this.GetAccountsOrderedByLoginNameAsync(skip, pageSize, cancellationToken).ConfigureAwait(false)).ToArray();
+            foreach (var account in page)
+            {
+                if (!account.IsBot)
+                {
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(account.LoginName))
+                {
+                    keys.Add(account.LoginName);
+                }
+
+                foreach (var character in account.Characters)
+                {
+                    if (!string.IsNullOrWhiteSpace(character.Name))
+                    {
+                        keys.Add(character.Name);
+                    }
+                }
+            }
+
+            if (page.Length < pageSize)
+            {
+                break;
+            }
+        }
+
+        return keys;
+    }
+
     /// <summary>Searches login names, e-mail addresses and character names with an optional state filter.</summary>
     /// <param name="text">The case-insensitive search term.</param>
     /// <param name="state">The optional account state.</param>

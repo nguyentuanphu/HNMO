@@ -227,6 +227,11 @@ public sealed class CombatHandler
     /// <param name="monster">The monster definition.</param>
     public static bool IsSafeTarget(Player player, MonsterDefinition monster)
     {
+        if (!Bots.BotFairnessRules.IsTargetAllowedForBot(player, monster))
+        {
+            return false;
+        }
+
         var (monsterLevel, averageDamage, monsterDefense, monsterHealth, monsterAttackRate) = GetMonsterCombatStats(monster);
         if (monsterLevel <= 0 || player.Attributes is not { } attributes)
         {
@@ -689,6 +694,7 @@ public sealed class CombatHandler
                && !monster.IsAtSafezone()
                && monster.SummonedBy is null
                && monster.Definition.ObjectKind == NpcObjectKind.Monster
+               && Bots.BotFairnessRules.IsTargetAllowedForBot(this._player, monster.Definition, monster)
                && this.IsWithinSafeHuntLevel(monster);
     }
 
