@@ -103,7 +103,7 @@ export async function enterGame(): Promise<void> {
   const targetLoginUrl = appendSeasonToUrl('/account.html?play=1', targetSeason ?? undefined);
   if (entry === 'signed-out') { location.href = targetLoginUrl; return; }
   const hashParams = new URLSearchParams({ ticket: entry.ticket, account: entry.loginName });
-  if (targetSeason && targetSeason !== 's6') {
+  if (targetSeason) {
     hashParams.set('season', targetSeason);
   }
   const hash = hashParams.toString();
