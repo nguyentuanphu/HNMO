@@ -110,24 +110,31 @@ std::optional<Data::ServerList::CoveredSegments> MeasureCoveredSegments(Rml::Ele
         return std::nullopt;
     return Data::ServerList::GetCoveredSegments(spans, left, left + width);
 }
+bool IsVietnameseLocale()
+{
+    const char* locale = I18N::GetCurrentLocale();
+    return locale != nullptr && (locale[0] == 'v' || locale[0] == 'V') && (locale[1] == 'i' || locale[1] == 'I');
+}
+
 const char* RealmSwitchingStatusText(GameLogic::SeasonNine::RealmKey realm)
 {
     using GameLogic::SeasonNine::RealmKey;
+    const bool vi = IsVietnameseLocale();
     switch (realm)
     {
     case RealmKey::SeasonNine:
-        return "Switching to Season 9... / Đang chuyển sang Season 9...";
+        return vi ? "Đang chuyển Season 9..." : "Switching to Season 9...";
     case RealmKey::Arena:
-        return "Switching to Arena... / Đang chuyển sang Arena...";
+        return vi ? "Đang chuyển Arena..." : "Switching to Arena...";
     case RealmKey::SeasonSix:
     default:
-        return "Switching to Season 6.3... / Đang chuyển sang Season 6.3...";
+        return vi ? "Đang chuyển Season 6.3..." : "Switching to Season 6.3...";
     }
 }
 
 const char* RealmLoadingStageText()
 {
-    return "Loading scene and interface... / Đang tải bối cảnh và giao diện...";
+    return IsVietnameseLocale() ? "Đang tải bối cảnh..." : "Loading scene...";
 }
 } // namespace
 
@@ -179,6 +186,12 @@ void CServerSelWin::ReapFinishedWorkers()
     {
         if (it->first && it->first->done.load(std::memory_order_acquire))
         {
+            if (it->first->seq != m_realmSwitchSeq && !it->first->initialDiscoveryOnly)
+            {
+                mu::log::Get("data")->info(
+                    "[AL-11] Generation guard dropped stale worker '{}' seq={} (active seq={})",
+                    it->first->realmKey, it->first->seq, m_realmSwitchSeq);
+            }
             if (it->second.joinable())
                 it->second.join();
             it = m_switchWorkers.erase(it);
@@ -192,6 +205,13 @@ void CServerSelWin::ReapFinishedWorkers()
 
 void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
 {
+    if (m_pendingSwitchJob && !m_pendingSwitchJob->done.load(std::memory_order_acquire) &&
+        !m_pendingSwitchJob->initialDiscoveryOnly)
+    {
+        mu::log::Get("data")->info(
+            "[AL-11] SwitchRealm('{}') seq={} supersedes in-flight '{}' seq={}",
+            job->realmKey, job->seq, m_pendingSwitchJob->realmKey, m_pendingSwitchJob->seq);
+    }
     ReapFinishedWorkers();
     m_pendingSwitchJob = job;
     m_switchWorkers.emplace_back(
@@ -778,7 +798,10 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
     if (!GameLogic::SeasonNine::IsRealmSupportedOnDesktop(targetRealm))
     {
         // No request and no reconnect: the realm stays as it is.
-        m_RmlView.GetModel().realmStatusText = "This realm is not available in this client.";
+        mu::log::Get("data")->info("[AL-11] SwitchRealm('{}') rejected in 0.0 ms (unsupported on desktop)", realmKey);
+        m_RmlView.GetModel().realmStatusText =
+            IsVietnameseLocale() ? "Cụm máy chủ này chưa khả dụng trên bản desktop."
+                                 : "This realm is not available in this client.";
         UpdateDisplay();
         return false;
     }
@@ -957,7 +980,8 @@ bool CServerSelWin::Update()
             }
             else if (!job->canDial)
             {
-                m_RmlView.GetModel().realmStatusText = "Realm is unavailable or disabled.";
+                m_RmlView.GetModel().realmStatusText =
+                    IsVietnameseLocale() ? "Cụm máy chủ hiện không khả dụng." : "Realm is unavailable or disabled.";
                 UpdateDisplay();
                 EndRealmSwitchTelemetry(true);
             }
@@ -971,7 +995,8 @@ bool CServerSelWin::Update()
                 }
                 if (!cache.CanDialConnectEndpoint(job->targetRealm))
                 {
-                    m_RmlView.GetModel().realmStatusText = "Realm validation failed.";
+                    m_RmlView.GetModel().realmStatusText =
+                        IsVietnameseLocale() ? "Xác thực cụm máy chủ thất bại." : "Realm validation failed.";
                     UpdateDisplay();
                     EndRealmSwitchTelemetry(true);
                 }
@@ -1007,7 +1032,9 @@ bool CServerSelWin::Update()
                     const auto tSockStart = std::chrono::steady_clock::now();
                     if (ConnectForLogin(szServerIpAddress, job->connectPort, ConnectionKind::ConnectServer) == FALSE)
                     {
-                        m_RmlView.GetModel().realmStatusText = "Failed to connect to the selected realm.";
+                        m_RmlView.GetModel().realmStatusText =
+                            IsVietnameseLocale() ? "Không thể kết nối tới cụm máy chủ đã chọn."
+                                                 : "Failed to connect to the selected realm.";
                         UpdateDisplay();
                         EndRealmSwitchTelemetry(true);
                     }
