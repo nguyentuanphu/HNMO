@@ -25,7 +25,7 @@ for (const [width, language] of [[390, 'vi'], [1440, 'en']] as const) {
     await expect(region.getByRole('status')).toHaveText(language === 'vi' ? 'Đã lưu quyền riêng tư.' : 'Privacy preference saved.');
     await page.reload();
     await expect(toggle).toBeChecked();
-    await region.screenshot({ path: `docs/screenshots/tracker/privacy-${language}-${width}.png` });
+    await region.screenshot({ path: `test-results/screenshots/tracker/privacy-${language}-${width}.png` });
     await page.locator('#accountLogout').click();
     await expect(region).toBeHidden();
     await expect(page.locator('#accountLoginPanel')).toBeVisible();

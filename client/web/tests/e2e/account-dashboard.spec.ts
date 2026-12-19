@@ -432,7 +432,7 @@ for (const [language, width] of [['en', 1440], ['vi', 390]] as const) {
     await expect(sword).toHaveAttribute('href', '/tracker.html?serial=0123456789abcdef0123456789abcdef');
     await expect(storage.getByText(legacyName)).toBeVisible();
     await expect(storage.getByRole('link', { name: legacyName })).toHaveCount(0);
-    await page.screenshot({ path: `docs/screenshots/item-history/account-items-${language}-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `test-results/screenshots/item-history/account-items-${language}-${width}.png`, fullPage: true });
 
     const detailsLabel = isVi ? 'Chi tiết vật phẩm' : 'Item details';
     const openDetails = storage.getByRole('button', { name: `${detailsLabel} · ${swordName}` });
@@ -450,7 +450,7 @@ for (const [language, width] of [['en', 1440], ['vi', 390]] as const) {
     })).toBe(true);
     await expect(details.getByRole('link', { name: isVi ? 'Lịch sử vật phẩm' : 'Item history' }))
       .toHaveAttribute('href', '/tracker.html?serial=0123456789abcdef0123456789abcdef');
-    await page.screenshot({ path: `docs/screenshots/item-history/account-item-details-${language}-${width}.png` });
+    await page.screenshot({ path: `test-results/screenshots/item-history/account-item-details-${language}-${width}.png` });
     await page.keyboard.press('Escape');
     await expect(details).toBeHidden();
     await expect(openDetails).toBeFocused();
