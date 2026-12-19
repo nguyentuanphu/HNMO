@@ -1,0 +1,124 @@
+// <copyright file="ServerControlBackupRealmsTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Pages;
+
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Threading;
+using Bunit;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.Shared.Components.Toast;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+
+/// <summary>
+/// i273: the backup list of the Server control page names each backup's file and the realms it holds, and a backup that
+/// lacks a realm the launcher refused is restored only when the host presses "Restore anyway".
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class ServerControlBackupRealmsTests
+{
+    private const string Status = """
+        {"webGame":true,"database":true,"gameServer":true,"launcherEnabled":true,"isLaunching":false,"autoStartEnabled":false,"serviceInstalled":false,"backupTotalBytes":3145728,
+         "backups":[
+           {"fileName":"hnmo-backup-20261219-140000.zip","sizeBytes":2097152,"createdSydney":"2026-12-19 14:00:00","databases":["hnmo","hnmo_s9","hnmo_arena","hnmo_classic"]},
+           {"fileName":"hnmo-backup-20261201-090000.zip","sizeBytes":1048576,"createdSydney":"2026-12-01 09:00:00","databases":null}]}
+        """;
+
+    private CultureInfo _previousCulture = null!;
+    private Func<string?>? _previousUrl;
+
+    /// <summary>Keeps the culture and launcher address hook.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousCulture = CultureInfo.CurrentUICulture;
+        this._previousUrl = ServerControl.LauncherUrlForTests;
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        CultureInfo.CurrentUICulture = new CultureInfo("en");
+    }
+
+    /// <summary>Puts them back.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        CultureInfo.CurrentUICulture = this._previousCulture;
+        ServerControl.LauncherUrlForTests = this._previousUrl;
+    }
+
+    /// <summary>Each row shows the file name the launcher sends and the realms inside; an older backup says unknown.</summary>
+    [Test]
+    public void BackupRowsShowFileNameAndRealms()
+    {
+        var handler = new LauncherStub();
+        using var context = NewContext();
+        using var client = new HttpClient(handler);
+        var page = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        page.WaitForAssertion(() => Assert.That(page.FindAll(".server-control-backup-realms"), Has.Count.EqualTo(2)), TimeSpan.FromSeconds(10));
+
+        Assert.That(page.Markup, Does.Contain("hnmo-backup-20261219-140000.zip"));
+        var realms = page.FindAll(".server-control-backup-realms").Select(e => e.TextContent.Trim()).ToList();
+        Assert.That(realms[0], Is.EqualTo("Season 6.3, Season 9, Arena, Classic 0.97d"));
+        Assert.That(realms[1], Is.EqualTo("Unknown (older backup)"));
+    }
+
+    /// <summary>Refused for a missing realm: the page offers "Restore anyway", which sends allowMissingRealms.</summary>
+    [Test]
+    public void RefusedRestoreOffersRestoreAnyway()
+    {
+        var handler = new LauncherStub();
+        using var context = NewContext();
+        using var client = new HttpClient(handler);
+        var page = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        page.WaitForAssertion(() => Assert.That(page.FindAll(".server-control-backup-realms"), Has.Count.EqualTo(2)), TimeSpan.FromSeconds(10));
+
+        page.FindAll("button").First(b => b.TextContent.Trim() == "Restore").Click();
+        page.Find("#server-control-restore-yes").Click();
+        page.WaitForAssertion(() => Assert.That(page.FindAll("#server-control-restore-anyway"), Is.Not.Empty), TimeSpan.FromSeconds(10));
+        Assert.That(handler.RestoreBodies.Single(), Does.Not.Contain("allowMissingRealms"));
+
+        page.Find("#server-control-restore-anyway-yes").Click();
+        page.WaitForAssertion(() => Assert.That(handler.RestoreBodies, Has.Count.EqualTo(2)), TimeSpan.FromSeconds(10));
+        Assert.That(handler.RestoreBodies[1], Does.Contain("\"allowMissingRealms\":true").And.Contain("hnmo-backup-20261219-140000.zip"));
+    }
+
+    private static BunitContext NewContext()
+    {
+        var context = new BunitContext();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+        return context;
+    }
+
+    private sealed class LauncherStub : HttpMessageHandler
+    {
+        public List<string> RestoreBodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Post && request.RequestUri!.AbsolutePath == "/api/control/restore")
+            {
+                var body = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                lock (this.RestoreBodies)
+                {
+                    this.RestoreBodies.Add(body);
+                }
+
+                return body.Contains("allowMissingRealms\":true", StringComparison.Ordinal)
+                    ? Json(HttpStatusCode.OK, """{"ok":true,"dbRestored":true,"message":"Backup and database restored."}""")
+                    : Json(HttpStatusCode.Conflict, """{"ok":false,"messageKey":"restoreMissingRealms","message":"This backup has no copy of hnmo_s9.","missingDatabases":["hnmo_s9"]}""");
+            }
+
+            return Json(HttpStatusCode.OK, Status);
+        }
+
+        private static HttpResponseMessage Json(HttpStatusCode code, string json) =>
+            new(code) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+    }
+}
