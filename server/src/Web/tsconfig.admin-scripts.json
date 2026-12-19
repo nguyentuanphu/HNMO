@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "bundler",
+    "moduleDetection": "force",
+    "rootDir": "AdminPanel/Scripts",
+    "outDir": "AdminPanel/wwwroot/js"
+  },
+  "files": [
+    "AdminPanel/Scripts/auth.ts",
+    "AdminPanel/Scripts/clipboard.ts"
+  ]
+}
