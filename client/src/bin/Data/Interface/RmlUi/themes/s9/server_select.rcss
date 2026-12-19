@@ -1,0 +1,350 @@
+/* Season 9 server-select screen: uses original pre-game button sprites
+   (cha_bt.tga, server_b2_all.tga) while leaving in-game S9 UI on GFx art. */
+
+@spritesheet s9-server-group-sheet
+{
+	src: "../../../cha_bt.tga";
+	s9-server-group-idle:     0px  0px 108px 26px;
+	s9-server-group-hover:    0px 26px 108px 26px;
+	s9-server-group-pressed:  0px 52px 108px 26px;
+	s9-server-group-selected: 0px 78px 108px 26px;
+}
+
+@spritesheet s9-server-option-sheet
+{
+	src: "../../../server_b2_all.tga";
+	s9-server-option-idle-tl:      0px  0px   8px 9px;
+	s9-server-option-idle-t:       8px  0px 177px 9px;
+	s9-server-option-idle-tr:    185px  0px   8px 9px;
+	s9-server-option-idle-l:       0px  9px   8px 9px;
+	s9-server-option-idle-c:       8px  9px 177px 9px;
+	s9-server-option-idle-r:     185px  9px   8px 9px;
+	s9-server-option-idle-bl:      0px 18px   8px 8px;
+	s9-server-option-idle-b:      10px 18px   5px 8px;
+	s9-server-option-idle-br:    185px 18px   8px 8px;
+	s9-server-option-hover-tl:     0px 26px   8px 9px;
+	s9-server-option-hover-t:      8px 26px 177px 9px;
+	s9-server-option-hover-tr:   185px 26px   8px 9px;
+	s9-server-option-hover-l:      0px 35px   8px 9px;
+	s9-server-option-hover-c:      8px 35px 177px 9px;
+	s9-server-option-hover-r:    185px 35px   8px 9px;
+	s9-server-option-hover-bl:     0px 44px   8px 8px;
+	s9-server-option-hover-b:     10px 44px   5px 8px;
+	s9-server-option-hover-br:   185px 44px   8px 8px;
+	s9-server-option-pressed-tl:   0px 52px   8px 9px;
+	s9-server-option-pressed-t:    8px 52px 177px 9px;
+	s9-server-option-pressed-tr: 185px 52px   8px 9px;
+	s9-server-option-pressed-l:    0px 61px   8px 9px;
+	s9-server-option-pressed-c:    8px 61px 177px 9px;
+	s9-server-option-pressed-r:  185px 61px   8px 9px;
+	s9-server-option-pressed-bl:   0px 70px   8px 8px;
+	s9-server-option-pressed-b:   10px 70px   5px 8px;
+	s9-server-option-pressed-br: 185px 70px   8px 8px;
+}
+
+#panel {
+	width: 420px;
+	font-family: "token(font-body)";
+	font-size: 12px;
+	color: token(text-primary);
+	padding: 10px;
+}
+
+#columns {
+	display: flex;
+	flex-direction: row;
+	align-items: flex-start;
+	gap: 18px;
+	height: 300px;
+}
+
+#group_col {
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	flex-shrink: 0;
+	gap: 6px;
+	width: 140px;
+	height: 300px;
+	overflow: hidden auto;
+}
+
+#server_col {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	flex-shrink: 0;
+	height: 300px;
+	padding: 0 calc(6px + 15dp) 0 6px;
+}
+
+#server_col scrollbarvertical {
+	margin-left: -15dp;
+}
+
+#server_rows {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 6px;
+	margin: auto 0;
+}
+
+#server_rows .server-row {
+	flex-shrink: 0;
+}
+
+#server_col.hidden {
+	display: none;
+}
+
+.server-group-btn, .server-option-btn {
+	cursor: pointer;
+	pointer-events: auto;
+	border-width: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background-color: transparent;
+}
+
+.server-group-btn {
+	decorator: image(s9-server-group-idle);
+	color: token(text-secondary);
+}
+.server-group-btn:hover {
+	decorator: image(s9-server-group-hover);
+	color: token(text-primary);
+}
+.server-group-btn:active {
+	decorator: image(s9-server-group-pressed);
+	color: token(text-secondary);
+	box-shadow: none;
+}
+.server-group-btn.checked {
+	decorator: image(s9-server-group-selected);
+	color: token(text-warm);
+	background-color: transparent;
+	box-shadow: none;
+}
+.server-group-btn.checked:hover {
+	decorator: image(s9-server-group-selected);
+	color: token(text-primary);
+}
+.server-group-btn.checked:active {
+	decorator: image(s9-server-group-pressed);
+	color: token(text-secondary);
+}
+
+.group-btn {
+	width: 108px;
+	height: 26px;
+	text-align: center;
+	line-height: 26px;
+}
+
+.server-option-btn {
+	decorator: tiled-box(s9-server-option-idle-tl, s9-server-option-idle-t, s9-server-option-idle-tr,
+		s9-server-option-idle-l, s9-server-option-idle-c, s9-server-option-idle-r,
+		s9-server-option-idle-bl, s9-server-option-idle-b, s9-server-option-idle-br);
+	color: token(server-button);
+}
+.server-option-btn:hover {
+	decorator: tiled-box(s9-server-option-hover-tl, s9-server-option-hover-t, s9-server-option-hover-tr,
+		s9-server-option-hover-l, s9-server-option-hover-c, s9-server-option-hover-r,
+		s9-server-option-hover-bl, s9-server-option-hover-b, s9-server-option-hover-br);
+	color: #ffeec1;
+}
+.server-option-btn:active {
+	decorator: tiled-box(s9-server-option-pressed-tl, s9-server-option-pressed-t, s9-server-option-pressed-tr,
+		s9-server-option-pressed-l, s9-server-option-pressed-c, s9-server-option-pressed-r,
+		s9-server-option-pressed-bl, s9-server-option-pressed-b, s9-server-option-pressed-br);
+	color: #ffff79;
+	box-shadow: none;
+}
+.server-option-btn.gray { color: token(server-button-gray); }
+.server-option-btn.gray:hover { color: token(text-primary); }
+.server-option-btn.gray:active { color: token(text-secondary); }
+.server-option-btn.orange { color: token(server-button-orange); }
+.server-option-btn.orange:hover { color: #ffd927; }
+.server-option-btn.orange:active { color: #ffb400; }
+.server-option-btn.silver { color: token(server-button-silver); }
+.server-option-btn.silver:hover { color: #dde6ef; }
+
+.server-group-btn:active .button-label, .server-option-btn:active .button-label {
+	transform: translateY(1px);
+}
+
+.server-row {
+	position: relative;
+	display: block;
+	min-width: 161px;
+	height: 36px;
+	padding: 0 16px;
+	white-space: nowrap;
+}
+.button-label {
+	pointer-events: none;
+}
+.server-row .button-label {
+	display: block;
+	padding-top: 4px;
+	height: 16px;
+	line-height: 16px;
+}
+.server-name {
+	display: block;
+	text-align: left;
+	font-family: "token(font-body)";
+}
+.server-load-line {
+	position: absolute;
+	left: 16px;
+	right: 17px;
+	top: 20px;
+	height: 12px;
+	display: flex;
+	flex-direction: row;
+	justify-content: center;
+	align-items: center;
+	pointer-events: none;
+}
+.server-load {
+	display: block;
+	flex: 0 0 auto;
+	padding: 0 6px;
+	font-family: "token(font-body)";
+	font-size: 11px;
+	line-height: 12px;
+}
+.server-row-sizer {
+	height: 0;
+	margin-top: -6px;
+	padding-top: 0;
+	padding-bottom: 0;
+	border-top-width: 0;
+	border-bottom-width: 0;
+	overflow: hidden;
+	visibility: hidden;
+	pointer-events: none;
+}
+.server-row-sizer .button-label {
+	padding-top: 0;
+	height: 0;
+}
+.server-sizer {
+	display: block;
+	height: 0;
+}
+.server-load-sizer {
+	display: block;
+	padding: 0 31px 0 30px;
+}
+
+.server-load.load-gray { color: token(server-button-gray); }
+.server-load.load-orange { color: token(server-button-orange); }
+.server-load.load-silver { color: token(server-button-silver); }
+.server-load.bold { font-weight: bold; }
+.server-load.italic { font-style: italic; }
+.server-load.slant {
+	display: inline-block;
+	transform: skewX(-12deg);
+}
+
+.server-gauge-slot {
+	position: absolute;
+	left: 16px;
+	right: 17px;
+	top: 24px;
+	height: 4px;
+	margin: 0;
+	display: flex;
+	gap: 2px;
+	pointer-events: none;
+}
+.server-gauge-segment {
+	flex: 1;
+	height: 100%;
+	background-color: token(server-load-empty);
+	box-shadow: none;
+}
+.server-gauge-fill {
+	display: block;
+	height: 100%;
+	box-shadow: none;
+}
+
+#pvp_notice {
+	margin-top: 16px;
+	width: 100%;
+	color: #ffcc66;
+	font-size: 11px;
+	font-family: "token(font-body)";
+}
+
+#desc_panel {
+	margin-top: 10px;
+	width: 100%;
+	color: token(text-secondary);
+	white-space: normal;
+	font-family: "token(font-body)";
+}
+
+.server-group-btn { click-sound: select; }
+.server-option-btn { click-sound: confirm; }
+
+#realm_tabs {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-bottom: 6px;
+}
+.realm-tab-btn {
+	width: 108px;
+	height: 26px;
+	line-height: 26px;
+	text-align: center;
+	white-space: nowrap;
+	padding: 0;
+	border-radius: 0;
+	border-width: 0;
+	box-shadow: none;
+	background-color: transparent;
+	decorator: image(s9-server-group-idle);
+	color: token(text-secondary);
+	font-size: 11px;
+	font-family: "token(font-body)";
+	pointer-events: auto;
+	cursor: pointer;
+	click-sound: select;
+}
+.realm-tab-btn:hover {
+	decorator: image(s9-server-group-hover);
+	color: token(text-primary);
+}
+.realm-tab-btn:active {
+	decorator: image(s9-server-group-pressed);
+	color: token(text-secondary);
+}
+.realm-tab-btn.checked {
+	decorator: image(s9-server-group-selected);
+	color: #ffd875;
+}
+.realm-tab-btn.checked:hover {
+	decorator: image(s9-server-group-selected);
+	color: token(text-primary);
+}
+.realm-tab-btn.checked:active {
+	decorator: image(s9-server-group-pressed);
+	color: #ffd875;
+}
+.realm-tab-btn.disabled {
+	opacity: 0.45;
+}
+#realm_status {
+	margin-bottom: 4px;
+	color: #ff9933;
+	font-size: 11px;
+	font-family: "token(font-body)";
+}

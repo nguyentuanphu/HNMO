@@ -1,0 +1,180 @@
+/* Season 9 pre-game login dialog: original CWin sprite art (login_back.tga,
+   login_me.tga, op2_ch.tga, message_ok_b_all.tga, loding_cancel_b_all.tga) sized
+   in dp to track CLoginWin::LoginUIScaleRatio() (CompanionRatio). */
+
+@spritesheet s9-login-back-sheet
+{
+	src: "../../../login_back.tga";
+	s9-login-back-image: 0px 0px 329px 245px;
+}
+
+@spritesheet s9-login-input-frame-sheet
+{
+	src: "../../../login_me.tga";
+	s9-login-input-frame-image: 0px 0px 156px 23px;
+}
+
+@spritesheet s9-login-checkbox-sheet
+{
+	src: "../../../op2_ch.tga";
+	s9-login-checkbox-unchecked: 0px  0px 16px 16px;
+	s9-login-checkbox-checked:   0px 16px 16px 16px;
+}
+
+@spritesheet s9-login-ok-sheet
+{
+	src: "../../../message_ok_b_all.tga";
+	s9-login-ok-idle:   0px  0px 54px 30px;
+	s9-login-ok-hover:  0px 30px 54px 30px;
+	s9-login-ok-active: 0px 60px 54px 30px;
+}
+
+@spritesheet s9-login-cancel-sheet
+{
+	src: "../../../loding_cancel_b_all.tga";
+	s9-login-cancel-idle:   0px  0px 54px 30px;
+	s9-login-cancel-hover:  0px 30px 54px 30px;
+	s9-login-cancel-active: 0px 60px 54px 30px;
+}
+
+body {
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	pointer-events: none;
+}
+
+#panel {
+	position: absolute;
+	width: 329dp;
+	height: 245dp;
+	padding: 0;
+	border-width: 0;
+	border-radius: 0;
+	box-shadow: none;
+	background-color: transparent;
+	font-family: "token(font-body)";
+	font-size: 12dp;
+	color: token(text-primary);
+	decorator: image(s9-login-back-image);
+}
+
+.frame-accent, .login-content, .header-glow, .separator {
+	display: none;
+}
+
+.label {
+	position: absolute;
+}
+.label-server   { left: 111dp; top: 80dp; max-width: 194dp; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.label-account  { left: 30dp;  top: 113dp; }
+.label-password { left: 30dp;  top: 139dp; }
+
+.login-field {
+	position: absolute;
+	width: 140dp;
+	height: 16dp;
+	padding: 0;
+	font-family: "token(font-body)";
+	font-size: 12dp;
+	color: token(text-primary);
+	background-color: transparent;
+	border-width: 0;
+	box-shadow: none;
+	decorator: none;
+}
+.login-field-account  { left: 115dp; top: 112dp; }
+.login-field-password { left: 115dp; top: 137dp; }
+
+.input-frame {
+	position: absolute;
+	width: 156dp;
+	height: 23dp;
+	decorator: image(s9-login-input-frame-image);
+	pointer-events: none;
+}
+.input-account  { left: 109dp; top: 106dp; }
+.input-password { left: 109dp; top: 131dp; }
+
+.checkbox-row {
+	position: absolute;
+	max-width: 196dp;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	cursor: pointer;
+	pointer-events: auto;
+}
+.checkbox-remember-me   { left: 109dp; top: 156dp; }
+.checkbox-save-password { left: 109dp; top: 176dp; }
+
+.checkbox-box {
+	display: inline-block;
+	width: 16dp;
+	height: 16dp;
+	border-width: 0;
+	background-color: transparent;
+	box-shadow: none;
+	decorator: image(s9-login-checkbox-unchecked);
+}
+.checkbox-box.checked {
+	decorator: image(s9-login-checkbox-checked);
+}
+
+.checkbox-tick {
+	display: none;
+}
+
+.checkbox-label {
+	position: absolute;
+	left: 21dp;
+	top: 1dp;
+	white-space: nowrap;
+}
+
+.btn {
+	position: absolute;
+	width: 54dp;
+	height: 30dp;
+	text-align: center;
+	vertical-align: middle;
+	line-height: 30dp;
+	cursor: pointer;
+	color: transparent;
+	background-color: transparent;
+	border-width: 0;
+	box-shadow: none;
+	pointer-events: auto;
+	bottom: 15dp;
+}
+.btn-ok {
+	left: 150dp;
+	decorator: image(s9-login-ok-idle);
+}
+.btn-ok:hover {
+	decorator: image(s9-login-ok-hover);
+}
+.btn-ok:active {
+	decorator: image(s9-login-ok-active);
+}
+.btn-cancel {
+	left: 211dp;
+	decorator: image(s9-login-cancel-idle);
+}
+.btn-cancel:hover {
+	decorator: image(s9-login-cancel-hover);
+}
+.btn-cancel:active {
+	decorator: image(s9-login-cancel-active);
+}
+
+.trust-warning {
+	position: absolute;
+	left: 30dp;
+	top: 252dp;
+	width: 280dp;
+	color: token(accent-gold);
+}
+
+.btn-ok { click-sound: confirm; }
+.btn-cancel { click-sound: cancel; }
