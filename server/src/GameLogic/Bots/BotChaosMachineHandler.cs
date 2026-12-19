@@ -234,12 +234,16 @@ internal static class BotChaosMachineHandler
     /// The worn lucky weapons, shields and armor pieces which are still below their maximum level.
     /// </summary>
     private static IEnumerable<Item> GetMixablePieces(Player player)
-        => player.Inventory?.Items.Where(i => i.ItemSlot < InventoryConstants.EquippableSlotsCount
+    {
+        var maxWearLevel = BotFairnessRules.GetEffectiveMaxWearItemLevel(player.GameContext);
+        return player.Inventory?.Items.Where(i => i.ItemSlot < InventoryConstants.EquippableSlotsCount
                                               && i.Definition is { } definition
                                               && BotGearPlanner.IsPlannedGear(definition, includeShields: true)
-                                              && i.Level < definition.MaximumItemLevel
+                                              && i.Level < Math.Min(definition.MaximumItemLevel, maxWearLevel)
+                                              && BotFairnessRules.IsGearAllowed(player, i)
                                               && BotJewelHandler.HasLuck(i))
            ?? [];
+    }
 
     /// <summary>
     /// Plans the mix of one worn piece, if the goblin has an upgrade crafting for its level and the bot

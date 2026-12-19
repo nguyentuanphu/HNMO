@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.Tests;
 
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -11,9 +12,12 @@ using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.ItemMarket;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.Operations;
@@ -173,6 +177,117 @@ public class EscrowPageTests
             if (File.Exists(storeFile + ".bak"))
             {
                 File.Delete(storeFile + ".bak");
+            }
+        }
+    }
+
+    /// <summary>Verifies cumulative fee totals survive FeeLedger trimming and admin audit entries record on Escrow and Market actions.</summary>
+    [Test]
+    public async Task CumulativeFeeTotalsBeyondLedgerCapAndAuditLogsWorkForEscrowAndMarketAsync()
+    {
+        var prevCulture = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        var escrowFile = Path.Combine(Path.GetTempPath(), $"hnmo-escrow-cum-{Guid.NewGuid():N}.json");
+        var marketFile = Path.Combine(Path.GetTempPath(), $"hnmo-market-aud-{Guid.NewGuid():N}.json");
+        try
+        {
+            EscrowStore.Open(escrowFile).Mutate(data =>
+            {
+                data.FeeTotalsInitialized = true;
+                data.CumulativeFeeTotals["WCoinC"] = 125_000;
+                data.FeeLedger.Add(new EscrowFeeLedgerEntry
+                {
+                    ContractId = "C-CUM1",
+                    Mode = "Coins",
+                    Currency = "WCoinC",
+                    FeeAmount = 5_000,
+                    TimestampSydney = "2026-12-16 10:00",
+                });
+                data.Contracts.Add(new EscrowContract
+                {
+                    ContractId = "C-CUM1",
+                    Mode = "Coins",
+                    Status = EscrowContractStatus.Open,
+                    SellerLogin = "seller1",
+                    SellerCharacter = "S1",
+                    PriceCurrency = EscrowCurrency.WCoinC,
+                    PriceAmount = 100_000,
+                    ExpiresAtUtc = DateTime.UtcNow.AddHours(24),
+                });
+                return (true, true);
+            });
+
+            var marketCfg = new MarketConfiguration { AllowWCoinC = true, FileName = marketFile };
+            var marketEngine = new MarketEngine(marketCfg, MarketStore.Open(marketFile), enabled: true);
+            Assert.That(marketEngine.CreateListing("seller1", "S1", new MarketItemSnapshot { Group = 0, Number = 1, Level = 9, NameEn = "Kris", NameVi = "Dao" }, MarketCurrency.WCoinC, 500, DateTime.UtcNow, out var createdListing), Is.EqualTo(MarketListResult.Success));
+            var marketListingId = createdListing!.Id;
+
+            var provider = new InMemoryPersistenceContextProvider();
+            GameConfiguration config;
+            using (var setup = provider.CreateNewContext())
+            {
+                config = setup.CreateNew<GameConfiguration>();
+                var escrowPlug = setup.CreateNew<PlugInConfiguration>();
+                escrowPlug.TypeId = typeof(EscrowContractsPlugIn).GUID;
+                escrowPlug.IsActive = true;
+                escrowPlug.CustomConfiguration = JsonSerializer.Serialize(new EscrowConfiguration { Enabled = true, FileName = escrowFile });
+                config.PlugInConfigurations.Add(escrowPlug);
+
+                var marketPlug = setup.CreateNew<PlugInConfiguration>();
+                marketPlug.TypeId = typeof(MarketPlugIn).GUID;
+                marketPlug.IsActive = true;
+                marketPlug.CustomConfiguration = JsonSerializer.Serialize(marketCfg);
+                config.PlugInConfigurations.Add(marketPlug);
+                await setup.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var source = new Mock<IDataSource<GameConfiguration>>();
+            source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(config);
+            source.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => provider.CreateNewContext());
+            var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPeriodicTaskPlugIn, EscrowContractsPlugIn>();
+            manager.RegisterPlugIn<HNMO.GameLogic.PlugIns.IPlayerStateChangedPlugIn, MarketPlugIn>();
+            var audit = new InMemoryAdminAuditRepository();
+            var writes = new PluginWriteOperations(provider, source.Object, manager, AdminOperationTestServices.CreateExecutor(audit: audit), new AdminChangeConfirmation(TimeProvider.System), new AdminWriteSettings { ReadOnly = false });
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.SetupGet(s => s.Servers).Returns([]);
+
+            using var context = new BunitContext();
+            context.JSInterop.Mode = JSRuntimeMode.Loose;
+            context.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            context.Services.AddSingleton(source.Object);
+            context.Services.AddSingleton(serverProvider.Object);
+            context.Services.AddSingleton(writes);
+            context.Services.AddSingleton<IAdminAuditRepository>(audit);
+            context.Services.AddSingleton(Mock.Of<IToastService>());
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<EscrowContracts>>(NullLogger<EscrowContracts>.Instance);
+            context.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<Market>>(NullLogger<Market>.Instance);
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            context.AddAdministratorAuthorization();
+
+            var escrowPage = context.Render<EscrowContracts>();
+            escrowPage.WaitForAssertion(() => Assert.That(escrowPage.FindAll("#escrow-fee-currency-totals"), Has.Count.EqualTo(1)), TimeSpan.FromSeconds(10));
+            Assert.That(escrowPage.Find("#escrow-fee-currency-totals").TextContent, Does.Contain("WCoinC: 125,000"));
+            await escrowPage.Find("#escrow-cancel-C-CUM1").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            var marketPage = context.Render<Market>();
+            marketPage.WaitForAssertion(() => Assert.That(marketPage.FindAll("button").Any(b => b.TextContent.Contains("Cancel & return")), Is.True), TimeSpan.FromSeconds(10));
+            await marketPage.FindAll("button").First(b => b.TextContent.Contains("Cancel & return")).ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs());
+
+            var (entries, _) = await audit.ReadAsync(0, 20).ConfigureAwait(false);
+            Assert.That(entries.Any(e => e.Operation == "escrow.cancel" && e.Outcome == "Succeeded" && e.ArgumentsJson.Contains("C-CUM1", StringComparison.Ordinal)), Is.True);
+            Assert.That(entries.Any(e => e.Operation == "market.cancel_listing" && e.Outcome == "Succeeded" && e.ArgumentsJson.Contains(marketListingId, StringComparison.Ordinal)), Is.True);
+            Assert.That(ActivityLogStore.Open().Query(new ActivityLogQuery { Kind = ActivityKind.Administration }).Any(e => e.Details.Contains(marketListingId, StringComparison.Ordinal)), Is.True);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevCulture;
+            foreach (var f in new[] { escrowFile, escrowFile + ".bak", marketFile, marketFile + ".bak" })
+            {
+                if (File.Exists(f))
+                {
+                    File.Delete(f);
+                }
             }
         }
     }

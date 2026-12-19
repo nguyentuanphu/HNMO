@@ -448,27 +448,36 @@ export class OnboardingWindow {
         + ' .hnmo-onboarding-touch .ob-scroll { max-height: 100%; overflow-y: auto; }';
       doc.root.append(style);
     }
+    const scrollEl = doc.root.querySelector<HTMLElement>('.ob-scroll');
     if (!touch) {
       this.model.positioned = false;
+      doc.root.style.pointerEvents = '';
+      doc.root.style.removeProperty('--ob-touch-36');
       for (const key of ['right', 'width', 'maxHeight', 'overflowY', 'pointerEvents'] as const) panel.style[key] = '';
+      if (scrollEl) {
+        scrollEl.style.maxHeight = '';
+        scrollEl.style.overflowY = '';
+      }
       return;
     }
+    if (panel !== doc.root) doc.root.style.pointerEvents = 'none';
     const px = (value: number) => `${value / scale}px`;
     const top = 58;
-    // Above the chat bubble and joystick (bottom left, about 160 px tall), never more than 45% of the screen.
-    const height = Math.max(120, Math.min(window.innerHeight * 0.45, window.innerHeight - top - 160));
+    const width = Math.round(Math.min(250, Math.max(190, Math.min(window.innerWidth * 0.42, window.innerWidth - 360))));
+    const left = 8;
+    // Clear of hero card (top left), bottom-left chat bubble/joystick, and bottom-right fight buttons.
+    const height = Math.max(96, Math.min(window.innerHeight * 0.44, window.innerHeight - top - 155));
     doc.root.style.setProperty('--ob-touch-36', px(36));
     // The window shell places its frame by the model (positioned, root_x, root_y), as a dragged window.
     this.model.positioned = true;
-    this.model.root_x = 8 / scale;
+    this.model.root_x = left / scale;
     this.model.root_y = top / scale;
     Object.assign(panel.style, {
-      right: 'auto', width: px(Math.min(260, window.innerWidth * 0.42)),
+      right: 'auto', width: px(width),
       maxHeight: px(height), pointerEvents: 'auto',
     });
-    const scrollEl = doc.root.querySelector<HTMLElement>('.ob-scroll');
     if (scrollEl) {
-      scrollEl.style.maxHeight = px(Math.max(120, height - 96));
+      scrollEl.style.maxHeight = px(Math.max(40, height - 96));
       scrollEl.style.overflowY = 'auto';
     }
   }

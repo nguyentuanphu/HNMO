@@ -15,7 +15,7 @@
         if (panel.Url is null)
         {
             <span class="hn-season-switch__option is-off" id="season-switch-@panel.Season" aria-disabled="true"
-                  title="@(panel.Season == HnmoSeasonInstance.Arena ? Resources.ArenaOff : Resources.SeasonNineOff)">@name</span>
+                  title="@OffTitle(panel.Season)">@name</span>
         }
         else if (panel.IsCurrent)
         {
@@ -35,6 +35,13 @@
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string OffTitle(string season) => season switch
+    {
+        HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
+        _ => Resources.SeasonNineOff,
+    };
 
     private static string NameOf(string season) => season switch
     {

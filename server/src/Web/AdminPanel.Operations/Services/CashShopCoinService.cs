@@ -24,6 +24,7 @@ public class CashShopCoinService
     internal const int SummaryGrantCount = 50;
 
     private readonly IPersistenceContextProvider _persistenceContextProvider;
+    private readonly ISharedPersistenceContextProvider? _sharedPersistence;
     private readonly IDataSource<GameConfiguration> _gameConfigurationSource;
 
     /// <summary>
@@ -31,9 +32,14 @@ public class CashShopCoinService
     /// </summary>
     /// <param name="persistenceContextProvider">The persistence context provider.</param>
     /// <param name="gameConfigurationSource">The game configuration source.</param>
-    public CashShopCoinService(IPersistenceContextProvider persistenceContextProvider, IDataSource<GameConfiguration> gameConfigurationSource)
+    /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
+    public CashShopCoinService(
+        IPersistenceContextProvider persistenceContextProvider,
+        IDataSource<GameConfiguration> gameConfigurationSource,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         this._persistenceContextProvider = persistenceContextProvider;
+        this._sharedPersistence = sharedPersistence;
         this._gameConfigurationSource = gameConfigurationSource;
     }
 
@@ -46,7 +52,7 @@ public class CashShopCoinService
     public async ValueTask<CashShopCoinSummary?> GetSummaryAsync(string loginName, CancellationToken cancellationToken = default)
     {
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
-        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
         {
             return null;
         }
@@ -88,7 +94,7 @@ public class CashShopCoinService
 
         reference = string.IsNullOrWhiteSpace(reference) ? null : reference.Trim();
         using var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false);
-        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
         {
             return (CashShopCoinGrantStatus.AccountNotFound, null);
         }
@@ -164,7 +170,7 @@ public class CashShopCoinService
         long expected;
         using (var context = await this.CreateContextAsync(cancellationToken).ConfigureAwait(false))
         {
-            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { } account)
+            if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not { IsBot: false } account)
             {
                 return (CashShopCoinGrantStatus.AccountNotFound, 0);
             }
@@ -215,6 +221,6 @@ public class CashShopCoinService
     private async ValueTask<IPlayerContext> CreateContextAsync(CancellationToken cancellationToken)
     {
         var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-        return this._persistenceContextProvider.CreateNewPlayerContext(gameConfiguration);
+        return SharedPersistenceResolver.Resolve(this._persistenceContextProvider, this._sharedPersistence).CreateNewPlayerContext(gameConfiguration);
     }
 }

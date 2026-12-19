@@ -7,7 +7,7 @@
     <RootNamespace>HNMO.Web</RootNamespace>
     <AssemblyName>HNMO</AssemblyName>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <SatelliteResourceLanguages>en;vi;de;pt;pt-BR;zh-CN</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
   </PropertyGroup>
 
   <PropertyGroup>
@@ -28,6 +28,7 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
     <PackageReference Include="QRCoder" Version="1.8.0" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.4.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -45,4 +46,7 @@
     <Version Condition="'$(HnmoVersionFile)' != '' and Exists('$(HnmoVersionFile)')">$([System.IO.File]::ReadAllText('$(HnmoVersionFile)').Trim())</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
+
+  <Import Project="$(HnmoServerSource)/src/PublishSatellitePruning.targets"
+          Condition="Exists('$(HnmoServerSource)/src/PublishSatellitePruning.targets')" />
 </Project>

@@ -24,9 +24,14 @@ public class TradeRequestAction
             return false;
         }
 
-        if (player.IsTemplatePlayer || partner.IsTemplatePlayer)
+        if (player.IsTemplatePlayer
+            || partner.IsTemplatePlayer
+            || player is Offline.OfflinePlayer
+            || partner is Offline.OfflinePlayer
+            || (player is Player requesterBot && Bots.BotFairnessRules.IsBot(requesterBot))
+            || (partner is Player partnerBot && Bots.BotFairnessRules.IsBot(partnerBot)))
         {
-            player.Logger.LogWarning("This or the requested player is template player, cannot trade.");
+            player.Logger.LogWarning("This or the requested player is template/bot player, cannot trade.");
             return false;
         }
 

@@ -90,11 +90,19 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             return false;
         }
 
-        string? exactName;
+        DataModel.Entities.Account? receiverAccount;
         using (var context = sender.GameContext.PersistenceContextProvider.CreateNewPlayerContext(sender.GameContext.Configuration))
         {
-            exactName = (await context.GetAccountByCharacterNameAsync(receiverName).ConfigureAwait(false))?
-                .Characters.FirstOrDefault(c => string.Equals(c.Name, receiverName, StringComparison.OrdinalIgnoreCase))?.Name;
+            receiverAccount = await context.GetAccountByCharacterNameAsync(receiverName).ConfigureAwait(false);
+        }
+
+        var exactName = receiverAccount?
+            .Characters.FirstOrDefault(c => string.Equals(c.Name, receiverName, StringComparison.OrdinalIgnoreCase))?.Name;
+
+        if (receiverAccount?.IsBot == true)
+        {
+            await sender.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.OfflineWhisperStored), exactName ?? receiverName).ConfigureAwait(false);
+            return false;
         }
 
         if (exactName is null)
@@ -130,7 +138,7 @@ public class OfflineWhisperPlugIn : IPlayerStateChangedPlugIn, ISupportCustomCon
             return ValueTask.CompletedTask;
         }
 
-        _ = Task.Run(async () =>
+        _ = DetachedTask.Run(async () =>
         {
             try
             {

@@ -3,13 +3,23 @@
 
 import { openDocument, type RmlDocument, type RmlModel } from './rml.js';
 import { BATTLE_ZONE_WARP_INDEX, canWarp, loadWarps, warpCost, warpLevel, type Warp, type WarpCheck } from '../game/warps.js';
-import { nativeTextPx, uiScale } from './nativeText.js';
+import { fittedPanelScale, nativeTextPx, uiScale } from './nativeText.js';
 
 interface Row { index: number; strife_text: string; map_name: string; req_level: string; req_zen: string; can_move: boolean; level_unmet: boolean; zen_unmet: boolean }
 interface MoveModel extends RmlModel {
   text_px: number; title_text: string; head_strife: string; head_map: string; head_level: string; head_zen: string; close_text: string;
   rows: Row[]; movecommand_warp: (index: number) => void; movecommand_close: () => void; movecommand_wheel: () => void;
 }
+
+const MOVE_FIX_CSS = `
+#list_box { overflow: hidden !important; bottom: 32px !important; }
+#close_bar { height: 24px !important; bottom: 4px !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+#close_label { position: static !important; left: auto !important; top: auto !important; transform: none !important; }
+@media (pointer: coarse) {
+  .mc-row { min-height: calc(32px * var(--root-scale, 1)) !important; display: flex !important; align-items: center !important; }
+  .mc-row .col { top: auto !important; }
+}
+`;
 
 export class MoveWindow {
   private doc: RmlDocument | null = null;
@@ -39,6 +49,9 @@ export class MoveWindow {
     this.warps = await loadWarps();
     this.doc = await openDocument('move_command', this.model, { parent: document.body });
     this.doc.host.style.zIndex = '40';
+    const fixStyle = document.createElement('style');
+    fixStyle.textContent = MOVE_FIX_CSS;
+    this.doc.host.shadowRoot?.append(fixStyle);
     const panel = this.doc.$('#panel');
     if (panel) panel.style.pointerEvents = 'auto';
     this.place();
@@ -52,11 +65,20 @@ export class MoveWindow {
 
   private place(): void {
     if (!this.doc) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(230, 431, uiScale());
     this.doc.setScale(scale);
     this.model.text_px = nativeTextPx();
     const panel = this.doc.$('#panel');
-    if (panel) Object.assign(panel.style, { transform: `scale(${scale})`, transformOrigin: 'left top', left: `${Math.max(0, (window.innerWidth - (panel.offsetWidth || 220) * scale) / 2)}px`, top: `${Math.round(40 * scale)}px` });
+    if (panel) {
+      const width = (panel.offsetWidth || 230) * scale;
+      const height = (panel.offsetHeight || 431) * scale;
+      Object.assign(panel.style, {
+        transform: `scale(${scale})`,
+        transformOrigin: 'left top',
+        left: `${Math.max(8, Math.round((window.innerWidth - width) / 2))}px`,
+        top: `${Math.max(10, Math.round((window.innerHeight - height) / 2))}px`,
+      });
+    }
     this.doc.update();
   }
 

@@ -29,6 +29,8 @@ namespace UI::RmlBridge
 {
 // The active S9 bundle, validated once until ResetS9BundleCache(); `reason` says why there is none.
 std::optional<std::filesystem::path> ActiveS9BundleDir(std::string* reason = nullptr);
+// Records a bundle directory already validated on a background worker so the render thread does not re-hash it.
+void SetValidatedS9BundleDir(std::optional<std::filesystem::path> dir, std::string reason = {});
 // Forgets the validated bundle and the frames read from it (a theme switch, a new import).
 void ResetS9BundleCache();
 

@@ -33,13 +33,13 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
     ? {
       title: 'Chọn máy chủ',
       heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Đấu trường' },
-      hint: { s6: 'Thế giới cổ điển', s9: 'Thế giới mới, nhiều bản đồ hơn', arena: 'Đấu giữa các server và season' },
+      hint: { s6: 'Thế giới Season 6.3', s9: 'Thế giới mới, nhiều bản đồ hơn', arena: 'Đấu giữa các server và season' },
       empty: 'Chưa có thế giới nào mở.',
     }
     : {
       title: 'Choose a server',
       heading: { s6: 'Season 6.3', s9: 'Season 9', arena: 'Arena' },
-      hint: { s6: 'The classic worlds', s9: 'The newer worlds, more maps', arena: 'Battles across servers and seasons' },
+      hint: { s6: 'The Season 6.3 worlds', s9: 'The newer worlds, more maps', arena: 'Battles across servers and seasons' },
       empty: 'No world open yet.',
     };
 }
@@ -48,6 +48,7 @@ export function seasonColumnTexts(vi: boolean): { heading: Record<ColumnKey, str
 export interface ChooserSource<T> {
   servers(): readonly T[];
   realm(key: RealmKey): RealmColumnView;
+  seasonSix?: () => RealmColumnView;
   subscribe(listener: () => void): () => void;
   retry(): void;
   pick(server: T): void;
@@ -133,8 +134,8 @@ export function mountSeasonChooser<T>(
     const columns = groupBySeason(servers, seasonOf);
     let previous: HTMLElement | null = title;
     for (const key of ['s6', 's9', 'arena'] as const) {
-      const realm: RealmColumnView | null = key === 's6' ? null : source.realm(key);
-      // A closed optional realm without servers has no column; a loading or unknown one does (it is not "closed").
+      const realm: RealmColumnView | null = key === 's6' ? (source.seasonSix?.() ?? null) : source.realm(key);
+      // A closed realm without servers has no column; a loading or unknown one does (it is not "closed").
       if (realm && realm.state === 'disabled' && !columns[key].length) { const gone = parts.get(key); if (gone) gone.section.remove(); continue; }
       const column = partsOf(key);
       if (column.section.previousElementSibling !== previous) previous?.after(column.section);

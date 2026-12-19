@@ -44,4 +44,16 @@ public sealed class ActivityLogQuery
 
     /// <summary>Gets or sets a value indicating whether all matching entries should be returned without the 2,000-row cap.</summary>
     public bool Unlimited { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether entries marked <see cref="ActivityLogEntry.IsBot"/> are excluded before limiting.</summary>
+    public bool ExcludeBots { get; set; }
+
+    /// <summary>Gets or sets an optional set of bot login or character names to exclude before limiting.</summary>
+    public IReadOnlySet<string>? ExcludedAccounts { get; set; }
+
+    /// <summary>Gets or sets an optional set of allowed activity kinds to filter before limiting.</summary>
+    public IReadOnlySet<ActivityKind>? AllowedKinds { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether rows without an <see cref="ActivityLogEntry.Account"/> are excluded before limiting.</summary>
+    public bool RequireAccount { get; set; }
 }

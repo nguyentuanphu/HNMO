@@ -59,9 +59,16 @@ internal static class TailscaleHelper
 
     public static bool IsRelayOriginAllowed(HttpContext context)
     {
+        var fetchSite = context.Request.Headers["Sec-Fetch-Site"].ToString();
+        if (string.Equals(fetchSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
         var origin = context.Request.Headers.Origin.ToString();
         if (string.IsNullOrWhiteSpace(origin))
         {
+            // Non-browser WebSocket probes (e.g. RealmReadiness ClientWebSocket) omit Origin.
             return true;
         }
 
@@ -70,12 +77,26 @@ internal static class TailscaleHelper
             return false;
         }
 
-        if (string.Equals(originUri.Authority, context.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        var reqHost = context.Request.Host.Host;
+        var reqPort = context.Request.Host.Port
+            ?? (string.Equals(context.Request.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(originUri.Scheme, "https", StringComparison.OrdinalIgnoreCase) ? 443 : 80);
+        if (reqHost is { Length: > 0 }
+            && string.Equals(originUri.Host, reqHost.Trim('[', ']'), StringComparison.OrdinalIgnoreCase)
+            && originUri.Port == reqPort)
         {
             return true;
         }
 
-        return originUri.IsLoopback || IsTailscaleHost(originUri.Host);
+        // Permit 127.0.0.1 <-> localhost on the same listener port only.
+        if (originUri.IsLoopback && reqHost is { Length: > 0 }
+            && (string.Equals(reqHost, "localhost", StringComparison.OrdinalIgnoreCase)
+                || (IPAddress.TryParse(reqHost.Trim('[', ']'), out var reqIp) && IPAddress.IsLoopback(reqIp))))
+        {
+            return reqPort == originUri.Port;
+        }
+
+        return false;
     }
 
     public static string? DetectLocalTailscaleIpv4()

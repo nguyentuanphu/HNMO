@@ -4,8 +4,8 @@
 // end hostility, add friend, follow, duel. While a command is armed the target box follows the
 // pointer over a player, with the name in red when the player is too far. Escape and the X close it.
 
-import { openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
-import { nativeTextPx, uiScale, dockTop } from './nativeText.js';
+import { isTouchViewport, openDocument, prepareDocument, type RmlDocument, type RmlModel } from './rml.js';
+import { nativeTextPx, uiScale, fittedDockTop, fittedPanelScale } from './nativeText.js';
 import type { Character } from '../game/characters.js';
 
 export const Command = {
@@ -108,7 +108,6 @@ export class CommandWindow {
     const panel = doc.$('#panel');
     if (panel) {
       panel.style.pointerEvents = 'auto';
-      panel.style.overflow = 'visible';
       panel.addEventListener('pointerdown', (event) => event.stopPropagation());
     }
     this.place();
@@ -199,10 +198,15 @@ export class CommandWindow {
     if (!this.doc) return;
     const panel = this.doc.$('#panel');
     if (!panel) return;
-    const scale = uiScale();
+    const scale = fittedPanelScale(PANEL_WIDTH, 429);
+    const compact = isTouchViewport() && (window.innerHeight <= 520 || window.innerWidth <= 820);
     this.doc.setScale(scale);
     Object.assign(panel.style, {
-      left: `${window.innerWidth - PANEL_WIDTH * scale}px`, top: `${dockTop()}px`, transform: `scale(${scale})`, transformOrigin: 'left top',
+      left: `${window.innerWidth - PANEL_WIDTH * scale}px`,
+      top: `${fittedDockTop(429, scale)}px`,
+      transform: `scale(${scale})`,
+      transformOrigin: 'left top',
+      overflow: compact ? 'auto' : 'visible',
     });
     this.refresh();
   }
