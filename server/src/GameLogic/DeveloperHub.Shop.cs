@@ -17,6 +17,12 @@ using System.Threading;
 /// </summary>
 public static partial class DeveloperHub
 {
+    /// <summary>The minimum host donation amount in VND.</summary>
+    public const long MinimumDonateVnd = 10_000;
+
+    /// <summary>The maximum host donation amount in VND.</summary>
+    public const long MaximumDonateVnd = 500_000_000;
+
     /// <summary>The most folders a licence allows at once (the hub's limit).</summary>
     public const int MaximumFolders = 50;
 
@@ -175,7 +181,8 @@ public static partial class DeveloperHub
             var packages = (answer["packages"] as JsonArray ?? []).OfType<JsonObject>().Select(ReadPackage).OfType<HubLicencePackage>()
                 .OrderBy(p => p.Order).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
             var providers = answer["providers"] as JsonObject;
-            return new HubLicenceCatalogue(true, packages, Flag(providers?["stripe"]), Flag(providers?["payos"]), string.Empty, Flag(providers?["bank"]));
+            var donate = ReadDonateSettings(answer["donate"]);
+            return new HubLicenceCatalogue(true, packages, Flag(providers?["stripe"]), Flag(providers?["payos"]), string.Empty, Flag(providers?["bank"]), donate);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
@@ -244,6 +251,134 @@ public static partial class DeveloperHub
 
         BeginWaiting(packageId, order, provider, null, null);
         return new HubCheckout(page.ToString(), null, "The payment page opens in a new tab. The plan arrives here by itself once paid.", "Trang thanh toán mở trong tab mới. Gói sẽ tự về đây khi thanh toán xong.");
+    }
+
+    /// <summary>
+    /// Starts a host donation checkout against <c>POST api/donate-checkout</c>; never creates or alters any licence state.
+    /// </summary>
+    /// <param name="amountVnd">Whole VND amount (&gt;= 10,000).</param>
+    /// <param name="provider">payos, bank, or stripe.</param>
+    /// <param name="hostName">The host's name when the server has no request id yet.</param>
+    /// <param name="hostContact">The host's contact when the server has no request id yet.</param>
+    /// <param name="client">The HTTP client (tests).</param>
+    /// <returns>The payment page/QR or bank transfer details, or an EN/VI refusal.</returns>
+    public static async Task<HubCheckout> StartDonationCheckoutAsync(long amountVnd, string provider, string hostName, string hostContact, HttpClient? client = null)
+    {
+        if (amountVnd < MinimumDonateVnd || amountVnd > MaximumDonateVnd)
+        {
+            return new HubCheckout(null, null, "Enter an amount of at least 10,000 VND.", "Hãy nhập số tiền từ 10.000 VND trở lên.", "amount");
+        }
+
+        if (provider is not ("payos" or "bank" or "stripe"))
+        {
+            return new HubCheckout(null, null, "Unsupported donation method.", "Phương thức ủng hộ không hợp lệ.", "provider");
+        }
+
+        var request = await EnsureRequestAsync(hostName, hostContact, client).ConfigureAwait(false);
+        if (request is null)
+        {
+            return new HubCheckout(null, null, "The HNMO developer's hub can't be reached; try again in a minute.", "Không kết nối được hub của nhà phát triển HNMO; thử lại sau một phút.");
+        }
+
+        var message = new JsonObject
+        {
+            ["request"] = request.Id,
+            ["token"] = request.Token,
+            ["amount"] = amountVnd,
+            ["currency"] = "vnd",
+            ["provider"] = provider,
+        };
+
+        var (ok, answer, en, vi) = await PostAsync("api/donate-checkout", message, client).ConfigureAwait(false);
+        var order = answer?["order"] is JsonValue o && o.TryGetValue<string>(out var id) ? id : string.Empty;
+        if (ok && provider == "bank" && ReadBankTransfer(answer, order) is { } bank)
+        {
+            return new HubCheckout(null, bank, "Transfer the amount with this reference.", "Chuyển khoản đúng số tiền kèm nội dung tham chiếu này.");
+        }
+
+        if (!ok && ReadDonationRefusal(answer) is { } refusal)
+        {
+            return refusal;
+        }
+
+        var qrCode = answer?["qrCode"] is JsonValue qrVal && qrVal.TryGetValue<string>(out var qrText) && !string.IsNullOrWhiteSpace(qrText)
+            ? qrText.Trim()
+            : null;
+        var validUrl = answer?["url"] is JsonValue urlValue
+            && urlValue.TryGetValue<string>(out var url)
+            && Uri.TryCreate(url, UriKind.Absolute, out var page)
+            && page.Scheme == Uri.UriSchemeHttps
+                ? page.ToString()
+                : null;
+
+        if (!ok || (validUrl is null && (provider != "payos" || qrCode is null)))
+        {
+            return new HubCheckout(null, null, ok ? "The hub gave no payment page." : en, ok ? "Hub không trả trang thanh toán." : vi);
+        }
+
+        return new HubCheckout(validUrl, null, "Donation checkout started.", "Đã tạo giao dịch ủng hộ.", QrCode: qrCode);
+    }
+
+    private static HubCheckout? ReadDonationRefusal(JsonNode? answer)
+    {
+        var code = answer?["error"] is JsonValue e && e.TryGetValue<string>(out var c) ? c : string.Empty;
+        return code switch
+        {
+            "donation-disabled" or "method-disabled" => new HubCheckout(null, null, "This donation method is currently turned off on the HNMO hub.", "Phương thức ủng hộ này hiện đang tắt trên hub HNMO.", code),
+            "offline" => new HubCheckout(null, null, "This donation payment provider is not configured on the HNMO hub yet.", "Kênh thanh toán ủng hộ này chưa được cấu hình trên hub HNMO.", code),
+            "amount" => new HubCheckout(null, null, "Enter an amount of at least 10,000 VND.", "Hãy nhập số tiền từ 10.000 VND trở lên.", code),
+            "busy" => new HubCheckout(null, null, "The hub is busy; try again in a moment.", "Hub đang bận; hãy thử lại sau giây lát.", code),
+            _ => null,
+        };
+    }
+
+    private static HubDonateSettings? ReadDonateSettings(JsonNode? node)
+    {
+        if (node is not JsonObject obj || obj["enabled"] is not JsonValue enVal || !enVal.TryGetValue<bool>(out var enabled))
+        {
+            return null;
+        }
+
+        if (obj["methods"] is not JsonObject methodsObj)
+        {
+            return null;
+        }
+
+        var methods = new HubDonateMethods(Flag(methodsObj["qr"]), Flag(methodsObj["transfer"]), Flag(methodsObj["other"]));
+        var amounts = new List<long>();
+        if (obj["amounts"] is JsonArray amountArray)
+        {
+            foreach (var item in amountArray)
+            {
+                if (item is JsonValue av && av.TryGetValue<long>(out var amount) && amount >= MinimumDonateVnd && amount <= MaximumDonateVnd && !amounts.Contains(amount))
+                {
+                    amounts.Add(amount);
+                }
+            }
+        }
+
+        static HubLocalizedText? ReadLocalized(JsonNode? field)
+        {
+            if (field is not JsonObject textObj)
+            {
+                return null;
+            }
+
+            var en = textObj["en"] is JsonValue e && e.TryGetValue<string>(out var es) ? es.Trim() : string.Empty;
+            var vi = textObj["vi"] is JsonValue v && v.TryGetValue<string>(out var vs) ? vs.Trim() : string.Empty;
+            return en.Length > 0 && vi.Length > 0 ? new HubLocalizedText(en, vi) : null;
+        }
+
+        var stripTitle = ReadLocalized(obj["stripTitle"]);
+        var stripMessage = ReadLocalized(obj["stripMessage"]);
+        var buttonLabel = ReadLocalized(obj["buttonLabel"]);
+        var thankYou = ReadLocalized(obj["thankYou"]);
+        if (stripTitle is null || stripMessage is null || buttonLabel is null || thankYou is null)
+        {
+            return null;
+        }
+
+        return new HubDonateSettings(enabled, methods, amounts, stripTitle, stripMessage, buttonLabel, thankYou);
     }
 
     /// <summary>The hub's own refusal of a checkout (an error code), in English and Vietnamese; null for any other answer.</summary>
