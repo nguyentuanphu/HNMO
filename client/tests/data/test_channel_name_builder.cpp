@@ -2,6 +2,7 @@
 
 #include "doctest.h"
 
+#include "Core/Text/Utf8.h"
 #include "Data/GameData/ServerListData/ButtonColors.h"
 #include "Data/GameData/ServerListData/ChannelNameBuilder.h"
 #include "Data/GameData/ServerListData/ServerListIds.h"
