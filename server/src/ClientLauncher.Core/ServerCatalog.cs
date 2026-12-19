@@ -356,7 +356,13 @@ public static class ServerCatalog
         }
 
         var trimmed = relativeOrAbsolute.Trim();
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var abs))
+        if (trimmed.StartsWith("//", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        // Guard against leading '/' parsing as an absolute file:// URI on Linux/macOS.
+        if (!trimmed.StartsWith('/') && Uri.TryCreate(trimmed, UriKind.Absolute, out var abs))
         {
             return string.Equals(abs.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
                    string.Equals(abs.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
