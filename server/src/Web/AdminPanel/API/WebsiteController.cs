@@ -14,6 +14,7 @@ using HNMO.GameServer;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Worlds;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,13 +22,15 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
+/// <param name="hostSettingsService">Optional host settings service for active season toggles and ports.</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
 public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
-    IPersistenceContextProvider? persistence = null) : ControllerBase
+    IPersistenceContextProvider? persistence = null,
+    IHostSettingsService? hostSettingsService = null) : ControllerBase
 {
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list.</returns>
@@ -102,27 +105,35 @@ public sealed class WebsiteController(
             news = siteConfig!.ContentRoadmapEn!.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Take(3).ToArray();
         }
 
-        var hostSettingsPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath) ?? new HostSettings();
-        var connectPort = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
+        var hostSettings = hostSettingsService?.Load()
+            ?? HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))
+            ?? new HostSettings();
+        var s6Port = hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : 44406;
         static int OffsetPort(int basePort, int offset, int fallback) =>
             basePort + offset is >= 1 and <= 65535 ? basePort + offset : fallback;
-        var s9Port = OffsetPort(connectPort, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
-        var arenaPort = OffsetPort(connectPort, HnmoSeasonInstance.ArenaPortOffset, 44606);
-        var classicPort = OffsetPort(connectPort, HnmoSeasonInstance.ClassicPortOffset, 44706);
+        var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
+        var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
+        var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
+        var connectPort = !hostSettings.SeasonSixEnabled && hostSettings.SeasonNineEnabled ? s9Port : s6Port;
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
-        bool IsSeasonOnline(string key, bool allowProcessFallback = false) =>
-            (allowProcessFallback && running.Length > 0 && string.Equals(HnmoSeasonInstance.Current, key, StringComparison.OrdinalIgnoreCase))
-            || worlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && w.IsRunning);
+        bool IsSeasonOnline(string key, bool enabled, bool allowProcessFallback = false) =>
+            enabled
+            && ((allowProcessFallback && running.Length > 0 && string.Equals(HnmoSeasonInstance.Current, key, StringComparison.OrdinalIgnoreCase))
+                || worlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && w.IsRunning));
+
+        var s6Enabled = hostSettings.SeasonSixEnabled;
+        var s9Enabled = hostSettings.SeasonNineEnabled;
+        var arenaEnabled = hostSettings.ArenaEnabled && s6Enabled && s9Enabled;
+        var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && hostSettings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey);
 
         var seasons = new[]
         {
-            new { id = "s6", name = "Season 6.3", port = connectPort, online = IsSeasonOnline("s6", allowProcessFallback: true) || (running.Length > 0 && !worlds.Any()) },
-            new { id = "s9", name = "Season 9", port = s9Port, online = IsSeasonOnline("s9", allowProcessFallback: true) },
-            new { id = "arena", name = "Arena", port = arenaPort, online = IsSeasonOnline("arena", allowProcessFallback: true) },
-            new { id = "classic", name = "Classic 0.97d", port = classicPort, online = IsSeasonOnline("classic") },
+            new { id = "s6", name = "Season 6.3", port = s6Port, online = IsSeasonOnline("s6", s6Enabled, allowProcessFallback: true) || (s6Enabled && running.Length > 0 && !worlds.Any()) },
+            new { id = "s9", name = "Season 9", port = s9Port, online = IsSeasonOnline("s9", s9Enabled, allowProcessFallback: true) },
+            new { id = "arena", name = "Arena", port = arenaPort, online = IsSeasonOnline("arena", arenaEnabled, allowProcessFallback: true) },
+            new { id = "classic", name = "Classic 0.97d", port = classicPort, online = IsSeasonOnline("classic", classicEnabled) },
         };
 
         return this.Ok(new

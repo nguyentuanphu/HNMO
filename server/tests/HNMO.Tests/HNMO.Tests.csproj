@@ -49,8 +49,6 @@
     <ProjectReference Include="..\..\src\GuildServer\HNMO.GuildServer.csproj" />
     <ProjectReference Include="..\..\src\Integrity\HNMO.Integrity.csproj" />
     <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
-    <ProjectReference Include="..\..\src\Dapr\GameServer.Host\HNMO.GameServer.Host.csproj" />
-    <ProjectReference Include="..\..\src\Dapr\CentralServer.Host\HNMO.CentralServer.Host.csproj" />
     <ProjectReference Include="..\..\src\LoginServer\HNMO.LoginServer.csproj" />
     <ProjectReference Include="..\..\src\Pathfinding\HNMO.Pathfinding.csproj" />
     <ProjectReference Include="..\..\src\Persistence\EntityFramework\HNMO.Persistence.EntityFramework.csproj" />

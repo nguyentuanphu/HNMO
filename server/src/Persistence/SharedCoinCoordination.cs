@@ -27,7 +27,10 @@ public static class SharedCoinRealm
     /// <returns>The normalized realm identifier.</returns>
     public static string Resolve(string? realmId = null)
     {
-        var raw = string.IsNullOrWhiteSpace(realmId) ? HnmoSeasonInstance.Current : realmId.Trim();
+        var fallback = Environment.GetEnvironmentVariable(EnvironmentVariableName);
+        var raw = !string.IsNullOrWhiteSpace(realmId)
+            ? realmId.Trim()
+            : !string.IsNullOrWhiteSpace(fallback) ? fallback.Trim() : HnmoSeasonInstance.Current;
         var cleaned = Regex.Replace(raw.ToLowerInvariant(), @"[^a-z0-9_-]", "-").Trim('-');
         if (cleaned.Length == 0)
         {

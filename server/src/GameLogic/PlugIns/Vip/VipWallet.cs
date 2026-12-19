@@ -14,6 +14,25 @@ using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns.ActivityLog;
 using HNMO.Persistence;
 
+/// <summary>Outcome of persisting a VIP purchase, including coordinated two-phase canonical coin commits.</summary>
+public enum VipSaveOutcome
+{
+    /// <summary>Local grants and canonical coin debit committed (or await locked two-phase recovery).</summary>
+    Saved,
+
+    /// <summary>Local persistence attempt failed or lost its answer with entities retained in-context for retry.</summary>
+    Pending,
+
+    /// <summary>Canonical shared coin store explicitly refused the fee before commit (insufficient balance).</summary>
+    RefusedInsufficientCoins,
+
+    /// <summary>An earlier operation identifier conflicted with a different payload.</summary>
+    Conflict,
+
+    /// <summary>Two-phase prepare could not reach canonical store before touching local DB; local entities rolled back cleanly.</summary>
+    AbortedBeforeCommit,
+}
+
 /// <summary>Commits VIP debit, replay proof and owned timed grants in one existing account save.</summary>
 /// <remarks>
 /// The trusted caller must authenticate and own the account: hold its player persistence lock online,
@@ -25,7 +44,8 @@ using HNMO.Persistence;
 /// <param name="store">The shared vip section, never a separate save file.</param>
 /// <param name="gameConfiguration">The canonical persisted attribute definitions.</param>
 /// <param name="logger">The operational logger; never logs credentials.</param>
-public sealed class VipWallet(VipConfiguration configuration, VipStateStore store, GameConfiguration gameConfiguration, ILogger logger)
+/// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+public sealed class VipWallet(VipConfiguration configuration, VipStateStore store, GameConfiguration gameConfiguration, ILogger logger, string? realm = null)
 {
     private const string ReceiptKind = "vip-wallet-v1";
     private const int MaxAuditEntries = 2000;
@@ -97,6 +117,38 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         Func<ValueTask<bool>> save,
         string? offerToken = null,
         CancellationToken cancellationToken = default)
+        => this.PurchaseCoreAsync(
+            context,
+            account,
+            operationId,
+            levelId,
+            days,
+            nowUtc,
+            async _ => await save().ConfigureAwait(false) ? VipSaveOutcome.Saved : VipSaveOutcome.Pending,
+            offerToken,
+            cancellationToken);
+
+    /// <summary>Applies a validated VIP purchase using a coordinated save delegate receiving the negative coin debit delta.</summary>
+    /// <param name="context">The exclusively owned account context.</param>
+    /// <param name="account">The authenticated account.</param>
+    /// <param name="operationId">Caller-chosen stable operation identifier.</param>
+    /// <param name="levelId">The chosen VIP level.</param>
+    /// <param name="days">The chosen duration in days.</param>
+    /// <param name="nowUtc">The current UTC instant.</param>
+    /// <param name="save">Coordinated save delegate receiving the required coin balance delta.</param>
+    /// <param name="offerToken">The reviewed offer version.</param>
+    /// <param name="cancellationToken">Cancellation while waiting for ownership.</param>
+    /// <returns>An applied, pending, conflicting or refused outcome.</returns>
+    public ValueTask<VipWalletResult> PurchaseCoordinatedAsync(
+        IPlayerContext context,
+        Account account,
+        Guid operationId,
+        int levelId,
+        int days,
+        DateTime nowUtc,
+        Func<CoinBalances, ValueTask<VipSaveOutcome>> save,
+        string? offerToken = null,
+        CancellationToken cancellationToken = default)
         => this.PurchaseCoreAsync(context, account, operationId, levelId, days, nowUtc, save, offerToken, cancellationToken);
 
     /// <summary>Reads the paid, active entitlement from account grants and database proof, rebuilding only its file projection.</summary>
@@ -148,7 +200,17 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
     /// <param name="administration">The authenticated actor and required reason.</param>
     /// <returns>The wallet outcome.</returns>
     internal ValueTask<VipWalletResult> PurchaseFromHostAsync(IPlayerContext context, Account account, Guid operationId, int levelId, int days, DateTime nowUtc, Func<ValueTask<bool>> save, VipAdministrativeGrant administration)
-        => this.PurchaseCoreAsync(context, account, operationId, levelId, days, nowUtc, save, null, default, administration);
+        => this.PurchaseCoreAsync(
+            context,
+            account,
+            operationId,
+            levelId,
+            days,
+            nowUtc,
+            async _ => await save().ConfigureAwait(false) ? VipSaveOutcome.Saved : VipSaveOutcome.Pending,
+            null,
+            default,
+            administration);
 
     /// <summary>Expires only this plug-in's proved grants, atomically with an attributed database receipt.</summary>
     /// <param name="context">The exclusively owned account context.</param>
@@ -189,7 +251,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         }
 
         var vip = account.AttributeGrants.SingleOrDefault(grant => activeIds.Contains(grant.GetId()) && proof.GrantIds.Contains(grant.GetId()));
-        return vip?.ValidUntil == proof.Intent.Membership.UntilUtc && vip.Value == proof.Intent.Plan.LevelId ? proof : null;
+        return vip is not null && MatchesUtcInstant(vip.ValidUntil, proof.Intent.Membership.UntilUtc) && vip.Value == proof.Intent.Plan.LevelId ? proof : null;
     }
 
     private async ValueTask<VipWalletResult> PurchaseCoreAsync(
@@ -199,7 +261,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         int levelId,
         int days,
         DateTime nowUtc,
-        Func<ValueTask<bool>> save,
+        Func<CoinBalances, ValueTask<VipSaveOutcome>> save,
         string? offerToken = null,
         CancellationToken cancellationToken = default,
         VipAdministrativeGrant? administration = null)
@@ -222,8 +284,9 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         }
     }
 
-    private async ValueTask<VipWalletResult> PurchaseOwnedAsync(IPlayerContext context, Account account, Guid operationId, int levelId, int days, DateTime nowUtc, Func<ValueTask<bool>> save, string? offerToken, VipAdministrativeGrant? administration)
+    private async ValueTask<VipWalletResult> PurchaseOwnedAsync(IPlayerContext context, Account account, Guid operationId, int levelId, int days, DateTime nowUtc, Func<CoinBalances, ValueTask<VipSaveOutcome>> save, string? offerToken, VipAdministrativeGrant? administration)
     {
+        var effectiveRealm = SharedCoinRealm.Resolve(realm);
         var tracked = TrackedReceipts.GetOrCreateValue(context);
         var reference = $"vip:{account.GetId():N}:{operationId:N}";
         var isTracked = tracked.TryGetValue(operationId, out var receipt);
@@ -233,6 +296,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             var proof = ReadReceipt(receipt.Reason);
             if (proof is null || proof.Intent.AccountId != account.GetId() || proof.Intent.OperationId != operationId
                 || proof.Intent.Plan.LevelId != levelId || proof.Intent.Plan.Days != days || proof.Intent.Administration != administration
+                || !string.Equals(SharedCoinRealm.Resolve(proof.Intent.Realm), effectiveRealm, StringComparison.OrdinalIgnoreCase)
                 || receipt.AccountId != account.GetId() || receipt.Reference != reference || receipt.AppliedAt is null
                 || proof.Intent.Plan.LoginName != account.LoginName.Trim().ToUpperInvariant() || proof.Intent.Plan.Price < 0
                 || receipt.CoinType != proof.Intent.Plan.CoinType || receipt.Amount != -proof.Intent.Plan.Price)
@@ -245,9 +309,20 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 return new("Conflict");
             }
 
-            if (isTracked && !await this.TrySaveAsync(save, operationId).ConfigureAwait(false))
+            if (isTracked)
             {
-                return new("Pending");
+                var retryDelta = CreateCoinDelta(proof.Intent.Plan.CoinType, -proof.Intent.Plan.Price);
+                var retryOutcome = await this.TrySaveCoordinatedAsync(save, retryDelta, operationId).ConfigureAwait(false);
+                if (retryOutcome != VipSaveOutcome.Saved)
+                {
+                    if (retryOutcome is VipSaveOutcome.RefusedInsufficientCoins or VipSaveOutcome.Conflict or VipSaveOutcome.AbortedBeforeCommit)
+                    {
+                        await RollbackTrackedReceiptAsync(context, account, receipt, proof, tracked, operationId).ConfigureAwait(false);
+                        return this.FinalizeRollbackOutcome(operationId, retryOutcome);
+                    }
+
+                    return new("Pending");
+                }
             }
 
             tracked.Remove(operationId);
@@ -272,7 +347,11 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
 
             if (store.Data.WalletIntents.TryGetValue(operationId, out var previous))
             {
-                if (previous.AccountId != account.GetId() || previous.Plan.LevelId != levelId || previous.Plan.Days != days || previous.Administration != administration)
+                if (previous.AccountId != account.GetId()
+                    || previous.Plan.LevelId != levelId
+                    || previous.Plan.Days != days
+                    || previous.Administration != administration
+                    || !string.Equals(SharedCoinRealm.Resolve(previous.Realm), effectiveRealm, StringComparison.OrdinalIgnoreCase))
                 {
                     return new("Conflict");
                 }
@@ -344,7 +423,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
                 }
 
                 var from = store.Data.Memberships.TryGetValue(name, out var active) && active.UntilUtc > nowUtc ? active.FromUtc : nowUtc;
-                intent = new(account.GetId(), operationId, plan, new(name, levelId, from, plan.UntilUtc), level.ExperiencePercent, level.ZenPercent, level.NameEn, level.NameVi, owned, level.DailyCoins, level.DailyCoinType, administration);
+                intent = new(account.GetId(), operationId, plan, new(name, levelId, from, plan.UntilUtc), level.ExperiencePercent, level.ZenPercent, level.NameEn, level.NameVi, owned, level.DailyCoins, level.DailyCoinType, administration, effectiveRealm);
                 if (offerToken is not null && !string.Equals(offerToken, VipOfferToken.FromIntent(intent), StringComparison.OrdinalIgnoreCase))
                 {
                     return new("PriceChanged");
@@ -377,6 +456,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
 
         var values = new[] { (float)intent.Plan.LevelId, intent.ExperiencePercent / 100f, intent.ZenPercent / 100f };
         var grantIds = new List<Guid>();
+        var createdGrants = new List<AccountAttributeGrant>(definitions.Length);
         for (var index = 0; index < definitions.Length; index++)
         {
             var grant = context.CreateNew<AccountAttributeGrant>();
@@ -384,11 +464,14 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             grant.Value = values[index];
             grant.ValidUntil = intent.Membership.UntilUtc;
             account.AttributeGrants.Add(grant);
+            createdGrants.Add(grant);
             grantIds.Add(grant.GetId());
         }
 
+        var previousGrants = new List<(AccountAttributeGrant Grant, DateTime? PreviousUntil)>();
         foreach (var grant in account.AttributeGrants.Where(value => intent.PreviousGrantIds.Contains(value.GetId()) && value.IsValidAt(nowUtc)))
         {
+            previousGrants.Add((grant, grant.ValidUntil));
             grant.ValidUntil = nowUtc;
         }
 
@@ -403,8 +486,29 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         created.Reason = JsonSerializer.Serialize(completed);
         account.SetCashShopCoins(intent.Plan.CoinType, balance - intent.Plan.Price);
         tracked.Add(operationId, created);
-        if (!await this.TrySaveAsync(save, operationId).ConfigureAwait(false))
+        var debitDelta = CreateCoinDelta(intent.Plan.CoinType, -intent.Plan.Price);
+        var saveOutcome = await this.TrySaveCoordinatedAsync(save, debitDelta, operationId).ConfigureAwait(false);
+        if (saveOutcome != VipSaveOutcome.Saved)
         {
+            if (saveOutcome is VipSaveOutcome.RefusedInsufficientCoins or VipSaveOutcome.Conflict or VipSaveOutcome.AbortedBeforeCommit)
+            {
+                tracked.Remove(operationId);
+                account.SetCashShopCoins(intent.Plan.CoinType, balance);
+                foreach (var (grant, previousUntil) in previousGrants)
+                {
+                    grant.ValidUntil = previousUntil;
+                }
+
+                foreach (var grant in createdGrants)
+                {
+                    account.AttributeGrants.Remove(grant);
+                    await context.DeleteAsync(grant).ConfigureAwait(false);
+                }
+
+                await context.DeleteAsync(created).ConfigureAwait(false);
+                return this.FinalizeRollbackOutcome(operationId, saveOutcome);
+            }
+
             return new("Pending");
         }
 
@@ -433,7 +537,7 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             // Rebuild a missing file projection only from an actual active account grant and its paid proof.
             // Expired, removed or superseded receipts never overwrite the current entitlement.
             var vipGrant = account.AttributeGrants.SingleOrDefault(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id);
-            if (vipGrant?.ValidUntil == intent.Membership.UntilUtc && vipGrant.Value == intent.Plan.LevelId && vipGrant.IsValidAt(nowUtc))
+            if (vipGrant is not null && MatchesUtcInstant(vipGrant.ValidUntil, intent.Membership.UntilUtc) && vipGrant.Value == intent.Plan.LevelId && vipGrant.IsValidAt(nowUtc))
             {
                 store.Data.Memberships[intent.Plan.LoginName] = intent.Membership;
                 store.Data.OwnedGrants[intent.Plan.LoginName] = proof.GrantIds.ToList();
@@ -466,9 +570,31 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             }
         }
 
-        var active = account.AttributeGrants.Any(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && grant.ValidUntil == intent.Membership.UntilUtc && grant.Value == intent.Plan.LevelId)
+        var active = account.AttributeGrants.Any(grant => proof.GrantIds.Contains(grant.GetId()) && grant.Attribute?.Id == Stats.IsVip.Id && grant.IsValidAt(nowUtc) && MatchesUtcInstant(grant.ValidUntil, intent.Membership.UntilUtc) && grant.Value == intent.Plan.LevelId)
             ? intent.Membership : null;
         return new("Applied", Membership: active);
+    }
+
+    private static bool MatchesUtcInstant(DateTime? left, DateTime right)
+    {
+        if (left is not { } value)
+        {
+            return false;
+        }
+
+        var leftUtc = value.Kind switch
+        {
+            DateTimeKind.Local => value.ToUniversalTime(),
+            DateTimeKind.Unspecified => DateTime.SpecifyKind(value, DateTimeKind.Utc),
+            _ => value,
+        };
+        var rightUtc = right.Kind switch
+        {
+            DateTimeKind.Local => right.ToUniversalTime(),
+            DateTimeKind.Unspecified => DateTime.SpecifyKind(right, DateTimeKind.Utc),
+            _ => right,
+        };
+        return Math.Abs((leftUtc - rightUtc).Ticks) < TimeSpan.TicksPerMillisecond;
     }
 
     private async ValueTask<VipWalletReceipt?> ReadActiveOwnedAsync(IPlayerContext context, Account account, DateTime nowUtc)
@@ -559,6 +685,69 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
             return false;
         }
     }
+
+    private async ValueTask<VipSaveOutcome> TrySaveCoordinatedAsync(Func<CoinBalances, ValueTask<VipSaveOutcome>> save, CoinBalances delta, Guid operationId)
+    {
+        try
+        {
+            return await save(delta).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "VIP payment {OperationId} needs recovery; its account context retains the debit and grant proof together.", operationId);
+            return VipSaveOutcome.Pending;
+        }
+    }
+
+    private VipWalletResult FinalizeRollbackOutcome(Guid operationId, VipSaveOutcome outcome)
+    {
+        if (outcome == VipSaveOutcome.RefusedInsufficientCoins)
+        {
+            return this.RefuseIntent(operationId, VipRuleResult.InsufficientCoins);
+        }
+
+        lock (store.SyncRoot)
+        {
+            store.Data.WalletIntents.Remove(operationId);
+            store.Save();
+        }
+
+        return outcome == VipSaveOutcome.Conflict ? new("Conflict") : new("Pending");
+    }
+
+    private static async ValueTask RollbackTrackedReceiptAsync(
+        IPlayerContext context,
+        Account account,
+        CashShopCoinGrant receipt,
+        VipWalletReceipt proof,
+        Dictionary<Guid, CashShopCoinGrant> tracked,
+        Guid operationId)
+    {
+        tracked.Remove(operationId);
+        if (proof.Intent.Plan.Price > 0)
+        {
+            account.SetCashShopCoins(proof.Intent.Plan.CoinType, checked(account.GetCashShopCoins(proof.Intent.Plan.CoinType) + proof.Intent.Plan.Price));
+        }
+
+        var createdIds = proof.GrantIds.ToHashSet();
+        foreach (var grant in account.AttributeGrants.Where(g => createdIds.Contains(g.GetId())).ToList())
+        {
+            account.AttributeGrants.Remove(grant);
+            await context.DeleteAsync(grant).ConfigureAwait(false);
+        }
+
+        await context.DeleteAsync(receipt).ConfigureAwait(false);
+    }
+
+    private static CoinBalances CreateCoinDelta(CashShopCoinType coinType, int amount)
+        => amount == 0
+            ? default
+            : coinType switch
+            {
+                CashShopCoinType.WCoinP => new CoinBalances(0, amount, 0),
+                CashShopCoinType.GoblinPoints => new CoinBalances(0, 0, amount),
+                _ => new CoinBalances(amount, 0, 0),
+            };
 
     private async ValueTask<VipWalletResult> RemoveOwnedAsync(IPlayerContext context, Account account, Guid operationId, VipAdministrativeGrant attribution, DateTime nowUtc, Func<ValueTask<bool>> save)
     {

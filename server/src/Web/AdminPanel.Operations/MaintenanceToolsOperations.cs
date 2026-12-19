@@ -24,12 +24,15 @@ using PersistenceIdentifiable = HNMO.Persistence.IIdentifiable;
 /// <param name="configurations">Game configuration source.</param>
 /// <param name="executor">Authorization and audit executor.</param>
 /// <param name="timeProvider">Clock provider.</param>
+/// <param name="sharedPersistence">Optional shared-account persistence provider (<c>hnmo</c>).</param>
 public sealed class MaintenanceToolsOperations(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> configurations,
     AdminOperationExecutor executor,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    ISharedPersistenceContextProvider? sharedPersistence = null)
 {
+    private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
     /// <summary>Dry-run scan for inactive (and optionally empty) player accounts.</summary>
     /// <param name="minInactiveDays">Minimum days since registration.</param>
     /// <param name="emptyOnly">When true, match only accounts with zero characters and zero vault items.</param>
@@ -43,7 +46,7 @@ public sealed class MaintenanceToolsOperations(
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(config);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         return this.FilterInactiveAccounts(accounts, minInactiveDays, emptyOnly)
             .Select(a => new MaintenanceAccountCandidate(
@@ -75,7 +78,8 @@ public sealed class MaintenanceToolsOperations(
             async _ =>
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var targets = this.FilterInactiveAccounts(accounts, minInactiveDays, emptyOnly).ToList();
                 var now = timeProvider.GetUtcNow().UtcDateTime;
@@ -106,6 +110,13 @@ public sealed class MaintenanceToolsOperations(
                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     foreach (var rec in pending)
                     {
+                        await SharedPersistenceResolver.SyncMirrorIfPresentAsync(
+                            persistence,
+                            shared,
+                            config,
+                            rec.LoginName,
+                            shadow => shadow.State = AccountState.Banned,
+                            cancellationToken).ConfigureAwait(false);
                         AccountDeletionStore.Upsert(rec);
                     }
                 }
@@ -123,7 +134,7 @@ public sealed class MaintenanceToolsOperations(
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(config);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         var entries = CollectAllItemLocations(accounts);
 
@@ -154,7 +165,8 @@ public sealed class MaintenanceToolsOperations(
             async _ =>
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var entries = CollectAllItemLocations(accounts);
 
@@ -187,7 +199,7 @@ public sealed class MaintenanceToolsOperations(
     {
         await executor.RequireAsync(AdminRoles.Administrator, cancellationToken).ConfigureAwait(false);
         var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-        using var context = persistence.CreateNewPlayerContext(config);
+        using var context = this.SharedPersistence.CreateNewPlayerContext(config);
         var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
         var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
         return InspectExperienceIssues(accounts, expTable, config.MaximumLevel)
@@ -209,7 +221,8 @@ public sealed class MaintenanceToolsOperations(
             async _ =>
             {
                 var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                using var context = persistence.CreateNewPlayerContext(config);
+                var shared = this.SharedPersistence;
+                using var context = shared.CreateNewPlayerContext(config);
                 var accounts = await LoadAllAccountsAsync(context, cancellationToken).ConfigureAwait(false);
                 var expTable = GameContext.BuildExperienceTable(config.ExperienceFormula, config.MaximumLevel);
                 var matches = InspectExperienceIssues(accounts, expTable, config.MaximumLevel).ToList();

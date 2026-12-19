@@ -22,7 +22,8 @@ using Microsoft.Extensions.Logging;
 public sealed class WebsiteLuckyNumberController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    ILogger<WebsiteLuckyNumberController> logger) : ControllerBase
+    ILogger<WebsiteLuckyNumberController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Gets public Daily Lucky Number rules, odds, prizes, and recent draws.</summary>
     /// <returns>Plain-ASCII JSON payload.</returns>
@@ -100,14 +101,8 @@ public sealed class WebsiteLuckyNumberController(
 
     private async Task<Account?> AccountAsync(GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
         using var context = persistence.CreateNewPlayerContext(configuration);
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
+        return await WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<LuckyNumberEngine> EngineAsync(CancellationToken cancellationToken)
