@@ -927,8 +927,8 @@ public sealed class PreAuthIpGate
         {
             var remainingExcess = this._entries.Count - targetCount;
             var forcedEvictions = this._entries.Values
-                .OrderBy(e => e.Concurrent > 0 ? 1 : 0)
-                .ThenBy(e => e.BannedUntilMs > now ? 1 : 0)
+                .OrderBy(e => e.BannedUntilMs > now ? 1 : 0)
+                .ThenBy(e => e.Concurrent > 0 ? 1 : 0)
                 .ThenBy(e => e.LastSeenMs)
                 .Select(e => e.Ip)
                 .Take(remainingExcess)

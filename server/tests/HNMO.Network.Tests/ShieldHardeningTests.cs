@@ -103,6 +103,57 @@ public class ShieldHardeningTests
     }
 
     /// <summary>
+    /// Verifies that under <see cref="PreAuthGateOptions.MaxTrackedEntries"/> map pressure,
+    /// <see cref="PreAuthIpGate"/> evicts non-banned entries before evicting active banned entries.
+    /// </summary>
+    [Test]
+    public void PreAuthIpGate_MapPressure_EvictsNonBannedEntriesBeforeBannedEntries()
+    {
+        long nowMs = 10_000;
+        const int cap = 4;
+        var gate = new PreAuthIpGate(
+            maxConcurrentPerIp: 4,
+            malformedStrikeThreshold: 1,
+            malformedIpStrikeThreshold: 1,
+            banDuration: TimeSpan.FromMinutes(10),
+            maxTrackedEntries: cap,
+            nowMilliseconds: () => nowMs);
+
+        var bannedEp = new IPEndPoint(IPAddress.Parse("203.0.113.1"), 4001);
+        Assert.That(gate.RecordMalformedPacket(new object(), bannedEp), Is.True);
+
+        var leases = new List<IDisposable>();
+        try
+        {
+            for (var i = 1; i <= cap; i++)
+            {
+                nowMs += 10;
+                var ep = new IPEndPoint(IPAddress.Parse($"198.51.100.{i}"), 5000 + i);
+                Assert.That(gate.TryAcquire(ep, out var lease), Is.True);
+                if (lease is not null)
+                {
+                    leases.Add(lease);
+                }
+            }
+
+            var entries = (IDictionary)typeof(PreAuthIpGate)
+                .GetField("_entries", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .GetValue(gate)!;
+            Assert.That(entries.Count, Is.EqualTo(cap));
+            Assert.That(entries.Contains("203.0.113.1"), Is.True, "Active banned entry must not be evicted before non-banned entries.");
+            Assert.That(entries.Contains("198.51.100.1"), Is.False, "Oldest non-banned entry should be evicted first under map pressure.");
+            Assert.That(gate.TryAcquire(bannedEp, out _), Is.False, "Banned IP must remain blocked after non-banned eviction.");
+        }
+        finally
+        {
+            foreach (var lease in leases)
+            {
+                lease.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
     /// Verifies that <see cref="PreAuthIpGate"/> keeps <c>_endpointTrackers</c> strictly within
     /// <see cref="PreAuthGateOptions.MaxTrackedEntries"/> even when all endpoint entries are blocked.
     /// </summary>

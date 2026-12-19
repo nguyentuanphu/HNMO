@@ -35,8 +35,8 @@ using Microsoft.Extensions.Options;
 using Moq;
 
 /// <summary>
-/// Regression tests for AdminPanel fallback rate limiting, explicit trusted-proxy clearing,
-/// bounded Blazor Server <see cref="CircuitOptions"/>, and single rate-limiter registration with MCP.
+/// Regression tests for AdminPanel fallback rate limiting, explicit trusted-proxy configuration,
+/// bounded Blazor Server <see cref="CircuitOptions"/>, loopback API-key bypass, and single rate-limiter registration with MCP.
 /// </summary>
 [TestFixture]
 [NonParallelizable]
@@ -131,12 +131,12 @@ public sealed class AdminEdgeHardeningTests
     }
 
     /// <summary>
-    /// Verifies that explicit <c>HNMO_KNOWN_PROXIES</c> clears default loopback proxy trust so only the configured proxy
-    /// is trusted for <c>X-Forwarded-For</c>.
+    /// Verifies that explicit <c>HNMO_KNOWN_PROXIES</c> appends to the built-in loopback proxy trust list
+    /// so both configured external proxies and loopback proxies remain trusted for <c>X-Forwarded-For</c>.
     /// </summary>
     /// <returns>A task.</returns>
     [Test]
-    public async Task ExplicitKnownProxies_ClearsDefaultLoopbackProxyTrustAsync()
+    public async Task ExplicitKnownProxies_AppendsToDefaultLoopbackProxyTrustAsync()
     {
         Environment.SetEnvironmentVariable("HNMO_KNOWN_PROXIES", "198.51.100.50");
 
@@ -152,14 +152,152 @@ public sealed class AdminEdgeHardeningTests
 
         var forwarded = app.Services.GetRequiredService<IOptions<ForwardedHeadersOptions>>().Value;
         Assert.That(forwarded.KnownProxies, Does.Contain(IPAddress.Parse("198.51.100.50")));
-        Assert.That(forwarded.KnownProxies, Does.Not.Contain(IPAddress.Loopback));
+        Assert.That(forwarded.KnownProxies, Does.Contain(IPAddress.IPv6Loopback));
+        Assert.That(forwarded.KnownIPNetworks.Any(network => network.Contains(IPAddress.Loopback)), Is.True, "Built-in IPv4 loopback proxy network must remain trusted.");
 
         using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
         using var req = new HttpRequestMessage(HttpMethod.Get, "/ip");
         req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.99");
         using var res = await client.SendAsync(req).ConfigureAwait(false);
         var remoteIp = await res.Content.ReadAsStringAsync().ConfigureAwait(false);
-        Assert.That(IPAddress.Parse(remoteIp).MapToIPv4(), Is.EqualTo(IPAddress.Loopback), "Untrusted loopback must not spoof X-Forwarded-For when HNMO_KNOWN_PROXIES is explicit.");
+        Assert.That(IPAddress.Parse(remoteIp).MapToIPv4(), Is.EqualTo(IPAddress.Parse("203.0.113.99")), "Default loopback proxy trust must be preserved when HNMO_KNOWN_PROXIES is set.");
+    }
+
+    /// <summary>
+    /// Verifies that loopback requests carrying a valid API key skip the general 240/min fallback rate limit
+    /// and complete 300 consecutive requests without throttling.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GeneralRoutes_LoopbackWithValidApiKey_SkipsGeneralRateLimitAsync()
+    {
+        var validKey = ApiKeyGenerator.GenerateKey();
+        var keys = new InMemoryApiKeyRepository();
+        await keys.AddAsync(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "loopback-automation",
+            KeyHash = ApiKeyGenerator.Hash(validKey),
+            Roles = AdminRoles.Viewer,
+        }).ConfigureAwait(false);
+
+        await using var app = await CreateGeneralRateLimitTestAppAsync(generalPermitsPerWindow: null, keys).ConfigureAwait(false);
+        var rateOptions = app.Services.GetRequiredService<IOptions<AdminPanelRateLimitOptions>>().Value;
+        Assert.That(rateOptions.GeneralPermitsPerWindow, Is.LessThan(300), "Default general permit limit must be exercised below 300 requests.");
+
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+        for (var i = 0; i < 300; i++)
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+            req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, validKey);
+            using var res = await client.SendAsync(req).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"Loopback request #{i + 1} with a valid X-Api-Key must not be throttled.");
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            using var bearerReq = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+            bearerReq.Headers.TryAddWithoutValidation("Authorization", $"Bearer {validKey}");
+            using var bearerRes = await client.SendAsync(bearerReq).ConfigureAwait(false);
+            Assert.That(bearerRes.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"Loopback request #{i + 1} with a valid Bearer API key must not be throttled.");
+        }
+    }
+
+    /// <summary>
+    /// Verifies that loopback requests without a valid API key, with a bogus/disabled/smuggled key,
+    /// proxied through the website prefix, or forwarded from a non-loopback IP still hit 429 once exceeding
+    /// <see cref="AdminPanelRateLimitOptions.GeneralPermitsPerWindow"/>.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task GeneralRoutes_LoopbackWithoutValidApiKey_HitsGeneralRateLimitAsync()
+    {
+        var validKey = ApiKeyGenerator.GenerateKey();
+        var disabledKey = ApiKeyGenerator.GenerateKey();
+        var keys = new InMemoryApiKeyRepository();
+        await keys.AddAsync(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "valid-key",
+            KeyHash = ApiKeyGenerator.Hash(validKey),
+            Roles = AdminRoles.Viewer,
+        }).ConfigureAwait(false);
+        await keys.AddAsync(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "disabled-key",
+            KeyHash = ApiKeyGenerator.Hash(disabledKey),
+            Roles = AdminRoles.Viewer,
+            IsDisabled = true,
+        }).ConfigureAwait(false);
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () => new HttpRequestMessage(HttpMethod.Get, "/api/website/probe"),
+            "loopback without API key");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, "omu_bogus_invalid_key");
+                return req;
+            },
+            "loopback with bogus API key");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, disabledKey);
+                return req;
+            },
+            "loopback with disabled API key");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, validKey);
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, "omu_smuggled_second_key");
+                return req;
+            },
+            "loopback with duplicate X-Api-Key headers");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, validKey);
+                req.Headers.TryAddWithoutValidation("X-Forwarded-For", "198.51.100.70");
+                return req;
+            },
+            "non-loopback forwarded client carrying valid API key");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, validKey);
+                req.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, "/admin");
+                return req;
+            },
+            "website-prefixed request carrying valid API key");
+
+        await AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+            keys: null,
+            () =>
+            {
+                var req = new HttpRequestMessage(HttpMethod.Get, "/api/website/probe");
+                req.Headers.Add(ApiKeyAuthenticationDefaults.HeaderName, validKey);
+                return req;
+            },
+            "loopback with API key when IApiKeyRepository is absent (fail-closed)");
     }
 
     /// <summary>
@@ -431,5 +569,57 @@ public sealed class AdminEdgeHardeningTests
                 tempDir.Delete(recursive: true);
             }
         }
+    }
+
+    private static async Task AssertHitsGeneralRateLimitAfterThreePermitsAsync(
+        IApiKeyRepository? keys,
+        Func<HttpRequestMessage> requestFactory,
+        string scenario)
+    {
+        await using var app = await CreateGeneralRateLimitTestAppAsync(generalPermitsPerWindow: 3, keys).ConfigureAwait(false);
+        using var client = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(app.Urls.Single()) };
+
+        for (var i = 0; i < 3; i++)
+        {
+            using var req = requestFactory();
+            using var res = await client.SendAsync(req).ConfigureAwait(false);
+            Assert.That(res.StatusCode, Is.EqualTo(HttpStatusCode.OK), $"Request #{i + 1} within permit limit should succeed for {scenario}.");
+        }
+
+        using var overLimitReq = requestFactory();
+        using var throttledRes = await client.SendAsync(overLimitReq).ConfigureAwait(false);
+        Assert.That(throttledRes.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests), $"Request #4 must be throttled with 429 for {scenario}.");
+    }
+
+    private static async Task<WebApplication> CreateGeneralRateLimitTestAppAsync(
+        int? generalPermitsPerWindow,
+        IApiKeyRepository? keys)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        if (generalPermitsPerWindow is { } limit)
+        {
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AdminPanel:RateLimits:GeneralPermitsPerWindow"] = limit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            });
+        }
+
+        if (keys is not null)
+        {
+            builder.Services.AddSingleton(keys);
+        }
+
+        builder.Services.ConfigureAdminPanelSecurityServices(builder.Configuration);
+        builder.Services.AddRouting();
+
+        var app = builder.Build();
+        app.UseAdminPanelForwardedHeaders();
+        app.UseRouting();
+        app.UseAdminPanelEdgeProtection();
+        app.MapGet("/api/website/probe", () => Results.Ok("ok")).AllowAnonymous();
+        await app.StartAsync().ConfigureAwait(false);
+        return app;
     }
 }
