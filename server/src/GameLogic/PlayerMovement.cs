@@ -8,6 +8,7 @@ using System.Threading;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views.World;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using Nito.AsyncEx;
 
@@ -17,6 +18,11 @@ using Nito.AsyncEx;
 /// </summary>
 internal sealed class PlayerMovement : IDisposable
 {
+    /// <summary>
+    /// Maximum tile distance accepted for a normal in-combat instant move request without test-mode fast click-to-move.
+    /// </summary>
+    private const double MaxStandardInstantMoveDistance = 8.0;
+
     /// <summary>
     /// The movement speed of a walking (not running) character, in the unit which is used by the
     /// game client. It's the lower limit of the speed, e.g. at the safe zone.
@@ -137,7 +143,7 @@ internal sealed class PlayerMovement : IDisposable
     /// <returns><c>true</c>, if the player was moved; <c>false</c>, if the request was rejected.</returns>
     public async ValueTask<bool> MoveByClientRequestAsync(Point target)
     {
-        if (this._player.CurrentMap is null)
+        if (this._player.CurrentMap is not { } currentMap)
         {
             return false;
         }
@@ -150,6 +156,37 @@ internal sealed class PlayerMovement : IDisposable
             this._player.Logger.LogDebug("MoveByClientRequestAsync: Player requested to move to {0} while it can't move (frozen, stunned or asleep). Keeping the server position.", target);
             await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
             return false;
+        }
+
+        var distance = target.EuclideanDistanceTo(this._player.Position);
+        var fastDecision = TestModeSpeedController.Default.EvaluatePlayer(
+            this._player.Account?.LoginName,
+            (this._player as IHasIpAddress)?.IpAddress,
+            logIfBlocked: distance > MaxStandardInstantMoveDistance);
+        var usingFastClick = fastDecision.Allowed && fastDecision.FastClickToMove;
+
+        if (distance > MaxStandardInstantMoveDistance && !usingFastClick)
+        {
+            this._player.Logger.LogWarning(
+                "MoveByClientRequestAsync: Refused instant move from {0} to {1} (distance={2:F1}, reason={3}).",
+                this._player.Position,
+                target,
+                distance,
+                fastDecision.BlockReason ?? "fast_click_off");
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        if (usingFastClick && !currentMap.Terrain.WalkMap[target.X, target.Y])
+        {
+            this._player.Logger.LogDebug("MoveByClientRequestAsync: Fast click-to-move target {0} is not walkable.", target);
+            await this.RejectWalkAndResynchronizeClientAsync().ConfigureAwait(false);
+            return false;
+        }
+
+        if (usingFastClick)
+        {
+            this._player.Logger.LogInformation("Test-mode fast click-to-move for {0} to {1}.", this._player, target);
         }
 
         await this.MoveAsync(target).ConfigureAwait(false);
@@ -664,6 +701,14 @@ internal sealed class PlayerMovement : IDisposable
         var speed = this.GetClientMovementSpeed(step?.From);
         var tileDistance = step is { } walkingStep ? walkingStep.From.EuclideanDistanceTo(walkingStep.To) : 1.0;
         var movementMilliseconds = terrainScale * Math.Max(1.0, tileDistance) / speed * referenceFrameTimeMilliseconds;
+
+        var speedDecision = TestModeSpeedController.Default.EvaluatePlayer(
+            this._player.Account?.LoginName,
+            (this._player as IHasIpAddress)?.IpAddress);
+        if (speedDecision.Allowed && speedDecision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier)
+        {
+            movementMilliseconds = Math.Max(1.0, movementMilliseconds / speedDecision.EffectiveMultiplier);
+        }
 
         return TimeSpan.FromMilliseconds(movementMilliseconds);
     }

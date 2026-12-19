@@ -788,7 +788,29 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 builder.Services.AddSingleton<IDatabaseSnapshotService, DatabaseSnapshotService>();
             }
 
-            builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = args.Contains("-demo") });
+            var isDemo = args.Contains("-demo");
+            builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = isDemo });
+            TestModeSpeedController.Default.ConfigureTestMode(isDemo);
+            TestModeSpeedController.Default.AuditSink = entry =>
+            {
+                if (entry.Accepted)
+                {
+                    this._logger.Information("Test-mode speed audit ({Actor}): {Details}", entry.Actor, entry.Details);
+                }
+                else
+                {
+                    this._logger.Warning("Test-mode speed blocked ({Actor}): {Details}", entry.Actor, entry.Details);
+                }
+
+                HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+                {
+                    Id = $"test-speed-{Guid.NewGuid():N}",
+                    TimestampUtc = entry.TimestampUtc,
+                    Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                    Account = entry.Actor,
+                    Details = entry.Details,
+                });
+            };
             builder.AddAdminPanel(includeMapApp: true);
             builder.Services.AddAdminMcp(builder.Configuration);
         }

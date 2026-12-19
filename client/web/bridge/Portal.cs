@@ -186,6 +186,38 @@ internal sealed class Portal(
         app.MapPost("/portal/jewel-bank/account", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "account"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/jewel-bank/withdraw", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "withdraw"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/jewel-bank/clear-master", (Func<HttpContext, Task<IResult>>)(context => portal.JewelBankAsync(context, "clear-master"))).RequireRateLimiting("per-visitor");
+        TestSpeedEndpoints.Map(app, portal);
+    }
+
+    internal HttpClient TestSpeedHttp => http;
+
+    internal ILogger TestSpeedLogger => logger;
+
+    internal string? TryGetSessionLogin(HttpContext context) =>
+        this._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var session)
+            ? session.LoginName
+            : null;
+
+    internal IReadOnlyList<(string Season, string BaseUrl, string? ApiKey)> GetAllTestSpeedTargets()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<(string, string, string?)>();
+
+        void AddTarget(string season, string? url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return;
+            var normalized = url.TrimEnd('/');
+            if (seen.Add(normalized))
+            {
+                list.Add((season, normalized, this.ResolveApiKeyForSeason(season)));
+            }
+        }
+
+        AddTarget(HnmoSeasonInstance.SeasonSix, options.EffectiveApiBaseUrl);
+        AddTarget(HnmoSeasonInstance.SeasonNine, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.SeasonNine) ?? options.SeasonNineApiBaseUrl?.Invoke());
+        AddTarget(HnmoSeasonInstance.Arena, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.Arena) ?? options.ArenaApiBaseUrl?.Invoke());
+        AddTarget(HnmoSeasonInstance.Classic, options.ResolveSecondaryApiBaseUrl?.Invoke(HnmoSeasonInstance.Classic) ?? options.ClassicApiBaseUrl?.Invoke());
+        return list;
     }
 
     private string StartingCoinsText => options.StartingCoins > 0 ? $"{options.StartingCoins} {options.StartingCoinType}" : string.Empty;
@@ -520,7 +552,7 @@ internal sealed class Portal(
         }
     }
 
-    private HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
+    internal HttpRequestMessage ApiRequest(HttpMethod method, string path, object? body = null, string? apiKey = null, string? baseUrl = null)
     {
         var request = new HttpRequestMessage(method, new Uri(new Uri(baseUrl ?? options.EffectiveApiBaseUrl), path));
         request.Headers.Add("X-Api-Key", apiKey ?? this.ApiKey);
@@ -1678,7 +1710,7 @@ internal sealed class Portal(
     private Task<IResult> ForwardTopUpMilestonesAsync(HttpContext context, string action) =>
         this.ForwardSignedJsonAsync(context, $"api/website/topup-milestones/{action}", "Top-up milestones", allowSecondary: true);
 
-    private bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
+    internal bool TryResolveTargetApiBaseUrl(HttpContext context, bool allowSecondary, out string? baseUrlOverride, out string? resolvedSeason, out IResult? errorResult)
     {
         baseUrlOverride = null;
         resolvedSeason = null;
@@ -1765,7 +1797,7 @@ internal sealed class Portal(
         return true;
     }
 
-    private string? ResolveApiKeyForSeason(string? canonicalSeason)
+    internal string? ResolveApiKeyForSeason(string? canonicalSeason)
     {
         if (!string.IsNullOrWhiteSpace(canonicalSeason) && canonicalSeason != HnmoSeasonInstance.SeasonSix)
         {

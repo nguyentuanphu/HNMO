@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Pathfinding;
 using HNMO.PlugIns;
 
@@ -75,7 +76,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public void WalkStepPerformed(Player player, WalkingStep step, TimeSpan stepDelay)
     {
-        if (IsServerControlled(player) || this.Configuration is not { } config)
+        if (IsBypassed(player) || this.Configuration is not { } config)
         {
             return;
         }
@@ -91,7 +92,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <param name="eventArgs">The event args to mark a violation.</param>
     public async ValueTask WalkCheatCheckAsync(Player player, Memory<WalkingStep> steps, SpeedHackCheckEventArgs eventArgs)
     {
-        if (steps.IsEmpty || IsServerControlled(player))
+        if (steps.IsEmpty || IsBypassed(player))
         {
             return;
         }
@@ -143,7 +144,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public async ValueTask AttackCheatCheckAsync(Player player, Skill? skill, SpeedHackCheckEventArgs eventArgs)
     {
-        if (player.Attributes is null || IsServerControlled(player))
+        if (player.Attributes is null || IsBypassed(player))
         {
             return;
         }
@@ -172,7 +173,7 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// <inheritdoc/>
     public ValueTask PingCheatCheckAsync(Player player, uint tickCount, ushort attackSpeed)
     {
-        if (IsServerControlled(player) || this.Configuration is not { } config)
+        if (IsBypassed(player) || this.Configuration is not { } config)
         {
             return ValueTask.CompletedTask;
         }
@@ -219,6 +220,11 @@ public class SpeedHackDetectPlugIn : IFeaturePlugIn, ISupportCustomConfiguration
     /// </summary>
     /// <param name="player">The player.</param>
     /// <returns><c>true</c> if the player is controlled by the server; otherwise, <c>false</c>.</returns>
+    private static bool IsBypassed(Player player) =>
+        IsServerControlled(player)
+        || (TestModeSpeedController.Default.EvaluatePlayer(player.Account?.LoginName, (player as IHasIpAddress)?.IpAddress) is { Allowed: true } decision
+            && (decision.EffectiveMultiplier >= TestModeSpeedController.MinMultiplier || decision.FastClickToMove));
+
     private static bool IsServerControlled(Player player) => player is Offline.OfflinePlayer;
 
     private SpeedHackState GetState(Player player)

@@ -76,6 +76,16 @@ public static class WebApplicationExtensions
 
         AdminPanelEnvironment.AreTestToolsAvailable = services.Any(d => d.ServiceType == typeof(Operations.AdminAuditSettings)
             && d.ImplementationInstance is Operations.AdminAuditSettings { IsDemo: true });
+        TestModeSpeedController.Default.ConfigureTestMode(AdminPanelEnvironment.AreTestToolsAvailable);
+        TestModeSpeedController.Default.AuditSink ??= entry => HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogPlugIn.RecordExternal(
+            new HNMO.GameLogic.PlugIns.ActivityLog.ActivityLogEntry
+            {
+                Id = $"test-speed-{Guid.NewGuid():N}",
+                TimestampUtc = entry.TimestampUtc,
+                Kind = HNMO.GameLogic.PlugIns.ActivityLog.ActivityKind.Administration,
+                Account = entry.Actor,
+                Details = entry.Details,
+            });
         services.AddAdminPanelControllers();
 
         services.AddToasts();
