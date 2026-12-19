@@ -436,10 +436,10 @@ public sealed class FinishSetupWizardTests : IDisposable
 
     /// <summary>
     /// Verifies paid plans never bypass Hub linking for multi-season admission and that
-    /// Arena strictly requires both Season 6.3 and Season 9 even when Hub-linked.
+    /// Arena is allowed with Classic 0.97d OR both Season 6.3 and Season 9 when Hub-linked (i306).
     /// </summary>
     [Test]
-    public void Step3PaidPlanNeverBypassesHubLinkAndEnforcesArenaRequiresBoth()
+    public void Step3PaidPlanNeverBypassesHubLinkAndAllowsArenaWithClassicOrS6AndS9()
     {
         Assert.That(typeof(SetupWizardSeasonsDraft).GetProperty("HasPaidPlan"), Is.Null);
 
@@ -459,19 +459,27 @@ public sealed class FinishSetupWizardTests : IDisposable
             Assert.That(unlinkedPaidHost.WizardService.LoadChecklist().Seasons, Is.False);
         }
 
-        // Hub-linked host cannot enable Arena without both Season 6.3 and Season 9.
+        // Hub-linked host cannot enable Arena with only Season 6.3 (no Classic and no Season 9).
         var linkedHost = this.CreateHarness(hubLinked: true);
         using (var context = this.CreateWizardContext(linkedHost))
         {
             context.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=2");
             var cut = context.Render<FinishSetup>();
 
-            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Season 6.3"));
+            Assert.That(cut.Find("#wizard-arena-requires-both").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
             cut.Find("#wizard-season-arena").Change(true);
             cut.Find("#wizard-save-step-2").Click();
             cut.WaitForElement("#wizard-errors");
-            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Season 6.3").And.Contain("Season 9"));
+            Assert.That(cut.Find("#wizard-errors").TextContent, Does.Contain("Classic 0.97d").And.Contain("Season 6.3").And.Contain("Season 9"));
             Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.False);
+
+            // Per owner decision i306: Arena + Classic 0.97d is allowed even without S6.3 + S9.
+            cut.Find("#wizard-season-s6").Change(false);
+            cut.Find("#wizard-season-classic").Change(true);
+            Assert.That(cut.FindAll("#wizard-arena-requires-both"), Is.Empty);
+            cut.Find("#wizard-save-step-2").Click();
+            cut.WaitForElement("#wizard-status");
+            Assert.That(linkedHost.WizardService.LoadChecklist().Seasons, Is.True);
         }
     }
 

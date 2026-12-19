@@ -550,14 +550,14 @@ public sealed class SetupWizardService : ISetupWizardService
             ];
         }
 
-        if (draft.ArenaEnabled && (!draft.SeasonSixEnabled || !draft.SeasonNineEnabled))
+        if (draft.ArenaEnabled && !draft.ClassicEnabled && (!draft.SeasonSixEnabled || !draft.SeasonNineEnabled))
         {
             return
             [
                 L(
                     isVi,
-                    "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                    "Đấu trường (Arena) yêu cầu phải bật đồng thời cả Season 6.3 và Season 9."),
+                    "Arena requires Classic 0.97d or both Season 6.3 and Season 9 to be enabled.",
+                    "Đấu trường (Arena) yêu cầu bật Classic 0.97d hoặc đồng thời cả Season 6.3 và Season 9."),
             ];
         }
 
