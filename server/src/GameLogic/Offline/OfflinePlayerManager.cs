@@ -120,6 +120,7 @@ public sealed class OfflinePlayerManager
         {
             await offlinePlayer.GameContext.RemovePlayerAsync(offlinePlayer).ConfigureAwait(false);
             await offlinePlayer.DisposeAsync().ConfigureAwait(false);
+            LicensedPlayerLimit.ReleaseSlot(offlinePlayer, loginName);
         }
     }
 
@@ -224,7 +225,7 @@ public sealed class OfflinePlayerManager
 
         try
         {
-            await this.TransitionToOfflineAsync(realPlayer, sentinel).ConfigureAwait(false);
+            await this.TransitionToOfflineAsync(realPlayer, sentinel, loginName).ConfigureAwait(false);
 
             if (!await initializer(sentinel, characterName).ConfigureAwait(false))
             {
@@ -241,12 +242,18 @@ public sealed class OfflinePlayerManager
         }
     }
 
-    private async ValueTask TransitionToOfflineAsync(Player realPlayer, OfflinePlayer sentinel)
+    private async ValueTask TransitionToOfflineAsync(Player realPlayer, OfflinePlayer sentinel, string loginName)
     {
         // Send a close-game packet so the client exits cleanly without auto-reconnecting.
         // DisconnectAsync will then fire PlayerDisconnected, which triggers
         // RemovePlayerAsync (player list cleanup) and OnPlayerDisconnectedAsync (dispose).
         await realPlayer.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.CloseGame)).ConfigureAwait(false);
+
+        // Preserve the licensed player slot while the offline session remains in the world.
+        if (!realPlayer.IsTemplatePlayer && realPlayer.Account is not { IsBot: true })
+        {
+            LicensedPlayerLimit.TransferToOffline(realPlayer, sentinel, loginName);
+        }
 
         // The account stays logged in at the login server while the offline session runs: the registration moves to
         // the offline player, so the disconnect below doesn't log it off. The offline player logs it off when its
@@ -320,6 +327,7 @@ public sealed class OfflinePlayerManager
     {
         this._offTradeLogins.TryRemove(loginName, out _);
         this._activePlayers.TryRemove(loginName, out _);
+        LicensedPlayerLimit.ReleaseSlot(sentinel, loginName);
         await sentinel.DisposeAsync().ConfigureAwait(false);
     }
 }

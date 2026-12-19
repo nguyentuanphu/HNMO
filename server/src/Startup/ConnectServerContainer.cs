@@ -8,6 +8,7 @@ using System.Collections;
 using System.Threading;
 using HNMO.ConnectServer;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
@@ -162,6 +163,8 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
+        LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
+        LicensedPlayerLimit.MaximumChanged += this.OnLicensedMaximumChanged;
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
         foreach (var connectServerDefinition in await persistenceContext.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false))
         {
@@ -172,6 +175,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// <inheritdoc />
     protected override async Task StopInnerAsync(CancellationToken cancellationToken)
     {
+        LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
         {
@@ -213,6 +217,11 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         }
 
         var connectServer = this._connectServerFactory.CreateConnectServer(connectServerDefinition);
+        if (connectServer is HNMO.ConnectServer.ConnectServer concreteConnectServer)
+        {
+            concreteConnectServer.EffectiveMaximumConnectionsProvider = () => LicensedPlayerLimit.Maximum;
+        }
+
         this._servers.Add(connectServer);
         this._connectServers.Add(connectServer);
         var client = connectServerDefinition.Client!;
@@ -226,5 +235,19 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
 
         observer.AddObserver(connectServer);
         return connectServer;
+    }
+
+    private void OnLicensedMaximumChanged(int maxPlayers)
+    {
+        List<HNMO.ConnectServer.ConnectServer> snapshot;
+        lock (this._syncRoot)
+        {
+            snapshot = this._connectServers.OfType<HNMO.ConnectServer.ConnectServer>().ToList();
+        }
+
+        foreach (var connectServer in snapshot)
+        {
+            connectServer.RefreshServerLoads();
+        }
     }
 }

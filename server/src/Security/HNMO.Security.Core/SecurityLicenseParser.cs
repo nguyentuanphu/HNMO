@@ -241,7 +241,8 @@ public static class SecurityLicenseParser
             $"Licensed to {payload.Licensee}: up to {payload.MaxPlayers} players at once{until}.",
             payload.Seasons,
             payload.Folders,
-            payload.Features);
+            payload.Features,
+            payload.FeatureAddonOnly);
     }
 
     private static LicenseValidationResult Default(LicenseValidationStatus status, string message)
@@ -491,6 +492,22 @@ public static class SecurityLicenseParser
                         reader.Skip();
                     }
                 }
+                else if (reader.ValueTextEquals("featureAddonOnly"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType is JsonTokenType.True or JsonTokenType.False)
+                    {
+                        payload.FeatureAddonOnly = reader.GetBoolean();
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
                 else if (reader.ValueTextEquals("revision"u8))
                 {
                     if (!reader.Read())
@@ -537,5 +554,6 @@ public static class SecurityLicenseParser
         public List<string>? Features;
         public int Folders;
         public long? Revision;
+        public bool FeatureAddonOnly;
     }
 }

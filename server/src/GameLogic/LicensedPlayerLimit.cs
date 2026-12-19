@@ -36,6 +36,12 @@ public static class LicensedPlayerLimit
     private static int _publishing;
     private static int _publishAgain;
     private static Timer? _heartbeat;
+    private static int _lastNotifiedMaximum = DefaultMaximum;
+
+    /// <summary>
+    /// Occurs when the effective licensed maximum player limit changes at runtime.
+    /// </summary>
+    public static event Action<int>? MaximumChanged;
 
     /// <summary>
     /// Gets or sets the players allowed at once (at least 1), always bounded by independent re-verification
@@ -44,7 +50,11 @@ public static class LicensedPlayerLimit
     public static int Maximum
     {
         get => ResolveEffectiveMaximum(DateTime.UtcNow);
-        set => Volatile.Write(ref _maximum, Math.Max(1, value));
+        set
+        {
+            Volatile.Write(ref _maximum, Math.Max(1, value));
+            NotifyMaximumChanged(ResolveEffectiveMaximum(DateTime.UtcNow));
+        }
     }
 
     /// <summary>
@@ -82,6 +92,12 @@ public static class LicensedPlayerLimit
             }
         }
     }
+
+    /// <summary>
+    /// Gets a value indicating whether the current runtime licence holds a verified non-tampered entitlement
+    /// (raised player limit or active commercial add-on) within grace.
+    /// </summary>
+    public static bool HasVerifiedEntitlement { get; private set; }
 
     /// <summary>
     /// Starts sharing the places with the other programs of the folder: publishes this program's accounts now and every
@@ -165,6 +181,73 @@ public static class LicensedPlayerLimit
     }
 
     /// <summary>
+    /// Transfers a real logged-in player's active slot to the offline player sentinel so
+    /// <c>/offlevel</c> and <c>/offtrade</c> sessions keep occupying the licensed slot until they shut down.
+    /// </summary>
+    /// <param name="realPlayer">The outgoing real player session.</param>
+    /// <param name="offlinePlayer">The replacement offline player sentinel.</param>
+    /// <param name="loginName">The account's login name.</param>
+    public static void TransferToOffline(Player realPlayer, Player offlinePlayer, string loginName)
+    {
+        ArgumentNullException.ThrowIfNull(realPlayer);
+        ArgumentNullException.ThrowIfNull(offlinePlayer);
+        if (string.IsNullOrWhiteSpace(loginName) || realPlayer.Account?.IsBot == true)
+        {
+            return;
+        }
+
+        var transferred = false;
+        lock (Sync)
+        {
+            if (Admitted.TryGetValue(loginName, out var current) && ReferenceEquals(current, realPlayer))
+            {
+                Admitted[loginName] = offlinePlayer;
+                transferred = true;
+            }
+        }
+
+        if (!transferred)
+        {
+            return;
+        }
+
+        realPlayer.PlayerDisconnected -= OnDisconnectedAsync;
+        offlinePlayer.PlayerDisconnected += OnDisconnectedAsync;
+        PublishSoon();
+    }
+
+    /// <summary>
+    /// Releases a held slot if the specified player instance still owns it. Safe when a human reconnect
+    /// already took over ownership of the account slot.
+    /// </summary>
+    /// <param name="player">The player instance exiting or failing initialization.</param>
+    /// <param name="loginName">The account's login name.</param>
+    public static void ReleaseSlot(Player player, string loginName)
+    {
+        ArgumentNullException.ThrowIfNull(player);
+        player.PlayerDisconnected -= OnDisconnectedAsync;
+        if (string.IsNullOrWhiteSpace(loginName))
+        {
+            return;
+        }
+
+        var removed = false;
+        lock (Sync)
+        {
+            if (Admitted.TryGetValue(loginName, out var current) && ReferenceEquals(current, player))
+            {
+                Admitted.Remove(loginName);
+                removed = true;
+            }
+        }
+
+        if (removed)
+        {
+            PublishSoon();
+        }
+    }
+
+    /// <summary>
     /// Registers the runtime build integrity check and optional custom licence evaluator used to re-derive
     /// the player cap independently at startup, login, and weekly ticks.
     /// </summary>
@@ -196,9 +279,11 @@ public static class LicensedPlayerLimit
         _hasVerificationContext = true;
 
         var now = nowUtc ?? DateTime.UtcNow;
-        var (derived, licensee, _, _) = EvaluateSource(now);
+        var (derived, licensee, _, _, hasEntitlement) = EvaluateSource(now);
         Volatile.Write(ref _maximum, derived);
-        Licensee = derived > DefaultMaximum ? licensee : null;
+        HasVerifiedEntitlement = hasEntitlement;
+        Licensee = hasEntitlement ? licensee : null;
+        NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : derived);
         return derived;
     }
 
@@ -213,14 +298,15 @@ public static class LicensedPlayerLimit
 
     private static int ReevaluateAndEnforceCore(DateTime nowUtc, out bool integrityTampered)
     {
-        var (derived, licensee, _, tampered) = EvaluateSource(nowUtc);
+        var (derived, licensee, _, tampered, hasEntitlement) = EvaluateSource(nowUtc);
         integrityTampered = tampered;
         var current = Volatile.Read(ref _maximum);
         var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
         if (_hasVerificationContext || current > DefaultMaximum)
         {
             Volatile.Write(ref _maximum, effective);
-            if (derived <= DefaultMaximum)
+            HasVerifiedEntitlement = hasEntitlement;
+            if (!hasEntitlement)
             {
                 Licensee = null;
             }
@@ -230,8 +316,11 @@ public static class LicensedPlayerLimit
             }
         }
 
+        var effectiveCap = FolderSeat.IsBlocked ? 0 : effective;
+        NotifyMaximumChanged(effectiveCap);
+
         // Without a seat the folder allows nobody; kept apart from the stored maximum, so a free seat gives it back.
-        return FolderSeat.IsBlocked ? 0 : effective;
+        return effectiveCap;
     }
 
     /// <summary>
@@ -252,56 +341,64 @@ public static class LicensedPlayerLimit
         _licenseEvaluator = null;
         _hasVerificationContext = false;
         Volatile.Write(ref _maximum, DefaultMaximum);
+        HasVerifiedEntitlement = false;
         Licensee = null;
+        NotifyMaximumChanged(FolderSeat.IsBlocked ? 0 : DefaultMaximum);
     }
 
     private static int ResolveEffectiveMaximum(DateTime nowUtc)
     {
-        var (derived, _, _, _) = EvaluateSource(nowUtc);
+        var (derived, _, _, _, _) = EvaluateSource(nowUtc);
         var current = Volatile.Read(ref _maximum);
         var effective = _hasVerificationContext || current > DefaultMaximum ? Math.Min(current, derived) : current;
         return FolderSeat.IsBlocked ? 0 : effective;
     }
 
-    private static (int Maximum, string? Licensee, int Folders, bool IntegrityTampered) EvaluateSource(DateTime nowUtc)
+    private static (int Maximum, string? Licensee, int Folders, bool IntegrityTampered, bool HasEntitlement) EvaluateSource(DateTime nowUtc)
     {
         const int free = PlayerLicense.DefaultFolders;
         if (!HnmoBuildStamp.IsValid())
         {
-            return (DefaultMaximum, null, free, true);
+            return (DefaultMaximum, null, free, true, false);
         }
 
         var integrity = _integrityStatusProvider?.Invoke() ?? IntegrityStatus.Ok;
         if (integrity is IntegrityStatus.SignatureInvalid or IntegrityStatus.ManifestInvalid or IntegrityStatus.FileMismatch)
         {
-            return (DefaultMaximum, null, free, true);
+            return (DefaultMaximum, null, free, true, false);
         }
 
         if (DeveloperHub.IsHubUnreachablePastGrace(nowUtc))
         {
-            return (DefaultMaximum, null, free, false);
+            return (DefaultMaximum, null, free, false, false);
         }
 
         var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
         if (bytes is null or { Length: 0 })
         {
-            return (DefaultMaximum, null, free, false);
+            return (DefaultMaximum, null, free, false, false);
         }
 
         var today = DateOnly.FromDateTime(nowUtc);
         var license = (_licenseEvaluator ?? DefaultLicenseEvaluator)(bytes, today);
         if (!license.IsValid)
         {
-            return (DefaultMaximum, null, free, false);
+            return (DefaultMaximum, null, free, false, false);
         }
 
         var licenceText = Encoding.UTF8.GetString(bytes);
         if (DeveloperHub.IsWithdrawn(licenceText))
         {
-            return (DefaultMaximum, null, free, false);
+            return (DefaultMaximum, null, free, false, false);
         }
 
-        return (Math.Max(1, license.MaximumPlayers), license.Licensee, Math.Clamp(license.Folders, PlayerLicense.DefaultFolders, PlayerLicense.MaximumFolders), false);
+        var hasEntitlement = license.MaximumPlayers > DefaultMaximum || license.HasCommercialAddonEntitlement;
+        return (
+            Math.Max(1, license.MaximumPlayers),
+            license.Licensee,
+            Math.Clamp(license.Folders, PlayerLicense.DefaultFolders, PlayerLicense.MaximumFolders),
+            false,
+            hasEntitlement);
     }
 
     private static PlayerLicense DefaultLicenseEvaluator(byte[]? bytes, DateOnly today)
@@ -435,5 +532,14 @@ public static class LicensedPlayerLimit
 
         PublishSoon();
         return ValueTask.CompletedTask;
+    }
+
+    private static void NotifyMaximumChanged(int effectiveCap)
+    {
+        var previous = Interlocked.Exchange(ref _lastNotifiedMaximum, effectiveCap);
+        if (previous != effectiveCap)
+        {
+            MaximumChanged?.Invoke(effectiveCap);
+        }
     }
 }
