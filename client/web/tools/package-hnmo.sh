@@ -137,11 +137,13 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     "${HNMO_PACKAGED_PROPS[@]}" \
+    -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release --no-self-contained -o "$OUT/web" -v quiet \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     "${HNMO_PACKAGED_PROPS[@]}" \
-    -p:AllowedReferenceRelatedFileExtensions=.no-related-files
+    -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/server/HNMO.Startup" "$OUT/server/HNMO.Startup.exe" "$OUT/web/HNMO" "$OUT/web/HNMO.exe"
   if [ "$RUNTIME" = macos ]; then
     echo "Adding the .NET runtime $ASPNET_VERSION for macOS (osx-arm64, osx-x64)"
@@ -167,6 +169,7 @@ else
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     "${HNMO_PACKAGED_PROPS[@]}" \
+    -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   BRIDGE_OBF_ARGS=()
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ]; then
@@ -182,7 +185,8 @@ else
     "${BRIDGE_OBF_ARGS[@]}" \
     "${HNMO_PACKAGED_PROPS[@]}" \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
-    -p:AllowedReferenceRelatedFileExtensions=.no-related-files -o "$OUT/web" -v quiet
+    -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
 fi
 
 # Debug symbols, code documentation (HNMO.*.xml), crash dumpers and build configs aren't needed at runtime.
@@ -494,7 +498,7 @@ cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hn
 mkdir -p "$OUT/launcher"
 cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
 if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}"
+  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/launcher/"*.pdb
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
     echo "Obfuscating tray launcher (Obfuscar)"

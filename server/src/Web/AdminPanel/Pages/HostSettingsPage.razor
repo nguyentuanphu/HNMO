@@ -39,6 +39,11 @@
     <div id="host-settings-game-address-restart-notice" class="alert alert-info" role="status">@this._gameAddressNotice</div>
 }
 
+@if (this._arenaAutoDisabledNotice)
+{
+    <div id="host-settings-arena-rule-notice" class="alert alert-warning" role="alert">@Resources.ArenaAutoDisabledNotice</div>
+}
+
 <div class="alert alert-warning py-2">@Resources.HostSettingsRestartNote</div>
 
 @if (!this.IsHostComputer)
@@ -135,6 +140,10 @@
             </div>
             <div class="col-md-3 d-flex align-items-end">
                 <div class="form-check">
+                    <input id="season-six-enabled" type="checkbox" class="form-check-input" @bind="this._settings.SeasonSixEnabled" />
+                    <label class="form-check-label" for="season-six-enabled">@Resources.SeasonSixButton</label>
+                </div>
+                <div class="form-check">
                     <input id="season-nine-enabled" type="checkbox" class="form-check-input" @bind="this._settings.SeasonNineEnabled" />
                     <label class="form-check-label" for="season-nine-enabled" title="@Resources.HostSettingsSeasonNineHint">@Resources.SeasonNineButton</label>
                 </div>
@@ -212,8 +221,10 @@
             <div class="col-md-6">
                 <label class="form-label" for="admin-google-mode" title="@Resources.HostSettingsGoogleModeHint">@Resources.HostSettingsGoogleModeLabel</label>
                 <select id="admin-google-mode" class="form-select" @bind="this._settings.AdminGoogleSignInMode">
-                    <option value="off">@Resources.HostSettingsGoogleModeOff</option>
+                    <option value="">@Resources.HostSettingsGoogleModeAuto</option>
+                    <option value="hub_relay">@Resources.HostSettingsGoogleModeHubRelay</option>
                     <option value="direct">@Resources.HostSettingsGoogleModeDirect</option>
+                    <option value="off">@Resources.HostSettingsGoogleModeOff</option>
                 </select>
             </div>
             <div class="col-md-6">

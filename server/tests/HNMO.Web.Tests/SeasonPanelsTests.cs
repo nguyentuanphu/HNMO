@@ -86,9 +86,35 @@ public class SeasonPanelsTests
         Assert.That(website, Has.Count.EqualTo(4));
         Assert.That(website[3], Is.EqualTo(new SeasonPanel("classic", "https://site.vn/admin-x/classic/", true)));
 
-        Assert.That(HnmoSeasonInstance.Parse("CLASSIC"), Is.EqualTo(HnmoSeasonInstance.Classic));
+        if (HnmoSeasonInstance.SupportsClassicStandalone)
+        {
+            Assert.That(HnmoSeasonInstance.Parse("CLASSIC"), Is.EqualTo(HnmoSeasonInstance.Classic));
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.Parse("CLASSIC"));
+        }
+
         Assert.That(HnmoSeasonInstance.DatabaseNameFor("classic", "hnmo"), Is.EqualTo("hnmo_classic"));
         Assert.That(HnmoSeasonInstance.SharedDatabaseName("hnmo_classic"), Is.EqualTo("hnmo"));
         Assert.That(HnmoSeasonInstance.PortOffsetFor("classic"), Is.EqualTo(300));
+    }
+
+    /// <summary>When Season 6.3 is disabled and Season 9 runs solo, Season 6.3's panel URL is null and SharedSettingsUrl points to the active panel.</summary>
+    [Test]
+    public void SeasonNineSoloHidesSeasonSixUrlAndKeepsSharedSettingsWorking()
+    {
+        var settings = new HostSettings { AdminPort = 8095, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        var panels = SeasonPanels.For("s9", settings, "http", "localhost");
+        Assert.Multiple(() =>
+        {
+            Assert.That(panels[0], Is.EqualTo(new SeasonPanel("s6", null, false)));
+            Assert.That(panels[1], Is.EqualTo(new SeasonPanel("s9", "http://localhost:8096/", true)));
+            Assert.That(SeasonPanels.SharedSettingsUrl(panels), Is.EqualTo("accounts"));
+        });
+
+        var webPanels = SeasonPanels.ForWebsite("s9", settings, "https://site.vn/admin-x/s9/");
+        Assert.That(webPanels[0].Url, Is.Null);
+        Assert.That(webPanels[1].Url, Is.EqualTo("https://site.vn/admin-x/s9/"));
     }
 }

@@ -22,7 +22,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
-/// <param name="hostSettings">Optional host settings service for shared brand &amp; logo.</param>
+/// <param name="hostSettingsService">Optional host settings service for active season toggles, shared brand &amp; logo.</param>
 /// <param name="brandState">Optional shared brand cache.</param>
 [ApiController]
 [AllowAnonymous]
@@ -31,7 +31,7 @@ public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
     IPersistenceContextProvider? persistence = null,
-    IHostSettingsService? hostSettings = null,
+    IHostSettingsService? hostSettingsService = null,
     HostBrandState? brandState = null) : ControllerBase
 {
     /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
@@ -39,7 +39,7 @@ public sealed class WebsiteController(
     [HttpGet("brand-logo")]
     public IActionResult GetBrandLogo()
     {
-        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettings);
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
         var settings = HostSettingsStore.TryLoad(settingsPath);
         var loaded = HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
         if (loaded is null)
@@ -100,7 +100,7 @@ public sealed class WebsiteController(
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var snapshot = await HostBrandResolver.LoadAsync(hostSettings, persistence, brandState, ct).ConfigureAwait(false);
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, ct).ConfigureAwait(false);
         var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
         var name = hasBrandName
             ? snapshot.EffectiveName
@@ -131,29 +131,37 @@ public sealed class WebsiteController(
         }
 
         var loadedSettings = snapshot.Settings;
-        var connectPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonSix, loadedSettings.ConnectServerPort);
-        var s9Port = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonNine, connectPort);
-        var classicPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.Classic, connectPort);
+        var s6Port = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonSix, loadedSettings.ConnectServerPort);
+        var s9Port = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.SeasonNine, s6Port);
+        var arenaPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.Arena, s6Port);
+        var classicPort = HnmoSeasonInstance.ConnectPortFor(HnmoSeasonInstance.Classic, s6Port);
+        var connectPort = !loadedSettings.SeasonSixEnabled && loadedSettings.SeasonNineEnabled ? s9Port : s6Port;
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
 
+        bool IsSeasonOnline(string key, bool enabled, bool allowProcessFallback = false) =>
+            enabled
+            && ((allowProcessFallback && running.Length > 0 && string.Equals(HnmoSeasonInstance.Current, key, StringComparison.OrdinalIgnoreCase))
+                || worlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && w.IsRunning));
+
+        var s6Enabled = loadedSettings.SeasonSixEnabled;
+        var s9Enabled = loadedSettings.SeasonNineEnabled;
+        var arenaEnabled = loadedSettings.ArenaEnabled && s6Enabled && s9Enabled;
         var classicWorlds = worlds
             .Where(w => string.Equals(w.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase))
             .ToList();
-        var classicOnline = classicWorlds.Any(w => w.IsRunning && (w.Servers.Count == 0 || w.Servers.Any(s => s.IsRunning)));
+        var classicOnline = loadedSettings.ClassicEnabled
+            && (classicWorlds.Any(w => w.IsRunning && (w.Servers.Count == 0 || w.Servers.Any(s => s.IsRunning)))
+                || (HnmoSeasonInstance.SupportsClassicStandalone && IsSeasonOnline(HnmoSeasonInstance.Classic, loadedSettings.ClassicEnabled, allowProcessFallback: true)));
 
-        var seasonsList = new List<object>
+        var seasons = new[]
         {
-            new { id = HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = connectPort, online = running.Length > 0 },
-            new { id = HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = worlds.Any(w => string.Equals(w.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase) && w.IsRunning) },
+            new { id = HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = s6Port, online = IsSeasonOnline(HnmoSeasonInstance.SeasonSix, s6Enabled, allowProcessFallback: true) || (s6Enabled && running.Length > 0 && !worlds.Any()) },
+            new { id = HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = IsSeasonOnline(HnmoSeasonInstance.SeasonNine, s9Enabled, allowProcessFallback: true) },
+            new { id = HnmoSeasonInstance.Arena, name = "Arena", port = arenaPort, online = IsSeasonOnline(HnmoSeasonInstance.Arena, arenaEnabled, allowProcessFallback: true) },
+            new { id = HnmoSeasonInstance.Classic, name = "Classic 0.97d", port = classicPort, online = classicOnline },
         };
-        if (loadedSettings.ClassicEnabled || classicWorlds.Count > 0)
-        {
-            seasonsList.Add(new { id = HnmoSeasonInstance.Classic, name = "Classic 0.97d", port = classicPort, online = classicOnline });
-        }
-
-        var seasons = seasonsList.ToArray();
 
         return this.Ok(new
         {
@@ -180,20 +188,59 @@ public sealed class WebsiteController(
                 ? server.CurrentConnections
                 : 0;
 
-    private static string ReadAppVersion()
+    /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
+    /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>
+    /// <returns>The resolved semantic version string.</returns>
+    internal static string ReadAppVersion(string? baseDirectory = null)
     {
-        var baseDir = AppContext.BaseDirectory;
-        var versionFile = Path.Combine(baseDir, "VERSION");
-        if (System.IO.File.Exists(versionFile))
+        if (TryReadVersionFromTree(baseDirectory ?? AppContext.BaseDirectory) is { } fromBase)
         {
-            var text = System.IO.File.ReadAllText(versionFile).Trim();
-            if (!string.IsNullOrEmpty(text))
+            return fromBase;
+        }
+
+        if (baseDirectory is null)
+        {
+            if (PackageBuildInfo.Running.Version is { Length: > 0 } runningVersion)
             {
-                return text;
+                return runningVersion;
+            }
+
+            if (TryReadVersionFromTree(Directory.GetCurrentDirectory()) is { } fromCwd)
+            {
+                return fromCwd;
             }
         }
 
         return typeof(WebsiteController).Assembly.GetName().Version?.ToString(3) ?? "1.0.7";
+    }
+
+    private static string? TryReadVersionFromTree(string? startDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(startDirectory))
+        {
+            return null;
+        }
+
+        var dir = new DirectoryInfo(Path.GetFullPath(startDirectory));
+        for (var depth = 0; depth < 12 && dir is not null; depth++, dir = dir.Parent)
+        {
+            var versionFile = Path.Combine(dir.FullName, "VERSION");
+            if (System.IO.File.Exists(versionFile))
+            {
+                var text = System.IO.File.ReadAllText(versionFile).Trim();
+                if (!string.IsNullOrEmpty(text))
+                {
+                    return text;
+                }
+            }
+
+            if (PackageBuildInfo.Read(dir.FullName).Version is { Length: > 0 } packageVersion)
+            {
+                return packageVersion;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Reads current rates, maps, classes and event rules without account data.</summary>

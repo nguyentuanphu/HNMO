@@ -126,7 +126,7 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
   }
 
   const controlHtml = fs.readFileSync(path.join(webRoot, 'public/control.html'), 'utf8');
-  assert.match(controlHtml, /<footer[^>]*id="hnmo-dev-credit"[^>]*>Powered by HNMO, developed by HenryN/);
+  assert.match(controlHtml, /<footer[^>]*id="hnmo-dev-credit"[^>]*>[\s\S]*Powered by HNMO, developed by HenryN[\s\S]*<\/footer>/);
   assert.match(controlHtml, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
 
   const mainLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/MainLayout.razor'), 'utf8');

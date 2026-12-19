@@ -11,7 +11,7 @@ body:has(#login[hidden])>.website-back-home,body:has(#guide:not([hidden]))>.webs
 #accountRegistration input {max-width:100%;box-sizing:border-box;width:100%}
 #accountRegistration header {display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 #accountGoogle {margin-top:16px}
-#play button,#play a,#accountToolbar button,.account-actions a,.account-actions button {min-height:36px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+#play button:not([hidden]),#play a:not([hidden]),#accountToolbar button:not([hidden]),.account-actions a:not([hidden]),.account-actions button:not([hidden]) {min-height:36px;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
 @media(max-width:920px),(max-height:520px){body[data-website-page=account],body[data-website-page=guide]{padding-bottom:max(24px,env(safe-area-inset-bottom))}body[data-website-page=account]>.website-back-home,body[data-website-page=guide]>.website-back-home{position:static;margin:12px max(16px,env(safe-area-inset-left)) max(18px,env(safe-area-inset-bottom))}}
 @media(max-width:600px){.website-back-home{right:12px;bottom:12px;min-height:44px;min-width:88px;font-size:14px}#accountRegistration header button{width:100%}}
 

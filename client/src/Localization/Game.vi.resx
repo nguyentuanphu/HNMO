@@ -223,4 +223,10 @@
   <data name="DeveloperCredit" xml:space="preserve">
     <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
   </data>
+  <data name="LoginInvalidAccountOrPassword" xml:space="preserve">
+    <value>Sai tài khoản hoặc mật khẩu.</value>
+  </data>
+  <data name="LoginServerBusy" xml:space="preserve">
+    <value>Máy chủ đang bận. Vui lòng thử lại sau.</value>
+  </data>
 </root>

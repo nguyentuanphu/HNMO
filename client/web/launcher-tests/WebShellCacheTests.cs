@@ -17,7 +17,9 @@ public class WebShellCacheTests
     [TestCase("/js/main.js", true)]
     [TestCase("/js/game/pentagram.js", true)]
     [TestCase("/jsx/a.js", false)]
-    [TestCase("/home.html", false)]
+    [TestCase("/home.html", true)]
+    [TestCase("/home.css", true)]
+    [TestCase("/sw-alerts.js", true)]
     [TestCase("/images/icon-192.png", false)]
     [TestCase("/vendor/three/three.module.js", false)]
     public void OnlyThePageTheWorkerAndTheModulesAreRevalidated(string path, bool expected)
@@ -63,7 +65,7 @@ public class WebShellCacheTests
             }
 
             using var css = await client.GetAsync("/home.css");
-            Assert.That(css.Headers.CacheControl?.NoCache ?? false, Is.False);
+            Assert.That(css.Headers.CacheControl?.NoCache, Is.True);
             await app.StopAsync();
         }
         finally

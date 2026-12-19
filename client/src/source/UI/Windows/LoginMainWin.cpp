@@ -29,24 +29,24 @@ extern unsigned int WindowWidth, WindowHeight;
 namespace
 {
     // Legacy theme units (1rem = SceneWindowScale px): 54x30rem buttons, plus .btn-credit-deco
-    // (left: -105rem, top: -59rem, 189x103rem) extending 30rem right and 14rem below #panel
-    // (44rem below #panel top). Corner target: deco right = W and deco bottom = H - 30rem,
-    // mirrored by #btn_menu at left = 30rem.
-    constexpr float kLegacySideMarginRem = 30.0f;
+    // (left: -105rem, top: -59rem, 189x103rem) extending 30rem right and 14rem below #btn_credit
+    // (44rem below #panel top). Corner target: deco.right == W and deco.bottom == H (0px gaps),
+    // with #btn_menu anchored at left == 0 and bottom == H (#panel spans [0..W-30rem, H-44rem..H]).
+    constexpr float kLegacyMenuLeftRem = 0.0f;
     constexpr float kLegacyBtnWidthRem = 54.0f;
     constexpr float kLegacyBtnHeightRem = 30.0f;
     constexpr float kLegacyDecoLeftRem = -105.0f;
     constexpr float kLegacyDecoWidthRem = 189.0f;
     constexpr float kLegacyDecoTopOverhangRem = 59.0f;
     constexpr float kLegacyDecoHeightRem = 103.0f;
-    constexpr float kLegacyDecoBottomMarginRem = 30.0f;
+    constexpr float kLegacyDecoBottomMarginRem = 0.0f;
 
-    // Modern theme units (1dp = TypographyScale px): 54x30dp buttons with 1dp border (32dp box),
-    // plus 72x12dp captions at left/right -9dp and top 34dp (9dp side overhang, 46dp bottom extent).
-    // Uses the same 30dp corner anchoring (caption bottom = H - 30dp, buttons bottom = H - 44dp).
-    constexpr float kModernCornerMarginDp = 30.0f;
+    // Modern theme units (1dp = TypographyScale px): 54x30dp buttons with 1dp border (56x32dp box),
+    // plus 56x12dp captions placed 14dp above the buttons so both #btn_menu (left == 0, bottom == H)
+    // and #btn_credit (right == W, bottom == H) touch the bottom corners with zero clipping.
+    constexpr float kModernCornerMarginDp = 0.0f;
     constexpr float kModernBtnBoxHeightDp = 32.0f;
-    constexpr float kModernCaptionBottomExtentDp = 46.0f;
+    constexpr float kModernCaptionTopClearanceDp = 14.0f;
 
     // Self-owning click->callback listener; simpler than an RmlModelBinder for two click slots.
     class ClickCallbackListener : public Rml::EventListener
@@ -86,6 +86,23 @@ void CLoginMainWin::Create()
     Show(false);
 }
 
+bool CLoginMainWin::HasCornerDecoLayout(Rml::ElementDocument* document)
+{
+    if (document == nullptr)
+        return UI::RmlBridge::ThemeUsesNativeTextSize();
+    if (Rml::Element* panel = document->GetElementById("panel"))
+    {
+        const Rml::Property* panelDisplay = panel->GetProperty(Rml::PropertyId::Display);
+        if (panelDisplay != nullptr && panelDisplay->Get<Rml::Style::Display>() == Rml::Style::Display::None)
+            return false;
+    }
+    Rml::Element* deco = document->QuerySelector(".btn-credit-deco");
+    if (deco == nullptr)
+        return false;
+    const Rml::Property* display = deco->GetProperty(Rml::PropertyId::Display);
+    return display != nullptr && display->Get<Rml::Style::Display>() != Rml::Style::Display::None;
+}
+
 CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int windowHeight, bool legacyTheme,
                                                  float scenePixelRatio, float dpRatio)
 {
@@ -96,10 +113,10 @@ CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int win
     if (legacyTheme)
     {
         const float scale = std::max(scenePixelRatio, 1.0f);
-        const float marginPx = kLegacySideMarginRem * scale;
+        const float marginPx = kLegacyMenuLeftRem * scale;
         const float overhangPx = (kLegacyDecoLeftRem * scale) + (kLegacyDecoWidthRem * scale) - (kLegacyBtnWidthRem * scale);
-        // Keep exact 30rem right/left corner anchoring; on fractional scales subtract 0.01px so
-        // RmlUi's float addition never pushes deco.right 1-2 ULPs past WindowWidth.
+        // Anchor deco right to W and bottom to H (0 px gaps). On fractional scales subtract 0.01px
+        // so RmlUi's float addition stays <= W and <= H without 1-2 ULP overflow/clipping.
         const float ulpSnap = (std::floor(scale) == scale) ? 0.0f : 0.01f;
         const float panelRightPx = std::max(0.0f, winW - overhangPx - ulpSnap);
         const float leftPx = std::min(marginPx, panelRightPx);
@@ -108,40 +125,41 @@ CLoginMainWin::BarLayout CLoginMainWin::CalculateLayout(int windowWidth, int win
         const float bottomExtentPx = (-kLegacyDecoTopOverhangRem * scale) + (kLegacyDecoHeightRem * scale);
         const float bottomMarginPx = kLegacyDecoBottomMarginRem * scale;
         const float maxTopPx = std::max(minTopPx, winH - bottomExtentPx - ulpSnap);
-        const float topPx = std::clamp(winH - bottomMarginPx - bottomExtentPx, minTopPx, maxTopPx);
+        const float topPx = std::clamp(winH - bottomMarginPx - bottomExtentPx - ulpSnap, minTopPx, maxTopPx);
 
         layout.leftMargin = static_cast<int>(std::lround(leftPx));
         layout.rightMargin = static_cast<int>(std::lround(winW - panelRightPx));
         layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
-        layout.height = static_cast<int>(std::lround(kLegacyBtnHeightRem * scale));
+        layout.height = static_cast<int>(std::lround(bottomExtentPx));
         layout.minTop = static_cast<int>(std::lround(minTopPx));
-        layout.maxTop = std::max(layout.minTop, windowHeight - static_cast<int>(std::lround(bottomExtentPx)));
+        layout.maxTop = std::max(layout.minTop, windowHeight - layout.height);
         layout.top = std::clamp(static_cast<int>(std::lround(topPx)), layout.minTop, layout.maxTop);
         layout.panelLeftPx = leftPx;
         layout.panelTopPx = topPx;
         layout.panelWidthPx = std::max(0.0f, panelRightPx - leftPx);
-        layout.panelHeightPx = kLegacyBtnHeightRem * scale;
+        layout.panelHeightPx = bottomExtentPx;
         return layout;
     }
 
     const float scale = std::max(dpRatio, 1.0f);
+    const float ulpSnap = (std::floor(scale) == scale) ? 0.0f : 0.01f;
     const float marginPx = kModernCornerMarginDp * scale;
-    const float bottomExtentPx = kModernCaptionBottomExtentDp * scale;
-    const float bottomMarginPx = kModernCornerMarginDp * scale;
-    const float maxTopPx = std::max(0.0f, winH - bottomExtentPx);
-    const float topPx = std::clamp(winH - bottomMarginPx - bottomExtentPx, 0.0f, maxTopPx);
+    const float minTopPx = kModernCaptionTopClearanceDp * scale;
+    const float boxHeightPx = kModernBtnBoxHeightDp * scale;
+    const float maxTopPx = std::max(minTopPx, winH - boxHeightPx - ulpSnap);
+    const float topPx = std::clamp(winH - marginPx - boxHeightPx - ulpSnap, minTopPx, maxTopPx);
 
     layout.leftMargin = static_cast<int>(std::lround(marginPx));
     layout.rightMargin = layout.leftMargin;
     layout.width = std::max(0, windowWidth - layout.leftMargin - layout.rightMargin);
-    layout.height = static_cast<int>(std::lround(kModernBtnBoxHeightDp * scale));
-    layout.minTop = 0;
-    layout.maxTop = std::max(0, windowHeight - static_cast<int>(std::lround(bottomExtentPx)));
+    layout.height = static_cast<int>(std::lround(boxHeightPx));
+    layout.minTop = static_cast<int>(std::lround(minTopPx));
+    layout.maxTop = std::max(layout.minTop, windowHeight - layout.height);
     layout.top = std::clamp(static_cast<int>(std::lround(topPx)), layout.minTop, layout.maxTop);
     layout.panelLeftPx = marginPx;
     layout.panelTopPx = topPx;
-    layout.panelWidthPx = std::max(0.0f, winW - 2.0f * marginPx);
-    layout.panelHeightPx = kModernBtnBoxHeightDp * scale;
+    layout.panelWidthPx = std::max(0.0f, winW - 2.0f * marginPx - ulpSnap);
+    layout.panelHeightPx = boxHeightPx;
     return layout;
 }
 
@@ -160,6 +178,7 @@ void CLoginMainWin::OnRmlBuilt()
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickMenu(); }));
     if (Rml::Element* e = document->GetElementById("btn_credit"))
         e->AddEventListener(Rml::EventId::Click, new ClickCallbackListener([this] { RmlClickCredit(); }));
+    RefreshLayout();
     SetPosition(m_ptPos.x, m_ptPos.y);
 }
 
@@ -174,8 +193,11 @@ void CLoginMainWin::RefreshLayout()
 {
     const int windowWidth = static_cast<int>(WindowWidth);
     const int windowHeight = static_cast<int>(WindowHeight);
-    m_Layout = CalculateLayout(windowWidth, windowHeight, UI::RmlBridge::ThemeUsesNativeTextSize(),
-                               UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight),
+    const bool decoLayout = HasCornerDecoLayout(m_RmlView.Document());
+    const float decoScale = UI::RmlBridge::ThemeUsesNativeTextSize()
+                                ? UI::RmlBridge::SceneWindowPixelRatio(windowWidth, windowHeight)
+                                : UI::Scaling::TypographyScale(windowWidth, windowHeight);
+    m_Layout = CalculateLayout(windowWidth, windowHeight, decoLayout, decoScale,
                                UI::Scaling::TypographyScale(windowWidth, windowHeight));
     m_Size.cx = m_Layout.width;
     m_Size.cy = m_Layout.height;

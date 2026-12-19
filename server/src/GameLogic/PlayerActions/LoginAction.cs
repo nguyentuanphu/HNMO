@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using HNMO.GameLogic.PlugIns.Moderation;
 using HNMO.GameLogic.Views.Login;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Nito.AsyncEx;
 
@@ -23,16 +24,28 @@ public class LoginAction
 
     private readonly BanManagerService? _banService;
 
+    private readonly Func<string, string, bool> _passwordVerifier;
+
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class.</summary>
     public LoginAction()
+        : this(null, null)
     {
     }
 
     /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with an explicit moderation store.</summary>
     /// <param name="banService">Isolated moderation service for testing.</param>
     internal LoginAction(BanManagerService banService)
+        : this(banService, null)
+    {
+    }
+
+    /// <summary>Initializes a new instance of the <see cref="LoginAction"/> class with optional test seams.</summary>
+    /// <param name="banService">Optional isolated moderation service for testing.</param>
+    /// <param name="passwordVerifier">Optional BCrypt verifier delegate for testing.</param>
+    internal LoginAction(BanManagerService? banService, Func<string, string, bool>? passwordVerifier)
     {
         this._banService = banService;
+        this._passwordVerifier = passwordVerifier ?? DefaultPasswordVerifier;
     }
 
     /// <summary>
@@ -41,7 +54,7 @@ public class LoginAction
     /// </summary>
     internal TimeSpan OfflineSessionStopTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
-    private BanManagerService BanService => this._banService ?? BanManagerService.Default;
+    private BanManagerService BanService => this._banService ?? BanManagerService.SharedDefault;
 
     /// <summary>
     /// Logins the specified player.
@@ -68,7 +81,29 @@ public class LoginAction
             return;
         }
 
-        await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(password, DeveloperHub.StateFile, out var guardReason))
+        {
+            player.Logger.LogWarning("Login of [{Username}] refused: {Reason}", username, guardReason);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
+
+        var mirrorStatus = await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false);
+        if (mirrorStatus == Seasons.SharedAccountMirrorStatus.AccountMissing)
+        {
+            // Run dummy BCrypt verify at real work factor and track failure identically to a wrong password
+            // so missing accounts cannot be enumerated via timing or bypassed lockouts.
+            _ = this._passwordVerifier(password ?? string.Empty, HNMO.Persistence.PasswordVerificationDefaults.DummyBCryptHash);
+            RecordFailedPasswordAttempt(player, username, address);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
+
+        if (mirrorStatus is not Seasons.SharedAccountMirrorStatus.NotApplicable and not Seasons.SharedAccountMirrorStatus.Mirrored)
+        {
+            return;
+        }
+
         var (state, backendError) = await this.AuthenticateAsync(player, username, password).ConfigureAwait(false);
         if (backendError)
         {
@@ -78,12 +113,7 @@ public class LoginAction
 
         if (state is null)
         {
-            PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
-            if (LoginAttemptGuard.RecordFailure(username, address))
-            {
-                player.Logger.LogWarning("Logins of [{Username}] (address {Address}) locked for {Minutes} minutes after too many wrong passwords.", username, address, LoginAttemptGuard.LockTime.TotalMinutes);
-            }
-
+            RecordFailedPasswordAttempt(player, username, address);
             return;
         }
 
@@ -141,6 +171,13 @@ public class LoginAction
             return;
         }
 
+        if (HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(ticket, DeveloperHub.StateFile, out var guardReason))
+        {
+            player.Logger.LogWarning("Ticket login of [{Username}] refused: {Reason}", username, guardReason);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
+
         bool redeemed;
         try
         {
@@ -169,33 +206,79 @@ public class LoginAction
 
         LoginAttemptGuard.RecordSuccess(username);
 
-        await MirrorSharedAccountAsync(player, username).ConfigureAwait(false);
-        var (success, account) = await this.TryEstablishSessionAsync(player, username, validateAccountStateAfterLoad: true).ConfigureAwait(false);
-        await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
-    }
+        var mirrorStatus = await EnsureSharedAccountMirroredAsync(player, username).ConfigureAwait(false);
+        if (mirrorStatus == Seasons.SharedAccountMirrorStatus.AccountMissing)
+        {
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.InvalidPassword)).ConfigureAwait(false);
+            return;
+        }
 
-    /// <summary>
-    /// In a Season 9 program, copies the shared account (login, state, coins) into this season's database first, so
-    /// one sign-up plays both seasons (<see cref="Seasons.SeasonSharedAccounts"/>). Nothing happens in Season 6.3.
-    /// </summary>
-    private static async ValueTask MirrorSharedAccountAsync(Player player, string username)
-    {
-        if (HNMO.Persistence.SharedAccountStore.Current is not { } store)
+        if (mirrorStatus is not Seasons.SharedAccountMirrorStatus.NotApplicable and not Seasons.SharedAccountMirrorStatus.Mirrored)
         {
             return;
         }
 
+        var (success, account) = await this.TryEstablishSessionAsync(player, username, validateAccountStateAfterLoad: true).ConfigureAwait(false);
+        await this.CompleteLoginAsync(player, username, success, account).ConfigureAwait(false);
+    }
+
+    private static bool DefaultPasswordVerifier(string password, string hash) =>
+        BCrypt.Net.BCrypt.Verify(password, hash);
+
+    private static void RecordFailedPasswordAttempt(Player player, string username, string? address)
+    {
+        PlugIns.AccountSafety.AccountSafetyPlugIn.RecordFailedLogin(player, username);
+        if (LoginAttemptGuard.RecordFailure(username, address))
+        {
+            player.Logger.LogWarning("Logins of [{Username}] (address {Address}) locked for {Minutes} minutes after too many wrong passwords.", username, address, LoginAttemptGuard.LockTime.TotalMinutes);
+        }
+    }
+
+    /// <summary>
+    /// On a secondary realm (Season 9 / Arena / Classic), verifies and mirrors the shared account before login checks it.
+    /// Change #506 (7815347054 item 3, fail closed):
+    /// <list type="bullet">
+    /// <item>When the shared database responds cleanly that the account does not exist (<see cref="Seasons.SharedAccountMirrorStatus.AccountMissing"/>),
+    /// returns that status so the caller fails closed (password login runs dummy BCrypt, records a failure attempt, and reports <see cref="LoginResult.InvalidPassword"/>).</item>
+    /// <item>When shared verification cannot reach or read the shared database (<see cref="Seasons.SharedAccountMirrorStatus.Unavailable"/>)
+    /// or fails to save the local realm mirror (<see cref="Seasons.SharedAccountMirrorStatus.SaveFailed"/>),
+    /// refuses with <see cref="LoginResult.ConnectionError"/> ("server busy").</item>
+    /// </list>
+    /// Applies identically to regular and Game Master accounts; nothing happens on Season 6.3 primary.
+    /// </summary>
+    private static async ValueTask<Seasons.SharedAccountMirrorStatus> EnsureSharedAccountMirroredAsync(Player player, string username)
+    {
+        var store = HNMO.Persistence.SharedAccountStore.Current;
+        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        {
+            return Seasons.SharedAccountMirrorStatus.NotApplicable;
+        }
+
         try
         {
-            await Seasons.SeasonSharedAccounts.MirrorAsync(
+            var status = await Seasons.SeasonSharedAccounts.MirrorDetailedAsync(
                 store,
                 () => player.GameContext.PersistenceContextProvider.CreateNewPlayerContext(player.GameContext.Configuration),
                 username).ConfigureAwait(false);
+            switch (status)
+            {
+                case Seasons.SharedAccountMirrorStatus.NotApplicable:
+                case Seasons.SharedAccountMirrorStatus.Mirrored:
+                    return status;
+                case Seasons.SharedAccountMirrorStatus.AccountMissing:
+                    player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): account does not exist in shared database.", username);
+                    return status;
+                default:
+                    player.Logger.LogError("Secondary realm login of [{Username}] refused (fail closed): shared account verification status {Status}.", username, status);
+                    await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+                    return status;
+            }
         }
-        catch (Exception ex)
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
         {
-            // The shared database is out of reach: the login goes on with what this season's database has.
-            player.Logger.LogWarning(ex, "Couldn't read the shared account [{Username}].", username);
+            player.Logger.LogWarning("Secondary realm login of [{Username}] refused (fail closed): duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return Seasons.SharedAccountMirrorStatus.Unavailable;
         }
     }
 
@@ -481,6 +564,12 @@ public class LoginAction
         {
             state = await player.PersistenceContext.AuthenticateAsync(username, password).ConfigureAwait(false);
         }
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+        {
+            player.Logger.LogWarning("Login of [{Username}] refused: duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return (null, true);
+        }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Login of [{Username}] failed: the password couldn't be checked (not counted as a wrong password).", username);
@@ -499,7 +588,23 @@ public class LoginAction
 
     private async ValueTask<bool> RefuseIfModerationBlockedAsync(Player player, string username, string? address, string? deviceId)
     {
-        var active = this.BanService.FindActiveLoginBlock(username, address, deviceId, DateTime.UtcNow);
+        PlugIns.Moderation.BanRecord? active;
+        try
+        {
+            active = this.BanService.FindActiveLoginBlock(username, address, deviceId, DateTime.UtcNow);
+        }
+        catch (Exception ex)
+        {
+            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            {
+                HNMO.Persistence.SharedAccountHealth.RecordOutage(ex);
+            }
+
+            player.Logger.LogError(ex, "Couldn't verify shared moderation state for [{Username}]; login refused (fail closed).", username);
+            await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
+            return true;
+        }
+
         if (active is null)
         {
             return false;
@@ -517,7 +622,18 @@ public class LoginAction
         if (state == AccountState.Banned)
         {
             // A permanent ban never ends because an older timed ban ran out: only the temporary state below does.
-            var active = username is null ? null : this.BanService.FindActiveLoginBlock(username, null, null, now);
+            PlugIns.Moderation.BanRecord? active = null;
+            if (username is not null)
+            {
+                try
+                {
+                    active = this.BanService.FindActiveLoginBlock(username, null, null, now);
+                }
+                catch (Exception ex)
+                {
+                    player.Logger.LogWarning(ex, "Couldn't load detailed ban notice for [{Username}]; refusing login with AccountBlocked.", username);
+                }
+            }
             if (active is not null)
             {
                 await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(BanManagerService.BuildNoticeJson(active))).ConfigureAwait(false);
@@ -678,7 +794,19 @@ public class LoginAction
                 }
             }
 
-            var loadedAccount = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
+            Account? loadedAccount;
+            try
+            {
+                loadedAccount = await player.PersistenceContext.GetAccountByLoginNameAsync(username).ConfigureAwait(false);
+            }
+            catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+            {
+                await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
+                player.Logger.LogWarning("Login of [{Username}] refused while loading account: duplicate accounts differ only by letter case.", username);
+                await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+                return (false, null);
+            }
+
             if (loadedAccount is null)
             {
                 await ReleaseLoginServerRegistrationAsync(player).ConfigureAwait(false);
@@ -802,12 +930,30 @@ public class LoginAction
 
             return account;
         }
+        catch (HNMO.Persistence.AccountLoginCaseConflictException ex)
+        {
+            player.Logger.LogWarning("Offline handover login of [{Username}] refused: duplicate accounts differ only by letter case.", username);
+            await SendCaseConflictNoticeAndRefuseAsync(player, ex).ConfigureAwait(false);
+            return null;
+        }
         catch (Exception ex)
         {
             player.Logger.LogError(ex, "Failed to reload account {Username} after stopping offline session.", username);
             await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
             return null;
         }
+    }
+
+    private static async ValueTask SendCaseConflictNoticeAndRefuseAsync(Player player, HNMO.Persistence.AccountLoginCaseConflictException ex)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            kind = "caseConflict",
+            messageEn = ex.MessageEn,
+            messageVi = ex.MessageVi,
+        });
+        await player.InvokeViewPlugInAsync<IHnmoBanNoticeViewPlugIn>(v => v.SendBanNoticeAsync(payload)).ConfigureAwait(false);
+        await player.InvokeViewPlugInAsync<IShowLoginResultPlugIn>(p => p.ShowLoginResultAsync(LoginResult.ConnectionError)).ConfigureAwait(false);
     }
 
     private async ValueTask HandleAlreadyConnectedAsync(Player player, string username)

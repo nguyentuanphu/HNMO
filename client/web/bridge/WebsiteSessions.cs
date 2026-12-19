@@ -1,7 +1,11 @@
-using System.Net;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.AspNetCore.Http;
 
 /// <summary>Short-lived, bounded website sessions. Credentials never leave bridge memory through this API.</summary>
 internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
@@ -69,6 +73,54 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         || path.StartsWithSegments("/portal/lucky-number") || path.StartsWithSegments("/portal/escrow") || path == "/portal/login-ticket"
         || path == "/portal/desktop-ticket";
 
+    internal static int MaxBodyLengthFor(PathString path) =>
+        path.Equals("/portal/escrow/direct/receipt", StringComparison.OrdinalIgnoreCase)
+            ? 1_048_576
+            : path.Equals("/test-topup/stripe/webhook", StringComparison.OrdinalIgnoreCase)
+                ? 131_072
+                : 65_536;
+
+    internal static async Task<MemoryStream?> ReadBoundedBodyAsync(HttpRequest request, int maxBytes, CancellationToken cancellationToken)
+    {
+        if (request.ContentLength > maxBytes)
+        {
+            return null;
+        }
+
+        var bounded = new MemoryStream();
+        var buffer = new byte[4096];
+        int read;
+        while ((read = await request.Body.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (bounded.Length + read > maxBytes)
+            {
+                await bounded.DisposeAsync().ConfigureAwait(false);
+                return null;
+            }
+
+            await bounded.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        bounded.Position = 0;
+        return bounded;
+    }
+
+    internal void UpdatePassword(string? token, string newPassword)
+    {
+        if (token is not { Length: 64 } || !token.All(Uri.IsHexDigit) || string.IsNullOrEmpty(newPassword))
+        {
+            return;
+        }
+
+        lock (this._gate)
+        {
+            if (this._entries.TryGetValue(Hash(token), out var found))
+            {
+                found.Password = newPassword;
+            }
+        }
+    }
+
     /// <summary>Adapts existing password-verified handlers; the server still rechecks password, bans and ownership on every operation.</summary>
     internal async Task InvokeAsync(HttpContext context, Func<Task> next)
     {
@@ -78,18 +130,11 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
         var token = context.Request.Cookies[CookieName];
         if (!this.TryGet(token, out var session)) { context.Response.StatusCode = 401; return; }
         // Parse a bounded body before adding the account-bound identity. Caller fields cannot select another account.
-        const int MaximumBodyLength = 65536;
-        if (context.Request.ContentLength > MaximumBodyLength) { context.Response.StatusCode = 413; return; }
+        var maxBodyLength = MaxBodyLengthFor(context.Request.Path);
         var original = context.Request.Body;
         var originalLength = context.Request.ContentLength;
-        using var bounded = new MemoryStream();
-        var buffer = new byte[4096];
-        int read;
-        while ((read = await original.ReadAsync(buffer, context.RequestAborted).ConfigureAwait(false)) > 0)
-        {
-            if (bounded.Length + read > MaximumBodyLength) { context.Response.StatusCode = 413; return; }
-            await bounded.WriteAsync(buffer.AsMemory(0, read), context.RequestAborted).ConfigureAwait(false);
-        }
+        using var bounded = await ReadBoundedBodyAsync(context.Request, maxBodyLength, context.RequestAborted).ConfigureAwait(false);
+        if (bounded is null) { context.Response.StatusCode = 413; return; }
 
         Dictionary<string, JsonElement>? body;
         try { body = bounded.Length == 0 ? [] : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(bounded.ToArray()); }
@@ -140,7 +185,7 @@ internal sealed class WebsiteSessions(TimeProvider clock, int capacity = 10000)
     internal sealed class Session(string loginName, string password, DateTimeOffset until, DateTimeOffset idleUntil)
     {
         internal string LoginName { get; } = loginName;
-        internal string Password { get; } = password;
+        internal string Password { get; set; } = password;
         internal DateTimeOffset Until { get; } = until;
         internal DateTimeOffset IdleUntil { get; set; } = idleUntil;
     }

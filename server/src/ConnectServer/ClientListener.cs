@@ -97,6 +97,16 @@ internal class ClientListener
     ];
 
     /// <summary>
+    /// Fallback idle timeout applied when <see cref="IConnectServerSettings.Timeout"/> is not configured (<c>&lt;= 0</c>),
+    /// ensuring half-open sockets still disconnect instead of triggering 50 ms premature drops or disabling timeouts.
+    /// </summary>
+    internal static readonly TimeSpan DefaultIdleTimeout = TimeSpan.FromSeconds(60);
+
+    internal TimeSpan EffectiveTimeout => this._connectServerSettings.Timeout > TimeSpan.Zero
+        ? this._connectServerSettings.Timeout
+        : DefaultIdleTimeout;
+
+    /// <summary>
     /// Starts the listener.
     /// </summary>
     public void StartListener()
@@ -113,7 +123,7 @@ internal class ClientListener
         var delays = BindRetryDelays;
         var maxAttempts = delays.Count + 1;
 
-        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
+        var timeout = this.EffectiveTimeout;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var listener = new Listener(port, null, null, this._loggerFactory, timeout);
@@ -184,7 +194,7 @@ internal class ClientListener
     /// </summary>
     private BridgeListenerHost StartBridgeListener()
     {
-        var timeout = this._connectServerSettings.Timeout > TimeSpan.Zero ? this._connectServerSettings.Timeout : (TimeSpan?)null;
+        var timeout = this.EffectiveTimeout;
         var host = new BridgeListenerHost(
             this._connectServerSettings.ClientListenerPort,
             bridgePort =>
@@ -275,11 +285,12 @@ internal class ClientListener
             return;
         }
 
-        var client = new Client(connection, this._connectServerSettings.Timeout, this._packetHandler, this._connectServerSettings.MaximumReceiveSize, this._loggerFactory.CreateLogger<Client>());
+        var timeout = this.EffectiveTimeout;
+        var client = new Client(connection, timeout, this._packetHandler, this._connectServerSettings.MaximumReceiveSize, this._loggerFactory.CreateLogger<Client>());
         var ipEndpoint = connection.EndPoint as IPEndPoint;
         client.Address = ipEndpoint?.Address ?? IPAddress.None;
         client.Port = ipEndpoint?.Port ?? 0;
-        client.Timeout = this._connectServerSettings.Timeout;
+        client.Timeout = timeout;
 
         int clientCount;
         lock (this._clientListLock)

@@ -134,7 +134,8 @@ test('U4: developer credit and disclaimer stay on website, web game login, and /
     json: { adminReachable: true, needsFirstAccount: true, databaseReady: true },
   }));
   await page.goto('/control');
-  await expect(page.locator('#hnmo-dev-credit, footer').first()).toContainText('Powered by HNMO, developed by HenryN');
+  await expect(page.locator('#hnmo-dev-credit')).toContainText('Powered by HNMO, developed by HenryN');
+  await expect(page.locator('#controlFooterCredit')).toHaveText('Powered by HNMO, developed by HenryN');
   await expect(page.locator('#haDisclaimerBox')).toBeVisible();
   await expect(page.locator('#haDisclaimerBox')).toContainText(/HNMO Developments only develops the HNMO software|HNMO Developments chỉ phát triển phần mềm HNMO/);
 });

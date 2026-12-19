@@ -9,7 +9,9 @@
 #include "UI/RmlBridge/RmlThemedView.h"
 
 #include <map>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace Rml { class ElementDocument; }
@@ -217,6 +219,16 @@ private:
 
     const wchar_t* m_cachedDeveloperCreditPtr = nullptr;
     std::string m_cachedDeveloperCreditUtf8;
+
+    struct RealmSwitchJob;
+    std::shared_ptr<RealmSwitchJob> m_pendingSwitchJob;
+    std::vector<std::pair<std::shared_ptr<RealmSwitchJob>, std::thread>> m_switchWorkers;
+    uint64_t m_realmSwitchSeq = 0;
+    bool m_validatedS9ThisSwitch = false;
+    bool m_realmSwitchVisualActive = false;
+
+    void StartRealmWorker(std::shared_ptr<RealmSwitchJob> job);
+    void ReapFinishedWorkers();
 
     // Fixed, author-chosen footprint used only for UpdateMouseEvent()'s own-rect check
     // (self-centered the same way SceneUICoordinator.cpp centers every other window); covers

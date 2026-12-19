@@ -408,7 +408,7 @@ public partial class RepoHygieneGuardTests
 
     private static readonly FileSha256Entry[] RequiredSecretFileAllowEntries =
     [
-        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "9154fff886c30a79766a01cf7859c75a16b9b5b6c30696196f7b351fb622d908"),
+        new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "e6dff71855abf1fecc21f5e6da3d99a732f376dfa425d8470a378834388b47d4"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
         new("client/web/launcher-tests/ControlEndpointsTests.cs", "05f73f4aaeeeda9f7240aced284f49d8de3dc49376668d7a00fd4626cee79578"),
         new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "5cb141f248c33eecd3b62d50c561e06977594b4471c81bfa8f1444594bf7e121"),
@@ -508,6 +508,22 @@ public partial class RepoHygieneGuardTests
         new("server/tests/HNMO.Tests/AccountSafetyTest.cs", Ip4(1, 2, 3, 4)),
         new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 63, 255, 255)),
         new("server/tests/HNMO.Web.Tests/TailscaleHelperTests.cs", Ip4(100, 128, 0, 0)),
+        // Cloudflare published IPv4 proxy ranges for HNMO_TRUST_CLOUDFLARE forwarded headers
+        new("client/web/bridge/Program.cs", Ip4(173, 245, 48, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 21, 244, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 22, 200, 0)),
+        new("client/web/bridge/Program.cs", Ip4(103, 31, 4, 0)),
+        new("client/web/bridge/Program.cs", Ip4(141, 101, 64, 0)),
+        new("client/web/bridge/Program.cs", Ip4(108, 162, 192, 0)),
+        new("client/web/bridge/Program.cs", Ip4(190, 93, 240, 0)),
+        new("client/web/bridge/Program.cs", Ip4(188, 114, 96, 0)),
+        new("client/web/bridge/Program.cs", Ip4(197, 234, 240, 0)),
+        new("client/web/bridge/Program.cs", Ip4(198, 41, 128, 0)),
+        new("client/web/bridge/Program.cs", Ip4(162, 158, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(104, 16, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(104, 24, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(172, 64, 0, 0)),
+        new("client/web/bridge/Program.cs", Ip4(131, 0, 72, 0)),
     ];
 
     private static readonly string[] RequiredAllowedVendorPaths =

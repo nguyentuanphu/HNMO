@@ -5,6 +5,7 @@
 namespace HNMO.GameServer.RemoteView.Quest;
 
 using System.Runtime.InteropServices;
+using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Views.Quest;
 using HNMO.GameServer.MessageHandler.Quests;
 using HNMO.Network;
@@ -51,7 +52,7 @@ public class LegacyQuestStateDialogPlugIn : ILegacyQuestStateDialogPlugIn
                 var packet = new LegacyQuestMonsterKillInfoRef(span);
                 packet.QuestIndex = (byte)quest.Number;
                 int i = 0;
-                foreach (var requirement in quest.RequiredMonsterKills)
+                foreach (var requirement in quest.RequiredMonsterKills.Take(QuestDefinitionValidation.MaximumWireConditions))
                 {
                     var monsterState = packet[i];
                     monsterState.MonsterNumber = (uint)requirement.Monster!.Number;

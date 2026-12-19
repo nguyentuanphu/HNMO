@@ -36,7 +36,8 @@ using Microsoft.Extensions.Logging;
 public sealed class WebsiteEscrowController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
-    IServerProvider serverProvider) : ControllerBase
+    IServerProvider serverProvider,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -94,7 +95,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -187,7 +188,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -356,7 +357,7 @@ public sealed class WebsiteEscrowController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, ct).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, ct).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -472,16 +473,8 @@ public sealed class WebsiteEscrowController(
         c.HostVnd,
     };
 
-    private static async Task<Account?> AuthenticateAsync(IPlayerContext context, string? loginName, string? password, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken);
 
     private async Task<(EscrowConfiguration Config, EscrowEngine Engine)> LoadAsync(CancellationToken cancellationToken)
     {

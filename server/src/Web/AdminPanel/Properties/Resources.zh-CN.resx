@@ -2936,7 +2936,7 @@
     <value>Season 9</value>
   </data>
   <data name="SeasonSixButtonHint" xml:space="preserve">
-    <value>经典大区：Season 6.3 的地图、怪物、物品、掉落、商店、活动与倍率设置。</value>
+    <value>Season 6.3 大区：Season 6.3 的地图、怪物、物品、掉落、商店、活动与倍率设置。</value>
   </data>
   <data name="SeasonNineButtonHint" xml:space="preserve">
     <value>新版本大区：Season 9 的地图、怪物、物品、掉落、商店、活动与倍率设置。</value>
@@ -3009,6 +3009,9 @@
   </data>
   <data name="SeasonsSaved" xml:space="preserve">
     <value>赛季设置已保存。</value>
+  </data>
+  <data name="SeasonSixRealmRule" xml:space="preserve">
+    <value>Season 6.3 大区。可在其他可玩大区开启时关闭（开启竞技场时无法关闭）。</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>赛季开关已更改。请重启 HNMO，以便启动器启动或停止相应大区。</value>
@@ -3108,5 +3111,8 @@
   </data>
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>在未收到客户端数据包多少秒后，GameServer 和 ConnectServer 关闭静默连接（5-600，默认 120）。需要重启 HNMO。</value>
+  </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>如果无法连接 HNMO Hub 或处于离线状态，请在下方使用管理员用户名和密码登录。</value>
   </data>
 </root>

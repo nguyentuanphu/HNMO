@@ -4,13 +4,14 @@
 
 namespace HNMO.DataModel.Configuration.Quests;
 
+using System.ComponentModel.DataAnnotations;
 using HNMO.Annotations;
 
 /// <summary>
 /// The definition of a quest.
 /// </summary>
 [Cloneable]
-public partial class QuestDefinition
+public partial class QuestDefinition : IValidatableObject
 {
     /// <summary>
     /// Gets or sets the NPC which gives the quest.
@@ -98,6 +99,16 @@ public partial class QuestDefinition
     /// </summary>
     [MemberOfAggregate]
     public virtual ICollection<QuestReward> Rewards { get; protected set; } = null!;
+
+    /// <inheritdoc />
+    IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
+    {
+        var memberNames = new[] { nameof(this.RequiredItems), nameof(this.RequiredMonsterKills), nameof(this.Rewards) };
+        foreach (var error in QuestDefinitionValidation.GetLimitErrors(this))
+        {
+            yield return new ValidationResult(error, memberNames);
+        }
+    }
 
     /// <inheritdoc />
     public override string? ToString()

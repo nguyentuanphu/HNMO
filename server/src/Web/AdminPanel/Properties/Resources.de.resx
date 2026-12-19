@@ -2761,7 +2761,7 @@
     <value>Season 9</value>
   </data>
   <data name="SeasonSixButtonHint" xml:space="preserve">
-    <value>Die klassischen Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 6.3.</value>
+    <value>Die Season-6.3-Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 6.3.</value>
   </data>
   <data name="SeasonNineButtonHint" xml:space="preserve">
     <value>Die neueren Welten: Karten, Monster, Gegenstände, Drops, Läden, Events und Raten von Season 9.</value>
@@ -2834,6 +2834,9 @@
   </data>
   <data name="SeasonsSaved" xml:space="preserve">
     <value>Season-Einstellungen gespeichert.</value>
+  </data>
+  <data name="SeasonSixRealmRule" xml:space="preserve">
+    <value>Season-6.3-Server. Kann deaktiviert werden, solange ein anderer spielbarer Server aktiv ist (kann nicht ausgeschaltet sein, solange Arena aktiv ist).</value>
   </data>
   <data name="SeasonsRestartRequired" xml:space="preserve">
     <value>Season-Schalter wurden geändert. Starte HNMO neu, damit der Launcher die aktualisierten Welten startet oder stoppt.</value>
@@ -2933,5 +2936,8 @@
   </data>
   <data name="HostSettingsConnectionIdleTimeoutHint" xml:space="preserve">
     <value>Sekunden ohne Client-Pakete, bis GameServer und ConnectServer eine stumme Verbindung schließen (5-600, Standard 120). Erfordert einen HNMO-Neustart.</value>
+  </data>
+  <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
+    <value>Wenn HNMO Hub nicht erreichbar ist oder Sie offline sind, melden Sie sich unten mit Ihrem Admin-Benutzernamen und Passwort an.</value>
   </data>
 </root>

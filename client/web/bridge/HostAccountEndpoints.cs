@@ -255,8 +255,10 @@ internal static class HostAccountEndpoints
     public const string HostAccountReadyFileName = "host-account-ready.json";
 
     /// <param name="saveDir">The save folder. Read: <c>setup-complete.json</c>. Written: <see cref="HostAccountReadyFileName"/> only.</param>
-    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath, string? saveDir = null)
+    /// <param name="resolveAdminUrl">Optional live resolver for the active primary AdminPanel URL.</param>
+    public static void Map(WebApplication app, LauncherOptions options, HttpClient http, string websiteKeyPath, string? saveDir = null, Func<string>? resolveAdminUrl = null)
     {
+        var getAdminUrl = resolveAdminUrl ?? (() => options.PrimaryAdminUrl);
         var setupMarkerPath = string.IsNullOrEmpty(saveDir) ? null : Path.Combine(saveDir, "setup-complete.json");
         var hostAccountReadyPath = string.IsNullOrEmpty(saveDir) ? null : Path.Combine(saveDir, HostAccountReadyFileName);
         bool IsSetupComplete() => !string.IsNullOrEmpty(setupMarkerPath) && File.Exists(setupMarkerPath);
@@ -269,14 +271,15 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
+            var adminUrl = getAdminUrl();
             var setupComplete = IsSetupComplete();
             var hostAccountReady = IsHostAccountReady();
             try
             {
-                using var response = await SendAsync(http, options, HttpMethod.Get, null, ctx.RequestAborted).ConfigureAwait(false);
+                using var response = await SendAsync(http, options, adminUrl, HttpMethod.Get, null, ctx.RequestAborted).ConfigureAwait(false);
                 if (!response.IsSuccessStatusCode)
                 {
-                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
+                    return Results.Json(new { adminReachable = true, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl });
                 }
 
                 using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false));
@@ -298,13 +301,13 @@ internal static class HostAccountEndpoints
                     setupComplete,
                     hostAccountReady,
                     launcherEnabled = options.Enabled,
-                    adminUrl = options.AdminUrl,
+                    adminUrl,
                 });
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException)
             {
                 // The admin panel isn't up yet (first setup takes minutes): the page waits and asks again.
-                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl = options.AdminUrl });
+                return Results.Json(new { adminReachable = false, databaseReady = false, needsFirstAccount = false, setupComplete, hostAccountReady, launcherEnabled = options.Enabled, adminUrl });
             }
         });
 
@@ -315,7 +318,7 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir, app.Logger).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, getAdminUrl(), string.Empty, websiteKeyPath, hostAccountReadyPath, saveDir, app.Logger).ConfigureAwait(false);
         });
 
         app.MapPost("/api/control/host-account/reset", async (HttpContext ctx) =>
@@ -326,11 +329,11 @@ internal static class HostAccountEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
-            return await PassOnAsync(ctx, http, options, "reset", websiteKeyPath, logger: app.Logger).ConfigureAwait(false);
+            return await PassOnAsync(ctx, http, options, getAdminUrl(), "reset", websiteKeyPath, logger: app.Logger).ConfigureAwait(false);
         });
     }
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null, ILogger? logger = null)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, HttpClient http, LauncherOptions options, string adminUrl, string kind, string websiteKeyPath, string? hostAccountReadyPath = null, string? saveDir = null, ILogger? logger = null)
     {
         using var buffer = new MemoryStream();
         var chunk = new byte[1024];
@@ -366,7 +369,7 @@ internal static class HostAccountEndpoints
         {
             using var content = new ByteArrayContent(rawBody);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-            using var response = await SendAsync(http, options, HttpMethod.Post, content, ctx.RequestAborted, kind).ConfigureAwait(false);
+            using var response = await SendAsync(http, options, adminUrl, HttpMethod.Post, content, ctx.RequestAborted, kind).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(ctx.RequestAborted).ConfigureAwait(false);
             if (kind != "reset")
             {
@@ -375,7 +378,7 @@ internal static class HostAccountEndpoints
                     websiteKeyPath,
                     text,
                     (int)response.StatusCode,
-                    existing => IsKeyAccepted(http, options, existing)).Body;
+                    existing => IsKeyAccepted(http, adminUrl, existing)).Body;
 
                 bool? brandSaved = null;
                 string? brandSaveError = null;
@@ -567,10 +570,10 @@ internal static class HostAccountEndpoints
         }
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient http, LauncherOptions options, string adminUrl, HttpMethod method, HttpContent? content, CancellationToken cancellationToken, string kind = "")
     {
         var path = kind == "reset" ? "api/host-setup/reset-password" : "api/host-setup/first-account";
-        using var request = new HttpRequestMessage(method, new Uri(new Uri(options.AdminUrl.TrimEnd('/') + "/"), path)) { Content = content };
+        using var request = new HttpRequestMessage(method, new Uri(new Uri(adminUrl.TrimEnd('/') + "/"), path)) { Content = content };
         if (!string.IsNullOrEmpty(options.HostSetupToken))
         {
             request.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
@@ -579,11 +582,11 @@ internal static class HostAccountEndpoints
         return await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool IsKeyAccepted(HttpClient http, LauncherOptions options, string candidateKey)
+    private static bool IsKeyAccepted(HttpClient http, string adminUrl, string candidateKey)
     {
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(options.AdminUrl.TrimEnd('/') + "/"), "api/status"));
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(new Uri(adminUrl.TrimEnd('/') + "/"), "api/status"));
             req.Headers.TryAddWithoutValidation("X-Api-Key", candidateKey);
             using var resp = http.Send(req);
             return resp.IsSuccessStatusCode;

@@ -8,6 +8,7 @@ using System.Runtime.CompilerServices;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
@@ -195,7 +196,7 @@ public class PickupItemAction
             .Select(q => q.ActiveQuest)
             .OfType<QuestDefinition>()
             .SelectMany(q => q.RequiredItems)
-            .Any(r => r.Item == item.Definition && (r.DropItemGroup?.ItemLevel is null || r.DropItemGroup.ItemLevel == item.Level));
+            .Any(r => r.MatchesItem(item));
     }
 
     private static async ValueTask<(bool Success, Item? StackTarget)> TryPickupItemAsync(Player player, DroppedItem droppedItem)

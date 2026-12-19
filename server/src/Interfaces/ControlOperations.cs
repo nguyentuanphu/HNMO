@@ -11,6 +11,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 /// <summary>
 /// Shared helper operations for the HNMO Control page (backups, Sydney time formatting,
@@ -36,6 +37,15 @@ public static class ControlOperations
 
     /// <summary>How paths in the save folder compare: without case on Windows, as the file system does.</summary>
     private static readonly StringComparer PathComparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+    /// <summary>Environment variable overriding the client-update private signing key file path.</summary>
+    public const string ClientUpdateSigningKeyFileVariableName = "HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE";
+
+    /// <summary>Subfolder inside <c>save/</c> storing pre-restore crash/rollback snapshots.</summary>
+    public const string RestoreSnapshotDirectoryName = "restore-snapshots";
+
+    /// <summary>Manifest filename inside a pre-restore snapshot folder.</summary>
+    public const string RestoreSnapshotManifestFileName = "snapshot-manifest.json";
 
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
@@ -74,7 +84,8 @@ public static class ControlOperations
     /// <returns>The created backup info.</returns>
     public static BackupInfo CreateBackupZip(string saveDirectory, string? databaseDumpSqlPath = null, DateTimeOffset? utcNow = null)
     {
-        var backupsDir = Path.Combine(saveDirectory, "backups");
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var backupsDir = Path.Combine(fullSaveDir, "backups");
         Directory.CreateDirectory(backupsDir);
         var fileName = CreateBackupFileName(utcNow);
         var zipPath = Path.Combine(backupsDir, fileName);
@@ -84,14 +95,15 @@ public static class ControlOperations
             File.Delete(tempZip);
         }
 
+        IReadOnlyList<string> databases = [];
         using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
         {
-            if (Directory.Exists(saveDirectory))
+            if (Directory.Exists(fullSaveDir))
             {
-                foreach (var file in Directory.EnumerateFiles(saveDirectory, "*", SearchOption.AllDirectories))
+                foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
                 {
-                    var rel = Path.GetRelativePath(saveDirectory, file).Replace('\\', '/');
-                    if (IsLeftOutOfBackup(rel))
+                    var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
+                    if (IsLeftOutOfBackup(rel, fullSaveDir))
                     {
                         continue;
                     }
@@ -103,6 +115,14 @@ public static class ControlOperations
             if (!string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath))
             {
                 zip.CreateEntryFromFile(databaseDumpSqlPath, "database.sql", CompressionLevel.Optimal);
+                databases = ReadDumpDatabases(databaseDumpSqlPath);
+            }
+
+            // i273: which realm databases the backup holds, read by the backup list without opening database.sql.
+            var contents = zip.CreateEntry(BackupContentsEntryName, CompressionLevel.Optimal);
+            using (var stream = contents.Open())
+            {
+                JsonSerializer.Serialize(stream, new BackupContents(1, databases));
             }
         }
 
@@ -110,30 +130,75 @@ public static class ControlOperations
         var info = new FileInfo(zipPath);
         var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
         BackupDumpCache[Path.GetFullPath(zipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
-        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump);
+        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases);
     }
 
     /// <summary>
     /// Whether a file of the <c>save/</c> folder stays out of a backup (and is never written back by a restore): the
-    /// backups themselves, the logs, the database files (the backup holds a dump instead), the updater's downloads and
-    /// helper (<c>updates/</c>), the launcher's host secret, process ids, lock files (a restore over a held one stopped
-    /// half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
+    /// backups themselves, the logs, the database files (the backup holds a dump instead), pre-restore crash snapshots
+    /// (<c>restore-snapshots/</c>), the updater's downloads and helper (<c>updates/</c>), the per-host client-update cache
+    /// and unencrypted signing key (<c>client-update/</c>), the launcher's host secret, process ids, lock files (a restore
+    /// over a held one stopped half-way) and unfinished files. The admin panel's key ring (<see cref="DataProtectionKeyFolder.RelativePath"/>) is
     /// backed up on purpose: without it a restore onto another folder couldn't read the values it protects. So a backup
     /// holds secrets and has to be kept private.
     /// </summary>
     /// <param name="relativePath">The path inside <c>save/</c>, with forward slashes.</param>
     /// <returns><c>true</c> if the file is left out.</returns>
-    public static bool IsLeftOutOfBackup(string relativePath)
+    public static bool IsLeftOutOfBackup(string relativePath) =>
+        IsLeftOutOfBackup(relativePath, saveDirectory: null, signingKeyFilePath: null);
+
+    /// <summary>
+    /// Whether a file inside <c>save/</c> stays out of backups and restores, including any custom private signing key
+    /// referenced by <c>HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE</c> when that path sits inside <paramref name="saveDirectory"/>.
+    /// </summary>
+    /// <param name="relativePath">The path inside <c>save/</c>, with forward or back slashes.</param>
+    /// <param name="saveDirectory">Optional <c>save/</c> directory to resolve <c>HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE</c> against.</param>
+    /// <param name="signingKeyFilePath">Optional explicit override of <c>HNMO_CLIENT_UPDATE_SIGNING_KEY_FILE</c>.</param>
+    /// <returns><c>true</c> if the file is left out.</returns>
+    public static bool IsLeftOutOfBackup(string relativePath, string? saveDirectory, string? signingKeyFilePath = null)
     {
         var rel = relativePath.Replace('\\', '/');
-        return rel.StartsWith("backups/", StringComparison.OrdinalIgnoreCase)
+        if (rel.StartsWith("backups/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("logs/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("database/", StringComparison.OrdinalIgnoreCase)
             || rel.StartsWith("updates/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("client-update/", StringComparison.OrdinalIgnoreCase)
+            || rel.StartsWith("restore-snapshots/", StringComparison.OrdinalIgnoreCase)
             || rel.Equals(HostSetupTokenFileName, StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".pid", StringComparison.OrdinalIgnoreCase)
             || rel.EndsWith(".lock", StringComparison.OrdinalIgnoreCase)
-            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase);
+            || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var keySetting = signingKeyFilePath ?? Environment.GetEnvironmentVariable(ClientUpdateSigningKeyFileVariableName);
+        if (string.IsNullOrWhiteSpace(keySetting) || string.IsNullOrWhiteSpace(saveDirectory))
+        {
+            return false;
+        }
+
+        try
+        {
+            var fullSaveDir = Path.GetFullPath(saveDirectory);
+            var trimmed = keySetting.Trim();
+            var keyFull = Path.IsPathRooted(trimmed)
+                ? Path.GetFullPath(trimmed)
+                : Path.GetFullPath(Path.Combine(fullSaveDir, trimmed));
+            var savePrefix = fullSaveDir.EndsWith(Path.DirectorySeparatorChar)
+                ? fullSaveDir
+                : fullSaveDir + Path.DirectorySeparatorChar;
+            if (keyFull.StartsWith(savePrefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            {
+                var keyRel = Path.GetRelativePath(fullSaveDir, keyFull).Replace('\\', '/');
+                return PathComparer.Equals(rel, keyRel);
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
+        {
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -197,8 +262,66 @@ public static class ControlOperations
                 f.Name,
                 f.Length,
                 FormatSydneyTime(new DateTimeOffset(f.LastWriteTimeUtc, TimeSpan.Zero)),
-                BackupHasDatabaseDump(f.FullName)))
+                BackupHasDatabaseDump(f.FullName),
+                ReadBackupDatabases(f.FullName)))
             .ToArray();
+    }
+
+    /// <summary>The name of the small entry in a backup that lists its realm databases (i273).</summary>
+    public const string BackupContentsEntryName = "backup-contents.json";
+
+    /// <summary>
+    /// The realm databases in a database dump the backup takes: the names of its <c>-- HNMO_DB_BEGIN</c> sections, or
+    /// <c>hnmo</c> alone for a dump of one database (the format before Season 9 and Arena had their own).
+    /// </summary>
+    /// <param name="dumpPath">The dump file.</param>
+    /// <returns>The databases, in the dump's order.</returns>
+    public static IReadOnlyList<string> ReadDumpDatabases(string dumpPath)
+    {
+        const string Begin = "-- HNMO_DB_BEGIN ";
+        var names = new List<string>();
+        using (var reader = new StreamReader(dumpPath))
+        {
+            while (reader.ReadLine() is { } line)
+            {
+                if (line.StartsWith(Begin, StringComparison.Ordinal))
+                {
+                    var name = line[Begin.Length..].Trim();
+                    if (name.Length > 0 && !names.Contains(name, StringComparer.Ordinal))
+                    {
+                        names.Add(name);
+                    }
+                }
+            }
+        }
+
+        return names.Count > 0 ? names : ["hnmo"];
+    }
+
+    /// <summary>
+    /// The realm databases a backup holds, from its <see cref="BackupContentsEntryName"/>: empty without a database dump,
+    /// null when the backup is older than that entry or cannot be read.
+    /// </summary>
+    /// <param name="zipPath">The backup archive.</param>
+    /// <returns>The databases, or null when not recorded.</returns>
+    public static IReadOnlyList<string>? ReadBackupDatabases(string zipPath)
+    {
+        try
+        {
+            using var zip = ZipFile.OpenRead(zipPath);
+            var entry = zip.GetEntry(BackupContentsEntryName);
+            if (entry is null || entry.Length > 64 * 1024)
+            {
+                return null;
+            }
+
+            using var stream = entry.Open();
+            return JsonSerializer.Deserialize<BackupContents>(stream)?.Databases;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -229,17 +352,479 @@ public static class ControlOperations
     /// <exception cref="InstallIdChoiceRequiredException">The backup comes from another folder and no choice was given.</exception>
     public static string? RestoreBackupZip(string saveDirectory, string backupFileName, InstallIdChoice installId = InstallIdChoice.NotGiven)
     {
-        var zipPath = BackupPath(saveDirectory, backupFileName);
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
         using var zip = ZipFile.OpenRead(zipPath);
-        var origin = OriginOf(saveDirectory, zip);
+        var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+        if (dbEntry is null)
+        {
+            return null;
+        }
+
+        var restoredSqlPath = Path.Combine(fullSaveDir, "restore-database.sql");
+        dbEntry.ExtractToFile(restoredSqlPath, overwrite: true);
+        return restoredSqlPath;
+    }
+
+    /// <summary>
+    /// Restores <c>save/</c> files from a backup archive and passes a multi-pass stream opener for <c>database.sql</c>
+    /// directly from the archive without writing any plaintext SQL file to disk or buffering the dump in memory.
+    /// When <paramref name="externalSnapshotRunDirectory"/> is omitted, live <c>save/</c> files are automatically snapshotted
+    /// and rolled back cleanly on failure.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name inside <c>save/backups</c>.</param>
+    /// <param name="installId">The host's choice for a backup from another folder; ignored for one of this folder.</param>
+    /// <param name="onOpenDatabaseSql">Optional async handler given a factory to open sequential read streams for <c>database.sql</c>.</param>
+    /// <param name="externalSnapshotRunDirectory">Optional caller-owned snapshot directory covering both live saves and live databases.</param>
+    /// <returns><c>true</c> if <c>database.sql</c> was present and processed.</returns>
+    public static async Task<bool> RestoreBackupFilesAndStreamSqlAsync(
+        string saveDirectory,
+        string backupFileName,
+        InstallIdChoice installId = InstallIdChoice.NotGiven,
+        Func<Func<Stream>, Task>? onOpenDatabaseSql = null,
+        string? externalSnapshotRunDirectory = null)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        var origin = OriginOf(fullSaveDir, zip);
+        if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
+        {
+            throw new InstallIdChoiceRequiredException();
+        }
+
+        string? ownRunDir = null;
+        if (externalSnapshotRunDirectory is null)
+        {
+            ownRunDir = CreateRestoreSnapshotRunDirectory(fullSaveDir, out _);
+            SnapshotLiveSaveFiles(fullSaveDir, ownRunDir);
+        }
+
+        var failed = true;
+        var rolledBackCleanly = false;
+        try
+        {
+            var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+            if (dbEntry is null || onOpenDatabaseSql is null)
+            {
+                failed = false;
+                return false;
+            }
+
+            await onOpenDatabaseSql(dbEntry.Open).ConfigureAwait(false);
+            failed = false;
+            return true;
+        }
+        catch
+        {
+            if (ownRunDir is not null)
+            {
+                try
+                {
+                    RollbackLiveSaveFilesFromSnapshot(fullSaveDir, ownRunDir);
+                    rolledBackCleanly = true;
+                }
+                catch
+                {
+                }
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (ownRunDir is not null && (!failed || rolledBackCleanly))
+            {
+                try
+                {
+                    Directory.Delete(ownRunDir, recursive: true);
+                }
+                catch
+                {
+                }
+            }
+        }
+    }
+
+    /// <summary>Returns whether a backup archive contains a <c>database.sql</c> entry.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name.</param>
+    /// <returns><c>true</c> if <c>database.sql</c> is present.</returns>
+    public static bool BackupArchiveContainsDatabaseSql(string saveDirectory, string backupFileName)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        return zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Runs a read-only pass over <c>database.sql</c> inside a backup archive before any files or DBs are mutated.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="backupFileName">The backup archive file name.</param>
+    /// <param name="inspectAsync">Async inspector accepting a freshly opened read stream for <c>database.sql</c>.</param>
+    /// <returns><c>true</c> if <c>database.sql</c> was present and inspected.</returns>
+    public static async Task<bool> InspectBackupDatabaseSqlAsync(string saveDirectory, string backupFileName, Func<Func<Stream>, Task> inspectAsync)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var zipPath = BackupPath(fullSaveDir, backupFileName);
+        using var zip = ZipFile.OpenRead(zipPath);
+        var dbEntry = zip.Entries.FirstOrDefault(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
+        if (dbEntry is null)
+        {
+            return false;
+        }
+
+        await inspectAsync(dbEntry.Open).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>Creates a restricted run folder inside <c>save/restore-snapshots/</c>.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="runId">Receives the sanitized snapshot ID.</param>
+    /// <param name="restrictDirectory">Optional permission-restriction callback.</param>
+    /// <returns>Full path to the snapshot run directory.</returns>
+    public static string CreateRestoreSnapshotRunDirectory(string saveDirectory, out string runId, Action<string>? restrictDirectory = null)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var snapshotsRoot = Path.Combine(fullSaveDir, RestoreSnapshotDirectoryName);
+        Directory.CreateDirectory(snapshotsRoot);
+        restrictDirectory?.Invoke(snapshotsRoot);
+
+        runId = $"{DateTimeOffset.UtcNow:yyyyMMddTHHmmssfffZ}-{Guid.NewGuid():N}"[..27];
+        var runDir = Path.Combine(snapshotsRoot, runId);
+        Directory.CreateDirectory(runDir);
+        restrictDirectory?.Invoke(runDir);
+        return runDir;
+    }
+
+    /// <summary>Copies all currently backed-up live files inside <paramref name="saveDirectory"/> into <c>{runDirectory}/save/</c>.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="runDirectory">The run folder created by <see cref="CreateRestoreSnapshotRunDirectory"/>.</param>
+    /// <param name="restrictDirectory">Optional permission-restriction callback for created directories.</param>
+    /// <param name="restrictFile">Optional permission-restriction callback for copied files.</param>
+    /// <returns>Count of snapshotted live files.</returns>
+    public static int SnapshotLiveSaveFiles(
+        string saveDirectory,
+        string runDirectory,
+        Action<string>? restrictDirectory = null,
+        Action<string>? restrictFile = null)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var snapSaveDir = Path.Combine(runDirectory, "save");
+        Directory.CreateDirectory(snapSaveDir);
+        restrictDirectory?.Invoke(snapSaveDir);
+
+        var count = 0;
+        if (!Directory.Exists(fullSaveDir))
+        {
+            return 0;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
+            if (IsLeftOutOfBackup(rel, fullSaveDir))
+            {
+                continue;
+            }
+
+            var dest = Path.Combine(snapSaveDir, rel);
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+                restrictDirectory?.Invoke(destDir);
+            }
+
+            File.Copy(file, dest, overwrite: true);
+            restrictFile?.Invoke(dest);
+            count++;
+        }
+
+        return count;
+    }
+
+    /// <summary>
+    /// Restores live <c>save/</c> files atomically from <c>{runDirectory}/save/</c>, removing any files introduced after
+    /// the snapshot was taken while preserving excluded folders (<c>backups/</c>, <c>logs/</c>, <c>database/</c>, etc.).
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="runDirectory">The snapshot run folder.</param>
+    public static void RollbackLiveSaveFilesFromSnapshot(string saveDirectory, string runDirectory)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var snapSaveDir = Path.Combine(runDirectory, "save");
+        if (!Directory.Exists(snapSaveDir))
+        {
+            return;
+        }
+
+        if (Directory.Exists(fullSaveDir))
+        {
+            foreach (var currentFile in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories).ToList())
+            {
+                var rel = Path.GetRelativePath(fullSaveDir, currentFile).Replace('\\', '/');
+                if (IsLeftOutOfBackup(rel, fullSaveDir))
+                {
+                    continue;
+                }
+
+                File.Delete(currentFile);
+            }
+
+            foreach (var dir in Directory.EnumerateDirectories(fullSaveDir, "*", SearchOption.AllDirectories)
+                         .OrderByDescending(static d => d.Length))
+            {
+                var relDir = Path.GetRelativePath(fullSaveDir, dir).Replace('\\', '/') + "/";
+                if (IsLeftOutOfBackup(relDir, fullSaveDir))
+                {
+                    continue;
+                }
+
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, recursive: false);
+                }
+            }
+        }
+
+        foreach (var snapFile in Directory.EnumerateFiles(snapSaveDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(snapSaveDir, snapFile).Replace('\\', '/');
+            var dest = Path.Combine(fullSaveDir, rel);
+            var destDir = Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+            }
+
+            WriteWhole(dest, File.ReadAllBytes(snapFile));
+        }
+    }
+
+    /// <summary>Writes <c>snapshot-manifest.json</c> atomically inside <paramref name="runDirectory"/>.</summary>
+    /// <param name="runDirectory">The snapshot run directory.</param>
+    /// <param name="manifest">Manifest metadata.</param>
+    /// <param name="restrictFile">Optional permission-restriction callback.</param>
+    public static void WriteRestoreSnapshotManifest(string runDirectory, RestoreSnapshotManifest manifest, Action<string>? restrictFile = null)
+    {
+        var manifestPath = Path.Combine(runDirectory, RestoreSnapshotManifestFileName);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(manifest));
+        WriteWhole(manifestPath, bytes);
+        restrictFile?.Invoke(manifestPath);
+    }
+
+    /// <summary>Reads <c>snapshot-manifest.json</c> from a snapshot directory if valid.</summary>
+    /// <param name="runDirectory">The snapshot run directory.</param>
+    /// <returns>The parsed manifest or <c>null</c>.</returns>
+    public static RestoreSnapshotManifest? TryReadRestoreSnapshotManifest(string runDirectory)
+    {
+        var manifestPath = Path.Combine(runDirectory, RestoreSnapshotManifestFileName);
+        if (!File.Exists(manifestPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<RestoreSnapshotManifest>(File.ReadAllText(manifestPath), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Resolves a validated snapshot folder inside <c>save/restore-snapshots</c>, returning <c>null</c> on invalid ID or traversal attempt.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="snapshotId">Requested snapshot identifier.</param>
+    /// <returns>Full path to the existing snapshot folder, or <c>null</c>.</returns>
+    public static string? ResolveRestoreSnapshotDirectory(string saveDirectory, string? snapshotId)
+    {
+        if (string.IsNullOrWhiteSpace(snapshotId))
+        {
+            return null;
+        }
+
+        var trimmed = snapshotId.Trim();
+        if (trimmed.Length is < 1 or > 80 || trimmed.Any(static c => !(char.IsLetterOrDigit(c) || c == '-' || c == '_')))
+        {
+            return null;
+        }
+
+        var root = Path.GetFullPath(Path.Combine(saveDirectory, RestoreSnapshotDirectoryName));
+        var candidate = Path.GetFullPath(Path.Combine(root, trimmed));
+        var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        if (!candidate.StartsWith(rootPrefix, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return Directory.Exists(candidate) ? candidate : null;
+    }
+
+    /// <summary>
+    /// Prunes stale temp streams (<c>stream-*.sql.gz</c>), completed snapshots, and empty unreferenced snapshot folders,
+    /// then lists remaining incomplete crash-recovery snapshots newest first.
+    /// </summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="activeRunId">Currently running restore ID to leave untouched.</param>
+    /// <param name="pruneTempStreams">True only when no restore is in flight.</param>
+    /// <returns>Remaining incomplete snapshots sorted newest first.</returns>
+    public static IReadOnlyList<RestoreSnapshotInfo> PruneAndListPendingRestoreSnapshots(
+        string saveDirectory,
+        string? activeRunId = null,
+        bool pruneTempStreams = true)
+    {
+        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        var root = Path.Combine(fullSaveDir, RestoreSnapshotDirectoryName);
+        if (!Directory.Exists(root))
+        {
+            return [];
+        }
+
+        if (pruneTempStreams)
+        {
+            foreach (var tempFile in Directory.EnumerateFiles(root, "stream-*.sql.gz", SearchOption.TopDirectoryOnly).ToList())
+            {
+                try
+                {
+                    File.Delete(tempFile);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        var pending = new List<RestoreSnapshotInfo>();
+        foreach (var dir in Directory.EnumerateDirectories(root, "*", SearchOption.TopDirectoryOnly).ToList())
+        {
+            var id = Path.GetFileName(dir);
+            if (!string.IsNullOrEmpty(activeRunId) && string.Equals(id, activeRunId, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var manifest = TryReadRestoreSnapshotManifest(dir);
+            if (manifest is not null && string.Equals(manifest.State, "completed", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    Directory.Delete(dir, recursive: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+
+                continue;
+            }
+
+            var saveSubdir = Path.Combine(dir, "save");
+            var hasSaveDir = Directory.Exists(saveSubdir) && Directory.EnumerateFiles(saveSubdir, "*", SearchOption.AllDirectories).Any();
+            var dbFiles = FindSnapshotDatabaseFiles(dir);
+            var hasAnyFile = hasSaveDir || dbFiles.Count > 0 || Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Any();
+            if (manifest is null && !hasAnyFile)
+            {
+                if (pruneTempStreams)
+                {
+                    try
+                    {
+                        Directory.Delete(dir, recursive: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                    }
+                }
+
+                continue;
+            }
+
+            var createdUtc = manifest?.CreatedUtc ?? Directory.GetCreationTimeUtc(dir);
+            var dbs = manifest?.Databases is { Count: > 0 } ? manifest.Databases : dbFiles;
+            var canRollback = IsRollbackEligibleManifest(manifest);
+            pending.Add(new RestoreSnapshotInfo(
+                id,
+                FormatSydneyTime(createdUtc),
+                createdUtc,
+                manifest?.BackupFileName,
+                manifest?.HasSaveFiles ?? hasSaveDir,
+                dbs,
+                manifest?.PreExistingDatabases ?? dbs,
+                manifest?.TargetDatabases ?? dbs,
+                canRollback,
+                manifest?.State));
+        }
+
+        return pending.OrderByDescending(static p => p.CreatedUtc).ToList();
+    }
+
+    /// <summary>Returns whether a snapshot manifest represents an interrupted restore eligible for rollback.</summary>
+    /// <param name="manifest">Parsed snapshot manifest, or <c>null</c> when missing or corrupt.</param>
+    /// <returns><c>true</c> only when <paramref name="manifest"/> exists with <c>State == "in-progress"</c>.</returns>
+    public static bool IsRollbackEligibleManifest(RestoreSnapshotManifest? manifest) =>
+        manifest is not null && string.Equals(manifest.State, "in-progress", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Safely removes a leftover snapshot directory.</summary>
+    /// <param name="saveDirectory">The <c>save/</c> directory.</param>
+    /// <param name="snapshotId">Snapshot ID.</param>
+    /// <returns><c>true</c> if removed.</returns>
+    public static bool DiscardRestoreSnapshot(string saveDirectory, string snapshotId)
+    {
+        var dir = ResolveRestoreSnapshotDirectory(saveDirectory, snapshotId);
+        if (dir is null)
+        {
+            return false;
+        }
+
+        Directory.Delete(dir, recursive: true);
+        return true;
+    }
+
+    private static IReadOnlyList<string> FindSnapshotDatabaseFiles(string runDirectory)
+    {
+        var result = new List<string>();
+        foreach (var sub in new[] { Path.Combine(runDirectory, "db"), runDirectory })
+        {
+            if (!Directory.Exists(sub))
+            {
+                continue;
+            }
+
+            foreach (var file in Directory.EnumerateFiles(sub, "*.sql.gz", SearchOption.TopDirectoryOnly))
+            {
+                var name = Path.GetFileName(file);
+                if (name.StartsWith("stream-", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var dbName = name[..^".sql.gz".Length];
+                if (!result.Contains(dbName, StringComparer.Ordinal))
+                {
+                    result.Add(dbName);
+                }
+            }
+        }
+
+        return result;
+    }
+
+    private static ZipArchiveEntry? RestoreBackupFilesCore(
+        string fullSaveDir,
+        string backupFileName,
+        InstallIdChoice installId,
+        ZipArchive zip)
+    {
+        var origin = OriginOf(fullSaveDir, zip);
         if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
         {
             throw new InstallIdChoiceRequiredException();
         }
 
         var takeIdentity = !origin.FromOtherFolder || installId == InstallIdChoice.TakeBackup;
-        string? restoredSqlPath = null;
-        var fullSaveDir = Path.GetFullPath(saveDirectory);
+        ZipArchiveEntry? databaseEntry = null;
         var identity = IdentityEntries(fullSaveDir, zip);
         foreach (var entry in zip.Entries)
         {
@@ -250,8 +835,7 @@ public static class ControlOperations
 
             if (entry.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase))
             {
-                restoredSqlPath = Path.Combine(fullSaveDir, "restore-database.sql");
-                entry.ExtractToFile(restoredSqlPath, overwrite: true);
+                databaseEntry = entry;
                 continue;
             }
 
@@ -260,7 +844,7 @@ public static class ControlOperations
                 continue;
             }
 
-            if (IsLeftOutOfBackup(rel))
+            if (IsLeftOutOfBackup(rel, fullSaveDir))
             {
                 // Older backups held the updater's folder; restoring it would overwrite the running update helper.
                 continue;
@@ -301,7 +885,7 @@ public static class ControlOperations
         }
 
         WriteRestoreLog(fullSaveDir, backupFileName, origin, installId);
-        return restoredSqlPath;
+        return databaseEntry;
     }
 
     /// <summary>

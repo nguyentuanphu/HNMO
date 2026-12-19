@@ -276,6 +276,149 @@ public sealed class HostOverviewServiceTests
             => Task.FromResult(respond(request));
     }
 
+    /// <summary>Disabled Season 6.3 never triggers a missing-server problem and routes HostAddresses to Season 9.</summary>
+    [Test]
+    public void DisabledSeasonSixIsNotReportedAsProblemAndRoutesAddressesToSeasonNine()
+    {
+        var s9Solo = new HostSettings { AdminPort = 8095, PublicAddress = "localhost", WebPort = 8080, SeasonSixEnabled = false, SeasonNineEnabled = true };
+        var addresses = HostAddresses.From(s9Solo, null);
+        Assert.That(addresses.AdminUrl, Is.EqualTo("http://127.0.0.1:8096/"));
+
+        var overview = new HostOverview(
+            true,
+            true,
+            [new HostSeasonState("s6", false, false), new HostSeasonState("s9", true, true), new HostSeasonState("arena", false, false)],
+            0,
+            TimeSpan.Zero,
+            addresses,
+            new LicenseStatusInfo(10, "ok", "m", "license.hnmo", false),
+            FolderSeatStatus.Off,
+            "1.0.8",
+            null,
+            []);
+        Assert.That(HostOverviewService.Problems(overview, []), Is.Empty);
+    }
+
+    /// <summary>On Season 9 solo, LoadAsync probes GetPrimaryConnectServerPort() (ConnectServerPort + 100) rather than closed S6 port.</summary>
+    [Test]
+    public async Task LoadAsync_ProbesPrimaryConnectServerPortOnSeasonNineSoloAsync()
+    {
+        using var dbListener = new TcpListener(IPAddress.Loopback, 0);
+        dbListener.Start();
+        var dbPort = ((IPEndPoint)dbListener.LocalEndpoint).Port;
+
+        var (s6Port, s9Listener) = AllocateClosedBasePortWithOpenOffset(HnmoSeasonInstance.SeasonNinePortOffset);
+        using var _ = s9Listener;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = dbPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+            };
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], null, CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.DatabaseUp, Is.True);
+                Assert.That(overview.ConnectServerUp, Is.True);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("connect server", StringComparison.OrdinalIgnoreCase)), Is.False);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies N4 (pending 1.0.7 Arena auto-disable notice) and Owner 19:05 (active shared-account DB outage banner)
+    /// are exposed by <see cref="HostOverviewService.LoadAsync"/> cleanly and clear on save/recovery.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task LoadAsync_ExposesPendingArenaAutoDisableNoticeAndSharedAccountOutageAsync()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-n4-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(dir);
+        var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
+        try
+        {
+            const string legacyJson = """{"SeasonSixEnabled":true,"ArenaEnabled":true,"AdminPort":59200,"ConnectServerPort":59210}""";
+            await File.WriteAllTextAsync(settingsPath, legacyJson).ConfigureAwait(false);
+            var settings = HostSettingsStore.LoadOrMigrate(settingsPath, Path.Combine(dir, "missing.json"), Path.Combine(dir, "missing.xml"));
+
+            HNMO.Persistence.SharedAccountHealth.RecordOutage(new TimeoutException("pg down"));
+            HNMO.Persistence.SharedAccountHealth.RecordLoginCaseConflicts("localhost:5432/hnmo", ["Test1", "test1"], 1);
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.ArenaDisabledByRuleNotice, Is.True);
+                Assert.That(overview.SharedAccountOutage, Is.Not.Null);
+                Assert.That(overview.SharedAccountOutage!.Detail, Is.EqualTo(nameof(TimeoutException)));
+                Assert.That(overview.AccountLoginCaseConflicts, Is.Not.Null);
+                Assert.That(overview.AccountLoginCaseConflicts!.ClashingLogins, Is.EquivalentTo(new[] { "Test1", "test1" }));
+                Assert.That(overview.Problems.Any(p => p.Link == "accounts" && p.TextEn.Contains("2 accounts", StringComparison.Ordinal)), Is.True);
+                Assert.That(File.ReadAllText(settingsPath), Is.EqualTo(legacyJson));
+            });
+
+            HostSettingsStore.Save(settingsPath, settings);
+            HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            HNMO.Persistence.SharedAccountHealth.ClearAllLoginCaseConflicts();
+            var cleared = await service.LoadAsync([], string.Empty).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(cleared.ArenaDisabledByRuleNotice, Is.False);
+                Assert.That(cleared.SharedAccountOutage, Is.Null);
+                Assert.That(cleared.AccountLoginCaseConflicts, Is.Null);
+            });
+        }
+        finally
+        {
+            HNMO.Persistence.SharedAccountHealth.RecordSuccess();
+            HNMO.Persistence.SharedAccountHealth.ClearAllLoginCaseConflicts();
+            Directory.Delete(dir, true);
+        }
+    }
+
+    private static (int BasePort, TcpListener OffsetListener) AllocateClosedBasePortWithOpenOffset(int offset)
+    {
+        for (var candidate = 25000; candidate < 55000; candidate += 200)
+        {
+            TcpListener? baseProbe = null;
+            TcpListener? offsetListener = null;
+            try
+            {
+                baseProbe = new TcpListener(IPAddress.Loopback, candidate);
+                baseProbe.Start();
+                offsetListener = new TcpListener(IPAddress.Loopback, candidate + offset);
+                offsetListener.Start();
+                baseProbe.Stop();
+                return (candidate, offsetListener);
+            }
+            catch (SocketException)
+            {
+                baseProbe?.Stop();
+                offsetListener?.Stop();
+            }
+        }
+
+        throw new InvalidOperationException("No free port pair found for ConnectServer probe test.");
+    }
+
     private sealed class RecordingLoggerProvider : ILoggerProvider
     {
         public ConcurrentQueue<(LogLevel Level, string Message)> Messages { get; } = new();
@@ -301,5 +444,25 @@ public sealed class HostOverviewServiceTests
                 }
             }
         }
+    }
+
+    private sealed class StubHostSettingsService(string settingsPath, HostSettings settings) : IHostSettingsService
+    {
+        public string SettingsFilePath => settingsPath;
+
+        public HostSettings Load() => settings;
+
+        public IReadOnlyList<string> Validate(HostSettings value, IReadOnlySet<int>? currentlyBoundPorts = null) => [];
+
+        public Task SaveAsync(HostSettings value, string? newDatabasePassword, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public LicenseStatusInfo GetLicenseStatus(string? configuredPath) => new(10, "Default license", "TEST-MACHINE", "license.hnmo", false);
+
+        public Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default) => Task.FromResult("license.hnmo");
+    }
+
+    private sealed class StubHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new();
     }
 }

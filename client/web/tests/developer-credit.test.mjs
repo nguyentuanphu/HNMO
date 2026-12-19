@@ -105,32 +105,34 @@ test('website-shell.css defines non-overridable !important rules for #hnmo-dev-c
   }
 });
 
-test('starting.html renders EN/VI credit footer and updates it on language toggle without innerHTML', () => {
+test('starting.html renders EN/VI credit footer and startingPage.ts updates it on language toggle without innerHTML', () => {
   const html = fs.readFileSync(path.join(webRoot, 'public', 'starting.html'), 'utf8');
+  const script = fs.readFileSync(path.join(webRoot, 'src', 'startingPage.ts'), 'utf8');
   assert.match(html, /<footer[^>]*id="hnmo-dev-credit"[^>]*class="[^"]*\bhnmo-dev-credit\b[^"]*"[^>]*>/);
   assert.ok(html.includes(EN_CREDIT), 'starting.html missing EN credit');
-  assert.ok(html.includes(VI_CREDIT), 'starting.html missing VI credit');
-  assert.match(html, /credit:\s*['"]Powered by HNMO, developed by HenryN/);
-  assert.match(html, /credit:\s*['"]Vận hành bởi HNMO, phát triển bởi HenryN/);
+  assert.ok(script.includes(EN_CREDIT), 'startingPage.ts missing EN credit');
+  assert.ok(script.includes(VI_CREDIT), 'startingPage.ts missing VI credit');
+  assert.match(script, /credit:\s*['"]Powered by HNMO, developed by HenryN/);
+  assert.match(script, /credit:\s*['"]Vận hành bởi HNMO, phát triển bởi HenryN/);
   assert.doesNotMatch(html, /innerHTML/);
+  assert.doesNotMatch(script, /innerHTML/);
 });
 
 test('control.html and control-recovery.html render EN/VI credit with "developed by HenryN"', () => {
   const control = fs.readFileSync(path.join(webRoot, 'public', 'control.html'), 'utf8');
-  assert.match(control, /<footer[^>]*id="hnmo-dev-credit"[^>]*data-copy="ctrlFooter"[^>]*>/);
+  const controlScript = fs.readFileSync(path.join(webRoot, 'src', 'controlPage.ts'), 'utf8');
+  assert.match(control, /<footer[^>]*id="hnmo-dev-credit"[^>]*>/);
+  assert.match(control, /id="controlFooterCredit"[^>]*data-copy="ctrlCredit"/);
   assert.ok(control.includes(EN_CREDIT), 'control.html missing EN credit');
-  assert.ok(control.includes(VI_CREDIT), 'control.html missing VI credit');
+  assert.ok(controlScript.includes(EN_CREDIT), 'controlPage.ts missing EN credit');
+  assert.ok(controlScript.includes(VI_CREDIT), 'controlPage.ts missing VI credit');
 
   const recovery = fs.readFileSync(path.join(webRoot, 'public', 'control-recovery.html'), 'utf8');
+  const recoveryScript = fs.readFileSync(path.join(webRoot, 'src', 'controlRecoveryPage.ts'), 'utf8');
   assert.match(recovery, /<footer[^>]*id="hnmo-dev-credit"[^>]*>/);
   assert.ok(recovery.includes(EN_CREDIT), 'control-recovery.html missing EN credit');
-  assert.ok(recovery.includes(VI_CREDIT), 'control-recovery.html missing VI credit');
-  const script = recovery.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const stringsMatch = script.match(/const strings = (\{[\s\S]*?\n\});/);
-  assert.ok(stringsMatch, 'control-recovery.html missing strings table');
-  const stringsObj = runInNewContext(`(${stringsMatch[1]})`);
-  assert.ok(stringsObj.en.credit.includes(EN_CREDIT));
-  assert.ok(stringsObj.vi.credit.includes(VI_CREDIT));
+  assert.ok(recoveryScript.includes(EN_CREDIT), 'controlRecoveryPage.ts missing EN credit');
+  assert.ok(recoveryScript.includes(VI_CREDIT), 'controlRecoveryPage.ts missing VI credit');
 });
 
 test('calculator.ts updates documentElement.lang and serverSelectWindow.ts binds EN/VI developer_credit', () => {

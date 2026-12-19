@@ -223,19 +223,44 @@
 #realm_tabs {
 	display: flex;
 	flex-direction: row;
+	flex-wrap: wrap;
 	gap: 6rem;
 	margin-bottom: 6rem;
 }
 .realm-tab-btn {
-	padding: 3rem 8rem;
-	background-color: #1a1a1a;
-	color: token(text-primary);
+	width: 108rem;
+	height: 26rem;
+	line-height: 26rem;
+	text-align: center;
+	white-space: nowrap;
+	padding: 0;
+	background-color: transparent;
+	border-width: 0;
+	decorator: image(legacy-server-group-idle);
+	color: token(text-dim);
+	font-size: 11rem;
 	pointer-events: auto;
 	cursor: pointer;
 	click-sound: select;
 }
+.realm-tab-btn:hover {
+	decorator: image(legacy-server-group-hover);
+	color: token(text-primary);
+}
+.realm-tab-btn:active {
+	decorator: image(legacy-server-group-pressed);
+	color: token(text-dim);
+}
 .realm-tab-btn.checked {
-	background-color: #4a3a18;
+	decorator: image(legacy-server-group-selected);
+	color: #ffd875;
+}
+.realm-tab-btn.checked:hover {
+	decorator: image(legacy-server-group-selected);
+	color: token(text-primary);
+}
+.realm-tab-btn.checked:active {
+	decorator: image(legacy-server-group-pressed);
 	color: #ffd875;
 }
 .realm-tab-btn.disabled {

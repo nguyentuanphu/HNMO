@@ -34,7 +34,8 @@ public sealed class WebsiteJewelBankController(
     IDataSource<GameConfiguration> gameConfigurationSource,
     ILoginServer loginServer,
     IServerProvider serverProvider,
-    ILogger<WebsiteJewelBankController> logger) : ControllerBase
+    ILogger<WebsiteJewelBankController> logger,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Gets public Jewel Bank rules.</summary>
     /// <returns>Plain-ASCII JSON.</returns>
@@ -67,7 +68,7 @@ public sealed class WebsiteJewelBankController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -90,7 +91,7 @@ public sealed class WebsiteJewelBankController(
 
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using var context = persistence.CreateNewPlayerContext(configuration);
-        if (await AuthenticateAsync(context, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
+        if (await this.AuthenticateAsync(context, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } account)
         {
             return this.Unauthorized(new { error = "login" });
         }
@@ -178,7 +179,7 @@ public sealed class WebsiteJewelBankController(
         var configuration = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
         using (var check = persistence.CreateNewPlayerContext(configuration))
         {
-            if (await AuthenticateAsync(check, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } checkedAccount)
+            if (await this.AuthenticateAsync(check, configuration, request.LoginName, request.Password, cancellationToken).ConfigureAwait(false) is not { } checkedAccount)
             {
                 return this.Unauthorized(new { error = "login" });
             }
@@ -277,16 +278,8 @@ public sealed class WebsiteJewelBankController(
         }
     }
 
-    private static async Task<Account?> AuthenticateAsync(IPlayerContext context, string? loginName, string? password, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrEmpty(password) || loginName.Length > 10 || password.Length > 20)
-        {
-            return null;
-        }
-
-        var account = await context.GetAccountByLoginNameAsync(loginName.Trim(), password, cancellationToken).ConfigureAwait(false);
-        return account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned ? null : account;
-    }
+    private ValueTask<Account?> AuthenticateAsync(IPlayerContext context, GameConfiguration configuration, string? loginName, string? password, CancellationToken cancellationToken)
+        => WebsiteSharedAccountAuth.AuthenticateRealmAccountAsync(persistence, sharedPersistence, context, configuration, loginName, password, cancellationToken);
 
     private async Task<string> SerializeAccountResponseAsync(
         JewelBankEngine engine,

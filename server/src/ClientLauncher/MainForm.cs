@@ -1273,6 +1273,8 @@ public partial class MainForm : Form
 
     private async Task RefreshServerDetailsAsync(SavedServerEntry entry, bool saveCatalog)
     {
+        ServerCatalog.SynchronizeSelectedSeasonPort(entry);
+        var initialPort = entry.Port;
         entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
         var fetchedLive = false;
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
@@ -1283,19 +1285,7 @@ public partial class MainForm : Form
                 if (live is not null)
                 {
                     fetchedLive = true;
-                    entry.ServerId = string.IsNullOrWhiteSpace(live.ServerId) ? entry.ServerId : live.ServerId;
-                    entry.Name = live.Name;
-                    entry.Description = live.Description;
-                    entry.News = live.News;
-                    entry.Notices = live.Notices;
-                    entry.Theme = live.Theme;
-                    entry.Support = live.Support;
-                    entry.Status = live.Status;
-                    entry.MaintenanceNote = live.MaintenanceNote;
-                    entry.PlayersOnline = live.PlayersOnline;
-                    entry.ServerVersion = live.ServerVersion;
-                    entry.LogoUrl = live.LogoUrl;
-                    entry.Seasons = live.Seasons;
+                    ServerCatalog.ApplyLauncherInfo(entry, live);
                 }
             }
             catch (Exception)
@@ -1317,6 +1307,11 @@ public partial class MainForm : Form
             }
         }
 
+        if (entry.Port != initialPort)
+        {
+            entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+        }
+
         if (saveCatalog)
         {
             ServerCatalog.Save(this._servers);
@@ -1327,6 +1322,23 @@ public partial class MainForm : Form
         if (!string.IsNullOrWhiteSpace(entry.LogoUrl))
         {
             _ = this.LoadServerLogoAsync(entry);
+        }
+    }
+
+    private async Task RefreshServerPingAsync(SavedServerEntry entry)
+    {
+        var measuredPort = entry.Port;
+        var pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort).ConfigureAwait(true);
+        if (this.IsDisposed || entry.Port != measuredPort)
+        {
+            return;
+        }
+
+        entry.PingMs = pingMs;
+        ServerCatalog.Save(this._servers);
+        if (this.SelectedServer == entry)
+        {
+            this.BindSelectedServer();
         }
     }
 
@@ -1959,7 +1971,7 @@ public partial class MainForm : Form
             ? s.Seasons
             : BuildOfflineFallbackSeasons(s?.Port ?? 44406);
 
-        var selectedId = string.IsNullOrWhiteSpace(s?.SelectedSeason) ? seasons[0].Id : s!.SelectedSeason;
+        var selectedId = s is not null ? ServerCatalog.ResolvePreferredSeason(s).SeasonId : seasons[0].Id;
         foreach (var season in seasons)
         {
             var isSelected = string.Equals(season.Id, selectedId, StringComparison.OrdinalIgnoreCase);
@@ -1993,8 +2005,13 @@ public partial class MainForm : Form
         }
 
         s.SelectedSeason = season.Id;
+        var portChanged = ServerCatalog.SynchronizeSelectedSeasonPort(s);
         ServerCatalog.Save(this._servers);
         this.RebuildRealmChips(s);
+        if (portChanged)
+        {
+            _ = this.RefreshServerPingAsync(s);
+        }
     }
 
     private void ApplyLocalization()
@@ -2615,14 +2632,15 @@ public partial class MainForm : Form
             return;
         }
 
+        ServerCatalog.SynchronizeSelectedSeasonPort(s);
         var port = s.Port;
-        var availableSeasons = s.Seasons.Count > 0
-            ? s.Seasons
-            : BuildOfflineFallbackSeasons(s.Port);
-        var matched = availableSeasons.FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
-        if (matched is not null)
+        if (s.Seasons.Count == 0)
         {
-            port = matched.Port;
+            var matched = BuildOfflineFallbackSeasons(s.Port).FirstOrDefault(x => string.Equals(x.Id, s.SelectedSeason, StringComparison.OrdinalIgnoreCase));
+            if (matched is not null)
+            {
+                port = matched.Port;
+            }
         }
 
         if (!this._servers.Contains(s))
@@ -2662,7 +2680,7 @@ public partial class MainForm : Form
             return;
         }
 
-        var season = string.IsNullOrWhiteSpace(this._selectedServer.SelectedSeason) ? "s6" : this._selectedServer.SelectedSeason;
+        var season = ServerCatalog.ResolvePreferredSeason(this._selectedServer).SeasonId;
         var target = $"{url.TrimEnd('/')}/account.html?from=launcher&season={Uri.EscapeDataString(season)}";
         this.OpenUrlForUser(target);
     }

@@ -8,6 +8,7 @@ using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
+using HNMO.GameLogic.PlayerActions.Quests;
 using HNMO.Network;
 using HNMO.Network.Packets;
 using HNMO.Network.Packets.ServerToClient;
@@ -151,24 +152,40 @@ public static class QuestStructExtensions
 
     private static void AssignTo(this QuestItemRequirement itemRequirement, QuestConditionRef condition, RemotePlayer player)
     {
+        PrepareItemConditionData(itemRequirement, condition.RequiredItemData, player, out var requiredCount, out var currentCount, out var requirementId);
         condition.Type = ConditionType.Item;
-        condition.RequiredCount = (uint)itemRequirement.MinimumNumber;
-        condition.CurrentCount = (uint)(player.Inventory?.Items.Count(item => Equals(item.Definition, itemRequirement.Item)) ?? 0);
-        condition.RequirementId = itemRequirement.Item!.GetItemType();
-        var temporaryItem = new TemporaryItem { Definition = itemRequirement.Item };
-        temporaryItem.Durability = temporaryItem.GetMaximumDurabilityOfOnePiece();
-        player.ItemSerializer.SerializeItem(condition.RequiredItemData, temporaryItem);
+        condition.RequiredCount = requiredCount;
+        condition.CurrentCount = currentCount;
+        condition.RequirementId = requirementId;
     }
 
     private static void AssignTo(this QuestItemRequirement itemRequirement, QuestConditionExtendedRef condition, RemotePlayer player)
     {
+        PrepareItemConditionData(itemRequirement, condition.RequiredItemData, player, out var requiredCount, out var currentCount, out var requirementId);
         condition.Type = ConditionType.Item;
-        condition.RequiredCount = (uint)itemRequirement.MinimumNumber;
-        condition.CurrentCount = (uint)(player.Inventory?.Items.Count(item => Equals(item.Definition, itemRequirement.Item)) ?? 0);
-        condition.RequirementId = itemRequirement.Item!.GetItemType();
-        var temporaryItem = new TemporaryItem { Definition = itemRequirement.Item };
+        condition.RequiredCount = requiredCount;
+        condition.CurrentCount = currentCount;
+        condition.RequirementId = requirementId;
+    }
+
+    private static void PrepareItemConditionData(
+        QuestItemRequirement itemRequirement,
+        Span<byte> requiredItemData,
+        RemotePlayer player,
+        out uint requiredCount,
+        out uint currentCount,
+        out ushort requirementId)
+    {
+        requiredCount = (uint)itemRequirement.MinimumNumber;
+        currentCount = (uint)player.Inventory.GetMatchingItems(itemRequirement).Count();
+        requirementId = itemRequirement.Item!.GetItemType();
+        var temporaryItem = new TemporaryItem
+        {
+            Definition = itemRequirement.Item,
+            Level = itemRequirement.GetRequiredItemLevel() ?? 0,
+        };
         temporaryItem.Durability = temporaryItem.GetMaximumDurabilityOfOnePiece();
-        player.ItemSerializer.SerializeItem(condition.RequiredItemData, temporaryItem);
+        player.ItemSerializer.SerializeItem(requiredItemData, temporaryItem);
     }
 
     private static void AssignTo(this QuestMonsterKillRequirement killRequirement, QuestConditionRef condition, CharacterQuestState questState)

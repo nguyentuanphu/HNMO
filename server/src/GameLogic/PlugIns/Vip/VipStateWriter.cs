@@ -6,6 +6,7 @@ namespace HNMO.GameLogic.PlugIns.Vip;
 
 using System.Text.Json;
 using HNMO.GameLogic.Attributes;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>Projects only safe account-owned display fields for the website and web-game window.</summary>
@@ -23,6 +24,8 @@ public static class VipStateWriter
     /// <param name="operationId">An optional account-bound operation being recovered.</param>
     /// <param name="status">The action outcome, if any.</param>
     /// <param name="rule">The quote refusal, if any.</param>
+    /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+    /// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>Safe JSON with no credential, private audit, account identifier or internal grant identifiers.</returns>
     public static async ValueTask<string> WriteAsync(
         VipConfiguration configuration,
@@ -33,8 +36,11 @@ public static class VipStateWriter
         DateTime nowUtc,
         Guid? operationId = null,
         string? status = null,
-        VipRuleResult? rule = null)
+        VipRuleResult? rule = null,
+        string? realm = null,
+        Func<TimeZoneInfo>? resolveTimeZone = null)
     {
+        var effectiveRealm = SharedCoinRealm.Resolve(realm);
         var active = await wallet.ReadActiveAsync(context, account, nowUtc).ConfigureAwait(false);
         VipWalletIntent? pending;
         lock (store.SyncRoot)
@@ -84,7 +90,7 @@ public static class VipStateWriter
                         offer.Days,
                         offer.Price,
                         coinType = offer.CoinType.ToString(),
-                        offerToken = VipOfferToken.Create(account.GetId(), level, offer, plan.PreviousUntilUtc),
+                        offerToken = VipOfferToken.Create(account.GetId(), level, offer, plan.PreviousUntilUtc, effectiveRealm),
                         level.ExperiencePercent,
                         level.ZenPercent,
                         level.DailyCoins,
@@ -94,14 +100,17 @@ public static class VipStateWriter
             }
         }
 
-        var hostZone = HNMO.Interfaces.HostSettings.CurrentTimeZone();
+        var hostZone = (resolveTimeZone ?? HNMO.Interfaces.HostSettings.CurrentTimeZone)();
+        var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
         var daily = await context.GetCashShopCoinGrantByReferenceAsync(VipDailyCoins.ReferenceFor(account.GetId(), nowUtc, hostZone)).ConfigureAwait(false);
-        var claimed = (daily?.AccountId == account.GetId() && VipDailyCoins.ReadReceipt(daily.Reason) is { } dailyProof && dailyProof.AccountId == account.GetId())
-            || await VipDailyCoins.FindRecentCrossZoneGrantAsync(context, account.GetId(), nowUtc, hostZone, default).ConfigureAwait(false) is not null;
+        var dailySettled = daily is not null && (!isSeparateRealm || daily.AppliedAt is not null);
+        var claimed = (dailySettled && daily?.AccountId == account.GetId() && VipDailyCoins.ReadReceipt(daily.Reason) is { } dailyProof && dailyProof.AccountId == account.GetId())
+            || await VipDailyCoins.FindRecentCrossZoneGrantAsync(context, account.GetId(), nowUtc, hostZone, default, excludeUnapplied: isSeparateRealm).ConfigureAwait(false) is not null;
         var legacy = active is null ? account.GetAccountAttributeValue(Stats.IsVip, nowUtc) : 0;
         var snapshot = new
         {
             enabled = configuration.Enabled,
+            realm = effectiveRealm,
             accountKey = account.LoginName,
             active = active is null ? null : new
             {
@@ -122,6 +131,7 @@ public static class VipStateWriter
                 levelId = pending.Plan.LevelId,
                 pending.Plan.Days,
                 offerToken = VipOfferToken.FromIntent(pending),
+                realm = SharedCoinRealm.Resolve(pending.Realm ?? effectiveRealm),
             },
             daily = new { available = active?.Intent.DailyCoins > 0 && !claimed, claimed },
             status,
