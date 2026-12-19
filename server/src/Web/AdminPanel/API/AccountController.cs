@@ -45,8 +45,15 @@ public class AccountController : ControllerBase
     [Authorize(AuthenticationSchemes = ApiKeyAuthenticationDefaults.ApiSchemes, Policy = AdminPolicies.AuthenticatedOperator)]
     public async Task<IActionResult> RegisterAsync([FromBody] AccountRegistration registration, CancellationToken cancellationToken)
     {
-        var result = await this._operations.CreateAsync(registration.LoginName, registration.Password, registration.EMail, cancellationToken).ConfigureAwait(false);
-        return result["status"]?.GetValue<string>() == "created" ? this.StatusCode(StatusCodes.Status201Created) : this.Conflict();
+        try
+        {
+            var result = await this._operations.CreateAsync(registration.LoginName, registration.Password, registration.EMail, cancellationToken).ConfigureAwait(false);
+            return result["status"]?.GetValue<string>() == "created" ? this.StatusCode(StatusCodes.Status201Created) : this.Conflict();
+        }
+        catch (AdminOperationException ex) when (ex.Kind == AdminOperationErrorKind.InvalidInput)
+        {
+            return this.BadRequest(new { error = ex.Message });
+        }
     }
 
     /// <summary>Reads the saved account snapshot without credentials.</summary>

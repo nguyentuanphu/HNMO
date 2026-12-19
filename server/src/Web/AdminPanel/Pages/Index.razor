@@ -57,6 +57,22 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
         }
     </div>
 }
+@if (this._showBannedWordsMigrationNotice)
+{
+    <div id="dashboard-banned-words-notice" class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" role="status">
+        <div>
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? "Quy tắc đặt tên 1.0.8: Bộ lọc từ bị cấm đã được bật cùng các từ khóa dành riêng cho quản trị (WholeOrPrefix/Substring)."
+                : "Name rules 1.0.8: The Banned Words Filter has been enabled with reserved admin/staff terms (WholeOrPrefix/Substring).")
+            <a class="alert-link ms-1" href="banned-words">
+                @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Xem hoặc tùy chỉnh" : "Review or customize")
+            </a>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" @onclick="this.DismissBannedWordsNoticeAsync">
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Đã hiểu" : "Dismiss")
+        </button>
+    </div>
+}
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />

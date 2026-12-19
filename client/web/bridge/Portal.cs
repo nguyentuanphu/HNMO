@@ -639,6 +639,11 @@ internal sealed class Portal(
         }
 
         var loginName = request.LoginName.Trim();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(loginName, "^[A-Za-z0-9]{3,10}$"))
+        {
+            return Results.Json(new { error = "The account name needs 3 to 10 ASCII letters or digits (A-Z, a-z, 0-9)." }, statusCode: 400);
+        }
+
         var welcomeReference = $"welcome-{loginName.ToLowerInvariant()}";
         using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, "api/accounts", new { loginName, password = request.Password, eMail = request.EMail }, apiKey), context.RequestAborted).ConfigureAwait(false);
         switch (response.StatusCode)
@@ -665,7 +670,8 @@ internal sealed class Portal(
 
                 return Results.Json(new { error = "That account name is taken." }, statusCode: 409);
             case HttpStatusCode.BadRequest:
-                return Results.Json(new { error = "The account name needs 3 to 10 characters and the password 3 to 20 (letters, digits and symbols, no spaces in the name)." }, statusCode: 400);
+                var apiError = await ReadApiErrorAsync(response, context.RequestAborted).ConfigureAwait(false);
+                return Results.Json(new { error = apiError ?? "The account name needs 3 to 10 ASCII letters or digits, and the password 3 to 20 characters." }, statusCode: 400);
             default:
                 logger.LogWarning("Registration failed: {Status} {Body}", response.StatusCode, await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false));
                 return Results.Json(new { error = "The game server didn't accept the registration. Ask the host to check the API key." }, statusCode: 502);
@@ -684,6 +690,39 @@ internal sealed class Portal(
 
         logger.LogInformation("Registered account {Account} from {Address}.", loginName, address);
         return Results.Json(new { created = true, coins = this.StartingCoinsText });
+    }
+
+    private static async Task<string?> ReadApiErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var key in new[] { "error", "detail", "message", "title" })
+                {
+                    if (doc.RootElement.TryGetProperty(key, out var prop) && prop.ValueKind == JsonValueKind.String)
+                    {
+                        var text = prop.GetString();
+                        if (!string.IsNullOrWhiteSpace(text))
+                        {
+                            return text;
+                        }
+                    }
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 
     // The host pastes the API key here once; only from this computer.
