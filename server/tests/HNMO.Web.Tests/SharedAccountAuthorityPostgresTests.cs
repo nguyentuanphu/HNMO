@@ -624,8 +624,8 @@ public sealed class SharedAccountAuthorityPostgresTests
         // Seed stale accounts directly in S9 and Classic realm DBs only (shared hnmo has NO matching account), plus absent everywhere.
         foreach (var (conn, provider, cfg, ghostName) in new[]
         {
-            (env.S9Conn, env.S9Provider, env.S9Config, "ghost_s9"),
-            (classicConn, classicProvider, classicConfig, "ghost_cls"),
+            (env.S9Conn, env.S9Provider, env.S9Config, "ghosts9"),
+            (classicConn, classicProvider, classicConfig, "ghostcls"),
         })
         {
             using var realmScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(conn));
@@ -639,14 +639,14 @@ public sealed class SharedAccountAuthorityPostgresTests
 
             var ticketStore = new WebLoginTicketStore();
             var (ghostTicket, _) = ticketStore.Issue(ghostName);
-            var (absentTicket, _) = ticketStore.Issue("no_such_user");
+            var (absentTicket, _) = ticketStore.Issue("nosuchusr");
 
             // 1. Password login with missing shared account (both stale local copy and completely absent): InvalidPassword.
             var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(provider, cfg, realmLoginServer, ghostName, "GhostPw1!").ConfigureAwait(false);
             Assert.That(stalePwOk, Is.False);
             Assert.That(stalePwRes, Is.EqualTo(LoginResult.InvalidPassword), $"Password login with missing shared account ({ghostName}) must return InvalidPassword.");
 
-            var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(provider, cfg, realmLoginServer, "no_such_user", "AnyPw1!").ConfigureAwait(false);
+            var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(provider, cfg, realmLoginServer, "nosuchusr", "AnyPw1!").ConfigureAwait(false);
             Assert.That(absentPwOk, Is.False);
             Assert.That(absentPwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login for absent shared account must return InvalidPassword.");
 
@@ -655,7 +655,7 @@ public sealed class SharedAccountAuthorityPostgresTests
             Assert.That(staleTicketOk, Is.False);
             Assert.That(staleTicketRes, Is.EqualTo(LoginResult.InvalidPassword), $"Ticket login with missing shared account ({ghostName}) must return InvalidPassword.");
 
-            var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(provider, cfg, realmLoginServer, "no_such_user", absentTicket, ticketStore).ConfigureAwait(false);
+            var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(provider, cfg, realmLoginServer, "nosuchusr", absentTicket, ticketStore).ConfigureAwait(false);
             Assert.That(absentTicketOk, Is.False);
             Assert.That(absentTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login for absent shared account must return InvalidPassword.");
             Assert.That(SharedAccountHealth.CurrentOutage, Is.Null, "Healthy shared DB missing-account lookup must not report a DB connection outage.");
@@ -691,14 +691,14 @@ public sealed class SharedAccountAuthorityPostgresTests
         var loginServer = new LoginServer();
         var writeOps = new AccountWriteOperations(classicProvider, ConfigSource(classicConfig), loginServer, executor);
 
-        await writeOps.CreateAsync("cls_hero", "ClsPw1!", "cls@test.local", CancellationToken.None).ConfigureAwait(false);
-        Assert.That(await CountAccountsAsync(env.SharedConn, "cls_hero").ConfigureAwait(false), Is.EqualTo(1));
+        await writeOps.CreateAsync("clshero", "ClsPw1!", "cls@test.local", CancellationToken.None).ConfigureAwait(false);
+        Assert.That(await CountAccountsAsync(env.SharedConn, "clshero").ConfigureAwait(false), Is.EqualTo(1));
 
         // Login succeeds and mirrors into hnmo_classic.
-        var (ok, _, res) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "cls_hero", "ClsPw1!").ConfigureAwait(false);
+        var (ok, _, res) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
         Assert.That(ok, Is.True);
         Assert.That(res, Is.EqualTo(LoginResult.Ok));
-        Assert.That(await CountAccountsAsync(classicConn, "cls_hero").ConfigureAwait(false), Is.EqualTo(1));
+        Assert.That(await CountAccountsAsync(classicConn, "clshero").ConfigureAwait(false), Is.EqualTo(1));
 
         // Shared outage refuses cached Classic login with ConnectionError; recovery restores Ok.
         var closedPort = FindFreeTcpPort();
@@ -718,17 +718,17 @@ public sealed class SharedAccountAuthorityPostgresTests
         try
         {
             var ticketStore = new WebLoginTicketStore();
-            var (clsTicket, _) = ticketStore.Issue("cls_hero");
-            var (downPwOk, _, downPwRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "cls_hero", "ClsPw1!").ConfigureAwait(false);
+            var (clsTicket, _) = ticketStore.Issue("clshero");
+            var (downPwOk, _, downPwRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
             Assert.That(downPwOk, Is.False);
             Assert.That(downPwRes, Is.EqualTo(LoginResult.ConnectionError));
 
-            var (downTkOk, _, downTkRes) = await this.AttemptTicketLoginAsync(classicProvider, classicConfig, loginServer, "cls_hero", clsTicket, ticketStore).ConfigureAwait(false);
+            var (downTkOk, _, downTkRes) = await this.AttemptTicketLoginAsync(classicProvider, classicConfig, loginServer, "clshero", clsTicket, ticketStore).ConfigureAwait(false);
             Assert.That(downTkOk, Is.False);
             Assert.That(downTkRes, Is.EqualTo(LoginResult.ConnectionError));
 
             SharedAccountStore.Current = env.SharedStore;
-            var (backOk, _, backRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "cls_hero", "ClsPw1!").ConfigureAwait(false);
+            var (backOk, _, backRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
             Assert.That(backOk, Is.True);
             Assert.That(backRes, Is.EqualTo(LoginResult.Ok));
         }
