@@ -5,6 +5,8 @@
 namespace HNMO.Web.AdminPanel.Operations;
 
 using System.Threading;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.Extensions.Logging;
@@ -16,7 +18,17 @@ using Microsoft.Extensions.Logging;
 /// <param name="logger">The operational logger.</param>
 /// <param name="auditSettings">The host-owned demo audit policy.</param>
 /// <param name="users">The admin users, to find the host of an install from before K3 (K3 gift check).</param>
-public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdminAuditRepository audit, AdminWriteSettings settings, ILogger<AdminOperationExecutor> logger, AdminAuditSettings auditSettings, IAdminUserRepository? users = null)
+/// <param name="featureGate">Optional unified feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+/// <param name="disabledFeatureLookup">Optional operation-to-disabled-feature resolver override (tests).</param>
+public sealed class AdminOperationExecutor(
+    IAdminOperationContext caller,
+    IAdminAuditRepository audit,
+    AdminWriteSettings settings,
+    ILogger<AdminOperationExecutor> logger,
+    AdminAuditSettings auditSettings,
+    IAdminUserRepository? users = null,
+    IHubFeatureGate? featureGate = null,
+    Func<string, string?>? disabledFeatureLookup = null)
 {
     /// <summary>Gets the underlying audit repository (K3 daily limit &amp; chain checks).</summary>
     internal IAdminAuditRepository Audit => audit;
@@ -99,6 +111,21 @@ public sealed class AdminOperationExecutor(IAdminOperationContext caller, IAdmin
         if (actor.Frontend == "mcp" && !AdminToolGroups.Allows(actor.AllowedToolGroups, operation))
         {
             throw new AdminOperationException("This tool is excluded by the API key's allowlist.", AdminOperationErrorKind.Forbidden);
+        }
+
+        var blockedFeature = disabledFeatureLookup?.Invoke(operation);
+        if (blockedFeature is null && FeaturePolicyMap.TryGetOperationFeatureId(operation, out var mappedFeature))
+        {
+            var effectiveGate = featureGate ?? HubFeatureGate.Default;
+            if (!effectiveGate.IsFeatureAllowed(mappedFeature))
+            {
+                blockedFeature = mappedFeature;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(blockedFeature))
+        {
+            throw new AdminOperationException($"This operation is disabled by feature policy ({blockedFeature}).", AdminOperationErrorKind.Forbidden);
         }
 
         if (actor.Frontend == "mcp" && settings.ReadOnly)

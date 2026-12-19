@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [Route("api/topup/")]
 [AllowAnonymous]
+[RequiresHubFeature("payments-vip:bank-topups", allowDisabledJsonOnAnonymousGet: true)]
 public class TopUpController : Controller
 {
     private readonly IPersistenceContextProvider _contextProvider;

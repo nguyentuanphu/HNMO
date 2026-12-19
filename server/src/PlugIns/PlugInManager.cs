@@ -10,6 +10,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
+using System.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Nito.Disposables.Internals;
@@ -38,7 +39,9 @@ public class PlugInManager
     private readonly ConcurrentDictionary<Type, ISet<Type>> _knownPlugInsPerInterfaceType = new();
     private readonly ConcurrentDictionary<Guid, Type> _activePlugIns = new();
     private readonly List<PlugInConfiguration> _observedConfigurations = new();
+    private readonly HashSet<Guid> _blockedByPolicy = new();
     private readonly System.Threading.Lock _activationLock = new();
+    private Func<Guid, bool>? _isPlugInAllowed;
     private object? _lastCreatedPlugIn;
 
     /// <summary>
@@ -49,6 +52,24 @@ public class PlugInManager
     /// <param name="serviceProvider">The service provider.</param>
     /// <param name="customConfigReferenceHandler">The reference handler for references in custom plugin configurations.</param>
     public PlugInManager(ICollection<PlugInConfiguration>? configurations, ILoggerFactory loggerFactory, IServiceProvider? serviceProvider, ReferenceHandler? customConfigReferenceHandler)
+        : this(configurations, loggerFactory, serviceProvider, customConfigReferenceHandler, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PlugInManager" /> class with an optional runtime feature-policy gate.
+    /// </summary>
+    /// <param name="configurations">The configurations.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="serviceProvider">The service provider.</param>
+    /// <param name="customConfigReferenceHandler">The reference handler for references in custom plugin configurations.</param>
+    /// <param name="isPlugInAllowed">Optional runtime gate returning <c>true</c> if a plugin GUID is permitted by current Hub policy.</param>
+    public PlugInManager(
+        ICollection<PlugInConfiguration>? configurations,
+        ILoggerFactory loggerFactory,
+        IServiceProvider? serviceProvider,
+        ReferenceHandler? customConfigReferenceHandler,
+        Func<Guid, bool>? isPlugInAllowed)
     {
         _ = typeof(Nito.AsyncEx.AsyncReaderWriterLock); // Ensure Nito.AsyncEx.Coordination is loaded so it will be available in proxy generation.
 
@@ -58,6 +79,7 @@ public class PlugInManager
         this._serviceContainer.AddService(typeof(ILoggerFactory), loggerFactory);
 
         this.CustomConfigReferenceHandler = customConfigReferenceHandler;
+        Volatile.Write(ref this._isPlugInAllowed, isPlugInAllowed);
 
         if (configurations is not null)
         {
@@ -93,6 +115,11 @@ public class PlugInManager
     /// Gets the reference handler for references in custom plugin configurations.
     /// </summary>
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether a runtime feature-policy gate delegate is currently attached.
+    /// </summary>
+    public bool HasRuntimePolicyGate => Volatile.Read(ref this._isPlugInAllowed) is not null;
 
     /// <summary>
     /// Gets the logger for generated plugin proxies.
@@ -218,20 +245,78 @@ public class PlugInManager
     public void DeactivatePlugIn(Type plugIn) => this.DeactivatePlugIn(plugIn.GUID);
 
     /// <summary>
-    /// Deactivates the plugin with the specified type id.
+    /// Sets or replaces the runtime feature-policy gate delegate and immediately reconciles active plugins.
     /// </summary>
-    /// <param name="plugInId">The plugin identifier.</param>
-    public void DeactivatePlugIn(Guid plugInId)
+    /// <param name="isPlugInAllowed">Predicate returning <c>true</c> if a plugin GUID is permitted by current runtime policy, or <c>null</c> to allow all configured plugins.</param>
+    public void SetRuntimePolicyGate(Func<Guid, bool>? isPlugInAllowed)
     {
+        Volatile.Write(ref this._isPlugInAllowed, isPlugInAllowed);
+        this.ApplyRuntimePolicy();
+    }
+
+    /// <summary>
+    /// Re-evaluates all active and policy-blocked plugins against the current runtime policy gate without modifying
+    /// persisted <see cref="PlugInConfiguration.IsActive"/> flags.
+    /// </summary>
+    public void ApplyRuntimePolicy()
+    {
+        List<Guid> toDeactivate = [];
+        List<(Type PlugInType, PlugInConfiguration? Config)> toActivate = [];
+
         lock (this._activationLock)
         {
-            if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+            foreach (var active in this._activePlugIns)
             {
-                this._activePlugIns.TryRemove(plugInId, out _);
-                this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                if (!this.IsPlugInAllowedByPolicy(active.Key))
+                {
+                    this._blockedByPolicy.Add(active.Key);
+                    toDeactivate.Add(active.Key);
+                }
+            }
+
+            foreach (var blockedId in this._blockedByPolicy.ToArray())
+            {
+                if (!this.IsPlugInAllowedByPolicy(blockedId))
+                {
+                    continue;
+                }
+
+                this._blockedByPolicy.Remove(blockedId);
+                if (!this._knownPlugIns.TryGetValue(blockedId, out var plugInType))
+                {
+                    continue;
+                }
+
+                var latestConfig = this.FindObservedConfigurationLocked(blockedId);
+                if (latestConfig is { IsActive: false })
+                {
+                    continue;
+                }
+
+                toActivate.Add((plugInType, latestConfig));
+            }
+        }
+
+        foreach (var id in toDeactivate)
+        {
+            this.DeactivatePlugInInternal(id, blockedByPolicy: true);
+        }
+
+        foreach (var (plugInType, config) in toActivate)
+        {
+            this.ActivatePlugIn(plugInType);
+            if (config is not null && this.IsPlugInActive(plugInType))
+            {
+                this.ConfigurePlugIn(plugInType, config);
             }
         }
     }
+
+    /// <summary>
+    /// Deactivates the plugin with the specified type id.
+    /// </summary>
+    /// <param name="plugInId">The plugin identifier.</param>
+    public void DeactivatePlugIn(Guid plugInId) => this.DeactivatePlugInInternal(plugInId, blockedByPolicy: false);
 
     /// <summary>
     /// Activates the plugin of type <typeparamref name="TPlugIn"/>.
@@ -255,6 +340,16 @@ public class PlugInManager
         {
             if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
             {
+                if (!this.IsPlugInAllowedByPolicy(plugInId))
+                {
+                    this._blockedByPolicy.Add(plugInId);
+                    this._activePlugIns.TryRemove(plugInId, out _);
+                    this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+                    this._logger.LogInformation("Skipped activating plugin {PlugInId} ({PlugInType}) because it is disabled by runtime feature policy.", plugInId, plugInType.FullName);
+                    return;
+                }
+
+                this._blockedByPolicy.Remove(plugInId);
                 this._activePlugIns.TryAdd(plugInId, plugInType);
                 this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
             }
@@ -368,7 +463,10 @@ public class PlugInManager
             }
 
             plugInList.Add(typeof(TPlugInClass));
-            this.PlugInActivated?.Invoke(this, new PlugInEventArgs(typeof(TPlugInClass)));
+            if (this.IsPlugInAllowedByPolicy(typeof(TPlugInClass).GUID))
+            {
+                this.PlugInActivated?.Invoke(this, new PlugInEventArgs(typeof(TPlugInClass)));
+            }
         }
         else
         {
@@ -390,15 +488,16 @@ public class PlugInManager
             throw new ArgumentException($"Plugin Type {instance.GetType()} is missing a {typeof(GuidAttribute)}. It's required to identify the plugin in the configuration. Otherwise, the plugin would get a different Guid every time it gets compiled.", nameof(instance));
         }
 
+        var allowActive = this.IsPlugInAllowedByPolicy(instance.GetType().GUID);
         if (!this._plugInPoints.TryGetValue(typeof(TPlugInInterface), out var point))
         {
             var proxy = this.CreateProxy<TPlugInInterface>();
-            proxy.AddPlugIn(instance, true);
+            proxy.AddPlugIn(instance, allowActive);
             this._plugInPoints.Add(typeof(TPlugInInterface), proxy);
         }
         else if (point is IPlugInContainer<TPlugInInterface> proxy)
         {
-            proxy.AddPlugIn(instance, true);
+            proxy.AddPlugIn(instance, allowActive);
         }
         else
         {
@@ -487,11 +586,22 @@ public class PlugInManager
     private void RegisterPlugInType(Type plugInType)
     {
         var plugInTypeId = plugInType.GUID;
-        if (!this._knownPlugIns.ContainsKey(plugInTypeId))
+        lock (this._activationLock)
         {
-            this._knownPlugIns.Add(plugInTypeId, plugInType);
-            this._activePlugIns.TryAdd(plugInTypeId, plugInType); // registered plugins are by default active
-            this._logger.LogDebug("Added known plugin {0}, {1}", plugInTypeId, plugInType);
+            if (!this._knownPlugIns.ContainsKey(plugInTypeId))
+            {
+                this._knownPlugIns.Add(plugInTypeId, plugInType);
+                if (this.IsPlugInAllowedByPolicy(plugInTypeId))
+                {
+                    this._activePlugIns.TryAdd(plugInTypeId, plugInType); // registered plugins are by default active
+                }
+                else
+                {
+                    this._blockedByPolicy.Add(plugInTypeId);
+                }
+
+                this._logger.LogDebug("Added known plugin {0}, {1}", plugInTypeId, plugInType);
+            }
         }
     }
 
@@ -557,9 +667,22 @@ public class PlugInManager
         {
             if (configuration.IsActive)
             {
-                // Plugins are active by default when they get registered, but that's not
-                // necessarily the case anymore when the configurations are read again.
-                this.ActivatePlugIn(plugInType);
+                if (this.IsPlugInAllowedByPolicy(configuration.TypeId))
+                {
+                    // Plugins are active by default when they get registered, but that's not
+                    // necessarily the case anymore when the configurations are read again.
+                    this.ActivatePlugIn(plugInType);
+                }
+                else
+                {
+                    lock (this._activationLock)
+                    {
+                        this._blockedByPolicy.Add(configuration.TypeId);
+                    }
+
+                    // Skip runtime activation without overwriting persisted configuration.IsActive.
+                    this.DeactivatePlugInInternal(configuration.TypeId, blockedByPolicy: true);
+                }
             }
             else
             {
@@ -571,7 +694,10 @@ public class PlugInManager
             // When the IsActive property changed, we activate/deactivate accordingly.
             // Currently, property changes are only fired for IsActive, so we don't need to check it.
             configuration.PropertyChanged += this.OnConfigurationPropertyChanged;
-            this._observedConfigurations.Add(configuration);
+            lock (this._activationLock)
+            {
+                this._observedConfigurations.Add(configuration);
+            }
         }
         else
         {
@@ -581,12 +707,17 @@ public class PlugInManager
 
     private void UnsubscribeFromConfigurations()
     {
-        foreach (var configuration in this._observedConfigurations)
+        List<PlugInConfiguration> previous;
+        lock (this._activationLock)
+        {
+            previous = this._observedConfigurations.ToList();
+            this._observedConfigurations.Clear();
+        }
+
+        foreach (var configuration in previous)
         {
             configuration.PropertyChanged -= this.OnConfigurationPropertyChanged;
         }
-
-        this._observedConfigurations.Clear();
     }
 
     private void OnConfigurationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
@@ -604,8 +735,20 @@ public class PlugInManager
         {
             if (configuration.IsActive)
             {
-                this.ActivatePlugIn(plugInType);
-                this.ConfigurePlugIn(plugInType, configuration);
+                if (this.IsPlugInAllowedByPolicy(configuration.TypeId))
+                {
+                    this.ActivatePlugIn(plugInType);
+                    this.ConfigurePlugIn(plugInType, configuration);
+                }
+                else
+                {
+                    lock (this._activationLock)
+                    {
+                        this._blockedByPolicy.Add(configuration.TypeId);
+                    }
+
+                    this.DeactivatePlugInInternal(configuration.TypeId, blockedByPolicy: true);
+                }
             }
             else
             {
@@ -616,6 +759,39 @@ public class PlugInManager
         if (propertyName == nameof(PlugInConfiguration.CustomConfiguration))
         {
             this.ConfigurePlugIn(plugInType, configuration);
+        }
+    }
+
+    private bool IsPlugInAllowedByPolicy(Guid plugInId)
+        => Volatile.Read(ref this._isPlugInAllowed)?.Invoke(plugInId) ?? true;
+
+    private PlugInConfiguration? FindObservedConfigurationLocked(Guid plugInId)
+    {
+        for (int i = this._observedConfigurations.Count - 1; i >= 0; i--)
+        {
+            if (this._observedConfigurations[i].TypeId == plugInId)
+            {
+                return this._observedConfigurations[i];
+            }
+        }
+
+        return null;
+    }
+
+    private void DeactivatePlugInInternal(Guid plugInId, bool blockedByPolicy)
+    {
+        lock (this._activationLock)
+        {
+            if (!blockedByPolicy)
+            {
+                this._blockedByPolicy.Remove(plugInId);
+            }
+
+            if (this._knownPlugIns.TryGetValue(plugInId, out var plugInType))
+            {
+                this._activePlugIns.TryRemove(plugInId, out _);
+                this.PlugInDeactivated?.Invoke(this, new PlugInEventArgs(plugInType));
+            }
         }
     }
 

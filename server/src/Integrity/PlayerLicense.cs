@@ -19,7 +19,7 @@ using HNMO.Security.Core;
 /// A licence may add <c>"folders": 1..50</c> (signed like the rest; 1 when missing): how many HNMO folders may run at once
 /// on its computer while the HNMO developer's hub has the folder limit switched on.
 /// </remarks>
-public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null)
+public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Licensee, DateOnly? Expires, string Message, IReadOnlyList<string>? Seasons = null, int Folders = PlayerLicense.DefaultFolders, IReadOnlyList<string>? Features = null, bool FeatureAddonOnly = false)
 {
     /// <summary>The HNMO folders a licence lets run at once on its computer when it names none (older licences).</summary>
     public const int DefaultFolders = SecurityLicenseParser.DefaultFolders;
@@ -33,8 +33,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <summary>The license file's name, next to the start files of the folder (or in the server folder).</summary>
     public const string FileName = "license.hnmo";
 
-    /// <summary>
-    /// Gets the id of this computer for a license bound to it (owner's choice, 2026-11-21): the first 16 hex digits of the
+    /// <summary>Gets the id of this computer for a license bound to it (owner's choice, 2026-11-21): the first 16 hex digits of the
     /// SHA-256 of the system's own id (Windows MachineGuid, Linux /etc/machine-id, macOS IOPlatformUUID), which renaming
     /// the computer doesn't change. Where the system has none, the computer's name (<see cref="LegacyMachineId"/>).
     /// The server writes it to its log at startup.
@@ -46,6 +45,16 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// issued for it are still accepted on this computer.
     /// </summary>
     public static string LegacyMachineId => HostMachineIdentity.LegacyMachineId;
+
+    /// <summary>
+    /// Gets a value indicating whether this valid licence carries paid commercial entitlements
+    /// (explicit add-on-only flag, licensed commercial features, or multiple concurrent folders)
+    /// even when its player cap stays at <see cref="DefaultMaximumPlayers"/>.
+    /// </summary>
+    public bool HasCommercialAddonEntitlement =>
+        this.FeatureAddonOnly
+        || this.Features is { Count: > 0 }
+        || this.Folders > DefaultFolders;
 
     /// <summary>The id made from a system id.</summary>
     /// <param name="systemId">The system's own id (MachineGuid, machine-id, IOPlatformUUID).</param>
@@ -132,6 +141,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             parsed.Message,
             parsed.Seasons,
             parsed.Folders,
-            parsed.Features);
+            parsed.Features,
+            parsed.FeatureAddonOnly);
     }
 }

@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [AllowAnonymous]
+[RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
 [Route("api/website/season-plan")]
 public sealed class WebsiteSeasonPlanController(IPersistenceContextProvider persistence) : ControllerBase
 {

@@ -8,7 +8,10 @@ namespace HNMO.Security.Core;
 /// <param name="Status">Detailed validation status.</param>
 /// <param name="IsValid"><c>true</c> only when all cryptographic and policy checks succeeded.</param>
 /// <param name="Message">Human-readable validation summary.</param>
-/// <param name="Claims">Parsed signed claims when <see cref="IsValid"/> is <c>true</c>.</param>
+/// <param name="Claims">
+/// Parsed signed claims when signature, envelope, and machine checks succeeded (present on
+/// <see cref="FeaturePolicyStatus.Valid"/> and signature/machine-verified <see cref="FeaturePolicyStatus.Expired"/>).
+/// </param>
 public sealed record FeaturePolicyValidationResult(
     FeaturePolicyStatus Status,
     bool IsValid,

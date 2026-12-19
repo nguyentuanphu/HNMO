@@ -9,6 +9,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Integrity;
+using HNMO.Security.Core;
 
 /// <summary>
 /// Read-only adapter over Hub-controlled feature policy state plus optional host-side local pause (disable-only).
@@ -31,11 +33,19 @@ internal static class HubFeaturePolicyAdapter
         "directory",
     ];
 
-    /// <summary>Reads Hub feature policy state from cached packages JSON and optional host-side pause settings.</summary>
+    /// <summary>Reads Hub feature policy state from verified <see cref="DeveloperHub.EvaluateFeaturePolicy"/> (when linked/verified/tampered) or cached packages JSON, combined with optional host-side pause settings.</summary>
     /// <param name="packagesJson">Cached Hub packages/policy JSON from <see cref="DeveloperHub.ReadState"/>.</param>
     /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
     /// <returns>The normalized read-only policy snapshot.</returns>
     internal static HubFeaturePolicySnapshot Read(string? packagesJson, string? hostPauseStatePath = null)
+        => Read(packagesJson, effectivePolicy: null, hostPauseStatePath);
+
+    /// <summary>Reads Hub feature policy state using an optional explicit <see cref="EffectiveFeaturePolicyState"/> override alongside cached packages metadata and local host pauses.</summary>
+    /// <param name="packagesJson">Cached Hub packages/policy JSON from <see cref="DeveloperHub.ReadState"/>.</param>
+    /// <param name="effectivePolicy">Optional evaluated policy override (defaults to <see cref="DeveloperHub.EvaluateFeaturePolicy"/>).</param>
+    /// <param name="hostPauseStatePath">Optional state file override (tests only).</param>
+    /// <returns>The normalized read-only policy snapshot.</returns>
+    internal static HubFeaturePolicySnapshot Read(string? packagesJson, EffectiveFeaturePolicyState? effectivePolicy, string? hostPauseStatePath = null)
     {
         var enforceGates = false;
         var globalDisable = new List<string>();
@@ -51,10 +61,13 @@ internal static class HubFeaturePolicyAdapter
             {
                 if (JsonNode.Parse(packagesJson) is JsonObject root)
                 {
-                    // Future verified DeveloperHub.FeaturePolicy plugs in here.
+                    // Legacy/inline metadata read is only consulted when DeveloperHub has no persisted signed policy history;
+                    // unsigned/opaque featurePolicy objects fail closed.
                     if (root.TryGetPropertyValue("featurePolicy", out var fpNode) && fpNode is not null)
                     {
-                        if (fpNode is JsonObject policyObj)
+                        if (fpNode is JsonObject policyObj
+                            && !policyObj.ContainsKey("payload")
+                            && !policyObj.ContainsKey("signature"))
                         {
                             if (policyObj["enforceFeatureGates"] is JsonValue enforcedVal && enforcedVal.TryGetValue<bool>(out var enforced))
                             {
@@ -85,14 +98,14 @@ internal static class HubFeaturePolicyAdapter
                             var id = ReadTrimmedString(item["id"]);
                             var addon = ReadTrimmedString(item["addon"]);
                             var features = new List<string>();
-                            ReadStringArray(item["features"], features);
+                            ReadRawFeatureList(item["features"], features);
 
                             var featureKey = ReadTrimmedString(item["featureKey"]) ?? ReadTrimmedString(item["featureGate"]);
-                            AddUniqueFeatureKey(features, featureKey);
+                            AddUniqueRawFeatureKey(features, featureKey);
 
                             if (addon is not null && addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
                             {
-                                AddUniqueFeatureKey(features, addon["feature:".Length..]);
+                                AddUniqueRawFeatureKey(features, addon["feature:".Length..]);
                             }
 
                             var isFeatureLinked = features.Count > 0
@@ -120,6 +133,22 @@ internal static class HubFeaturePolicyAdapter
             }
         }
 
+        // Authoritative Layer 1 evaluated policy overrides inline/cached packagesJson whenever Hub has linked,
+        // expired-verified, or tampered policy state (never allowing cached JSON to bypass Hub kills/gates).
+        var evaluated = effectivePolicy ?? DeveloperHub.EvaluateFeaturePolicy();
+        var hasAuthoritativePolicy = evaluated.Status != FeaturePolicyStatus.Missing
+            || evaluated.IsVerified
+            || evaluated.EnforceFeatureGates
+            || evaluated.GlobalDisable.Count > 0
+            || evaluated.DisabledFeatures.Count > 0;
+        if (hasAuthoritativePolicy)
+        {
+            enforceGates = evaluated.EnforceFeatureGates;
+            globalDisable = NormalizeList(evaluated.GlobalDisable);
+            hubDisabled = NormalizeList(evaluated.DisabledFeatures);
+            hubEnabled = NormalizeList(evaluated.EnabledFeatures);
+        }
+
         var paused = LoadHostPauses(hostPauseStatePath);
         return new HubFeaturePolicySnapshot
         {
@@ -127,7 +156,7 @@ internal static class HubFeaturePolicyAdapter
             HubGlobalDisable = globalDisable,
             HubHostDisabledFeatures = hubDisabled,
             HubEnabledFeatures = hubEnabled,
-            HostPausedFeatures = paused.PauseFeatures,
+            HostPausedFeatures = NormalizeList(paused.PauseFeatures),
             FeatureLinkedAddOnIds = featureLinkedAddOnIds,
             AddOnFeatureKeys = addOnFeatureKeys,
             AddOnFeatureKeyLists = addOnFeatureKeyLists,
@@ -140,16 +169,16 @@ internal static class HubFeaturePolicyAdapter
     /// <returns>The persisted pause settings.</returns>
     internal static HostFeaturePauseSettings SaveHostPauses(string? hostPauseStatePath, IEnumerable<string> rawKeys)
     {
-        var normalized = rawKeys
-            .Select(k => k.Trim())
-            .Where(k => k.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var normalized = HubFeatureGate.NormalizeFeatureList(rawKeys).ToList();
         var settings = new HostFeaturePauseSettings { PauseFeatures = normalized };
         var path = ResolvePath(hostPauseStatePath);
         HnmoStateStore.Open(path)?.WriteSection(HostPauseSection, settings, JsonSerializerOptions.Default);
+        HubFeatureGate.Default.NotifyChanged();
         return settings;
     }
+
+    private static List<string> NormalizeList(IEnumerable<string>? items)
+        => HubFeatureGate.NormalizeFeatureList(items).ToList();
 
     private static HostFeaturePauseSettings LoadHostPauses(string? hostPauseStatePath)
     {
@@ -177,29 +206,45 @@ internal static class HubFeaturePolicyAdapter
             return;
         }
 
-        var seen = new HashSet<string>(target, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(target, StringComparer.Ordinal);
         foreach (var entry in array)
         {
             if (entry is JsonValue val && val.TryGetValue<string>(out var text))
             {
-                var trimmed = text.Trim();
-                if (trimmed.Length > 0 && seen.Add(trimmed))
+                var normalized = SecurityLicenseParser.NormalizeFeatureId(text);
+                if (normalized is not null && seen.Add(normalized))
                 {
-                    target.Add(trimmed);
+                    target.Add(normalized);
                 }
             }
+        }
+    }
+
+    private static void ReadRawFeatureList(JsonNode? node, List<string> target)
+    {
+        if (node is not JsonArray array)
+        {
+            return;
+        }
+
+        foreach (var entry in array)
+        {
+            AddUniqueRawFeatureKey(target, ReadTrimmedString(entry));
         }
     }
 
     private static string? ReadTrimmedString(JsonNode? node) =>
         node is JsonValue val && val.TryGetValue<string>(out var text) ? text.Trim() : null;
 
-    private static void AddUniqueFeatureKey(List<string> target, string? rawKey)
+    private static void AddUniqueRawFeatureKey(List<string> target, string? rawKey)
     {
-        var trimmed = rawKey?.Trim();
-        if (!string.IsNullOrEmpty(trimmed) && !target.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+        if (!string.IsNullOrWhiteSpace(rawKey))
         {
-            target.Add(trimmed);
+            var trimmed = rawKey.Trim();
+            if (!target.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
+            {
+                target.Add(trimmed);
+            }
         }
     }
 }

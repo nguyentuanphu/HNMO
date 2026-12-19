@@ -29,6 +29,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/website/jewel-bank")]
+[RequiresHubFeature("studio-content:rules-balance", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteJewelBankController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,
