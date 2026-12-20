@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import net from 'node:net';
+import test from 'node:test';
+import {
+  assertBoundedRamGrowth,
+  assertEnabledRealmsRunning,
+  FOUR_REALMS,
+  runHttpEdgeBurst,
+  runTcpChurnAndSlowlorisFlood,
+} from './release/b9-b10-helpers.mjs';
+
+test('i313 B9 helpers exercise real loopback TCP churn + slowloris sockets cleanly', async () => {
+  const accepted = [];
+  const server = net.createServer((sock) => {
+    accepted.push(sock);
+    sock.on('error', () => {});
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const result = await runTcpChurnAndSlowlorisFlood({
+      port,
+      churnCount: 30,
+      slowlorisCount: 4,
+      slowlorisHoldMs: 50,
+      bridgeProxyIp: '203.0.113.10',
+      targetGamePort: 44405,
+    });
+    assert.equal(result.churnAccepted, 30);
+    assert.equal(result.slowOpened, 4);
+  } finally {
+    for (const sock of accepted) sock.destroy();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('i313 B9 HTTP edge burst classifies 200 and 429 with zero 5xx', async () => {
+  let hits = 0;
+  const server = http.createServer((_req, res) => {
+    hits++;
+    res.writeHead(hits > 5 ? 429 : 200, { 'Content-Type': 'application/json' });
+    res.end('{}');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+
+  try {
+    const counts = await runHttpEdgeBurst({
+      url: `http://127.0.0.1:${port}/api/health`,
+      burstCount: 15,
+      concurrency: 1,
+    });
+    assert.equal(counts.ok2xx, 5);
+    assert.equal(counts.limited429, 10);
+    assert.equal(counts.server5xx, 0);
+    assert.equal(counts.transportErr, 0);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('i313 B10 realm summary & RAM growth helpers validate all 4 realms', () => {
+  const summary = {
+    seasons: FOUR_REALMS.map((key) => ({ key, enabled: true, running: true })),
+  };
+  assert.deepEqual(assertEnabledRealmsRunning(summary, FOUR_REALMS), FOUR_REALMS);
+  assert.throws(
+    () =>
+      assertEnabledRealmsRunning(
+        { seasons: [{ key: 's6', enabled: true, running: false }] },
+        ['s6'],
+      ),
+    /s6/,
+  );
+
+  assertBoundedRamGrowth(500, 560);
+  assert.throws(() => assertBoundedRamGrowth(500, 750), /exceeding limit/);
+});
