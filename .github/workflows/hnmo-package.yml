@@ -377,9 +377,11 @@ jobs:
       - name: Build the launcher (one self-contained .exe)
         shell: pwsh
         run: |
-          $officialArgs = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { @('-p:HnmoOfficialRelease=true') } else { @() }
+          # pwsh 7 splits a splatted "-p:Name=value" element at the colon (MSB1001 "Unknown switch: -"),
+          # so pass the flag as one plain token whose value is true only for main pushes.
+          $officialRelease = if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF -eq 'refs/heads/main') { 'true' } else { 'false' }
           dotnet publish server/src/ClientLauncher/HNMO.ClientLauncher.csproj -c Release -r win-x64 --self-contained `
-            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true @officialArgs `
+            -p:PublishSingleFile=true -p:HnmoPackagedBuild=true "-p:HnmoOfficialRelease=$officialRelease" `
             -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
             -o launcher-out
       - name: Assemble HNMO-client
