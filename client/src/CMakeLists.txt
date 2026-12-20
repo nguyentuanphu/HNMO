@@ -522,6 +522,8 @@ if (MSVC)
     # /PDBALTPATH:%_PDB% keeps local build directory paths out of the PDB debug directory.
     target_link_options(Main PRIVATE
       $<$<CONFIG:Release>:/DEBUG>
+      $<$<CONFIG:Release>:/OPT:REF>
+      $<$<CONFIG:Release>:/OPT:ICF>
       $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
       $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
     )
@@ -534,6 +536,8 @@ if (MSVC AND MU_RELEASE_SEPARATE_SYMBOLS AND NOT MU_RELEASE_DEBUG_SYMBOLS)
   target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
   target_link_options(Main PRIVATE
     $<$<CONFIG:Release>:/DEBUG>
+    $<$<CONFIG:Release>:/OPT:REF>
+    $<$<CONFIG:Release>:/OPT:ICF>
     $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
     $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
   )

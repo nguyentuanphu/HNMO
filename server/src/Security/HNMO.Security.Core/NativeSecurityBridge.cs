@@ -66,7 +66,15 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         {
             if (NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
             {
-                handle = loaded;
+                if (HasRequiredExports(loaded))
+                {
+                    handle = loaded;
+                }
+                else
+                {
+                    NativeLibrary.Free(loaded);
+                    sawInvalidCandidate = true;
+                }
             }
         }
         else

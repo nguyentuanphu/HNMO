@@ -88,6 +88,9 @@ public class I304ReviewFollowUpsTests
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TimeoutException()), Is.True);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new IOException("reset")), Is.True);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new InvalidOperationException("wrapped", new SocketException())), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new OperationCanceledException("db command timeout")), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new AggregateException(new InvalidOperationException("other"), new IOException("eof"))), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new AggregateException(new InvalidOperationException("validation"))), Is.False);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new InvalidOperationException("constraint violation")), Is.False);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(null), Is.False);
         });
@@ -119,5 +122,9 @@ public class I304ReviewFollowUpsTests
             Assert.That(context.ArePeriodicTasksStopped, Is.False);
             Assert.That(context.ShouldExecutePeriodicTasks, Is.True);
         });
+
+        context.StopPeriodicTasks();
+        context.Dispose();
+        Assert.DoesNotThrow(() => context.ResumePeriodicTasks());
     }
 }

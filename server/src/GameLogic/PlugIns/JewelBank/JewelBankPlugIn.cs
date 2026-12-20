@@ -241,7 +241,9 @@ public sealed class JewelBankPlugIn :
         {
             // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
             // because a committed DB transaction would otherwise double-credit the player.
+            // Disconnect without saving so the suspect PersistenceContext is never flushed later.
             await this.NotifyUncertainAsync(player).ConfigureAwait(false);
+            player.DisconnectWithoutSave(player.Account.GetId(), coinReceipt?.Id ?? Guid.NewGuid());
             return;
         }
 
@@ -298,11 +300,20 @@ public sealed class JewelBankPlugIn :
     {
         try
         {
-            return await player.SaveProgressAsync().ConfigureAwait(false)
-                ? MasterResetSaveOutcome.Saved
-                : MasterResetSaveOutcome.FailedDefinitely;
+            if (await player.SaveProgressAsync().ConfigureAwait(false))
+            {
+                return MasterResetSaveOutcome.Saved;
+            }
+
+            if (player.SavesDisabled || this.IsUncertain(player))
+            {
+                player.Logger.LogError("Jewel Bank: saving the master skill reset of player {Player} returned false with an uncertain state; skipping fee refund to prevent double-credit.", player.Name);
+                return MasterResetSaveOutcome.Uncertain;
+            }
+
+            return MasterResetSaveOutcome.FailedDefinitely;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             if (this.IsUncertain(player) || IsAmbiguousCommitException(ex))
             {
@@ -317,21 +328,35 @@ public sealed class JewelBankPlugIn :
 
     /// <summary>
     /// Classifies whether a save failure may have lost the server's commit acknowledgement
-    /// (transport drop, EOF, or timeout), in which case automatic fee refunds are unsafe.
+    /// (transport drop, EOF, timeout, or uncanceled command timeout), recursively traversing
+    /// <see cref="AggregateException.InnerExceptions"/>.
     /// </summary>
     /// <param name="exception">The exception thrown while saving.</param>
     /// <returns><see langword="true"/> when the commit outcome is ambiguous.</returns>
     internal static bool IsAmbiguousCommitException(Exception? exception)
     {
-        for (var current = exception; current is not null; current = current.InnerException)
+        if (exception is null)
         {
-            if (current is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException)
+            return false;
+        }
+
+        if (exception is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+        {
+            return true;
+        }
+
+        if (exception is AggregateException aggregate)
+        {
+            foreach (var inner in aggregate.InnerExceptions)
             {
-                return true;
+                if (IsAmbiguousCommitException(inner))
+                {
+                    return true;
+                }
             }
         }
 
-        return false;
+        return IsAmbiguousCommitException(exception.InnerException);
     }
 
     private enum MasterResetSaveOutcome
