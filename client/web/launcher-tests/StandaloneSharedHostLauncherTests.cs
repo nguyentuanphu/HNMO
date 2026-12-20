@@ -103,4 +103,203 @@ public class StandaloneSharedHostLauncherTests
             Assert.That(realmEnv["HNMO_SPLIT_S6_DB"], Is.EqualTo("1"));
         });
     }
+
+    [Test]
+    public void BuildLaunchProcessPlanStartsSharedHostFirstForS9OnlyAndClassicOnlyWithoutS6Realm()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-an6-plan-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var options = new LauncherOptions
+            {
+                AdminUrl = "http://127.0.0.1:8095",
+                ConnectServerPort = 44406,
+                HostSetupToken = "tok-123",
+                StandaloneSharedHostMode = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+
+            var s9Only = launcher.BuildLaunchProcessPlan(new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ClassicEnabled = false,
+            });
+            var classicOnly = launcher.BuildLaunchProcessPlan(new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ClassicEnabled = true,
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s9Only.StartsSharedHostFirst, Is.True);
+                Assert.That(s9Only.SharedHostAdminUrl, Is.EqualTo("http://127.0.0.1:8095"));
+                Assert.That(s9Only.SharedHostConnectPort, Is.EqualTo(44406));
+                Assert.That(s9Only.SharedHostEnvironment!["HNMO_HOST_MODE"], Is.EqualTo("shared"));
+                Assert.That(s9Only.Realms.Select(r => r.Season), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonNine }));
+                Assert.That(s9Only.Realms[0].DatabaseName, Is.EqualTo("hnmo_s9"));
+                Assert.That(s9Only.Realms[0].AdminUrl, Is.EqualTo("http://127.0.0.1:8096"));
+
+                Assert.That(classicOnly.StartsSharedHostFirst, Is.True);
+                Assert.That(classicOnly.SharedHostAdminUrl, Is.EqualTo("http://127.0.0.1:8095"));
+                Assert.That(classicOnly.SharedHostConnectPort, Is.EqualTo(44406));
+                Assert.That(classicOnly.Realms.Select(r => r.Season), Is.EqualTo(new[] { HnmoSeasonInstance.Classic }));
+                Assert.That(classicOnly.Realms[0].DatabaseName, Is.EqualTo("hnmo_classic"));
+                Assert.That(classicOnly.Realms[0].AdminUrl, Is.EqualTo("http://127.0.0.1:8098"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void BuildLaunchProcessPlanAddsStandaloneSeasonSixSlotAtPlusFourWithHnmoS6()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-an6-s6-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var options = new LauncherOptions
+            {
+                AdminUrl = "http://127.0.0.1:8095",
+                ConnectServerPort = 44406,
+                HostSetupToken = "tok-s6",
+                StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+            var plan = launcher.BuildLaunchProcessPlan(new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ClassicEnabled = false,
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plan.StartsSharedHostFirst, Is.True);
+                Assert.That(plan.SharedHostAdminUrl, Is.EqualTo("http://127.0.0.1:8095"));
+                Assert.That(plan.SharedHostConnectPort, Is.EqualTo(44406));
+                Assert.That(plan.Realms, Has.Count.EqualTo(1));
+                var s6 = plan.Realms[0];
+                Assert.That(s6.Season, Is.EqualTo(HnmoSeasonInstance.SeasonSix));
+                Assert.That(s6.DatabaseName, Is.EqualTo("hnmo_s6"));
+                Assert.That(s6.AdminUrl, Is.EqualTo("http://127.0.0.1:8099"));
+                Assert.That(s6.ConnectPort, Is.EqualTo(44406));
+                Assert.That(s6.Environment["HNMO_HOST_MODE"], Is.EqualTo("realm"));
+                Assert.That(s6.Environment["HNMO_SEASON"], Is.EqualTo("s6"));
+                Assert.That(s6.Environment["HNMO_SPLIT_S6_DB"], Is.EqualTo("1"));
+                Assert.That(s6.Environment["HNMO_SHARED_HOST_URL"], Is.EqualTo("http://127.0.0.1:8095"));
+                Assert.That(s6.Environment["HNMO_HOST_SETUP_TOKEN"], Is.EqualTo("tok-s6"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestCase("s6", true, true, false, true)]
+    [TestCase("s6", true, true, true, false)]
+    [TestCase("s6", false, true, false, false)]
+    [TestCase("s6", true, false, false, false)]
+    [TestCase("s9", true, true, false, true)]
+    [TestCase("s9", true, true, true, true)]
+    [TestCase("s9", false, true, false, false)]
+    [TestCase("arena", true, true, false, true)]
+    [TestCase("classic", true, true, false, true)]
+    [TestCase("classic", false, true, false, false)]
+    public void ShouldPassInitWorldMatchesPolicy(
+        string season,
+        bool databaseCreated,
+        bool standaloneSharedHost,
+        bool sourceHasLegacyWorld,
+        bool expected)
+    {
+        Assert.That(
+            GameLauncher.ShouldPassInitWorld(season, databaseCreated, standaloneSharedHost, sourceHasLegacyWorld),
+            Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ResolveServerInvocationAppendsInitWorldOnlyWhenRequested()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-an6-inv-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var (_, defaultArgs, _) = GameLauncher.ResolveServerInvocation(tempDir, "HNMO.Startup", null, initWorld: false);
+            var (_, initArgs, _) = GameLauncher.ResolveServerInvocation(tempDir, "HNMO.Startup", null, initWorld: true);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(defaultArgs, Does.Not.Contain("--init-world"));
+                Assert.That(initArgs, Does.Contain("--init-world"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Test]
+    public void BuildSecondaryApiBaseUrlResolverUsesOffsetFourForSplitSeasonSixOnlyInStandaloneMode()
+    {
+        var splitSettings = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+        };
+        var legacySettings = new HostSettings
+        {
+            StandaloneSharedHostMode = false,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+        };
+        var options = new LauncherOptions
+        {
+            AdminUrl = "http://127.0.0.1:8095",
+            SeasonSixEnabled = true,
+            StandaloneSharedHostMode = false,
+        };
+
+        var splitResolver = Program.BuildSecondaryApiBaseUrlResolver(
+            () => splitSettings,
+            options,
+            (offset, adminPort) => $"http://127.0.0.1:{(adminPort ?? 8095) + offset}");
+        var legacyResolver = Program.BuildSecondaryApiBaseUrlResolver(
+            () => legacySettings,
+            options,
+            (offset, adminPort) => $"http://127.0.0.1:{(adminPort ?? 8095) + offset}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(splitResolver(HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8099"));
+            Assert.That(legacyResolver(HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8095"));
+        });
+    }
+
+    private sealed class StubLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
+    }
 }

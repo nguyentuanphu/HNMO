@@ -14,7 +14,7 @@ using NpgsqlTypes;
 /// </summary>
 public sealed class PostgresGmCommandLogStore(string connectionString) : IGmCommandLogStore
 {
-    private const string EnsureTableSql = """
+    internal const string EnsureTableSql = """
         CREATE SCHEMA IF NOT EXISTS data;
         CREATE TABLE IF NOT EXISTS data."GmCommandLog" (
             "Id" uuid PRIMARY KEY,

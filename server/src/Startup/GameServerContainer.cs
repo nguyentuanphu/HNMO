@@ -49,7 +49,8 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     private readonly IMapHostLocator _mapHostLocator;
 
     private readonly IPacketArchive? _packetArchive;
-    private RemoteConnectServerStateObserver? _remoteObserver;
+    private readonly Dictionary<string, RemoteConnectServerStateObserver> _remoteObservers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Lock _remoteObserverLock = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GameServerContainer" /> class.
@@ -112,8 +113,18 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// <inheritdoc />
     public void Dispose()
     {
-        this._remoteObserver?.Dispose();
-        this._remoteObserver = null;
+        List<RemoteConnectServerStateObserver> observers;
+        lock (this._remoteObserverLock)
+        {
+            observers = this._remoteObservers.Values.ToList();
+            this._remoteObservers.Clear();
+        }
+
+        foreach (var observer in observers)
+        {
+            observer.Dispose();
+        }
+
         foreach (var gameServer in this._gameServers.Values)
         {
             (gameServer as IDisposable)?.Dispose();
@@ -244,9 +255,15 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
         }
 
         this._gameServers.Clear();
-        if (this._remoteObserver is { } remoteObserver)
+        List<RemoteConnectServerStateObserver> observers;
+        lock (this._remoteObserverLock)
         {
-            this._remoteObserver = null;
+            observers = this._remoteObservers.Values.ToList();
+            this._remoteObservers.Clear();
+        }
+
+        foreach (var remoteObserver in observers)
+        {
             await remoteObserver.StopAsync(cancellationToken).ConfigureAwait(false);
         }
     }
@@ -294,11 +311,24 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
             var token = Environment.GetEnvironmentVariable(HostSetupTokenEnvVar);
             Program.ValidateRealmSharedHostConfiguration(Program.HostMode, rawUrl, token);
             var sharedUri = new Uri(rawUrl.Trim(), UriKind.Absolute);
-            this._remoteObserver ??= new RemoteConnectServerStateObserver(
-                sharedUri,
-                token!.Trim(),
-                this._loggerFactory.CreateLogger<RemoteConnectServerStateObserver>());
-            return this._remoteObserver;
+            var realm = HnmoSeasonInstance.Current;
+            var clientKey = ConnectServerClientKeys.For(client);
+            var cacheKey = $"{realm}|{clientKey}";
+            lock (this._remoteObserverLock)
+            {
+                if (!this._remoteObservers.TryGetValue(cacheKey, out var remoteObserver))
+                {
+                    remoteObserver = new RemoteConnectServerStateObserver(
+                        sharedUri,
+                        token!.Trim(),
+                        this._loggerFactory.CreateLogger<RemoteConnectServerStateObserver>(),
+                        realm: realm,
+                        clientKey: clientKey);
+                    this._remoteObservers[cacheKey] = remoteObserver;
+                }
+
+                return remoteObserver;
+            }
         }
 
         return this._connectServerContainer.GetObserver(client);

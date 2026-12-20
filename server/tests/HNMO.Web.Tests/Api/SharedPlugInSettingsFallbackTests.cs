@@ -139,5 +139,7 @@ public class SharedPlugInSettingsFallbackTests
     }
 
     private static IHubFeatureGate AllowAllGate()
-        => Mock.Of<IHubFeatureGate>(g => g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()) == true);
+        => Mock.Of<IHubFeatureGate>(g =>
+            g.IsFeatureAllowed(It.IsAny<string?>()) == true
+            && g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()) == true);
 }

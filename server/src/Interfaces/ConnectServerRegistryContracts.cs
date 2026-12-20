@@ -16,13 +16,17 @@ using System.Net;
 /// <param name="MaximumConnections">The maximum allowed number of connected players.</param>
 /// <param name="PublicAddress">The public IP address clients connect to.</param>
 /// <param name="PublicPort">The public TCP port clients connect to.</param>
+/// <param name="Realm">Optional originating realm key (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) used to prevent cross-realm <paramref name="ServerId"/> collisions.</param>
+/// <param name="ClientKey">Optional normalized client definition key (e.g. <c>s0.e97</c>, <c>s6.e3</c>, <c>s106.e3</c>) used to route registrations to the matching ConnectServer listener.</param>
 public sealed record ConnectServerRegisterRequest(
     ushort ServerId,
     string Description,
     int CurrentConnections,
     int MaximumConnections,
     string PublicAddress,
-    int PublicPort);
+    int PublicPort,
+    string? Realm = null,
+    string? ClientKey = null);
 
 /// <summary>
 /// Response payload returned by a shared ConnectServer after processing a registration request.
@@ -45,16 +49,74 @@ public sealed record ConnectServerRegisterResponse(
 /// <param name="ServerId">The registered game server identifier.</param>
 /// <param name="CurrentConnections">The current number of connected players.</param>
 /// <param name="MaximumConnections">Optional updated maximum player count.</param>
+/// <param name="Realm">Optional originating realm key matching the registration.</param>
+/// <param name="ClientKey">Optional client definition key matching the registration.</param>
 public sealed record ConnectServerHeartbeatRequest(
     ushort ServerId,
     int CurrentConnections,
-    int? MaximumConnections = null);
+    int? MaximumConnections = null,
+    string? Realm = null,
+    string? ClientKey = null);
 
 /// <summary>
 /// Request payload for removing a game server from a shared ConnectServer.
 /// </summary>
 /// <param name="ServerId">The game server identifier to unregister.</param>
-public sealed record ConnectServerUnregisterRequest(ushort ServerId);
+/// <param name="Realm">Optional originating realm key matching the registration.</param>
+/// <param name="ClientKey">Optional client definition key matching the registration.</param>
+public sealed record ConnectServerUnregisterRequest(
+    ushort ServerId,
+    string? Realm = null,
+    string? ClientKey = null);
+
+/// <summary>
+/// Composite key uniquely identifying a game server registration on a shared ConnectServer
+/// so distinct realms and client definitions sharing the same <c>ServerId</c> never collide.
+/// </summary>
+/// <param name="Realm">Normalized lowercase realm key, or empty string for untagged legacy requests.</param>
+/// <param name="ClientKey">Normalized lowercase client definition key, or empty string for untagged legacy requests.</param>
+/// <param name="ServerId">The originating game server identifier.</param>
+public readonly record struct ConnectServerEntryKey(string Realm, string ClientKey, ushort ServerId)
+{
+    /// <summary>Gets a value indicating whether this key is scoped by a realm and/or client key.</summary>
+    public bool IsScoped => this.Realm.Length > 0 || this.ClientKey.Length > 0;
+
+    /// <summary>Creates a normalized composite key from optional realm and client key values.</summary>
+    /// <param name="realm">Optional realm key.</param>
+    /// <param name="clientKey">Optional client definition key.</param>
+    /// <param name="serverId">The originating game server identifier.</param>
+    /// <returns>The normalized <see cref="ConnectServerEntryKey"/>.</returns>
+    public static ConnectServerEntryKey Create(string? realm, string? clientKey, ushort serverId)
+        => new(
+            ConnectServerClientKeys.Normalize(realm),
+            ConnectServerClientKeys.Normalize(clientKey),
+            serverId);
+}
+
+/// <summary>
+/// Helpers for formatting and normalizing client definition routing keys shared by
+/// <see cref="IRemoteConnectServerRegistry"/> callers and ConnectServer listeners.
+/// </summary>
+public static class ConnectServerClientKeys
+{
+    /// <summary>Formats a canonical client key from season and episode numbers (e.g. <c>s0.e97</c>, <c>s6.e3</c>, <c>s106.e3</c>).</summary>
+    /// <param name="season">The client season number.</param>
+    /// <param name="episode">The client episode number.</param>
+    /// <returns>The canonical lowercase client key.</returns>
+    public static string Format(byte season, byte episode) => $"s{season}.e{episode}";
+
+    /// <summary>Formats the canonical client key for <paramref name="client"/>, or empty string when null.</summary>
+    /// <param name="client">The game client version definition.</param>
+    /// <returns>The canonical lowercase client key, or empty string.</returns>
+    public static string For(IGameClientVersion? client)
+        => client is null ? string.Empty : Format(client.Season, client.Episode);
+
+    /// <summary>Normalizes an optional realm or client key to trimmed lowercase, or empty string when blank.</summary>
+    /// <param name="value">The raw value.</param>
+    /// <returns>The normalized value.</returns>
+    public static string Normalize(string? value)
+        => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim().ToLowerInvariant();
+}
 
 /// <summary>
 /// Abstraction for registering, renewing, and unregistering remote game servers on a ConnectServer.

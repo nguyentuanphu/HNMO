@@ -904,6 +904,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = args.Contains("-demo") });
             builder.AddAdminPanel(includeMapApp: true);
             builder.Services.AddAdminMcp(builder.Configuration);
+            builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>(sp =>
+            {
+                var mcp = sp.GetRequiredService<HNMO.Web.AdminPanel.Mcp.AdminMcpOptions>();
+                return new HNMO.Web.AdminPanel.Operations.AdminWriteSettings
+                {
+                    ReadOnly = mcp.ReadOnly,
+                    MaxBulkSize = mcp.MaxBulkSize,
+                    MaxPanelPluginConfigurationLength = mcp.MaxPanelPluginConfigurationLength,
+                    AllowedPluginWrites = mcp.AllowedPluginWrites,
+                    HostMode = HostMode,
+                };
+            });
         }
 
         builder.Services.AddSingleton(this._servers)
@@ -1456,6 +1468,42 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else
         {
+            if (HostMode != HnmoHostMode.Shared
+                && HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix
+                && HnmoSeasonInstance.IsSplitSeasonSixEnabled()
+                && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } realmConn)
+            {
+                var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
+                    realmConn,
+                    ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
+                var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                    new SplitSeasonSixMigrationOptions(
+                        SourceConnectionString: sharedConn,
+                        TargetConnectionString: realmConn,
+                        SplitEnabled: true,
+                        IsSeasonSixRealm: true,
+                        CopyChatLog: true,
+                        SaveDirectory: HnmoSaveFolder.Default.Directory,
+                        Logger: loggerFactory.CreateLogger(typeof(SplitSeasonSixMigrator)))).ConfigureAwait(false);
+                if (migrationResult.Outcome == SplitMigrationOutcome.Migrated)
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}) completed: {Tables} table(s), {Rows} row(s), state file copied: {StateCopied}.",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.TablesCopied,
+                        migrationResult.RowsCopied,
+                        migrationResult.StateFileCopied);
+                }
+                else
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}): {Outcome} ({Detail}).",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.Outcome,
+                        migrationResult.Detail);
+                }
+            }
+
             var reinit = args.Contains("-reinit", StringComparer.OrdinalIgnoreCase);
             var initWorld = args.Contains("--init-world", StringComparer.OrdinalIgnoreCase);
             contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
@@ -1522,13 +1570,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
+        if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        {
+            SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
+        }
+
         var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (!needsSharedStore)
         {
             return;
         }
-
-        SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
 
         var isSeparateDatabase = HostMode != HnmoHostMode.Shared && HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (HostMode != HnmoHostMode.Shared && ConnectionConfigurator.RequiresPreparedTransactionsPreflight())
@@ -1985,20 +2036,49 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return services;
     }
 
-    private sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
+    internal sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
     {
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
         {
-            var registry = container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()
-                ?? throw new InvalidOperationException("No active ConnectServer is available to accept registrations.");
-            return registry.Register(request);
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            if (targets.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"No active ConnectServer listener matches realm '{request.Realm ?? "(any)"}' and client '{request.ClientKey ?? "(any)"}'.");
+            }
+
+            ConnectServerRegisterResponse? first = null;
+            foreach (var target in targets)
+            {
+                first ??= target.Register(request);
+            }
+
+            return first!;
         }
 
         public bool Heartbeat(ConnectServerHeartbeatRequest request)
-            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Heartbeat(request) ?? false;
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var updated = false;
+            foreach (var target in targets)
+            {
+                updated |= target.Heartbeat(request);
+            }
+
+            return updated;
+        }
 
         public bool Unregister(ConnectServerUnregisterRequest request)
-            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Unregister(request) ?? false;
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var removed = false;
+            foreach (var target in targets)
+            {
+                removed |= target.Unregister(request);
+            }
+
+            return removed;
+        }
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()
