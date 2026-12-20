@@ -18,6 +18,7 @@ using HNMO.GameLogic.PlugIns.Missions;
 public sealed class AccountSafetyEngine
 {
     private const int MaxTradesKept = 1000;
+    private readonly Func<bool> _isFeatureAllowed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="AccountSafetyEngine"/> class.
@@ -25,9 +26,21 @@ public sealed class AccountSafetyEngine
     /// <param name="configuration">The configuration.</param>
     /// <param name="store">The store.</param>
     public AccountSafetyEngine(AccountSafetyConfiguration configuration, AccountSafetyStore store)
+        : this(configuration, store, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AccountSafetyEngine"/> class with an optional feature-gate predicate.
+    /// </summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="store">The store.</param>
+    /// <param name="isFeatureAllowed">Optional predicate controlling whether new account-safety mutations are permitted.</param>
+    public AccountSafetyEngine(AccountSafetyConfiguration configuration, AccountSafetyStore store, Func<bool>? isFeatureAllowed)
     {
         this.Configuration = configuration;
         this.Store = store;
+        this._isFeatureAllowed = isFeatureAllowed ?? (() => HubFeatureGate.Default.IsFeatureAllowed("enterprise-security:account-safety"));
         store.LoginHistoryDays = configuration.LoginHistoryDays;
         this.TimeZone = new MissionClock(configuration.TimeZone, 0).TimeZone;
     }
@@ -308,6 +321,11 @@ public sealed class AccountSafetyEngine
     /// <param name="now">The time.</param>
     public void PinChanged(string login, DateTime now)
     {
+        if (!this._isFeatureAllowed())
+        {
+            return;
+        }
+
         lock (this.Store.Lock)
         {
             this.Store.Update(
@@ -387,7 +405,7 @@ public sealed class AccountSafetyEngine
     /// <returns>The result.</returns>
     public ItemLockResult Lock(string login, Guid itemId, string description, string character, DateTime now)
     {
-        if (!this.Configuration.ItemLockEnabled)
+        if (!this._isFeatureAllowed() || !this.Configuration.ItemLockEnabled)
         {
             return ItemLockResult.Off;
         }
@@ -434,6 +452,11 @@ public sealed class AccountSafetyEngine
     /// <returns>The result and the unlock time.</returns>
     public (ItemLockResult Result, DateTime? UnlockAtUtc) Unlock(string login, Guid itemId, DateTime now)
     {
+        if (!this._isFeatureAllowed())
+        {
+            return (ItemLockResult.Off, null);
+        }
+
         var immediate = this.Configuration.UnlockWaitHours <= 0 || !this.Configuration.ItemLockEnabled;
         var unlockAt = immediate ? now : now.AddHours(this.Configuration.UnlockWaitHours);
         lock (this.Store.Lock)
@@ -501,7 +524,7 @@ public sealed class AccountSafetyEngine
     /// <returns>The account's previous successful login (before this one), if any.</returns>
     public SafetyLoginEntry? RecordLogin(string login, string? address, string source, bool success, DateTime now)
     {
-        if (string.IsNullOrWhiteSpace(login))
+        if (!this._isFeatureAllowed() || string.IsNullOrWhiteSpace(login))
         {
             return null;
         }
@@ -561,7 +584,7 @@ public sealed class AccountSafetyEngine
     /// <returns>The baseline before this world entry, and whether this address is new compared to it.</returns>
     public (SafetyLoginEntry? Previous, bool IsNew) EnterWorld(string login, string? address, DateTime now)
     {
-        if (string.IsNullOrWhiteSpace(login))
+        if (!this._isFeatureAllowed() || string.IsNullOrWhiteSpace(login))
         {
             return (null, false);
         }
@@ -623,7 +646,7 @@ public sealed class AccountSafetyEngine
     /// <param name="now">The time.</param>
     public void RecordTrade(string login, SafetyTradeEntry entry, DateTime now)
     {
-        if (string.IsNullOrWhiteSpace(login))
+        if (!this._isFeatureAllowed() || string.IsNullOrWhiteSpace(login))
         {
             return;
         }

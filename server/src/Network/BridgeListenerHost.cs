@@ -52,7 +52,7 @@ public sealed class BridgeListenerHost : IDisposable
     /// <param name="logger">The logger.</param>
     /// <param name="backlog">The backlog of the listener.</param>
     /// <param name="offset">The offset; <see cref="ProxyHeader.BridgePortOffset"/> when omitted.</param>
-    public BridgeListenerHost(int primaryPort, Func<int, Listener> createListener, ILogger logger, int backlog = (int)System.Net.Sockets.SocketOptionName.MaxConnections, int? offset = null)
+    public BridgeListenerHost(int primaryPort, Func<int, Listener> createListener, ILogger logger, int backlog = Listener.DefaultBacklog, int? offset = null)
     {
         this.PrimaryPort = primaryPort;
         this._logger = logger;

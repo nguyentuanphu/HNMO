@@ -35,8 +35,8 @@
         }
         <p class="small text-muted mt-2 mb-0" id="cash-shop-note">
             @L(
-                "Off = a classic season without pay to win: the cash shop doesn't open in the game (its button and the X key do nothing, its entry in the phone menu is hidden); players can't buy items with W Coin or Goblin Points; the game gives no free coins any more (missions, world bosses, the new-player guide, community, guild levels, lucky number, top races, events, the mailbox, Goblin Points for play time, VIP's daily coins) and its windows don't show coin rewards. Gift codes, top-ups and coins traded between players stay. Items already bought stay. W Coin can still buy VIP (the VIP window and the website's account page); for fully classic play turn VIP off too (VIP page). This switch is for this season only: Season 6.3 and Season 9 each have their own. Players in the game see it after they enter the game again.",
-                "Tắt = season kiểu classic, không pay to win: cash shop không mở được trong game (nút của nó và phím X không làm gì, mục trong menu điện thoại bị ẩn); người chơi không mua được vật phẩm bằng W Coin hay Goblin Point; game không cho coin miễn phí nữa (nhiệm vụ, boss thế giới, hướng dẫn tân thủ, cộng đồng, cấp bang hội, số may mắn, đua top, sự kiện, hộp thư, Goblin Point theo giờ chơi, coin hằng ngày của VIP) và các cửa sổ không hiện phần thưởng coin. Gift code, nạp tiền và coin người chơi trao cho nhau vẫn giữ. Vật phẩm đã mua vẫn giữ. W Coin vẫn mua được VIP (cửa sổ VIP và trang tài khoản trên website); muốn classic hoàn toàn thì tắt luôn VIP (trang VIP). Công tắc này chỉ cho season này: Season 6.3 và Season 9 có công tắc riêng. Người chơi đang trong game thấy thay đổi khi vào lại game.")
+                "Off = a classic season without pay to win: the cash shop doesn't open in the game (its button and the X key do nothing, its entry in the phone menu is hidden); players can't buy items with W Coin or Goblin Points; the game gives no free coins any more (missions, world bosses, the new-player guide, community, guild levels, lucky number, top races, events, the mailbox, Goblin Points for play time, VIP's daily coins) and its windows don't show coin rewards. Gift codes, top-ups and coins traded between players stay. Items already bought stay. W Coin can still buy VIP (the VIP window and the website's account page); for fully classic play turn VIP off too (VIP page). This switch is for this season only: Season 6.3, Season 9, and Classic 0.97d each have their own. Players in the game see it after they enter the game again.",
+                "Tắt = season kiểu classic, không pay to win: cash shop không mở được trong game (nút của nó và phím X không làm gì, mục trong menu điện thoại bị ẩn); người chơi không mua được vật phẩm bằng W Coin hay Goblin Point; game không cho coin miễn phí nữa (nhiệm vụ, boss thế giới, hướng dẫn tân thủ, cộng đồng, cấp bang hội, số may mắn, đua top, sự kiện, hộp thư, Goblin Point theo giờ chơi, coin hằng ngày của VIP) và các cửa sổ không hiện phần thưởng coin. Gift code, nạp tiền và coin người chơi trao cho nhau vẫn giữ. Vật phẩm đã mua vẫn giữ. W Coin vẫn mua được VIP (cửa sổ VIP và trang tài khoản trên website); muốn classic hoàn toàn thì tắt luôn VIP (trang VIP). Công tắc này chỉ cho season này: Season 6.3, Season 9 và Cổ điển 0.97d có công tắc riêng. Người chơi đang trong game thấy thay đổi khi vào lại game.")
         </p>
     </div>
 </section>
@@ -51,12 +51,7 @@
     [Parameter]
     public EventCallback<bool> Switched { get; set; }
 
-    private string SeasonName => HnmoSeasonInstance.Current switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        _ => "Season 6.3",
-    };
+    private string SeasonName => HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()

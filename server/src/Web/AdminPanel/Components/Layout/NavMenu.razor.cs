@@ -38,13 +38,13 @@ public partial class NavMenu : IDisposable
 
     private IReadOnlySet<string> _allowedPolicies = new HashSet<string>();
 
-    private IHubFeatureGate _featureGate = HubFeatureGate.Default;
-
     private AdminNavigationPreferences? _prefs;
 
     private HostSettings _hostSettings = new();
 
     private HnmoHostMode _hostMode = HnmoHostMode.AllInOne;
+
+    private IHubFeatureGate? _featureGate;
 
     private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
 
@@ -188,9 +188,12 @@ public partial class NavMenu : IDisposable
 
     /// <summary>Whether a menu page is shown: the person may open it (i128), it exists in this deployment,
     /// and it works in the current state (no database yet: only the pages that need none).</summary>
+    private IHubFeatureGate FeatureGate =>
+        this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
+
     private bool IsVisible(AdminNavEntry entry)
     {
-        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season, this._featureGate))
+        if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season, this.FeatureGate))
         {
             return false;
         }
@@ -296,17 +299,19 @@ public partial class NavMenu : IDisposable
             this._prefs.Changed -= this.OnPreferencesChanged;
         }
 
-        this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled -= this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged -= this.OnLocationChanged;
+        if (this._featureGate is not null)
+        {
+            this._featureGate.FeatureAvailabilityChanged -= this.OnFeatureAvailabilityChanged;
+        }
     }
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
-        this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
         this._hostSettings = this.LoadHostSettingsSafe();
         this.ResolveSeasonAndHostMode();
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
@@ -320,10 +325,10 @@ public partial class NavMenu : IDisposable
         }
 
         await base.OnInitializedAsync().ConfigureAwait(false);
-        this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
+        this.FeatureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         if (!this.IsSharedHostMode)
         {
             _ = Task.Run(async () =>
@@ -487,7 +492,7 @@ public partial class NavMenu : IDisposable
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
-        _ = this.RenderIfAliveAsync(() => { });
+        _ = this.RenderIfAliveAsync(static () => { });
     }
 
     private void ToggleNavMenu()

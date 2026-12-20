@@ -14,6 +14,8 @@ using HNMO.Network.Packets.ClientToServer;
 /// </summary>
 internal abstract class ChatMessageBaseHandlerPlugIn : IPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 16, perSecond: 5.0);
+
     private readonly ChatMessageAction _messageAction = new();
 
     /// <inheritdoc/>
@@ -30,6 +32,11 @@ internal abstract class ChatMessageBaseHandlerPlugIn : IPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         WhisperMessage message = packet;
         await this._messageAction.ChatMessageAsync(player, message.ReceiverName, message.Message, this.IsWhisper).ConfigureAwait(false);
     }

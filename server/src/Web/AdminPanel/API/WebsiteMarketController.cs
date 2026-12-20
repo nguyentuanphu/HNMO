@@ -235,6 +235,24 @@ public sealed class WebsiteMarketController(
                     and not SharedCoinCommitOutcome.AlreadyCommitted
                     and not SharedCoinCommitOutcome.CanonicalCommitDeferred)
                 {
+                    if (coordinatedResult == SharedCoinCommitOutcome.Uncertain)
+                    {
+                        finalized = true;
+                        logger.LogCritical(
+                            "RECONCILIATION REQUIRED — Item Market (website): coordinated buyer debit returned Uncertain for {Buyer}, listing {ListingId}, attempt {AttemptId}; keeping listing reserved until recovery completes.",
+                            account.LoginName,
+                            listing.Id,
+                            attemptId);
+                        return await this.ActionResponseAsync(
+                            engine,
+                            context,
+                            account,
+                            "PaymentPending",
+                            "Payment status is pending verification; this listing is reserved until recovery completes.",
+                            "Trạng thái thanh toán đang chờ xác minh; vật phẩm được giữ lại cho đến khi quá trình khôi phục hoàn tất.",
+                            cancellationToken).ConfigureAwait(false);
+                    }
+
                     var (errCode, msgEn, msgVi) = coordinatedResult == SharedCoinCommitOutcome.Refused
                         ? ("InsufficientFunds", $"Not enough {listing.Currency} ({listing.Price:N0} needed).", $"Không đủ {listing.Currency} (cần {listing.Price:N0}).")
                         : ("PaymentFailed", "Could not deduct coins; purchase rolled back.", "Không thể trừ coin; giao dịch đã hoàn tác.");

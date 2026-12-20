@@ -71,7 +71,7 @@ public sealed class MultiRealmRealPostgresAndConcurrencyTests
             Assert.That(launcher.DatabaseMaxConnections, Is.EqualTo(DatabaseConnectionLimits.ServerMaxConnections));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_connections;").ConfigureAwait(false), Is.EqualTo("300"));
             Assert.That(await QueryScalarAsync(bin, port, "postgres", "SHOW max_prepared_transactions;").ConfigureAwait(false), Is.EqualTo("64"));
-            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(235));
+            Assert.That(DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections!.Value), Is.EqualTo(216));
             Assert.That(
                 DatabaseConnectionLimits.AllProgramsConnectionsFor(launcher.DatabaseMaxConnections.Value),
                 Is.LessThanOrEqualTo(launcher.DatabaseMaxConnections.Value - DatabaseConnectionLimits.ReservedConnections - DatabaseConnectionLimits.MinimumHeadroom));

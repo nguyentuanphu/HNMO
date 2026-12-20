@@ -209,7 +209,16 @@ public sealed class I301Al3SharedHostUiTests
                 Assert.That(renderedHrefs, Does.Not.Contain(sharedRoute), $"[{realmSeason}] must hide shared route '{sharedRoute}'.");
             }
 
-            Assert.That(renderedHrefs, Does.Contain("guilds").And.Contain("market").And.Contain("servers").And.Contain("worlds"));
+            Assert.That(renderedHrefs, Does.Contain("guilds").And.Contain("servers").And.Contain("worlds").And.Contain("item-definitions"));
+            if (realmSeason is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine)
+            {
+                Assert.That(renderedHrefs, Does.Contain("market"));
+            }
+            else if (realmSeason == HnmoSeasonInstance.Arena)
+            {
+                Assert.That(renderedHrefs, Does.Contain("arena"));
+            }
+
             Assert.That(menu.Find("#nav-shared-host-link").GetAttribute("href"), Is.EqualTo("http://localhost:8095/accounts"));
         });
 
@@ -261,11 +270,12 @@ public sealed class I301Al3SharedHostUiTests
             Assert.That(chooser.Find("#season-button-s6 .season-button-name").TextContent, Is.EqualTo("Season 6.3"));
             Assert.That(chooser.Find("#season-button-s9 .season-button-name").TextContent, Is.EqualTo("Season 9"));
             Assert.That(chooser.Find("#season-button-arena .season-button-name").TextContent, Is.EqualTo(cultureName == "vi" ? "Đấu trường" : "Arena"));
-            Assert.That(chooser.Find("#season-button-classic .season-button-name").TextContent, Is.EqualTo("Classic 0.97d"));
+            Assert.That(chooser.Find("#season-button-classic .season-button-name").TextContent, Is.EqualTo(cultureName == "vi" ? "Cổ điển 0.97d" : "Classic 0.97d"));
 
             Assert.That(switcher.Find("#season-switch-shared").TextContent, Is.EqualTo(expectedSharedLabel));
             Assert.That(switcher.Find("#season-switch-shared").GetAttribute("aria-current"), Is.EqualTo("page"));
-            Assert.That(switcher.Find("#season-switch-s6").GetAttribute("href"), Is.EqualTo("http://localhost:8095/"));
+            Assert.That(chooser.Find("#season-button-s6").GetAttribute("href"), Is.EqualTo("http://localhost:8099/"));
+            Assert.That(switcher.Find("#season-switch-s6").GetAttribute("href"), Is.EqualTo("http://localhost:8099/"));
             Assert.That(switcher.Find("#season-switch-s9").GetAttribute("href"), Is.EqualTo("http://localhost:8096/"));
             Assert.That(switcher.Find("#season-switch-arena").GetAttribute("href"), Is.EqualTo("http://localhost:8097/"));
             Assert.That(switcher.Find("#season-switch-classic").GetAttribute("href"), Is.EqualTo("http://localhost:8098/"));
@@ -318,6 +328,8 @@ public sealed class I301Al3SharedHostUiTests
         Assert.Multiple(() =>
         {
             Assert.That(sharedCut.Find("#season-card-shared").TextContent, Does.Contain(expectedSharedLabel));
+            Assert.That(sharedCut.Find("#season-card-shared").TextContent, Does.Contain("8095"));
+            Assert.That(sharedCut.Find("#season-card-s6").TextContent, Does.Contain("8099"));
             Assert.That(sharedCut.Find("#season-s6-db").TextContent, Does.Contain("hnmo_s6"));
             Assert.That(sharedCut.Find("#season-s9-db").TextContent, Does.Contain("hnmo_s9"));
             Assert.That(sharedCut.Find("#season-classic-db").TextContent, Does.Contain("hnmo_classic"));
@@ -439,10 +451,20 @@ public sealed class I301Al3SharedHostUiTests
         };
 
         var fromShared = SeasonPanels.ForRequest("shared", settings, "http://localhost:8095/", "http://localhost:8095/");
+        var webFromS6 = SeasonPanels.ForWebsite("s6", settings, "https://example.test/admin/s6/");
+        var directFromSplitS6 = SeasonPanels.ForRequest("s6", settings, "http://localhost:8099/", "http://localhost:8099/");
         Assert.Multiple(() =>
         {
+            Assert.That(SharedCoinRealm.SharedHostRealmId, Is.EqualTo("shared"));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true), Is.EqualTo(4));
+            Assert.That(SeasonPanels.RealmAdminUrl(HnmoSeasonInstance.SeasonSix, settings, "http", "localhost"), Is.EqualTo("http://localhost:8099/"));
             Assert.That(fromShared.Select(p => p.Season), Is.EqualTo(new[] { "shared", "s6", "s9", "arena", "classic" }));
             Assert.That(fromShared.Single(p => p.IsCurrent).Season, Is.EqualTo("shared"));
+            Assert.That(fromShared.Single(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://localhost:8099/"));
+            Assert.That(webFromS6[0], Is.EqualTo(new SeasonPanel("shared", "https://example.test/admin/", false)));
+            Assert.That(webFromS6.Single(p => p.Season == HnmoSeasonInstance.SeasonSix), Is.EqualTo(new SeasonPanel("s6", "https://example.test/admin/s6/", true)));
+            Assert.That(directFromSplitS6[0].Url, Is.EqualTo("http://localhost:8095/"));
+            Assert.That(directFromSplitS6.Single(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://localhost:8099/"));
             Assert.That(SeasonPanels.SharedHostSettingsUrl("shared", settings, "http", "localhost", "website"), Is.EqualTo("website"));
         });
 

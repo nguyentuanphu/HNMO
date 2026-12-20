@@ -422,7 +422,7 @@ public sealed class LicencePageTests
         var onSnap = HubFeaturePolicyAdapter.Read(
             $$"""{"enforceFeatureGates":true,"packages":{{basePackages}}}""");
         Assert.That(onSnap.ShouldShowAddon(packPkg), Is.True, "gates ON with no killed features should show features[] add-on");
-        Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-alerts" }));
+        Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-focus" }));
         Assert.That(onSnap.ShouldShowAddon(emptyPkg), Is.False, "addon:'feature' with empty features[] must stay hidden");
         Assert.That(onSnap.ShouldShowAddon(legacyKeyPkg), Is.True);
         Assert.That(onSnap.ShouldShowAddon(legacyGatePkg), Is.True);

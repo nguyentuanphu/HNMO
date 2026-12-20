@@ -52,6 +52,8 @@ public class GiftCodesPlugIn : IPeriodicTaskPlugIn, IPlayerStateChangedPlugIn, I
     /// <returns>The contexts.</returns>
     public static IReadOnlyCollection<IGameContext> KnownContexts() => KnownGameContextRegistry.SnapshotActive(Contexts);
 
+    internal static void ClearKnownContexts() => Contexts.Clear();
+
     /// <summary>
     /// The text of a redemption's result for the player (English or Vietnamese).
     /// </summary>

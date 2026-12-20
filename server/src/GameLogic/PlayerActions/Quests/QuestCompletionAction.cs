@@ -82,6 +82,12 @@ public class QuestCompletionAction
             return;
         }
 
+        if (activeQuest.Rewards.Any(r => r.RewardType == QuestRewardType.Item && r.ItemReward?.Definition is { IsActive: false }))
+        {
+            player.Logger.LogWarning("Quest {Group}:{Number} has an inactive item reward and cannot be completed in this realm.", activeQuest.Group, activeQuest.Number);
+            return;
+        }
+
         questState!.LastFinishedQuest = activeQuest;
         var handedIn = new List<Item>();
         foreach (var requiredItem in activeQuest.RequiredItems)
@@ -132,6 +138,11 @@ public class QuestCompletionAction
                 await player.InvokeViewPlugInAsync<ILegacyQuestRewardPlugIn>(p => p.ShowAsync(player, QuestRewardType.Attribute, reward.Value, attribute.Definition)).ConfigureAwait(false);
                 break;
             case QuestRewardType.Item:
+                if (reward.ItemReward?.Definition is { IsActive: false })
+                {
+                    break;
+                }
+
                 var item = player.PersistenceContext.CreateNew<Item>();
                 item.AssignValues(reward.ItemReward ?? throw new InvalidOperationException($"Reward {reward.GetId()} is defined as item reward, but has no item assigned"));
                 // The definition is a reusable template. Each reward delivery is a separate item.
