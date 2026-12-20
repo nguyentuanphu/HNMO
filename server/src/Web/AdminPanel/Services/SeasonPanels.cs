@@ -37,7 +37,7 @@ public static class SeasonPanels
             var sharedList = new List<SeasonPanel>
             {
                 new SeasonPanel("shared", Url(settings.GetPrimaryAdminPort()), string.Equals(current, "shared", StringComparison.OrdinalIgnoreCase)),
-                new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix)) : null, current == HnmoSeasonInstance.SeasonSix),
+                new SeasonPanel(HnmoSeasonInstance.SeasonSix, seasonSixOn ? Url(settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true)) : null, current == HnmoSeasonInstance.SeasonSix),
                 new SeasonPanel(HnmoSeasonInstance.SeasonNine, seasonNineOn ? Url(settings.AdminPort + 1) : null, current == HnmoSeasonInstance.SeasonNine),
                 new SeasonPanel(HnmoSeasonInstance.Arena, arenaOn ? Url(settings.AdminPort + 2) : null, current == HnmoSeasonInstance.Arena),
             };
@@ -76,11 +76,15 @@ public static class SeasonPanels
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(baseUri);
         var root = baseUri.EndsWith('/') ? baseUri : baseUri + "/";
-        foreach (var own in new[] { "s9/", "arena/", "classic/" })
+        foreach (var own in new[] { "s6/", "s9/", "arena/", "classic/" })
         {
-            if (current != HnmoSeasonInstance.SeasonSix && root.EndsWith("/" + own, StringComparison.OrdinalIgnoreCase))
+            var allowStrip = settings.StandaloneSharedHostMode
+                ? !string.Equals(current, "shared", StringComparison.OrdinalIgnoreCase)
+                : current != HnmoSeasonInstance.SeasonSix && !string.Equals(own, "s6/", StringComparison.OrdinalIgnoreCase);
+            if (allowStrip && root.EndsWith("/" + own, StringComparison.OrdinalIgnoreCase))
             {
                 root = root[..^own.Length];
+                break;
             }
         }
 
@@ -134,7 +138,8 @@ public static class SeasonPanels
         var isDirectAdminPort = reqParsed.Port == settings.AdminPort
             || reqParsed.Port == settings.AdminPort + 1
             || reqParsed.Port == settings.AdminPort + 2
-            || reqParsed.Port == settings.AdminPort + 3;
+            || reqParsed.Port == settings.AdminPort + 3
+            || (settings.StandaloneSharedHostMode && reqParsed.Port == settings.AdminPort + HnmoSeasonInstance.SplitSeasonSixAdminPortOffset);
         if (baseParsed.AbsolutePath.Length > 1 || (!reqParsed.IsLoopback && !isDirectAdminPort))
         {
             return ForWebsite(current, settings, baseUri);
@@ -208,7 +213,7 @@ public static class SeasonPanels
     public static string RealmAdminUrl(string realmSeason, HostSettings settings, string scheme, string host)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var offset = HnmoSeasonInstance.AdminPortOffsetFor(realmSeason);
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(realmSeason, settings.StandaloneSharedHostMode);
         return $"{scheme}://{host}:{settings.AdminPort + offset}/";
     }
 

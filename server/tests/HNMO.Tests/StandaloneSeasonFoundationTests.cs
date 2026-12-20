@@ -308,6 +308,32 @@ public class StandaloneSeasonFoundationTests
         Assert.That(result, Is.Not.Null.And.GreaterThanOrEqualTo(0));
     }
 
+    /// <summary>Verifies <see cref="HnmoSeasonInstance.SplitSeasonSixAdminPortOffset"/> and the 2-arg <see cref="HnmoSeasonInstance.AdminPortOffsetFor(string?, bool)"/> overload (AN-5).</summary>
+    [Test]
+    public void SplitSeasonSixAdminPortOffsetIsolatesStandaloneSharedHost()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset, Is.EqualTo(4));
+
+            // 1-arg overload remains backward-compatible for legacy AllInOne callers.
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6"), Is.EqualTo(0));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s9"), Is.EqualTo(1));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("arena"), Is.EqualTo(2));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("classic"), Is.EqualTo(3));
+
+            // 2-arg overload keeps legacy AllInOne at 0 and moves standalone split s6 to +4.
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6", standaloneSharedHost: false), Is.EqualTo(0));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6", standaloneSharedHost: true), Is.EqualTo(4));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s9", standaloneSharedHost: true), Is.EqualTo(1));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("arena", standaloneSharedHost: true), Is.EqualTo(2));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("classic", standaloneSharedHost: true), Is.EqualTo(3));
+
+            Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.AdminPortOffsetFor("unknown", standaloneSharedHost: true));
+            Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.AdminPortOffsetFor("unknown", standaloneSharedHost: false));
+        });
+    }
+
     private static ConnectServer CreateConnectServer()
     {
         var client = new Mock<IGameClientVersion>();

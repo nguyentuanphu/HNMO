@@ -2,12 +2,14 @@
 // which only listens on this computer. The path is set in the admin panel (plug-in "Website") and read
 // every 30 seconds; the admin panel works under it (X-HNMO-Website-Prefix) and stays closed there while
 // it has no admin user. Visitors can't send that header themselves: it's removed from every request.
-// One path for all the panels (owner, 2026-11-21): <admin path>/s9/… is Season 9's panel and <admin path>/arena/… the
-// Arena's, when those programs run; they share the admin users, so one sign-in opens all of them.
+// One path for all the panels (owner, 2026-11-21): <admin path>/s6/… (standalone split Season 6.3),
+// <admin path>/s9/…, <admin path>/arena/…, and <admin path>/classic/… when those programs run; they share
+// the admin users, so one sign-in opens all of them.
 using System.Net;
+using HNMO.Interfaces;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null)
+internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null, Func<string?>? seasonSixUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -51,7 +53,7 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 return;
             }
 
-            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
+            foreach (var (segment, url) in new[] { ("/s6", gateway.SeasonSixUrl), ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
             {
                 if (!rest.StartsWithSegments(segment, StringComparison.OrdinalIgnoreCase, out var inner))
                 {
@@ -98,8 +100,28 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         || innerPath.StartsWithSegments("/api/topup", StringComparison.OrdinalIgnoreCase)
         || innerPath.Equals("/api/game-name", StringComparison.OrdinalIgnoreCase);
 
-    // Primary panel (Season 6.3 when enabled, otherwise Season 9).
+    // Resolves Season 6.3's dedicated AdminPanel URL (AdminPort + 4 in standalone split mode, AdminPort + 0 in legacy mode).
+    internal static string? ResolveSeasonSixAdminUrl(HostSettings? live, string baseAdminUrl, bool fallbackEnabled = false, bool fallbackStandaloneSharedHost = false)
+    {
+        var enabled = live?.SeasonSixEnabled ?? fallbackEnabled;
+        if (!enabled)
+        {
+            return null;
+        }
+
+        var standaloneSharedHost = live?.StandaloneSharedHostMode ?? fallbackStandaloneSharedHost;
+        var offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost);
+        var builder = new UriBuilder(baseAdminUrl);
+        var basePort = live is { AdminPort: > 0 } ? live.AdminPort : builder.Port;
+        builder.Port = basePort + offset;
+        return builder.Uri.ToString().TrimEnd('/');
+    }
+
+    // Primary panel (pinned Shared Host in standalone mode, otherwise Season 6.3 / Season 9 / Classic).
     private string MainUrl => mainUrl?.Invoke() ?? options.EffectiveApiBaseUrl;
+
+    // Standalone split Season 6.3's panel, when configured.
+    private string? SeasonSixUrl => seasonSixUrl?.Invoke();
 
     // Season 9's panel, when it runs.
     private string? SeasonNineUrl => seasonNineUrl?.Invoke();
@@ -118,12 +140,16 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
+                var isSeasonSix = path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase);
                 var isArena = path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase);
                 var isClassic = path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase);
-                var realmName = isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
-                var realmNameVi = isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
+                var realmName = isSeasonSix ? "Season 6.3" : isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
+                var realmNameVi = isSeasonSix ? "Season 6.3" : isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
+                var signInNote = isSeasonSix
+                    ? "Sign in with the same host account once ready. / Đăng nhập bằng chính tài khoản chủ máy khi sẵn sàng."
+                    : "Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.";
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
@@ -135,7 +161,7 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                     </head><body><main class="card"><h1>{{realmName}} is starting… / {{realmNameVi}} đang khởi động…</h1>
                     <p>The first start of {{realmName}} sets up its save database and takes a few minutes. This page refreshes automatically every 5 seconds.</p>
                     <p>Lần khởi động đầu tiên của {{realmNameVi}} thiết lập cơ sở dữ liệu và mất vài phút. Trang này tự động tải lại mỗi 5 giây.</p>
-                    <p class="note">Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.</p></main></body></html>
+                    <p class="note">{{signInNote}}</p></main></body></html>
                     """,
                     context.RequestAborted).ConfigureAwait(false);
                 return;

@@ -42,6 +42,12 @@ public static class HnmoSeasonInstance
     /// <summary>How far Classic 0.97d's ports are from Season 6.3's: connect server 44406 becomes 44706, and so on.</summary>
     public const int ClassicPortOffset = 300;
 
+    /// <summary>
+    /// How far a standalone split Season 6.3 realm's AdminPanel port is from <see cref="HostSettings.AdminPort"/>
+    /// so the pinned Shared Host stays on offset 0 without colliding with Season 6.3.
+    /// </summary>
+    public const int SplitSeasonSixAdminPortOffset = 4;
+
     /// <summary>Gets descriptors for all four realms in canonical UI/hub order.</summary>
     public static IReadOnlyList<SeasonDescriptor> AllSeasons { get; } =
     [
@@ -285,6 +291,25 @@ public static class HnmoSeasonInstance
     /// <returns>0 for Season 6.3, 1 for Season 9, 2 for Arena, 3 for Classic.</returns>
     public static int AdminPortOffsetFor(string? season) => Parse(season) switch
     {
+        SeasonNine => 1,
+        Arena => 2,
+        Classic => 3,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// How far a season's AdminPanel port is from <see cref="HostSettings.AdminPort"/>, accounting for standalone
+    /// split Season 6.3 hosting where the pinned Shared Host occupies offset 0.
+    /// </summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="standaloneSharedHost">
+    /// When <see langword="true"/>, Season 6.3 maps to <see cref="SplitSeasonSixAdminPortOffset"/> (4);
+    /// otherwise legacy offset 0 is returned.
+    /// </param>
+    /// <returns>0 (legacy) or 4 (standalone split) for Season 6.3, 1 for Season 9, 2 for Arena, 3 for Classic.</returns>
+    public static int AdminPortOffsetFor(string? season, bool standaloneSharedHost) => Parse(season) switch
+    {
+        SeasonSix when standaloneSharedHost => SplitSeasonSixAdminPortOffset,
         SeasonNine => 1,
         Arena => 2,
         Classic => 3,
