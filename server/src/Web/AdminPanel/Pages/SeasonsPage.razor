@@ -107,7 +107,7 @@
             <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <p class="mb-1">@L("0-season Shared Host: owns ConnectServer, shared accounts, coins, website, and host settings across all realms.", "Máy chủ dùng chung 0 mùa: vận hành ConnectServer, tài khoản dùng chung, xu, website và cài đặt máy chủ cho mọi cụm.")</p>
-                    <p class="small font-monospace text-muted mb-0" id="season-shared-db">@this.FormatPorts(settings.ConnectServerPort, settings.GetPrimaryAdminPort()) · DB: @sharedDb</p>
+                    <p class="small font-monospace text-muted mb-0" id="season-shared-db">@($"{this.FormatPorts(settings.ConnectServerPort, settings.GetPrimaryAdminPort())} · {L("DB", "CSDL")}: {sharedDb}")</p>
                 </div>
                 @if (sharedPanel.Url is { } sharedUrl)
                 {
@@ -130,7 +130,7 @@
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort, settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, settings.StandaloneSharedHostMode))</p>
                     @if (settings.StandaloneSharedHostMode)
                     {
-                        <p class="small text-muted font-monospace mb-1" id="season-s6-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonSix)</p>
+                        <p class="small text-muted font-monospace mb-1" id="season-s6-db">@($"{L("DB", "CSDL")}: {this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonSix)}")</p>
                     }
                     <div class="form-check form-switch mb-2">
                         <input id="season-six-enabled"
@@ -175,7 +175,7 @@
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
                     @if (settings.StandaloneSharedHostMode)
                     {
-                        <p class="small text-muted font-monospace mb-1" id="season-s9-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonNine)</p>
+                        <p class="small text-muted font-monospace mb-1" id="season-s9-db">@($"{L("DB", "CSDL")}: {this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonNine)}")</p>
                     }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9ErrLive) && !string.IsNullOrWhiteSpace(s9ErrLive.LastError))
                     {
@@ -239,7 +239,7 @@
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 200, settings.AdminPort + 2)</p>
                     @if (settings.StandaloneSharedHostMode)
                     {
-                        <p class="small text-muted font-monospace mb-1" id="season-arena-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.Arena)</p>
+                        <p class="small text-muted font-monospace mb-1" id="season-arena-db">@($"{L("DB", "CSDL")}: {this.RealmDatabaseLabel(HnmoSeasonInstance.Arena)}")</p>
                     }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaErrLive) && !string.IsNullOrWhiteSpace(arenaErrLive.LastError))
                     {
@@ -288,7 +288,7 @@
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset, settings.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic))</p>
                     @if (settings.StandaloneSharedHostMode)
                     {
-                        <p class="small text-muted font-monospace mb-1" id="season-classic-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.Classic)</p>
+                        <p class="small text-muted font-monospace mb-1" id="season-classic-db">@($"{L("DB", "CSDL")}: {this.RealmDatabaseLabel(HnmoSeasonInstance.Classic)}")</p>
                     }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicLive) && classicLive.FirstStartNote)
                     {

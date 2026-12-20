@@ -146,7 +146,13 @@ public sealed class I301Al3SharedHostUiTests
                 .Select(a => a.GetAttribute("href") ?? string.Empty)
                 .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            Assert.That(hrefs, Does.Contain("").And.Contain("host-profile").And.Contain("seasons").And.Contain("server-control"));
+            Assert.That(hrefs, Does.Contain("")
+                .And.Contain("host-profile")
+                .And.Contain("website-appearance")
+                .And.Contain("bank-topups")
+                .And.Contain("topup-milestones")
+                .And.Contain("seasons")
+                .And.Contain("server-control"));
             Assert.That(hrefs, Does.Contain("accounts").And.Contain("bans").And.Contain("news"));
             Assert.That(hrefs, Does.Not.Contain("guilds")
                 .And.Not.Contain("market")
@@ -203,11 +209,19 @@ public sealed class I301Al3SharedHostUiTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(sharedRoutesInCatalog, Is.Not.Empty);
+            Assert.That(sharedRoutesInCatalog, Does.Contain("host-profile")
+                .And.Contain("website-appearance")
+                .And.Contain("bank-topups")
+                .And.Contain("topup-milestones"));
             foreach (var sharedRoute in sharedRoutesInCatalog)
             {
                 Assert.That(renderedHrefs, Does.Not.Contain(sharedRoute), $"[{realmSeason}] must hide shared route '{sharedRoute}'.");
             }
+
+            Assert.That(renderedHrefs, Does.Not.Contain("host-profile")
+                .And.Not.Contain("website-appearance")
+                .And.Not.Contain("bank-topups")
+                .And.Not.Contain("topup-milestones"));
 
             Assert.That(renderedHrefs, Does.Contain("guilds").And.Contain("servers").And.Contain("worlds").And.Contain("item-definitions"));
             if (realmSeason is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine)
