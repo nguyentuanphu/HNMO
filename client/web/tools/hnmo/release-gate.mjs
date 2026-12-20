@@ -44,11 +44,12 @@ export const DEFAULT_SEASON_ONLY = Object.freeze({
   's9-events': Object.freeze({ seasons: Object.freeze(['s9']), hidden: false }),
 });
 
-/** Canonical 109 AdminNavCatalog routes (kept tested synced with AdminNavCatalog.cs). */
+/** Canonical 110 AdminNavCatalog routes (kept tested synced with AdminNavCatalog.cs). */
 export const ADMIN_NAV_ROUTES = Object.freeze([
   '',
   'logged-in',
   'economy-dashboard',
+  'finish-setup',
   'host-profile',
   'website-appearance',
   'email-settings',
