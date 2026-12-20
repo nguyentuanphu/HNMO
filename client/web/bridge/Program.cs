@@ -321,6 +321,13 @@ portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
+var suppressBrowser = GameLauncher.ShouldSuppressBrowser(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
+if (suppressBrowser)
+{
+    launcherOptions.NoBrowser = true;
+    launcherOptions.OpenBrowserUrl = null;
+}
+
 // Started again while this HNMO (or another) already runs: its web port is taken. An HNMO there answers /health:
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
@@ -329,7 +336,11 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
         Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
-        GameLauncher.OpenBrowser(control);
+        if (!suppressBrowser)
+        {
+            GameLauncher.OpenBrowser(control);
+        }
+
         Console.WriteLine($"Open {control}");
         return;
     }
@@ -381,11 +392,6 @@ builder.Services.AddHostedService(services => services.GetRequiredService<GameLa
 builder.Services.AddSingleton(services => new ControlMaintenanceService(services.GetRequiredService<GameLauncher>(), launcherOptions, builder.Environment.ContentRootPath, services.GetRequiredService<ILogger<ControlMaintenanceService>>()));
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
-if (args.Contains("--service", StringComparer.OrdinalIgnoreCase)
-    || args.Contains("--no-browser", StringComparer.OrdinalIgnoreCase))
-{
-    launcherOptions.OpenBrowserUrl = null;
-}
 
 builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
 builder.Services.AddHttpClient();
