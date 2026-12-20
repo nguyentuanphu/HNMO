@@ -934,6 +934,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddHostedService<ItemTraceScanService>()
+            .AddHostedService<ActivityLogRetentionService>()
             .AddSingleton<IDatabasePasswordUpdater, PostgresPasswordUpdater>()
             .AddSingleton<IPacketCaptureService>(CreatePacketCaptureService)
             .AddSingleton<ICollection<PlugInConfiguration>>(this.PlugInConfigurationsFactory)
