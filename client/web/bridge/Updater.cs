@@ -609,11 +609,13 @@ internal sealed class HnmoUpdater
     private void RememberFolderLimits(HttpStatusCode status, string answer, DateTimeOffset? trustedServerUtc = null)
     {
         bool? enforce = null;
+        var parsedObject = false;
         try
         {
             using var document = JsonDocument.Parse(answer);
             if (document.RootElement.ValueKind == JsonValueKind.Object)
             {
+                parsedObject = true;
                 enforce = HubFolderLimits.EnforceOf(document.RootElement);
             }
         }
@@ -622,7 +624,7 @@ internal sealed class HnmoUpdater
             // not the hub's JSON
         }
 
-        if ((int)status is >= 200 and < 300 || (enforce is not null && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound))
+        if (parsedObject && ((int)status is >= 200 and < 300 || (enforce is not null && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound)))
         {
             HubFolderLimits.Remember(Path.Combine(this._saveDir, HubFolderLimits.StateFileName), enforce == true, DateTime.UtcNow);
         }

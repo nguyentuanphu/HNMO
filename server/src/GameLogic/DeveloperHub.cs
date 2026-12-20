@@ -246,38 +246,65 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Gets a value indicating whether the hub has been unreachable without any response for at least <see cref="GraceDays"/>.
+    /// Gets a value indicating whether the HNMO developer's hub has been unreachable without any response
+    /// (or disabled via <c>HNMO_DEVELOPER_HUB=off</c>) for at least <see cref="GraceDays"/>.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns><c>true</c> if unreachability has persisted past <see cref="GraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
-        => ReadState().FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+    {
+        var state = ReadState();
+        if (Url.Length == 0)
+        {
+            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
+            if (state.FirstHubUnreachableUtc is null)
+            {
+                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
+                return false;
+            }
+
+            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(GraceDays);
+        }
+
+        return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+    }
 
     /// <summary>
-    /// Gets a value indicating whether the HNMO developer's hub has the licence's folder limit switched on: its last
-    /// answer to the weekly report or an update check said <c>limits.enforce = true</c>, at most
-    /// <see cref="HNMO.Interfaces.HubFolderLimits.KeepDays"/> days ago, and the hub hasn't been unreachable for
-    /// <see cref="GraceDays"/> since. Anything else relaxes the limit: it never locks a folder wrongly.
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
     {
-        var state = ReadState();
-        return HNMO.Interfaces.HubFolderLimits.IsActive(state.FolderLimits, nowUtc)
-            && !(state.FirstHubUnreachableUtc is { } unreachable && nowUtc >= unreachable.AddDays(GraceDays));
+        if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
+        {
+            return true;
+        }
+
+        var policy = EvaluateFeaturePolicy(nowUtc);
+        return !(policy.IsVerified && policy.FolderLimitEnforced == false);
     }
 
-    /// <summary>Keeps the hub's folder limit switch from one of its answers (missing: off).</summary>
+    /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
     /// <param name="answer">The answer.</param>
     /// <param name="nowUtc">The time.</param>
     /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> timestamp.</param>
     internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc, DateTimeOffset? trustedServerUtc = null)
     {
-        var enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer);
+        if (answer is not JsonObject)
+        {
+            return;
+        }
+
         ChangeState(s =>
         {
-            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc };
+            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits
+            {
+                Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer),
+                ReceivedUtc = nowUtc,
+            };
             ApplyFeaturePolicy(s, answer, nowUtc, trustedServerUtc);
         });
     }
@@ -888,8 +915,11 @@ public static partial class DeveloperHub
                 s.LastWeeklyUtc = now;
                 s.WeeklyNextUtc = null;
 
-                // The hub's folder limit switch (missing: off).
-                s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                if (answer is JsonObject)
+                {
+                    s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                }
+
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             }
             else if (nextUtc is not null)

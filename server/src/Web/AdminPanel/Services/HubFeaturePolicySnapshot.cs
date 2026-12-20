@@ -13,6 +13,9 @@ internal sealed class HubFeaturePolicySnapshot
     /// <summary>Gets a value indicating whether Hub feature gates are enforced.</summary>
     public bool EnforceFeatureGates { get; init; }
 
+    /// <summary>Gets a value indicating whether the snapshot reflects a currently verified Hub-signed policy.</summary>
+    public bool IsVerifiedPolicy { get; init; }
+
     /// <summary>Gets features globally killed by the Hub.</summary>
     public IReadOnlyList<string> HubGlobalDisable { get; init; } = [];
 
@@ -82,6 +85,16 @@ internal sealed class HubFeaturePolicySnapshot
             || IsDisabledInSet(canonical, this.HostPausedFeatures))
         {
             return false;
+        }
+
+        if (FeatureGateCatalog.IsPaidAddOnFeature(canonical))
+        {
+            return this.IsVerifiedPolicy && IsDisabledInSet(canonical, this.HubEnabledFeatures);
+        }
+
+        if (FeatureGateCatalog.IsAlwaysOnPlayerProtectionFeature(canonical))
+        {
+            return true;
         }
 
         return !this.EnforceFeatureGates || IsDisabledInSet(canonical, this.HubEnabledFeatures);

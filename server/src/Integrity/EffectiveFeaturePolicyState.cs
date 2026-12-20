@@ -19,6 +19,7 @@ using HNMO.Security.Core;
 /// <param name="IssuedAt">Verified policy issue timestamp, if any.</param>
 /// <param name="ExpiresAt">Verified policy expiration timestamp, if any.</param>
 /// <param name="Message">Diagnostic message.</param>
+/// <param name="FolderLimitEnforced">Optional signed folder-limit override (<see langword="null"/> when absent or unverified).</param>
 public sealed record EffectiveFeaturePolicyState(
     FeaturePolicyStatus Status,
     bool IsVerified,
@@ -29,7 +30,8 @@ public sealed record EffectiveFeaturePolicyState(
     long Revision,
     DateTimeOffset? IssuedAt,
     DateTimeOffset? ExpiresAt,
-    string Message)
+    string Message,
+    bool? FolderLimitEnforced = null)
 {
     /// <summary>
     /// Checks whether a feature is permitted under the effective runtime state. Every non-<see cref="FeaturePolicyStatus.Valid"/>
@@ -40,6 +42,11 @@ public sealed record EffectiveFeaturePolicyState(
     /// <returns><see langword="true"/> if allowed; <see langword="false"/> if disabled or gated out.</returns>
     public bool IsFeatureAllowed(string? featureId)
     {
+        if (FeaturePolicyClaims.IsPaidAddOnFeature(featureId) && !this.IsVerified)
+        {
+            return false;
+        }
+
         if (this.Status == FeaturePolicyStatus.Missing
             && !this.IsVerified
             && !this.EnforceFeatureGates
