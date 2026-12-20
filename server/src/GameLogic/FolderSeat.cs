@@ -144,7 +144,12 @@ public static class FolderSeat
             return true;
         }
 
-        var dir = FallbackDirectoryOverrideForTests ?? Path.Combine(Path.GetTempPath(), "hnmo-seats-fallback");
+        var dir = FallbackDirectoryOverrideForTests ?? ResolveFallbackDirectory();
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            return false;
+        }
+
         try
         {
             Directory.CreateDirectory(dir);
@@ -170,6 +175,31 @@ public static class FolderSeat
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Resolves the machine-wide fallback seat directory (never <see cref="Path.GetTempPath"/>, <c>$TMPDIR</c>, or <c>$HOME</c>).
+    /// Returns <see langword="null"/> when no machine-wide directory is usable so callers fail closed.
+    /// </summary>
+    /// <returns>Machine-wide fallback directory path, or <see langword="null"/>.</returns>
+    internal static string? ResolveFallbackDirectory()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            return string.IsNullOrWhiteSpace(programData) ? null : Path.Combine(programData, "HNMO", "seats-fallback");
+        }
+
+        const string systemFallback = "/var/lib/hnmo/seats-fallback";
+        try
+        {
+            Directory.CreateDirectory(systemFallback);
+            return systemFallback;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Directory.Exists("/var/tmp") ? "/var/tmp/hnmo-seats-fallback" : null;
+        }
     }
 
     private static void ReleaseFallbackLock()

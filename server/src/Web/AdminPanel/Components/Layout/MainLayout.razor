@@ -24,6 +24,7 @@
     private bool _isTwoFactorSetupPending;
     private bool _isAdministrator;
     private IHubFeatureGate? _featureGate;
+    private DeveloperHubState? _hubState;
     private bool _disposed;
 
     private AdminNavigationPreferences? _prefs;
@@ -77,6 +78,7 @@
         await base.OnParametersSetAsync();
         this._isTwoFactorSetupPending = await this.IsTwoFactorSetupPendingAsync();
         this._isAdministrator = await this.IsAdministratorAsync();
+        this._hubState = DeveloperHub.ReadState();
         try
         {
             this._featureGate ??= this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
@@ -222,6 +224,13 @@
             {
                 <div class="alert alert-info" role="alert" id="licence-grace-banner">
                     @L("Free plan: 10 players at once.", "Gói miễn phí: tối đa 10 người chơi cùng lúc.")
+                    <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                </div>
+            }
+            @if (ServerPlanText.HeartbeatAlert(this._hubState) is { } heartbeatBanner)
+            {
+                <div class="alert @heartbeatBanner.AlertClass" role="alert" id="licence-concurrency-banner">
+                    @L(heartbeatBanner.En, heartbeatBanner.Vi)
                     <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }

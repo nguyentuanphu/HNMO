@@ -15,14 +15,20 @@ using System.Text;
 /// </summary>
 public static class HostMachineIdentity
 {
-    private static readonly Lazy<string> RealMachineId = new(ReadMachineId);
+    private static readonly Lazy<(string Id, bool HasRealSystemId)> RealMachine = new(ReadMachineId);
 
     /// <summary>
     /// Gets the id of this computer for a license bound to it: the first 16 hex digits of the SHA-256 of the
     /// system's own id (Windows MachineGuid, Linux /etc/machine-id, macOS IOPlatformUUID), falling back to
     /// <see cref="LegacyMachineId"/> when none is present.
     /// </summary>
-    public static string MachineId => RealMachineId.Value;
+    public static string MachineId => RealMachine.Value.Id;
+
+    /// <summary>
+    /// Gets a value indicating whether <see cref="MachineId"/> was derived from a real OS system identifier
+    /// (Windows MachineGuid, Linux <c>/etc/machine-id</c>, or macOS IOPlatformUUID) rather than the computer name fallback.
+    /// </summary>
+    public static bool HasRealSystemId => RealMachine.Value.HasRealSystemId;
 
     /// <summary>
     /// Gets the id earlier HNMO versions used: the first 16 hex digits of the SHA-256 of the computer's name.
@@ -41,7 +47,7 @@ public static class HostMachineIdentity
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("hnmo-machine|" + id)))[..16].ToLowerInvariant();
     }
 
-    private static string ReadMachineId()
+    private static (string Id, bool HasRealSystemId) ReadMachineId()
     {
         try
         {
@@ -66,11 +72,13 @@ public static class HostMachineIdentity
                 }
             }
 
-            return MachineIdOf(systemId) ?? LegacyMachineId;
+            return MachineIdOf(systemId) is { } realId
+                ? (realId, true)
+                : (LegacyMachineId, false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or InvalidOperationException or System.ComponentModel.Win32Exception or ExternalException)
         {
-            return LegacyMachineId;
+            return (LegacyMachineId, false);
         }
     }
 

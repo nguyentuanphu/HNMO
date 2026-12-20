@@ -577,7 +577,22 @@ public static partial class DeveloperHub
     /// <summary>Gets a value indicating whether a licence file's licence was withdrawn by the developer.</summary>
     /// <param name="licenceFile">The licence file's text.</param>
     /// <returns><c>true</c>, if withdrawn.</returns>
-    public static bool IsWithdrawn(string? licenceFile) => LicenceIdOf(licenceFile) is { } id && ReadState().WithdrawnLicences.Contains(id);
+    public static bool IsWithdrawn(string? licenceFile)
+    {
+        if (LicenceIdOf(licenceFile) is not { } id)
+        {
+            return false;
+        }
+
+        if (ReadState().WithdrawnLicences.Contains(id))
+        {
+            return true;
+        }
+
+        var machine = MachineId.Length > 0 ? MachineId : HNMO.Interfaces.HostMachineIdentity.MachineId;
+        var hw = HNMO.Interfaces.LicenceHighWaterStore.Read(id, machine);
+        return hw.IsValid && hw.Record?.WithdrawnExtras == true;
+    }
 
     /// <summary>One update file returned by <c>POST /api/update-check</c>.</summary>
     /// <param name="Path">Relative target path inside the HNMO folder.</param>
@@ -1053,6 +1068,7 @@ public static partial class DeveloperHub
         }
 
         ResetPackagesCache();
+        ResetHeartbeatTestState();
     }
 
     /// <summary>For tests: sets an override SPKI Ed25519 public key PEM for Hub feature policy verification.</summary>

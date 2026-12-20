@@ -21,7 +21,7 @@ public static class Ed25519Verifier
 
     // SubjectPublicKeyInfo ASN.1 DER prefix for OID 1.3.101.112 (Ed25519), no parameters (RFC 8410):
     // 30 2A (SEQUENCE 42) 30 05 (SEQUENCE 5) 06 03 2B 65 70 (OID) 03 21 00 (BIT STRING 33, 0 unused).
-    private static readonly byte[] Ed25519SpkiPrefix =
+    internal static readonly byte[] Ed25519SpkiPrefix =
     [
         0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00,
     ];
@@ -32,9 +32,9 @@ public static class Ed25519Verifier
         0x30, 0x2C, 0x30, 0x07, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x05, 0x00, 0x03, 0x21, 0x00,
     ];
 
-    private static readonly BigInteger PrimeP = (BigInteger.One << 255) - 19;
+    internal static readonly BigInteger PrimeP = (BigInteger.One << 255) - 19;
 
-    private static readonly BigInteger GroupOrderL = (BigInteger.One << 252)
+    internal static readonly BigInteger GroupOrderL = (BigInteger.One << 252)
         + BigInteger.Parse("27742317777372353535851937790883648493", CultureInfo.InvariantCulture);
 
     private static readonly BigInteger CurveD = Mod(
@@ -49,7 +49,7 @@ public static class Ed25519Verifier
 
     private static readonly ExtPoint IdentityPoint = new(BigInteger.Zero, BigInteger.One, BigInteger.One, BigInteger.Zero);
 
-    private static readonly ExtPoint BasePointB = CreateBasePoint();
+    internal static readonly ExtPoint BasePointB = CreateBasePoint();
 
     /// <summary>
     /// Computes the 16-character lowercase hex key identifier (SHA-256 prefix of SPKI DER bytes) for a PEM public key.
@@ -265,7 +265,7 @@ public static class Ed25519Verifier
         return new ExtPoint(bx, by, BigInteger.One, Mod(bx * by, PrimeP));
     }
 
-    private static BigInteger Mod(BigInteger value, BigInteger modulus)
+    internal static BigInteger Mod(BigInteger value, BigInteger modulus)
     {
         var remainder = value % modulus;
         return remainder.Sign < 0 ? remainder + modulus : remainder;
@@ -350,7 +350,7 @@ public static class Ed25519Verifier
             Mod(e * h, PrimeP));
     }
 
-    private static ExtPoint ScalarMultiply(ExtPoint point, BigInteger scalar)
+    internal static ExtPoint ScalarMultiply(ExtPoint point, BigInteger scalar)
     {
         var acc = IdentityPoint;
         var addend = point;
@@ -382,7 +382,32 @@ public static class Ed25519Verifier
         return x1 == x2 && y1 == y2;
     }
 
-    private readonly struct ExtPoint
+    internal static bool EncodePoint(in ExtPoint point, Span<byte> destination)
+    {
+        if (destination.Length < PublicKeySize)
+        {
+            return false;
+        }
+
+        var zInv = BigInteger.ModPow(point.Z, PrimeP - 2, PrimeP);
+        var x = Mod(point.X * zInv, PrimeP);
+        var y = Mod(point.Y * zInv, PrimeP);
+
+        destination[..PublicKeySize].Clear();
+        if (!y.TryWriteBytes(destination[..PublicKeySize], out _, isUnsigned: true, isBigEndian: false))
+        {
+            return false;
+        }
+
+        if (!x.IsEven)
+        {
+            destination[31] |= 0x80;
+        }
+
+        return true;
+    }
+
+    internal readonly struct ExtPoint
     {
         public ExtPoint(BigInteger x, BigInteger y, BigInteger z, BigInteger t)
         {

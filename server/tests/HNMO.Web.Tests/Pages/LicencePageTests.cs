@@ -630,4 +630,30 @@ public sealed class LicencePageTests
         Assert.That(nonObjectPolicySnap.EnforceFeatureGates, Is.False, "non-object featurePolicy must not fall back to top-level enforceFeatureGates");
         Assert.That(nonObjectPolicySnap.ShouldShowAddon(withFeaturesPkg), Is.False);
     }
+
+    /// <summary>Heartbeat alerts render plainly in EN and VI without ban or stop threats (1.0.9 Task L2).</summary>
+    /// <param name="language">en or vi.</param>
+    /// <param name="status">Heartbeat status.</param>
+    /// <param name="expectedText">Expected localized substring.</param>
+    [TestCase("en", "concurrent-flagged", "Nothing has been stopped")]
+    [TestCase("vi", "concurrent-flagged", "Không có gì bị dừng")]
+    [TestCase("en", "withdrawn-extras", "Free 10-player limit")]
+    [TestCase("vi", "withdrawn-extras", "Miễn phí 10 người chơi")]
+    public void HeartbeatAlertRendersLocalizedWithoutAutoBanLanguage(string language, string status, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", "off");
+        DeveloperHub.ChangeState(s =>
+        {
+            s.HeartbeatStatus = status;
+            s.HeartbeatConcurrentFlag = status == "concurrent-flagged";
+            s.HeartbeatNoticeEn = null;
+            s.HeartbeatNoticeVi = null;
+        });
+
+        var page = this._context.Render<Licence>();
+        var alert = page.Find("#server-plan-heartbeat-alert").TextContent;
+        Assert.That(alert, Does.Contain(expectedText));
+        Assert.That(alert, Does.Not.Contain("banned").IgnoreCase);
+    }
 }

@@ -118,6 +118,28 @@ public static class SecurityLicenseParser
         DateOnly today,
         string? legacyMachineId = null,
         string? season = null)
+        => VerifyWithKeys(licenseBytes, publicKeysPem, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Verifies and parses <paramref name="licenseBytes"/> against a set of candidate PEM public keys,
+    /// honouring retired legacy bindings.
+    /// </summary>
+    /// <param name="licenseBytes">Raw <c>license.hnmo</c> UTF-8 JSON bytes.</param>
+    /// <param name="publicKeysPem">Candidate PEM public keys tried in priority order.</param>
+    /// <param name="machineId">Current machine identity string.</param>
+    /// <param name="today">Current UTC date.</param>
+    /// <param name="legacyMachineId">Optional legacy machine identity string.</param>
+    /// <param name="season">Current season identifier (defaults to <c>s6</c>).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>Structured validation result.</returns>
+    public static LicenseValidationResult VerifyWithKeys(
+        byte[]? licenseBytes,
+        IReadOnlyList<byte[]> publicKeysPem,
+        string machineId,
+        DateOnly today,
+        string? legacyMachineId,
+        string? season,
+        bool legacyRetired)
     {
         if (publicKeysPem.Count == 0)
         {
@@ -132,7 +154,7 @@ public static class SecurityLicenseParser
                 continue;
             }
 
-            var current = Verify(licenseBytes, keyPem, machineId, today, legacyMachineId, season);
+            var current = Verify(licenseBytes, keyPem, machineId, today, legacyMachineId, season, legacyRetired);
             firstResult ??= current;
             if (current.IsValid || current.Status != LicenseValidationStatus.InvalidSignature)
             {
@@ -160,6 +182,28 @@ public static class SecurityLicenseParser
         DateOnly today,
         string? legacyMachineId = null,
         string? season = null)
+        => Verify(licenseBytes, publicKeyPem, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Verifies and parses <paramref name="licenseBytes"/> against a single SPKI PEM Ed25519 public key,
+    /// honouring the licence's signed <c>legacyAllowed</c> claim and Hub-retired legacy bindings.
+    /// </summary>
+    /// <param name="licenseBytes">Raw <c>license.hnmo</c> UTF-8 JSON bytes.</param>
+    /// <param name="publicKeyPem">Ed25519 public key in PEM format.</param>
+    /// <param name="machineId">Current machine identity string.</param>
+    /// <param name="today">Current UTC date.</param>
+    /// <param name="legacyMachineId">Optional legacy machine identity string.</param>
+    /// <param name="season">Current season identifier (defaults to <c>s6</c>).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>Structured validation result.</returns>
+    public static LicenseValidationResult Verify(
+        byte[]? licenseBytes,
+        byte[] publicKeyPem,
+        string machineId,
+        DateOnly today,
+        string? legacyMachineId,
+        string? season,
+        bool legacyRetired)
     {
         if (licenseBytes is null)
         {
@@ -203,16 +247,27 @@ public static class SecurityLicenseParser
         }
 
         if (!string.IsNullOrEmpty(payload.Machine)
-            && !string.Equals(payload.Machine, machineId, StringComparison.OrdinalIgnoreCase)
-            && !string.Equals(payload.Machine, legacyMachineId, StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(payload.Machine, machineId, StringComparison.OrdinalIgnoreCase))
         {
-            return new LicenseValidationResult(
-                LicenseValidationStatus.MachineMismatch,
-                false,
-                DefaultMaximumPlayers,
-                payload.Licensee,
-                payload.Expires,
-                $"The license of {payload.Licensee} is for another computer (this one is {machineId}): up to {DefaultMaximumPlayers} players at once.");
+            var matchedLegacy = !string.IsNullOrEmpty(legacyMachineId)
+                && string.Equals(payload.Machine, legacyMachineId, StringComparison.OrdinalIgnoreCase);
+            var legacyPermitted = matchedLegacy && !legacyRetired && payload.LegacyAllowed != false;
+            if (!legacyPermitted)
+            {
+                var detail = matchedLegacy
+                    ? $"The license of {payload.Licensee} no longer accepts the legacy computer-name id (this computer is {machineId}): up to {DefaultMaximumPlayers} players at once."
+                    : $"The license of {payload.Licensee} is for another computer (this one is {machineId}): up to {DefaultMaximumPlayers} players at once.";
+                return new LicenseValidationResult(
+                    LicenseValidationStatus.MachineMismatch,
+                    false,
+                    DefaultMaximumPlayers,
+                    payload.Licensee,
+                    payload.Expires,
+                    detail,
+                    LicenceId: payload.Id,
+                    Revision: payload.Revision,
+                    LegacyAllowed: payload.LegacyAllowed);
+            }
         }
 
         if (payload.Seasons is { } allowedSeasons)
@@ -227,7 +282,10 @@ public static class SecurityLicenseParser
                     payload.Licensee,
                     payload.Expires,
                     $"The license of {payload.Licensee} doesn't include this season ({currentSeason}): up to {DefaultMaximumPlayers} players at once.",
-                    allowedSeasons);
+                    allowedSeasons,
+                    LicenceId: payload.Id,
+                    Revision: payload.Revision,
+                    LegacyAllowed: payload.LegacyAllowed);
             }
         }
 
@@ -242,7 +300,10 @@ public static class SecurityLicenseParser
             payload.Seasons,
             payload.Folders,
             payload.Features,
-            payload.FeatureAddonOnly);
+            payload.FeatureAddonOnly,
+            payload.Id,
+            payload.Revision,
+            payload.LegacyAllowed);
     }
 
     private static LicenseValidationResult Default(LicenseValidationStatus status, string message)
@@ -508,6 +569,38 @@ public static class SecurityLicenseParser
                         reader.Skip();
                     }
                 }
+                else if (reader.ValueTextEquals("id"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType == JsonTokenType.String)
+                    {
+                        payload.Id = reader.GetString();
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
+                else if (reader.ValueTextEquals("legacyAllowed"u8))
+                {
+                    if (!reader.Read())
+                    {
+                        return false;
+                    }
+
+                    if (reader.TokenType is JsonTokenType.True or JsonTokenType.False)
+                    {
+                        payload.LegacyAllowed = reader.GetBoolean();
+                    }
+                    else
+                    {
+                        reader.Skip();
+                    }
+                }
                 else if (reader.ValueTextEquals("revision"u8))
                 {
                     if (!reader.Read())
@@ -555,5 +648,7 @@ public static class SecurityLicenseParser
         public int Folders;
         public long? Revision;
         public bool FeatureAddonOnly;
+        public string? Id;
+        public bool? LegacyAllowed;
     }
 }

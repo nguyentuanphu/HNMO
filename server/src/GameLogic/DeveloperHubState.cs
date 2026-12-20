@@ -42,6 +42,42 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets the ids of licences the developer withdrew.</summary>
     public List<string> WithdrawnLicences { get; set; } = [];
 
+    /// <summary>Gets or sets the ids of licences whose legacy computer-name binding was permanently retired by the Hub.</summary>
+    public List<string> RetiredLegacyLicenceIds { get; set; } = [];
+
+    /// <summary>Gets or sets when the last paid-licence concurrency heartbeat completed (UTC).</summary>
+    public DateTime? LastHeartbeatUtc { get; set; }
+
+    /// <summary>Gets or sets the last cryptographically verified Hub timestamp returned by <c>/api/licence-heartbeat</c> (UTC).</summary>
+    public DateTime? LastHeartbeatHubUtc { get; set; }
+
+    /// <summary>Gets or sets the latest heartbeat status (<c>active</c>, <c>concurrent-flagged</c>, <c>withdrawn-extras</c>, <c>legacy-rejected</c>, or <c>machine-mismatch</c>).</summary>
+    public string? HeartbeatStatus { get; set; }
+
+    /// <summary>Gets or sets whether the Hub withdrew paid extras on the active paid licence (Free 10 + all features remain active).</summary>
+    public bool HeartbeatWithdrawnExtras { get; set; }
+
+    /// <summary>Gets or sets the allowed concurrent boot count from the last verified heartbeat (1 + linked second-machine add-ons).</summary>
+    public int HeartbeatAllowedConcurrentBoots { get; set; } = 1;
+
+    /// <summary>Gets or sets the observed concurrent boot count from the last verified heartbeat.</summary>
+    public int HeartbeatObservedConcurrentBoots { get; set; }
+
+    /// <summary>Gets or sets whether concurrent boot usage exceeded <see cref="HeartbeatAllowedConcurrentBoots"/>.</summary>
+    public bool HeartbeatConcurrentFlag { get; set; }
+
+    /// <summary>Gets or sets the plain English notice from the last verified heartbeat.</summary>
+    public string? HeartbeatNoticeEn { get; set; }
+
+    /// <summary>Gets or sets the plain Vietnamese notice from the last verified heartbeat.</summary>
+    public string? HeartbeatNoticeVi { get; set; }
+
+    /// <summary>Gets or sets the highest verified heartbeat revision.</summary>
+    public long HeartbeatRevision { get; set; }
+
+    /// <summary>Gets or sets the ISO UTC expiry of the offline grace window from the last verified heartbeat.</summary>
+    public string? HeartbeatGraceExpiresUtc { get; set; }
+
     /// <summary>Gets or sets when the developer hub was last reached (UTC).</summary>
     public DateTime? LastHubReachUtc { get; set; }
 

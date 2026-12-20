@@ -76,6 +76,20 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted (<see cref="LegacyMachineId"/>).</param>
     /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
     public static PlayerLicense CheckWithEmbeddedKeys(byte[]? fileBytes, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
+        => CheckWithEmbeddedKeys(fileBytes, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Reads and checks a license file against the HNMO build key and, once embedded, the developer hub's licence key,
+    /// honouring retired legacy computer-name bindings.
+    /// </summary>
+    /// <param name="fileBytes">The file's content; <c>null</c> when there is none.</param>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="today">Today's date.</param>
+    /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted when allowed.</param>
+    /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>The license, or the default limit with the reason.</returns>
+    public static PlayerLicense CheckWithEmbeddedKeys(byte[]? fileBytes, string machineId, DateOnly today, string? legacyMachineId, string? season, bool legacyRetired)
     {
         var buildKey = IntegrityVerifier.LoadEmbeddedPublicKeyPem();
         if (buildKey is null)
@@ -83,7 +97,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             return Default($"No public key is embedded: up to {DefaultMaximumPlayers} players at once.");
         }
 
-        var result = Check(fileBytes, buildKey, machineId, today, legacyMachineId, season);
+        var result = Check(fileBytes, buildKey, machineId, today, legacyMachineId, season, legacyRetired);
 
         // The hub's licence key, then the build key used before 1.0.4 (licences signed with it stay valid).
         foreach (var otherKey in new[] { IntegrityVerifier.LoadEmbeddedLicenceKeyPem(), IntegrityVerifier.LoadEmbeddedLegacyBuildKeyPem() })
@@ -93,7 +107,7 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
                 continue;
             }
 
-            var withOtherKey = Check(fileBytes, otherKey, machineId, today, legacyMachineId, season);
+            var withOtherKey = Check(fileBytes, otherKey, machineId, today, legacyMachineId, season, legacyRetired);
             if (withOtherKey.IsValid || !withOtherKey.Message.Contains("signature", StringComparison.Ordinal))
             {
                 return withOtherKey;
@@ -115,6 +129,21 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
     /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null): a licence that
     /// names its seasons covers only those; one that names none covers all (older licences).</param>
     public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId = null, string? season = null)
+        => Check(fileBytes, publicKeyPem, machineId, today, legacyMachineId, season, legacyRetired: false);
+
+    /// <summary>
+    /// Reads and checks a license file via <see cref="HNMO.Security.Core"/> and <c>HNMO.Security.Native</c> (when loaded),
+    /// honouring the licence's signed <c>legacyAllowed</c> claim and Hub-retired legacy bindings.
+    /// </summary>
+    /// <param name="fileBytes">The file's content; <c>null</c> when there is none.</param>
+    /// <param name="publicKeyPem">The public key (PEM).</param>
+    /// <param name="machineId">This computer's id.</param>
+    /// <param name="today">Today's date.</param>
+    /// <param name="legacyMachineId">The id earlier versions used for this computer, also accepted when allowed.</param>
+    /// <param name="season">The season of this program (<see cref="HnmoSeasonInstance.Current"/> when null).</param>
+    /// <param name="legacyRetired"><c>true</c> when this licence's legacy computer-name binding was retired by the Hub.</param>
+    /// <returns>The license, or the default limit with the reason.</returns>
+    public static PlayerLicense Check(byte[]? fileBytes, byte[] publicKeyPem, string machineId, DateOnly today, string? legacyMachineId, string? season, bool legacyRetired)
     {
         var resolvedSeason = season is not null
             ? SecurityLicenseParser.NormalizeSeasonKey(season)
@@ -127,12 +156,12 @@ public sealed record PlayerLicense(bool IsValid, int MaximumPlayers, string? Lic
             if (!nativeCheck.IsValid)
             {
                 // Run managed parser cleanly to produce the exact contextual diagnostic message matching native status.
-                var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+                var detailedError = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason, legacyRetired);
                 return new PlayerLicense(false, DefaultMaximumPlayers, detailedError.Licensee, detailedError.Expires, detailedError.Message, detailedError.Seasons);
             }
         }
 
-        var parsed = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason);
+        var parsed = SecurityLicenseParser.Verify(fileBytes, publicKeyPem, machineId, today, legacyMachineId, resolvedSeason, legacyRetired);
         return new PlayerLicense(
             parsed.IsValid,
             parsed.MaximumPlayers,

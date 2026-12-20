@@ -125,6 +125,11 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
                 await this.FetchLicenceAsync().ConfigureAwait(false);
             }
 
+            if (DeveloperHub.IsHeartbeatDue(now))
+            {
+                await this.SendLicenceHeartbeatAsync().ConfigureAwait(false);
+            }
+
             var state = DeveloperHub.ReadState();
             if (state.SetupReportedUtc is null && (state.SetupTriedUtc is not { } setupTried || now - setupTried >= TimeSpan.FromHours(6)))
             {
@@ -159,6 +164,30 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         {
             await HubLicenceInstaller.InstallAsync(licence, this._licences, this._logger).ConfigureAwait(false);
         }
+    }
+
+    internal async Task<DeveloperHub.LicenceHeartbeatResult> SendLicenceHeartbeatAsync(HttpClient? client = null, bool? hasRealMachineIdOverride = null)
+    {
+        var result = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride).ConfigureAwait(false);
+        if (result.Verified && !string.IsNullOrWhiteSpace(result.MigratedLicence))
+        {
+            await HubLicenceInstaller.InstallAsync(result.MigratedLicence, this._licences, this._logger).ConfigureAwait(false);
+        }
+
+        if (result.Verified)
+        {
+            LicensedPlayerLimit.ReevaluateAndEnforce(DateTime.UtcNow);
+            if (result.WithdrawnExtras)
+            {
+                this._logger.LogWarning("HNMO developer hub: paid extras on this server's licence were withdrawn; running with the Free {Players}-player limit and all features.", LicensedPlayerLimit.DefaultMaximum);
+            }
+            else if (result.ConcurrentFlag)
+            {
+                this._logger.LogWarning("HNMO developer hub: this licence appears to be running in more than one place at the same time ({Observed}/{Allowed}). Nothing has been stopped.", result.ObservedConcurrentBoots, result.AllowedConcurrentBoots);
+            }
+        }
+
+        return result;
     }
 
     private async Task SendSetupAsync()

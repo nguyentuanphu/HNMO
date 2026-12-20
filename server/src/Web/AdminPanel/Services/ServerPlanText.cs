@@ -108,6 +108,64 @@ public static partial class ServerPlanText
             : prefix;
     }
 
+    /// <summary>
+    /// Formats a plain EN/VI alert for concurrent-use, withdrawn-extras, legacy-rejected, or machine-mismatch
+    /// states reported by the paid-only heartbeat (<c>/api/licence-heartbeat</c>). Returns <see langword="null"/>
+    /// when no notice applies. Never mentions bans or stops because nothing is auto-banned.
+    /// </summary>
+    /// <param name="hub">Current persisted Hub state.</param>
+    /// <returns>Tuple of localized EN/VI text and Bootstrap alert CSS class, or <see langword="null"/>.</returns>
+    public static (string En, string Vi, string AlertClass)? HeartbeatAlert(DeveloperHubState? hub)
+    {
+        if (hub is null)
+        {
+            return null;
+        }
+
+        var status = hub.HeartbeatStatus;
+        if (string.IsNullOrWhiteSpace(status) || string.Equals(status, "active", StringComparison.Ordinal))
+        {
+            if (!hub.HeartbeatConcurrentFlag)
+            {
+                return null;
+            }
+
+            var enConcurrent = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeEn)
+                ? hub.HeartbeatNoticeEn
+                : "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or add a second-computer add-on.";
+            var viConcurrent = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeVi)
+                ? hub.HeartbeatNoticeVi
+                : "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc thêm gói máy thứ hai.";
+            return (enConcurrent, viConcurrent, "alert-warning");
+        }
+
+        var (fallbackEn, fallbackVi) = status switch
+        {
+            "concurrent-flagged" => (
+                "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or add a second-computer add-on.",
+                "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc thêm gói máy thứ hai."),
+            "withdrawn-extras" => (
+                "Paid extras on this server plan have been withdrawn. Your server continues running with the Free 10-player limit and all features.",
+                "Các quyền lợi trả phí của gói máy chủ này đã bị thu hồi. Máy chủ vẫn chạy bình thường ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng."),
+            "legacy-rejected" => (
+                "This server plan can no longer use the old computer-name id. Switch to this computer's real id or contact support to move it.",
+                "Gói máy chủ này không còn dùng được với mã tên máy cũ. Hãy chuyển sang mã máy thực tế hoặc liên hệ hỗ trợ để di chuyển."),
+            "machine-mismatch" => (
+                "This server plan is bound to another computer. Nothing has been stopped; your server continues with the Free 10-player limit and all features.",
+                "Gói máy chủ này gắn với một máy tính khác. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng."),
+            _ => (string.Empty, string.Empty),
+        };
+
+        if (fallbackEn.Length == 0)
+        {
+            return null;
+        }
+
+        var en = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeEn) ? hub.HeartbeatNoticeEn : fallbackEn;
+        var vi = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeVi) ? hub.HeartbeatNoticeVi : fallbackVi;
+        return (en, vi, "alert-warning");
+    }
+
     [GeneratedRegex(@"expired on (\d{4}-\d{2}-\d{2})", RegexOptions.CultureInvariant)]
     private static partial Regex EndedOn();
 }

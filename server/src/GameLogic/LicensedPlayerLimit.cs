@@ -367,13 +367,37 @@ public static class LicensedPlayerLimit
             return (DefaultMaximum, null, free, true, false);
         }
 
-        if (DeveloperHub.IsHubUnreachablePastGrace(nowUtc))
+        var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
+        if (bytes is null or { Length: 0 })
         {
+            // Hard rule: no licence = free 10 players + all features offline forever. Never touch grace or high-water stores.
             return (DefaultMaximum, null, free, false, false);
         }
 
-        var bytes = _licenceBytes ?? (DeveloperHub.LicenceFile is { Length: > 0 } text ? Encoding.UTF8.GetBytes(text) : null);
-        if (bytes is null or { Length: 0 })
+        var licenceText = Encoding.UTF8.GetString(bytes);
+        var licenceId = DeveloperHub.LicenceIdOf(licenceText);
+        var machine = DeveloperHub.MachineId.Length > 0 ? DeveloperHub.MachineId : PlayerLicense.MachineId;
+        var nowOffset = new DateTimeOffset(DateTime.SpecifyKind(nowUtc, DateTimeKind.Utc), TimeSpan.Zero);
+
+        if (!string.IsNullOrWhiteSpace(licenceId))
+        {
+            var hw = LicenceHighWaterStore.Read(licenceId, machine);
+            if (hw.IsTampered)
+            {
+                return (DefaultMaximum, null, free, false, false);
+            }
+
+            if (hw.IsValid && hw.Record is { } record)
+            {
+                if (record.WithdrawnExtras
+                    || !LicenceHighWaterStore.CheckWithinGrace(record, nowOffset, TimeSpan.FromDays(DeveloperHub.GraceDays), TimeSpan.FromMinutes(5), out _))
+                {
+                    return (DefaultMaximum, null, free, false, false);
+                }
+            }
+        }
+
+        if (DeveloperHub.IsHubUnreachablePastGrace(nowUtc))
         {
             return (DefaultMaximum, null, free, false, false);
         }
@@ -385,7 +409,6 @@ public static class LicensedPlayerLimit
             return (DefaultMaximum, null, free, false, false);
         }
 
-        var licenceText = Encoding.UTF8.GetString(bytes);
         if (DeveloperHub.IsWithdrawn(licenceText))
         {
             return (DefaultMaximum, null, free, false, false);
@@ -401,11 +424,16 @@ public static class LicensedPlayerLimit
     }
 
     private static PlayerLicense DefaultLicenseEvaluator(byte[]? bytes, DateOnly today)
-        => PlayerLicense.CheckWithEmbeddedKeys(
+    {
+        var licenceId = bytes is { Length: > 0 } ? DeveloperHub.LicenceIdOf(Encoding.UTF8.GetString(bytes)) : null;
+        return PlayerLicense.CheckWithEmbeddedKeys(
             bytes,
             DeveloperHub.MachineId.Length > 0 ? DeveloperHub.MachineId : PlayerLicense.MachineId,
             today,
-            DeveloperHub.LegacyMachineId.Length > 0 ? DeveloperHub.LegacyMachineId : PlayerLicense.LegacyMachineId);
+            DeveloperHub.LegacyMachineId.Length > 0 ? DeveloperHub.LegacyMachineId : PlayerLicense.LegacyMachineId,
+            season: null,
+            legacyRetired: DeveloperHub.IsLegacyRetired(licenceId));
+    }
 
     /// <summary>
     /// Frees all places; for tests.

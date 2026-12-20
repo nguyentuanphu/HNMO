@@ -16,6 +16,13 @@
     <div class="alert @(this._messageIsError ? "alert-warning" : "alert-info")" id="licence-message">@this._message</div>
 }
 
+@if (ServerPlanText.HeartbeatAlert(this._hub) is { } heartbeatAlert)
+{
+    <div class="alert @heartbeatAlert.AlertClass" role="alert" id="server-plan-heartbeat-alert">
+        @L(heartbeatAlert.En, heartbeatAlert.Vi)
+    </div>
+}
+
 <section class="card mb-3" id="licence-current">
     <div class="card-body">
         @if (this._status is { IsValid: true } status)
