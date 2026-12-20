@@ -55,6 +55,7 @@ public static class FeatureGateCatalog
                     "ultimate-autoplay:boss-focus",
                     "ultimate-autoplay:presets-stats",
                     "ultimate-autoplay:offlevel",
+                    "ultimate-autoplay:live-view",
                 ],
                 ["studio-content"] =
                 [
@@ -100,11 +101,11 @@ public static class FeatureGateCatalog
                 ],
             });
 
-    /// <summary>Flattened list of all 47 canonical sub-feature identifiers across all 7 Hub groups.</summary>
+    /// <summary>Flattened list of all 48 canonical sub-feature identifiers across all 7 Hub groups.</summary>
     public static IReadOnlyList<string> AllSubFeatureIds { get; } =
         SubFeaturesByGroup.Values.SelectMany(items => items).ToList().AsReadOnly();
 
-    /// <summary>All canonical Hub feature identifiers (7 group IDs plus all 47 sub-feature IDs).</summary>
+    /// <summary>All canonical Hub feature identifiers (7 group IDs plus all 48 sub-feature IDs).</summary>
     public static IReadOnlyList<string> AllCanonicalFeatureIds { get; } =
         AllGroupIds.Concat(AllSubFeatureIds).ToList().AsReadOnly();
 
