@@ -294,6 +294,22 @@ const dynamicCopy: Record<string, [string, string]> = {
   haPassword: ['Password (12 or more characters)', 'Mật khẩu (từ 12 ký tự)'],
   haConfirm: ['Password again', 'Nhập lại mật khẩu'],
   haHostName: ['Host name (optional)', 'Tên chủ máy chủ (tuỳ chọn)'],
+  haBrandStepTitle: [
+    'Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)',
+    'Thương hiệu máy chủ (áp dụng cho Quản trị, Website, Web Game, Launcher & Cửa sổ máy chủ)',
+  ],
+  haBrandStepHint: [
+    'Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.',
+    'Đặt một tên máy chủ, mô tả và màu nhấn chung trong khi Season 6.3, Season 9, Arena và 0.97d giữ nguyên tên cụm. Đã lưu và được gộp vào bản sao lưu.',
+  ],
+  haBrandName: ['Server name', 'Tên máy chủ'],
+  haBrandAccent: ['Accent color (#RRGGBB)', 'Màu nhấn (#RRGGBB)'],
+  haBrandDesc: ['Short description (optional)', 'Mô tả ngắn (tuỳ chọn)'],
+  haBrandSaveFailed: [
+    'Brand settings could not be saved right now; you can update them on /brand.',
+    'Chưa lưu được cài đặt thương hiệu lúc này; bạn có thể cập nhật ở trang /brand.',
+  ],
+  ctrlCredit: ['Powered by HNMO, developed by HenryN', 'Vận hành bởi HNMO, phát triển bởi HenryN'],
   haHostContact: ['Contact (optional, Discord/Telegram/e-mail)', 'Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)'],
   haHeardFrom: ['How did you hear about HNMO? (optional)', 'Bạn biết đến HNMO qua đâu? (tuỳ chọn)'],
   haHeardFromNone: ['Prefer not to say', 'Không muốn trả lời'],
@@ -1670,22 +1686,29 @@ byId('haForm')?.addEventListener('submit', async (event) => {
         hostName: byId<HTMLInputElement>('haHostName')?.value.trim() ?? '',
         hostContact: byId<HTMLInputElement>('haHostContact')?.value.trim() ?? '',
         heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? '',
+        brandName: byId<HTMLInputElement>('haBrandName')?.value.trim() ?? '',
+        brandDescription: byId<HTMLInputElement>('haBrandDesc')?.value.trim() ?? '',
+        brandAccent: byId<HTMLInputElement>('haBrandAccent')?.value.trim() ?? '',
+        language: lang,
         ...(gameAddress ? { gameAddress, gameAddressRefreshSeconds: refreshSeconds } : {}),
       }),
     }).catch(() => null);
-    const data = res ? ((await res.json().catch(() => ({}))) as { websiteConnection?: string; signInToken?: string; status?: string }) : {};
+    const data = res
+      ? ((await res.json().catch(() => ({}))) as { websiteConnection?: string; signInToken?: string; status?: string; brandSaved?: boolean; message?: string })
+      : {};
     passwordEl.value = '';
     confirmEl.value = '';
     if (res && res.ok) {
       const adminUrl = (byId('hostAccountCard')?.dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
       const site = { created: 'haWebsiteCreated', kept: 'haWebsiteKept' }[data.websiteConnection ?? ''] || 'haWebsiteManual';
-      showMsg(copy(site), site === 'haWebsiteManual');
+      const brandNotice = data.brandSaved === false ? ` (${copy('haBrandSaveFailed')})` : '';
+      showMsg(copy(site) + brandNotice, site === 'haWebsiteManual' || data.brandSaved === false);
       const targetUrl = data.signInToken
         ? `${adminUrl}/api/host-setup/auto-signin?token=${encodeURIComponent(data.signInToken)}`
         : `${adminUrl}/login?user=${encodeURIComponent(name)}`;
       setTimeout(() => {
         location.href = targetUrl;
-      }, site === 'haWebsiteManual' ? 15000 : 1200);
+      }, (site === 'haWebsiteManual' || data.brandSaved === false) ? 15000 : 1200);
       return;
     }
     const keys: Record<string, string> = {
@@ -1700,7 +1723,7 @@ byId('haForm')?.addEventListener('submit', async (event) => {
       InvalidGameAddress: 'haInvalidGameAddress',
       InvalidGameAddressRefresh: 'haInvalidGameAddressRefresh',
     };
-    showMsg(copy(keys[data.status ?? ''] || 'haFailed'), true);
+    showMsg(data.status === 'InvalidBrand' && data.message ? data.message : copy(keys[data.status ?? ''] || 'haFailed'), true);
     void refreshHostAccount();
   } finally {
     hostAccountBusy = false;

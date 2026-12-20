@@ -58,6 +58,7 @@ internal sealed class TrayAppContext : ApplicationContext
     private readonly EventWaitHandle _showEvent;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private readonly NotifyIcon _notifyIcon;
+    private readonly ToolStripMenuItem _creditMenuItem;
     private readonly System.Windows.Forms.Timer _pollTimer;
     private readonly HostWindowForm _controlForm;
     private readonly Dictionary<string, string> _lastRealmStates = new(StringComparer.OrdinalIgnoreCase);
@@ -85,6 +86,9 @@ internal sealed class TrayAppContext : ApplicationContext
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(TrayState.L("Restart HNMO", "Khởi động lại HNMO", this.Settings.Language), null, async (_, _) => await this.RestartAsync().ConfigureAwait(true));
         menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO", this.Settings.Language), null, async (_, _) => await this.ConfirmStopAsync().ConfigureAwait(true));
+        menu.Items.Add(new ToolStripSeparator());
+        this._creditMenuItem = new ToolStripMenuItem(TrayState.DeveloperCreditText(this.Settings.Language)) { Enabled = false };
+        menu.Items.Add(this._creditMenuItem);
 
         this._currentIcon = CreateStatusIcon(TrayStatus.Starting);
         this._notifyIcon = new NotifyIcon
@@ -131,6 +135,14 @@ internal sealed class TrayAppContext : ApplicationContext
     public string? LastActionError { get; private set; }
 
     public void SaveSettings() => TraySettings.Save(this._rootDir, this.Settings);
+
+    public void UpdateMenuLanguage()
+    {
+        if (this._creditMenuItem is not null)
+        {
+            this._creditMenuItem.Text = TrayState.DeveloperCreditText(this.Settings.Language);
+        }
+    }
 
     public async Task PostJsonAsync(string path, object body)
     {
@@ -722,11 +734,35 @@ internal sealed class TrayAppContext : ApplicationContext
 
             try
             {
-                var first = File.ReadAllText(pidPath).Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
-                if (int.TryParse(first, out var pid))
+                var rawPid = File.ReadAllText(pidPath);
+                if (TrayState.TryParseServerPidFile(rawPid, out var pid, out var expectedTicks))
                 {
                     using var p = Process.GetProcessById(pid);
-                    p.Kill(entireProcessTree: true);
+                    if (!p.HasExited)
+                    {
+                        string? modulePath = null;
+                        long? actualTicks = null;
+                        try
+                        {
+                            modulePath = p.MainModule?.FileName;
+                        }
+                        catch
+                        {
+                        }
+
+                        try
+                        {
+                            actualTicks = p.StartTime.ToUniversalTime().Ticks;
+                        }
+                        catch
+                        {
+                        }
+
+                        if (TrayState.IsOwnedServerProcess(p.ProcessName, modulePath, this._rootDir, expectedTicks, actualTicks))
+                        {
+                            p.Kill(entireProcessTree: true);
+                        }
+                    }
                 }
 
                 File.Delete(pidPath);

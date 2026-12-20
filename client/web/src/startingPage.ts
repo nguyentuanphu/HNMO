@@ -16,6 +16,7 @@ interface StartingCopy {
   errPublic: string;
   errLog: string;
   errLink: string;
+  credit: string;
 }
 
 interface StartingProgress {
@@ -53,6 +54,7 @@ const STRINGS: Record<'en' | 'vi', StartingCopy> = {
     errPublic: 'The game could not start. The person who runs it has been shown the reason. Please try again later.',
     errLog: 'Logs: the {log} folder in the HNMO folder.',
     errLink: 'Open the admin panel',
+    credit: 'Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.',
   },
   vi: {
     title: '{name} đang khởi động',
@@ -76,6 +78,7 @@ const STRINGS: Record<'en' | 'vi', StartingCopy> = {
     errPublic: 'Game không khởi động được. Người điều hành đã thấy lý do. Vui lòng thử lại sau.',
     errLog: 'Nhật ký: thư mục {log} trong thư mục HNMO.',
     errLink: 'Mở trang quản trị',
+    credit: 'Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.',
   },
 };
 
@@ -200,6 +203,8 @@ function render(): void {
   const titleEl = byId('title');
   if (titleEl) titleEl.textContent = title;
   document.title = title;
+  const creditEl = byId('hnmo-dev-credit');
+  if (creditEl) creditEl.textContent = s.credit;
 }
 
 function poll(): void {

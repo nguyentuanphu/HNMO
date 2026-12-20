@@ -87,6 +87,8 @@ export const accountPageTexts = {
   coinClearStats: ['Stat reset payment', 'Trả phí tẩy điểm chỉ số'],
   coinClearMaster: ['Master skill reset payment', 'Trả phí tẩy điểm master'],
   coinPlayTime: ['Play time reward', 'Thưởng thời gian chơi'],
+  coinTrade: ['Player Coin trade with {0}', 'Giao dịch Coin với {0}'],
+  coinEscrow: ['Escrow contract ({0})', 'Hợp đồng ký gửi ({0})'],
   date: ['Date (Sydney)', 'Thời gian (Sydney)'],
   amount: ['Amount', 'Số lượng'],
   reason: ['Reason', 'Lý do'],

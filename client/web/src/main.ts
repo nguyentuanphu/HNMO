@@ -3130,12 +3130,20 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   state.escrow = escrow;
   connection.onPacket((bytes) => { escrow.handlePacket(bytes); });
   for (const bytes of earlyPackets) escrow.handlePacket(bytes);
+  let escrowEnabled = true;
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
     // Shift+F6, next to the item market (F6): F9 is the top races window's (owner, 2026-11-16).
-    if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); escrow.toggle(); }
+    if (event.key === 'F6' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      if (!escrowEnabled) return;
+      event.preventDefault();
+      escrow.toggle();
+    }
   });
-  window.addEventListener('hnmo-escrow-open', () => { escrow.open(); });
+  window.addEventListener('hnmo-escrow-open', () => {
+    if (!escrowEnabled) return;
+    escrow.open();
+  });
   // HNMO Arena (Alt+A, 🏟 in the phone menu): travel to the Arena and back with a one-time ticket (ui/arenaWindow.ts).
   const arena = new ArenaWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3188,10 +3196,14 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const vipSettingsFetch = vipSeason
     ? fetch(websiteSettingsUrlForSeason(vipSeason))
     : fetch('/website/settings');
-  void vipSettingsFetch.then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; hostTimeZoneId?: string } | null) => {
+  void vipSettingsFetch.then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; escrowEnabled?: boolean; hostTimeZoneId?: string } | null) => {
     if (d && typeof d.vipEnabled === 'boolean') {
       vipEnabledOverride = d.vipEnabled;
       applyVipEnabled();
+    }
+    if (d && typeof d.escrowEnabled === 'boolean') {
+      escrowEnabled = d.escrowEnabled;
+      document.body.classList.toggle('hnmo-no-escrow', !escrowEnabled);
     }
     if (d && typeof d.hostTimeZoneId === 'string') setHostTimeZone(d.hostTimeZoneId);
   }).catch(() => {});

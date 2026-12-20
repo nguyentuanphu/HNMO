@@ -9,6 +9,7 @@ using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Properties;
 
 /// <summary>
@@ -34,6 +35,7 @@ public static class CashShopCatalogCheck
     /// <returns><see langword="true"/> when Classic <c>0.97d</c> mode is both configured and enabled.</returns>
     public static bool IsClassic097dAllowed(GameConfiguration? gameConfiguration, IHubFeatureGate? featureGate = null)
         => IsClassic097dConfiguration(gameConfiguration) && IsClassicModeAllowed(featureGate);
+
     /// <summary>
     /// Determines whether the loaded configuration represents a Classic <c>0.97d</c> realm (bounded to
     /// <see cref="GameVersion.Version097d"/>) so post-<c>0.97d</c> items are excluded from the cash shop catalog.
@@ -65,16 +67,25 @@ public static class CashShopCatalogCheck
     }
 
     /// <summary>
-    /// Determines whether an item definition is allowed under an optional maximum game version cap.
+    /// Determines whether the active panel season runs in Classic 0.97d catalog mode.
+    /// </summary>
+    /// <param name="season">The active panel season key.</param>
+    /// <returns><c>true</c>, when Classic 0.97d is selected.</returns>
+    public static bool IsClassic097dConfiguration(string? season)
+    {
+        // TODO: switch to explicit Classic realm flag once classic-097d merges.
+        return string.Equals(season, HnmoSeasonInstance.Classic, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Determines whether an item definition is permitted in the Classic 0.97d catalog mode.
     /// </summary>
     /// <param name="item">The item definition.</param>
-    /// <param name="maxItemVersion">The optional maximum game version (e.g. <see cref="GameVersion.Version097d"/>).</param>
-    /// <returns><c>true</c> when allowed; otherwise <c>false</c>.</returns>
-    public static bool IsItemAllowedInVersion(ItemDefinition? item, GameVersion? maxItemVersion) =>
-        item is null
-        || maxItemVersion is not { } cap
-        || item.IntroducedIn == GameVersion.Unknown
-        || item.IntroducedIn <= cap;
+    /// <returns><c>true</c>, when active and introduced in version 0.97d, earlier, or <see cref="GameVersion.Unknown"/>.</returns>
+    public static bool IsAllowedInClassic097d(ItemDefinition? item) =>
+        item is not null
+        && item.IsActive
+        && (item.IntroducedIn == GameVersion.Unknown || item.IntroducedIn <= GameVersion.Version097d);
 
     /// <summary>
     /// Determines whether a player can buy the package: it's for sale, and its products can be
@@ -82,30 +93,25 @@ public static class CashShopCatalogCheck
     /// </summary>
     /// <param name="package">The package.</param>
     /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
-    public static bool IsSellable(CashShopPackage package) => IsSellable(package, null);
+    public static bool IsSellable(CashShopPackage package) => IsSellable(package, classicOnly: false);
 
     /// <summary>
-    /// Determines whether a player can buy the package within the optional <paramref name="maxItemVersion"/> cap.
+    /// Determines whether a player can buy the package, optionally enforcing Classic 0.97d item limits.
     /// </summary>
     /// <param name="package">The package.</param>
-    /// <param name="maxItemVersion">Optional maximum allowed <see cref="ItemDefinition.IntroducedIn"/> version.</param>
+    /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
     /// <returns><c>true</c>, if the package can be bought; otherwise, <c>false</c>.</returns>
-    public static bool IsSellable(CashShopPackage package, GameVersion? maxItemVersion)
+    public static bool IsSellable(CashShopPackage package, bool classicOnly)
     {
         if (!package.IsForSale || package.Products.Count == 0)
         {
             return false;
         }
 
-        if (maxItemVersion is not null && package.Products.Any(p => !IsItemAllowedInVersion(p.ItemDefinition, maxItemVersion)))
-        {
-            return false;
-        }
-
         // The game server refuses negative prices, which would add coins.
         return package.IsBundle
-            ? package.Price >= 0 && package.Products.All(product => product.CanBeDelivered())
-            : package.Products.Any(product => product.CanBeDelivered() && product.Price >= 0);
+            ? package.Price >= 0 && package.Products.All(product => product.CanBeDelivered() && (!classicOnly || IsAllowedInClassic097d(product.ItemDefinition)))
+            : package.Products.Any(product => product.CanBeDelivered() && product.Price >= 0 && (!classicOnly || IsAllowedInClassic097d(product.ItemDefinition)));
     }
 
     /// <summary>
@@ -115,16 +121,16 @@ public static class CashShopCatalogCheck
     /// <param name="package">The package.</param>
     /// <returns>The problems; empty, if there are none.</returns>
     public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package) =>
-        GetIssues(configuration, package, null);
+        GetIssues(configuration, package, classicOnly: false);
 
     /// <summary>
-    /// Gets the problems of a package, as localized texts, including version-cap violations.
+    /// Gets the problems of a package, as localized texts, optionally checking Classic 0.97d compatibility.
     /// </summary>
     /// <param name="configuration">The cash shop configuration which contains the package.</param>
     /// <param name="package">The package.</param>
-    /// <param name="maxItemVersion">Optional maximum allowed <see cref="ItemDefinition.IntroducedIn"/> version.</param>
+    /// <param name="classicOnly">Whether Classic 0.97d catalog rules apply.</param>
     /// <returns>The problems; empty, if there are none.</returns>
-    public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package, GameVersion? maxItemVersion)
+    public static IReadOnlyList<string> GetIssues(CashShopConfiguration configuration, CashShopPackage package, bool classicOnly)
     {
         var issues = new List<string>();
         if (package.Products.Count == 0)
@@ -170,24 +176,24 @@ public static class CashShopCatalogCheck
                     issues.Add(string.Format(Resources.CashShopIssueInactiveItem, product.PriceSequence));
                 }
 
-                if (!IsItemAllowedInVersion(product.ItemDefinition, maxItemVersion))
+                if (product.Duration > TimeSpan.Zero)
                 {
-                    var itemName = product.ItemDefinition.Name.ToString() is { Length: > 0 } localized
+                    issues.Add(string.Format(Resources.CashShopIssueTimeLimited, product.PriceSequence));
+                }
+
+                if (classicOnly && !IsAllowedInClassic097d(product.ItemDefinition))
+                {
+                    var effectiveCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                        ? CultureInfo.GetCultureInfo("vi")
+                        : CultureInfo.GetCultureInfo("en");
+                    var itemName = product.ItemDefinition.Name.GetTranslation(effectiveCulture) is { Length: > 0 } localized
                         ? localized
                         : (product.ItemDefinition.Name.ValueInNeutralLanguage is { Length: > 0 } neutral
                             ? neutral
                             : $"{product.ItemDefinition.Group}:{product.ItemDefinition.Number}");
-                    issues.Add(string.Format(
-                        CultureInfo.CurrentUICulture,
-                        L("Price option {0}: '{1}' ({2}) requires a newer version than 0.97d.", "Mức giá {0}: '{1}' ({2}) yêu cầu phiên bản mới hơn 0.97d."),
-                        product.PriceSequence,
-                        itemName,
-                        product.ItemDefinition.IntroducedIn));
-                }
-
-                if (product.Duration > TimeSpan.Zero)
-                {
-                    issues.Add(string.Format(Resources.CashShopIssueTimeLimited, product.PriceSequence));
+                    issues.Add(L(
+                        $"Product {product.PriceSequence} ({itemName}) is not allowed in Classic 0.97d.",
+                        $"Sản phẩm {product.PriceSequence} ({itemName}) không thuộc Classic 0.97d."));
                 }
             }
         }

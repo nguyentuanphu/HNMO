@@ -113,6 +113,14 @@ NET_MAJOR="$(sed -n 's#.*<TargetFramework>net\([0-9]*\)\..*#\1#p' "$WEB/bridge/H
 NET_MAJOR="${NET_MAJOR:-10}"
 OBF_TARGETS="$WEB/tools/hnmo/HnmoObfuscar.targets"
 OBF_RUNNER="$WEB/tools/hnmo/run-obfuscar.mjs"
+HNMO_PACKAGED_PROPS=(-p:HnmoPackagedBuild=true)
+if [ "${HNMO_OFFICIAL_RELEASE:-0}" = 1 ]; then
+  HNMO_PACKAGED_PROPS+=(-p:HnmoOfficialRelease=true)
+fi
+_HNMO_TEST_KEY="${HNMO_TEST_INTEGRITY_PUBLIC_KEY_PATH:-${HNMO_TEST_KEY:-}}"
+if [ -n "$_HNMO_TEST_KEY" ]; then
+  HNMO_PACKAGED_PROPS+=("-p:HnmoTestIntegrityPublicKeyPath=$_HNMO_TEST_KEY")
+fi
 
 if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   # The newest installed runtime of the version HNMO is built for (net10.0 -> 10.x), not simply the
@@ -128,10 +136,12 @@ if [ "$RUNTIME" = portable ] || [ "$RUNTIME" = macos ]; then
   dotnet publish "$SERVER_SOURCE/src/Startup/HNMO.Startup.csproj" -c Release --no-self-contained \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release --no-self-contained -o "$OUT/web" -v quiet \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/server/HNMO.Startup" "$OUT/server/HNMO.Startup.exe" "$OUT/web/HNMO" "$OUT/web/HNMO.exe"
@@ -158,6 +168,7 @@ else
     -p:PublishSingleFile=false \
     -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:SatelliteResourceLanguages=en%3Bvi \
     -o "$OUT/server" -v quiet
   BRIDGE_OBF_ARGS=()
@@ -172,6 +183,7 @@ else
   dotnet publish "$WEB/bridge/HNMO.Web.csproj" -c Release -r "$RUNTIME" --self-contained \
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
     "${BRIDGE_OBF_ARGS[@]}" \
+    "${HNMO_PACKAGED_PROPS[@]}" \
     -p:HnmoServerSource="$SERVER_SOURCE" -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false \
     -p:AllowedReferenceRelatedFileExtensions=.no-related-files \
     -p:SatelliteResourceLanguages=en%3Bvi -o "$OUT/web" -v quiet
@@ -517,7 +529,7 @@ cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hn
 mkdir -p "$OUT/launcher"
 cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
 if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false -p:SatelliteResourceLanguages=en%3Bvi
+  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
   rm -f "$OUT/launcher/"*.pdb
   if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
     echo "Obfuscating tray launcher (Obfuscar)"

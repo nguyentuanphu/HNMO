@@ -862,28 +862,14 @@ public sealed class EscrowDirectVndEngine
                     && utcNow >= dl)
                 {
                     // Unpaid window elapsed: release reservation cleanly back to Open (or Expired if outer deadline passed).
+                    // Note: buyer's reservation service fee is non-refundable and remains collected in FeeLedger.
                     if (utcNow >= c.ExpiresAtUtc)
                     {
                         ExpireDirectSingleLocked(data, c, utcNow);
                     }
                     else
                     {
-                        if (c.BuyerTotalDebit > 0)
-            {
-                var removed = data.FeeLedger.FirstOrDefault(f =>
-                    string.Equals(f.ContractId, c.ContractId, StringComparison.OrdinalIgnoreCase)
-                    && f.FeeAmount == c.BuyerTotalDebit);
-                if (removed is not null)
-                {
-                    data.FeeLedger.Remove(removed);
-                    if (data.FeeTotalsInitialized && data.CumulativeFeeTotals.TryGetValue(removed.Currency, out var total))
-                    {
-                        data.CumulativeFeeTotals[removed.Currency] = Math.Max(0, total - removed.FeeAmount);
-                    }
-                }
-            }
-
-            c.Status = EscrowContractStatus.Open;
+                        c.Status = EscrowContractStatus.Open;
                         c.AcceptedByLogin = string.Empty;
                         c.AcceptedByCharacter = string.Empty;
                         dv.ReservedAtUtc = null;
@@ -957,6 +943,19 @@ public sealed class EscrowDirectVndEngine
                 c.Status = EscrowContractStatus.Completed;
                 EscrowEngine.RecordCooldownAndDeliverToBuyerLocked(this._cfg, data, c, c.AcceptedByLogin, utcNow);
                 dv.BondForfeited = dv.SellerBondCoins > 0;
+                if (dv.BondForfeited)
+                {
+                    EscrowEngine.RecordFeeLedgerLocked(data, new EscrowFeeLedgerEntry
+                    {
+                        TimestampUtc = utcNow,
+                        TimestampSydney = EscrowEngine.ToSydneyText(utcNow),
+                        ContractId = c.ContractId,
+                        Mode = $"{ModeName}-BondForfeit",
+                        Currency = dv.SellerBondCurrency.ToString(),
+                        FeeAmount = dv.SellerBondCoins,
+                    });
+                }
+
                 loser = c.SellerLogin;
                 EscrowEngine.ApplyReputationLocked(data, c.AcceptedByLogin, completedDelta: 1, cancelledDelta: 0, disputesLostDelta: 0);
                 EscrowEngine.ApplyReputationLocked(data, c.SellerLogin, completedDelta: 0, cancelledDelta: 0, disputesLostDelta: 1);

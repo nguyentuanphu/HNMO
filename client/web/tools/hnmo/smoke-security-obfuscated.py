@@ -197,6 +197,11 @@ def build_signed_feature_policy(openssl_bin: str, priv_pem: Path, machine_id: st
     }
 
 
+def license_grants_cap(log_txt: str, cap: int) -> bool:
+    """Return True only when an ``HNMO license:`` log line grants ``cap`` players (ignoring timestamps)."""
+    return bool(re.search(rf"HNMO license:[^\r\n]*\b{cap}\b", log_txt))
+
+
 def alloc_free_port(exclude: set[int]) -> int:
     for _ in range(50):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -261,7 +266,8 @@ def copy_runtime_folder(src: Path, dst: Path) -> None:
 
 
 def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
-                                 integrity_pub: Path, licence_pub: Path, hnmo_version: str) -> Path:
+                                 integrity_pub: Path, licence_pub: Path, hnmo_version: str,
+                                 *, packaged_build: bool = False) -> Path:
     proj_dir = work_dir / "int-build"
     out_dir = work_dir / "int-out"
     proj_dir.mkdir(parents=True, exist_ok=True)
@@ -274,11 +280,13 @@ def build_isolated_integrity_dll(work_dir: Path, ref_dir: Path,
     if not cs_files:
         raise RuntimeError(f"No .cs files in {INTEGRITY_SRC_DIR}")
 
+    packaged_flag = "true" if packaged_build else "false"
     version_g_cs = proj_dir / "HnmoVersion.g.cs"
     version_g_cs.write_text(
         f'[assembly: System.Reflection.AssemblyVersion("{hnmo_version}.0")]\n'
         f'[assembly: System.Reflection.AssemblyFileVersion("{hnmo_version}.0")]\n'
-        f'[assembly: System.Reflection.AssemblyInformationalVersion("{hnmo_version}")]\n',
+        f'[assembly: System.Reflection.AssemblyInformationalVersion("{hnmo_version}")]\n'
+        f'[assembly: System.Reflection.AssemblyMetadata("HNMO.PackagedBuild", "{packaged_flag}")]\n',
         encoding="utf-8",
     )
     cs_files.extend([
@@ -899,8 +907,11 @@ def run_smoke(args: argparse.Namespace) -> None:
                 log(f"Bundled prebuilt native core: {native_name}")
 
             hnmo_version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip() or "1.0.6"
+            packaged_mode = os.environ.get("HNMO_SMOKE_PACKAGED", "1").strip() != "0"
             # Build isolated HNMO.Integrity.dll embedding disposable keys without touching repo outputs.
-            custom_integrity = build_isolated_integrity_dll(tmp_root, server_dir, int_pub, lic_pub, hnmo_version)
+            custom_integrity = build_isolated_integrity_dll(
+                tmp_root, server_dir, int_pub, lic_pub, hnmo_version, packaged_build=packaged_mode,
+            )
             shutil.copy2(custom_integrity, server_dir / "HNMO.Integrity.dll")
             shutil.copy2(custom_integrity, web_dir / "HNMO.Integrity.dll")
             log("Isolated HNMO.Integrity.dll compiled.")
@@ -915,6 +926,11 @@ def run_smoke(args: argparse.Namespace) -> None:
             wwwroot = web_dir / "wwwroot"
             (wwwroot / "js").mkdir(parents=True, exist_ok=True)
             (wwwroot / "index.html").write_text("<!doctype html><html><body>HNMO Smoke</body></html>\n", encoding="utf-8")
+            (wwwroot / "website-themes.css").write_text(
+                "body[data-website-theme='ember'] { --site-accent: #ffb17a; }\n#hnmo-dev-credit { display: flex !important; }\n",
+                encoding="utf-8",
+            )
+            (wwwroot / "website-shell.css").write_text("#hnmo-dev-credit { display: flex !important; }\n", encoding="utf-8")
             (wwwroot / "js" / "main.js").write_text('console.log("hnmo-smoke-1.0.6");\n', encoding="utf-8")
 
             if os.name == "nt":
@@ -1047,7 +1063,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             for season, a_port, cs_port, p, r_log in realm_procs:
                 txt = wait_log_match(r_log, r"Admin Panel bound to urls:", p, 120)
                 assert "HNMO integrity: verified" in txt, f"[{season}] missing integrity OK:\n{txt[-1500:]}"
-                assert "120" in txt and "HNMO license:" in txt, f"[{season}] expected 120-player license:\n{txt}"
+                assert license_grants_cap(txt, 120), f"[{season}] expected 120-player license:\n{txt}"
                 st = http_status(f"http://127.0.0.1:{a_port}/")
                 if st is None or st >= 500:
                     tail = r_log.read_text(encoding="utf-8", errors="replace")[-3000:] if r_log.exists() else "<missing log>"
@@ -1188,7 +1204,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             tamp_txt = wait_log_match(tamp_lic_log, r"Creating host\.\.\.", tamp_lic_proc, 60)
             assert re.search(r"HNMO license:.*10 players", tamp_txt), f"Tampered license did not clamp to 10:\n{tamp_txt[:2000]}"
             classic_txt = wait_log_match(classic_log, r"Creating host\.\.\.", classic_proc, 60)
-            assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and "120" not in classic_txt, f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
+            assert re.search(r"HNMO license:.*(10 players|season|S6)", classic_txt, re.IGNORECASE) and not license_grants_cap(classic_txt, 120), f"Classic license wrongly granted 120 players on S6:\n{classic_txt[:2000]}"
             tracker.stop(tamp_lic_proc)
             tracker.stop(classic_proc)
 
@@ -1213,6 +1229,116 @@ def run_smoke(args: argparse.Namespace) -> None:
             assert wait_for_tcp(44405 + port_offset, time.monotonic() + 10), "Tampered-binary ConnectServer port not listening"
             tracker.stop(tamp_bin_proc)
             net_dll.write_bytes(net_orig)
+
+            # Step 4b (#10b): Host theme/save overrides start cleanly in packaged mode.
+            (save_dir / "website-host-theme.json").write_text(
+                json.dumps({"Theme": "Parchment", "AccentColor": "#ff0066", "Name": "Host Realms"}),
+                encoding="utf-8",
+            )
+            (save_dir / "custom-theme.css").write_text(":root { --custom-host: 1; }\n", encoding="utf-8")
+            host_ok_log = tmp_root / "logs" / "host-theme-ok.log"
+            host_ok_proc = tracker.spawn(
+                startup_cmd + ["--Integrity:OnMismatch=warn"],
+                cwd=server_dir,
+                env={
+                    "HNMO_SEASON": "s6",
+                    "HNMO_PORT_OFFSET": str(port_offset),
+                    "HNMO_SETTINGS_FILE": str(settings_path),
+                    "HNMO_DEVELOPER_HUB": "off",
+                    "ASPNETCORE_URLS": urllib.parse.urlunsplit(("http", f"127.0.0.1:{s6_admin}", "", "", "")),
+                },
+                log_path=host_ok_log,
+            )
+            host_ok_txt = wait_log_match(host_ok_log, r"Admin Panel bound to urls:", host_ok_proc, 90)
+            assert "HNMO integrity: verified" in host_ok_txt, f"Host save/theme change failed packaged verify:\n{host_ok_txt[-2000:]}"
+            tracker.stop(host_ok_proc)
+
+            # Step 4c (#10b): Modifying credit files refuses startup in packaged mode even with OnMismatch=warn, printing EN/VI messages.
+            def assert_credit_tamper_refuses(label: str, target_path: Path, mutated_bytes: bytes) -> None:
+                orig_bytes = target_path.read_bytes()
+                tamp_log = tmp_root / "logs" / f"tampered-{label}.log"
+                try:
+                    target_path.write_bytes(mutated_bytes)
+                    tamp_proc = tracker.spawn(
+                        startup_cmd + ["--Integrity:OnMismatch=warn"],
+                        cwd=server_dir,
+                        env={
+                            "HNMO_SEASON": "s6",
+                            "HNMO_PORT_OFFSET": str(port_offset),
+                            "HNMO_SETTINGS_FILE": str(settings_path),
+                            "HNMO_DEVELOPER_HUB": "off",
+                            "ASPNETCORE_URLS": urllib.parse.urlunsplit(("http", f"127.0.0.1:{s6_admin}", "", "", "")),
+                        },
+                        log_path=tamp_log,
+                    )
+                    try:
+                        rc = tamp_proc.wait(timeout=45)
+                    except subprocess.TimeoutExpired as exc:
+                        tracker.stop(tamp_proc)
+                        log_tail = tamp_log.read_text(encoding="utf-8", errors="replace")[-2000:] if tamp_log.is_file() else ""
+                        raise AssertionError(
+                            f"Expected tampered {target_path.name} in packaged mode to refuse startup within 45s:\n{log_tail}"
+                        ) from exc
+                    log_txt = tamp_log.read_text(encoding="utf-8", errors="replace") if tamp_log.is_file() else ""
+                    assert rc != 0, f"Expected tampered {target_path.name} in packaged mode to refuse startup (rc={rc}):\n{log_txt[-2000:]}"
+                    assert target_path.name in log_txt, log_txt[-2000:]
+                    assert "required developer credit or fixed theme files were modified or removed; startup refused" in log_txt, log_txt[-2000:]
+                    assert "từ chối khởi động" in log_txt, log_txt[-2000:]
+                finally:
+                    target_path.write_bytes(orig_bytes)
+
+            assert_credit_tamper_refuses(
+                "website-themes",
+                web_dir / "wwwroot" / "website-themes.css",
+                b"/* tampered */ #hnmo-dev-credit { display: none !important; }\n",
+            )
+            admin_dll = server_dir / "HNMO.Web.AdminPanel.dll"
+            assert_credit_tamper_refuses("admin-credit", admin_dll, admin_dll.read_bytes() + b"\x00")
+
+            # Step 4d: Detached client folder integrity (Data/hnmo.client.integrity.json + themes/s9 + credit RML) verification & tamper refusal.
+            client_smoke_dir = tmp_root / "client-smoke"
+            rml_smoke_dir = client_smoke_dir / "Data" / "Interface" / "RmlUi"
+            (client_smoke_dir / "game").mkdir(parents=True, exist_ok=True)
+            (rml_smoke_dir / "themes" / "modern").mkdir(parents=True, exist_ok=True)
+            (rml_smoke_dir / "themes" / "s9").mkdir(parents=True, exist_ok=True)
+            (client_smoke_dir / "HNMO.exe").write_bytes(b"MZ-SMOKE-LAUNCHER")
+            (client_smoke_dir / "game" / "HNMO-game.exe").write_bytes(b"MZ-SMOKE-GAME")
+            (client_smoke_dir / "Data" / "hnmo.pak").write_bytes(b"HPAK-SMOKE")
+            (client_smoke_dir / "Data" / "hnmo.pak.manifest.json").write_text('{"entries":[]}\n', encoding="utf-8")
+            (client_smoke_dir / "Data" / "hnmo.pak.manifest.json.sig").write_text("sig\n", encoding="utf-8")
+            (rml_smoke_dir / "credit_win.rml").write_text("<rml>credit</rml>\n", encoding="utf-8")
+            (rml_smoke_dir / "login.rml").write_text("<rml>login</rml>\n", encoding="utf-8")
+            (rml_smoke_dir / "server_select.rml").write_text("<rml>server</rml>\n", encoding="utf-8")
+            (rml_smoke_dir / "themes" / "modern" / "credit_win.rcss").write_text(".credit {}\n", encoding="utf-8")
+            (rml_smoke_dir / "themes" / "s9" / "theme.ini").write_text("[Theme]\nBase=modern\n", encoding="utf-8")
+            (rml_smoke_dir / "themes" / "s9" / "tokens.ini").write_text("[Tokens]\n", encoding="utf-8")
+            sign_client_res = run_cmd(
+                [sys.executable, str(TOOLS_DIR / "package-signing.py"), "sign-client-integrity",
+                 "--client-dir", str(client_smoke_dir), "--version", hnmo_version, "--commit", build_meta.get("commitSha") or ("0" * 40),
+                 "--trusted-public-key", str(int_pub)],
+                env={"HNMO_SIGNING_KEY_FILE": str(int_priv)},
+                capture=True,
+                check=False,
+            )
+            assert sign_client_res.returncode == 0, f"sign-client-integrity failed:\n{sign_client_res.stdout}\n{sign_client_res.stderr}"
+            client_int_doc = json.loads((client_smoke_dir / "Data" / "hnmo.client.integrity.json").read_text(encoding="utf-8"))
+            client_roles = {e["path"]: e.get("role") for e in client_int_doc["files"]}
+            assert client_roles.get("Data/hnmo.pak") == "credit" and client_roles.get("game/HNMO-game.exe") == "credit", client_roles
+            verify_client_res = run_cmd(
+                [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify-client-integrity",
+                 "--client-dir", str(client_smoke_dir), "--version", hnmo_version, "--public-key", str(int_pub)],
+                capture=True,
+                check=False,
+            )
+            assert verify_client_res.returncode == 0, f"verify-client-integrity failed:\n{verify_client_res.stdout}\n{verify_client_res.stderr}"
+            (rml_smoke_dir / "themes" / "s9" / "theme.ini").write_text("[Theme]\nBase=tampered\n", encoding="utf-8")
+            bad_client_res = run_cmd(
+                [sys.executable, str(TOOLS_DIR / "package-signing.py"), "verify-client-integrity",
+                 "--client-dir", str(client_smoke_dir), "--version", hnmo_version, "--public-key", str(int_pub)],
+                capture=True,
+                check=False,
+            )
+            assert bad_client_res.returncode != 0, "Tampered themes/s9/theme.ini must fail verify-client-integrity"
 
             sig_file = server_dir / "HNMO.integrity.sig"
             sig_orig = sig_file.read_bytes()

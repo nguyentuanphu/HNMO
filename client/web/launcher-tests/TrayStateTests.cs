@@ -5,6 +5,7 @@
 namespace HNMO.Launcher.Tests;
 
 using System.Globalization;
+using System.Text.Json;
 using HNMO.Tray;
 using NUnit.Framework;
 
@@ -69,6 +70,8 @@ public class TrayStateTests
         Assert.That(TrayState.RealmStateLabel("starting", 42, "vi"), Is.EqualTo("Đang khởi động (42s)"));
         Assert.That(TrayState.DeveloperCreditText("en"), Is.EqualTo("Powered by HNMO, developed by HenryN"));
         Assert.That(TrayState.DeveloperCreditText("vi"), Is.EqualTo("Vận hành bởi HNMO, phát triển bởi HenryN"));
+        Assert.That(TrayState.DeveloperCreditText(en), Is.EqualTo("Powered by HNMO, developed by HenryN"));
+        Assert.That(TrayState.DeveloperCreditText(vi), Is.EqualTo("Vận hành bởi HNMO, phát triển bởi HenryN"));
     }
 
     [Test]
@@ -152,6 +155,38 @@ public class TrayStateTests
         Assert.That(TrayState.RealmStateLabel("ready", null, "en"), Is.EqualTo("Running"));
         Assert.That(TrayState.RealmStateLabel("ready", null, "vi"), Is.EqualTo("Đang chạy"));
         Assert.That(TrayState.RealmStateLabel("off", null, "en"), Is.EqualTo("Off"));
+    }
+
+    [Test]
+    public void PidParsingAndOwnershipCheckRejectUnrelatedOrReusedProcesses()
+    {
+        Assert.That(TrayState.TryParseServerPidFile("4321 638700000000000000\n", out var pid, out var ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(4321));
+        Assert.That(ticks, Is.EqualTo(638700000000000000L));
+
+        Assert.That(TrayState.TryParseServerPidFile("9876", out pid, out ticks), Is.True);
+        Assert.That(pid, Is.EqualTo(9876));
+        Assert.That(ticks, Is.Null);
+        Assert.That(TrayState.TryParseServerPidFile("not-a-pid", out _, out _), Is.False);
+
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-pid-root");
+        var ownedExe = Path.Combine(root, "server", "HNMO.Startup.exe");
+        var otherExe = Path.Combine(Path.GetTempPath(), "Windows", "notepad.exe");
+        var dotnetExe = Path.Combine(Path.GetTempPath(), "dotnet", "dotnet.exe");
+        var nowTicks = 638700000000000000L;
+
+        Assert.That(TrayState.IsOwnedServerProcess("notepad", otherExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond * 20), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("dotnet", dotnetExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks + TimeSpan.TicksPerSecond), Is.True);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
+
+        using var conflictDoc = JsonDocument.Parse("""{"message":"Choose target install before restore","error":"conflict"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(conflictDoc.RootElement.Clone(), "en"), Is.EqualTo("Choose target install before restore"));
+
+        using var viDoc = JsonDocument.Parse("""{"en":"Failed","vi":"Thất bại"}""");
+        Assert.That(TrayState.ExtractControlErrorMessage(viDoc.RootElement.Clone(), "vi"), Is.EqualTo("Thất bại"));
+        Assert.That(TrayState.ExtractControlErrorMessage(null, "en"), Is.Null);
     }
 
     [Test]

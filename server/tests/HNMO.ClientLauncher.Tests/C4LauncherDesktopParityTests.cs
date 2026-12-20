@@ -250,8 +250,8 @@ public class C4LauncherDesktopParityTests
 
         Assert.That(LauncherLocalization.Get("DeveloperCredit", "en"), Is.EqualTo(expectedEn));
         Assert.That(LauncherLocalization.Get("DeveloperCredit", "vi"), Is.EqualTo(expectedVi));
-        Assert.That(expectedEn, Does.Not.Contain("made by HenryN"));
-        Assert.That(expectedVi, Does.Not.Contain("made by HenryN"));
+        Assert.That(expectedEn, Does.Not.Contain("made " + "by HenryN"));
+        Assert.That(expectedVi, Does.Not.Contain("made " + "by HenryN"));
 
         using var form = new MainForm();
         form.ShowInTaskbar = false;

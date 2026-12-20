@@ -404,6 +404,27 @@ target_compile_definitions(MuClient PUBLIC
   RMLUI_SDL_GPU_NUM_MSAA_SAMPLES=${RMLUI_SDL_GPU_NUM_MSAA_SAMPLES}
 )
 
+# Opt-in throwaway pak verification key for PR smoke only (forbidden in official releases).
+option(MU_OFFICIAL_RELEASE "Official signed HNMO release build (forbids test pak public key overrides)" OFF)
+set(MU_TEST_PAK_PUBLIC_KEY_PEM "" CACHE FILEPATH "Optional throwaway Ed25519 public key PEM for PR smoke only (never official releases)")
+set(_MU_OFFICIAL_ENV "$ENV{HNMO_OFFICIAL_RELEASE}")
+string(TOLOWER "${_MU_OFFICIAL_ENV}" _MU_OFFICIAL_ENV_LOWER)
+if((MU_OFFICIAL_RELEASE OR _MU_OFFICIAL_ENV_LOWER STREQUAL "1" OR _MU_OFFICIAL_ENV_LOWER STREQUAL "true") AND NOT MU_TEST_PAK_PUBLIC_KEY_PEM STREQUAL "")
+  message(FATAL_ERROR "MU_TEST_PAK_PUBLIC_KEY_PEM cannot be set when MU_OFFICIAL_RELEASE or HNMO_OFFICIAL_RELEASE is enabled.")
+endif()
+if(NOT MU_TEST_PAK_PUBLIC_KEY_PEM STREQUAL "")
+  if(NOT EXISTS "${MU_TEST_PAK_PUBLIC_KEY_PEM}")
+    message(FATAL_ERROR "MU_TEST_PAK_PUBLIC_KEY_PEM file not found: ${MU_TEST_PAK_PUBLIC_KEY_PEM}")
+  endif()
+  file(READ "${MU_TEST_PAK_PUBLIC_KEY_PEM}" _MU_TEST_PAK_PEM_RAW)
+  string(REPLACE "\r\n" "\n" _MU_TEST_PAK_PEM_RAW "${_MU_TEST_PAK_PEM_RAW}")
+  set(_MU_TEST_PAK_KEY_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/hnmo_test_pak_key.h")
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  file(WRITE "${_MU_TEST_PAK_KEY_HEADER}" "#pragma once\n#include <string_view>\ninline constexpr std::string_view kMuTestPakPublicKeyPem = R\"HNMO_PEM(${_MU_TEST_PAK_PEM_RAW})HNMO_PEM\";\n")
+  target_compile_definitions(MuClient PRIVATE MU_USE_TEST_PAK_KEY=1)
+  target_include_directories(MuClient PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+endif()
+
 # The in-game shop downloader uses libcurl on every platform.
 find_package(CURL REQUIRED)
 target_link_libraries(MuClient PUBLIC CURL::libcurl)

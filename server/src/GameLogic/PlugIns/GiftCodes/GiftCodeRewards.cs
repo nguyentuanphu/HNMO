@@ -221,7 +221,7 @@ public static class GiftCodeRewards
         if (reward.IsGiftCode)
         {
             // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
-            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow));
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow, null, reward.Zen));
         }
 
         return true;

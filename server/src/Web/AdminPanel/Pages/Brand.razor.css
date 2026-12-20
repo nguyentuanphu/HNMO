@@ -1,0 +1,153 @@
+.hn-brand-status-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.hn-brand-logo-preview {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    border: 2px solid var(--pv-accent, #d9a441);
+    background: var(--pv-bg, #10141f);
+    color: var(--pv-accent, #d9a441);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    font-weight: 800;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.hn-brand-logo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.hn-preview-shell {
+    --bs-card-bg: var(--pv-bg, #10141f);
+    --bs-card-color: var(--pv-text, #eef2ff);
+    --bs-heading-color: var(--pv-text, #eef2ff);
+    background: var(--pv-bg, #10141f);
+    color: var(--pv-text, #eef2ff);
+    border: 1px solid color-mix(in srgb, var(--pv-accent, #d9a441) 45%, transparent);
+    overflow: hidden;
+}
+
+.hn-preview-shell h2,
+.hn-preview-shell strong,
+.hn-preview-shell .hn-surface-card {
+    color: var(--pv-text, #eef2ff);
+}
+
+.hn-surface-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+}
+
+.hn-surface-card {
+    background: var(--pv-panel, #192033);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    padding: 0.75rem;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.hn-surface-wide {
+    grid-column: 1 / -1;
+}
+
+.hn-surface-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.35rem 0.5rem;
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    opacity: 0.85;
+    margin-bottom: 0.55rem;
+}
+
+.hn-pill-realms {
+    font-size: 0.65rem;
+    text-transform: none;
+    letter-spacing: 0;
+    opacity: 0.85;
+}
+
+.hn-mini-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+.hn-mini-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    border: 1px solid var(--pv-accent, #d9a441);
+    background: var(--pv-bg, #10141f);
+    color: var(--pv-accent, #d9a441);
+    font-weight: 700;
+    font-size: 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.hn-mini-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.hn-mini-sub {
+    font-size: 0.76rem;
+    opacity: 0.78;
+}
+
+.hn-mini-cta {
+    background: var(--pv-accent, #d9a441);
+    color: #10141f;
+    border-radius: 6px;
+    padding: 0.15rem 0.55rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.hn-accent-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--pv-accent, #d9a441);
+}
+
+.hn-realm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+
+.hn-realm-chips span {
+    font-size: 0.68rem;
+    padding: 0.12rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--pv-accent, #d9a441) 50%, transparent);
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.hn-credit-lock {
+    border-top: 1px dashed rgba(255, 255, 255, 0.22);
+    padding-top: 0.75rem;
+}

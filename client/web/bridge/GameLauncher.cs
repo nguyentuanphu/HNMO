@@ -1875,17 +1875,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var toStart = new List<SecondaryProgram>();
+            var admissionSecondaries = new List<SecondaryProgram>();
             foreach (var secondary in this._secondary)
             {
+                if (secondary.Enabled()
+                    && secondary.Process is not { HasExited: false }
+                    && !(secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable))
+                {
+                    admissionSecondaries.Add(secondary);
+                }
+
                 if (await this.CanSecondaryStartInSyncLockedAsync(secondary, cancellationToken).ConfigureAwait(false))
                 {
                     toStart.Add(secondary);
                 }
             }
 
-            if (startS6 || toStart.Count > 0)
+            if (startS6 || toStart.Count > 0 || admissionSecondaries.Count > 0)
             {
-                if (this.CheckStartBlockedLifecycleFailure() is { } blockedFailure)
+                if ((startS6 || toStart.Count > 0) && this.CheckStartBlockedLifecycleFailure() is { } blockedFailure)
                 {
                     this.LastError = blockedFailure.Error;
                     logger.LogWarning("{Message}", blockedFailure.Error);
@@ -1903,13 +1911,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var decision = this.CreateAdmissionService().EvaluateStart(settings, targetSeason: null, this.RunningRealmsSnapshot());
                 if (!decision.Allowed)
                 {
-                    var blockedSeasons = new List<string>(toStart.Count + (startS6 ? 1 : 0));
+                    var blockedSeasons = new List<string>(admissionSecondaries.Count + (startS6 ? 1 : 0));
                     if (startS6)
                     {
                         blockedSeasons.Add(HnmoSeasonInstance.SeasonSix);
                     }
 
-                    blockedSeasons.AddRange(toStart.Select(s => s.Season));
+                    blockedSeasons.AddRange(admissionSecondaries.Select(s => s.Season));
                     var admissionFailure = this.BuildAdmissionFailureOutcome(decision, blockedSeasons);
                     logger.LogWarning("Season admission refused syncing realms: {Reason}", decision.ReasonEn);
                     this._wasSeasonSixEnabled = s6Enabled;

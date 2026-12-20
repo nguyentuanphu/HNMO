@@ -260,5 +260,51 @@ public class DirectVndEscrowTests
         Assert.That(core.PeekOwedDeliveries("seller1"), Is.Empty);
         Assert.That(core.PeekOwedDeliveries("buyer1").Any(o => o.Items.Count == 1), Is.True);
         Assert.That(core.GetReputation("seller1").DisputesLost, Is.EqualTo(1));
+
+        // BondForfeited (100 coins) is recorded in FeeLedger / CumulativeFeeTotals so fee totals reflect forfeited bond.
+        Assert.That(core.Store.Read(d => d.FeeLedger.Any(f => f.ContractId == c.ContractId && f.FeeAmount == 100 && f.Mode == "DirectVnd-BondForfeit")), Is.True);
+        Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.GreaterThanOrEqualTo(100));
+    }
+
+    /// <summary>Verifies an unpaid reservation timeout preserves collected non-refundable buyer reservation fee in FeeLedger.</summary>
+    [Test]
+    public void ReservationTimeout_KeepsCollectedBuyerFeeInFeeLedgerAndCumulativeTotals()
+    {
+        var cfg = new EscrowConfiguration
+        {
+            Enabled = true,
+            DirectVndEnabled = true,
+            DirectVndComplianceAcknowledged = true,
+            DirectVndServiceFeeCoins = 20,
+            DirectVndFeePayer = EscrowFeePayer.Buyer,
+            DirectVndPaymentWindowMinutes = 10,
+        };
+        var engine = new EscrowDirectVndEngine(cfg, EscrowStore.Open(this._tempFile));
+        var now = new DateTime(2026, 11, 18, 12, 0, 0, DateTimeKind.Utc);
+
+        var c = engine.CreateDirectVndContract(
+            "seller1",
+            "CharS",
+            string.Empty,
+            [new EscrowItemSnapshot { Group = 8, Number = 1, Level = 13, NameEn = "Dragon Armor" }],
+            0,
+            null,
+            500_000,
+            "970436",
+            "Vietcombank",
+            "0111222333",
+            "PHAM D",
+            0,
+            null,
+            24,
+            confirmHighValue: true,
+            now).Contract!;
+
+        Assert.That(engine.ReserveForPayment("buyer1", "CharB", c.ContractId, now, _ => true).Error, Is.EqualTo("Ok"));
+        Assert.That(engine.ProcessTimeouts(now.AddMinutes(15)), Is.EqualTo(1));
+
+        var core = new EscrowEngine(cfg, EscrowStore.Open(this._tempFile));
+        Assert.That(core.Store.Read(d => d.FeeLedger.Any(f => f.ContractId == c.ContractId && f.FeeAmount == 20)), Is.True);
+        Assert.That(core.GetCumulativeFeeTotals()["WCoinC"], Is.EqualTo(20));
     }
 }

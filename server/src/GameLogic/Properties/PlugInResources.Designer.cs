@@ -2140,7 +2140,7 @@ namespace HNMO.GameLogic.Properties {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Allow players to start MU Helper..
+        ///   Looks up a localized string similar to Allow players to start MU Helper.
         /// </summary>
         public static string MuHelperConfiguration_Enabled_Description {
             get {

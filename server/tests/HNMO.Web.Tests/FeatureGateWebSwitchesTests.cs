@@ -279,7 +279,7 @@ public sealed class FeatureGateWebSwitchesTests
         Assert.That(page.Find("#profile-tunnel-url").HasAttribute("disabled"), Is.True);
         Assert.That(page.Find("#profile-tunnel-disabled-note a[href='server-plan']"), Is.Not.Null);
         Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Does.StartWith("http://play.example.com"), "Falls back cleanly to publicAddress when tunnel disabled.");
-        Assert.That(page.Find("#profile-save"), Is.Not.Null, "Core HostProfile remains open cleanly.");
+        Assert.That(page.Find("#profile-phone-save"), Is.Not.Null, "Core HostProfile remains open cleanly.");
 
         // Attempt to save tunnel URL via form click when disabled -> blocked with error message.
         await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
