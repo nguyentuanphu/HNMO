@@ -4,7 +4,9 @@
 
 using System.Net;
 using System.Net.Http;
+using System.Text;
 using System.Text.Json;
+using HNMO.Integrity;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -15,6 +17,35 @@ internal sealed record DomainTunnelTokenRequest(string? Token, bool Clear = fals
 internal sealed record DomainTunnelStartRequest(string? Mode = null, string? Token = null, string? PublicDomainUrl = null);
 
 internal sealed record DomainTunnelCheckRequest(string? PublicDomainUrl = null);
+
+internal sealed record R2SecretRequest(string? SecretAccessKey = null, bool Clear = false);
+
+internal sealed record InternetReachabilityCheckRequest(
+    string? PublicDomainUrl = null,
+    string? PublicAddress = null,
+    string? GameAddress = null,
+    bool? ProbePorts = null);
+
+internal sealed record InternetReachabilityItem(
+    string Key,
+    string TitleEn,
+    string TitleVi,
+    string Status,
+    int? Port,
+    string DetailEn,
+    string DetailVi,
+    string? RemediationEn,
+    string? RemediationVi);
+
+internal sealed record InternetReachabilityReport(
+    bool AllPassed,
+    bool HubReachable,
+    string? ObservedIp,
+    string? PublicDomainUrl,
+    DateTimeOffset CheckedAtUtc,
+    string SummaryEn,
+    string SummaryVi,
+    IReadOnlyList<InternetReachabilityItem> Checks);
 
 /// <summary>
 /// Maps host-only Cloudflare Domain &amp; HTTPS tunnel endpoints (<c>/api/control/domain-tunnel/*</c>),
@@ -245,7 +276,7 @@ internal static class TunnelEndpoints
         }
     }
 
-    /// <summary>Maps all host-only <c>/api/control/domain-tunnel/*</c> endpoints.</summary>
+    /// <summary>Maps all host-only <c>/api/control/domain-tunnel/*</c> and <c>/api/control/r2/*</c> endpoints.</summary>
     public static void Map(
         WebApplication app,
         LauncherOptions options,
@@ -253,7 +284,9 @@ internal static class TunnelEndpoints
         Func<HostSettings?> loadLiveSettings,
         string saveDir,
         Func<HttpMessageHandler>? checkHttpHandlerFactory = null,
-        Func<Uri, string, CancellationToken, Task<(bool Ok, string? Error)>>? checkWebSocketProbe = null)
+        Func<Uri, string, CancellationToken, Task<(bool Ok, string? Error)>>? checkWebSocketProbe = null,
+        Func<HttpMessageHandler>? hubHttpHandlerFactory = null,
+        Func<HttpMessageHandler>? r2HttpHandlerFactory = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(options);
@@ -440,5 +473,445 @@ internal static class TunnelEndpoints
                 .ConfigureAwait(false);
             return Results.Ok(report);
         }).RequireRateLimiting("per-visitor");
+
+        app.MapPost("/api/control/domain-tunnel/check-internet", async (HttpContext ctx) =>
+        {
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            InternetReachabilityCheckRequest? body = null;
+            if (ctx.Request.ContentLength is > 0)
+            {
+                try
+                {
+                    body = await ctx.Request.ReadFromJsonAsync<InternetReachabilityCheckRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+                {
+                    return Results.BadRequest(new { error = "Invalid request body." });
+                }
+            }
+
+            var settings = loadLiveSettings() ?? new HostSettings();
+            if (!string.IsNullOrWhiteSpace(body?.PublicDomainUrl))
+            {
+                var normalized = HostSettings.NormalizePublicDomainUrl(body.PublicDomainUrl);
+                if (normalized.Length > 0)
+                {
+                    settings.PublicDomainUrl = normalized;
+                }
+            }
+
+            if (body?.PublicAddress is not null)
+            {
+                settings.PublicAddress = body.PublicAddress.Trim();
+            }
+
+            if (body?.GameAddress is not null)
+            {
+                settings.GameAddress = body.GameAddress.Trim();
+            }
+
+            var report = await CheckInternetFromHubAsync(options, settings, saveDir, ctx.RequestAborted, hubHttpHandlerFactory, body?.ProbePorts).ConfigureAwait(false);
+            return Results.Ok(report);
+        }).RequireRateLimiting("per-visitor");
+
+        app.MapGet("/api/control/r2/status", (HttpContext ctx) =>
+        {
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            var settings = loadLiveSettings() ?? new HostSettings();
+            return Results.Ok(new
+            {
+                enabled = settings.R2Enabled,
+                accountId = settings.R2AccountId ?? string.Empty,
+                bucketName = settings.R2BucketName ?? string.Empty,
+                s3Endpoint = CloudflareR2Service.ResolveEffectiveEndpoint(settings),
+                accessKeyId = settings.R2AccessKeyId ?? string.Empty,
+                publicBaseUrl = HostSettings.NormalizePublicDomainUrl(settings.R2PublicBaseUrl),
+                hasSecret = CloudflareR2SecretStore.HasSecret(saveDir),
+            });
+        }).RequireRateLimiting("per-visitor");
+
+        app.MapPost("/api/control/r2/secret", async (HttpContext ctx) =>
+        {
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            R2SecretRequest? body;
+            try
+            {
+                body = await ctx.Request.ReadFromJsonAsync<R2SecretRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "Invalid request body." });
+            }
+
+            if (body.Clear)
+            {
+                var cleared = CloudflareR2SecretStore.ClearSecret(saveDir);
+                return cleared
+                    ? Results.Ok(new { ok = true, hasSecret = CloudflareR2SecretStore.HasSecret(saveDir) })
+                    : Results.Json(new { error = "Could not clear R2 secret." }, statusCode: StatusCodes.Status500InternalServerError);
+            }
+
+            if (!CloudflaredTokenStore.IsValidTokenFormat(body.SecretAccessKey))
+            {
+                return Results.BadRequest(new { error = "Invalid Cloudflare R2 Secret Access Key format." });
+            }
+
+            var saved = CloudflareR2SecretStore.SaveSecret(saveDir, body.SecretAccessKey);
+            return saved
+                ? Results.Ok(new { ok = true, hasSecret = CloudflareR2SecretStore.HasSecret(saveDir) })
+                : Results.Json(new { error = "Could not save R2 secret securely." }, statusCode: StatusCodes.Status500InternalServerError);
+        }).RequireRateLimiting("per-visitor");
+
+        app.MapPost("/api/control/r2/test", async (HttpContext ctx) =>
+        {
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            var settings = loadLiveSettings() ?? new HostSettings();
+            var res = await CloudflareR2Service.TestConnectionAndCorsAsync(settings, saveDir, ctx.RequestAborted, r2HttpHandlerFactory).ConfigureAwait(false);
+            return res.Ok ? Results.Ok(res) : Results.Json(res, statusCode: StatusCodes.Status400BadRequest);
+        }).RequireRateLimiting("per-visitor");
+
+        app.MapPost("/api/control/r2/upload", async (HttpContext ctx) =>
+        {
+            if (!HostOnly.HasHostToken(ctx, options.HostSetupToken))
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            var settings = loadLiveSettings() ?? new HostSettings();
+            var contentData = Path.Combine(app.Environment.ContentRootPath, "data");
+            var dataPath = !string.IsNullOrWhiteSpace(settings.DataPath)
+                ? settings.DataPath
+                : (app.Configuration["Web:DataPath"]
+                    ?? (Directory.Exists(contentData) ? contentData : Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", "data"))));
+            var res = await CloudflareR2Service.UploadBulkAssetsAsync(settings, saveDir, dataPath, ctx.RequestAborted, r2HttpHandlerFactory).ConfigureAwait(false);
+            return res.Ok ? Results.Ok(res) : Results.Json(res, statusCode: StatusCodes.Status400BadRequest);
+        }).RequireRateLimiting("per-visitor");
+    }
+
+    internal static async Task<InternetReachabilityReport> CheckInternetFromHubAsync(
+        LauncherOptions options,
+        HostSettings settings,
+        string saveDir,
+        CancellationToken cancellationToken,
+        Func<HttpMessageHandler>? httpHandlerFactory = null,
+        bool? probePortsOverride = null)
+    {
+        var normalizedDomain = HostSettings.NormalizePublicDomainUrl(settings.PublicDomainUrl);
+        var gameAddress = settings.GameAddress?.Trim() ?? string.Empty;
+        var publicAddress = settings.PublicAddress?.Trim() ?? string.Empty;
+        var domainHost = normalizedDomain.Length > 0 && Uri.TryCreate(normalizedDomain, UriKind.Absolute, out var dUri) ? dUri.Host : string.Empty;
+
+        if (normalizedDomain.Length == 0
+            && (string.IsNullOrWhiteSpace(publicAddress) || string.Equals(publicAddress, "localhost", StringComparison.OrdinalIgnoreCase))
+            && string.IsNullOrWhiteSpace(gameAddress))
+        {
+            return new InternetReachabilityReport(
+                AllPassed: false,
+                HubReachable: false,
+                ObservedIp: null,
+                PublicDomainUrl: null,
+                CheckedAtUtc: DateTimeOffset.UtcNow,
+                SummaryEn: "No domain or public game address is configured yet. Connect a domain or enable UPnP / set a public address first.",
+                SummaryVi: "Chưa cấu hình tên miền hoặc địa chỉ công khai. Hãy kết nối tên miền hoặc mở cổng UPnP / đặt địa chỉ công khai trước.",
+                Checks: []);
+        }
+
+        var hubEndpoint = DeveloperHubAddress.ReachabilityCheck;
+        if (string.IsNullOrWhiteSpace(hubEndpoint))
+        {
+            return new InternetReachabilityReport(
+                AllPassed: false,
+                HubReachable: false,
+                ObservedIp: null,
+                PublicDomainUrl: normalizedDomain.Length > 0 ? normalizedDomain : null,
+                CheckedAtUtc: DateTimeOffset.UtcNow,
+                SummaryEn: "HNMO Hub is turned off in this environment, so external Internet dialing could not run.",
+                SummaryVi: "HNMO Hub đang tắt trong môi trường này nên chưa thể gọi kiểm tra từ Internet.",
+                Checks: []);
+        }
+
+        var seasons = new List<string>(4);
+        if (settings.SeasonSixEnabled)
+        {
+            seasons.Add(HnmoSeasonInstance.SeasonSix);
+        }
+
+        if (settings.SeasonNineEnabled)
+        {
+            seasons.Add(HnmoSeasonInstance.SeasonNine);
+        }
+
+        if (settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(settings))
+        {
+            seasons.Add(HnmoSeasonInstance.Arena);
+        }
+
+        if (settings.ClassicEnabled)
+        {
+            seasons.Add(HnmoSeasonInstance.Classic);
+        }
+
+        if (seasons.Count == 0)
+        {
+            seasons.Add(HnmoSeasonInstance.SeasonSix);
+        }
+
+        var probePorts = probePortsOverride
+            ?? (normalizedDomain.Length == 0
+                || !string.IsNullOrWhiteSpace(gameAddress)
+                || (!string.IsNullOrWhiteSpace(publicAddress)
+                    && !string.Equals(publicAddress, "localhost", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(publicAddress, domainHost, StringComparison.OrdinalIgnoreCase)));
+
+        var rawWebPort = settings.WebPort is >= 1 and <= 65535 ? settings.WebPort : options.WebPort;
+        int? webPort = probePorts && rawWebPort is 443 or 8443 or (>= 8080 and <= 8094)
+            ? rawWebPort
+            : null;
+        var connectPort = settings.ConnectServerPort is >= 1 and <= 65535 ? settings.ConnectServerPort : 44406;
+        int[] gamePorts = [45901, 45902, 45903, 45904, 45905, 45906];
+
+        var machine = HostMachineIdentity.MachineId;
+        var receipt = ReadSignedHostReceipt(saveDir);
+        var payloadJson = JsonSerializer.Serialize(new
+        {
+            machine,
+            receipt = receipt is null ? null : new
+            {
+                payload = receipt.Payload,
+                signature = receipt.Signature,
+                keyId = receipt.KeyId,
+            },
+            seasons,
+            domain = normalizedDomain.Length > 0 ? normalizedDomain : null,
+            probePorts,
+            webPort,
+            connectPort,
+            includeClassicConnect = settings.ClassicEnabled,
+            gamePorts,
+            chatPort = 45980,
+        });
+
+        using var handler = httpHandlerFactory?.Invoke() ?? new HttpClientHandler { AllowAutoRedirect = false };
+        using var client = new HttpClient(handler, disposeHandler: httpHandlerFactory is null)
+        {
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, hubEndpoint)
+            {
+                Content = new StringContent(payloadJson, Encoding.UTF8, "application/json"),
+            };
+
+            using var resp = await client.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var (errEn, errVi) = DescribeHubReachabilityHttpError((int)resp.StatusCode, body);
+                return new InternetReachabilityReport(
+                    AllPassed: false,
+                    HubReachable: (int)resp.StatusCode is 401 or 403 or 429,
+                    ObservedIp: null,
+                    PublicDomainUrl: normalizedDomain.Length > 0 ? normalizedDomain : null,
+                    CheckedAtUtc: DateTimeOffset.UtcNow,
+                    SummaryEn: errEn,
+                    SummaryVi: errVi,
+                    Checks: []);
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var observedIp = ReadStr(root, "requesterIp") ?? ReadStr(root, "observedIp");
+            var checkedAt = root.TryGetProperty("checkedAt", out var ca) && ca.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(ca.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal, out var parsedCa)
+                ? parsedCa
+                : DateTimeOffset.UtcNow;
+
+            var items = new List<InternetReachabilityItem>();
+            var rawItems = root.TryGetProperty("items", out var itemsEl) && itemsEl.ValueKind == JsonValueKind.Array
+                ? itemsEl
+                : (root.TryGetProperty("checks", out var checksEl) && checksEl.ValueKind == JsonValueKind.Array ? checksEl : default);
+
+            if (rawItems.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var el in rawItems.EnumerateArray())
+                {
+                    if (el.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    int? portVal = el.TryGetProperty("port", out var pEl) && pEl.ValueKind == JsonValueKind.Number && pEl.TryGetInt32(out var pv) ? pv : null;
+                    var itemOk = el.TryGetProperty("ok", out var okEl) && okEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? okEl.GetBoolean()
+                        : string.Equals(ReadStr(el, "status"), "pass", StringComparison.OrdinalIgnoreCase);
+                    var statusText = ReadStr(el, "status") ?? (itemOk ? "pass" : "fail");
+                    var normalizedStatus = itemOk || string.Equals(statusText, "pass", StringComparison.OrdinalIgnoreCase)
+                        ? "pass"
+                        : string.Equals(statusText, "disabled", StringComparison.OrdinalIgnoreCase)
+                            ? "disabled"
+                            : "fail";
+
+                    var titleEn = ReadStr(el, "titleEn") ?? ReadStr(el, "key") ?? "Check";
+                    var titleVi = ReadStr(el, "titleVi") ?? titleEn;
+                    items.Add(new InternetReachabilityItem(
+                        ReadStr(el, "key") ?? "item",
+                        titleEn,
+                        titleVi,
+                        normalizedStatus,
+                        portVal,
+                        ReadStr(el, "detailEn") ?? string.Empty,
+                        ReadStr(el, "detailVi") ?? ReadStr(el, "detailEn") ?? string.Empty,
+                        ReadStr(el, "remediationEn"),
+                        ReadStr(el, "remediationVi")));
+                }
+            }
+
+            var topOk = root.TryGetProperty("ok", out var topOkEl) && topOkEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? topOkEl.GetBoolean()
+                : (root.TryGetProperty("allPassed", out var ap) && ap.ValueKind == JsonValueKind.True)
+                  || (items.Count > 0 && items.All(i => i.Status == "pass"));
+
+            int passedCount = items.Count(i => i.Status == "pass");
+            int totalCount = items.Count;
+            if (root.TryGetProperty("summary", out var sumEl) && sumEl.ValueKind == JsonValueKind.Object)
+            {
+                if (sumEl.TryGetProperty("passed", out var pCount) && pCount.TryGetInt32(out var pc))
+                {
+                    passedCount = pc;
+                }
+
+                if (sumEl.TryGetProperty("total", out var tCount) && tCount.TryGetInt32(out var tc))
+                {
+                    totalCount = tc;
+                }
+            }
+
+            var summaryEn = ReadStr(root, "summaryEn")
+                ?? (topOk
+                    ? $"All {passedCount}/{Math.Max(passedCount, totalCount)} Internet checks passed from {observedIp ?? "public IP"}."
+                    : $"{passedCount}/{Math.Max(1, totalCount)} Internet check(s) passed from {observedIp ?? "public IP"}; review red items below.");
+            var summaryVi = ReadStr(root, "summaryVi")
+                ?? (topOk
+                    ? $"Cả {passedCount}/{Math.Max(passedCount, totalCount)} kiểm tra từ Internet đều đạt ({observedIp ?? "IP công khai"})."
+                    : $"Đạt {passedCount}/{Math.Max(1, totalCount)} kiểm tra từ Internet ({observedIp ?? "IP công khai"}); xem các mục đỏ bên dưới.");
+
+            return new InternetReachabilityReport(
+                topOk,
+                HubReachable: true,
+                observedIp,
+                ReadStr(root, "domain") ?? (normalizedDomain.Length > 0 ? normalizedDomain : null),
+                checkedAt,
+                summaryEn,
+                summaryVi,
+                items);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
+        {
+            return new InternetReachabilityReport(
+                AllPassed: false,
+                HubReachable: false,
+                ObservedIp: null,
+                PublicDomainUrl: normalizedDomain.Length > 0 ? normalizedDomain : null,
+                CheckedAtUtc: DateTimeOffset.UtcNow,
+                SummaryEn: "HNMO Hub is offline or unreachable right now. Local/Cloudflare checks still work.",
+                SummaryVi: "Hiện không kết nối được tới HNMO Hub (mất mạng hoặc Hub tạm ngoại tuyến). Các kiểm tra cục bộ/Cloudflare vẫn dùng được.",
+                Checks: []);
+        }
+    }
+
+    private static string? ReadStr(JsonElement el, string prop)
+        => el.TryGetProperty(prop, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    private static (string En, string Vi) DescribeHubReachabilityHttpError(int statusCode, string rawBody)
+    {
+        var code = string.Empty;
+        try
+        {
+            using var doc = JsonDocument.Parse(rawBody);
+            code = ReadStr(doc.RootElement, "error") ?? ReadStr(doc.RootElement, "code") ?? string.Empty;
+        }
+        catch (JsonException)
+        {
+        }
+
+        return statusCode switch
+        {
+            401 => (
+                $"Host proof required by HNMO Hub ({(code.Length > 0 ? code : "proof-required")}). Link your Hub account in AdminPanel first.",
+                $"HNMO Hub yêu cầu chứng thực máy chủ ({(code.Length > 0 ? code : "proof-required")}). Hãy liên kết tài khoản Hub trước."),
+            403 => (
+                $"Domain or host link was rejected by HNMO Hub ({(code.Length > 0 ? code : "domain-target-forbidden")}). Verify DNS or re-link your Hub account.",
+                $"Tên miền hoặc liên kết máy chủ bị HNMO Hub từ chối ({(code.Length > 0 ? code : "domain-target-forbidden")}). Hãy kiểm tra DNS hoặc liên kết lại tài khoản Hub."),
+            429 => (
+                "Too many Internet checks right now (429 rate limit). Please wait a minute and try again.",
+                "Bạn kiểm tra từ Internet quá nhiều lần (429). Vui lòng đợi một phút rồi thử lại."),
+            503 => (
+                "HNMO Hub host-link verification service is temporarily unavailable (503). Please try again shortly.",
+                "Dịch vụ xác minh liên kết trên HNMO Hub tạm thời chưa sẵn sàng (503). Vui lòng thử lại sau."),
+            _ => (
+                $"HNMO Hub reachability check returned HTTP {statusCode}. Please try again later.",
+                $"Kiểm tra từ HNMO Hub trả về HTTP {statusCode}. Vui lòng thử lại sau."),
+        };
+    }
+
+    private static HostAccountLinkState? ReadSignedHostReceipt(string saveDir)
+    {
+        if (string.IsNullOrWhiteSpace(saveDir))
+        {
+            return null;
+        }
+
+        var statePath = Path.Combine(saveDir, HubFolderLimits.StateFileName);
+        if (!File.Exists(statePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(statePath));
+            if (doc.RootElement.TryGetProperty(HostAccountLinkStore.LinkPropertyName, out var linkEl)
+                && linkEl.ValueKind == JsonValueKind.Object)
+            {
+                var link = linkEl.Deserialize<HostAccountLinkState>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                if (link is { Payload.Length: > 0, Signature.Length: > 0 })
+                {
+                    return link;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return null;
     }
 }

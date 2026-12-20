@@ -4,17 +4,17 @@
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Services
 
-<AdminPageTitle>@L("Domain & HTTPS", "Tên miền & HTTPS")</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@L("Domain & HTTPS", "Tên miền & HTTPS")" />
+<AdminPageTitle>@L("Domain & Connection", "Tên miền & Kết nối")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Domain & Connection", "Tên miền & Kết nối")" />
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-    <h1 class="mb-0">@L("Domain & HTTPS", "Tên miền & HTTPS")</h1>
+    <h1 class="mb-0">@L("Domain & Connection", "Tên miền & Kết nối")</h1>
     <ScopeBadge Badge="@AdminNavScopeBadge.Shared" Id="domain-https-scope" />
 </div>
 <p class="text-muted mb-3">
-    @L("Publish your website and web game on your own HTTPS domain via Cloudflare Tunnel without opening HTTP port 80/443 on your router.", "Đưa website và web game lên tên miền HTTPS riêng qua Cloudflare Tunnel mà không cần mở cổng HTTP 80/443 trên router.")
+    @L("Connect an HTTPS domain via Cloudflare Tunnel & R2 (recommended), verify Internet reachability, or open router ports via UPnP.", "Kết nối tên miền HTTPS qua Cloudflare Tunnel & R2 (khuyên dùng), kiểm tra kết nối từ Internet, hoặc mở cổng router qua UPnP.")
 </p>
-<PageHelp Text="@L("How Domain & HTTPS works: this computer keeps an encrypted outbound Cloudflare Tunnel open to Cloudflare, so visitors reach your website and web client over HTTPS without opening router port 80 or 443. AdminPanel stays blocked through the tunnel unless you explicitly opt in.", "Cách Tên miền & HTTPS hoạt động: máy chủ mở một kết nối Cloudflare Tunnel mã hóa đi ra tới Cloudflare để người chơi truy cập website và web game qua HTTPS mà không cần mở cổng 80 hay 443 trên router. AdminPanel mặc định bị chặn qua tunnel trừ khi bạn tự chọn bật.")" />
+<PageHelp Text="@L("How Domain & Connection works: Option 1 (recommended) uses an outbound Cloudflare Tunnel so players connect over HTTPS without exposing your home IP, with optional Host Cloudflare R2 for bulk web game files. Option 2 tests your server from the Internet via HNMO Hub. Option 3 opens router ports via UPnP if you have no domain.", "Cách Tên miền & Kết nối hoạt động: Cách 1 (khuyên dùng) mở Cloudflare Tunnel đi ra để người chơi vào bằng HTTPS mà không lộ IP nhà, có thể gắn thêm Cloudflare R2 của riêng bạn cho tệp web game lớn. Cách 2 nhờ HNMO Hub kiểm tra kết nối từ Internet. Cách 3 mở cổng router qua UPnP khi chưa có tên miền.")" />
 
 @if (!this.IsHostComputer)
 {
@@ -40,6 +40,10 @@
     <div class="alert alert-success" id="domain-https-status-msg" role="status">@this._statusMessage</div>
 }
 
+<div class="mb-3" id="section-connect-domain">
+    <h2 class="h4 mb-1">@L("1. Connect domain (recommended)", "1. Kết nối tên miền (khuyên dùng)")</h2>
+    <p class="text-muted small mb-3">@L("Free HTTPS domain on Cloudflare without opening port 80/443 on your router, plus optional Host R2 bulk storage.", "Tên miền HTTPS miễn phí qua Cloudflare không cần mở cổng 80/443, kèm tùy chọn lưu tệp lớn trên R2 của bạn.")</p>
+</div>
 <div class="card mb-3" id="domain-https-overview-card">
     <div class="card-body">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -418,8 +422,247 @@
     </div>
 </div>
 
+@* Copyable Google OAuth & Casso/SePay webhook URLs *@
+@if (!string.IsNullOrWhiteSpace(this.NormalizedDomainPrefix))
+{
+    <div class="card mb-3" id="domain-integration-urls">
+        <div class="card-body">
+            <h3 class="h6 mb-1">@L("Copy URLs for Google OAuth & Bank Webhooks (Casso / SePay)", "Sao chép URL cho Google OAuth & Webhook ngân hàng (Casso / SePay)")</h3>
+            <p class="text-muted small mb-2">@L("Paste these into Google Cloud Console and your Casso/SePay webhook settings.", "Dán các địa chỉ này vào Google Cloud Console và cài đặt webhook Casso/SePay.")</p>
+            <div class="row g-2">
+                @foreach (var entry in this.IntegrationUrls)
+                {
+                    <div class="col-12 col-md-6">
+                        <div class="small fw-semibold mb-1">@L(entry.LabelEn, entry.LabelVi)</div>
+                        <div class="input-group input-group-sm">
+                            <input type="text" class="form-control font-monospace" readonly value="@entry.Url" />
+                            <button type="button" class="btn btn-outline-secondary" @onclick="() => this.CopyTextAsync(entry.Key, entry.Url)">
+                                @(this._copiedKey == entry.Key ? L("Copied", "Đã chép") : L("Copy", "Chép"))
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@* Host's own Cloudflare R2 for web game bulk data *@
+<div class="card mb-3" id="domain-r2-section">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <div>
+                <h3 class="h5 mb-1">@L("Host Cloudflare R2 — Web game bulk assets", "Cloudflare R2 của chủ máy — Dữ liệu web game dung lượng lớn")</h3>
+                <p class="text-muted small mb-0">@L("Serve large 3D textures, models, and audio straight from your own R2 bucket instead of pushing bulk downloads through your home tunnel.", "Phục vụ tệp 3D, hình ảnh và âm thanh nặng từ bucket R2 của riêng bạn thay vì dồn tải lớn qua tunnel mạng nhà.")</p>
+            </div>
+            @if (this._r2Status?.HasSecret == true)
+            {
+                <span class="badge text-bg-success" id="r2-secret-badge">@L("Secret saved", "Đã lưu Secret")</span>
+            }
+            else
+            {
+                <span class="badge text-bg-secondary" id="r2-secret-badge">@L("Secret not saved", "Chưa lưu Secret")</span>
+            }
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(this._r2Message))
+        {
+            <div class="alert @(this._r2Ok ? "alert-success" : "alert-warning") py-2 mt-2 mb-2" id="domain-r2-status-msg">@this._r2Message</div>
+        }
+
+        <details class="mt-2" open="@(this._settings?.R2Enabled == true)">
+            <summary class="small fw-semibold" style="cursor:pointer;">@L("Configure Host R2 bucket & upload bulk files", "Cấu hình bucket R2 & tải tệp dung lượng lớn lên")</summary>
+            @if (this._settings is not null)
+            {
+                <div class="row g-2 pt-3">
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-r2-enabled" disabled="@(!this.IsHostComputer)" @bind="this._settings.R2Enabled" />
+                            <label class="form-check-label" for="chk-r2-enabled">@L("Serve web game bulk assets from Host R2 public URL", "Bật tải tài nguyên web game lớn qua URL R2 của bạn")</label>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small" for="inp-r2-account">@L("Cloudflare Account ID", "Mã tài khoản Cloudflare (Account ID)")</label>
+                        <input id="inp-r2-account" type="text" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" @bind="this._settings.R2AccountId" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small" for="inp-r2-bucket">@L("Bucket name", "Tên Bucket")</label>
+                        <input id="inp-r2-bucket" type="text" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" @bind="this._settings.R2BucketName" />
+                    </div>
+                    <div class="col-12 col-md-4">
+                        <label class="form-label small" for="inp-r2-access-key">@L("R2 Access Key ID", "Mã R2 Access Key ID")</label>
+                        <input id="inp-r2-access-key" type="text" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" @bind="this._settings.R2AccessKeyId" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small" for="inp-r2-endpoint">@L("S3 Endpoint URL (optional — auto from Account ID)", "S3 Endpoint URL (tùy chọn — tự tạo từ Account ID)")</label>
+                        <input id="inp-r2-endpoint" type="text" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" placeholder="@("https://<accountId>.r2.cloudflarestorage.com")" @bind="this._settings.R2S3Endpoint" />
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label small" for="inp-r2-public-url">@L("R2 Public HTTPS Base URL", "URL HTTPS công khai của R2")</label>
+                        <input id="inp-r2-public-url" type="text" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" placeholder="@("https://assets.example.com")" @bind="this._settings.R2PublicBaseUrl" />
+                    </div>
+                    <div class="col-12 col-md-8">
+                        <label class="form-label small" for="inp-r2-secret">@L("R2 Secret Access Key (write-only, never included in backups)", "R2 Secret Access Key (chỉ ghi, không lưu vào bản sao lưu)")</label>
+                        <input id="inp-r2-secret" type="password" autocomplete="off" class="form-control form-control-sm font-monospace" disabled="@(!this.IsHostComputer)" @bind="this._r2SecretInput" />
+                    </div>
+                    <div class="col-12 col-md-4 d-flex align-items-end gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-primary flex-grow-1" id="btn-save-r2-secret" disabled="@(!this.IsHostComputer || this._busy)" @onclick="this.SaveR2SecretAsync">@L("Save secret", "Lưu Secret")</button>
+                        @if (this._r2Status?.HasSecret == true)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" id="btn-clear-r2-secret" disabled="@(!this.IsHostComputer || this._busy)" @onclick="this.ClearR2SecretAsync">@L("Clear", "Xóa")</button>
+                        }
+                    </div>
+                    <div class="col-12 d-flex flex-wrap gap-2 pt-2">
+                        <button type="button" class="btn btn-sm btn-primary" id="btn-save-r2" disabled="@(!this.IsHostComputer || this._busy)" @onclick="this.SaveSettingsAsync">@L("Save R2 config", "Lưu cấu hình R2")</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-test-r2" disabled="@(!this.IsHostComputer || this._busy)" @onclick="this.TestR2Async">@L("Test & apply CORS", "Thử & cấu hình CORS")</button>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="btn-upload-r2" disabled="@(!this.IsHostComputer || this._busy)" @onclick="this.UploadR2Async">@L("Upload bulk web assets", "Tải tệp web game lên R2")</button>
+                    </div>
+                </div>
+            }
+        </details>
+    </div>
+</div>
+
+@* Section 2 — Check from Internet *@
+<div class="card mb-3" id="section-check-internet">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div>
+                <h2 class="h4 mb-1">@L("2. Check from Internet", "2. Kiểm tra từ Internet")</h2>
+                <p class="text-muted small mb-0">@L("Asks HNMO Hub outside your network to dial your HTTPS domain and enabled realm ports.", "Nhờ HNMO Hub từ bên ngoài kiểm tra kết nối tới tên miền HTTPS và các cổng cụm máy chủ đang bật.")</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-internet-check"
+                    disabled="@(!this.IsHostComputer || this._checkingInternet)"
+                    @onclick="this.RunInternetCheckAsync">
+                @(this._checkingInternet ? L("Checking from Internet…", "Đang kiểm tra từ Internet…") : L("Check from Internet", "Kiểm tra từ Internet"))
+            </button>
+        </div>
+
+        @if (this._internetReport is { } inet)
+        {
+            <div class="alert @(inet.AllPassed ? "alert-success" : inet.HubReachable ? "alert-warning" : "alert-secondary") py-2 mt-2" id="internet-check-summary">
+                <div class="fw-semibold">@L(inet.SummaryEn, inet.SummaryVi)</div>
+                @if (!string.IsNullOrWhiteSpace(inet.ObservedIp))
+                {
+                    <div class="small">@L("Observed public IP:", "IP công khai ghi nhận:") <code id="internet-observed-ip">@inet.ObservedIp</code></div>
+                }
+            </div>
+            @if (inet.Checks.Count > 0)
+            {
+                <ul class="list-group" id="internet-check-list">
+                    @foreach (var item in inet.Checks)
+                    {
+                        <li class="list-group-item" data-internet-key="@item.Key" data-internet-status="@item.Status">
+                            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <strong>@L(item.TitleEn, item.TitleVi)@(item.Port is > 0 ? $" (:{item.Port})" : string.Empty)</strong>
+                                <span class="badge @(item.Status == "pass" ? "text-bg-success" : "text-bg-danger")">@(item.Status == "pass" ? L("Pass", "Đạt") : L("Fail", "Lỗi"))</span>
+                            </div>
+                            <div class="small text-muted mt-1">@L(item.DetailEn, item.DetailVi)</div>
+                            @if (item.Status != "pass" && !string.IsNullOrWhiteSpace(L(item.RemediationEn ?? string.Empty, item.RemediationVi ?? string.Empty)))
+                            {
+                                <div class="small text-danger-emphasis mt-1">@L(item.RemediationEn!, item.RemediationVi!)</div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+        }
+    </div>
+</div>
+
+@* Section 3 — UPnP router ports (collapsed by default) *@
+<div class="card mb-3" id="section-upnp-ports">
+    <div class="card-body">
+        <details id="domain-upnp-section">
+            <summary class="h5 mb-0" style="cursor:pointer;">
+                @L("3. No domain? Open router ports (UPnP)", "3. Không có tên miền? Mở cổng router (UPnP)")
+            </summary>
+            <div class="pt-3">
+                <div class="alert alert-warning" id="domain-upnp-warning" role="alert">
+                    <strong>@L("Public IP & DDoS warning:", "Cảnh báo lộ IP & DDoS:")</strong>
+                    @L("Opening ports exposes your home IP address and may risk DDoS attacks. Using a Domain (Cloudflare) is recommended.", "Mở cổng sẽ lộ IP nhà bạn và có thể bị tấn công DDoS. Nên dùng Tên miền (Cloudflare).")
+                </div>
+
+                @if (this._upnpResult is { NotAvailable: true, Error: { Length: > 0 } upnpMissing })
+                {
+                    <div class="alert alert-info py-2" id="domain-upnp-unavailable">@upnpMissing</div>
+                }
+                else if (this._upnpResult is { Ok: false, Error: { Length: > 0 } upnpErr })
+                {
+                    <div class="alert alert-danger py-2" id="domain-upnp-error">@upnpErr</div>
+                }
+
+                <div class="row g-2 mb-3">
+                    <div class="col-12 col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-upnp-enabled" disabled="@(!this.IsHostComputer)" @bind="this._upnpEnabled" />
+                            <label class="form-check-label" for="chk-upnp-enabled">@L("Enable UPnP automatic port forwarding", "Bật tự động mở cổng qua UPnP")</label>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-upnp-web" disabled="@(!this.IsHostComputer)" @bind="this._upnpIncludeWebPort" />
+                            <label class="form-check-label" for="chk-upnp-web">@L("Include Web port", "Bao gồm cổng Web")</label>
+                        </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-upnp-game" disabled="@(!this.IsHostComputer)" @bind="this._upnpIncludeGamePorts" />
+                            <label class="form-check-label" for="chk-upnp-game">@L("Include enabled realm game/chat ports", "Bao gồm cổng game/chat của các cụm đang bật")</label>
+                        </div>
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-upnp-ack" disabled="@(!this.IsHostComputer)" @bind="this._upnpAckIpExposure" />
+                            <label class="form-check-label text-danger-emphasis" for="chk-upnp-ack">@L("I understand opening router ports reveals my public IP address", "Tôi hiểu rằng mở cổng router sẽ để lộ địa chỉ IP công khai của tôi")</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3">
+                    <button type="button" class="btn btn-sm btn-primary" id="btn-upnp-apply" disabled="@(!this.IsHostComputer || this._upnpBusy || (this._upnpEnabled && !this._upnpAckIpExposure))" @onclick="this.ApplyUpnpAsync">@L("Apply UPnP", "Áp dụng UPnP")</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-upnp-refresh" disabled="@(!this.IsHostComputer || this._upnpBusy)" @onclick="this.RefreshUpnpAsync">@L("Refresh mappings", "Làm mới cổng")</button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" id="btn-upnp-clear" disabled="@(!this.IsHostComputer || this._upnpBusy)" @onclick="this.ClearUpnpAsync">@L("Clear UPnP mappings", "Đóng toàn bộ cổng UPnP")</button>
+                </div>
+
+                @if (this._upnpStatus is { Mappings.Count: > 0 } upnpSt)
+                {
+                    <div class="table-responsive mb-3">
+                        <table class="table table-sm align-middle mb-0" id="domain-upnp-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("Realm", "Cụm")</th>
+                                    <th>@L("Port", "Cổng")</th>
+                                    <th>@L("Description", "Mô tả")</th>
+                                    <th>@L("Status", "Trạng thái")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var m in upnpSt.Mappings)
+                                {
+                                    <tr>
+                                        <td>@m.Realm</td>
+                                        <td><code>@m.Protocol @m.ExternalPort → @m.InternalPort</code></td>
+                                        <td>@m.Description</td>
+                                        <td><span class="badge @(m.Status is "mapped" or "open" or "active" ? "text-bg-success" : m.Status == "error" ? "text-bg-danger" : "text-bg-secondary")">@m.Status</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                <div class="small text-muted" id="domain-upnp-manual">
+                    <strong>@L("Manual router forwarding fallback:", "Hướng dẫn mở cổng thủ công trên router (nếu UPnP tắt):")</strong>
+                    @L($"Forward TCP Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 per enabled realm), Game 45901+/55901+, and Chat 45980+ to this computer's LAN IP.", $"Mở TCP cổng Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 theo cụm đang bật), Game 45901+/55901+ và Chat 45980+ trỏ về IP LAN của máy chủ này.")
+                </div>
+            </div>
+        </details>
+    </div>
+</div>
+
 @* Desktop TCP ports notice *@
 <div class="alert alert-info" id="domain-tcp-ports-notice" role="note">
     <strong>@L("Desktop client TCP ports note:", "Lưu ý cổng TCP cho bản tải PC:")</strong>
-    @L("Desktop players can view the realm list (/data/seasons.json) and download hnmo-server.json through the Cloudflare HTTPS tunnel, while raw TCP game ports (44405–44706, 45901+/55901+, 55980/45980) still require open game ports on your router/firewall or a VPS/TCP option.", "Người chơi dùng client PC có thể xem danh sách cụm (/data/seasons.json) và tải hnmo-server.json qua tunnel HTTPS của Cloudflare, nhưng các cổng TCP vào game (44405–44706, 45901+/55901+, 55980/45980) vẫn cần mở cổng trên router/firewall hoặc dùng VPS/TCP.")
+    @L("Desktop players can view the realm list (/data/seasons.json) and download hnmo-server.json through the Cloudflare HTTPS tunnel, while raw TCP game ports (44405–44706, 45901+/55901+, 55980/45980) still require open game ports on your router/firewall, launcher WSS relay forwarding, or a VPS/TCP option.", "Người chơi dùng client PC có thể xem danh sách cụm (/data/seasons.json) và tải hnmo-server.json qua tunnel HTTPS của Cloudflare, nhưng các cổng TCP vào game (44405–44706, 45901+/55901+, 55980/45980) vẫn cần mở cổng trên router/firewall, chuyển tiếp WSS qua launcher hoặc dùng VPS/TCP.")
 </div>

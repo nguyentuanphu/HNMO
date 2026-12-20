@@ -749,6 +749,165 @@ public sealed class DomainTunnelTests
         }
     }
 
+    [Test]
+    public async Task CloudflareR2Service_And_SignedHubReachability560ebcf_WorkCleanlyAsync()
+    {
+        var r2Secret = "r2-top-secret-access-key-001122";
+        Assert.That(CloudflareR2SecretStore.SaveSecret(this._saveDir!, r2Secret), Is.True);
+        Assert.That(CloudflareR2SecretStore.HasSecret(this._saveDir!), Is.True);
+
+        // Verify StripSecretExtensionKeys removes any accidental R2 secret from hnmo-settings.json
+        var settingsPath = Path.Combine(this._saveDir!, "hnmo-settings.json");
+        await File.WriteAllTextAsync(
+            settingsPath,
+            $$"""
+              {
+                "WebPort": 8080,
+                "R2Enabled": true,
+                "R2AccountId": "acct1234",
+                "R2BucketName": "hnmo-assets",
+                "R2AccessKeyId": "akid1234",
+                "R2PublicBaseUrl": "https://assets.example.com",
+                "r2SecretAccessKey": "{{r2Secret}}"
+              }
+              """).ConfigureAwait(false);
+        var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+        HostSettingsStore.Save(settingsPath, loaded);
+        Assert.That(await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false), Does.Not.Contain(r2Secret));
+
+        // PutObject + CORS + Public URL probe + bulk asset upload
+        var dataDir = Path.Combine(this._tempRoot!, "data");
+        Directory.CreateDirectory(Path.Combine(dataDir, "Models"));
+        await File.WriteAllBytesAsync(Path.Combine(dataDir, "Models", "hero.bmd"), [1, 2, 3, 4]).ConfigureAwait(false);
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "seasons.json"), "{}").ConfigureAwait(false);
+
+        var uploadedKeys = new List<string>();
+        var testRes = await CloudflareR2Service.TestConnectionAndCorsAsync(
+            loaded,
+            this._saveDir!,
+            CancellationToken.None,
+            () => new StubHttpHandler(req =>
+            {
+                Assert.That(req.RequestUri!.ToString(), Does.Not.Contain(r2Secret));
+                if (req.Method == HttpMethod.Put && req.RequestUri.Query.Contains("cors", StringComparison.Ordinal))
+                {
+                    var xml = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                    Assert.That(xml, Does.Contain("<AllowedMethod>GET</AllowedMethod>"));
+                    return new HttpResponseMessage(HttpStatusCode.OK);
+                }
+
+                if (req.Method == HttpMethod.Put)
+                {
+                    Assert.That(req.Headers.Authorization?.Scheme, Is.EqualTo("AWS4-HMAC-SHA256"));
+                    return new HttpResponseMessage(HttpStatusCode.OK);
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            })).ConfigureAwait(false);
+        Assert.That(testRes.Ok, Is.True);
+        Assert.That(testRes.CorsConfigured, Is.True);
+
+        var uploadRes = await CloudflareR2Service.UploadBulkAssetsAsync(
+            loaded,
+            this._saveDir!,
+            dataDir,
+            CancellationToken.None,
+            () => new StubHttpHandler(req =>
+            {
+                if (req.Method == HttpMethod.Head)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+
+                if (req.Method == HttpMethod.Put)
+                {
+                    uploadedKeys.Add(req.RequestUri!.AbsolutePath);
+                    return new HttpResponseMessage(HttpStatusCode.OK);
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            })).ConfigureAwait(false);
+        Assert.That(uploadRes.Ok, Is.True);
+        Assert.That(uploadRes.UploadedCount, Is.EqualTo(1));
+        Assert.That(uploadedKeys.Any(k => k.EndsWith("/data/Models/hero.bmd", StringComparison.Ordinal)), Is.True);
+        Assert.That(uploadedKeys.Any(k => k.EndsWith("/_hnmo/r2-manifest.json", StringComparison.Ordinal)), Is.True);
+        Assert.That(uploadedKeys.Any(k => k.Contains("seasons.json", StringComparison.Ordinal)), Is.False);
+
+        // Signed Hub /api/reachability (560ebcf contract) + GameAddress=public + error statuses + offline
+        var oldHub = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        try
+        {
+            await File.WriteAllTextAsync(
+                Path.Combine(this._saveDir!, HubFolderLimits.StateFileName),
+                """{"HostAccountLink":{"Payload":"cGF5bG9hZA==","Signature":"c2lnbmF0dXJl","KeyId":"0123456789abcdef"}}""").ConfigureAwait(false);
+
+            var reachSettings = new HostSettings
+            {
+                WebPort = 8080,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                PublicDomainUrl = "https://play.example.com",
+                GameAddress = "public",
+            };
+            var launcherOpts = new LauncherOptions { WebPort = 8080 };
+            string? capturedHubBody = null;
+            var okReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                launcherOpts,
+                reachSettings,
+                this._saveDir!,
+                CancellationToken.None,
+                () => new StubHttpHandler(req =>
+                {
+                    Assert.That(req.RequestUri!.AbsolutePath, Is.EqualTo("/api/reachability"));
+                    capturedHubBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"ok":true,"checkedAt":"2026-12-20T12:30:00Z","machine":"0123456789abcdef","requesterIp":"198.51.100.77","domain":"https://play.example.com","domainMode":"cloudflare","summary":{"total":2,"passed":2,"failed":0},"items":[{"key":"httpsRoot","kind":"https","status":"pass","ok":true,"titleEn":"HTTPS Website","titleVi":"Website HTTPS","detailEn":"200 OK","detailVi":"200 OK"},{"key":"s6_connect","kind":"tcp","realm":"s6","role":"connect","port":44406,"status":"pass","ok":true,"titleEn":"S6 Connect","titleVi":"Kết nối S6","detailEn":"Open","detailVi":"Mở"}]}""", Encoding.UTF8, "application/json"),
+                    };
+                })).ConfigureAwait(false);
+
+            Assert.That(okReport.AllPassed, Is.True);
+            Assert.That(okReport.HubReachable, Is.True);
+            Assert.That(okReport.ObservedIp, Is.EqualTo("198.51.100.77"));
+            Assert.That(capturedHubBody, Does.Contain("\"probePorts\":true"));
+            Assert.That(capturedHubBody, Does.Contain("\"seasons\":[\"s6\",\"s9\"]"));
+            Assert.That(capturedHubBody, Does.Contain("\"chatPort\":45980"));
+            Assert.That(capturedHubBody, Does.Not.Contain("\"targetIp\""));
+            Assert.That(capturedHubBody, Does.Not.Contain("\"adminPort\""));
+            Assert.That(capturedHubBody, Does.Not.Contain("\"databasePort\""));
+
+            foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable })
+            {
+                var errReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                    launcherOpts,
+                    reachSettings,
+                    this._saveDir!,
+                    CancellationToken.None,
+                    () => new StubHttpHandler(_ => new HttpResponseMessage(code)
+                    {
+                        Content = new StringContent("""{"error":"err"}""", Encoding.UTF8, "application/json"),
+                    })).ConfigureAwait(false);
+                Assert.That(errReport.AllPassed, Is.False);
+                Assert.That(errReport.SummaryVi, Is.Not.Empty);
+            }
+
+            var offlineReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                launcherOpts,
+                reachSettings,
+                this._saveDir!,
+                CancellationToken.None,
+                () => new StubHttpHandler(_ => throw new HttpRequestException("Offline"))).ConfigureAwait(false);
+            Assert.That(offlineReport.HubReachable, Is.False);
+            Assert.That(offlineReport.SummaryEn, Does.Contain("offline"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, oldHub);
+        }
+    }
+
     private static HttpRequestMessage CreateRegisterRequest(string loginName, string forwardedIp)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/portal/register");

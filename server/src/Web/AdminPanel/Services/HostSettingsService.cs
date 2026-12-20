@@ -233,8 +233,33 @@ public sealed class HostSettingsService : IHostSettingsService
         }
 
         SyncWebUrlsPort(settings);
+        AutoFillAddressesFromDomain(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
         this._brandState?.Invalidate();
+    }
+
+    internal static void AutoFillAddressesFromDomain(HostSettings settings)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(settings.PublicDomainUrl);
+        if (normalized.Length == 0 || !Uri.TryCreate(normalized, UriKind.Absolute, out var domainUri))
+        {
+            return;
+        }
+
+        settings.PublicDomainUrl = normalized;
+        if (string.IsNullOrWhiteSpace(settings.PublicAddress)
+            || string.Equals(settings.PublicAddress.Trim(), "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(settings.PublicAddress.Trim(), "127.0.0.1", StringComparison.Ordinal))
+        {
+            settings.PublicAddress = domainUri.Host;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
+            || settings.OpenBrowserUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase)
+            || settings.OpenBrowserUrl.Contains("127.0.0.1", StringComparison.Ordinal))
+        {
+            settings.OpenBrowserUrl = normalized + "/";
+        }
     }
 
     private static void SyncWebUrlsPort(HostSettings settings)

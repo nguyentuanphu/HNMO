@@ -412,6 +412,24 @@ public sealed class HostSettings
     /// </summary>
     public bool CloudflaredExposeAdminOptIn { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether web game bulk assets load from Host's own Cloudflare R2 bucket.</summary>
+    public bool R2Enabled { get; set; }
+
+    /// <summary>Gets or sets Host's Cloudflare Account ID for R2 object storage.</summary>
+    public string R2AccountId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 bucket name for web game bulk assets.</summary>
+    public string R2BucketName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 S3-compatible endpoint (<c>https://&lt;accountId&gt;.r2.cloudflarestorage.com</c>).</summary>
+    public string R2S3Endpoint { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's Cloudflare R2 Access Key ID (the Secret Access Key lives exclusively in <see cref="CloudflareR2SecretStore"/>).</summary>
+    public string R2AccessKeyId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets Host's public HTTPS base URL for Cloudflare R2 bulk web assets (for example <c>https://assets.example.com</c>).</summary>
+    public string R2PublicBaseUrl { get; set; } = string.Empty;
+
     /// <summary>
     /// Gets or sets the unified host brand shared across Season 6.3, Season 9, Arena, Classic 0.97d, AdminPanel, Website, Web Game, Launcher, and Host Window.
     /// </summary>

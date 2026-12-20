@@ -27,15 +27,31 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
     private HostSettings? _settings;
     private DomainTunnelStatusSnapshot? _status;
     private DomainTunnelCheckReportSnapshot? _checkReport;
+    private InternetReachabilityReportSnapshot? _internetReport;
+    private R2StatusSnapshot? _r2Status;
+    private UpnpActionResult? _upnpResult;
+    private UpnpStatusSnapshot? _upnpStatus;
     private string _tokenInput = string.Empty;
+    private string _r2SecretInput = string.Empty;
     private string _confirmTcpGameAddress = string.Empty;
     private string? _statusMessage;
+    private string? _r2Message;
+    private bool _r2Ok;
     private string? _pendingConfirmAction;
+    private string? _copiedKey;
     private bool _editingToken;
     private bool _busy;
     private bool _checking;
+    private bool _checkingInternet;
+    private bool _upnpBusy;
+    private bool _upnpEnabled;
+    private bool _upnpIncludeWebPort = true;
+    private bool _upnpIncludeGamePorts = true;
+    private bool _upnpAckIpExposure;
     private bool _copiedOrigin;
     private bool _disposed;
+
+    private sealed record CopyUrlItem(string Key, string LabelEn, string LabelVi, string Url);
 
     [Inject]
     private IHostSettingsService SettingsService { get; set; } = default!;
@@ -55,9 +71,26 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
     private IDomainTunnelService? DomainTunnelService =>
         this.ServiceProvider.GetService(typeof(IDomainTunnelService)) as IDomainTunnelService;
 
+    private IUpnpRouterService? UpnpRouterService =>
+        this.ServiceProvider.GetService(typeof(IUpnpRouterService)) as IUpnpRouterService;
+
     private bool IsHostComputer { get; set; }
 
     private string LocalOriginUrl => $"http://localhost:{this._settings?.WebPort ?? 8080}";
+
+    private string NormalizedDomainPrefix => HostSettings.NormalizePublicDomainUrl(this._settings?.PublicDomainUrl);
+
+    private IReadOnlyList<CopyUrlItem> IntegrationUrls => string.IsNullOrEmpty(this.NormalizedDomainPrefix)
+        ? []
+        :
+        [
+            new("oauth-origin", "Google Authorised JavaScript origin", "Nguồn web hợp lệ (Authorised JS origin)", this.NormalizedDomainPrefix),
+            new("oauth-portal", "Google Redirect URI (website login)", "Google Redirect URI (đăng nhập website)", $"{this.NormalizedDomainPrefix}/portal/google"),
+            new("oauth-ticket", "Google Redirect URI (desktop launcher)", "Google Redirect URI (launcher PC)", $"{this.NormalizedDomainPrefix}/portal/google-ticket"),
+            new("oauth-admin", "Google Redirect URI (AdminPanel OIDC)", "Google Redirect URI (OIDC Quản trị)", $"{this.NormalizedDomainPrefix}/signin-google"),
+            new("webhook-casso", "Casso Bank Top-up Webhook URL", "URL Webhook Nạp Ngân hàng Casso", $"{this.NormalizedDomainPrefix}/topup/casso"),
+            new("webhook-sepay", "SePay Bank Top-up Webhook URL", "URL Webhook Nạp Ngân hàng SePay", $"{this.NormalizedDomainPrefix}/topup/sepay"),
+        ];
 
     /// <inheritdoc />
     public void Dispose()
@@ -69,6 +102,7 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
 
         this._disposed = true;
         this._tokenInput = string.Empty;
+        this._r2SecretInput = string.Empty;
         this._closing.Cancel();
         this._closing.Dispose();
         GC.SuppressFinalize(this);
@@ -81,6 +115,7 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._confirmTcpGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         await this.RefreshStatusAsync().ConfigureAwait(true);
+        await this.RefreshUpnpAsync().ConfigureAwait(true);
     }
 
     private static string L(string en, string vi) =>
@@ -96,6 +131,7 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         try
         {
             this._status = await tunnelService.GetStatusAsync(this._closing.Token).ConfigureAwait(true);
+            this._r2Status = await tunnelService.GetR2StatusAsync(this._closing.Token).ConfigureAwait(true);
         }
         catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
         {
@@ -133,6 +169,11 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
 
         this._settings.CloudflaredBinaryPath = this._settings.CloudflaredBinaryPath?.Trim() ?? string.Empty;
         this._settings.CloudflaredExpectedSha256 = this._settings.CloudflaredExpectedSha256?.Trim().ToLowerInvariant() ?? string.Empty;
+        this._settings.R2AccountId = this._settings.R2AccountId?.Trim() ?? string.Empty;
+        this._settings.R2BucketName = this._settings.R2BucketName?.Trim() ?? string.Empty;
+        this._settings.R2AccessKeyId = this._settings.R2AccessKeyId?.Trim() ?? string.Empty;
+        this._settings.R2S3Endpoint = HostSettings.NormalizePublicDomainUrl(this._settings.R2S3Endpoint);
+        this._settings.R2PublicBaseUrl = HostSettings.NormalizePublicDomainUrl(this._settings.R2PublicBaseUrl);
         if (string.IsNullOrWhiteSpace(this._settings.CloudflaredMode))
         {
             this._settings.CloudflaredMode = "named";
@@ -446,6 +487,225 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         finally
         {
             this._busy = false;
+        }
+    }
+
+    private async Task CopyTextAsync(string key, string value)
+    {
+        try
+        {
+            await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._closing.Token, value).ConfigureAwait(true);
+            this._copiedKey = key;
+        }
+        catch (JSException)
+        {
+            this._copiedKey = null;
+        }
+    }
+
+    private async Task SaveR2SecretAsync()
+    {
+        if (!this.IsHostComputer || this._busy || this.DomainTunnelService is not { } tunnelService)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._r2Message = null;
+        try
+        {
+            var raw = this._r2SecretInput;
+            this._r2SecretInput = string.Empty;
+            var res = await tunnelService.SaveR2SecretAsync(raw, this._closing.Token).ConfigureAwait(true);
+            this._r2Ok = res.Ok;
+            this._r2Message = res.Message;
+            this._r2Status = await tunnelService.GetR2StatusAsync(this._closing.Token).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._r2SecretInput = string.Empty;
+            this._busy = false;
+        }
+    }
+
+    private async Task ClearR2SecretAsync()
+    {
+        if (!this.IsHostComputer || this._busy || this.DomainTunnelService is not { } tunnelService)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._r2Message = null;
+        try
+        {
+            var res = await tunnelService.ClearR2SecretAsync(this._closing.Token).ConfigureAwait(true);
+            this._r2Ok = res.Ok;
+            this._r2Message = res.Message;
+            this._r2Status = await tunnelService.GetR2StatusAsync(this._closing.Token).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task TestR2Async()
+    {
+        if (!this.IsHostComputer || this._busy || this.DomainTunnelService is not { } tunnelService)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._r2Message = null;
+        try
+        {
+            if (!await this.SaveSettingsInternalAsync(showSavedMessage: false).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var res = await tunnelService.TestR2Async(this._closing.Token).ConfigureAwait(true);
+            this._r2Ok = res.Ok;
+            this._r2Message = res.Message;
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task UploadR2Async()
+    {
+        if (!this.IsHostComputer || this._busy || this.DomainTunnelService is not { } tunnelService)
+        {
+            return;
+        }
+
+        this._busy = true;
+        this._r2Message = null;
+        try
+        {
+            if (!await this.SaveSettingsInternalAsync(showSavedMessage: false).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            var res = await tunnelService.UploadR2AssetsAsync(this._closing.Token).ConfigureAwait(true);
+            this._r2Ok = res.Ok;
+            this._r2Message = res.Message;
+        }
+        finally
+        {
+            this._busy = false;
+        }
+    }
+
+    private async Task RunInternetCheckAsync()
+    {
+        if (!this.IsHostComputer || this._checkingInternet || this.DomainTunnelService is not { } tunnelService)
+        {
+            return;
+        }
+
+        this._checkingInternet = true;
+        try
+        {
+            if (!await this.SaveSettingsInternalAsync(showSavedMessage: false).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            this._internetReport = await tunnelService
+                .CheckInternetAsync(
+                    this._settings?.PublicDomainUrl,
+                    this._settings?.PublicAddress,
+                    this._settings?.GameAddress,
+                    this._closing.Token)
+                .ConfigureAwait(true);
+        }
+        finally
+        {
+            this._checkingInternet = false;
+        }
+    }
+
+    private async Task RefreshUpnpAsync()
+    {
+        if (this.UpnpRouterService is not { } upnp)
+        {
+            return;
+        }
+
+        this._upnpBusy = true;
+        try
+        {
+            this._upnpResult = await upnp.GetStatusAsync(this._closing.Token).ConfigureAwait(true);
+            if (this._upnpResult.Status is { } st)
+            {
+                this._upnpStatus = st;
+                this._upnpEnabled = st.Enabled;
+                this._upnpIncludeWebPort = st.IncludeWebPort;
+                this._upnpIncludeGamePorts = st.IncludeGamePorts;
+                this._upnpAckIpExposure = st.AcknowledgeIpExposure;
+            }
+        }
+        catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            this._upnpBusy = false;
+        }
+    }
+
+    private async Task ApplyUpnpAsync()
+    {
+        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
+        {
+            return;
+        }
+
+        this._upnpBusy = true;
+        try
+        {
+            var res = await upnp.ApplyAsync(
+                new UpnpApplyOptions(this._upnpEnabled, this._upnpIncludeWebPort, this._upnpIncludeGamePorts, this._upnpAckIpExposure),
+                this._closing.Token).ConfigureAwait(true);
+            this._upnpResult = res;
+            if (res.Status is not null)
+            {
+                this._upnpStatus = res.Status;
+            }
+        }
+        finally
+        {
+            this._upnpBusy = false;
+        }
+    }
+
+    private async Task ClearUpnpAsync()
+    {
+        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
+        {
+            return;
+        }
+
+        this._upnpBusy = true;
+        try
+        {
+            var res = await upnp.ClearAsync(this._closing.Token).ConfigureAwait(true);
+            this._upnpResult = res;
+            if (res.Status is not null)
+            {
+                this._upnpStatus = res.Status;
+                this._upnpEnabled = res.Status.Enabled;
+            }
+        }
+        finally
+        {
+            this._upnpBusy = false;
         }
     }
 }

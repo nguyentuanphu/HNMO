@@ -185,6 +185,31 @@ public static class HostSettingsValidator
             errors.Add(T("CloudflaredExpectedSha256 must be empty or a 64-character hexadecimal SHA-256 digest.", $"{Vi(nameof(HostSettings.CloudflaredExpectedSha256))} phải để trống hoặc là chuỗi SHA-256 thập lục phân 64 ký tự."));
         }
 
+        if (!IsValidR2AccountOrKey(settings.R2AccountId, 64))
+        {
+            errors.Add(T("R2AccountId must be at most 64 non-whitespace characters.", $"{Vi(nameof(HostSettings.R2AccountId))} tối đa 64 ký tự và không chứa khoảng trắng."));
+        }
+
+        if (!IsValidR2BucketName(settings.R2BucketName))
+        {
+            errors.Add(T("R2BucketName must be empty or a valid 3-63 character lowercase bucket name.", $"{Vi(nameof(HostSettings.R2BucketName))} phải để trống hoặc là tên bucket 3-63 ký tự chữ thường/số/gạch ngang."));
+        }
+
+        if (!IsValidPublicDomainUrl(settings.R2S3Endpoint))
+        {
+            errors.Add(T("R2S3Endpoint must be empty or a valid HTTPS origin (for example https://<accountId>.r2.cloudflarestorage.com).", $"{Vi(nameof(HostSettings.R2S3Endpoint))} phải để trống hoặc là địa chỉ HTTPS hợp lệ."));
+        }
+
+        if (!IsValidR2AccountOrKey(settings.R2AccessKeyId, 128))
+        {
+            errors.Add(T("R2AccessKeyId must be at most 128 non-whitespace characters.", $"{Vi(nameof(HostSettings.R2AccessKeyId))} tối đa 128 ký tự và không chứa khoảng trắng."));
+        }
+
+        if (!IsValidPublicDomainUrl(settings.R2PublicBaseUrl))
+        {
+            errors.Add(T("R2PublicBaseUrl must be empty or a valid HTTPS origin (for example https://assets.example.com).", $"{Vi(nameof(HostSettings.R2PublicBaseUrl))} phải để trống hoặc là địa chỉ HTTPS hợp lệ (ví dụ https://assets.example.com)."));
+        }
+
         if (settings.Brand is not null)
         {
             errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
@@ -582,6 +607,34 @@ public static class HostSettingsValidator
         return trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit);
     }
 
+    /// <summary>Validates <see cref="HostSettings.R2AccountId"/> and <see cref="HostSettings.R2AccessKeyId"/>.</summary>
+    public static bool IsValidR2AccountOrKey(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length <= maxLength
+            && !trimmed.Any(static c => char.IsWhiteSpace(c) || char.IsControl(c) || c is '<' or '>' or '"' or '\'');
+    }
+
+    /// <summary>Validates <see cref="HostSettings.R2BucketName"/>.</summary>
+    public static bool IsValidR2BucketName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length is >= 3 and <= 63
+            && (char.IsAsciiLetterLower(trimmed[0]) || char.IsAsciiDigit(trimmed[0]))
+            && (char.IsAsciiLetterLower(trimmed[^1]) || char.IsAsciiDigit(trimmed[^1]))
+            && trimmed.All(static c => char.IsAsciiLetterLower(c) || char.IsAsciiDigit(c) || c is '-' or '.');
+    }
+
     /// <summary>Vietnamese labels of the settings, as the host settings page shows them; the key stays in brackets.</summary>
     private static readonly Dictionary<string, string> VietnameseLabels = new(StringComparer.Ordinal)
     {
@@ -617,6 +670,12 @@ public static class HostSettingsValidator
         [nameof(HostSettings.CloudflaredBinaryPath)] = "Đường dẫn tệp cloudflared",
         [nameof(HostSettings.CloudflaredExpectedSha256)] = "Mã băm SHA-256 cloudflared",
         [nameof(HostSettings.CloudflaredExposeAdminOptIn)] = "Cho phép mở trang quản trị qua Tunnel",
+        [nameof(HostSettings.R2Enabled)] = "Bật Cloudflare R2",
+        [nameof(HostSettings.R2AccountId)] = "Cloudflare Account ID (R2)",
+        [nameof(HostSettings.R2BucketName)] = "Tên bucket Cloudflare R2",
+        [nameof(HostSettings.R2S3Endpoint)] = "S3 Endpoint Cloudflare R2",
+        [nameof(HostSettings.R2AccessKeyId)] = "R2 Access Key ID",
+        [nameof(HostSettings.R2PublicBaseUrl)] = "URL công khai Cloudflare R2",
     };
 
     /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>

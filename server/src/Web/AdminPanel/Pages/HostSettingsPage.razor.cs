@@ -87,6 +87,7 @@ public partial class HostSettingsPage
         this._initialGameAddressRefreshSeconds = this._settings.GameAddressRefreshSeconds;
         this._relayAllowedHostsText = string.Join(", ", this._settings.RelayAllowedHosts);
         this._initialPorts = [this._settings.WebPort, this._settings.AdminPort, this._settings.ConnectServerPort, this._settings.DatabasePort];
+        HostSettingsService.AutoFillAddressesFromDomain(this._settings);
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
     }

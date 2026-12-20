@@ -54,8 +54,8 @@ public sealed class DomainHttpsPageTests
         var entry = AdminNavCatalog.FindByRoute("domain-https");
         Assert.That(entry, Is.Not.Null);
         Assert.That(entry!.Scope, Is.EqualTo(AdminNavScope.Shared));
-        Assert.That(entry.TitleEn, Is.EqualTo("Domain & HTTPS"));
-        Assert.That(entry.TitleVi, Is.EqualTo("Tên miền & HTTPS"));
+        Assert.That(entry.TitleEn, Is.EqualTo("Domain & Connection"));
+        Assert.That(entry.TitleVi, Is.EqualTo("Tên miền & Kết nối"));
     }
 
     [Test]
@@ -198,6 +198,7 @@ public sealed class DomainHttpsPageTests
             Status = new DomainTunnelStatusSnapshot(
                 true, "cloudflared.exe", true, null, null, true, "named", "https://mu.example.com", null, DateTimeOffset.UtcNow,
                 true, "https://mu.example.com", true, false, string.Empty, string.Empty, true, true, []),
+            CheckReport = new DomainTunnelCheckReportSnapshot(true, "https://mu.example.com", DateTimeOffset.UtcNow, []),
         };
         var httpFactory = new Mock<IHttpClientFactory>();
         httpFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(new System.Net.Http.HttpClient());
@@ -216,6 +217,7 @@ public sealed class DomainHttpsPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
         using var bunit = new BunitContext();
         bunit.Services.AddSingleton<IHostSettingsService>(fakeSettings);
+        bunit.Services.AddSingleton<IDomainTunnelService>(fakeTunnel);
         bunit.Services.AddSingleton(overviewService);
         bunit.Services.AddSingleton(serverProvider.Object);
         bunit.Services.AddSingleton<IPersistenceContextProvider>(provider);
@@ -225,6 +227,139 @@ public sealed class DomainHttpsPageTests
         Assert.That(panel.Find("#host-domain-status-banner").TextContent, Does.Contain("Tên miền: đang chạy"));
         Assert.That(panel.Find("#host-play-url").TextContent, Is.EqualTo("https://mu.example.com/"));
         Assert.That(panel.FindAll("#host-admin-tunnel-blocked"), Has.Count.EqualTo(1));
+
+        panel.Find("#btn-host-domain-check").Click();
+        panel.WaitForElement("#host-domain-check-summary", TimeSpan.FromSeconds(5));
+        Assert.That(panel.Find("#host-domain-check-summary").TextContent, Does.Contain("đạt"));
+    }
+
+    [Test]
+    public void AdminNavCatalog_DomainAndConnection_PlacementAndKeywords()
+    {
+        var profile = AdminNavCatalog.Groups.Single(g => g.Id == "profile").Entries.ToList();
+        var seasonsIdx = profile.FindIndex(e => e.Route == "seasons");
+        var domainIdx = profile.FindIndex(e => e.Route == "domain-https");
+        Assert.That(domainIdx, Is.EqualTo(seasonsIdx + 1), "domain-https sits directly after seasons");
+
+        var entry = profile[domainIdx];
+        Assert.That(entry.TitleEn, Is.EqualTo("Domain & Connection"));
+        Assert.That(entry.TitleVi, Is.EqualTo("Tên miền & Kết nối"));
+        foreach (var kw in new[] { "tên miền", "domain", "cloudflare", "https", "cổng", "port", "upnp" })
+        {
+            Assert.That((entry.SearchKeywords ?? string.Empty).ToLowerInvariant(), Does.Contain(kw));
+        }
+    }
+
+    [Test]
+    public async Task DomainHttpsPage_R2_InternetCheck_Upnp_And_404Fallback_WorkAsync()
+    {
+        var settings = new HostSettings
+        {
+            WebPort = 8080,
+            ConnectServerPort = 44406,
+            PublicDomainUrl = "https://mu.example.com",
+            R2Enabled = true,
+            R2AccountId = "acct1234",
+            R2BucketName = "hnmo-assets",
+            R2AccessKeyId = "akid1234",
+            R2PublicBaseUrl = "https://assets.example.com",
+        };
+        var fakeSettings = new FakeHostSettingsService(settings);
+        var fakeTunnel = new FakeDomainTunnelService
+        {
+            InternetReport = new InternetReachabilityReportSnapshot(
+                AllPassed: true,
+                HubReachable: true,
+                ObservedIp: "198.51.100.44",
+                PublicDomainUrl: "https://mu.example.com",
+                CheckedAtUtc: DateTimeOffset.UtcNow,
+                SummaryEn: "All 2/2 Internet checks passed.",
+                SummaryVi: "Cả 2/2 kiểm tra từ Internet đạt.",
+                Checks:
+                [
+                    new("httpsRoot", "HTTPS Website", "Website HTTPS", "pass", null, "200 OK", "200 OK", null, null),
+                    new("s6_connect", "Season 6.3 Connect", "Kết nối Season 6.3", "pass", 44406, "Open", "Đang mở", null, null),
+                ]),
+        };
+
+        Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", "test-host-token");
+        Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, "8080");
+        try
+        {
+            var upnpMissing = new UpnpRouterService(() => new StubMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound)));
+            var notFoundRes = await upnpMissing.GetStatusAsync().ConfigureAwait(false);
+            Assert.That(notFoundRes.Ok, Is.False);
+            Assert.That(notFoundRes.NotAvailable, Is.True);
+            Assert.That(notFoundRes.StatusCode, Is.EqualTo(404));
+
+            string? postedApplyJson = null;
+            var upnpLive = new UpnpRouterService(() => new StubMessageHandler(req =>
+            {
+                if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/control/upnp/apply")
+                {
+                    postedApplyJson = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("""{"enabled":true,"supported":true,"includeWebPort":true,"includeGamePorts":true,"acknowledgeIpExposure":true,"mappings":[{"protocol":"TCP","internalPort":44406,"externalPort":44406,"realm":"s6","description":"HNMO S6","status":"mapped"}]}""", Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"enabled":false,"supported":true,"includeWebPort":true,"includeGamePorts":true,"acknowledgeIpExposure":false,"mappings":[]}""", Encoding.UTF8, "application/json"),
+                };
+            }));
+
+            using var bunit = new BunitContext();
+            bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+            bunit.Services.AddSingleton<IHostSettingsService>(fakeSettings);
+            bunit.Services.AddSingleton<IDomainTunnelService>(fakeTunnel);
+            bunit.Services.AddSingleton<IUpnpRouterService>(upnpLive);
+            bunit.Services.AddSingleton<IHttpContextAccessor>(LoopbackAccessor());
+            bunit.Services.AddSingleton<IToastService>(new Mock<IToastService>().Object);
+            bunit.Services.AddScoped<HNMO.Web.Shared.Services.NavigationHistory>();
+
+            var page = bunit.Render<DomainHttpsPage>();
+            var markup = page.Markup;
+            Assert.That(markup.IndexOf("id=\"section-connect-domain\"", StringComparison.Ordinal),
+                Is.LessThan(markup.IndexOf("id=\"section-check-internet\"", StringComparison.Ordinal)));
+            Assert.That(markup.IndexOf("id=\"section-check-internet\"", StringComparison.Ordinal),
+                Is.LessThan(markup.IndexOf("id=\"section-upnp-ports\"", StringComparison.Ordinal)));
+            Assert.That(page.Find("#domain-upnp-section").HasAttribute("open"), Is.False);
+            Assert.That(page.Find("#domain-upnp-warning").TextContent, Does.Contain("DDoS"));
+
+            // Write-only R2 secret never appears in markup
+            const string r2Secret = "r2-secret-access-value-998877";
+            page.Find("#inp-r2-secret").Change(r2Secret);
+            page.Find("#btn-save-r2-secret").Click();
+            Assert.That(fakeTunnel.LastSavedR2Secret, Is.EqualTo(r2Secret));
+            Assert.That(page.Markup, Does.Not.Contain(r2Secret));
+            Assert.That(page.Find("#r2-secret-badge").TextContent, Is.EqualTo("Secret saved"));
+
+            // Internet check renders observed IP + items
+            page.Find("#btn-internet-check").Click();
+            Assert.That(page.Find("#internet-observed-ip").TextContent, Is.EqualTo("198.51.100.44"));
+            Assert.That(page.FindAll("#internet-check-list li"), Has.Count.EqualTo(2));
+
+            // UPnP Apply blocked while IP exposure not acknowledged, succeeds after checkbox
+            page.Find("#chk-upnp-enabled").Change(true);
+            Assert.That(page.Find("#btn-upnp-apply").HasAttribute("disabled"), Is.True);
+            page.Find("#chk-upnp-ack").Change(true);
+            page.Find("#btn-upnp-apply").Click();
+            Assert.That(postedApplyJson, Does.Contain("\"acknowledgeIpExposure\":true"));
+            Assert.That(page.FindAll("#domain-upnp-table tbody tr"), Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN", null);
+            Environment.SetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName, null);
+        }
+    }
+
+    private sealed class StubMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(handler(request));
     }
 
     private static IHttpContextAccessor LoopbackAccessor()
@@ -276,10 +411,16 @@ public sealed class DomainHttpsPageTests
     {
         public string? LastSavedToken { get; private set; }
 
+        public string? LastSavedR2Secret { get; private set; }
+
+        public bool HasR2Secret { get; set; }
+
         public DomainTunnelStatusSnapshot Status { get; set; } = new(
             false, null, false, null, null, false, "named", null, null, null, false, string.Empty, false, false, string.Empty, string.Empty, true, true, []);
 
         public DomainTunnelCheckReportSnapshot CheckReport { get; set; } = new(false, null, DateTimeOffset.UtcNow, []);
+
+        public InternetReachabilityReportSnapshot InternetReport { get; set; } = new(false, false, null, null, DateTimeOffset.UtcNow, string.Empty, string.Empty, []);
 
         public Task<DomainTunnelStatusSnapshot> GetStatusAsync(CancellationToken cancellationToken = default)
             => Task.FromResult(this.Status);
@@ -312,5 +453,29 @@ public sealed class DomainHttpsPageTests
 
         public Task<DomainTunnelCheckReportSnapshot> CheckAsync(string? publicDomainUrl = null, CancellationToken cancellationToken = default)
             => Task.FromResult(this.CheckReport);
+
+        public Task<R2StatusSnapshot> GetR2StatusAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult(new R2StatusSnapshot(true, "acct1234", "hnmo-assets", "https://acct1234.r2.cloudflarestorage.com", "akid1234", "https://assets.example.com", this.HasR2Secret, true));
+
+        public Task<R2ActionResult> SaveR2SecretAsync(string secretAccessKey, CancellationToken cancellationToken = default)
+        {
+            this.LastSavedR2Secret = secretAccessKey;
+            this.HasR2Secret = true;
+            return Task.FromResult(new R2ActionResult(true, false, 0, 0, 0, null, "R2 secret saved."));
+        }
+
+        public Task<R2ActionResult> ClearR2SecretAsync(CancellationToken cancellationToken = default)
+        {
+            this.LastSavedR2Secret = null;
+            this.HasR2Secret = false;
+            return Task.FromResult(new R2ActionResult(true, false, 0, 0, 0, null, "R2 secret cleared."));
+        }
+
+        public Task<InternetReachabilityReportSnapshot> CheckInternetAsync(
+            string? publicDomainUrl = null,
+            string? publicAddress = null,
+            string? gameAddress = null,
+            CancellationToken cancellationToken = default)
+            => Task.FromResult(this.InternetReport);
     }
 }

@@ -383,6 +383,52 @@ public sealed class SetupWizardService : ISetupWizardService
             return await prober.CheckAsync(target, webPort, seasonPorts, isVi, cancellationToken).ConfigureAwait(false);
         }
 
+        if (this._services.GetService<IDomainTunnelService>() is { } domainTunnel)
+        {
+            var savedSettings = this._services.GetService<IHostSettingsService>()?.Load();
+            var internet = await domainTunnel.CheckInternetAsync(
+                savedSettings?.PublicDomainUrl,
+                target,
+                network.GameAddress,
+                cancellationToken).ConfigureAwait(false);
+            if (internet.HubReachable && internet.Checks.Count > 0)
+            {
+                var webCheck = internet.Checks.FirstOrDefault(c => c.Key is "httpsRoot" or "web");
+                var webOk = webCheck is null
+                    ? internet.AllPassed
+                    : string.Equals(webCheck.Status, "pass", StringComparison.OrdinalIgnoreCase);
+                var mappedPorts = seasonPorts
+                    .Select(sp =>
+                    {
+                        var match = internet.Checks.FirstOrDefault(c => c.Port == sp.Port);
+                        var open = match is not null
+                            ? string.Equals(match.Status, "pass", StringComparison.OrdinalIgnoreCase)
+                            : internet.AllPassed;
+                        var msgEn = match?.DetailEn ?? (open ? $"Port {sp.Port} is open from Internet." : $"Port {sp.Port} is unreachable from Internet.");
+                        var msgVi = match?.DetailVi ?? (open ? $"Cổng {sp.Port} mở từ Internet." : $"Cổng {sp.Port} chưa kết nối được từ Internet.");
+                        return new SetupWizardPortCheckResult(sp.SeasonKey, sp.Label, sp.Port, open, msgEn, msgVi);
+                    })
+                    .ToList();
+                var displayTarget = !string.IsNullOrWhiteSpace(target)
+                    ? target
+                    : (!string.IsNullOrWhiteSpace(internet.ObservedIp) ? internet.ObservedIp : "public");
+                return new SetupWizardAddressCheckResult(
+                    displayTarget,
+                    webOk,
+                    webPort,
+                    Blocked: false,
+                    internet.SummaryEn,
+                    internet.SummaryVi,
+                    mappedPorts);
+            }
+        }
+
+        if (string.Equals(target, "public", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(network.GameAddress?.Trim(), "public", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(target))
+        {
+            target = "localhost";
+        }
+
         return await ProbeReachabilitySafelyAsync(target, webPort, seasonPorts, cancellationToken).ConfigureAwait(false);
     }
 

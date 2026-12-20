@@ -224,7 +224,11 @@ public static class HostSettingsStore
                 || key.Equals("tunnel_token", StringComparison.OrdinalIgnoreCase)
                 || key.Equals("cloudflaredToken", StringComparison.OrdinalIgnoreCase)
                 || key.Equals("cloudflared_token", StringComparison.OrdinalIgnoreCase)
-                || key.Equals("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase))
+                || key.Equals("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2SecretAccessKey", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2_secret_access_key", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflareR2SecretAccessKey", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("r2SecretKey", StringComparison.OrdinalIgnoreCase))
             {
                 settings.ExtensionData.Remove(key);
             }

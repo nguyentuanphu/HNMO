@@ -99,6 +99,50 @@ public sealed record DomainTunnelCheckReportSnapshot(
     IReadOnlyList<DomainTunnelCheckItemSnapshot> Checks,
     string? Error = null);
 
+/// <summary>Snapshot of Host's Cloudflare R2 bulk asset configuration (secret access key stays write-only).</summary>
+public sealed record R2StatusSnapshot(
+    bool Enabled,
+    string AccountId,
+    string BucketName,
+    string S3Endpoint,
+    string AccessKeyId,
+    string PublicBaseUrl,
+    bool HasSecret,
+    bool BridgeReachable);
+
+/// <summary>Result of a Host R2 secret save, test+CORS check, or bulk asset upload action.</summary>
+public sealed record R2ActionResult(
+    bool Ok,
+    bool CorsConfigured,
+    int UploadedCount,
+    int SkippedCount,
+    long UploadedBytes,
+    string? ProbeOrManifestUrl,
+    string Message);
+
+/// <summary>Single port/URL item returned by the signed Hub Internet reachability check.</summary>
+public sealed record InternetReachabilityItemSnapshot(
+    string Key,
+    string TitleEn,
+    string TitleVi,
+    string Status,
+    int? Port,
+    string DetailEn,
+    string DetailVi,
+    string? RemediationEn,
+    string? RemediationVi);
+
+/// <summary>External Internet reachability report returned by signed HNMO Hub dialing.</summary>
+public sealed record InternetReachabilityReportSnapshot(
+    bool AllPassed,
+    bool HubReachable,
+    string? ObservedIp,
+    string? PublicDomainUrl,
+    DateTimeOffset CheckedAtUtc,
+    string SummaryEn,
+    string SummaryVi,
+    IReadOnlyList<InternetReachabilityItemSnapshot> Checks);
+
 /// <summary>
 /// Coordinates AdminPanel Domain &amp; HTTPS page and Dashboard overview with the Bridge's host-only
 /// <c>/api/control/domain-tunnel/*</c> endpoints and encrypted <see cref="CloudflaredTokenStore"/>.
@@ -136,6 +180,34 @@ public interface IDomainTunnelService
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>Verification report.</returns>
     Task<DomainTunnelCheckReportSnapshot> CheckAsync(string? publicDomainUrl = null, CancellationToken cancellationToken = default);
+
+    /// <summary>Loads current Cloudflare R2 configuration and write-only secret status.</summary>
+    Task<R2StatusSnapshot> GetR2StatusAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(new R2StatusSnapshot(false, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, false, false));
+
+    /// <summary>Saves an encrypted Cloudflare R2 secret access key (write-only).</summary>
+    Task<R2ActionResult> SaveR2SecretAsync(string secretAccessKey, CancellationToken cancellationToken = default)
+        => Task.FromResult(new R2ActionResult(false, false, 0, 0, 0, null, "Not implemented."));
+
+    /// <summary>Clears any stored Cloudflare R2 secret access key.</summary>
+    Task<R2ActionResult> ClearR2SecretAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(new R2ActionResult(false, false, 0, 0, 0, null, "Not implemented."));
+
+    /// <summary>Runs an R2 write probe, configures GET/HEAD CORS, and verifies public URL delivery.</summary>
+    Task<R2ActionResult> TestR2Async(CancellationToken cancellationToken = default)
+        => Task.FromResult(new R2ActionResult(false, false, 0, 0, 0, null, "Not implemented."));
+
+    /// <summary>Uploads web client bulk assets and updates <c>_hnmo/r2-manifest.json</c> on R2.</summary>
+    Task<R2ActionResult> UploadR2AssetsAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult(new R2ActionResult(false, false, 0, 0, 0, null, "Not implemented."));
+
+    /// <summary>Runs the signed HNMO Hub Internet reachability check across enabled realm ports + HTTPS URLs.</summary>
+    Task<InternetReachabilityReportSnapshot> CheckInternetAsync(
+        string? publicDomainUrl = null,
+        string? publicAddress = null,
+        string? gameAddress = null,
+        CancellationToken cancellationToken = default)
+        => Task.FromResult(new InternetReachabilityReportSnapshot(false, false, null, publicDomainUrl, DateTimeOffset.UtcNow, "Not implemented.", "Chưa triển khai.", []));
 }
 
 /// <inheritdoc />
@@ -324,6 +396,276 @@ public sealed class DomainTunnelService : IDomainTunnelService
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             return new DomainTunnelCheckReportSnapshot(false, publicDomainUrl, DateTimeOffset.UtcNow, [], ex.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<R2StatusSnapshot> GetR2StatusAsync(CancellationToken cancellationToken = default)
+    {
+        var settings = this._settingsService.Load();
+        var saveDir = this.ResolveSaveDir();
+        if (!TryGetBridgeEndpoint(out var port, out var token))
+        {
+            return new R2StatusSnapshot(
+                settings.R2Enabled,
+                settings.R2AccountId,
+                settings.R2BucketName,
+                settings.R2S3Endpoint,
+                settings.R2AccessKeyId,
+                settings.R2PublicBaseUrl,
+                CloudflareR2SecretStore.HasSecret(saveDir),
+                BridgeReachable: false);
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = RequestTimeout };
+            using var req = CreateBridgeRequest(HttpMethod.Get, port, token, "/api/control/r2/status");
+            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return new R2StatusSnapshot(
+                    settings.R2Enabled,
+                    settings.R2AccountId,
+                    settings.R2BucketName,
+                    settings.R2S3Endpoint,
+                    settings.R2AccessKeyId,
+                    settings.R2PublicBaseUrl,
+                    CloudflareR2SecretStore.HasSecret(saveDir),
+                    BridgeReachable: true);
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var root = doc.RootElement;
+            return new R2StatusSnapshot(
+                GetBool(root, "enabled"),
+                GetString(root, "accountId") ?? string.Empty,
+                GetString(root, "bucketName") ?? string.Empty,
+                GetString(root, "s3Endpoint") ?? string.Empty,
+                GetString(root, "accessKeyId") ?? string.Empty,
+                GetString(root, "publicBaseUrl") ?? string.Empty,
+                GetBool(root, "hasSecret"),
+                BridgeReachable: true);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new R2StatusSnapshot(
+                settings.R2Enabled,
+                settings.R2AccountId,
+                settings.R2BucketName,
+                settings.R2S3Endpoint,
+                settings.R2AccessKeyId,
+                settings.R2PublicBaseUrl,
+                CloudflareR2SecretStore.HasSecret(saveDir),
+                BridgeReachable: false);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<R2ActionResult> SaveR2SecretAsync(string secretAccessKey, CancellationToken cancellationToken = default)
+    {
+        if (!CloudflaredTokenStore.IsValidTokenFormat(secretAccessKey))
+        {
+            return new R2ActionResult(false, false, 0, 0, 0, null, L("Invalid R2 Secret Access Key format.", "Định dạng R2 Secret Access Key không hợp lệ."));
+        }
+
+        if (!TryGetBridgeEndpoint(out var port, out var hostToken))
+        {
+            var localSaved = CloudflareR2SecretStore.SaveSecret(this.ResolveSaveDir(), secretAccessKey);
+            return new R2ActionResult(
+                localSaved,
+                false,
+                0,
+                0,
+                0,
+                null,
+                localSaved
+                    ? L("R2 Secret Access Key saved.", "Đã lưu R2 Secret Access Key.")
+                    : L("Could not save R2 Secret Access Key.", "Không thể lưu R2 Secret Access Key."));
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = RequestTimeout };
+            using var req = CreateBridgeRequest(HttpMethod.Post, port, hostToken, "/api/control/r2/secret");
+            req.Content = new StringContent(JsonSerializer.Serialize(new { secretAccessKey }), Encoding.UTF8, "application/json");
+            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            var msg = resp.IsSuccessStatusCode
+                ? L("R2 Secret Access Key saved.", "Đã lưu R2 Secret Access Key.")
+                : L("Failed to save R2 Secret Access Key.", "Lưu R2 Secret Access Key thất bại.");
+            return new R2ActionResult(resp.IsSuccessStatusCode, false, 0, 0, 0, null, msg);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task<R2ActionResult> ClearR2SecretAsync(CancellationToken cancellationToken = default)
+    {
+        if (!TryGetBridgeEndpoint(out var port, out var hostToken))
+        {
+            var localCleared = CloudflareR2SecretStore.ClearSecret(this.ResolveSaveDir());
+            return new R2ActionResult(
+                localCleared,
+                false,
+                0,
+                0,
+                0,
+                null,
+                localCleared
+                    ? L("R2 Secret Access Key cleared.", "Đã xóa R2 Secret Access Key.")
+                    : L("Could not clear R2 Secret Access Key.", "Không thể xóa R2 Secret Access Key."));
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = RequestTimeout };
+            using var req = CreateBridgeRequest(HttpMethod.Post, port, hostToken, "/api/control/r2/secret");
+            req.Content = new StringContent(JsonSerializer.Serialize(new { clear = true }), Encoding.UTF8, "application/json");
+            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            return new R2ActionResult(
+                resp.IsSuccessStatusCode,
+                false,
+                0,
+                0,
+                0,
+                null,
+                resp.IsSuccessStatusCode
+                    ? L("R2 Secret Access Key cleared.", "Đã xóa R2 Secret Access Key.")
+                    : L("Could not clear R2 Secret Access Key.", "Không thể xóa R2 Secret Access Key."));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    public Task<R2ActionResult> TestR2Async(CancellationToken cancellationToken = default)
+        => this.InvokeR2ActionAsync("/api/control/r2/test", TimeSpan.FromSeconds(25), cancellationToken);
+
+    /// <inheritdoc />
+    public Task<R2ActionResult> UploadR2AssetsAsync(CancellationToken cancellationToken = default)
+        => this.InvokeR2ActionAsync("/api/control/r2/upload", TimeSpan.FromMinutes(3), cancellationToken);
+
+    /// <inheritdoc />
+    public async Task<InternetReachabilityReportSnapshot> CheckInternetAsync(
+        string? publicDomainUrl = null,
+        string? publicAddress = null,
+        string? gameAddress = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryGetBridgeEndpoint(out var port, out var hostToken))
+        {
+            return new InternetReachabilityReportSnapshot(
+                false,
+                false,
+                null,
+                publicDomainUrl,
+                DateTimeOffset.UtcNow,
+                L("Launcher bridge control service is not reachable from this panel.", "Không kết nối được tới dịch vụ điều khiển bridge từ bảng điều khiển này."),
+                "Không kết nối được tới dịch vụ điều khiển bridge từ bảng điều khiển này.",
+                []);
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+            using var req = CreateBridgeRequest(HttpMethod.Post, port, hostToken, "/api/control/domain-tunnel/check-internet");
+            req.Content = new StringContent(
+                JsonSerializer.Serialize(new { publicDomainUrl, publicAddress, gameAddress }),
+                Encoding.UTF8,
+                "application/json");
+            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var root = doc.RootElement;
+            if (!resp.IsSuccessStatusCode)
+            {
+                var err = GetString(root, "error") ?? L("Internet check failed.", "Kiểm tra từ Internet thất bại.");
+                return new InternetReachabilityReportSnapshot(false, false, null, publicDomainUrl, DateTimeOffset.UtcNow, err, err, []);
+            }
+
+            var items = new List<InternetReachabilityItemSnapshot>();
+            if (root.TryGetProperty("checks", out var checksEl) && checksEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in checksEl.EnumerateArray())
+                {
+                    items.Add(new InternetReachabilityItemSnapshot(
+                        GetString(item, "key") ?? string.Empty,
+                        GetString(item, "titleEn") ?? string.Empty,
+                        GetString(item, "titleVi") ?? string.Empty,
+                        GetString(item, "status") ?? "fail",
+                        item.TryGetProperty("port", out var pEl) && pEl.ValueKind == JsonValueKind.Number ? pEl.GetInt32() : null,
+                        GetString(item, "detailEn") ?? string.Empty,
+                        GetString(item, "detailVi") ?? string.Empty,
+                        GetString(item, "remediationEn"),
+                        GetString(item, "remediationVi")));
+                }
+            }
+
+            return new InternetReachabilityReportSnapshot(
+                GetBool(root, "allPassed"),
+                GetBool(root, "hubReachable"),
+                GetString(root, "observedIp"),
+                GetString(root, "publicDomainUrl"),
+                root.TryGetProperty("checkedAtUtc", out var dt) && dt.ValueKind == JsonValueKind.String
+                && DateTimeOffset.TryParse(dt.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed)
+                    ? parsed
+                    : DateTimeOffset.UtcNow,
+                GetString(root, "summaryEn") ?? string.Empty,
+                GetString(root, "summaryVi") ?? string.Empty,
+                items);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new InternetReachabilityReportSnapshot(
+                false,
+                false,
+                null,
+                publicDomainUrl,
+                DateTimeOffset.UtcNow,
+                L("Could not reach HNMO Hub or Bridge for Internet check right now.", "Hiện không kết nối được tới HNMO Hub hoặc Bridge để kiểm tra từ Internet."),
+                "Hiện không kết nối được tới HNMO Hub hoặc Bridge để kiểm tra từ Internet.",
+                []);
+        }
+    }
+
+    private async Task<R2ActionResult> InvokeR2ActionAsync(string relativeUrl, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        if (!TryGetBridgeEndpoint(out var port, out var hostToken))
+        {
+            return new R2ActionResult(false, false, 0, 0, 0, null, L("Launcher bridge control service is not reachable from this panel.", "Không kết nối được tới dịch vụ điều khiển bridge từ bảng điều khiển này."));
+        }
+
+        try
+        {
+            using var http = new HttpClient { Timeout = timeout };
+            using var req = CreateBridgeRequest(HttpMethod.Post, port, hostToken, relativeUrl);
+            using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+            await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var root = doc.RootElement;
+            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            var msg = isVi
+                ? (GetString(root, "messageVi") ?? GetString(root, "messageEn") ?? GetString(root, "error") ?? L("R2 action failed.", "Thao tác R2 thất bại."))
+                : (GetString(root, "messageEn") ?? GetString(root, "error") ?? L("R2 action failed.", "Thao tác R2 thất bại."));
+
+            return new R2ActionResult(
+                Ok: resp.IsSuccessStatusCode && GetBool(root, "ok"),
+                CorsConfigured: GetBool(root, "corsConfigured"),
+                UploadedCount: root.TryGetProperty("uploadedCount", out var uc) && uc.ValueKind == JsonValueKind.Number ? uc.GetInt32() : 0,
+                SkippedCount: root.TryGetProperty("skippedCount", out var sc) && sc.ValueKind == JsonValueKind.Number ? sc.GetInt32() : 0,
+                UploadedBytes: root.TryGetProperty("uploadedBytes", out var ub) && ub.ValueKind == JsonValueKind.Number ? ub.GetInt64() : 0,
+                ProbeOrManifestUrl: GetString(root, "probeUrl") ?? GetString(root, "manifestUrl"),
+                Message: msg);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return new R2ActionResult(false, false, 0, 0, 0, null, ex.Message);
         }
     }
 

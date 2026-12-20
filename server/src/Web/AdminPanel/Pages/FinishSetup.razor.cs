@@ -186,6 +186,16 @@ public partial class FinishSetup : ComponentBase, IDisposable
         }
     }
 
+    private Task DeferDomainAndContinueAsync()
+    {
+        if (string.IsNullOrWhiteSpace(this._snapshot.NetworkAndMail.PublicAddress))
+        {
+            this._snapshot.NetworkAndMail.PublicAddress = "localhost";
+        }
+
+        return this.SaveStep1Async(advance: true);
+    }
+
     private async Task SaveStep1Async(bool advance)
     {
         if (this._busy)

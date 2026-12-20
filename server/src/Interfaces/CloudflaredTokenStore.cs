@@ -30,6 +30,7 @@ public static class CloudflaredTokenStore
     public const int MaxTokenLength = 2048;
 
     private const int CurrentVersion = 1;
+    private const string DefaultStoreFolder = "cloudflared-tokens";
     private const string Domain = "HNMO-CLOUDFLARED-TOKEN-V1";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private static readonly object Sync = new();
@@ -62,6 +63,9 @@ public static class CloudflaredTokenStore
     /// <param name="token">Cloudflare Tunnel token to persist encrypted at rest.</param>
     /// <returns><see langword="true"/> if saved cleanly; <see langword="false"/> on invalid input, symlink refusal, or I/O error.</returns>
     public static bool SaveToken(string? saveDirectory, string? token)
+        => SaveScopedSecret(DefaultStoreFolder, Domain, saveDirectory, token);
+
+    internal static bool SaveScopedSecret(string storeFolderName, string domain, string? saveDirectory, string? token)
     {
         if (string.IsNullOrWhiteSpace(saveDirectory) || !IsValidTokenFormat(token))
         {
@@ -70,9 +74,9 @@ public static class CloudflaredTokenStore
 
         var trimmedToken = token!.Trim();
         var normalizedSaveDir = NormalizeSaveDir(saveDirectory);
-        var storeDir = ResolveStoreDirectory();
+        var storeDir = ResolveStoreDirectory(storeFolderName);
         var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
-        var entropy = BuildEntropy(normalizedSaveDir);
+        var entropy = BuildEntropy(domain, normalizedSaveDir);
 
         lock (Sync)
         {
@@ -88,7 +92,7 @@ public static class CloudflaredTokenStore
                 UpdatedUtc = DateTime.UtcNow,
             };
 
-            return TryWriteRecordAtomic(storeDir, filePath, entropy, record);
+            return TryWriteRecordAtomic(domain, storeDir, filePath, entropy, record);
         }
     }
 
@@ -96,6 +100,9 @@ public static class CloudflaredTokenStore
     /// <param name="saveDirectory">Host <c>save</c> directory path.</param>
     /// <returns><see langword="true"/> if cleared or absent; <see langword="false"/> on symlink refusal or I/O failure.</returns>
     public static bool ClearToken(string? saveDirectory)
+        => ClearScopedSecret(DefaultStoreFolder, saveDirectory);
+
+    internal static bool ClearScopedSecret(string storeFolderName, string? saveDirectory)
     {
         if (string.IsNullOrWhiteSpace(saveDirectory))
         {
@@ -103,7 +110,7 @@ public static class CloudflaredTokenStore
         }
 
         var normalizedSaveDir = NormalizeSaveDir(saveDirectory);
-        var storeDir = ResolveStoreDirectory();
+        var storeDir = ResolveStoreDirectory(storeFolderName);
         var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
 
         lock (Sync)
@@ -137,6 +144,9 @@ public static class CloudflaredTokenStore
     /// <param name="token">Decrypted token when present and valid; otherwise <see langword="null"/>.</param>
     /// <returns><see langword="true"/> if a valid token was read; otherwise <see langword="false"/>.</returns>
     internal static bool TryReadToken(string? saveDirectory, out string? token)
+        => TryReadScopedSecret(DefaultStoreFolder, Domain, saveDirectory, out token);
+
+    internal static bool TryReadScopedSecret(string storeFolderName, string domain, string? saveDirectory, out string? token)
     {
         token = null;
         if (string.IsNullOrWhiteSpace(saveDirectory))
@@ -145,9 +155,9 @@ public static class CloudflaredTokenStore
         }
 
         var normalizedSaveDir = NormalizeSaveDir(saveDirectory);
-        var storeDir = ResolveStoreDirectory();
+        var storeDir = ResolveStoreDirectory(storeFolderName);
         var filePath = ResolveRecordPath(storeDir, normalizedSaveDir);
-        var entropy = BuildEntropy(normalizedSaveDir);
+        var entropy = BuildEntropy(domain, normalizedSaveDir);
 
         lock (Sync)
         {
@@ -156,7 +166,7 @@ public static class CloudflaredTokenStore
                 return false;
             }
 
-            if (!TryReadVerifiedRecord(filePath, entropy, out var record)
+            if (!TryReadVerifiedRecord(domain, filePath, entropy, out var record)
                 || record is not { Version: CurrentVersion }
                 || !IsValidTokenFormat(record.Token))
             {
@@ -171,16 +181,19 @@ public static class CloudflaredTokenStore
     private static string NormalizeSaveDir(string saveDirectory)
         => Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-    private static string ResolveStoreDirectory()
+    private static string ResolveStoreDirectory(string storeFolderName)
     {
         if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
-            return Path.GetFullPath(StoreDirectoryOverrideForTests);
+            var baseOverride = Path.GetFullPath(StoreDirectoryOverrideForTests);
+            return string.Equals(storeFolderName, DefaultStoreFolder, StringComparison.Ordinal)
+                ? baseOverride
+                : Path.Combine(baseOverride, storeFolderName);
         }
 
         if (OperatingSystem.IsWindows())
         {
-            var common = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "cloudflared-tokens");
+            var common = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", storeFolderName);
             try
             {
                 Directory.CreateDirectory(common);
@@ -188,11 +201,11 @@ public static class CloudflaredTokenStore
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HNMO", "cloudflared-tokens");
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "HNMO", storeFolderName);
             }
         }
 
-        const string systemDir = "/var/lib/hnmo/cloudflared-tokens";
+        var systemDir = $"/var/lib/hnmo/{storeFolderName}";
         try
         {
             Directory.CreateDirectory(systemDir);
@@ -204,7 +217,7 @@ public static class CloudflaredTokenStore
             var baseDir = !string.IsNullOrWhiteSpace(xdg)
                 ? xdg
                 : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-            return Path.Combine(baseDir, "hnmo", "cloudflared-tokens");
+            return Path.Combine(baseDir, "hnmo", storeFolderName);
         }
     }
 
@@ -216,11 +229,11 @@ public static class CloudflaredTokenStore
         return Path.Combine(storeDir, $"{hash}{ext}");
     }
 
-    private static byte[] BuildEntropy(string normalizedSaveDir)
+    private static byte[] BuildEntropy(string domain, string normalizedSaveDir)
     {
         var machine = MachineEntropyOverrideForTests ?? HostMachineIdentity.MachineId;
         var folder = OperatingSystem.IsWindows() ? normalizedSaveDir.ToLowerInvariant() : normalizedSaveDir;
-        return SHA256.HashData(Encoding.UTF8.GetBytes($"{Domain}|{machine}|{folder}"));
+        return SHA256.HashData(Encoding.UTF8.GetBytes($"{domain}|{machine}|{folder}"));
     }
 
     private static bool IsSymlinkOrReparsePoint(string path)
@@ -251,7 +264,7 @@ public static class CloudflaredTokenStore
         }
     }
 
-    private static bool TryReadVerifiedRecord(string filePath, byte[] entropy, out TokenRecord? record)
+    private static bool TryReadVerifiedRecord(string domain, string filePath, byte[] entropy, out TokenRecord? record)
     {
         record = null;
         try
@@ -283,7 +296,7 @@ public static class CloudflaredTokenStore
 
             var plainBytesUnix = new byte[cipher.Length];
             using var aes = new AesGcm(entropy, tagSizeInBytes: 16);
-            aes.Decrypt(nonce, cipher, tag, plainBytesUnix, Encoding.ASCII.GetBytes(Domain));
+            aes.Decrypt(nonce, cipher, tag, plainBytesUnix, Encoding.ASCII.GetBytes(domain));
             record = JsonSerializer.Deserialize<TokenRecord>(plainBytesUnix, JsonOptions);
             return record is { Version: CurrentVersion };
         }
@@ -293,7 +306,7 @@ public static class CloudflaredTokenStore
         }
     }
 
-    private static bool TryWriteRecordAtomic(string storeDir, string filePath, byte[] entropy, TokenRecord record)
+    private static bool TryWriteRecordAtomic(string domain, string storeDir, string filePath, byte[] entropy, TokenRecord record)
     {
         var tmpPath = $"{filePath}.{Guid.NewGuid():N}.tmp";
         var moved = false;
@@ -325,7 +338,7 @@ public static class CloudflaredTokenStore
                 var tag = new byte[16];
                 using (var aes = new AesGcm(entropy, tagSizeInBytes: 16))
                 {
-                    aes.Encrypt(nonce, plainBytes, cipher, tag, Encoding.ASCII.GetBytes(Domain));
+                    aes.Encrypt(nonce, plainBytes, cipher, tag, Encoding.ASCII.GetBytes(domain));
                 }
 
                 var wrapper = new UnixEncryptedWrapper

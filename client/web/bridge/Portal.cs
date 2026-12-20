@@ -785,6 +785,13 @@ internal sealed class Portal(
 
         var (clientId, requireWebsiteLogin, theme, brand, vipEnabled, hostTimeZoneId) =
             await this.PublicSettingsAsync(context.RequestAborted, targetBase).ConfigureAwait(false);
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        var assetBaseUrl = hostSettings is { R2Enabled: true } && !string.IsNullOrWhiteSpace(hostSettings.R2PublicBaseUrl)
+            ? HNMO.Interfaces.HostSettings.NormalizePublicDomainUrl(hostSettings.R2PublicBaseUrl)
+            : string.Empty;
         context.Response.Headers.CacheControl = "no-cache";
         return Results.Json(new
         {
@@ -794,6 +801,7 @@ internal sealed class Portal(
             brand,
             vipEnabled,
             hostTimeZoneId,
+            assetBaseUrl,
             connectServerPort = options.EffectiveConnectServerPort > 0 ? options.EffectiveConnectServerPort : 44406,
         });
     }

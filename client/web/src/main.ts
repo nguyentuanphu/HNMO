@@ -32,7 +32,7 @@ import { Hud } from './ui/hud.js';
 import { setUpGuide } from './ui/guide.js';
 import { loadSettings as loadGameSettings, plainScreensOn, setUpSettings, type SettingsWindow } from './ui/settingsWindow.js';
 import { initPwaSupport } from './ui/pwaInstall.js';
-import { setKtx2Renderer, clearTextureCache, loopKeyCount } from './bmd.js';
+import { setKtx2Renderer, setDataBaseUrl, clearTextureCache, loopKeyCount } from './bmd.js';
 import { FRAME_SECTIONS, PerfRecorder } from './game/perfRecorder.js';
 import { MovementRecorder } from './game/movementRecorder.js';
 import { PerfReportWindow } from './ui/perfReportWindow.js';
@@ -4532,11 +4532,14 @@ function initLogin() {
   mountLoginNewsPanel(document.getElementById('loginNewsPanel'));
 
   const fetchWebsiteSettings = (timeoutMs: number) => fetch('/website/settings', { cache: 'no-cache', signal: AbortSignal.timeout(timeoutMs) })
-    .then((r) => (r.ok ? (r.json() as Promise<{ requireWebsiteLogin?: boolean; connectServerPort?: number }>) : null))
+    .then((r) => (r.ok ? (r.json() as Promise<{ requireWebsiteLogin?: boolean; connectServerPort?: number; assetBaseUrl?: string }>) : null))
     .catch(() => null);
   const websiteSettingsPromise = fetchWebsiteSettings(3000);
 
   void websiteSettingsPromise.then((d) => {
+    if (d?.assetBaseUrl && d.assetBaseUrl.startsWith('https://')) {
+      setDataBaseUrl(d.assetBaseUrl);
+    }
     if (d?.requireWebsiteLogin) {
       const fieldset = ui.loginForm.querySelector('fieldset');
       if (fieldset) fieldset.hidden = true;

@@ -110,26 +110,46 @@ else
                     </div>
                 }
 
-                <div class="mb-3">
-                    <label class="form-label fw-semibold" for="wizard-public-address">@L("Public address (auto-detected)", "Địa chỉ công khai (tự động nhận diện)")</label>
-                    <div class="input-group">
-                        <input id="wizard-public-address"
-                               class="form-control"
-                               disabled="@(!this._snapshot.IsHostComputer)"
-                               placeholder="@L("e.g. play.example.com", "vd. play.example.com")"
-                               @bind="this._snapshot.NetworkAndMail.PublicAddress" />
+                <div class="mb-3 p-3 border rounded bg-body-tertiary" id="wizard-domain-choice">
+                    <div class="fw-semibold mb-1">@L("Connect your website & game domain", "Kết nối tên miền cho website & game")</div>
+                    <p class="small text-muted mb-2">@L("Recommended: connect a free Cloudflare HTTPS domain without opening router ports, or set it up later.", "Khuyên dùng: kết nối tên miền HTTPS qua Cloudflare miễn phí không cần mở cổng router, hoặc thiết lập sau.")</p>
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        <a class="btn btn-primary btn-sm" id="wizard-connect-domain-btn" href="domain-https">
+                            @L("Connect domain", "Kết nối tên miền")
+                        </a>
                         <button type="button"
-                                class="btn btn-outline-primary"
-                                id="wizard-address-check-btn"
+                                class="btn btn-outline-secondary btn-sm"
+                                id="wizard-domain-later-btn"
+                                title="@L("Continue setup now and connect your HTTPS domain later.", "Tiếp tục thiết lập ngay và kết nối tên miền HTTPS sau.")"
                                 disabled="@this._busy"
-                                title="@L("Check website reachability and enabled season game ports", "Kiểm tra kết nối website và các cổng game của mùa giải đang bật")"
-                                @onclick="this.CheckAddressAsync">
-                            @L("Check", "Kiểm tra")
+                                @onclick="this.DeferDomainAndContinueAsync">
+                            @L("Later", "Để sau")
                         </button>
                     </div>
-                    <div class="form-text">
-                        @L($"Checks website port {this._snapshot.NetworkAndMail.WebPort} and each enabled season's game port (S6.3, S9, Arena, Classic).", $"Kiểm tra cổng website {this._snapshot.NetworkAndMail.WebPort} và cổng game của từng mùa giải đang bật (S6.3, S9, Arena, Classic).")
-                    </div>
+                    <details id="wizard-manual-address-details">
+                        <summary class="small text-muted" style="cursor:pointer;">@L("Manual IP / public address check (VPS or port forwarding)", "Tự nhập IP / địa chỉ công khai (VPS hoặc mở cổng thủ công)")</summary>
+                        <div class="pt-2">
+                            <label class="form-label fw-semibold" for="wizard-public-address">@L("Public address (auto-detected)", "Địa chỉ công khai (tự động nhận diện)")</label>
+                            <div class="input-group">
+                                <input id="wizard-public-address"
+                                       class="form-control"
+                                       disabled="@(!this._snapshot.IsHostComputer)"
+                                       placeholder="@L("e.g. play.example.com", "vd. play.example.com")"
+                                       @bind="this._snapshot.NetworkAndMail.PublicAddress" />
+                                <button type="button"
+                                        class="btn btn-outline-primary"
+                                        id="wizard-address-check-btn"
+                                        disabled="@this._busy"
+                                        title="@L("Check website reachability and enabled season game ports", "Kiểm tra kết nối website và các cổng game của mùa giải đang bật")"
+                                        @onclick="this.CheckAddressAsync">
+                                    @L("Check", "Kiểm tra")
+                                </button>
+                            </div>
+                            <div class="form-text">
+                                @L($"Checks website port {this._snapshot.NetworkAndMail.WebPort} and each enabled season's game port (S6.3, S9, Arena, Classic).", $"Kiểm tra cổng website {this._snapshot.NetworkAndMail.WebPort} và cổng game của từng mùa giải đang bật (S6.3, S9, Arena, Classic).")
+                            </div>
+                        </div>
+                    </details>
                 </div>
 
                 @if (this._addressCheckResult is { } check)

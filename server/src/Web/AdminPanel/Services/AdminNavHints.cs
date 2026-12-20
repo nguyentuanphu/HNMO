@@ -111,6 +111,7 @@ public static class AdminNavHints
         ["discord"] = ("Connect Discord", "Kết nối Discord"),
         ["server-control"] = ("Services, backups, stop", "Dịch vụ, sao lưu, tắt HNMO"),
         ["seasons"] = ("Turn Season 9 & Arena on/off", "Bật/tắt Season 9 & Arena"),
+        ["domain-https"] = ("HTTPS domain, tunnel, ports", "Tên miền HTTPS, tunnel, cổng"),
         ["host-settings"] = ("Ports, addresses, database", "Cổng, địa chỉ, cơ sở dữ liệu"),
         ["brand"] = ("Shared name, logo & colors", "Tên chung, logo & màu sắc"),
         ["host-profile"] = ("Email, address & phone QR", "Email, địa chỉ, QR điện thoại"),
