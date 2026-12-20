@@ -122,8 +122,8 @@ public class StandaloneSeasonFoundationTests
         var staleInfo = new ServerInfo(2, "Stale", 3, 100);
         var endpoint = new IPEndPoint(IPAddress.Parse("203.0.113.10"), 55901);
 
-        connectServer.RegisterGameServer(activeInfo, endpoint);
-        connectServer.RegisterGameServer(staleInfo, endpoint);
+        connectServer.Register(new ConnectServerRegisterRequest(activeInfo.Id, activeInfo.Description, activeInfo.CurrentConnections, activeInfo.MaximumConnections, endpoint.Address.ToString(), endpoint.Port));
+        connectServer.Register(new ConnectServerRegisterRequest(staleInfo.Id, staleInfo.Description, staleInfo.CurrentConnections, staleInfo.MaximumConnections, endpoint.Address.ToString(), endpoint.Port));
         var registeredAt = connectServer.GetLastSeenUtc(activeInfo.Id)!.Value;
 
         Assert.That(connectServer.ExpireStaleGameServers(TimeSpan.Zero, registeredAt.AddHours(1)), Is.EqualTo(0));
