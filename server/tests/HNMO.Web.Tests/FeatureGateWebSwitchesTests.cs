@@ -308,40 +308,53 @@ public sealed class FeatureGateWebSwitchesTests
     [TestCase("payments-vip:stripe", "stripe")]
     public void RemainingAdminRoutes_ToggleOffAndOn_AcrossNavAccessAndMainLayout(string featureId, string route)
     {
-        var policies = new HashSet<string>(StringComparer.Ordinal)
+        var previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        if (string.Equals(route, "stripe", StringComparison.OrdinalIgnoreCase))
         {
-            AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.CashShop, AdminPolicies.Viewer,
-        };
-        var paused = true;
-        var gate = new HubFeatureGate(_ => AllowAllFree(), () => null, () => paused ? [featureId] : [], subscribeToDeveloperHub: false);
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+        }
 
-        Assert.That(AdminNavAccess.CanOpen(route, policies, gate), Is.False);
-        Assert.That(AdminNavAccess.CanOpenUrl(route, policies, gate), Is.False);
-
-        using var layoutCtx = CreateMainLayoutContext(gate);
-        var nav = layoutCtx.Services.GetRequiredService<NavigationManager>();
-        nav.NavigateTo("/" + route);
-        var blocked = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+        try
         {
-            builder.OpenElement(0, "div");
-            builder.AddAttribute(1, "id", "target-body");
-            builder.AddContent(2, "PAGE_BODY");
-            builder.CloseElement();
-        }));
-        Assert.That(blocked.FindAll("#feature-gate-route-guard"), Has.Count.EqualTo(1));
-        Assert.That(blocked.FindAll("#target-body"), Is.Empty);
+            var policies = new HashSet<string>(StringComparer.Ordinal)
+            {
+                AdminPolicies.Administrator, AdminPolicies.Operator, AdminPolicies.CashShop, AdminPolicies.Viewer,
+            };
+            var paused = true;
+            var gate = new HubFeatureGate(_ => AllowAllFree(), () => null, () => paused ? [featureId] : [], subscribeToDeveloperHub: false);
 
-        paused = false;
-        Assert.That(AdminNavAccess.CanOpen(route, policies, gate), Is.True);
-        var allowed = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+            Assert.That(AdminNavAccess.CanOpen(route, policies, gate), Is.False);
+            Assert.That(AdminNavAccess.CanOpenUrl(route, policies, gate), Is.False);
+
+            using var layoutCtx = CreateMainLayoutContext(gate);
+            var nav = layoutCtx.Services.GetRequiredService<NavigationManager>();
+            nav.NavigateTo("/" + route);
+            var blocked = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "id", "target-body");
+                builder.AddContent(2, "PAGE_BODY");
+                builder.CloseElement();
+            }));
+            Assert.That(blocked.FindAll("#feature-gate-route-guard"), Has.Count.EqualTo(1));
+            Assert.That(blocked.FindAll("#target-body"), Is.Empty);
+
+            paused = false;
+            Assert.That(AdminNavAccess.CanOpen(route, policies, gate), Is.True);
+            var allowed = layoutCtx.Render<MainLayout>(p => p.Add(x => x.Body, builder =>
+            {
+                builder.OpenElement(0, "div");
+                builder.AddAttribute(1, "id", "target-body");
+                builder.AddContent(2, "PAGE_BODY");
+                builder.CloseElement();
+            }));
+            Assert.That(allowed.FindAll("#feature-gate-route-guard"), Is.Empty);
+            Assert.That(allowed.Find("#target-body").TextContent, Is.EqualTo("PAGE_BODY"));
+        }
+        finally
         {
-            builder.OpenElement(0, "div");
-            builder.AddAttribute(1, "id", "target-body");
-            builder.AddContent(2, "PAGE_BODY");
-            builder.CloseElement();
-        }));
-        Assert.That(allowed.FindAll("#feature-gate-route-guard"), Is.Empty);
-        Assert.That(allowed.Find("#target-body").TextContent, Is.EqualTo("PAGE_BODY"));
+            AdminPanelEnvironment.AreTestToolsAvailable = previousTestTools;
+        }
     }
 
     /// <summary>
