@@ -638,7 +638,7 @@ public static class ProblemReporter
 
     internal static string ResolveConfigIniPath(string clientDir, string? userConfigPath = null)
     {
-        var candidate = userConfigPath ?? LauncherPaths.UserConfigPath;
+        var candidate = userConfigPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "config.ini") : null);
         if (!string.IsNullOrWhiteSpace(candidate) && File.Exists(candidate))
         {
             return candidate;
@@ -649,7 +649,7 @@ public static class ProblemReporter
 
     internal static (string? Season, string? ServerName) ResolveSafeServerInfo(string clientDir, string? serversCatalogPath = null)
     {
-        var catalogPath = serversCatalogPath ?? LauncherPaths.ServersCatalogPath;
+        var catalogPath = serversCatalogPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "servers.json") : null);
         if (!string.IsNullOrWhiteSpace(catalogPath) && File.Exists(catalogPath))
         {
             var entries = ServerCatalog.Load(catalogPath);

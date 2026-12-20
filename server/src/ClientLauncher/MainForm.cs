@@ -2197,7 +2197,7 @@ public partial class MainForm : Form
 
     private void SettingsButtonClick(object? sender, EventArgs e)
     {
-        using var dialog = new ClientSettingsDialog(this._language);
+        using var dialog = new ClientSettingsDialog(this._language, legacyClientDir: this._clientDir);
         dialog.ShowDialog(this);
     }
 

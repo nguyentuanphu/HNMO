@@ -7,6 +7,7 @@ namespace HNMO.ClientLauncher.Tests;
 using System.IO;
 using System.Runtime.Versioning;
 using System.Text.Json;
+using System.Threading;
 
 /// <summary>
 /// Tests for per-user config ownership (<see cref="LauncherPaths"/>), settings INI updates,
@@ -202,6 +203,280 @@ internal class LauncherPathsTests
                 Assert.That(userDoc.RootElement.GetProperty("serverName").GetString(), Is.EqualTo("Active S9 Realm"));
                 Assert.That(userDoc.RootElement.GetProperty("season").GetString(), Is.EqualTo("s9"));
             }
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="LauncherPaths.TryResolveUserDataDirectory"/> prefers <c>LOCALAPPDATA</c>,
+    /// falls back cleanly when blank or relative, and returns <c>null</c> if neither source is valid.
+    /// </summary>
+    [Test]
+    public void TryResolveUserDataDirectory_PrefersLocalAppDataEnvAndRejectsBlankOrRelative()
+    {
+        var envBase = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "hnmo-env-local"));
+        var folderBase = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "hnmo-folder-local"));
+
+        Assert.That(
+            LauncherPaths.TryResolveUserDataDirectory($"  {envBase}  ", folderBase),
+            Is.EqualTo(Path.Combine(envBase, "HNMO")));
+        Assert.That(
+            LauncherPaths.TryResolveUserDataDirectory("   ", folderBase),
+            Is.EqualTo(Path.Combine(folderBase, "HNMO")));
+        Assert.That(
+            LauncherPaths.TryResolveUserDataDirectory("relative/path", folderBase),
+            Is.EqualTo(Path.Combine(folderBase, "HNMO")));
+        Assert.That(LauncherPaths.TryResolveUserDataDirectory(null, string.Empty), Is.Null);
+        Assert.That(LauncherPaths.TryResolveUserDataDirectory("   ", "relative\\path"), Is.Null);
+    }
+
+    /// <summary>
+    /// Verifies that blank legacy client directories seed default config values without leaving temp files.
+    /// </summary>
+    [Test]
+    public void EnsureUserConfigSeeded_BlankLegacyDirSeedsDefaultsAndLeavesNoTempFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_blank_leg_{Guid.NewGuid():N}");
+        try
+        {
+            var target = Path.Combine(root, "HNMO", "config.ini");
+            var resolved = LauncherPaths.EnsureUserConfigSeeded("   ", target);
+
+            Assert.That(resolved, Is.EqualTo(Path.GetFullPath(target)));
+            Assert.That(File.Exists(target), Is.True);
+            Assert.That(File.ReadAllText(target), Does.Contain("Width=1280"));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"), Is.Empty);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that concurrent <see cref="LauncherPaths.EnsureUserConfigSeeded"/> calls never overwrite
+    /// or corrupt the winning file and leave no temporary files behind.
+    /// </summary>
+    [Test]
+    public void EnsureUserConfigSeeded_ConcurrentCallsPreserveWinnerAndLeaveNoTempFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_race_{Guid.NewGuid():N}");
+        try
+        {
+            var legacyA = Path.Combine(root, "legacyA");
+            var legacyB = Path.Combine(root, "legacyB");
+            Directory.CreateDirectory(legacyA);
+            Directory.CreateDirectory(legacyB);
+
+            const string payloadA = "[Window]\nWidth=1600\nHeight=900\n";
+            const string payloadB = "[Window]\nWidth=1920\nHeight=1080\n";
+            File.WriteAllText(Path.Combine(legacyA, "config.ini"), payloadA);
+            File.WriteAllText(Path.Combine(legacyB, "config.ini"), payloadB);
+
+            var target = Path.Combine(root, "user", "HNMO", "config.ini");
+            const int workers = 8;
+            using var startGate = new Barrier(workers);
+            var tasks = Enumerable.Range(0, workers).Select(i => Task.Factory.StartNew(() =>
+            {
+                var sourceDir = (i % 3) switch
+                {
+                    0 => legacyA,
+                    1 => legacyB,
+                    _ => "   ",
+                };
+                startGate.SignalAndWait();
+                return LauncherPaths.EnsureUserConfigSeeded(sourceDir, target);
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+            var results = Task.WhenAll(tasks).GetAwaiter().GetResult();
+            Assert.That(results, Has.All.EqualTo(Path.GetFullPath(target)));
+
+            var actual = File.ReadAllText(target);
+            var matchesExpected = actual == payloadA
+                || actual == payloadB
+                || (actual.Contains("Width=1280", StringComparison.Ordinal)
+                    && actual.Contains("Locale=en", StringComparison.Ordinal)
+                    && actual.Contains("PostProcessing=0", StringComparison.Ordinal));
+            Assert.That(matchesExpected, Is.True, $"Unexpected seeded content: {actual}");
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"), Is.Empty);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientSettingsDialog.ApplyIniUpdates"/> respects INI sections and comments,
+    /// inserts missing keys inside the matching section, and replaces atomically without leaving temp files.
+    /// </summary>
+    [Test]
+    public void ApplyIniUpdates_RespectsSectionsCommentsAndLeavesNoTempFiles()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_sec_{Guid.NewGuid():N}");
+        try
+        {
+            var iniDir = Path.Combine(root, "HNMO");
+            var iniPath = Path.Combine(iniDir, "config.ini");
+            Directory.CreateDirectory(iniDir);
+            File.WriteAllLines(iniPath, new[]
+            {
+                "Width=500",
+                string.Empty,
+                "[Window]",
+                "; Width=777",
+                "# Windowed=1",
+                "Width=1280",
+                "CustomKeep=42",
+                string.Empty,
+                "[Audio]",
+                "Width=640",
+                "Locale=fr",
+                "SoundVolume=3",
+            });
+
+            var updates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Width"] = ("Window", "1920"),
+                ["Windowed"] = ("Window", "0"),
+                ["Locale"] = ("UI", "vi"),
+            };
+
+            ClientSettingsDialog.ApplyIniUpdates(iniPath, updates);
+            var lines = File.ReadAllLines(iniPath).ToList();
+            var windowIdx = lines.IndexOf("[Window]");
+            var audioIdx = lines.IndexOf("[Audio]");
+            var uiIdx = lines.IndexOf("[UI]");
+
+            Assert.That(windowIdx, Is.GreaterThan(0));
+            Assert.That(audioIdx, Is.GreaterThan(windowIdx));
+            Assert.That(uiIdx, Is.GreaterThan(audioIdx));
+            Assert.That(lines.Take(windowIdx), Does.Contain("Width=500"));
+
+            var windowLines = lines.Skip(windowIdx + 1).Take(audioIdx - windowIdx - 1).ToList();
+            Assert.That(windowLines, Does.Contain("; Width=777"));
+            Assert.That(windowLines, Does.Contain("# Windowed=1"));
+            Assert.That(windowLines, Does.Contain("Width=1920"));
+            Assert.That(windowLines, Does.Contain("CustomKeep=42"));
+            Assert.That(windowLines, Does.Contain("Windowed=0"));
+
+            var audioLines = lines.Skip(audioIdx + 1).Take(uiIdx - audioIdx - 1).ToList();
+            Assert.That(audioLines, Does.Contain("Width=640"));
+            Assert.That(audioLines, Does.Contain("Locale=fr"));
+            Assert.That(audioLines, Does.Contain("SoundVolume=3"));
+
+            var uiLines = lines.Skip(uiIdx + 1).ToList();
+            Assert.That(uiLines, Does.Contain("Locale=vi"));
+            Assert.That(Directory.GetFiles(iniDir, "*.tmp"), Is.Empty);
+
+            var overrides = ClientSettingsDialog.ReadIniOverrides(iniPath);
+            Assert.That(overrides.Width, Is.EqualTo(1920));
+            Assert.That(overrides.Height, Is.Null);
+            Assert.That(overrides.Windowed, Is.False);
+            Assert.That(overrides.SoundVolume, Is.EqualTo(3));
+            Assert.That(overrides.MusicVolume, Is.Null);
+            Assert.That(overrides.Locale, Is.EqualTo("vi"));
+            Assert.That(overrides.EnhancedLighting, Is.Null);
+            Assert.That(overrides.DynamicLights, Is.Null);
+            Assert.That(overrides.PostProcessing, Is.Null);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientSettingsDialog.ReadIniOverrides"/> ignores matching keys in wrong
+    /// sections, sectionless entries, and comments, while matching valid sections case-insensitively.
+    /// </summary>
+    [Test]
+    public void ReadIniOverrides_IgnoresWrongSectionsAndComments()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_read_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var wrongPath = Path.Combine(root, "wrong.ini");
+            File.WriteAllLines(wrongPath, new[]
+            {
+                "Locale=vi",
+                "[Other]",
+                "Width=1600",
+                "Height=900",
+                "Windowed=0",
+                "SoundVolume=2",
+                "MusicVolume=4",
+                "Locale=vi",
+                "EnhancedLighting=0",
+                "DynamicLights=0",
+                "PostProcessing=0",
+                "[Window]",
+                "; Width=800",
+                "# Windowed=1",
+                "SoundVolume=9",
+                "[Audio]",
+                "Width=1024",
+                "Locale=vi",
+                "[Render]",
+                "; EnhancedLighting=0",
+                "# PostProcessing=0",
+            });
+
+            var wrong = ClientSettingsDialog.ReadIniOverrides(wrongPath);
+            Assert.That(wrong.Width, Is.Null);
+            Assert.That(wrong.Height, Is.Null);
+            Assert.That(wrong.Windowed, Is.Null);
+            Assert.That(wrong.SoundVolume, Is.Null);
+            Assert.That(wrong.MusicVolume, Is.Null);
+            Assert.That(wrong.Locale, Is.Null);
+            Assert.That(wrong.EnhancedLighting, Is.Null);
+            Assert.That(wrong.DynamicLights, Is.Null);
+            Assert.That(wrong.PostProcessing, Is.Null);
+
+            var validPath = Path.Combine(root, "valid.ini");
+            File.WriteAllLines(validPath, new[]
+            {
+                "[window]",
+                "Width = 1920",
+                "Height = 1080",
+                "Windowed = true",
+                "[audio]",
+                "SoundVolume = 7",
+                "MusicVolume = 0",
+                "[ui]",
+                "Locale = vi",
+                "[render]",
+                "EnhancedLighting = 1",
+                "DynamicLights = 0",
+                "PostProcessing = 1",
+            });
+
+            var valid = ClientSettingsDialog.ReadIniOverrides(validPath);
+            Assert.That(valid.Width, Is.EqualTo(1920));
+            Assert.That(valid.Height, Is.EqualTo(1080));
+            Assert.That(valid.Windowed, Is.True);
+            Assert.That(valid.SoundVolume, Is.EqualTo(7));
+            Assert.That(valid.MusicVolume, Is.EqualTo(0));
+            Assert.That(valid.Locale, Is.EqualTo("vi"));
+            Assert.That(valid.EnhancedLighting, Is.True);
+            Assert.That(valid.DynamicLights, Is.False);
+            Assert.That(valid.PostProcessing, Is.True);
         }
         finally
         {

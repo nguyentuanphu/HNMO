@@ -10,6 +10,7 @@ using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 using System.Windows.Forms;
 
 /// <summary>
@@ -18,6 +19,7 @@ using System.Windows.Forms;
 [SupportedOSPlatform("windows")]
 internal partial class ClientSettingsDialog : Form
 {
+    private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly string _language;
     private readonly string? _configPath;
     private readonly string? _legacyClientDir;
@@ -33,8 +35,8 @@ internal partial class ClientSettingsDialog : Form
     public ClientSettingsDialog(string language = "en", string? configPath = null, string? legacyClientDir = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        this._configPath = configPath;
-        this._legacyClientDir = legacyClientDir;
+        this._configPath = string.IsNullOrWhiteSpace(configPath) ? null : configPath.Trim();
+        this._legacyClientDir = string.IsNullOrWhiteSpace(legacyClientDir) ? null : legacyClientDir.Trim();
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
@@ -198,21 +200,36 @@ internal partial class ClientSettingsDialog : Form
         string iniPath,
         IReadOnlyDictionary<string, (string Section, string Value)> updates)
     {
-        var lines = File.Exists(iniPath)
-            ? File.ReadAllLines(iniPath).ToList()
+        var fullIniPath = Path.GetFullPath(iniPath);
+        var lines = File.Exists(fullIniPath)
+            ? File.ReadAllLines(fullIniPath).ToList()
             : new List<string>();
         var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? currentSection = null;
 
         for (var i = 0; i < lines.Count; i++)
         {
-            var eq = lines[i].IndexOf('=', StringComparison.Ordinal);
-            if (eq <= 0)
+            var trimmed = lines[i].Trim();
+            if (trimmed.Length == 0 || trimmed[0] == ';' || trimmed[0] == '#')
             {
                 continue;
             }
 
-            var key = lines[i][..eq].Trim();
-            if (updates.TryGetValue(key, out var entry))
+            if (TryParseSectionHeader(trimmed, out var header))
+            {
+                currentSection = header;
+                continue;
+            }
+
+            var eq = trimmed.IndexOf('=', StringComparison.Ordinal);
+            if (eq <= 0 || currentSection is null)
+            {
+                continue;
+            }
+
+            var key = trimmed[..eq].Trim();
+            if (updates.TryGetValue(key, out var entry)
+                && string.Equals(currentSection, entry.Section.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 lines[i] = $"{key}={entry.Value}";
                 applied.Add(key);
@@ -226,12 +243,32 @@ internal partial class ClientSettingsDialog : Form
                 continue;
             }
 
-            var sectionHeader = $"[{entry.Section}]";
-            var sectionIndex = lines.FindIndex(l =>
-                string.Equals(l.Trim(), sectionHeader, StringComparison.OrdinalIgnoreCase));
+            var targetSection = entry.Section.Trim();
+            var sectionIndex = -1;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (TryParseSectionHeader(lines[i], out var header)
+                    && string.Equals(header, targetSection, StringComparison.OrdinalIgnoreCase))
+                {
+                    sectionIndex = i;
+                    break;
+                }
+            }
+
             if (sectionIndex >= 0)
             {
-                lines.Insert(sectionIndex + 1, $"{key}={entry.Value}");
+                var insertIndex = sectionIndex + 1;
+                while (insertIndex < lines.Count && !TryParseSectionHeader(lines[insertIndex], out _))
+                {
+                    insertIndex++;
+                }
+
+                while (insertIndex > sectionIndex + 1 && string.IsNullOrWhiteSpace(lines[insertIndex - 1]))
+                {
+                    insertIndex--;
+                }
+
+                lines.Insert(insertIndex, $"{key}={entry.Value}");
             }
             else
             {
@@ -240,18 +277,183 @@ internal partial class ClientSettingsDialog : Form
                     lines.Add(string.Empty);
                 }
 
-                lines.Add(sectionHeader);
+                lines.Add($"[{targetSection}]");
                 lines.Add($"{key}={entry.Value}");
             }
         }
 
-        var parent = Path.GetDirectoryName(iniPath);
+        var parent = Path.GetDirectoryName(fullIniPath);
         if (!string.IsNullOrEmpty(parent))
         {
             Directory.CreateDirectory(parent);
         }
 
-        File.WriteAllLines(iniPath, lines);
+        var tempDir = string.IsNullOrEmpty(parent) ? Directory.GetCurrentDirectory() : parent;
+        var tempPath = Path.Combine(tempDir, $".{Path.GetFileName(fullIniPath)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            using (var writer = new StreamWriter(fs, Utf8NoBom))
+            {
+                foreach (var line in lines)
+                {
+                    writer.WriteLine(line);
+                }
+
+                writer.Flush();
+                fs.Flush(flushToDisk: true);
+            }
+
+            if (File.Exists(fullIniPath))
+            {
+                File.Replace(tempPath, fullIniPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                try
+                {
+                    File.Move(tempPath, fullIniPath, overwrite: false);
+                }
+                catch (IOException) when (File.Exists(fullIniPath))
+                {
+                    File.Replace(tempPath, fullIniPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                }
+            }
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
+        }
+    }
+
+    internal static IniSettingsOverrides ReadIniOverrides(string iniPath)
+    {
+        int? width = null;
+        int? height = null;
+        bool? windowed = null;
+        int? soundVolume = null;
+        int? musicVolume = null;
+        string? locale = null;
+        bool? enhanced = null;
+        bool? dynamicLights = null;
+        bool? postProcessing = null;
+        string? currentSection = null;
+
+        foreach (var raw in File.ReadAllLines(iniPath))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0 || line[0] == ';' || line[0] == '#')
+            {
+                continue;
+            }
+
+            if (TryParseSectionHeader(line, out var header))
+            {
+                currentSection = header;
+                continue;
+            }
+
+            var eq = line.IndexOf('=', StringComparison.Ordinal);
+            if (eq <= 0 || currentSection is null)
+            {
+                continue;
+            }
+
+            var key = line[..eq].Trim();
+            var val = line[(eq + 1)..].Trim();
+            if (string.Equals(currentSection, "Window", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(key, "Width", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var w))
+                {
+                    width = w;
+                }
+                else if (string.Equals(key, "Height", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
+                {
+                    height = h;
+                }
+                else if (string.Equals(key, "Windowed", StringComparison.OrdinalIgnoreCase))
+                {
+                    windowed = val == "1" || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            else if (string.Equals(currentSection, "Audio", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(key, "SoundVolume", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv))
+                {
+                    soundVolume = sv;
+                }
+                else if (string.Equals(key, "MusicVolume", StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv))
+                {
+                    musicVolume = mv;
+                }
+            }
+            else if (string.Equals(currentSection, "UI", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(key, "Locale", StringComparison.OrdinalIgnoreCase))
+                {
+                    locale = val;
+                }
+            }
+            else if (string.Equals(currentSection, "Render", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(key, "EnhancedLighting", StringComparison.OrdinalIgnoreCase))
+                {
+                    enhanced = val == "1";
+                }
+                else if (string.Equals(key, "DynamicLights", StringComparison.OrdinalIgnoreCase))
+                {
+                    dynamicLights = val == "1";
+                }
+                else if (string.Equals(key, "PostProcessing", StringComparison.OrdinalIgnoreCase))
+                {
+                    postProcessing = val == "1";
+                }
+            }
+        }
+
+        return new IniSettingsOverrides(
+            width,
+            height,
+            windowed,
+            soundVolume,
+            musicVolume,
+            locale,
+            enhanced,
+            dynamicLights,
+            postProcessing);
+    }
+
+    private static bool TryParseSectionHeader(string rawLine, out string sectionName)
+    {
+        var trimmed = rawLine.Trim();
+        if (trimmed.Length >= 2 && trimmed[0] == '[' && trimmed[^1] == ']')
+        {
+            sectionName = trimmed[1..^1].Trim();
+            return true;
+        }
+
+        sectionName = string.Empty;
+        return false;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup for temporary files.
+        }
     }
 
     private void LoadIniOverrides()
@@ -275,67 +477,36 @@ internal partial class ClientSettingsDialog : Form
 
         try
         {
-            int? width = null;
-            int? height = null;
-            var enhanced = true;
-            var dynamicLights = true;
-            var postProcessing = true;
-            foreach (var raw in File.ReadAllLines(iniPath))
+            var overrides = ReadIniOverrides(iniPath);
+            if (overrides.Windowed.HasValue)
             {
-                var line = raw.Trim();
-                var eq = line.IndexOf('=', StringComparison.Ordinal);
-                if (eq <= 0)
-                {
-                    continue;
-                }
-
-                var key = line[..eq].Trim();
-                var val = line[(eq + 1)..].Trim();
-                if (string.Equals(key, "Width", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var w))
-                {
-                    width = w;
-                }
-                else if (string.Equals(key, "Height", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
-                {
-                    height = h;
-                }
-                else if (string.Equals(key, "Windowed", StringComparison.OrdinalIgnoreCase))
-                {
-                    this.windowModeCheckBox.Checked = val == "1" || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
-                }
-                else if (string.Equals(key, "SoundVolume", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv))
-                {
-                    this.soundActiveCheckBox.Checked = sv > 0;
-                    this.soundVolumeTrackBar.Value = Math.Clamp(sv, 0, 10);
-                }
-                else if (string.Equals(key, "MusicVolume", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv))
-                {
-                    this.musicActiveCheckBox.Checked = mv > 0;
-                }
-                else if (string.Equals(key, "Locale", StringComparison.OrdinalIgnoreCase))
-                {
-                    this.clientLanguageComboBox.SelectedIndex = string.Equals(val, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                }
-                else if (string.Equals(key, "EnhancedLighting", StringComparison.OrdinalIgnoreCase))
-                {
-                    enhanced = val == "1";
-                }
-                else if (string.Equals(key, "DynamicLights", StringComparison.OrdinalIgnoreCase))
-                {
-                    dynamicLights = val == "1";
-                }
-                else if (string.Equals(key, "PostProcessing", StringComparison.OrdinalIgnoreCase))
-                {
-                    postProcessing = val == "1";
-                }
+                this.windowModeCheckBox.Checked = overrides.Windowed.Value;
             }
 
-            if (width.HasValue && height.HasValue)
+            if (overrides.SoundVolume.HasValue)
+            {
+                var sv = overrides.SoundVolume.Value;
+                this.soundActiveCheckBox.Checked = sv > 0;
+                this.soundVolumeTrackBar.Value = Math.Clamp(sv, 0, 10);
+                this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
+            }
+
+            if (overrides.MusicVolume.HasValue)
+            {
+                this.musicActiveCheckBox.Checked = overrides.MusicVolume.Value > 0;
+            }
+
+            if (overrides.Locale is not null)
+            {
+                this.clientLanguageComboBox.SelectedIndex = string.Equals(overrides.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+            }
+
+            if (overrides.Width.HasValue && overrides.Height.HasValue)
             {
                 var idx = 0;
                 foreach (var res in LauncherSettings.DefaultResolutions)
                 {
-                    if (res.Caption.Contains($"{width.Value}x{height.Value}", StringComparison.OrdinalIgnoreCase))
+                    if (res.Caption.Contains($"{overrides.Width.Value}x{overrides.Height.Value}", StringComparison.OrdinalIgnoreCase))
                     {
                         this.clientResolutionComboBox.SelectedIndex = idx;
                         break;
@@ -345,6 +516,9 @@ internal partial class ClientSettingsDialog : Form
                 }
             }
 
+            var enhanced = overrides.EnhancedLighting ?? true;
+            var dynamicLights = overrides.DynamicLights ?? true;
+            var postProcessing = overrides.PostProcessing ?? true;
             this.graphicsPresetComboBox.SelectedIndex = !enhanced && !dynamicLights ? 0 : postProcessing && enhanced ? 2 : 1;
         }
         catch (Exception)
@@ -396,4 +570,15 @@ internal partial class ClientSettingsDialog : Form
             // Non-fatal if config.ini is read-only.
         }
     }
+
+    internal sealed record IniSettingsOverrides(
+        int? Width,
+        int? Height,
+        bool? Windowed,
+        int? SoundVolume,
+        int? MusicVolume,
+        string? Locale,
+        bool? EnhancedLighting,
+        bool? DynamicLights,
+        bool? PostProcessing);
 }

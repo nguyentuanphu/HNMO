@@ -34,10 +34,13 @@ public static class LauncherPaths
         "PostProcessing=0",
         string.Empty);
 
+    private static readonly byte[] DefaultConfigIniBytes = Utf8NoBom.GetBytes(DefaultConfigIniTemplate);
+
     /// <summary>Gets the per-user HNMO data directory (<c>%LocalAppData%\HNMO</c>).</summary>
-    public static string UserDataDirectory => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HNMO");
+    public static string UserDataDirectory =>
+        TryGetUserDataDirectory()
+        ?? throw new InvalidOperationException(
+            "Could not resolve a per-user local application data directory (%LocalAppData%).");
 
     /// <summary>Gets the per-user client configuration path (<c>%LocalAppData%\HNMO\config.ini</c>).</summary>
     public static string UserConfigPath => Path.Combine(UserDataDirectory, "config.ini");
@@ -59,7 +62,7 @@ public static class LauncherPaths
     {
         var target = string.IsNullOrWhiteSpace(targetConfigPath)
             ? UserConfigPath
-            : Path.GetFullPath(targetConfigPath);
+            : Path.GetFullPath(targetConfigPath.Trim());
 
         if (File.Exists(target))
         {
@@ -67,26 +70,124 @@ public static class LauncherPaths
         }
 
         var parent = Path.GetDirectoryName(target);
-        if (!string.IsNullOrEmpty(parent))
+        if (string.IsNullOrWhiteSpace(parent))
         {
-            Directory.CreateDirectory(parent);
+            throw new InvalidOperationException($"Target config path has no parent directory: {target}");
         }
 
+        Directory.CreateDirectory(parent);
+
+        string? legacyFullPath = null;
         if (!string.IsNullOrWhiteSpace(legacyClientDir))
         {
-            var legacyPath = Path.Combine(legacyClientDir, "config.ini");
-            if (File.Exists(legacyPath))
+            var candidateLegacy = Path.GetFullPath(Path.Combine(legacyClientDir.Trim(), "config.ini"));
+            if (!string.Equals(candidateLegacy, target, StringComparison.OrdinalIgnoreCase))
             {
-                var fullLegacy = Path.GetFullPath(legacyPath);
-                if (!string.Equals(fullLegacy, target, StringComparison.OrdinalIgnoreCase))
+                legacyFullPath = candidateLegacy;
+            }
+        }
+
+        var tempPath = Path.Combine(parent, $".{Path.GetFileName(target)}.{Guid.NewGuid():N}.tmp");
+        try
+        {
+            var copiedLegacy = false;
+            using (var dest = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                if (legacyFullPath is not null && File.Exists(legacyFullPath))
                 {
-                    File.Copy(fullLegacy, target, overwrite: false);
-                    return target;
+                    try
+                    {
+                        using var src = new FileStream(legacyFullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                        src.CopyTo(dest);
+                        copiedLegacy = true;
+                    }
+                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                    {
+                        // Legacy file disappeared before copy; fall back to defaults.
+                    }
+                }
+
+                if (!copiedLegacy)
+                {
+                    dest.Write(DefaultConfigIniBytes);
+                }
+
+                dest.Flush(flushToDisk: true);
+            }
+
+            try
+            {
+                File.Move(tempPath, target, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(target))
+            {
+                TryDeleteFile(tempPath);
+            }
+
+            return target;
+        }
+        catch
+        {
+            TryDeleteFile(tempPath);
+            throw;
+        }
+    }
+
+    internal static string? TryGetUserDataDirectory() =>
+        TryResolveUserDataDirectory(
+            Environment.GetEnvironmentVariable("LOCALAPPDATA"),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    internal static string? TryResolveUserDataDirectory(string? localAppDataEnv, string? localAppDataFolder)
+    {
+        if (TryNormalizeBaseDirectory(localAppDataEnv, out var envDir))
+        {
+            return Path.Combine(envDir, "HNMO");
+        }
+
+        if (TryNormalizeBaseDirectory(localAppDataFolder, out var folderDir))
+        {
+            return Path.Combine(folderDir, "HNMO");
+        }
+
+        return null;
+    }
+
+    private static bool TryNormalizeBaseDirectory(string? rawPath, out string normalized)
+    {
+        if (!string.IsNullOrWhiteSpace(rawPath))
+        {
+            var trimmed = rawPath.Trim();
+            if (Path.IsPathFullyQualified(trimmed))
+            {
+                try
+                {
+                    normalized = Path.GetFullPath(trimmed);
+                    return true;
+                }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    // Ignore malformed path values and try fallback sources.
                 }
             }
         }
 
-        File.WriteAllText(target, DefaultConfigIniTemplate, Utf8NoBom);
-        return target;
+        normalized = string.Empty;
+        return false;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup for temporary files.
+        }
     }
 }
