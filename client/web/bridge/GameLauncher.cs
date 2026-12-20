@@ -2368,6 +2368,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
+            if (hasDatabaseSql && IsExternalDatabase(options))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "externalDatabaseRestoreRequiresExternalTool",
+                    "Automatic destructive database restore is disabled when DatabaseMode is 'external'. Use your PostgreSQL provider's PITR or restore tools instead. / Khôi phục cơ sở dữ liệu tự động bị tắt khi dùng PostgreSQL ngoài; hãy dùng công cụ khôi phục hoặc PITR của nhà cung cấp PostgreSQL.");
+            }
+
             var dbRestored = await DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
                 fullSaveDir,
                 fileName,
@@ -2563,6 +2573,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task RestoreDatabaseSqlAsync(Func<Stream> openSqlStream, CancellationToken cancellationToken)
     {
+        DatabaseRestoreCoordinator.EnsureLocalDatabaseRestoreAllowed(IsExternalDatabase(options));
         IReadOnlyList<string>? sectionDatabases;
         await using (var scanStream = openSqlStream())
         {

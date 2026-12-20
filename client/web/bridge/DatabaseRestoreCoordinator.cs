@@ -44,6 +44,22 @@ internal static class DatabaseRestoreCoordinator
     public static bool IsSafeDatabaseIdentifier(string name) =>
         !string.IsNullOrEmpty(name) && AllowedDatabaseNames.Contains(name);
 
+    /// <summary>
+    /// Refuses destructive local database restore operations (<c>DROP DATABASE</c> / local <c>pg_ctl</c> recovery)
+    /// when configured for an external managed PostgreSQL server, guiding the operator to PITR or external restore tools.
+    /// </summary>
+    /// <param name="isExternalDatabase">Whether <c>DatabaseMode</c> is <c>external</c>.</param>
+    public static void EnsureLocalDatabaseRestoreAllowed(bool isExternalDatabase)
+    {
+        if (isExternalDatabase)
+        {
+            throw new InvalidOperationException(
+                "externalDatabaseRestoreRequiresExternalTool: Automatic destructive database restore is disabled when DatabaseMode is 'external'. " +
+                "Use your PostgreSQL provider's point-in-time recovery (PITR) or restore tools instead. / " +
+                "Khôi phục cơ sở dữ liệu tự động bị tắt khi dùng PostgreSQL ngoài; hãy dùng công cụ khôi phục hoặc PITR của nhà cung cấp PostgreSQL.");
+        }
+    }
+
     public static async Task<IReadOnlyList<string>> DiscoverHnmoDatabasesAsync(
         string psqlPath,
         int port,

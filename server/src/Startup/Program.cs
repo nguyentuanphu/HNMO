@@ -1711,6 +1711,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
+                var dpHostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+                if (DataProtectionKeyStoreRegistry.ShouldStoreKeysInDatabase(
+                        dpHostSettings?.DatabaseMode,
+                        Environment.GetEnvironmentVariable(DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar)))
+                {
+                    DataProtectionKeyStoreRegistry.Configure(
+                        new PostgresDataProtectionKeyStore(ConnectionConfigurator.SharedDatabaseConnectionString(sharedConn, hostSetsPoolSize: false)));
+                }
             }
 
             return contextProvider;

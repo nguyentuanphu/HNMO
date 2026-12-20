@@ -18,6 +18,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server.Circuits;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -362,6 +364,16 @@ public static class AdminPanelAuthExtensions
     private static DataProtectionKeyStorageStatus ConfigureDataProtection(IServiceCollection services, IConfiguration configuration)
     {
         var dataProtection = services.AddDataProtection().SetApplicationName("HNMO.AdminPanel");
+        var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        if (DataProtectionKeyStoreRegistry.ShouldStoreKeysInDatabase(
+                hostSettings?.DatabaseMode,
+                Environment.GetEnvironmentVariable(DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar))
+            && DataProtectionKeyStoreRegistry.Current is { } dpStore)
+        {
+            dataProtection.Services.Configure<KeyManagementOptions>(opts => opts.XmlRepository = new SharedDataProtectionXmlRepository(dpStore));
+            return new DataProtectionKeyStorageStatus($"postgresql:{DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar}", null);
+        }
+
         DataProtectionKeyFolder.MigrationResult migration = new(true, null, []);
         DirectoryInfo? directory = null;
         try
@@ -414,5 +426,21 @@ public static class AdminPanelAuthExtensions
             Password = password,
             AuthenticatorKey = Environment.GetEnvironmentVariable(BootstrapAuthenticatorKeyVariableName),
         };
+    }
+
+    /// <summary>
+    /// Thin <see cref="IXmlRepository"/> adapter storing DataProtection keys via <see cref="IDataProtectionKeyStore"/>
+    /// so active/standby nodes sharing PostgreSQL share a key ring.
+    /// </summary>
+    private sealed class SharedDataProtectionXmlRepository(IDataProtectionKeyStore store) : IXmlRepository
+    {
+        public IReadOnlyCollection<System.Xml.Linq.XElement> GetAllElements()
+            => store.GetAllXmlElements().Select(System.Xml.Linq.XElement.Parse).ToList();
+
+        public void StoreElement(System.Xml.Linq.XElement element, string friendlyName)
+        {
+            ArgumentNullException.ThrowIfNull(element);
+            store.StoreXmlElement(element.ToString(System.Xml.Linq.SaveOptions.DisableFormatting), friendlyName);
+        }
     }
 }

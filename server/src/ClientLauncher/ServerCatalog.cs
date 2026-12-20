@@ -120,6 +120,9 @@ public sealed class SavedServerEntry
     /// <summary>Gets or sets the server website URL.</summary>
     public string? WebsiteUrl { get; set; }
 
+    /// <summary>Gets or sets optional failover website URLs advertised by the server for multi-node fallback.</summary>
+    public List<string> FailoverUrls { get; set; } = [];
+
     /// <summary>Gets or sets the server logo URL.</summary>
     public string? LogoUrl { get; set; }
 
@@ -172,6 +175,43 @@ public sealed class SavedServerEntry
     public string Key => !string.IsNullOrWhiteSpace(this.ServerId)
         ? this.ServerId
         : $"{this.Host.ToLowerInvariant()}:{this.Port}";
+
+    /// <summary>
+    /// Returns candidate HTTP/HTTPS base URLs ordered primary first, followed by deduplicated valid <see cref="FailoverUrls"/>.
+    /// </summary>
+    /// <returns>Ordered list of trimmed base URLs without trailing slashes.</returns>
+    public IReadOnlyList<string> BuildCandidateBaseUrls()
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void TryAdd(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return;
+            }
+
+            var trimmed = raw.Trim().TrimEnd('/');
+            if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                && seen.Add(trimmed))
+            {
+                result.Add(trimmed);
+            }
+        }
+
+        TryAdd(this.WebsiteUrl);
+        if (this.FailoverUrls is { Count: > 0 })
+        {
+            foreach (var failover in this.FailoverUrls)
+            {
+                TryAdd(failover);
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// Returns structured notices, falling back to synthesized items from <see cref="News"/> when cached offline.
