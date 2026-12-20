@@ -216,9 +216,9 @@ function createFakeCandidateZipBuffer() {
   });
 }
 
-test('AdminNavCatalog routes stay in sync with C# catalog (109 routes)', () => {
+test('AdminNavCatalog routes stay in sync with C# catalog (110 routes)', () => {
   const catalog = loadAdminNavCatalog(CATALOG_PATH);
-  assert.equal(catalog.routes.length, 109);
+  assert.equal(catalog.routes.length, 110);
   assert.deepEqual(ADMIN_NAV_ROUTES, catalog.routes);
 
   const s6Routes = visibleRoutesForSeason(catalog.routes, 's6', { seasonOnly: catalog.seasonOnly });
@@ -277,7 +277,7 @@ test('runReleaseGate passes full 4-realm flow on candidate zip', async () => {
     assert.equal(report.ok, true);
     assert.equal(report.realmsTested.length, 4);
     assert.deepEqual(report.realmsTested.map((r) => r.season), ['s6', 's9', 'arena', 'classic']);
-    assert.equal(report.routesCovered.length, 109);
+    assert.equal(report.routesCovered.length, 110);
     assert.equal(report.steps.logs.filesChecked, 5);
     assert.ok(fs.existsSync(outJson));
   } finally {
