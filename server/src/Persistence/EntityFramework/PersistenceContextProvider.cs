@@ -19,6 +19,12 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 {
     private readonly ILoggerFactory _loggerFactory;
 
+    private readonly Func<CancellationToken, Task<DatabaseMigrationState>> _probeMigrationStateAsync;
+
+    private readonly Func<CancellationToken, Task<DatabaseTableState>> _probeTableStateAsync;
+
+    private readonly Func<CancellationToken, Task<bool>> _probeConfigurationExistsAsync;
+
     private IConfigurationChangeListener? _changeListener;
 
     /// <summary>
@@ -27,10 +33,66 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     /// <param name="loggerFactory">The logger factory.</param>
     /// <param name="changeListener">The change publisher.</param>
     public PersistenceContextProvider(ILoggerFactory loggerFactory, IConfigurationChangeListener? changeListener)
+        : this(
+            loggerFactory,
+            changeListener,
+            DefaultProbeMigrationStateAsync,
+            DefaultProbeTableStateAsync,
+            DefaultProbeConfigurationExistsAsync)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PersistenceContextProvider" /> class with injectable state probes for tests.
+    /// </summary>
+    /// <param name="loggerFactory">The logger factory.</param>
+    /// <param name="changeListener">The change publisher.</param>
+    /// <param name="probeMigrationStateAsync">Probe returning the database migration state.</param>
+    /// <param name="probeTableStateAsync">Probe returning the database table state.</param>
+    /// <param name="probeConfigurationExistsAsync">Probe returning whether a game configuration row exists.</param>
+    internal PersistenceContextProvider(
+        ILoggerFactory loggerFactory,
+        IConfigurationChangeListener? changeListener,
+        Func<CancellationToken, Task<DatabaseMigrationState>> probeMigrationStateAsync,
+        Func<CancellationToken, Task<DatabaseTableState>> probeTableStateAsync,
+        Func<CancellationToken, Task<bool>> probeConfigurationExistsAsync)
     {
         this._loggerFactory = loggerFactory;
         this._changeListener = changeListener;
+        this._probeMigrationStateAsync = probeMigrationStateAsync;
+        this._probeTableStateAsync = probeTableStateAsync;
+        this._probeConfigurationExistsAsync = probeConfigurationExistsAsync;
         this.RepositoryProvider = new CacheAwareRepositoryProvider(loggerFactory, changeListener);
+    }
+
+    /// <summary>
+    /// Proven state of a database's EF Core migration history table.
+    /// </summary>
+    internal enum DatabaseMigrationState
+    {
+        /// <summary>The database itself does not exist (<c>3D000 invalid_catalog_name</c>).</summary>
+        Absent,
+
+        /// <summary>The database exists, with no applied EF Core migrations (or no history table, <c>42P01</c>).</summary>
+        NoMigrations,
+
+        /// <summary>The database exists and has at least one applied EF Core migration.</summary>
+        Migrated,
+    }
+
+    /// <summary>
+    /// Proven state of user tables in a database.
+    /// </summary>
+    internal enum DatabaseTableState
+    {
+        /// <summary>The database itself does not exist (<c>3D000 invalid_catalog_name</c>).</summary>
+        Absent,
+
+        /// <summary>The database exists and contains no tables outside PostgreSQL system schemas.</summary>
+        Empty,
+
+        /// <summary>The database exists and contains at least one table outside PostgreSQL system schemas.</summary>
+        HasTables,
     }
 
     /// <inheritdoc />
@@ -114,14 +176,38 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     /// <param name="cancellationToken">The cancellation token.</param>
     public async Task WaitForUpdatedDatabaseAsync(CancellationToken cancellationToken = default)
     {
-        while (!await this.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false)
-               || !await this.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
+        while (true)
         {
+            try
+            {
+                if (await this.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false)
+                    && await this.IsDatabaseUpToDateAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    break;
+                }
+            }
+            catch (DatabaseCheckFailedException)
+            {
+                // The database is not reachable yet; keep waiting until cancelled.
+            }
+
             await Task.Delay(3000, cancellationToken).ConfigureAwait(false);
         }
 
-        while (!await this.ConfigurationExistsAsync(cancellationToken).ConfigureAwait(false))
+        while (true)
         {
+            try
+            {
+                if (await this.ConfigurationExistsAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    break;
+                }
+            }
+            catch (DatabaseCheckFailedException)
+            {
+                // The database is not reachable yet; keep waiting until cancelled.
+            }
+
             await Task.Delay(3000, cancellationToken).ConfigureAwait(false);
         }
 
@@ -130,6 +216,8 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
 
     /// <summary>
     /// Determines if a <see cref="GameConfiguration"/> exists on the database.
+    /// Returns <c>false</c> only when the database (<c>3D000</c>) or table (<c>42P01</c>) is absent,
+    /// or when the table exists with zero rows. Any other failure throws <see cref="DatabaseCheckFailedException"/>.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>True</c>, if a <see cref="GameConfiguration"/> exists; Otherwise, <c>false</c>.</returns>
@@ -137,62 +225,51 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     {
         try
         {
-            await using var installationContext = new EntityDataContext();
-            return await installationContext.Set<GameConfiguration>().AnyAsync(cancellationToken).ConfigureAwait(false);
+            return await this._probeConfigurationExistsAsync(cancellationToken).ConfigureAwait(false);
         }
-        catch
+        catch (DatabaseCheckFailedException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsDatabaseAbsentException(ex) || IsUndefinedTableException(ex))
         {
             return false;
+        }
+        catch (Exception ex)
+        {
+            throw WrapCheckFailure("configuration", ex);
         }
     }
 
     /// <inheritdoc />
     public async Task<bool> DatabaseExistsAsync(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await using var installationContext = new EntityDataContext();
-            return (await installationContext.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false)).Any();
-        }
-        catch
-        {
-            return false;
-        }
+        return await this.GetDatabaseMigrationStateAsync(cancellationToken).ConfigureAwait(false) == DatabaseMigrationState.Migrated;
     }
 
     /// <summary>
     /// Determines if the database already exists (it can be connected to) but holds no table at all,
     /// e.g. because the launcher created it empty before the first start of the server.
+    /// Returns <c>false</c> only when the database is absent (<c>3D000</c>) or contains at least one table.
+    /// Any other failure throws <see cref="DatabaseCheckFailedException"/>.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns><c>True</c>, if the database exists and has no tables; Otherwise, <c>false</c>.</returns>
     public async Task<bool> IsExistingDatabaseEmptyAsync(CancellationToken cancellationToken = default)
     {
-        try
-        {
-            await using var installationContext = new EntityDataContext();
-            if (!await installationContext.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false))
-            {
-                return false;
-            }
-
-            var tables = await installationContext.Database.SqlQueryRaw<int>(
-                """
-                SELECT count(*)::int AS "Value" FROM information_schema.tables
-                WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
-                """).FirstAsync(cancellationToken).ConfigureAwait(false);
-            return tables == 0;
-        }
-        catch
-        {
-            return false;
-        }
+        return await this.GetDatabaseTableStateAsync(cancellationToken).ConfigureAwait(false) == DatabaseTableState.Empty;
     }
 
     /// <summary>
     /// Decides if the first-time initialization has to drop the database before it builds it again.
-    /// It does not when the database is provisioned externally, or when it exists and is still empty
-    /// (a requested re-initialization and a database with any table always drop it).
+    /// It returns <c>true</c> only when <paramref name="reinit"/> is requested, or when a successful
+    /// connection and query proves the database exists, contains tables, and has no applied EF migrations
+    /// (a half-built non-EF database). Check failures throw <see cref="DatabaseCheckFailedException"/>
+    /// instead of causing a drop.
     /// </summary>
     /// <param name="reinit">A re-initialization was requested.</param>
     /// <param name="assumeExternallyProvisioned">The database is provisioned externally.</param>
@@ -205,15 +282,162 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             return true;
         }
 
-        if (assumeExternallyProvisioned
-            || await this.IsExistingDatabaseEmptyAsync(cancellationToken).ConfigureAwait(false)
-            || await this.DatabaseExistsAsync(cancellationToken).ConfigureAwait(false))
+        if (assumeExternallyProvisioned)
         {
             return false;
         }
 
-        // Only drop uninitialized half-built non-EF databases.
+        var tableState = await this.GetDatabaseTableStateAsync(cancellationToken).ConfigureAwait(false);
+        if (tableState is DatabaseTableState.Absent or DatabaseTableState.Empty)
+        {
+            return false;
+        }
+
+        var migrationState = await this.GetDatabaseMigrationStateAsync(cancellationToken).ConfigureAwait(false);
+        if (migrationState is DatabaseMigrationState.Absent or DatabaseMigrationState.Migrated)
+        {
+            return false;
+        }
+
+        // Only drop when a successful connection + query proved the database exists, has tables,
+        // and has no applied EF migrations (a half-built non-EF database).
         return true;
+    }
+
+    /// <summary>
+    /// Probes the database migration history table without swallowing connection or query errors.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The proven migration state.</returns>
+    internal async Task<DatabaseMigrationState> GetDatabaseMigrationStateAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await this._probeMigrationStateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseCheckFailedException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsDatabaseAbsentException(ex))
+        {
+            return DatabaseMigrationState.Absent;
+        }
+        catch (Exception ex) when (IsUndefinedTableException(ex))
+        {
+            return DatabaseMigrationState.NoMigrations;
+        }
+        catch (Exception ex)
+        {
+            throw WrapCheckFailure("migration state", ex);
+        }
+    }
+
+    /// <summary>
+    /// Probes the database table count without calling <see cref="Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade.CanConnectAsync"/>,
+    /// so connection errors are never disguised as missing databases.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The proven table state.</returns>
+    internal async Task<DatabaseTableState> GetDatabaseTableStateAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await this._probeTableStateAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (DatabaseCheckFailedException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsDatabaseAbsentException(ex))
+        {
+            return DatabaseTableState.Absent;
+        }
+        catch (Exception ex)
+        {
+            throw WrapCheckFailure("table state", ex);
+        }
+    }
+
+    /// <summary>
+    /// Finds the first <see cref="PostgresException"/> in an exception's inner chain or aggregate children.
+    /// </summary>
+    /// <param name="exception">The exception to inspect.</param>
+    /// <returns>The first <see cref="PostgresException"/> found, or <c>null</c>.</returns>
+    private static PostgresException? FindPostgresException(Exception exception)
+    {
+        var pending = new Stack<Exception>();
+        pending.Push(exception);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (current is PostgresException postgresException)
+            {
+                return postgresException;
+            }
+
+            if (current is AggregateException aggregate)
+            {
+                for (var i = aggregate.InnerExceptions.Count - 1; i >= 0; i--)
+                {
+                    pending.Push(aggregate.InnerExceptions[i]);
+                }
+            }
+            else if (current.InnerException is { } inner)
+            {
+                pending.Push(inner);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsDatabaseAbsentException(Exception exception)
+        => FindPostgresException(exception)?.SqlState == PostgresErrorCodes.InvalidCatalogName;
+
+    private static bool IsUndefinedTableException(Exception exception)
+        => FindPostgresException(exception)?.SqlState == PostgresErrorCodes.UndefinedTable;
+
+    private static DatabaseCheckFailedException WrapCheckFailure(string checkName, Exception exception)
+    {
+        var sqlState = FindPostgresException(exception)?.SqlState;
+        var suffix = string.IsNullOrEmpty(sqlState) ? string.Empty : $" (SQLSTATE {sqlState})";
+        return new DatabaseCheckFailedException($"Could not check database {checkName}{suffix}.", exception, sqlState);
+    }
+
+    private static async Task<DatabaseMigrationState> DefaultProbeMigrationStateAsync(CancellationToken cancellationToken)
+    {
+        await using var installationContext = new EntityDataContext();
+        var hasMigrations = await installationContext.Database.SqlQueryRaw<bool>(
+            """
+            SELECT EXISTS (SELECT 1 FROM public."__EFMigrationsHistory") AS "Value"
+            """).FirstAsync(cancellationToken).ConfigureAwait(false);
+        return hasMigrations ? DatabaseMigrationState.Migrated : DatabaseMigrationState.NoMigrations;
+    }
+
+    private static async Task<DatabaseTableState> DefaultProbeTableStateAsync(CancellationToken cancellationToken)
+    {
+        await using var installationContext = new EntityDataContext();
+        var tables = await installationContext.Database.SqlQueryRaw<int>(
+            """
+            SELECT count(*)::int AS "Value" FROM information_schema.tables
+            WHERE table_schema NOT IN ('pg_catalog', 'information_schema')
+            """).FirstAsync(cancellationToken).ConfigureAwait(false);
+        return tables == 0 ? DatabaseTableState.Empty : DatabaseTableState.HasTables;
+    }
+
+    private static async Task<bool> DefaultProbeConfigurationExistsAsync(CancellationToken cancellationToken)
+    {
+        await using var installationContext = new EntityDataContext();
+        return await installationContext.Set<GameConfiguration>().AnyAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
