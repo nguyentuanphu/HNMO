@@ -155,6 +155,43 @@ public class MarketEngineTest
         Assert.That(engine.PeekDeliveries("seller1"), Is.Empty, "the item never left the bag, so nothing is owed");
     }
 
+    /// <summary>
+    /// Verifies durable pending-purchase records persist across uncertainty and reconcile cleanly by finalizing or restoring.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PendingPurchasePersistsAndReconcilesFinalizeOrRestoreAsync()
+    {
+        var engine = this.CreateEngine();
+        var now = DateTime.UtcNow;
+        engine.CreateListing("seller1", "Knight", SampleSword(), MarketCurrency.WCoinC, 500, now, out var l1);
+        engine.CreateListing("seller1", "Knight", SampleSword(), MarketCurrency.WCoinC, 700, now, out var l2);
+        var claim1 = engine.TryClaimForBuy("buyer1", l1!.Id, now);
+        var claim2 = engine.TryClaimForBuy("buyer2", l2!.Id, now);
+        var attempt1 = Guid.NewGuid();
+        var attempt2 = Guid.NewGuid();
+
+        engine.RecordPendingPurchase(attempt1, "buyer1", claim1, now);
+        engine.RecordPendingPurchase(attempt2, "buyer2", claim2, now);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(2));
+
+        // Probe returning null keeps record intact.
+        var stillPending = await engine.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(null), "reconcile", now).ConfigureAwait(false);
+        Assert.That(stillPending, Is.False);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(2));
+
+        // Probe returning true finalizes delivery and audit.
+        var finalized = await engine.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(true), "reconcile", now).ConfigureAwait(false);
+        Assert.That(finalized, Is.True);
+        Assert.That(engine.PeekDeliveries("buyer1"), Has.Count.EqualTo(1));
+
+        // Probe returning false restores listing to active market.
+        var restored = await engine.ReconcilePendingPurchaseAsync(attempt2, (_, _) => Task.FromResult<bool?>(false), "reconcile", now).ConfigureAwait(false);
+        Assert.That(restored, Is.True);
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == l2.Id)), Is.True);
+        Assert.That(engine.ListPendingPurchases(), Is.Empty);
+    }
+
     private MarketEngine CreateEngine(Action<MarketConfiguration>? configure = null)
     {
         var cfg = new MarketConfiguration

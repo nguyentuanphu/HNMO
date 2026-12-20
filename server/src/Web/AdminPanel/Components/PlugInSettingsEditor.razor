@@ -5,6 +5,7 @@
    the change up the same way. *@
 @using System.Globalization
 @using HNMO.DataModel.Configuration
+@using HNMO.Interfaces
 @using HNMO.Persistence
 @using HNMO.PlugIns
 @using HNMO.Web.AdminPanel.Operations
@@ -113,28 +114,63 @@
         this._loading = true;
         try
         {
-            var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
-            var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == this.PlugInType.GUID);
-            if (row is null || this.PlugInType.GetCustomConfigurationType() is not { } configurationType)
+            if (this.PlugInType.GetCustomConfigurationType() is not { } configurationType)
             {
                 this._configuration = null;
                 return;
             }
 
-            // The saved row, not the panel's cached one: the game server may have changed it since the panel loaded.
-            var persisted = row;
-            using (var context = this.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+            PlugInConfiguration? persisted = null;
+            if (SharedPlugInSettingsCatalog.IsShared(this.PlugInType.GUID))
             {
-                if (await context.GetByIdAsync<PlugInConfiguration>(row.GetId()).ConfigureAwait(true) is { } stored)
+                var shared = await SharedPlugInSettingsAccess
+                    .ReadRawAsync(this.PersistenceContextProvider, this.PlugInType.GUID, store: null, cancellationToken: default)
+                    .ConfigureAwait(true);
+                if (!shared.Exists)
                 {
-                    persisted = stored;
+                    this._configuration = null;
+                    return;
+                }
+
+                persisted = new PlugInConfiguration
+                {
+                    TypeId = this.PlugInType.GUID,
+                    IsActive = shared.IsActive,
+                    CustomConfiguration = shared.CustomConfiguration,
+                };
+            }
+            else
+            {
+                var gameConfiguration = await this.GameConfigurationSource.GetOwnerAsync(Guid.Empty).ConfigureAwait(true);
+                var row = gameConfiguration.PlugInConfigurations.FirstOrDefault(c => c.TypeId == this.PlugInType.GUID);
+                if (row is null)
+                {
+                    this._configuration = null;
+                    return;
+                }
+
+                // The saved row, not the panel's cached one: the game server may have changed it since the panel loaded.
+                persisted = row;
+                using (var context = this.PersistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+                {
+                    if (await context.GetByIdAsync<PlugInConfiguration>(row.GetId()).ConfigureAwait(true) is { } stored)
+                    {
+                        persisted = stored;
+                    }
                 }
             }
 
             this._configuration = persisted.GetConfiguration(configurationType, new ByDataSourceReferenceHandler(this.GameConfigurationSource))
                 ?? Activator.CreateInstance(configurationType);
             this._isActive = this._savedActive = persisted.IsActive;
-            this._context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
+            try
+            {
+                this._context = await this.GameConfigurationSource.GetContextAsync().ConfigureAwait(true);
+            }
+            catch (Exception) when (SharedPlugInSettingsCatalog.IsShared(this.PlugInType.GUID))
+            {
+                this._context = null;
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

@@ -25,13 +25,17 @@ public static class SharedPlugInSettingsAccess
     };
 
     /// <summary>
-    /// Rejects writes to shared host/website plug-ins when running on a standalone <see cref="HnmoHostMode.Realm"/> host.
+    /// Rejects writes to shared host/website plug-ins when running on a standalone <see cref="HnmoHostMode.Realm"/> host
+    /// or a split-database realm not explicitly configured as <see cref="HnmoHostMode.Shared"/>.
     /// </summary>
     /// <param name="pluginId">The plug-in type identifier.</param>
     /// <param name="hostMode">The active host mode.</param>
-    public static void EnsureWriteAllowed(Guid pluginId, HnmoHostMode hostMode)
+    /// <param name="usesSeparateSharedDatabaseOverride">Optional test override for <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/>.</param>
+    public static void EnsureWriteAllowed(Guid pluginId, HnmoHostMode hostMode, bool? usesSeparateSharedDatabaseOverride = null)
     {
-        if (SharedPlugInSettingsCatalog.IsShared(pluginId) && hostMode == HnmoHostMode.Realm)
+        var usesSeparateSharedDb = usesSeparateSharedDatabaseOverride ?? HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        if (SharedPlugInSettingsCatalog.IsShared(pluginId)
+            && (hostMode == HnmoHostMode.Realm || (hostMode != HnmoHostMode.Shared && usesSeparateSharedDb)))
         {
             throw new AdminOperationException(
                 "Shared host and website plug-in settings can only be changed on the Shared Host panel.",

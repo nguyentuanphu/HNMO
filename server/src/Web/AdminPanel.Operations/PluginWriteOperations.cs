@@ -14,6 +14,8 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Changes installed plugins with preview, audit and strict custom-field validation.</summary>
 /// <param name="persistence">The persistence provider.</param>
@@ -22,7 +24,8 @@ using HNMO.PlugIns;
 /// <param name="executor">The audit executor.</param>
 /// <param name="confirmations">The confirmation coordinator.</param>
 /// <param name="settings">The write policy.</param>
-public sealed class PluginWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, PlugInManager plugins, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings)
+/// <param name="logger">Optional logger used for critical reconciliation diagnostics.</param>
+public sealed class PluginWriteOperations(IPersistenceContextProvider persistence, IDataSource<GameConfiguration> configurations, PlugInManager plugins, AdminOperationExecutor executor, AdminChangeConfirmation confirmations, AdminWriteSettings settings, ILogger<PluginWriteOperations>? logger = null)
 {
     /// <summary>Raised after an administrative change persists and invalidates a plug-in configuration.</summary>
     public static event Action<Guid>? PlugInConfigurationChanged;
@@ -303,7 +306,7 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                 token,
                 async () =>
                 {
-                    await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, nextActive, nextConfiguration, effectiveStore, cancellationToken).ConfigureAwait(false);
+                    var localCommitted = false;
                     if (item is not null && context is not null)
                     {
                         if (active is { } requestedActive)
@@ -316,11 +319,26 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
                         }
 
                         await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        localCommitted = true;
                         await configurations.InvalidateAsync().ConfigureAwait(false);
                     }
                     else if (hasGameConfig)
                     {
                         await configurations.InvalidateAsync().ConfigureAwait(false);
+                    }
+
+                    try
+                    {
+                        await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, nextActive, nextConfiguration, effectiveStore, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (localCommitted && ex is not OperationCanceledException)
+                    {
+                        (logger ?? NullLogger<PluginWriteOperations>.Instance).LogCritical(
+                            ex,
+                            "RECONCILIATION REQUIRED — PluginWriteOperations committed local PlugInConfiguration for {PluginId} (active={IsActive}) but failed upserting hnmo.shared_plugin_setting.",
+                            pluginId,
+                            nextActive);
+                        throw;
                     }
 
                     PlugInConfigurationChanged?.Invoke(pluginId);

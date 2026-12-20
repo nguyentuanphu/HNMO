@@ -74,7 +74,7 @@ public class SplitSeasonSixMigratorTests
         {
             Assert.That(
                 SplitSeasonSixMigrator.BuildCopyFilterSql("data", "CashShopCoinGrant"),
-                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:%')"""));
+                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:s6:%')"""));
 
             var pfsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "player_feature_state");
             var afsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "archived_feature_state");
@@ -138,6 +138,81 @@ public class SplitSeasonSixMigratorTests
     public void ShouldCopyTableClassifiesTablesCorrectly(string schema, string table, bool copyChatLog, bool expected)
     {
         Assert.That(SplitSeasonSixMigrator.ShouldCopyTable(schema, table, copyChatLog), Is.EqualTo(expected));
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.EvaluateReplicationRolePrivilege"/> enforces PG superuser or PG 15+ parameter grant.</summary>
+    /// <param name="isSuperuser">Whether role is superuser.</param>
+    /// <param name="serverVersionNum">Server version number.</param>
+    /// <param name="hasParamSet">Whether SET privilege on session_replication_role is granted.</param>
+    /// <param name="expected">Expected decision.</param>
+    [TestCase(true, 140000, false, true)]
+    [TestCase(false, 140000, true, false)]
+    [TestCase(false, 150000, false, false)]
+    [TestCase(false, 150000, true, true)]
+    [TestCase(true, 160000, false, true)]
+    public void EvaluateReplicationRolePrivilegeMatchesPostgresRules(bool isSuperuser, int serverVersionNum, bool hasParamSet, bool expected)
+    {
+        Assert.That(SplitSeasonSixMigrator.EvaluateReplicationRolePrivilege(isSuperuser, serverVersionNum, hasParamSet), Is.EqualTo(expected));
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.FindColumnMismatch"/> catches missing columns and mismatched PostgreSQL types.</summary>
+    [Test]
+    public void FindColumnMismatchDetectsMissingAndTypeDrift()
+    {
+        var source = new List<(string Name, string UdtName, string DataType)>
+        {
+            ("Id", "uuid", "uuid"),
+            ("Amount", "int4", "integer"),
+        };
+        var matching = new List<(string Name, string UdtName, string DataType)>
+        {
+            ("Id", "uuid", "uuid"),
+            ("Amount", "int4", "integer"),
+        };
+        var wrongType = new List<(string Name, string UdtName, string DataType)>
+        {
+            ("Id", "uuid", "uuid"),
+            ("Amount", "int8", "bigint"),
+        };
+        var missingCol = new List<(string Name, string UdtName, string DataType)>
+        {
+            ("Id", "uuid", "uuid"),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SplitSeasonSixMigrator.FindColumnMismatch(source, matching), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.FindColumnMismatch(source, wrongType), Does.Contain("Amount").And.Contain("int4").And.Contain("int8"));
+            Assert.That(SplitSeasonSixMigrator.FindColumnMismatch(source, missingCol), Does.Contain("missing column").And.Contain("Amount"));
+        });
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.ValidateStateFile"/> rejects corrupt JSON before copying and skips when target exists.</summary>
+    [Test]
+    public void ValidateStateFileRejectsInvalidJsonAndAllowsCopyCommittedStatus()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"hnmo-split-val-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var sourcePath = Path.Combine(tempRoot, "hnmo-state.json");
+            File.WriteAllText(sourcePath, "{not-valid-json");
+            Assert.Catch<System.Text.Json.JsonException>(() => SplitSeasonSixMigrator.ValidateStateFile(tempRoot));
+
+            File.WriteAllText(sourcePath, "[1,2,3]");
+            Assert.Throws<InvalidDataException>(() => SplitSeasonSixMigrator.ValidateStateFile(tempRoot));
+
+            File.WriteAllText(sourcePath, """{"ok":true}""");
+            Assert.DoesNotThrow(() => SplitSeasonSixMigrator.ValidateStateFile(tempRoot));
+            Assert.That(SplitSeasonSixMigrator.StatusCopyCommitted, Is.EqualTo("copy_committed"));
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(splitEnabled: true, isSeasonSixRealm: true, sourceHasLegacyWorld: true, SplitSeasonSixMigrator.StatusCopyCommitted),
+                Is.EqualTo(SplitSkipReason.None));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
     }
 
     /// <summary>Verifies <see cref="SplitSeasonSixMigrator.AdvisoryLockPurpose"/> and derived lock key differ from bootstrap and k4-baseline.</summary>

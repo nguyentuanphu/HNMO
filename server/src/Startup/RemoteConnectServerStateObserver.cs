@@ -59,6 +59,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     private readonly Task _commandWorker;
     private readonly Task _heartbeatWorker;
     private int _disposed;
+    private long _nextGeneration;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RemoteConnectServerStateObserver"/> class.
@@ -148,13 +149,15 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             publicEndPoint.Port,
             this._realm,
             this._clientKey);
+        var generation = Interlocked.Increment(ref this._nextGeneration);
         this._servers[gameServer.Id] = new RegisteredServerState(
             gameServer.Id,
             gameServer.CurrentConnections,
             gameServer.MaximumConnections,
             request,
-            NeedsRegistration: true);
-        this._commands.Writer.TryWrite(ObserverCommand.ForRegister(request));
+            NeedsRegistration: true,
+            Generation: generation);
+        this._commands.Writer.TryWrite(ObserverCommand.ForRegister(request, generation));
     }
 
     /// <inheritdoc />
@@ -177,14 +180,17 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             return;
         }
 
-        if (!this._servers.TryGetValue(serverId, out var existing))
+        while (this._servers.TryGetValue(serverId, out var existing))
         {
-            return;
+            var updated = existing with { CurrentConnections = currentConnections };
+            if (this._servers.TryUpdate(serverId, updated, existing))
+            {
+                this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(
+                    new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections, this._realm, this._clientKey),
+                    existing.Generation));
+                return;
+            }
         }
-
-        var updated = existing with { CurrentConnections = currentConnections };
-        this._servers[serverId] = updated;
-        this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections, this._realm, this._clientKey)));
     }
 
     /// <summary>
@@ -194,20 +200,40 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     /// <returns>A task representing the asynchronous operation.</returns>
     public async Task SendHeartbeatsAsync(CancellationToken cancellationToken = default)
     {
+        if (Volatile.Read(ref this._disposed) != 0)
+        {
+            return;
+        }
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeatSweep(completion)))
+        {
+            return;
+        }
+
+        await completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task SendHeartbeatsCoreAsync(CancellationToken cancellationToken)
+    {
         foreach (var state in this._servers.Values)
         {
             if (state.NeedsRegistration)
             {
-                await this.SendRegisterAsync(state.RegisterRequest with
-                {
-                    CurrentConnections = state.CurrentConnections,
-                    MaximumConnections = state.MaximumConnections,
-                }, cancellationToken).ConfigureAwait(false);
+                await this.SendRegisterAsync(
+                    state.RegisterRequest with
+                    {
+                        CurrentConnections = state.CurrentConnections,
+                        MaximumConnections = state.MaximumConnections,
+                    },
+                    state.Generation,
+                    cancellationToken).ConfigureAwait(false);
                 continue;
             }
 
             await this.SendHeartbeatAsync(
                 new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections, this._realm, this._clientKey),
+                state.Generation,
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -281,8 +307,11 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         }
         catch (OperationCanceledException)
         {
-            // Drain any already-queued register/unregister commands cleanly using a bounded token?
-            // Unregistering remaining servers is handled by StopAsync().
+            // Complete any queued HeartbeatSweep waiters so callers do not hang on shutdown.
+            while (this._commands.Reader.TryRead(out var pending))
+            {
+                pending.Completion?.TrySetResult();
+            }
         }
     }
 
@@ -291,10 +320,21 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         switch (command.Kind)
         {
             case CommandKind.Register:
-                await this.SendRegisterAsync(command.Register!, cancellationToken).ConfigureAwait(false);
+                await this.SendRegisterAsync(command.Register!, command.Generation, cancellationToken).ConfigureAwait(false);
                 break;
             case CommandKind.Heartbeat:
-                await this.SendHeartbeatAsync(command.Heartbeat!, cancellationToken).ConfigureAwait(false);
+                await this.SendHeartbeatAsync(command.Heartbeat!, command.Generation, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.HeartbeatSweep:
+                try
+                {
+                    await this.SendHeartbeatsCoreAsync(cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    command.Completion?.TrySetResult();
+                }
+
                 break;
             case CommandKind.Unregister:
                 await this.PostJsonAsync(UnregisterPath, command.Unregister!, cancellationToken).ConfigureAwait(false);
@@ -302,37 +342,68 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         }
     }
 
-    private async Task SendRegisterAsync(ConnectServerRegisterRequest request, CancellationToken cancellationToken)
+    private async Task SendRegisterAsync(ConnectServerRegisterRequest request, long generation, CancellationToken cancellationToken)
     {
+        if (!this._servers.TryGetValue(request.ServerId, out var before) || before.Generation != generation)
+        {
+            return;
+        }
+
         var status = await this.PostJsonAsync(RegisterPath, request, cancellationToken).ConfigureAwait(false);
         var succeeded = status is { } code && (int)code >= 200 && (int)code < 300;
-        if (this._servers.TryGetValue(request.ServerId, out var current))
+        while (this._servers.TryGetValue(request.ServerId, out var current) && current.Generation == generation)
         {
-            this._servers[request.ServerId] = current with { NeedsRegistration = !succeeded };
+            if (this._servers.TryUpdate(request.ServerId, current with { NeedsRegistration = !succeeded }, current))
+            {
+                break;
+            }
         }
     }
 
-    private async Task SendHeartbeatAsync(ConnectServerHeartbeatRequest request, CancellationToken cancellationToken)
+    private async Task SendHeartbeatAsync(ConnectServerHeartbeatRequest request, long generation, CancellationToken cancellationToken)
     {
-        if (this._servers.TryGetValue(request.ServerId, out var current) && current.NeedsRegistration)
+        if (!this._servers.TryGetValue(request.ServerId, out var current) || current.Generation != generation)
         {
-            await this.SendRegisterAsync(current.RegisterRequest with
-            {
-                CurrentConnections = request.CurrentConnections,
-                MaximumConnections = request.MaximumConnections ?? current.MaximumConnections,
-            }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (current.NeedsRegistration)
+        {
+            await this.SendRegisterAsync(
+                current.RegisterRequest with
+                {
+                    CurrentConnections = request.CurrentConnections,
+                    MaximumConnections = request.MaximumConnections ?? current.MaximumConnections,
+                },
+                generation,
+                cancellationToken).ConfigureAwait(false);
             return;
         }
 
         var status = await this.PostJsonAsync(HeartbeatPath, request, cancellationToken).ConfigureAwait(false);
-        if (status == HttpStatusCode.NotFound && this._servers.TryGetValue(request.ServerId, out var missing))
+        if (status == HttpStatusCode.NotFound)
         {
-            this._servers[request.ServerId] = missing with { NeedsRegistration = true };
-            await this.SendRegisterAsync(missing.RegisterRequest with
+            RegisteredServerState? missing = null;
+            while (this._servers.TryGetValue(request.ServerId, out var candidate) && candidate.Generation == generation)
             {
-                CurrentConnections = missing.CurrentConnections,
-                MaximumConnections = missing.MaximumConnections,
-            }, cancellationToken).ConfigureAwait(false);
+                if (this._servers.TryUpdate(request.ServerId, candidate with { NeedsRegistration = true }, candidate))
+                {
+                    missing = candidate;
+                    break;
+                }
+            }
+
+            if (missing is not null)
+            {
+                await this.SendRegisterAsync(
+                    missing.RegisterRequest with
+                    {
+                        CurrentConnections = missing.CurrentConnections,
+                        MaximumConnections = missing.MaximumConnections,
+                    },
+                    generation,
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -390,6 +461,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     {
         Register,
         Heartbeat,
+        HeartbeatSweep,
         Unregister,
     }
 
@@ -398,18 +470,27 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         int CurrentConnections,
         int MaximumConnections,
         ConnectServerRegisterRequest RegisterRequest,
-        bool NeedsRegistration);
+        bool NeedsRegistration,
+        long Generation);
 
     private sealed record ObserverCommand(
         CommandKind Kind,
         ConnectServerRegisterRequest? Register = null,
         ConnectServerHeartbeatRequest? Heartbeat = null,
-        ConnectServerUnregisterRequest? Unregister = null)
+        ConnectServerUnregisterRequest? Unregister = null,
+        long Generation = 0,
+        TaskCompletionSource? Completion = null)
     {
-        public static ObserverCommand ForRegister(ConnectServerRegisterRequest request) => new(CommandKind.Register, Register: request);
+        public static ObserverCommand ForRegister(ConnectServerRegisterRequest request, long generation)
+            => new(CommandKind.Register, Register: request, Generation: generation);
 
-        public static ObserverCommand ForHeartbeat(ConnectServerHeartbeatRequest request) => new(CommandKind.Heartbeat, Heartbeat: request);
+        public static ObserverCommand ForHeartbeat(ConnectServerHeartbeatRequest request, long generation)
+            => new(CommandKind.Heartbeat, Heartbeat: request, Generation: generation);
 
-        public static ObserverCommand ForUnregister(ConnectServerUnregisterRequest request) => new(CommandKind.Unregister, Unregister: request);
+        public static ObserverCommand ForHeartbeatSweep(TaskCompletionSource completion)
+            => new(CommandKind.HeartbeatSweep, Completion: completion);
+
+        public static ObserverCommand ForUnregister(ConnectServerUnregisterRequest request)
+            => new(CommandKind.Unregister, Unregister: request);
     }
 }

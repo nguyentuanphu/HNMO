@@ -237,9 +237,10 @@ public sealed class WebsiteMarketController(
                 {
                     if (coordinatedResult == SharedCoinCommitOutcome.Uncertain)
                     {
+                        engine.RecordPendingPurchase(attemptId, account.LoginName, claim, now);
                         finalized = true;
                         logger.LogCritical(
-                            "RECONCILIATION REQUIRED — Item Market (website): coordinated buyer debit returned Uncertain for {Buyer}, listing {ListingId}, attempt {AttemptId}; keeping listing reserved until recovery completes.",
+                            "RECONCILIATION REQUIRED — Item Market (website): coordinated buyer debit returned Uncertain for {Buyer}, listing {ListingId}, attempt {AttemptId}; persisted pending-purchase record and keeping listing reserved until recovery completes.",
                             account.LoginName,
                             listing.Id,
                             attemptId);

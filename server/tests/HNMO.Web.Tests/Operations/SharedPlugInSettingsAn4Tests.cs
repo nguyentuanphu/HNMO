@@ -399,6 +399,171 @@ public sealed class SharedPlugInSettingsAn4Tests
         });
     }
 
+    /// <summary>
+    /// Verifies <see cref="SharedPlugInSettingsAccess.EnsureWriteAllowed"/> rejects writes on split-DB realms even without <see cref="HnmoHostMode.Realm"/>,
+    /// while permitting <see cref="HnmoHostMode.Shared"/>.
+    /// </summary>
+    [Test]
+    public void EnsureWriteAllowedBlocksSplitRealmEvenWhenHostModeIsAllInOne()
+    {
+        var sharedId = typeof(GameNamePlugIn).GUID;
+        Assert.Multiple(() =>
+        {
+            var ex = Assert.Throws<AdminOperationException>(() =>
+                SharedPlugInSettingsAccess.EnsureWriteAllowed(sharedId, HnmoHostMode.AllInOne, usesSeparateSharedDatabaseOverride: true));
+            Assert.That(ex!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+
+            Assert.DoesNotThrow(() =>
+                SharedPlugInSettingsAccess.EnsureWriteAllowed(sharedId, HnmoHostMode.Shared, usesSeparateSharedDatabaseOverride: true));
+            Assert.DoesNotThrow(() =>
+                SharedPlugInSettingsAccess.EnsureWriteAllowed(sharedId, HnmoHostMode.AllInOne, usesSeparateSharedDatabaseOverride: false));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="SetupWizardBrandAdapter"/> enforces <see cref="SharedPlugInSettingsAccess.EnsureWriteAllowed"/>
+    /// and upserts the shared store when saving without an existing local row.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SetupWizardBrandAdapterEnforcesPolicyAndUpsertsSharedStoreAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var realmAdapter = new SetupWizardBrandAdapter(
+            persistence,
+            dataSource.Object,
+            pluginOperations: null,
+            logger: NullLogger<SetupWizardBrandAdapter>.Instance,
+            writeSettings: new AdminWriteSettings { HostMode = HnmoHostMode.Realm });
+        var realmErrors = await realmAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Blocked MU" }, isVi: false).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(realmErrors, Is.Not.Empty);
+            Assert.That(gameConfig.PlugInConfigurations, Is.Empty);
+        });
+
+        var sharedAdapter = new SetupWizardBrandAdapter(
+            persistence,
+            dataSource.Object,
+            pluginOperations: null,
+            logger: NullLogger<SetupWizardBrandAdapter>.Instance,
+            writeSettings: new AdminWriteSettings { HostMode = HnmoHostMode.Shared });
+        var sharedErrors = await sharedAdapter.SaveAsync(new SetupWizardBrandDraft { Name = "Brand Shared MU" }, isVi: false).ConfigureAwait(false);
+        var stored = await shared.GetAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(sharedErrors, Is.Empty);
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.CustomConfiguration, Does.Contain("Brand Shared MU"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PluginWriteOperations"/> commits local <see cref="PlugInConfiguration"/> before upserting the shared store.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PluginWriteOperationsCommitsLocalBeforeSharedUpsertAsync()
+    {
+        var failingShared = new Mock<ISharedPlugInSettingsStore>();
+        failingShared.Setup(s => s.GetAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync((SharedPlugInSettingRecord?)null);
+        failingShared.Setup(s => s.UpsertAsync(It.IsAny<SharedPlugInSettingRecord>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("shared DB unavailable"));
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(failingShared.Object);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        PlugInConfiguration localRow;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            localRow = setup.CreateNew<PlugInConfiguration>();
+            localRow.TypeId = typeof(GameNamePlugIn).GUID;
+            localRow.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(localRow);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Shared);
+        var preview = await writes.SetActiveAsync(typeof(GameNamePlugIn).GUID, false, false, null, default).ConfigureAwait(false);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await writes.SetActiveAsync(typeof(GameNamePlugIn).GUID, false, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false));
+        Assert.That(localRow.IsActive, Is.False, "Local commit must happen before shared upsert so callers can reconcile cleanly.");
+    }
+
+    /// <summary>
+    /// Verifies <see cref="SharedPersistenceResolver.Resolve"/> reports <see cref="ISharedPersistenceContextProvider.IsSeparateDatabase"/> as false when wrapping realm persistence.
+    /// </summary>
+    [Test]
+    public void SharedPersistenceResolverAdapterReportsIsSeparateDatabaseFalseForRealmFallback()
+    {
+        var previous = SharedAccountStore.Current;
+        SharedAccountStore.Current = null;
+        try
+        {
+            var realm = new InMemoryPersistenceContextProvider();
+            var resolved = SharedPersistenceResolver.Resolve(realm);
+            Assert.Multiple(() =>
+            {
+                Assert.That(resolved.IsSeparateDatabase, Is.False);
+                Assert.That(SharedPersistenceResolver.IsSeparateProvider(realm, resolved), Is.False);
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previous;
+        }
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PlugInController.GetAsync"/> surfaces shared plug-in rows even when no local <see cref="PlugInConfiguration"/> row exists.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlugInControllerIncludesSharedRowsMissingLocalEntityAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(GameNamePlugIn).GUID,
+            true,
+            JsonSerializer.Serialize(new GameNameConfiguration { Name = "Synthetic MU" }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Shared);
+        var controller = new PlugInController(dataSource.Object, Mock.Of<IModalService>(), persistence, writes, Mock.Of<IToastService>());
+
+        var list = await controller.GetAsync(0, 50).ConfigureAwait(false);
+        Assert.That(list.Any(x => x.TypeId == typeof(GameNamePlugIn).GUID && x.IsActive), Is.True);
+    }
+
     private static PluginWriteOperations CreateWriteOperations(
         IPersistenceContextProvider persistence,
         IDataSource<GameConfiguration> dataSource,

@@ -15,6 +15,9 @@ public sealed class MarketStoreData
     /// <summary>Gets or sets active escrowed listings.</summary>
     public List<MarketListing> Listings { get; set; } = [];
 
+    /// <summary>Gets or sets claimed purchases awaiting payment reconciliation after an uncertain outcome.</summary>
+    public List<MarketPendingPurchase> PendingPurchases { get; set; } = [];
+
     /// <summary>Gets or sets items awaiting in-game bag delivery.</summary>
     public List<MarketPendingDelivery> PendingDeliveries { get; set; } = [];
 
