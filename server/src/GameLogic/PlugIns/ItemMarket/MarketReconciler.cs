@@ -145,8 +145,13 @@ public static class MarketReconciler
                     completed++;
                     logger.LogInformation("Market: completed owed seller coin payout {PayoutId} ({Amount} {Coin}) for {Seller}.", payout.Id, payout.NetAmount, payout.CoinType, payout.SellerLogin);
                 }
-                else if (result != CoinGrantResult.Invalid)
+                else
                 {
+                    if (result == CoinGrantResult.Invalid)
+                    {
+                        logger.LogError("Market: owed seller coin payout {PayoutId} ({Amount} {Coin}) for {Seller} returned Invalid; check the payout record.", payout.Id, payout.NetAmount, payout.CoinType, payout.SellerLogin);
+                    }
+
                     engine.MarkCoinPayoutAttempt(payout.Id, now, result.ToString());
                 }
             }

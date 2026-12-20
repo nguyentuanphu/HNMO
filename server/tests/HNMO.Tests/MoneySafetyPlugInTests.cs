@@ -329,6 +329,136 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(giftPlugIn.GetEngine().Owed(player.SelectedCharacter.Id.ToString()), Is.Empty);
     }
 
+    /// <summary>Audit 5: GiftCodeRewards defers GiftItemRegistry writes until commit succeeds, uses a deterministic payload hash, and does not treat Conflict as Given.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GiftCodeRewards_CommitFailureLeavesNoOrphanedGiftTagAndUsesDeterministicPayloadHashAsync()
+    {
+        var countingStore = new CountingGiftItemStore();
+        GiftItemRegistry.Configure(countingStore);
+        try
+        {
+            var context = GameContextTestHelper.CreateGameContext([]);
+            var bless = new BasicModel.ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsActive = true };
+            context.Configuration.Items.Add(bless);
+            var player = await CreateOnlinePlayerAsync(context, "giftp", "GiftHero", zen: 100).ConfigureAwait(false);
+            var reward = new GiftCodeOwedReward
+            {
+                Reference = "giftcode:det1:a:giftp:goods",
+                CodeId = "det1",
+                Code = "DETCODE",
+                Zen = 2500,
+                IsGiftCode = true,
+                Bound = true,
+                Items = [new GiftCodeItem { Group = 14, Number = 13, Count = 1 }],
+            };
+
+            string? hash1 = null;
+            var refused = await GiftCodeRewards.GiveGoodsOnceAsync(player, reward, (_, req) =>
+            {
+                hash1 = req.PayloadHash;
+                return ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused);
+            }).ConfigureAwait(false);
+            Assert.That(refused, Is.EqualTo(GiveOutcome.NotGiven));
+            Assert.That(countingStore.UpsertCount, Is.EqualTo(0));
+            Assert.That(player.Money, Is.EqualTo(100));
+            Assert.That(player.Inventory!.Items.Count(i => i.Definition == bless), Is.Zero);
+
+            string? hash2 = null;
+            var conflict = await GiftCodeRewards.GiveGoodsOnceAsync(player, reward, (_, req) =>
+            {
+                hash2 = req.PayloadHash;
+                return ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Conflict);
+            }).ConfigureAwait(false);
+            Assert.That(conflict, Is.EqualTo(GiveOutcome.NotGiven));
+            Assert.That(hash2, Is.EqualTo(hash1));
+            Assert.That(countingStore.UpsertCount, Is.EqualTo(0));
+            Assert.That(player.Money, Is.EqualTo(100));
+            Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.Zero);
+
+            var committed = await GiftCodeRewards.GiveGoodsOnceAsync(player, reward, async (p, req) =>
+            {
+                Assert.That(req.PayloadHash, Is.EqualTo(hash1));
+                return await p.PersistenceContext.SaveChangesWithAssetOperationAsync(req).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            Assert.That(committed, Is.EqualTo(GiveOutcome.Given));
+            Assert.That(countingStore.UpsertCount, Is.EqualTo(1));
+            var item = player.Inventory.Items.Single(i => i.Definition == bless);
+            Assert.That(GiftItemRegistry.IsBound(item.Serial), Is.True);
+        }
+        finally
+        {
+            GiftItemRegistry.ResetForTests();
+        }
+    }
+
+    /// <summary>Audit 6: MarketReconciler logs an error and marks the retry attempt on CoinGrantResult.Invalid.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketReconciler_InvalidCoinPayoutLogsAndMarksAttemptAsync()
+    {
+        var stateFile = Path.Combine(this._dir, "mkt-invalid.json");
+        var cfg = new MarketConfiguration { FileName = stateFile, AllowWCoinC = true };
+        var context = GameContextTestHelper.CreateGameContext([]);
+        var engine = new MarketEngine(cfg, MarketStore.Open(stateFile), enabled: true);
+        engine.Store.Mutate(d =>
+        {
+            d.PendingCoinPayouts.Add(new MarketPendingCoinPayout
+            {
+                Id = "coin:invalid1",
+                ListingId = "invalid1",
+                SellerLogin = "seller1",
+                CoinType = CashShopCoinType.WCoinC,
+                NetAmount = 0,
+                GrantReference = "market:invalid1",
+                CreatedAtUtc = DateTime.UtcNow,
+            });
+            return (true, true);
+        });
+
+        var logger = new CapturingLogger();
+        var completed = await MarketReconciler.ReconcileCoinPayoutsInGameAsync(engine, context, logger).ConfigureAwait(false);
+
+        Assert.That(completed, Is.EqualTo(0));
+        var payout = engine.PeekPendingCoinPayouts().Single();
+        Assert.That(payout.Attempts, Is.EqualTo(1));
+        Assert.That(payout.LastError, Is.EqualTo(nameof(HNMO.GameLogic.PlugIns.Missions.CoinGrantResult.Invalid)));
+        Assert.That(logger.ErrorMessages, Is.Not.Empty);
+    }
+
+    private sealed class CountingGiftItemStore : IGiftItemStore
+    {
+        private readonly Dictionary<Guid, GiftItemTag> _tags = [];
+
+        public int UpsertCount { get; private set; }
+
+        public void Upsert(GiftItemTag tag)
+        {
+            this.UpsertCount++;
+            this._tags[tag.Serial] = tag;
+        }
+
+        public GiftItemTag? TryGet(Guid serial) => this._tags.GetValueOrDefault(serial);
+    }
+
+    private sealed class CapturingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public List<string> ErrorMessages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= Microsoft.Extensions.Logging.LogLevel.Error)
+            {
+                this.ErrorMessages.Add(formatter(state, exception));
+            }
+        }
+    }
+
     private static IGameContext CreateGameContextWithProvider(IPersistenceContextProvider provider, IEnumerable<PlugInConfiguration> configs)
     {
         var setup = provider.CreateNewContext();

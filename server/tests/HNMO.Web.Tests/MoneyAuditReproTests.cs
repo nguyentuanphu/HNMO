@@ -397,6 +397,272 @@ public sealed class MoneyAuditReproTests
         Assert.That(statusDocB.RootElement.GetProperty("topUps").GetArrayLength(), Is.EqualTo(1));
     }
 
+    /// <summary>Audit 1: RecordMilestoneAsync handles duplicate TopUpMilestonesPlugIn configs and malformed JSON without throwing post-credit.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task RecordMilestoneToleratesDuplicateConfigsAndMalformedJsonAsync()
+    {
+        using (var ctx = this._database.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var first = ctx.CreateNew<PlugInConfiguration>();
+            first.TypeId = typeof(TopUpMilestonesPlugIn).GUID;
+            first.IsActive = true;
+            first.CustomConfiguration = "{malformed-json";
+            var second = ctx.CreateNew<PlugInConfiguration>();
+            second.TypeId = typeof(TopUpMilestonesPlugIn).GUID;
+            second.IsActive = true;
+            second.CustomConfiguration = "{}";
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var svc = new BankTopUpService(this._wallet, NullLogger<BankTopUpService>.Instance, this._store, this._database);
+        var res = await svc.CreditAsync(new BankTransfer("casso", "7001", "FTMSDUP1", 50_000, "HNMO buyer", "0123456789", "VND"), this._config).ConfigureAwait(false);
+        Assert.That(res, Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Audit 2: A same-provider retry with a different ProviderId and missing BankReference never double-credits a pending top-up.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SameProviderRetryWithoutBankReferenceDoesNotDoubleCreditAsync()
+    {
+        var (_, p1) = await this._service.CreatePendingAsync("buyer", 50_000, "970436", "0123456789", this._config, "11111111111111111111111111111111").ConfigureAwait(false);
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "101", null, 50_000, p1!.Code, "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "102", null, 50_000, p1.Code, "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "103", "FT103", 50_000, p1.Code, "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+
+        var (_, p2) = await this._service.CreatePendingAsync("other", 50_000, "970436", "0123456789", this._config, "22222222222222222222222222222222").ConfigureAwait(false);
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "201", "FT201", 50_000, p2!.Code, "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "202", null, 50_000, p2.Code, "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That((await this._wallet.GetSummaryAsync("other").ConfigureAwait(false))!.Grants, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Audit 3: DismissParked serializes on StoreGates with ResolveParkedAsync so a concurrent credit is reported as AlreadyCredited, never Rejected.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DismissParkedWaitsForConcurrentResolveParkedAndReportsAlreadyCreditedAsync()
+    {
+        var enteredSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSave = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gatedDb = GatedPersistenceProxy.Wrap(this._database, enteredSave, releaseSave);
+        var source = new Mock<IDataSource<GameConfiguration>>();
+        source.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new GameConfiguration());
+        var gatedWallet = new CashShopCoinService(gatedDb, source.Object);
+        var gatedService = new BankTopUpService(gatedWallet, NullLogger<BankTopUpService>.Instance, this._store);
+
+        Assert.That(await gatedService.CreditAsync(new BankTransfer("casso", "301", "FTRACE1", 50_000, "HNMO missing", "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.AccountNotFound));
+        var parked = this._store.Parked().Single(p => p.TransactionReference == "topup:bank:FTRACE1");
+
+        var resolveTask = gatedService.ResolveParkedAsync(parked.Id, "buyer", this._config, "admin").AsTask();
+        await enteredSave.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        var dismissTask = Task.Run(() => gatedService.DismissParked(parked.Id, "admin2"));
+        Assert.That(dismissTask.Wait(TimeSpan.FromMilliseconds(150)), Is.False, "DismissParked must wait for ResolveParkedAsync's StoreGates lock.");
+
+        releaseSave.SetResult();
+        var resolveResult = await resolveTask.ConfigureAwait(false);
+        var dismissResult = await dismissTask.ConfigureAwait(false);
+
+        Assert.That(resolveResult, Is.EqualTo(BankTopUpResult.Credited));
+        Assert.That(dismissResult, Is.EqualTo(BankTopUpResult.AlreadyCredited));
+        Assert.That(this._store.FindParked(parked.Id)!.Status, Is.EqualTo(BankTopUpParkedStatus.Resolved));
+    }
+
+    /// <summary>Audit 4: ParkTransfer deduplicates by normalized bank reference, cross-provider match, and existing non-conflict receipts while preserving ReferenceConflict parking.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task ParkTransferDeduplicatesByBankRefCrossProviderAndReceiptAsync()
+    {
+        var now = DateTime.UtcNow;
+        this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "casso",
+            ProviderId = "401",
+            BankReference = null,
+            TransactionReference = "topup:casso:401",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "HNMO nobody",
+            Reason = nameof(BankTopUpResult.AccountNotFound),
+            CreatedUtc = now,
+        });
+        this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "sepay",
+            ProviderId = "402",
+            BankReference = "FTPARK1",
+            TransactionReference = "topup:bank:FTPARK1",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "hnmo  nobody",
+            Reason = nameof(BankTopUpResult.AccountNotFound),
+            CreatedUtc = now.AddMinutes(1),
+        });
+        this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "casso",
+            ProviderId = "403",
+            BankReference = "ftpark1",
+            TransactionReference = "topup:casso:403",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "other text",
+            Reason = nameof(BankTopUpResult.AccountNotFound),
+            CreatedUtc = now.AddMinutes(2),
+        });
+        Assert.That(this._store.Parked(), Has.Count.EqualTo(1));
+
+        // Credited receipt prevents parking a duplicate non-conflict transfer.
+        Assert.That(await this._service.CreditAsync(new BankTransfer("casso", "501", "FTCRED1", 50_000, "HNMO buyer", "0123456789", "VND"), this._config).ConfigureAwait(false), Is.EqualTo(BankTopUpResult.Credited));
+        var skipped = this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "sepay",
+            ProviderId = "502",
+            BankReference = "FTCRED1",
+            TransactionReference = "topup:bank:FTCRED1",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "HNMO buyer",
+            Reason = nameof(BankTopUpResult.AccountNotFound),
+            CreatedUtc = now.AddMinutes(3),
+        });
+        Assert.That(skipped.Status, Is.EqualTo(BankTopUpParkedStatus.Resolved));
+        Assert.That(this._store.Parked(), Has.Count.EqualTo(1));
+
+        // ReferenceConflict must still park once even when a matching receipt exists.
+        this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "casso",
+            ProviderId = "601",
+            BankReference = "FTCRED1",
+            TransactionReference = "topup:bank:FTCRED1",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "HNMO other",
+            Reason = nameof(BankTopUpResult.ReferenceConflict),
+            CreatedUtc = now.AddMinutes(4),
+        });
+        this._store.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = "sepay",
+            ProviderId = "602",
+            BankReference = "ftcred1",
+            TransactionReference = "topup:sepay:602",
+            AmountVnd = 50_000,
+            Currency = "VND",
+            RecipientAccount = "0123456789",
+            Message = "HNMO other",
+            Reason = nameof(BankTopUpResult.ReferenceConflict),
+            CreatedUtc = now.AddMinutes(4),
+        });
+        Assert.That(this._store.Parked().Count(p => p.Reason == nameof(BankTopUpResult.ReferenceConflict)), Is.EqualTo(1));
+    }
+
+    /// <summary>Audit 6: Unverified pending refs are indexed by AddPendingTransactionReference and FindReceipt, Rejected cannot revert to Pending, and future receipts do not cross-provider match.</summary>
+    [Test]
+    public void PendingStoreHandlesUnverifiedRefsInvalidTransitionAndFutureReceiptBound()
+    {
+        var now = new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc);
+        var (unverified, _) = this._store.Create("ghost", 50_000, 500, this._config.Accounts[0], "HNMO", "33333333333333333333333333333333", now, unverified: true);
+        Assert.That(this._store.Finish(unverified!.Id, BankTopUpPendingStatus.Credited, "casso", 50_000, now, "topup:bank:FTUNV1"), Is.EqualTo(BankTopUpPendingStatus.Pending));
+        this._store.AddPendingTransactionReference(unverified.Id, "topup:sepay:99");
+        Assert.That(this._store.FindReceipt("topup:sepay:99")?.PendingId, Is.EqualTo(unverified.Id));
+
+        var (pending, _) = this._store.Create("buyer", 50_000, 500, this._config.Accounts[0], "HNMO", "44444444444444444444444444444444", now, unverified: false);
+        Assert.That(this._store.Finish(pending!.Id, BankTopUpPendingStatus.Rejected, "admin", null, now), Is.EqualTo(BankTopUpPendingStatus.Pending));
+        Assert.That(this._store.Finish(pending.Id, BankTopUpPendingStatus.Pending, "admin", null, now.AddMinutes(1)), Is.EqualTo(BankTopUpPendingStatus.Rejected));
+        Assert.That(this._store.Find(pending.Id)!.Status, Is.EqualTo(BankTopUpPendingStatus.Rejected));
+
+        this._store.RecordReceipt(new BankTopUpTransferReceipt
+        {
+            GrantReference = "topup:bank:FTFUTURE",
+            References = ["topup:bank:FTFUTURE"],
+            Provider = "casso",
+            HasBankReference = false,
+            Login = "buyer",
+            AmountVnd = 50_000,
+            RecipientAccount = "0123456789",
+            NormalizedMessage = "hnmo buyer future",
+            CreditedUtc = now.AddMinutes(5),
+        });
+        Assert.That(this._store.FindRecentCrossProviderMatch("sepay", 50_000, "0123456789", "hnmo buyer future", incomingHasBankReference: true, now), Is.Null);
+        Assert.That(this._store.FindRecentCrossProviderMatch("sepay", 50_000, "0123456789", "hnmo buyer future", incomingHasBankReference: true, now.AddMinutes(5)), Is.Not.Null);
+    }
+
+    /// <summary>Proxy pausing <see cref="IContext.SaveChangesAsync"/> to test <see cref="BankTopUpService.DismissParked"/> concurrency.</summary>
+    public class GatedPersistenceProxy : System.Reflection.DispatchProxy
+    {
+        private IPersistenceContextProvider _inner = null!;
+        private TaskCompletionSource _entered = null!;
+        private TaskCompletionSource _release = null!;
+
+        /// <summary>Wraps a persistence provider so player saves pause between <paramref name="entered"/> and <paramref name="release"/>.</summary>
+        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, TaskCompletionSource entered, TaskCompletionSource release)
+        {
+            var proxy = Create<IPersistenceContextProvider, GatedPersistenceProxy>();
+            var self = (GatedPersistenceProxy)(object)proxy;
+            self._inner = inner;
+            self._entered = entered;
+            self._release = release;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = targetMethod!.Invoke(this._inner, args);
+            if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext) && result is IPlayerContext playerCtx)
+            {
+                return GatedPlayerContextProxy.Wrap(playerCtx, this._entered, this._release);
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>Proxy pausing <see cref="IContext.SaveChangesAsync"/> on a player context.</summary>
+    public class GatedPlayerContextProxy : System.Reflection.DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private TaskCompletionSource _entered = null!;
+        private TaskCompletionSource _release = null!;
+
+        /// <summary>Wraps an <see cref="IPlayerContext"/> with a pause gate on save.</summary>
+        public static IPlayerContext Wrap(IPlayerContext inner, TaskCompletionSource entered, TaskCompletionSource release)
+        {
+            var proxy = Create<IPlayerContext, GatedPlayerContextProxy>();
+            var self = (GatedPlayerContextProxy)(object)proxy;
+            self._inner = inner;
+            self._entered = entered;
+            self._release = release;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IContext.SaveChangesAsync))
+            {
+                return this.SaveWithGateAsync(targetMethod, args);
+            }
+
+            return targetMethod!.Invoke(this._inner, args);
+        }
+
+        private async ValueTask<bool> SaveWithGateAsync(System.Reflection.MethodInfo targetMethod, object?[]? args)
+        {
+            this._entered.TrySetResult();
+            await this._release.Task.ConfigureAwait(false);
+            return await ((ValueTask<bool>)targetMethod.Invoke(this._inner, args)!).ConfigureAwait(false);
+        }
+    }
+
     private TopUpController CreateController(bool active, BankTopUpConfiguration cfg, string? token = CassoToken, (bool Active, EscrowConfiguration Config)? escrow = null)
     {
         cfg.CassoSecureToken = token ?? string.Empty;

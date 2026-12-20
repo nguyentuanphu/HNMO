@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -405,18 +406,36 @@ public class BankTopUpService
     /// <returns><see cref="BankTopUpResult.Rejected"/> if dismissed, <see cref="BankTopUpResult.NotFound"/> if missing, or <see cref="BankTopUpResult.AlreadyCredited"/> if already resolved.</returns>
     public BankTopUpResult DismissParked(string parkedId, string dismissedBy)
     {
-        if (this.Pending.FindParked(parkedId) is not { } parked)
+        var gate = StoreGates.GetOrAdd(this.Pending.StoreKey, static _ => new SemaphoreSlim(1, 1));
+        gate.Wait();
+        try
         {
-            return BankTopUpResult.NotFound;
-        }
+            if (this.Pending.FindParked(parkedId) is not { } parked)
+            {
+                return BankTopUpResult.NotFound;
+            }
 
-        if (parked.Status == BankTopUpParkedStatus.Resolved)
+            if (parked.Status == BankTopUpParkedStatus.Resolved)
+            {
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            if (this.Pending.DismissParked(parkedId, dismissedBy, DateTime.UtcNow))
+            {
+                return BankTopUpResult.Rejected;
+            }
+
+            return this.Pending.FindParked(parkedId) switch
+            {
+                null => BankTopUpResult.NotFound,
+                { Status: BankTopUpParkedStatus.Resolved } => BankTopUpResult.AlreadyCredited,
+                _ => BankTopUpResult.Rejected,
+            };
+        }
+        finally
         {
-            return BankTopUpResult.AlreadyCredited;
+            gate.Release();
         }
-
-        this.Pending.DismissParked(parkedId, dismissedBy, DateTime.UtcNow);
-        return BankTopUpResult.Rejected;
     }
 
     private static string ProviderReferenceOf(BankTransfer transfer) =>
@@ -640,7 +659,13 @@ public class BankTopUpService
         {
             using var context = this._persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
             var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-            var saved = configs.SingleOrDefault(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID);
+            var matchingConfigs = configs.Where(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID).ToList();
+            if (matchingConfigs.Count > 1)
+            {
+                this._logger.LogWarning("Found {Count} PlugInConfiguration entries for TopUpMilestonesPlugIn; using the first one.", matchingConfigs.Count);
+            }
+
+            var saved = matchingConfigs.FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(saved?.CustomConfiguration))
             {
                 try
@@ -652,10 +677,17 @@ public class BankTopUpService
                 }
                 catch
                 {
-                    if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
-                        && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                    try
                     {
-                        milestoneCfg.FileName = customFile;
+                        if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
+                            && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                        {
+                            milestoneCfg.FileName = customFile;
+                        }
+                    }
+                    catch (Exception parseEx) when (parseEx is JsonException or InvalidOperationException or FormatException)
+                    {
+                        this._logger.LogWarning(parseEx, "Ignoring malformed TopUpMilestonesPlugIn configuration; using default milestone store.");
                     }
                 }
             }
@@ -767,14 +799,11 @@ public class BankTopUpService
 
             var currentIsBankRef = current.TransactionReference.StartsWith("topup:bank:", StringComparison.Ordinal);
             var incomingIsBankRef = transactionReference.StartsWith("topup:bank:", StringComparison.Ordinal);
-            var differentProvider = transfer is not null
-                && !string.IsNullOrWhiteSpace(current.DoneBy)
-                && !string.Equals(current.DoneBy, transfer.Provider, StringComparison.OrdinalIgnoreCase);
 
-            // When both Casso and SePay report the same pending top-up and at least one lacks a bank reference,
-            // treat the second provider's report for the same amount as AlreadyCredited (never double-credit).
+            // When at least one report for an already-credited pending top-up lacks a bank reference
+            // and the amount matches (dual-provider report or same-provider retry with a new provider id),
+            // treat the second report as AlreadyCredited so we never double-credit.
             if ((!currentIsBankRef || !incomingIsBankRef)
-                && differentProvider
                 && amountVnd == (current.ReceivedVnd ?? current.AmountVnd))
             {
                 this.Pending.AddPendingTransactionReference(current.Id, transactionReference);

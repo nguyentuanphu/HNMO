@@ -341,6 +341,29 @@ public sealed class MarketAndGiftCodeSafetyTests
         Assert.That(await checkRealm.GetCashShopCoinGrantByReferenceAsync("giftcode:s9code:a:ann").ConfigureAwait(false), Is.Null);
     }
 
+    /// <summary>Audit 1: Startup reconciliation ignores malformed MarketPlugIn JSON instead of throwing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketStartupReconciliationServiceToleratesMalformedMarketConfigJsonAsync()
+    {
+        var realmDb = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        using (var plugCtx = realmDb.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.CustomConfiguration = "{not-valid-json";
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var service = new MarketStartupReconciliationService(NullLogger<MarketStartupReconciliationService>.Instance, realmDb, configSource.Object);
+
+        Assert.DoesNotThrowAsync(async () => await service.StartAsync(CancellationToken.None).ConfigureAwait(false));
+    }
+
     private sealed class TestSharedPersistenceProvider(InMemoryPersistenceContextProvider inner) : ISharedPersistenceContextProvider
     {
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);

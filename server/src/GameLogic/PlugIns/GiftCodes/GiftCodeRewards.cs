@@ -118,8 +118,8 @@ public static class GiftCodeRewards
     /// <param name="player">The player.</param>
     /// <param name="reward">The reward.</param>
     /// <returns><c>true</c>, if it was given; <c>false</c>, if it didn't fit (nothing was given).</returns>
-    public static ValueTask<bool> GiveGoodsAsync(Player player, GiftCodeOwedReward reward)
-        => GiveGoodsCoreAsync(player, reward, recordAudit: true);
+    public static async ValueTask<bool> GiveGoodsAsync(Player player, GiftCodeOwedReward reward)
+        => (await GiveGoodsCoreAsync(player, reward, recordAudit: true, deferCommitEffects: false).ConfigureAwait(false)).Success;
 
     /// <summary>
     /// Delivers a gift code's owed items and Zen under <see cref="Player.RunPersistenceExclusiveAsync"/> and
@@ -159,14 +159,14 @@ public static class GiftCodeRewards
                 return GiveOutcome.Given;
             }
 
-            var itemsBefore = player.Inventory.Items.ToHashSet();
             var moneyBefore = player.Money;
-            if (!await GiveGoodsCoreAsync(player, reward, recordAudit: false).ConfigureAwait(false))
+            var staged = await GiveGoodsCoreAsync(player, reward, recordAudit: false, deferCommitEffects: true).ConfigureAwait(false);
+            if (!staged.Success)
             {
                 return GiveOutcome.NotGiven;
             }
 
-            var payload = $"giftcode-goods|{scope}|{reward.Zen}|{reward.Items.Sum(i => i.Count)}|{Guid.NewGuid():N}";
+            var payload = BuildDeterministicPayload(scope, reward);
             var request = new AssetOperationRequest(
                 operationId,
                 accountId,
@@ -179,27 +179,12 @@ public static class GiftCodeRewards
                 ? await commit(player, request).ConfigureAwait(false)
                 : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
 
-            var givenItems = player.Inventory.Items.Where(i => !itemsBefore.Contains(i)).ToList();
+            var givenItems = staged.AddedItems;
             var givenZen = Math.Max(0, player.Money - moneyBefore);
 
             if (status == AssetCommitStatus.Committed)
             {
-                if (reward.IsGiftCode)
-                {
-                    GiftCodeClaimAudit.Record(new GiftCodeClaim(
-                        reward.Reference,
-                        reward.Code,
-                        reward.GrantedBy,
-                        reward.Reason,
-                        player.Account?.LoginName ?? string.Empty,
-                        player.SelectedCharacter?.Name,
-                        givenItems.Count,
-                        0,
-                        DateTime.UtcNow,
-                        null,
-                        givenZen));
-                }
-
+                await ApplyCommittedEffectsAsync(player, reward, staged, recordAudit: true).ConfigureAwait(false);
                 return GiveOutcome.Given;
             }
 
@@ -219,7 +204,6 @@ public static class GiftCodeRewards
                 {
                     await player.Inventory.RemoveItemAsync(back).ConfigureAwait(false);
                     await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
-                    await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(back.ItemSlot)).ConfigureAwait(false);
                 }
             }
 
@@ -229,24 +213,106 @@ public static class GiftCodeRewards
                 if (backZen > 0)
                 {
                     player.TryRemoveMoney(backZen);
-                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
                 }
             }
 
-            return status is AssetCommitStatus.AlreadyCommitted or AssetCommitStatus.Conflict
+            if (status == AssetCommitStatus.Conflict)
+            {
+                player.Logger.LogError("Gift codes: asset operation {OperationId} for {Reference} conflicted with a different payload; rolled back without marking delivered.", operationId, reward.Reference);
+                return GiveOutcome.NotGiven;
+            }
+
+            return status == AssetCommitStatus.AlreadyCommitted
                 ? GiveOutcome.Given
                 : GiveOutcome.NotGiven;
         }).ConfigureAwait(false);
     }
 
-    private static async ValueTask<bool> GiveGoodsCoreAsync(Player player, GiftCodeOwedReward reward, bool recordAudit)
+    private static string BuildDeterministicPayload(string scope, GiftCodeOwedReward reward)
+    {
+        var itemsCanonical = string.Join(
+            ",",
+            reward.Items
+                .Where(i => i.Count > 0)
+                .OrderBy(i => i.Group)
+                .ThenBy(i => i.Number)
+                .ThenBy(i => i.Level)
+                .ThenBy(i => i.Durability)
+                .ThenBy(i => i.Skill)
+                .ThenBy(i => i.Luck)
+                .ThenBy(i => i.OptionLevel)
+                .ThenBy(i => i.ExcellentOptions)
+                .ThenBy(i => i.Count)
+                .Select(i => $"{i.Group}:{i.Number}:{i.Level}:{i.Durability}:{(i.Skill ? 1 : 0)}:{(i.Luck ? 1 : 0)}:{i.OptionLevel}:{i.ExcellentOptions}:{i.Count}"));
+        return $"giftcode-goods|{scope}|{reward.Zen}|{itemsCanonical}";
+    }
+
+    private static async ValueTask ApplyCommittedEffectsAsync(Player player, GiftCodeOwedReward reward, StagedGoods staged, bool recordAudit)
+    {
+        foreach (var (_, giftTag) in staged.GiftTags)
+        {
+            GiftItemRegistry.Register(giftTag);
+        }
+
+        // K3: goods made from a bound item (a leftover combine, a mount craft) are bound once delivery is committed.
+        if (staged.Inherited is not null && staged.AddedItems.Count > 0)
+        {
+            HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(staged.Inherited, staged.AddedItems, "BoundReward");
+        }
+
+        if (reward.IsGiftCode)
+        {
+            foreach (var (item, giftTag) in staged.GiftTags)
+            {
+                ItemTraceHelper.RecordGiftOrigin(item, giftTag, player.Account?.LoginName, player.SelectedCharacter?.Name);
+            }
+        }
+        else
+        {
+            foreach (var item in staged.AddedItems)
+            {
+                // K4: goods of other features (Jewel Bank, lucky number, milestones, ...); gift code items got their gift origin above.
+                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Reward, string.IsNullOrEmpty(reward.Reference) ? "Feature reward" : reward.Reference, player);
+            }
+        }
+
+        foreach (var item in staged.AddedItems)
+        {
+            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+        }
+
+        if (reward.Zen > 0)
+        {
+            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
+
+        if (recordAudit && reward.IsGiftCode)
+        {
+            // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
+            GiftCodeClaimAudit.Record(new GiftCodeClaim(
+                reward.Reference,
+                reward.Code,
+                reward.GrantedBy,
+                reward.Reason,
+                player.Account?.LoginName ?? string.Empty,
+                player.SelectedCharacter?.Name,
+                staged.AddedItems.Count,
+                0,
+                DateTime.UtcNow,
+                null,
+                reward.Zen));
+        }
+    }
+
+    private static async ValueTask<StagedGoods> GiveGoodsCoreAsync(Player player, GiftCodeOwedReward reward, bool recordAudit, bool deferCommitEffects)
     {
         if (player.Inventory is not { } inventory)
         {
-            return false;
+            return StagedGoods.Failed;
         }
 
         var added = new List<Item>();
+        var giftTags = new List<(Item Item, GiftItemTag Tag)>();
         var inherited = HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.FindBound(reward.BoundSourceSerial);
         var bound = (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? new HostSettings()).GiftBoundByDefault;
         async ValueTask TakeBackAsync()
@@ -256,6 +322,9 @@ public static class GiftCodeRewards
                 await inventory.RemoveItemAsync(back).ConfigureAwait(false);
                 await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
             }
+
+            added.Clear();
+            giftTags.Clear();
         }
 
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
@@ -271,7 +340,7 @@ public static class GiftCodeRewards
             {
                 player.Logger.LogWarning("Gift codes: the reward item {Group} {Number} is inactive in this realm; delivery refused.", entry.Group, entry.Number);
                 await TakeBackAsync().ConfigureAwait(false);
-                return false;
+                return StagedGoods.Failed;
             }
 
             var level = Math.Min(entry.Level, definition.MaximumItemLevel);
@@ -298,12 +367,10 @@ public static class GiftCodeRewards
                 if (inventory.CheckInvSpace(temporary) is not { } slot)
                 {
                     await TakeBackAsync().ConfigureAwait(false);
-                    return false;
+                    return StagedGoods.Failed;
                 }
 
-                // K3: a gift code's items get their tag before they are in the bag, with the code's own bound choice and
-                // trace (the admin who saved the code and its reason). A code from before K3 has none: the host's
-                // default. Goods that are not a gift code (a Jewel Bank withdrawal, a market purchase) get no tag.
+                // K3: prepare the gift tag (and serial) now, but defer registry/trace writes until staging and DB commit succeed.
                 GiftItemTag? giftTag = null;
                 if (reward.IsGiftCode)
                 {
@@ -316,23 +383,20 @@ public static class GiftCodeRewards
                         GrantedBy: string.IsNullOrWhiteSpace(reward.GrantedBy) ? "GiftCode" : reward.GrantedBy,
                         Reason: string.IsNullOrWhiteSpace(reward.Reason) ? $"Gift code {reward.Code}" : reward.Reason,
                         CreatedAtUtc: DateTimeOffset.UtcNow);
-                    GiftItemRegistry.Register(giftTag);
                 }
 
-                // K3: goods made from a bound item (a leftover combine, a mount craft) are bound, before they are in the bag.
-                HNMO.GameLogic.PlayerActions.Items.BoundItemInheritance.BindResults(inherited, [temporary], "BoundReward");
                 var item = temporary.MakePersistent(player.PersistenceContext);
                 if (!await inventory.AddItemAsync(slot, item).ConfigureAwait(false))
                 {
                     player.PersistenceContext.Detach(item);
                     await TakeBackAsync().ConfigureAwait(false);
-                    return false;
+                    return StagedGoods.Failed;
                 }
 
                 added.Add(item);
                 if (giftTag is not null)
                 {
-                    ItemTraceHelper.RecordGiftOrigin(item, giftTag, player.Account?.LoginName, player.SelectedCharacter?.Name);
+                    giftTags.Add((item, giftTag));
                 }
             }
         }
@@ -340,31 +404,20 @@ public static class GiftCodeRewards
         if (reward.Zen > 0 && !player.TryAddMoney(reward.Zen))
         {
             await TakeBackAsync().ConfigureAwait(false);
-            return false;
+            return StagedGoods.Failed;
         }
 
-        foreach (var item in added)
+        var staged = new StagedGoods(true, added, giftTags, inherited);
+        if (!deferCommitEffects)
         {
-            if (!reward.IsGiftCode)
-            {
-                // K4: goods of other features (Jewel Bank, lucky number, milestones, ...); gift code items got their gift origin above.
-                ItemTraceHelper.RecordOrigin(item, HNMO.Interfaces.ItemOriginKinds.Reward, string.IsNullOrEmpty(reward.Reference) ? "Feature reward" : reward.Reference, player);
-            }
-
-            await player.InvokeViewPlugInAsync<IItemAppearPlugIn>(p => p.ItemAppearAsync(item)).ConfigureAwait(false);
+            await ApplyCommittedEffectsAsync(player, reward, staged, recordAudit).ConfigureAwait(false);
         }
 
-        if (reward.Zen > 0)
-        {
-            await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
-        }
+        return staged;
+    }
 
-        if (recordAudit && reward.IsGiftCode)
-        {
-            // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
-            GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow, null, reward.Zen));
-        }
-
-        return true;
+    private readonly record struct StagedGoods(bool Success, List<Item> AddedItems, List<(Item Item, GiftItemTag Tag)> GiftTags, GiftItemTag? Inherited)
+    {
+        public static StagedGoods Failed => new(false, [], [], null);
     }
 }

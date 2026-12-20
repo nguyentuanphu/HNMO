@@ -36,7 +36,7 @@ public sealed class MarketStartupReconciliationService(
 
         try
         {
-            var marketCfg = await ReadMarketConfigurationAsync(persistence, cancellationToken).ConfigureAwait(false);
+            var marketCfg = await ReadMarketConfigurationAsync(persistence, logger, cancellationToken).ConfigureAwait(false);
             var resolvedPath = HnmoStateStore.ResolveStateFilePath(marketCfg.FileName);
             if (resolvedPath is null || !File.Exists(resolvedPath))
             {
@@ -86,7 +86,7 @@ public sealed class MarketStartupReconciliationService(
     /// <inheritdoc />
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    private static async ValueTask<MarketConfiguration> ReadMarketConfigurationAsync(IPersistenceContextProvider persistence, CancellationToken cancellationToken)
+    private static async ValueTask<MarketConfiguration> ReadMarketConfigurationAsync(IPersistenceContextProvider persistence, ILogger logger, CancellationToken cancellationToken)
     {
         var cfg = new MarketConfiguration();
         using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
@@ -106,10 +106,17 @@ public sealed class MarketStartupReconciliationService(
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or JsonException)
         {
-            if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
-                && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+            try
             {
-                cfg.FileName = customFile;
+                if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
+                    && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                {
+                    cfg.FileName = customFile;
+                }
+            }
+            catch (Exception parseEx) when (parseEx is JsonException or InvalidOperationException or FormatException)
+            {
+                logger.LogWarning(parseEx, "Market startup reconciliation: ignoring malformed MarketPlugIn configuration; using default file name.");
             }
         }
 

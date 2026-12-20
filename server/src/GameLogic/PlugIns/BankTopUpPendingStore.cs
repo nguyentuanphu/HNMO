@@ -287,8 +287,10 @@ public sealed class BankTopUpPendingStore
 
             var before = item.Status;
 
-            // A transfer that arrives for a rejected top-up still credits it (the money is there).
-            if (before == BankTopUpPendingStatus.Credited || (before == BankTopUpPendingStatus.Rejected && status == BankTopUpPendingStatus.Rejected))
+            // A transfer that arrives for a rejected top-up still credits it (the money is there),
+            // but Credited is terminal and Rejected never transitions back to Pending or Rejected.
+            if (before == BankTopUpPendingStatus.Credited
+                || (before == BankTopUpPendingStatus.Rejected && status != BankTopUpPendingStatus.Credited))
             {
                 return before;
             }
@@ -323,11 +325,18 @@ public sealed class BankTopUpPendingStore
 
         lock (this._store.SyncRoot)
         {
-            var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
+            var section = SectionKey;
+            var items = this._store.ReadSection<List<BankTopUpPending>>(section, JsonOptions) ?? [];
             var item = items.FirstOrDefault(p => p.Id == pendingId);
             if (item is null)
             {
-                return;
+                section = UnverifiedSectionKey;
+                items = this._store.ReadSection<List<BankTopUpPending>>(section, JsonOptions) ?? [];
+                item = items.FirstOrDefault(p => p.Id == pendingId);
+                if (item is null)
+                {
+                    return;
+                }
             }
 
             var changed = false;
@@ -345,7 +354,7 @@ public sealed class BankTopUpPendingStore
 
             if (changed)
             {
-                this._store.WriteSection(SectionKey, items, JsonOptions);
+                this._store.WriteSection(section, items, JsonOptions);
             }
         }
     }
@@ -408,36 +417,7 @@ public sealed class BankTopUpPendingStore
 
         lock (this._store.SyncRoot)
         {
-            var receipts = this._store.ReadSection<List<BankTopUpTransferReceipt>>(ReceiptsSectionKey, JsonOptions) ?? [];
-            if (receipts.FirstOrDefault(r =>
-                    candidates.Contains(r.GrantReference) || r.References.Any(candidates.Contains)) is { } found)
-            {
-                return found;
-            }
-
-            var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
-            var creditedPending = items.FirstOrDefault(p =>
-                p.Status == BankTopUpPendingStatus.Credited
-                && (candidates.Contains(p.Reference)
-                    || (!string.IsNullOrWhiteSpace(p.TransactionReference) && candidates.Contains(p.TransactionReference))
-                    || p.AdditionalTransactionReferences.Any(candidates.Contains)));
-            if (creditedPending is not null)
-            {
-                return new BankTopUpTransferReceipt
-                {
-                    GrantReference = creditedPending.Reference,
-                    References = [.. new[] { creditedPending.Reference, creditedPending.TransactionReference }.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).Concat(creditedPending.AdditionalTransactionReferences).Distinct(StringComparer.Ordinal)],
-                    Provider = creditedPending.DoneBy,
-                    HasBankReference = creditedPending.TransactionReference?.StartsWith("topup:bank:", StringComparison.Ordinal) == true,
-                    Login = creditedPending.Login,
-                    AmountVnd = creditedPending.ReceivedVnd ?? creditedPending.AmountVnd,
-                    RecipientAccount = creditedPending.Number,
-                    PendingId = creditedPending.Id,
-                    CreditedUtc = creditedPending.DoneUtc ?? creditedPending.CreatedUtc,
-                };
-            }
-
-            return null;
+            return this.FindReceiptUnlocked(candidates);
         }
     }
 
@@ -466,30 +446,122 @@ public sealed class BankTopUpPendingStore
 
         lock (this._store.SyncRoot)
         {
-            var receipts = this._store.ReadSection<List<BankTopUpTransferReceipt>>(ReceiptsSectionKey, JsonOptions) ?? [];
-            return receipts.FirstOrDefault(r =>
-                !string.IsNullOrWhiteSpace(r.Provider)
-                && !string.Equals(r.Provider, provider, StringComparison.OrdinalIgnoreCase)
-                && r.AmountVnd == amountVnd
-                && (!r.HasBankReference || !incomingHasBankReference)
-                && nowUtc - r.CreditedUtc <= CrossProviderWindow
-                && (string.IsNullOrEmpty(recipientAccount) || string.IsNullOrEmpty(r.RecipientAccount) || string.Equals(r.RecipientAccount, recipientAccount, StringComparison.OrdinalIgnoreCase))
-                && string.Equals(r.NormalizedMessage, normalizedMessage, StringComparison.Ordinal));
+            return this.FindRecentCrossProviderMatchUnlocked(provider, amountVnd, recipientAccount, normalizedMessage, incomingHasBankReference, nowUtc);
         }
     }
 
-    /// <summary>Durably parks a non-credited transfer for administrator review, deduplicating by non-empty transaction reference.</summary>
+    /// <summary>Durably parks a non-credited transfer for administrator review, deduplicating by transaction reference, bank reference, provider id, cross-provider match, or existing credit receipt.</summary>
     /// <param name="entry">The transfer to park.</param>
-    /// <returns>The stored parked record (new or existing).</returns>
+    /// <returns>The stored parked record (new or existing), or a resolved projection if a matching non-conflict credit receipt already exists.</returns>
     public BankTopUpParkedTransfer ParkTransfer(BankTopUpParkedTransfer entry)
     {
+        var normalizedBankRef = !string.IsNullOrWhiteSpace(entry.BankReference) ? entry.BankReference.Trim() : string.Empty;
+        var bankTxRef = normalizedBankRef.Length > 0 ? $"topup:bank:{normalizedBankRef.ToUpperInvariant()}" : string.Empty;
+        var providerTrimmed = (entry.Provider ?? string.Empty).Trim();
+        var providerIdTrimmed = (entry.ProviderId ?? string.Empty).Trim();
+        var providerRef = providerTrimmed.Length > 0 && providerIdTrimmed.Length > 0
+            ? $"topup:{providerTrimmed.ToLowerInvariant()}:{providerIdTrimmed}"
+            : string.Empty;
+        var incomingCurrency = NormalizeCurrency(entry.Currency);
+        var incomingRecipient = (entry.RecipientAccount ?? string.Empty).Trim();
+        var normalizedMessage = NormalizeMessage(entry.Message);
+        var entryTime = entry.CreatedUtc == default ? DateTime.UtcNow : entry.CreatedUtc;
+
         lock (this._store.SyncRoot)
         {
             var parked = this._store.ReadSection<List<BankTopUpParkedTransfer>>(ParkedSectionKey, JsonOptions) ?? [];
-            if (!string.IsNullOrWhiteSpace(entry.TransactionReference)
-                && parked.FirstOrDefault(p => string.Equals(p.TransactionReference, entry.TransactionReference, StringComparison.Ordinal)) is { } existing)
+            var existing = parked.FirstOrDefault(p =>
             {
+                if (!string.IsNullOrWhiteSpace(entry.TransactionReference)
+                    && string.Equals(p.TransactionReference, entry.TransactionReference, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                var pBankRef = !string.IsNullOrWhiteSpace(p.BankReference) ? p.BankReference.Trim() : string.Empty;
+                var pBankTxRef = pBankRef.Length > 0 ? $"topup:bank:{pBankRef.ToUpperInvariant()}" : string.Empty;
+                if ((normalizedBankRef.Length > 0
+                        && ((pBankRef.Length > 0 && string.Equals(pBankRef, normalizedBankRef, StringComparison.OrdinalIgnoreCase))
+                            || string.Equals(p.TransactionReference, bankTxRef, StringComparison.Ordinal)))
+                    || (pBankTxRef.Length > 0 && string.Equals(entry.TransactionReference, pBankTxRef, StringComparison.Ordinal)))
+                {
+                    return true;
+                }
+
+                var pProvider = (p.Provider ?? string.Empty).Trim();
+                var pProviderId = (p.ProviderId ?? string.Empty).Trim();
+                if (providerTrimmed.Length > 0
+                    && providerIdTrimmed.Length > 0
+                    && string.Equals(pProvider, providerTrimmed, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(pProviderId, providerIdTrimmed, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (normalizedMessage.Length > 0
+                    && providerTrimmed.Length > 0
+                    && pProvider.Length > 0
+                    && !string.Equals(pProvider, providerTrimmed, StringComparison.OrdinalIgnoreCase)
+                    && p.AmountVnd == entry.AmountVnd
+                    && string.Equals(NormalizeCurrency(p.Currency), incomingCurrency, StringComparison.OrdinalIgnoreCase)
+                    && (pBankRef.Length == 0 || normalizedBankRef.Length == 0)
+                    && (entryTime - p.CreatedUtc) >= -CrossProviderWindow
+                    && (entryTime - p.CreatedUtc) <= CrossProviderWindow
+                    && RecipientsCompatible(incomingRecipient, (p.RecipientAccount ?? string.Empty).Trim())
+                    && string.Equals(NormalizeMessage(p.Message), normalizedMessage, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                return false;
+            });
+            if (existing is not null)
+            {
+                if (string.IsNullOrWhiteSpace(existing.BankReference) && normalizedBankRef.Length > 0)
+                {
+                    existing.BankReference = normalizedBankRef;
+                    this._store.WriteSection(ParkedSectionKey, parked, JsonOptions);
+                }
+
                 return existing;
+            }
+
+            if (!string.Equals(entry.Reason, "ReferenceConflict", StringComparison.OrdinalIgnoreCase))
+            {
+                var candidates = new[] { entry.TransactionReference, bankTxRef, providerRef }
+                    .Where(r => !string.IsNullOrWhiteSpace(r))
+                    .Select(r => r!)
+                    .ToHashSet(StringComparer.Ordinal);
+                var matchedReceipt = (candidates.Count > 0 ? this.FindReceiptUnlocked(candidates) : null)
+                    ?? (normalizedMessage.Length > 0
+                        ? this.FindRecentCrossProviderMatchUnlocked(providerTrimmed, entry.AmountVnd, incomingRecipient, normalizedMessage, normalizedBankRef.Length > 0, entryTime)
+                        : null);
+                if (matchedReceipt is not null
+                    && string.Equals(incomingCurrency, "VND", StringComparison.OrdinalIgnoreCase)
+                    && (matchedReceipt.AmountVnd <= 0 || matchedReceipt.AmountVnd == entry.AmountVnd)
+                    && RecipientsCompatible(incomingRecipient, (matchedReceipt.RecipientAccount ?? string.Empty).Trim()))
+                {
+                    return new BankTopUpParkedTransfer
+                    {
+                        Provider = providerTrimmed,
+                        ProviderId = providerIdTrimmed,
+                        BankReference = entry.BankReference,
+                        TransactionReference = entry.TransactionReference,
+                        AmountVnd = entry.AmountVnd,
+                        Currency = incomingCurrency,
+                        RecipientAccount = incomingRecipient,
+                        Message = entry.Message,
+                        Reason = entry.Reason,
+                        PendingId = matchedReceipt.PendingId ?? entry.PendingId,
+                        PendingCode = entry.PendingCode,
+                        SuggestedLogin = matchedReceipt.Login,
+                        Status = BankTopUpParkedStatus.Resolved,
+                        CreatedUtc = entryTime,
+                        ResolvedUtc = matchedReceipt.CreditedUtc,
+                        ResolvedBy = matchedReceipt.Provider,
+                        ResolvedLogin = matchedReceipt.Login,
+                    };
+                }
             }
 
             if (string.IsNullOrWhiteSpace(entry.Id))
@@ -582,6 +654,67 @@ public sealed class BankTopUpPendingStore
             this._store.WriteSection(ParkedSectionKey, parked, JsonOptions);
             return true;
         }
+    }
+
+    private static string NormalizeCurrency(string? currency) =>
+        string.IsNullOrWhiteSpace(currency) ? "VND" : currency.Trim().ToUpperInvariant();
+
+    private static bool RecipientsCompatible(string first, string second) =>
+        string.IsNullOrEmpty(first) || string.IsNullOrEmpty(second) || string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
+    private BankTopUpTransferReceipt? FindReceiptUnlocked(HashSet<string> candidates)
+    {
+        var receipts = this._store.ReadSection<List<BankTopUpTransferReceipt>>(ReceiptsSectionKey, JsonOptions) ?? [];
+        if (receipts.FirstOrDefault(r =>
+                candidates.Contains(r.GrantReference) || r.References.Any(candidates.Contains)) is { } found)
+        {
+            return found;
+        }
+
+        var items = this._store.ReadSection<List<BankTopUpPending>>(SectionKey, JsonOptions) ?? [];
+        var unverified = this._store.ReadSection<List<BankTopUpPending>>(UnverifiedSectionKey, JsonOptions) ?? [];
+        var creditedPending = items.Concat(unverified).FirstOrDefault(p =>
+            p.Status == BankTopUpPendingStatus.Credited
+            && (candidates.Contains(p.Reference)
+                || (!string.IsNullOrWhiteSpace(p.TransactionReference) && candidates.Contains(p.TransactionReference))
+                || p.AdditionalTransactionReferences.Any(candidates.Contains)));
+        if (creditedPending is not null)
+        {
+            return new BankTopUpTransferReceipt
+            {
+                GrantReference = creditedPending.Reference,
+                References = [.. new[] { creditedPending.Reference, creditedPending.TransactionReference }.Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).Concat(creditedPending.AdditionalTransactionReferences).Distinct(StringComparer.Ordinal)],
+                Provider = creditedPending.DoneBy,
+                HasBankReference = creditedPending.TransactionReference?.StartsWith("topup:bank:", StringComparison.Ordinal) == true,
+                Login = creditedPending.Login,
+                AmountVnd = creditedPending.ReceivedVnd ?? creditedPending.AmountVnd,
+                RecipientAccount = creditedPending.Number,
+                PendingId = creditedPending.Id,
+                CreditedUtc = creditedPending.DoneUtc ?? creditedPending.CreatedUtc,
+            };
+        }
+
+        return null;
+    }
+
+    private BankTopUpTransferReceipt? FindRecentCrossProviderMatchUnlocked(
+        string provider,
+        long amountVnd,
+        string recipientAccount,
+        string normalizedMessage,
+        bool incomingHasBankReference,
+        DateTime nowUtc)
+    {
+        var receipts = this._store.ReadSection<List<BankTopUpTransferReceipt>>(ReceiptsSectionKey, JsonOptions) ?? [];
+        return receipts.FirstOrDefault(r =>
+            !string.IsNullOrWhiteSpace(r.Provider)
+            && !string.Equals(r.Provider, provider, StringComparison.OrdinalIgnoreCase)
+            && r.AmountVnd == amountVnd
+            && (!r.HasBankReference || !incomingHasBankReference)
+            && (nowUtc - r.CreditedUtc) >= TimeSpan.Zero
+            && (nowUtc - r.CreditedUtc) <= CrossProviderWindow
+            && RecipientsCompatible(recipientAccount, r.RecipientAccount)
+            && string.Equals(r.NormalizedMessage, normalizedMessage, StringComparison.Ordinal));
     }
 
     private static void Trim(List<BankTopUpPending> items)
