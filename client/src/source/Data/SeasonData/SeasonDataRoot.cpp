@@ -745,6 +745,15 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
         return dir;
     }
 
+    const auto hasPakAt = [](const std::filesystem::path& candidate) -> bool {
+        return !candidate.empty() && IsRegularFile(candidate / DataFolder / L"hnmo.pak");
+    };
+
+    if (hasPakAt(dir))
+    {
+        return dir;
+    }
+
     if (EqualsIgnoreCase(dir.filename().wstring(), L"game") && dir.has_parent_path())
     {
         const std::filesystem::path parentDir = dir.parent_path();
@@ -757,6 +766,36 @@ std::filesystem::path ResolveWorkingDirectory(const std::filesystem::path& baseD
                 if (HasAnyPakArtifact(parentData) || IsRegularFile(parentDir / L"HNMO.exe"))
                 {
                     return parentDir;
+                }
+            }
+        }
+    }
+
+    const std::wstring dirName = dir.filename().wstring();
+    if ((EqualsIgnoreCase(dirName, L"macos") || EqualsIgnoreCase(dirName, L"resources")) && dir.has_parent_path())
+    {
+        const std::filesystem::path contentsDir = dir.parent_path();
+        if (EqualsIgnoreCase(contentsDir.filename().wstring(), L"contents"))
+        {
+            if (EqualsIgnoreCase(dirName, L"macos"))
+            {
+                const std::filesystem::path resourcesDir = contentsDir / L"Resources";
+                if (hasPakAt(resourcesDir))
+                {
+                    return resourcesDir;
+                }
+            }
+
+            if (contentsDir.has_parent_path())
+            {
+                const std::filesystem::path bundleDir = contentsDir.parent_path();
+                if (bundleDir.has_parent_path())
+                {
+                    const std::filesystem::path enclosingDir = bundleDir.parent_path();
+                    if (enclosingDir != bundleDir && hasPakAt(enclosingDir))
+                    {
+                        return enclosingDir;
+                    }
                 }
             }
         }

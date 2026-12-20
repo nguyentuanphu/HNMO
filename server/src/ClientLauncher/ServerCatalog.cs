@@ -18,17 +18,26 @@ using System.Threading.Tasks;
 /// </summary>
 public sealed class ServerSeasonOption
 {
-    /// <summary>Gets or sets the season id (e.g. <c>s6</c> or <c>s9</c>).</summary>
+    /// <summary>Gets or sets the season id (e.g. <c>s6</c>, <c>s9</c>, or <c>classic</c>).</summary>
     public string Id { get; set; } = "s6";
 
     /// <summary>Gets or sets the display name.</summary>
     public string Name { get; set; } = "Season 6.3";
+
+    /// <summary>Gets or sets the short realm badge (e.g. <c>S6.3</c>, <c>S9</c>, <c>0.97d</c>).</summary>
+    public string Badge { get; set; } = "S6.3";
 
     /// <summary>Gets or sets the connect server port.</summary>
     public int Port { get; set; } = 44406;
 
     /// <summary>Gets or sets a value indicating whether the realm is online.</summary>
     public bool Online { get; set; } = true;
+
+    /// <summary>Gets or sets the optional English realm summary.</summary>
+    public string DescriptionEn { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional Vietnamese realm summary.</summary>
+    public string DescriptionVi { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -412,12 +421,22 @@ public static class ServerCatalog
         {
             foreach (var item in seasonsArr.EnumerateArray())
             {
+                var id = item.TryGetProperty("id", out var idProp) ? idProp.GetString() ?? "s6" : "s6";
+                var defaultBadge = id.ToLowerInvariant() switch
+                {
+                    "s9" => "S9",
+                    "classic" => "0.97d",
+                    _ => "S6.3",
+                };
                 entry.Seasons.Add(new ServerSeasonOption
                 {
-                    Id = item.TryGetProperty("id", out var id) ? id.GetString() ?? "s6" : "s6",
+                    Id = id,
                     Name = item.TryGetProperty("name", out var sn) ? sn.GetString() ?? "Season 6.3" : "Season 6.3",
+                    Badge = item.TryGetProperty("badge", out var sb) ? sb.GetString() ?? defaultBadge : defaultBadge,
                     Port = item.TryGetProperty("port", out var sp) && sp.TryGetInt32(out var sport) ? sport : entry.Port,
                     Online = item.TryGetProperty("online", out var on) && on.ValueKind == JsonValueKind.True,
+                    DescriptionEn = item.TryGetProperty("descriptionEn", out var de) ? de.GetString() ?? string.Empty : string.Empty,
+                    DescriptionVi = item.TryGetProperty("descriptionVi", out var dv) ? dv.GetString() ?? string.Empty : string.Empty,
                 });
             }
         }

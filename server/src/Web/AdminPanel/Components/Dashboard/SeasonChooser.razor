@@ -13,8 +13,20 @@
     <div class="season-chooser-grid">
         @foreach (var panel in this._panels)
         {
-            var title = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton, HnmoSeasonInstance.Arena => Resources.ArenaButton, HnmoSeasonInstance.Classic => Resources.ClassicButton, _ => Resources.SeasonSixButton };
-            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => Resources.ClassicButtonHint, _ => Resources.SeasonSixButtonHint };
+            var title = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+                HnmoSeasonInstance.Arena => Resources.ArenaButton,
+                HnmoSeasonInstance.Classic => Resources.ClassicButton,
+                _ => Resources.SeasonSixButton,
+            };
+            var hint = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint,
+                HnmoSeasonInstance.Arena => Resources.ArenaButtonHint,
+                HnmoSeasonInstance.Classic => Resources.ClassicButtonHint,
+                _ => Resources.SeasonSixButtonHint,
+            };
             var offHint = OffHint(panel.Season);
             if (panel.Url is null)
             {

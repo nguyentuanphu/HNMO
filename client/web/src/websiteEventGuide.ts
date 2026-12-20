@@ -1,5 +1,6 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
 import { websiteEventTime } from './websiteEventTime.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 type Name = { en: string | null; vi: string | null };
 type Currency = { zen: number; coins: number; coinType: string };
@@ -258,7 +259,7 @@ function mount(root: HTMLElement): void {
     render();
     try {
       const query = serverId === undefined ? '' : `?${new URLSearchParams({ serverId: String(serverId) })}`;
-      const response = await fetch(`/website/event-guide${query}`, { cache: 'no-store', signal: controller.signal });
+      const response = await fetch(appendRequestedSeason(`/website/event-guide${query}`), { cache: 'no-store', signal: controller.signal });
       if (!response.ok) throw new Error('Event guide unavailable');
       const snapshot: Snapshot = await response.json();
       if (snapshot.enabled !== false && (snapshot.enabled !== true || !Array.isArray(snapshot.servers)

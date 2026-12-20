@@ -24,6 +24,12 @@
   <data name="DataInitialization095d_Description" xml:space="preserve">
     <value>Cung cấp dữ liệu ban đầu cho phiên bản 0.95d</value>
   </data>
+  <data name="DataInitialization097d_Name" xml:space="preserve">
+    <value>Khởi tạo Cổ điển 0.97d</value>
+  </data>
+  <data name="DataInitialization097d_Description" xml:space="preserve">
+    <value>Cung cấp dữ liệu ban đầu cho phiên bản Cổ điển 0.97d.</value>
+  </data>
   <data name="DataInitialization_Name" xml:space="preserve">
     <value>Khởi tạo Season 6 Episode 3</value>
   </data>

@@ -66,8 +66,9 @@ public partial class OnboardingStarterKit : ComponentBase
     /// <param name="steps">The steps with their reward item texts, in their order.</param>
     /// <param name="finalItems">The items text of the final reward.</param>
     /// <param name="kitItems">The starter kit's items.</param>
+    /// <param name="gameConfiguration">Optional active game configuration used to reject inactive items.</param>
     /// <returns>The errors; none when it's valid.</returns>
-    internal static List<string> Apply(OnboardingConfiguration configuration, IReadOnlyList<(OnboardingStep Step, string ItemsText)> steps, string finalItems, IReadOnlyList<StarterKitItem> kitItems)
+    internal static List<string> Apply(OnboardingConfiguration configuration, IReadOnlyList<(OnboardingStep Step, string ItemsText)> steps, string finalItems, IReadOnlyList<StarterKitItem> kitItems, GameConfiguration? gameConfiguration = null)
     {
         var errors = new List<string>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -132,6 +133,22 @@ public partial class OnboardingStarterKit : ComponentBase
 
             item.OptionLevel = Math.Min(item.OptionLevel, (byte)7);
             item.ExcellentOptions = Math.Min(item.ExcellentOptions, (byte)63);
+            if (gameConfiguration is not null
+                && gameConfiguration.Items.FirstOrDefault(d => d.Group == item.Group && d.Number == item.Number) is { IsActive: false })
+            {
+                errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, item.Group, item.Number));
+            }
+        }
+
+        if (gameConfiguration is not null)
+        {
+            foreach (var rewardItem in configuration.Steps.SelectMany(s => s.Reward.Items).Concat(configuration.FinalReward.Items))
+            {
+                if (gameConfiguration.Items.FirstOrDefault(d => d.Group == rewardItem.Group && d.Number == rewardItem.Number) is { IsActive: false })
+                {
+                    errors.Add(string.Format(CultureInfo.CurrentCulture, Resources.OnboardingErrorInactiveItem, rewardItem.Group, rewardItem.Number));
+                }
+            }
         }
 
         var kit = configuration.StarterKit;
@@ -495,7 +512,7 @@ public partial class OnboardingStarterKit : ComponentBase
         }
 
         this._errors.Clear();
-        this._errors.AddRange(Apply(configuration, this._rows.Select(r => (r.Step, r.Reward.ItemsText)).ToList(), this._finalReward.ItemsText, this._kitItems));
+        this._errors.AddRange(Apply(configuration, this._rows.Select(r => (r.Step, r.Reward.ItemsText)).ToList(), this._finalReward.ItemsText, this._kitItems, this._gameConfiguration));
         if (this._errors.Count > 0)
         {
             return;

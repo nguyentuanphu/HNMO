@@ -1975,6 +1975,9 @@ public partial class MainForm : Form
         foreach (var season in seasons)
         {
             var isSelected = string.Equals(season.Id, selectedId, StringComparison.OrdinalIgnoreCase);
+            var chipText = !string.IsNullOrWhiteSpace(season.Badge) && !season.Name.Contains(season.Badge, StringComparison.OrdinalIgnoreCase)
+                ? $"{season.Name} [{season.Badge}]"
+                : season.Name;
             var chip = new Button
             {
                 AutoSize = true,
@@ -1985,11 +1988,18 @@ public partial class MainForm : Form
                 BackColor = isSelected ? BgChipSelected : BgInner,
                 ForeColor = isSelected ? Gold : TextLight,
                 Font = new Font("Segoe UI", 9F, isSelected ? FontStyle.Bold : FontStyle.Regular),
-                Text = isSelected ? $"★ {season.Name}" : season.Name,
+                Text = isSelected ? $"★ {chipText}" : chipText,
                 Tag = season,
                 UseVisualStyleBackColor = false,
                 Cursor = Cursors.Hand,
             };
+            var desc = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
+                ? (string.IsNullOrWhiteSpace(season.DescriptionVi) ? season.DescriptionEn : season.DescriptionVi)
+                : season.DescriptionEn;
+            if (!string.IsNullOrWhiteSpace(desc))
+            {
+                chip.AccessibleDescription = desc;
+            }
             chip.FlatAppearance.BorderColor = isSelected ? Gold : BorderMuted;
             chip.FlatAppearance.BorderSize = 1;
             chip.Click += this.RealmChipClick;

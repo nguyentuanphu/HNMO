@@ -52,6 +52,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private int _pageIndex;
     private bool _isLoading = true;
     private bool _isCashShopEnabled;
+    private bool _isClassic097d;
 
     private string? _confirmDeletePackageKey;
     private string? _confirmDeleteProductKey;
@@ -93,8 +94,15 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     [Inject]
     private ILogger<CashShopCatalog> Logger { get; set; } = null!;
 
+    /// <summary>Gets or sets an optional override forcing Classic 0.97d catalog defaults in tests.</summary>
+    [Parameter]
+    public bool? ClassicModeOverride { get; set; }
+
     private bool IsClassicSeason =>
-        CashShopCatalogCheck.IsClassic097dConfiguration(AdminPanelSeason.Of(this.ServiceProvider));
+        this.ClassicModeOverride
+        ?? (this._isClassic097d
+            || HNMO.GameLogic.PlugIns.ClassicRules.Active
+            || CashShopCatalogCheck.IsClassic097dConfiguration(AdminPanelSeason.Of(this.ServiceProvider)));
 
     private IReadOnlyList<ItemDefinition> PickerDefinitions => this.IsClassicSeason
         ? this._gameItems.Where(CashShopCatalogCheck.IsAllowedInClassic097d).ToList()
@@ -472,6 +480,7 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
             this._configuration = gameConfiguration.CashShopConfiguration;
             this._gameItems = gameConfiguration.Items.ToList();
             this._characterClasses = gameConfiguration.CharacterClasses.ToList();
+            this._isClassic097d = CashShopCatalogCheck.IsClassic097dConfiguration(gameConfiguration);
             this._isCashShopEnabled = await this.ReadCashShopEnabledAsync(gameConfiguration, cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)

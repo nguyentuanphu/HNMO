@@ -113,14 +113,50 @@ public class AdminNavScopeTests
 
         var mounts = AdminNavCatalog.FindByRoute("mounts")!;
         Assert.That(mounts.IsShownIn(HnmoSeasonInstance.Arena), Is.False);
+        Assert.That(mounts.IsShownIn(HnmoSeasonInstance.Classic), Is.False);
         Assert.That(mounts.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True);
         Assert.That(AdminNavScopeBadge.For(mounts).Kind, Is.EqualTo("season"), "two seasons: 'this season only'");
+
+        foreach (var route in new[] { "gremory-case", "season-plan", "leftovers", "talismans" })
+        {
+            var hiddenOnClassic = AdminNavCatalog.FindByRoute(route)!;
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.False, route);
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
+            Assert.That(hiddenOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+        }
+
+        foreach (var route in new[] { "cash-shop-catalog", "castle-siege", "content-activation" })
+        {
+            var shownOnClassic = AdminNavCatalog.FindByRoute(route)!;
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Classic), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+            Assert.That(shownOnClassic.IsShownIn(HnmoSeasonInstance.Arena), Is.False, route);
+        }
 
         var events = AdminNavCatalog.FindByRoute("s9-events")!;
         Assert.That(events.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, "a switch can let it run elsewhere: marked, not hidden");
         Assert.That(AdminNavScopeBadge.For(events).Kind, Is.EqualTo("s9"));
 
-        Assert.That(AdminNavCatalog.Entries.Where(e => e.OnlySeasons is not null).Select(e => e.Route), Is.EquivalentTo(new[] { "arena", "s9-systems", "mounts", "s9-events" }));
+        Assert.That(
+            AdminNavCatalog.Entries.Where(e => e.OnlySeasons is not null).Select(e => e.Route),
+            Is.EquivalentTo(new[]
+            {
+                "arena",
+                "s9-systems",
+                "mounts",
+                "cash-shop-catalog",
+                "gremory-case",
+                "castle-siege",
+                "season-plan",
+                "leftovers",
+                "talismans",
+                "content-activation",
+                "jewel-bank",
+                "market",
+                "escrow-contracts",
+                "s9-events",
+            }));
     }
 
     /// <summary>The badges in both languages.</summary>
@@ -198,5 +234,20 @@ public class AdminNavScopeTests
         }
 
         throw new FileNotFoundException(relativePath);
+    }
+
+    /// <summary>Classic 0.97d hides post-0.97d pages (gremory case, jewel bank, market, escrow contracts) while keeping consolidated Autoplay (MU Helper).</summary>
+    [Test]
+    public void AdminNavCatalog_HidesPost097dPagesOnClassic()
+    {
+        foreach (var route in new[] { "gremory-case", "jewel-bank", "market", "escrow-contracts" })
+        {
+            var entry = AdminNavCatalog.FindByRoute(route)!;
+            Assert.That(entry.IsShownIn(HnmoSeasonInstance.Classic), Is.False, $"{route} should be hidden on Classic 0.97d");
+            Assert.That(entry.IsShownIn(HnmoSeasonInstance.SeasonSix), Is.True, route);
+            Assert.That(entry.IsShownIn(HnmoSeasonInstance.SeasonNine), Is.True, route);
+        }
+
+        Assert.That(AdminNavCatalog.FindByRoute("autoplay")!.IsShownIn(HnmoSeasonInstance.Classic), Is.True);
     }
 }

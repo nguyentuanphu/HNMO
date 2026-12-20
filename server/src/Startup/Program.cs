@@ -254,6 +254,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="exitCts">Optional cancellation source for process exit.</param>
     public async Task InitializeAsync(string[] args, CancellationTokenSource? exitCts = null)
     {
+        args = StartupDevPreset.NormalizeArgs(args);
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
@@ -271,7 +272,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         || args.Contains("-autostart")
                         || !this.IsAdminPanelEnabled(args);
 
-        if (_systemConfiguration is { }
+        if (!StartupDevPreset.IsEnabled(args)
+            && _systemConfiguration is { }
             && this._serverHost.Services.GetService<IIpAddressResolver>() is ConfigurableIpResolver resolver)
         {
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
@@ -368,12 +370,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         try
         {
             var startedUtc = DateTimeOffset.UtcNow;
-            var realmName = HnmoSeasonInstance.IsArena
-                ? "Arena"
-                : HnmoSeasonInstance.IsSeasonNine
-                    ? "Season 9"
-                    : "Season 6.3";
-            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realmName;
+            var realm = HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current);
+            var realmName = realm.DisplayName;
+            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realm.DisplayNameVi;
 
             var builder = WebApplication.CreateSlimBuilder();
             Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(
@@ -843,7 +842,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
             // so that the pools fit it (DatabaseConnectionLimits).
             using var detectionLoggerFactory = new Serilog.Extensions.Logging.SerilogLoggerFactory(this._logger);
-            await ConnectionConfigurator.DetectServerConnectionsAsync(detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!)).ConfigureAwait(false);
+            var poolLogger = detectionLoggerFactory.CreateLogger(typeof(ConnectionConfigurator).FullName!);
+            await ConnectionConfigurator.DetectServerConnectionsAsync(poolLogger).ConfigureAwait(false);
+            ConnectionConfigurator.LogPoolConfiguration(poolLogger);
         }
 
         var builder = WebApplication.CreateBuilder(args);
@@ -915,8 +916,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<IServerProvider, LocalServerProvider>()
             .AddSingleton<IServerRestartService>(s => new ServerRestartService(s.GetRequiredService<IHostApplicationLifetime>(), this._servers, this._logger))
             .AddSingleton<IHostLicenseProvider, HostLicenseProvider>()
-            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>() // first, so it stops last (after the game servers' saves)
-            .AddHostedService<DeveloperHubWeeklyService>()
+            .AddHostedService<HNMO.Interfaces.ItemTraceFlushService>(); // first, so it stops last (after the game servers' saves)
+
+        if (!StartupDevPreset.IsEnabled(args))
+        {
+            builder.Services.AddHostedService<DeveloperHubWeeklyService>();
+        }
+
+        builder.Services
             .AddHostedService<AdvertisedAddressRefreshService>()
             .AddHostedService<LicencePickupService>()
             .AddHostedService<ItemTraceScanService>()
@@ -1366,7 +1373,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var parameter = args.FirstOrDefault(a => a.StartsWith("-version:", StringComparison.InvariantCultureIgnoreCase));
         if (parameter is null)
         {
-            return "season6"; // default
+            return HnmoSeasonInstance.IsClassic
+                ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id
+                : HNMO.Persistence.Initialization.VersionSeasonSix.DataInitialization.Id;
         }
 
         return parameter.Substring(parameter.IndexOf(':') + 1);
@@ -1448,7 +1457,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>
-    private static string SeasonLabel => HnmoSeasonInstance.IsArena ? "Arena" : "Season 9";
+    private static string SeasonLabel => HnmoSeasonInstance.Describe(HnmoSeasonInstance.Current).DisplayName;
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,

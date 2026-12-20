@@ -20,6 +20,7 @@ import type { AutoPlayConfig } from '../game/autoPlayConfig.js';
 import { defaultExtrasSettings, type AutoPlayExtras } from '../game/autoPlayExtras.js';
 import { onLanguageChange } from '../i18n.js';
 import { AutoPlayHnmoTabs } from './autoPlayHnmoTabs.js';
+import { onRealmFeaturesChange, realmFeatures } from '../game/seasonNineClient.js';
 import { nativeTextPx, uiScale, hudScale, dockTop } from './nativeText.js';
 
 const PANEL_WIDTH = 280; // unified 1-page panel width in reference px
@@ -448,11 +449,13 @@ export class AutoPlaySettingsWindow {
   }
 
   async toggle(): Promise<void> {
+    if (!realmFeatures().muHelper) { this.close(); return; }
     if (this.isOpen) this.close();
     else await this.open(0);
   }
 
   async toggleTab(tab: number): Promise<void> {
+    if (!realmFeatures().muHelper) { this.close(); return; }
     if (!Number.isInteger(tab) || tab < 0 || tab > 4) return;
     if (!this.isOpen) {
       await this.open(tab);
@@ -467,6 +470,10 @@ export class AutoPlaySettingsWindow {
   }
 
   open(tab?: number): Promise<void> {
+    if (!realmFeatures().muHelper) {
+      this.close();
+      return Promise.resolve();
+    }
     if (tab !== undefined && Number.isInteger(tab) && tab >= 0 && tab <= 4) {
       this.activeTab = tab;
     }
@@ -537,7 +544,7 @@ export class AutoPlaySettingsWindow {
       });
       throw error;
     }
-    if (this.configDoc) { configDoc.close(); detailDoc.close(); pickerDoc.close(); return; }
+    if (this.configDoc || !realmFeatures().muHelper) { configDoc.close(); detailDoc.close(); pickerDoc.close(); return; }
     this.configDoc = configDoc;
     this.detailDoc = detailDoc;
     this.pickerDoc = pickerDoc;
@@ -563,6 +570,8 @@ export class AutoPlaySettingsWindow {
 
     const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') this.escape(); };
     const resize = () => this.place();
+    const stopRealm = onRealmFeaturesChange(() => { if (!realmFeatures().muHelper) this.close(); });
+    this.stops.push(stopRealm);
     const stopLang = onLanguageChange(() => {
       this.hnmoTabs?.refreshContent(this.activeTab);
       this.hnmoTabs?.syncVisibility(this.activeTab);

@@ -197,7 +197,6 @@ public sealed class HostSettings
     public string DatabasePassword { get; set; } = "admin";
 
     /// <summary>
-    /// <summary>
     /// JSON property name for the standalone Classic realm switch.
     /// </summary>
     public const string ClassicEnabledKey = "ClassicEnabled";
@@ -218,13 +217,14 @@ public sealed class HostSettings
     /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts the HNMO Arena program: battles across servers
     /// and seasons (its own database, ports 200 higher, admin panel two ports up; accounts shared).
-    /// Requires both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
+    /// Requires <see cref="ClassicEnabled"/>, or both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
     /// </summary>
     public bool ArenaEnabled { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether the launcher also starts the Classic 0.97d game server program
-    /// (its own database, ports 300 higher, admin panel three ports up; accounts and coins shared).
+    /// Gets or sets a value indicating whether the launcher also starts the Classic 0.97d independent realm (its own
+    /// database <c>_classic</c>, ports 300 higher, admin panel three ports up; accounts and shared coins use the shared database, while VIP and characters remain per-realm).
+    /// Defaults to <c>false</c>.
     /// </summary>
     public bool ClassicEnabled { get; set; }
 
@@ -258,7 +258,7 @@ public sealed class HostSettings
 
     /// <summary>
     /// Gets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
-    /// Season 6.3 or Season 9 was off so the UI can show a notice until the host explicitly saves.
+    /// neither Classic nor both Season 6.3 and Season 9 were enabled so the UI can show a notice until the host explicitly saves.
     /// </summary>
     [JsonIgnore]
     public bool ArenaAutoDisabledOnLoad { get; set; }
@@ -490,7 +490,7 @@ public sealed class HostSettings
                     ? HnmoSeasonInstance.Classic
                     : HnmoSeasonInstance.SeasonSix;
 
-    /// <summary>Checks whether a boolean JSON extension flag (such as <see cref="ClassicEnabledKey"/>) is enabled.</summary>
+    /// <summary>Checks whether a boolean JSON extension flag is enabled.</summary>
     /// <param name="key">The extension property key.</param>
     /// <returns><c>true</c> if present with boolean <see langword="true"/>.</returns>
     public bool IsExtensionFlagTrue(string key)
@@ -514,23 +514,15 @@ public sealed class HostSettings
 
     private bool HasClassicExtensionEnabled() => this.IsExtensionFlagTrue(ClassicEnabledKey);
 
-    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary AdminPanel HTTP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
     /// <returns>The primary admin port.</returns>
     public int GetPrimaryAdminPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.AdminPort + 1
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
-                ? this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
-                : this.AdminPort;
+        this.AdminPort + HnmoSeasonInstance.AdminPortOffsetFor(this.GetPrimarySeason());
 
-    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3's when enabled, otherwise Season 9 or Classic).</summary>
+    /// <summary>Gets the active primary ConnectServer TCP port (Season 6.3 when enabled, then Season 9, then Classic 0.97d).</summary>
     /// <returns>The primary connect server port.</returns>
     public int GetPrimaryConnectServerPort() =>
-        !this.SeasonSixEnabled && this.SeasonNineEnabled
-            ? this.ConnectServerPort + HnmoSeasonInstance.SeasonNinePortOffset
-            : !this.SeasonSixEnabled && !this.SeasonNineEnabled && HnmoSeasonInstance.SupportsClassicStandalone && (this.ClassicEnabled || this.HasClassicExtensionEnabled())
-                ? this.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset
-                : this.ConnectServerPort;
+        this.ConnectServerPort + HnmoSeasonInstance.PortOffsetFor(this.GetPrimarySeason());
 
     /// <summary>
     /// Resolves <paramref name="timeZoneId"/>, falling back to Sydney when empty or unknown so existing servers

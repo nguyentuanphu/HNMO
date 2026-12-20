@@ -113,6 +113,24 @@ public class TrayStateTests
     }
 
     [Test]
+    public void TrayState_ReadPorts_Resolves8098WhenClassicOnlyEnabled()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-classic-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, "save"));
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":18081,"AdminPort":8095,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":false,"ClassicEnabled":true}""");
+            Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((18081, 8098)));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Test]
     public void HostWindowV2HelpersFormatCountdownBackupDumpBadgeRestoreAndHostBadgeCorrectly()
     {
         Assert.That(TrayState.FormatCountdownClock(295), Is.EqualTo("4:55"));

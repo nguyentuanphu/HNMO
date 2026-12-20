@@ -1,0 +1,50 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HNMO.ClientLauncher.MacOs.SupportWindow"
+        Width="500" Height="530"
+        MinWidth="460" MinHeight="480"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#111613"
+        Foreground="#ECEFEA"
+        Title="Support &amp; Maintenance">
+  <DockPanel Margin="20">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
+        <Border Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="8">
+            <Button x:Name="RepairButton" Classes="goldCta" Height="38" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <Button x:Name="ReportButton" Classes="secondary" Height="36" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+            <TextBlock x:Name="ActionFeedbackText" TextWrapping="Wrap" Foreground="#98A29A" FontSize="12" IsVisible="False" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="LinksCard" Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10" Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock x:Name="LinksHeaderText" FontWeight="SemiBold" Foreground="#F1C67E" />
+            <WrapPanel x:Name="LinksPanel" Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
+          </StackPanel>
+        </Border>
+
+        <Expander x:Name="PasswordFallbackExpander" HorizontalAlignment="Stretch"
+                  Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10">
+          <StackPanel Spacing="8" Margin="4">
+            <TextBlock x:Name="AccountUserLabel" Foreground="#98A29A" FontSize="12" />
+            <TextBox x:Name="AccountUserBox" Background="#1D251F" BorderBrush="#303B32" Foreground="#ECEFEA" />
+            <TextBlock x:Name="AccountPasswordLabel" Foreground="#98A29A" FontSize="12" />
+            <TextBox x:Name="AccountPasswordBox" PasswordChar="•" Background="#1D251F" BorderBrush="#303B32" Foreground="#ECEFEA" />
+            <CheckBox x:Name="RememberCredsCheckBox" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="SaveCredsButton" Classes="secondary" />
+              <Button x:Name="ClearCredsButton" Classes="secondary" />
+            </StackPanel>
+          </StackPanel>
+        </Expander>
+
+        <Border Background="#1D251F" BorderBrush="#303B32" BorderThickness="1" CornerRadius="8" Padding="10">
+          <TextBlock x:Name="GatekeeperTipText" TextWrapping="Wrap" Foreground="#98A29A" FontSize="11.5" />
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>

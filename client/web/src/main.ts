@@ -71,14 +71,14 @@ import { MuunWindow } from './ui/muunWindow.js';
 import { PentagramWindow } from './ui/pentagramWindow.js';
 import { EventInventoryRummyWindow, GremoryCaseWindow, MatchingWindow, StoreSearchWindow } from './ui/s9ExtraWindows.js';
 import { bindPentagramInventory, elementColor, pentagramState } from './game/pentagram.js';
-import { VipWindow } from './ui/vipWindow.js';
+import { syncVipBodyClass, VipWindow, websiteSettingsUrlForSeason } from './ui/vipWindow.js';
 import { GiftBoxWindow } from './ui/giftBoxWindow.js';
 import { GuildLevelsWindow } from './ui/guildLevelsWindow.js';
 import { CommunityWindow } from './ui/communityWindow.js';
 import { TopRacesWindow } from './ui/topRacesWindow.js';
 import { GiftCodesWindow } from './ui/giftCodesWindow.js';
 import { CatchupBanner } from './ui/catchupBanner.js';
-import { handleSeasonNineClientState, requestSeasonNineClientState } from './game/seasonNineClient.js';
+import { handleSeasonNineClientState, onRealmFeaturesChange, realmFeatures, requestSeasonNineClientState, resetRealmFeatures } from './game/seasonNineClient.js';
 import { SeasonPlanWindow } from './ui/seasonPlanWindow.js';
 import { LeftoversWindow } from './ui/leftoversWindow.js';
 import { MountChainWindow } from './ui/mountChainWindow.js';
@@ -1631,13 +1631,16 @@ function askNewCharacter(): Promise<{ name: string; classIndex: number } | null>
   document.body.classList.add('stage-dialog', 'stage-create');
   ui.characters.replaceChildren();
   // The classes this account may create (the character list's unlock flags, as the desktop's CharMakeWin).
-  const creatable = creatableClasses(lastUnlockFlags);
+  const activeSeason = currentSeason();
+  const isClassicRealm = activeSeason === 'classic';
+  const creatable = creatableClasses(lastUnlockFlags, activeSeason);
+  const classIndices = isClassicRealm ? [0, 1, 2, 3] : CLASSES.map((_, index) => index);
   const locked = currentLanguage() === 'vi' ? 'chưa mở' : 'locked';
   const form = document.createElement('div');
   form.className = 'choices';
   form.innerHTML = `
     <label class="row"><span>Character name</span><input id="newName" maxlength="10" required autocomplete="off"><button type="button" id="randomName" title="Random name" style="min-width:40px">🎲</button></label>
-    <label class="row"><span>Class</span><select id="newClass">${CLASSES.map((name, index) => `<option value="${index}"${creatable[index] ? '' : ' disabled'}>${name}${creatable[index] ? '' : ` (${locked})`}</option>`).join('')}</select></label>
+    <label class="row"><span>Class</span><select id="newClass">${classIndices.map((index) => `<option value="${index}"${creatable[index] ? '' : ' disabled'}>${CLASSES[index]}${creatable[index] ? '' : ` (${locked})`}</option>`).join('')}</select></label>
     <div id="newClassSkills" class="row" style="font-size:12px;opacity:.85;flex-wrap:wrap;gap:4px"></div>
     <div class="buttons"><button type="button" class="primary" id="createIt">Create</button><button type="button" id="cancelIt">Back</button></div>`;
   ui.characters.append(form);
@@ -2104,6 +2107,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   playedServer = { column: columnOf(server), serverId: server.id };
   // The game data of the picked world's season, before anything of the world is loaded.
   setSeason(server.season);
+  resetRealmFeatures(server.season);
   const address = await fetchGameServerAddress(settings.relay, server.connect, server.id);
   setStatus(`Logging in to ${address.host}:${address.port}…`);
   resumeStep('loggingIn');
@@ -3008,23 +3012,26 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   connection.onPacket((bytes) => { seasonPlan.handle(bytes); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F8' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); seasonPlan.toggle(); }
   });
-  window.addEventListener('hnmo-season-plan-open', () => { seasonPlan.open(); });
+  window.addEventListener('hnmo-season-plan-open', () => { if (!realmFeatures().isClassic) seasonPlan.open(); });
   const leftovers = new LeftoversWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.leftovers = leftovers;
   connection.onPacket((bytes) => { leftovers.handle(bytes); });
-  window.addEventListener('hnmo-leftovers-open', () => { leftovers.open(); });
+  window.addEventListener('hnmo-leftovers-open', () => { if (!realmFeatures().isClassic) leftovers.open(); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key === 'F10' && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); leftovers.toggle(); }
   });
   const mountChain = new MountChainWindow((name, fields) => connection.send('ClientToServer', name, fields));
   state.mountChain = mountChain;
   connection.onPacket((bytes) => { mountChain.handle(bytes); });
-  window.addEventListener('hnmo-mount-chain-open', () => { mountChain.open(); });
+  window.addEventListener('hnmo-mount-chain-open', () => { if (!realmFeatures().isClassic) mountChain.open(); });
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+    if (realmFeatures().isClassic) return;
     if ((event.key === 'U' || event.key === 'u') && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); mountChain.toggle(); }
   });
   window.addEventListener('keydown', (event) => {
@@ -3068,9 +3075,10 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   marriage.start();
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (realmFeatures().isClassic) return;
     if (event.key.toLowerCase() === 'm' && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) { event.preventDefault(); marriage.toggle(); }
   });
-  window.addEventListener('hnmo-marriage-open', () => marriage.open());
+  window.addEventListener('hnmo-marriage-open', () => { if (!realmFeatures().isClassic) marriage.open(); });
   // HNMO's item market (F6, or NPC 547 Market Julia): escrow listings for Zen or CashShop coins.
   const market = new MarketWindow({
     send: (name, fields) => connection.send('ClientToServer', name, fields),
@@ -3174,11 +3182,24 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   const vip = new VipWindow({ send: (name, fields) => connection.send('ClientToServer', name, fields), message: (text) => chat.add(text, 'system') });
   state.vip = vip;
   connection.onPacket((bytes) => { vip.handle(bytes); });
-  let vipEnabled = true;
-  void fetch('/website/settings').then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; escrowEnabled?: boolean; hostTimeZoneId?: string } | null) => {
+  let vipEnabledOverride: boolean | null = null;
+  let vipEnabled = !realmFeatures().isClassic;
+  const applyVipEnabled = () => {
+    vipEnabled = vipEnabledOverride ?? !realmFeatures().isClassic;
+    syncVipBodyClass(vipEnabled);
+    if (!vipEnabled && vip.isOpen()) vip.close();
+  };
+  applyVipEnabled();
+  const vipSeason = playedServer?.column && playedServer.column !== 's6'
+    ? playedServer.column
+    : (currentSeason() !== 's6' ? currentSeason() : null);
+  const vipSettingsFetch = vipSeason
+    ? fetch(websiteSettingsUrlForSeason(vipSeason))
+    : fetch('/website/settings');
+  void vipSettingsFetch.then((r) => (r.ok ? r.json() : null)).then((d: { vipEnabled?: boolean; escrowEnabled?: boolean; hostTimeZoneId?: string } | null) => {
     if (d && typeof d.vipEnabled === 'boolean') {
-      vipEnabled = d.vipEnabled;
-      document.body.classList.toggle('hnmo-no-vip', !vipEnabled);
+      vipEnabledOverride = d.vipEnabled;
+      applyVipEnabled();
     }
     if (d && typeof d.escrowEnabled === 'boolean') {
       escrowEnabled = d.escrowEnabled;
@@ -3451,6 +3472,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
   window.addEventListener('hnmo-onboarding-open', () => onboarding.open());
   window.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (!realmFeatures().muHelper) return;
     if (event.key === 'Home') { event.preventDefault(); autoPlay.toggle(); }
     if (event.key.toLowerCase() === 'z' && event.altKey) { event.preventDefault(); void settingsWindow.toggleTab(4); }
     else if (event.key.toLowerCase() === 'z' && event.shiftKey) { event.preventDefault(); void settingsWindow.toggleTab(3); }
@@ -3762,6 +3784,30 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     onGens: () => { void state.duelAndGens?.gensWindow.toggle(); },
   });
   state.windowMenu = windowMenu;
+  const syncClassicRealmUi = () => {
+    const f = realmFeatures();
+    document.body.classList.toggle('hnmo-classic-realm', f.isClassic);
+    const cashShopEnabled = f.cashShop && (state.cashShop?.available ?? false);
+    document.body.classList.toggle(NO_CASH_SHOP_CLASS, !cashShopEnabled);
+    document.body.classList.toggle('hnmo-no-mu-helper', !f.muHelper);
+    document.body.classList.toggle('hnmo-no-master-level', !f.masterLevel);
+    document.body.classList.toggle('hnmo-no-sd-shield', !f.sdShield);
+    document.body.classList.toggle('hnmo-no-gens', !f.gens);
+    hud.setClassicGating({ sdShield: f.sdShield, cashShop: cashShopEnabled });
+    autoPlayBar.setEnabled(f.muHelper);
+    if (!f.muHelper) {
+      settingsWindow.close();
+      if (autoPlay.active) {
+        autoPlay.requestStop();
+        autoPlay.stop();
+      }
+    }
+    windowMenu.setShowGens(f.gens);
+    ranking.setClassicMode(f.isClassic);
+    applyVipEnabled();
+  };
+  syncClassicRealmUi();
+  onRealmFeaturesChange(syncClassicRealmUi);
   const PERSISTENT_HUD_DOCS = new Set([
     'rml-main_frame', 'rml-mu_helper_bar', 'rml-system_log', 'rml-chat_log', 'rml-chat_input',
     'rml-buff_strip', 'rml-party_list', 'rml-map_name', 'rml-tooltip', 'rml-loading',
@@ -3852,8 +3898,8 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
       state.ground!.pickUp(chosen);
       return true;
     },
-    toggleAutoPlay: () => autoPlay.toggle(),
-    openAutoSettings: () => { void settingsWindow.toggle(); },
+    toggleAutoPlay: () => { if (realmFeatures().muHelper) autoPlay.toggle(); },
+    openAutoSettings: () => { if (realmFeatures().muHelper) void settingsWindow.toggle(); },
     openBag: () => { void itemWindows.toggle(); },
     openCharacter: () => { void characterWindow.toggle(); },
     openParty: () => { void partyWindow.toggle(); },
@@ -3866,6 +3912,7 @@ async function enterChosenServer(settings: LoginSettings, server: SeasonServer, 
     openSettings: () => { void gameOptionsWindow?.toggle(); },
     sendCommand: (command) => online.say(command),
     triggerAutoBuff: () => {
+      if (!realmFeatures().muHelper) return;
       if (autoPlay.active) autoPlay.requestStop();
       const firstSkill = skills.skillAt(skills.current);
       if (firstSkill > 0) state.combat?.cast(online.hero, { ...online.hero.cell }, firstSkill);

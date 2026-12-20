@@ -47,3 +47,8 @@ export function appendSeasonToUrl(baseUrl: string, season: LaunchSeasonKey | und
   }
   return baseUrl.startsWith('/') ? `${parsed.pathname}${parsed.search}${parsed.hash}` : parsed.toString();
 }
+
+/** Appends the validated `?season=` query param from `search` (defaults to `location.search`) when present. */
+export function appendRequestedSeason(baseUrl: string, search = typeof location === 'undefined' ? '' : location.search): string {
+  return appendSeasonToUrl(baseUrl, readLaunchParamsFromUrl('', search).season);
+}

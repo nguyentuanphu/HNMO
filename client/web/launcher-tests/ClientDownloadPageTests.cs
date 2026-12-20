@@ -537,6 +537,36 @@ public class ClientDownloadPageTests
             });
     }
 
+    [Test]
+    public void DownloadClientFallbackIncludesClassicWhenEnabledInSettingsAsync()
+    {
+        var metadata = ClientDownloadPage.ParseMetadata(null);
+        var seasons = ClientDownloadPage.BuildDownloadSeasons(
+            metadata,
+            44406,
+            s6Enabled: false,
+            s6Online: false,
+            s9Enabled: false,
+            s9Port: 44506,
+            s9Online: false,
+            arenaEnabled: false,
+            arenaPort: 44606,
+            arenaOnline: false,
+            classicEnabled: true,
+            classicPort: 44706,
+            classicOnline: true);
+
+        Assert.That(seasons.Select(s => s.Id), Is.EqualTo(new[] { "classic" }));
+        Assert.That(seasons[0].Port, Is.EqualTo(44706));
+
+        var json = ClientDownloadPage.BuildServerProfileJson("My MU", "play.example.com", 44706, "classic", seasons);
+        Assert.That(json, Does.Contain("44706"));
+        Assert.That(json, Does.Contain("\"season\": \"classic\""));
+
+        var classicHtml = ClientDownloadPage.RenderHtml("My MU", "play.example.com", 44706, "https://download.hnmo.au/HNMO-client.zip", "classic", seasons);
+        Assert.That(classicHtml, Does.Contain("/download/hnmo-server.json?season=classic"), "season-aware profile download link must be rendered cleanly");
+    }
+
     private sealed class RoutingHandler(Func<HttpRequestMessage, HttpResponseMessage> handle) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

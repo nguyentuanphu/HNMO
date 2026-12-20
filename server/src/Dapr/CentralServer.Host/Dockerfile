@@ -18,10 +18,10 @@ COPY ["Dapr/CentralServer.Host/HNMO.CentralServer.Host.csproj", "Dapr/CentralSer
 RUN dotnet restore "Dapr/CentralServer.Host/HNMO.CentralServer.Host.csproj"
 COPY . .
 WORKDIR "/src/Dapr/CentralServer.Host"
-RUN dotnet build "HNMO.CentralServer.Host.csproj" -c Release -o /app/build -p:SkipTypeScript=true
+RUN dotnet build "HNMO.CentralServer.Host.csproj" -c Release -o /app/build -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM build AS publish
-RUN dotnet publish "HNMO.CentralServer.Host.csproj" -c Release -o /app/publish -p:SkipTypeScript=true
+RUN dotnet publish "HNMO.CentralServer.Host.csproj" -c Release -o /app/publish -p:SkipTypeScript=true -p:DebugType=none -p:DebugSymbols=false -p:GenerateDocumentationFile=false
 
 FROM base AS final
 WORKDIR /app

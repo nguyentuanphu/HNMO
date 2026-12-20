@@ -504,7 +504,7 @@ public class ShieldAndBridgeHardeningTests
                 Assert.That(handler.LastRequestUri, Is.EqualTo("http://s9.local:55091/api/website/test-topup/stripe/webhook"));
             }
 
-            // Disable S9 and verify fail-closed 503 across all S9 POST endpoints and 404 across GET read endpoints.
+            // Disable S9 and verify fail-closed 404 (season-not-connected) on interactive routes and 503 (retryable season_disabled) on webhooks.
             s9Url = null;
             foreach (var getRoute in new[] { "/website/data?season=s9", "/website/server-guide?season=s9", "/website/market/s9" })
             {
@@ -517,15 +517,24 @@ public class ShieldAndBridgeHardeningTests
                 "/portal/resets/account?season=s9",
                 "/portal/safety/account?season=s9",
                 "/website/build-calculator?season=s9",
-                "/website/escrow/direct/webhook/c1?season=s9",
                 "/website/event-alerts/subscribe?season=s9",
                 "/website/event-alerts/unsubscribe?season=s9",
-                "/test-topup/stripe/webhook?season=s9",
             })
             {
                 using var content = new StringContent("{\"loginName\":\"a\",\"password\":\"b\"}", Encoding.UTF8, "application/json");
                 using var resp = await client.PostAsync(route, content);
-                Assert.That((int)resp.StatusCode, Is.EqualTo(503), $"Disabled S9 must return 503 for {route}");
+                Assert.That((int)resp.StatusCode, Is.EqualTo(404), $"Disabled S9 must return 404 for {route}");
+            }
+
+            foreach (var webhookRoute in new[]
+            {
+                "/website/escrow/direct/webhook/c1?season=s9",
+                "/test-topup/stripe/webhook?season=s9",
+            })
+            {
+                using var content = new StringContent("{\"loginName\":\"a\",\"password\":\"b\"}", Encoding.UTF8, "application/json");
+                using var resp = await client.PostAsync(webhookRoute, content);
+                Assert.That((int)resp.StatusCode, Is.EqualTo(503), $"Disabled S9 must return 503 for webhook {webhookRoute}");
             }
         }
         finally

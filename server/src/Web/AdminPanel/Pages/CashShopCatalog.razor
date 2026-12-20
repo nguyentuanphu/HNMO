@@ -27,6 +27,11 @@
     }
 </div>
 
+@if (this.IsClassicSeason)
+{
+    <div class="alert alert-secondary" id="cash-shop-classic-notice" role="status">@L("Classic 0.97d turns the Cash Shop off by default so W Coin buys VIP only. Enable it above only for a custom catalog; only active Classic 0.97d items are eligible.", "Cổ điển 0.97d tắt Cash Shop mặc định để W Coin chỉ mua VIP. Chỉ bật công tắc phía trên nếu bạn muốn mở danh mục tùy chỉnh; chỉ vật phẩm Classic 0.97d đang bật mới hợp lệ.")</div>
+}
+
 <CashShopSwitch ActiveChanged="this.OnCashShopActiveChangedAsync" />
 
 <div id="cashshop-catalog-root" class="cashshop-root" @ref="this._rootElement">
@@ -41,7 +46,7 @@
                 <span class="cashshop-lock-badge" aria-hidden="true">
                     <span class="oi oi-lock-locked"></span>
                 </span>
-                <div>
+                <div id="cash-shop-off-notice">
                     <h2 class="h5 mb-1">
                         @L(
                             "Cash shop is off — W Coin only buys VIP; editable shop grid is locked",
@@ -147,7 +152,7 @@
                 @if (visiblePackages.Count == 0)
                 {
                     <div class="alert alert-secondary mb-3" id="cashshop-empty-category">
-                        @L("No packages match the selected category or filters.", "Không có gói nào khớp với danh mục hoặc bộ lọc hiện tại.")
+                        <span id="cash-shop-empty">@L("No packages match the selected category or filters.", "Không có gói nào khớp với danh mục hoặc bộ lọc hiện tại.")</span>
                     </div>
                 }
                 else

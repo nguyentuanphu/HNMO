@@ -1,4 +1,4 @@
-import { enterGame, hasWebsiteSession, installSessionTransport, signInWebsite, signOutWebsite } from './websiteSession.js';
+import { enterGame, getWebsitePortalSeason, hasWebsiteSession, installSessionTransport, setWebsitePortalSeason, signInWebsite, signOutWebsite } from './websiteSession.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import { communityLinks, gameName, loadGameName } from './gameName.js';
 import { mapName } from './mapNames.js';
@@ -80,12 +80,13 @@ const email = new AccountEmail({ text: t, language: () => language, request, mes
 const vip = new AccountVip({
   language: () => language,
   accountKey: () => snapshot?.loginName ?? '',
+  realm: () => getWebsitePortalSeason(),
   request,
   changed: () => { void refresh(snapshot?.page ?? 0); },
   error: showError,
   realms: VIP_REALMS,
   selectedRealm: () => vipRealm,
-  onSelectRealm: (realm) => { vipRealm = realm; void vip.open(); },
+  onSelectRealm: (realm) => { vipRealm = realm; setWebsitePortalSeason(realm); void vip.open(); },
 });
 const giftBox = new AccountGiftBox({ language: () => language, request, changed: () => { void refresh(snapshot?.page ?? 0); }, error: () => showMessage('serverError') });
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
@@ -400,12 +401,16 @@ function translate(): void {
   element('accountPasswordChange').hidden = !snapshot;
 }
 
+function visibleAccountSections() {
+  return accountSections().filter(s => !(s.id === 'vip' && snapshot?.vipEnabled === false));
+}
+
 function renderNavigation(): void {
   const nav = element('accountNav');
   nav.hidden = !snapshot; nav.replaceChildren();
   const sections = accountSections();
+  const visibleSections = visibleAccountSections();
   const vipHidden = snapshot?.vipEnabled === false;
-  const visibleSections = vipHidden ? sections.filter(s => s.id !== 'vip') : sections;
   if (!visibleSections.some(s => s.id === active)) active = visibleSections[0]?.id ?? 'overview';
   for (const section of sections) {
     if (section.element.parentElement !== element('accountPanels')) element('accountPanels').append(section.element);
@@ -434,6 +439,8 @@ function loadLegacy(id: string): void {
 }
 
 async function openSection(id: string): Promise<void> {
+  const sections = visibleAccountSections();
+  if (!sections.some(s => s.id === id)) id = sections[0]?.id ?? 'overview';
   active = id; renderNavigation(); loadLegacy(id);
   if (credentials && snapshot) {
     try { await integrations.refresh(id); } catch (error) { showError(error); }
@@ -447,7 +454,7 @@ async function openSection(id: string): Promise<void> {
     if (id === 'escrow') await escrow?.refresh();
     if (id === 'history') await txHistory.open();
   }
-  const section = accountSections().find(s => s.id === id);
+  const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
     const context: AccountSectionContext = { language, request };
     try { await section.open(context); } catch (error) { showError(error); }
@@ -466,6 +473,7 @@ async function refresh(page = 0): Promise<boolean> {
       vipTab.hidden = vipDisabled;
     }
     if (vipDisabled && active === 'vip') active = 'overview';
+    void loadDashboardRealms();
     translate(); return true;
   } catch (error) { if (current === generation) showError(error); return false; }
   finally { if (current === generation) { loading = false; renderCoins(); } }
@@ -481,8 +489,7 @@ async function showSignedIn(): Promise<void> {
   if (new URLSearchParams(location.search).get('play') === '1') { await enterGame().catch(() => showMessage('serverError')); return; }
   const hash = location.hash.slice(1);
   const requested = ({ gift: 'rewards', safety: 'security', play: 'overview' } as Readonly<Record<string, string>>)[hash] ?? hash;
-  const allowSection = accountSections().some(s => s.id === requested && (s.id !== 'vip' || snapshot?.vipEnabled !== false));
-  await openSection(allowSection ? requested : 'overview');
+  await openSection(visibleAccountSections().some(s => s.id === requested) ? requested : 'overview');
 }
 
 async function restoreSession(): Promise<void> {
@@ -564,6 +571,55 @@ function mount(): void {
     sessionStorage.removeItem('hnmo.account.notice');
     if (notice === 'passwordChanged') { signInNotice = 'passwordChanged'; showMessage('passwordChanged'); }
   } catch { /* The sign-in form still works when storage is unavailable. */ }
+}
+
+let loadedDashboardRealms = false;
+async function loadDashboardRealms(): Promise<void> {
+  if (loadedDashboardRealms) return;
+  loadedDashboardRealms = true;
+  try {
+    const res = await fetch('/api/website/launcher-info', { cache: 'no-store' });
+    if (!res.ok) return;
+    const info = await res.json() as { classicEnabled?: boolean; seasons?: { id?: string; name?: string; badge?: string }[] };
+    const seasons = Array.isArray(info?.seasons) ? info.seasons.filter(s => s?.id) : [];
+    const hasClassic = Boolean(info?.classicEnabled) || seasons.some(s => String(s?.id || '').toLowerCase() === 'classic');
+    if (!hasClassic || seasons.length < 2) return;
+    const toolbar = document.getElementById('accountToolbar');
+    if (!toolbar || document.getElementById('accountRealmSwitcher')) return;
+    const switcher = document.createElement('div');
+    switcher.id = 'accountRealmSwitcher';
+    switcher.className = 'langs';
+    switcher.setAttribute('role', 'group');
+    switcher.setAttribute('aria-label', language === 'vi' ? 'Chọn cụm máy chủ' : 'Choose realm');
+    switcher.style.cssText = 'display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center';
+    const currentSeason = getWebsitePortalSeason() ?? 's6';
+    for (const s of seasons) {
+      const id = String(s.id || 's6').toLowerCase();
+      const btn = node('button', String(s.name || s.badge || id));
+      btn.type = 'button';
+      btn.dataset.accountRealm = id;
+      btn.setAttribute('aria-pressed', String(id === currentSeason));
+      btn.addEventListener('click', () => {
+        vipRealm = id;
+        setWebsitePortalSeason(id);
+        for (const peer of switcher.querySelectorAll<HTMLButtonElement>('[data-account-realm]')) {
+          peer.setAttribute('aria-pressed', String(peer.dataset.accountRealm === id));
+        }
+        loadedLegacy.clear();
+        vip.reset();
+        giftBox.reset();
+        escrow?.reset();
+        txHistory.reset();
+        void refresh(0).then(ok => {
+          if (ok && credentials) void openSection(active);
+        });
+      });
+      switcher.append(btn);
+    }
+    const help = document.getElementById('accountHelp');
+    if (help) toolbar.insertBefore(switcher, help);
+    else toolbar.append(switcher);
+  } catch { /* Realm switcher is progressive when launcher-info responds. */ }
 }
 
 function logOut(): void {

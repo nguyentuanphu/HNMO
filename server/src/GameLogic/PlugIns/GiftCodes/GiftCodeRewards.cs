@@ -126,6 +126,13 @@ public static class GiftCodeRewards
                 continue;
             }
 
+            if (!definition.IsActive)
+            {
+                player.Logger.LogWarning("Gift codes: the reward item {Group} {Number} is inactive in this realm; delivery refused.", entry.Group, entry.Number);
+                await TakeBackAsync().ConfigureAwait(false);
+                return false;
+            }
+
             var level = Math.Min(entry.Level, definition.MaximumItemLevel);
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
             if (!GameMasterItemFactory.IsValid(definition, specification))

@@ -42,8 +42,9 @@ public static class WebsiteServerGuideProjection
     /// <param name="rates">The active rate tuning configuration, if any.</param>
     /// <param name="canDeliverShopProduct">The running shop's delivery check when available.</param>
     /// <param name="inventory">The active inventory extension delivery configuration, if any.</param>
+    /// <param name="coinRewardsAllowed">Whether this realm currently permits daily VIP coin rewards (hidden when Cash Shop is off).</param>
     /// <returns>An allowlisted public view.</returns>
-    public static object Build(GameConfiguration configuration, MuHelperConfiguration? helper, VipConfiguration? vip, MultiVaultConfiguration? vault, RateTuningConfiguration? rates, Func<CashShopProduct, bool>? canDeliverShopProduct, InventoryExtensionDeliveryConfiguration? inventory)
+    public static object Build(GameConfiguration configuration, MuHelperConfiguration? helper, VipConfiguration? vip, MultiVaultConfiguration? vault, RateTuningConfiguration? rates, Func<CashShopProduct, bool>? canDeliverShopProduct, InventoryExtensionDeliveryConfiguration? inventory, bool coinRewardsAllowed = true)
         => new
         {
             configuration.MaximumInventoryMoney,
@@ -53,7 +54,7 @@ public static class WebsiteServerGuideProjection
             inventory = inventory is null ? null : new { maximumExtensions = Math.Min(inventory.MaximumExtensions, HNMO.DataModel.InventoryConstants.MaximumNumberOfExtensions) },
             vault = vault is { Enabled: true } ? new { vault.DefaultVaultCount, vault.MaxVaultsPerAccount, vault.VipExtraVaults, vault.PurchaseExtraVaultCost, purchaseCoinType = vault.PurchaseCoinType.ToString() } : null,
             partyExperience = PartyBonuses(configuration.MaximumPartySize, rates),
-            vip = VipOffers(vip),
+            vip = VipOffers(vip, coinRewardsAllowed),
             catalog = Catalog(configuration, canDeliverShopProduct),
         };
 
@@ -124,7 +125,7 @@ public static class WebsiteServerGuideProjection
         }).ToArray();
     }
 
-    private static object[] VipOffers(VipConfiguration? configuration)
+    private static object[] VipOffers(VipConfiguration? configuration, bool coinRewardsAllowed = true)
         => configuration is not { Enabled: true } || !VipRules.ValidConfiguration(configuration) ? [] : configuration.Levels.Where(level => level.Offers.Count > 0).Take(MaximumClasses).Select(level => (object)new
         {
             level.Id,
@@ -132,7 +133,7 @@ public static class WebsiteServerGuideProjection
             level.NameVi,
             level.ExperiencePercent,
             level.ZenPercent,
-            level.DailyCoins,
+            dailyCoins = coinRewardsAllowed ? level.DailyCoins : 0,
             dailyCoinType = level.DailyCoinType.ToString(),
             offers = level.Offers.Take(MaximumClasses).Select(offer => new { offer.Days, offer.Price, coinType = offer.CoinType.ToString() }).ToArray(),
         }).ToArray();

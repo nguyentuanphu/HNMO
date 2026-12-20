@@ -51,6 +51,13 @@ public class MuHelper : AsyncDisposable
     /// </summary>
     public async ValueTask<bool> TryStartAsync()
     {
+        if (!this._configuration.Enabled
+            || (PlugIns.ClassicRules.Active && this._player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>() is null))
+        {
+            await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
+            return false;
+        }
+
         if (this._runTask is not null)
         {
             await this._player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperAlreadyRunning)).ConfigureAwait(false);

@@ -39,21 +39,21 @@ public class AdminHeaderTests
     }
 
     /// <summary>
-    /// The switcher shows the three seasons: this panel's filled in, a switched-on season as a link to its own
-    /// panel (a full page load), a switched-off one greyed out with how to turn it on.
+    /// The switcher shows the four realms (Season 6.3, Season 9, Arena, Classic 0.97d): this panel's filled in,
+    /// a switched-on season as a link to its own panel (a full page load), a switched-off one greyed out with how to turn it on.
     /// </summary>
     [Test]
     public void SeasonSwitcherShowsEverySeasonAndMarksThisOne()
     {
         using var context = new BunitContext();
         var hostSettings = new Mock<IHostSettingsService>();
-        hostSettings.Setup(s => s.Load()).Returns(new HostSettings { AdminPort = 8095, SeasonNineEnabled = true, ArenaEnabled = false });
+        hostSettings.Setup(s => s.Load()).Returns(new HostSettings { AdminPort = 8095, SeasonNineEnabled = true, ArenaEnabled = false, ClassicEnabled = false });
         context.Services.AddSingleton(hostSettings.Object);
 
         var cut = context.Render<SeasonSwitcher>();
 
         var current = HnmoSeasonInstance.Current;
-        Assert.That(cut.FindAll(".hn-season-switch__option"), Has.Count.EqualTo(3));
+        Assert.That(cut.FindAll(".hn-season-switch__option"), Has.Count.EqualTo(4));
         Assert.That(cut.Find($"#season-switch-{current}").GetAttribute("aria-current"), Is.EqualTo("page"));
         Assert.That(cut.FindAll("[aria-current]"), Has.Count.EqualTo(1));
 
@@ -70,6 +70,26 @@ public class AdminHeaderTests
             Assert.That(arena.TagName, Is.EqualTo("SPAN"));
             Assert.That(arena.GetAttribute("aria-disabled"), Is.EqualTo("true"));
             Assert.That(arena.GetAttribute("title"), Is.Not.Empty);
+        }
+
+        if (current != HnmoSeasonInstance.Classic)
+        {
+            var classic = cut.Find("#season-switch-classic");
+            Assert.That(classic.TagName, Is.EqualTo("SPAN"));
+            Assert.That(classic.GetAttribute("aria-disabled"), Is.EqualTo("true"));
+            Assert.That(classic.GetAttribute("title"), Is.Not.Empty);
+        }
+
+        using var enabledContext = new BunitContext();
+        var enabledSettings = new Mock<IHostSettingsService>();
+        enabledSettings.Setup(s => s.Load()).Returns(new HostSettings { AdminPort = 8095, ClassicEnabled = true });
+        enabledContext.Services.AddSingleton(enabledSettings.Object);
+        var enabledCut = enabledContext.Render<SeasonSwitcher>();
+        if (current != HnmoSeasonInstance.Classic)
+        {
+            var classicLink = enabledCut.Find("#season-switch-classic");
+            Assert.That(classicLink.GetAttribute("href"), Is.EqualTo("http://localhost:8098/"));
+            Assert.That(classicLink.GetAttribute("target"), Is.EqualTo("_top"));
         }
     }
 
@@ -90,9 +110,17 @@ public class AdminHeaderTests
         Assert.That(classic.TextContent, Is.EqualTo("Classic 0.97d"));
         Assert.That(classic.GetAttribute("aria-current"), Is.EqualTo("page"));
 
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
-        var cutVi = context.Render<SeasonSwitcher>();
-        Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Classic 0.97d"));
+        var previousUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var cutVi = context.Render<SeasonSwitcher>();
+            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Cổ điển 0.97d"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUi;
+        }
     }
 
     /// <summary>EN/VI: the one in use is pressed; the address goes through the shared culture controller and back.</summary>

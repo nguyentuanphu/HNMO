@@ -53,13 +53,7 @@
     [Parameter]
     public EventCallback<bool> ActiveChanged { get; set; }
 
-    private string SeasonName => AdminPanelSeason.Of(this.Services) switch
-    {
-        HnmoSeasonInstance.SeasonNine => "Season 9",
-        HnmoSeasonInstance.Arena => "Arena",
-        HnmoSeasonInstance.Classic => "Classic 0.97d",
-        _ => "Season 6.3",
-    };
+    private string SeasonName => HnmoSeasonInstance.Describe(AdminPanelSeason.Of(this.Services)).DisplayName;
 
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()

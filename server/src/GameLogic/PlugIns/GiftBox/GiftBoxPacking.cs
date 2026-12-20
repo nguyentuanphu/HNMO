@@ -66,7 +66,7 @@ public static class GiftBoxPacking
         {
             var definition = configuration.Items.FirstOrDefault(item => item.Group == entry.Group && item.Number == entry.Number);
             var specification = new ItemSpecification((byte)entry.Group, entry.Number, entry.Level, entry.Skill, entry.Luck, entry.OptionLevel, entry.ExcellentOptions);
-            if (definition is null || definition.Width < 1 || definition.Height < 1 || !GameMasterItemFactory.IsValid(definition, specification))
+            if (definition is null || !definition.IsActive || definition.Width < 1 || definition.Height < 1 || !GameMasterItemFactory.IsValid(definition, specification))
             {
                 return (GiftBoxPackingStatus.InvalidReward, []);
             }

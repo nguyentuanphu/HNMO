@@ -36,7 +36,8 @@ test('Web/Mobile touch parity: IME offset, scrollable #touchMore, gauge touch-ac
 
   const mainSrc = readSrc('src/main.ts');
   assert.match(mainSrc, /window\.addEventListener\('hnmo-vip-open',\s*\(\)\s*=>\s*\{\s*if\s*\(!vipEnabled\)\s*return;/);
-  assert.match(mainSrc, /document\.body\.classList\.toggle\('hnmo-no-vip',\s*!vipEnabled\)/);
+  assert.match(mainSrc, /syncVipBodyClass\(vipEnabled\)/);
+  assert.match(readSrc('src/ui/vipWindow.ts'), /document\.body\.classList\.toggle\(NO_VIP_CLASS,\s*!enabled\)/);
   assert.match(mainSrc, /window\.addEventListener\('hnmo-escrow-open',\s*\(\)\s*=>\s*\{\s*if\s*\(!escrowEnabled\)\s*return;/);
   assert.match(mainSrc, /document\.body\.classList\.toggle\('hnmo-no-escrow',\s*!escrowEnabled\)/);
 

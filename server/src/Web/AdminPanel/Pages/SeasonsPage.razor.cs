@@ -72,6 +72,11 @@ public partial class SeasonsPage : IDisposable
                 ? new HostHubLinkStatus(true, null, null, [], null, "Linked")
                 : new HostHubLinkStatus(false, null, null, [], null, "Not linked"));
         this._settings = this.SettingsService.Load();
+        if (this._settings is null)
+        {
+            return;
+        }
+
         this._initialSeasonSix = this._settings.SeasonSixEnabled;
         this._initialSeasonNine = this._settings.SeasonNineEnabled;
         this._initialArena = this._settings.ArenaEnabled;
@@ -176,6 +181,26 @@ public partial class SeasonsPage : IDisposable
         this.ValidateSeasonSelection();
     }
 
+    private string StartingRealmBannerText()
+    {
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var startingNames = this._realmStatuses.Values
+            .Where(r => r.State is "starting" or "restarting")
+            .Select(r => r.Season.ToLowerInvariant() switch
+            {
+                HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+                HnmoSeasonInstance.SeasonNine => "Season 9",
+                HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
+                _ => "Season 6.3",
+            })
+            .Distinct()
+            .ToArray();
+
+        var joined = string.Join(", ", startingNames);
+        return isVi
+            ? $"Đang khởi động {joined} — các realm đang chạy vẫn hoạt động bình thường. Lần khởi động đầu tiên mất vài phút."
+            : $"Starting {joined} — other running realms stay up. First-time realm initialization may take a few minutes.";
+    }
     private void ValidateSeasonSelection()
     {
         if (this._settings is null)
@@ -319,6 +344,15 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+        var displayName = season.ToLowerInvariant() switch
+        {
+            HnmoSeasonInstance.Classic => isVi ? "Cổ điển 0.97d" : "Classic 0.97d",
+            HnmoSeasonInstance.SeasonNine => "Season 9",
+            HnmoSeasonInstance.Arena => isVi ? "Đấu trường (Arena)" : "Arena",
+            _ => "Season 6.3",
+        };
+
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
@@ -333,7 +367,6 @@ public partial class SeasonsPage : IDisposable
             string? opState = null;
             string? opId = null;
             string? opError = null;
-            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             if (!string.IsNullOrWhiteSpace(text))
             {
                 try
@@ -353,39 +386,40 @@ public partial class SeasonsPage : IDisposable
             if (!resp.IsSuccessStatusCode || string.Equals(opState, "failed", StringComparison.OrdinalIgnoreCase))
             {
                 this._statusMessage = null;
-                this._errors.Add(TryExtractLauncherError(text) ?? opError ?? (isVi ? $"Khởi động lại {season.ToUpperInvariant()} thất bại." : $"Failed restarting {season.ToUpperInvariant()}."));
+                this._errors.Add(TryExtractLauncherError(text) ?? opError ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed."));
+                await this.FetchRealmStatusesAsync().ConfigureAwait(true);
             }
             else if ((resp.StatusCode == System.Net.HttpStatusCode.Accepted || string.Equals(opState, "accepted", StringComparison.OrdinalIgnoreCase))
                 && !string.IsNullOrEmpty(opId))
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đang khởi động lại {season.ToUpperInvariant()} (các realm khác vẫn chạy bình thường)."
-                    : $"Restarting {season.ToUpperInvariant()} (other running realms stay up).";
-                _ = this.PollRealmOperationAsync(launcherPort, season, opId, isVi);
+                    ? $"Đang khởi động lại {displayName} (các realm khác vẫn chạy bình thường)."
+                    : $"Restarting {displayName} (other running realms stay up).";
+                await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+                this.EnsurePollingIfStarting();
+                _ = this.PollRealmOperationAsync(launcherPort, season, displayName, opId, isVi);
             }
             else
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đã khởi động lại {season.ToUpperInvariant()}."
-                    : $"{season.ToUpperInvariant()} restarted.";
+                    ? $"Đã khởi động lại {displayName} xong (các realm khác vẫn chạy bình thường)."
+                    : $"Restarted {displayName} cleanly (other running realms stayed up).";
+                await this.FetchRealmStatusesAsync().ConfigureAwait(true);
+                this.EnsurePollingIfStarting();
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
             this._statusMessage = null;
             this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()} ({ex.Message})."
-                : $"Could not reach launcher to restart {season.ToUpperInvariant()} ({ex.Message}).");
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
+                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
         }
-
-        await this.FetchRealmStatusesAsync().ConfigureAwait(true);
-        this.EnsurePollingIfStarting();
     }
 
-    private async Task PollRealmOperationAsync(int launcherPort, string season, string operationId, bool isVi)
+    private async Task PollRealmOperationAsync(int launcherPort, string season, string displayName, string operationId, bool isVi)
     {
         try
         {
@@ -414,7 +448,7 @@ public partial class SeasonsPage : IDisposable
                 {
                     await this.InvokeAsync(async () =>
                     {
-                        this._statusMessage = isVi ? $"Đã khởi động lại {season.ToUpperInvariant()}." : $"{season.ToUpperInvariant()} restarted.";
+                        this._statusMessage = isVi ? $"{displayName} đã khởi động lại xong." : $"{displayName} restarted.";
                         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                         this.StateHasChanged();
                     }).ConfigureAwait(false);
@@ -428,7 +462,7 @@ public partial class SeasonsPage : IDisposable
                     await this.InvokeAsync(async () =>
                     {
                         this._statusMessage = null;
-                        this._errors.Add(err ?? (isVi ? $"Khởi động lại {season.ToUpperInvariant()} thất bại." : $"Failed restarting {season.ToUpperInvariant()}."));
+                        this._errors.Add(err ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Restarting {displayName} failed."));
                         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                         this.StateHasChanged();
                     }).ConfigureAwait(false);
@@ -440,8 +474,8 @@ public partial class SeasonsPage : IDisposable
         {
             this._statusMessage = null;
             this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()}."
-                : $"Could not reach launcher to restart {season.ToUpperInvariant()}.");
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."
+                : $"Could not reach launcher to restart {displayName}.");
         }
     }
 
@@ -575,6 +609,13 @@ public partial class SeasonsPage : IDisposable
         });
     }
 
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private bool IsPrimaryRealm(string season) =>
+        this._settings is not null
+        && string.Equals(this._settings.GetPrimarySeason(), season, StringComparison.OrdinalIgnoreCase);
+
     private string FormatRealmState(string season, string fallback)
     {
         if (!this._realmStatuses.TryGetValue(season, out var live))
@@ -668,6 +709,4 @@ public partial class SeasonsPage : IDisposable
         return null;
     }
 
-    private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }
