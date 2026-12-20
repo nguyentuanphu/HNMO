@@ -434,6 +434,30 @@ builder.Services.AddSingleton(services => new RealmReadiness(
     services.GetRequiredService<ILoggerFactory>().CreateLogger("WebReadiness"),
     relayOffset));
 builder.Services.AddHostedService<RealmReadinessService>();
+builder.Services.AddSingleton(services =>
+{
+    var upnpLogger = services.GetRequiredService<ILoggerFactory>().CreateLogger("UpnpPortForwarding");
+    var transport = new DefaultUpnpGatewayTransport(upnpLogger);
+    return new UpnpPortForwardingEngine(
+        () => LoadLiveSettings() ?? hostSettings ?? new HostSettings(),
+        updated =>
+        {
+            var latest = LoadLiveSettings() ?? new HostSettings();
+            latest.UpnpEnabled = updated.UpnpEnabled;
+            latest.UpnpIncludeWebPort = updated.UpnpIncludeWebPort;
+            latest.UpnpIncludeGamePorts = updated.UpnpIncludeGamePorts;
+            latest.UpnpLeaseDurationSeconds = updated.UpnpLeaseDurationSeconds;
+            HostSettingsStore.Save(settingsPath, latest);
+            hostSettings = latest;
+        },
+        () => launcherOptions.WebPort,
+        () => realmCatalog.CurrentSnapshots(),
+        transport,
+        upnpLogger);
+});
+builder.Services.AddHostedService(services => new UpnpPortForwardingHostedService(
+    services.GetRequiredService<UpnpPortForwardingEngine>(),
+    services.GetRequiredService<ILogger<UpnpPortForwardingHostedService>>()));
 
 IReadOnlyList<RealmSource> RealmSources()
 {
@@ -1112,7 +1136,8 @@ ControlEndpoints.Map(
         Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)),
         () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
         app.Logger,
-        loopbackPortProvider: () => launcherOptions.WebPort));
+        loopbackPortProvider: () => launcherOptions.WebPort),
+    app.Services.GetRequiredService<UpnpPortForwardingEngine>());
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",

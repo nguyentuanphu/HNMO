@@ -80,6 +80,13 @@ public static class HostSettingsValidator
             errors.Add(T("GameAddressRefreshSeconds must be 0 (off) or between 30 and 86400.", $"{Vi(nameof(HostSettings.GameAddressRefreshSeconds))} phải là 0 (tắt) hoặc từ 30 đến 86400."));
         }
 
+        if (settings.UpnpLeaseDurationSeconds is < UpnpErrorCodes.MinLeaseDurationSeconds or > UpnpErrorCodes.MaxLeaseDurationSeconds)
+        {
+            errors.Add(T(
+                $"UpnpLeaseDurationSeconds must be between {UpnpErrorCodes.MinLeaseDurationSeconds} and {UpnpErrorCodes.MaxLeaseDurationSeconds}.",
+                $"{Vi(nameof(HostSettings.UpnpLeaseDurationSeconds))} phải từ {UpnpErrorCodes.MinLeaseDurationSeconds} đến {UpnpErrorCodes.MaxLeaseDurationSeconds}."));
+        }
+
         if (string.IsNullOrWhiteSpace(settings.OpenBrowserUrl)
             || !Uri.TryCreate(settings.OpenBrowserUrl, UriKind.Absolute, out var browserUri)
             || (browserUri.Scheme != Uri.UriSchemeHttp && browserUri.Scheme != Uri.UriSchemeHttps))
@@ -506,6 +513,7 @@ public static class HostSettingsValidator
         [nameof(HostSettings.PublicAddress)] = "Địa chỉ công khai",
         [nameof(HostSettings.GameAddress)] = "Địa chỉ game",
         [nameof(HostSettings.GameAddressRefreshSeconds)] = "Thời gian tra lại địa chỉ game",
+        [nameof(HostSettings.UpnpLeaseDurationSeconds)] = "Thời hạn thuê cổng UPnP",
         [nameof(HostSettings.OpenBrowserUrl)] = "URL mở trong trình duyệt",
         [nameof(HostSettings.RelayConnectTimeoutSeconds)] = "Thời gian chờ relay",
         [nameof(HostSettings.ConnectionIdleTimeoutSeconds)] = "Thời gian chờ kết nối im lặng",
