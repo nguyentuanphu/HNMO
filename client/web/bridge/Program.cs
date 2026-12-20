@@ -323,7 +323,8 @@ portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
 var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
-var hostAccountReady = File.Exists(Path.Combine(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)), HostAccountEndpoints.HostAccountReadyFileName));
+var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var hostAccountReady = File.Exists(Path.Combine(resolvedSaveDir, HostAccountEndpoints.HostAccountReadyFileName));
 launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
 launcherOptions.NoBrowser = noBrowser;
 if (headlessNoBrowser || noBrowser)
@@ -341,7 +342,27 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
         Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
         if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
         {
-            GameLauncher.OpenBrowser(control);
+            var openUrl = control;
+            if (noBrowser && !hostAccountReady)
+            {
+                try
+                {
+                    var tokenPath = Path.Combine(resolvedSaveDir, HostSetupSecret.FileName);
+                    if (File.Exists(tokenPath))
+                    {
+                        var token = File.ReadAllText(tokenPath).Trim();
+                        if (token.Length > 0)
+                        {
+                            openUrl = $"{control}#host={token}";
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            GameLauncher.OpenBrowser(openUrl);
         }
 
         Console.WriteLine($"Open {control}");
