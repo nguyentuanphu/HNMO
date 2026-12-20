@@ -2112,7 +2112,7 @@ internal static class ControlEndpoints
         return new
         {
             s6 = s6Enabled,
-            s9 = seasonNineDataAvailable,
+            s9 = s9Enabled && seasonNineDataAvailable,
             classic = classicEnabled,
             connect = new
             {
