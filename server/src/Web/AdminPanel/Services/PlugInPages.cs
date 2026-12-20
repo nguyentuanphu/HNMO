@@ -118,7 +118,7 @@ public static class PlugInPages
         [typeof(EventAlertsPlugIn).GUID] = "event-alerts",
         [typeof(FixedItemOptionsPlugIn).GUID] = "fixed-options",
         [typeof(GameEventPublisherPlugIn).GUID] = "discord",
-        [typeof(GameNamePlugIn).GUID] = "host-profile",
+        [typeof(GameNamePlugIn).GUID] = "brand",
         [typeof(GiftCodesPlugIn).GUID] = "gift-codes",
         [typeof(GuildLimitsPlugIn).GUID] = "gameplay-rules",
         [typeof(GuildsPlugIn).GUID] = "guilds-levels-ladder",

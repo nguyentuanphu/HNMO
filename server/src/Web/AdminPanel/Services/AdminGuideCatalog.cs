@@ -102,6 +102,18 @@ public static class AdminGuideCatalog
             "resets-relife",
             "community",
             "topup-milestones"),
+        new(
+            "host-play-with-friends",
+            "Host Reference",
+            false,
+            "Host Reference: Play with Friends (Tailscale Share vs VPS Direct Connect)",
+            "Tham khảo Host: Chơi cùng bạn bè (Tailscale Share hay VPS vào thẳng)",
+            "How friends connect on a home PC (Tailscale single-machine Share) versus a VPS/public server (direct address, no Tailscale).",
+            "Cách bạn bè kết nối khi chạy trên máy nhà (Tailscale Share riêng 1 máy) so với VPS/máy chủ công khai (vào thẳng không cần Tailscale).",
+            "- Home PC via Tailscale: in Tailscale Admin -> Machines -> select ONLY this game computer -> Share and send the invite link plus your 100.x.y.z address. Never use \"Invite users\" to invite friends into your whole tailnet, where your other management devices live.\n- VPS / public server: set PublicAddress (and GameAddress if behind cloud NAT) in /host-settings and open TCP ports 8080 and 44406 (+100/+200/+300 for extra realms). Friends connect directly via your public address and need NO Tailscale at all.",
+            "- Máy nhà qua Tailscale: trong Tailscale Admin -> Machines -> chọn RIÊNG máy game này -> Share và gửi link mời cùng địa chỉ 100.x.y.z. Không dùng \"Invite users\" để mời bạn bè vào toàn bộ tailnet nơi có các thiết bị quản trị khác.\n- VPS / máy chủ công khai: đặt PublicAddress (và GameAddress nếu sau cloud NAT) trong /host-settings rồi mở cổng TCP 8080 và 44406 (+100/+200/+300 cho các cụm thêm). Bạn bè vào thẳng địa chỉ công khai, hoàn toàn không cần Tailscale.",
+            "host-settings",
+            "server-control"),
     ];
 
     /// <summary>Gets all built-in guide articles and recipes.</summary>

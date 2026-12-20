@@ -81,6 +81,12 @@ test('Themes, data-points, season link preservation & A5 phone QR checks', () =>
   assert.match(themesCss, /\.theme-sanctuary-column section h2/);
   assert.match(themesCss, /\.event-list,\.server-guide-grid/);
   assert.match(themesCss, /#fffaf0!important/);
+  assert.match(themesCss, /button:not\(:where\(\.secondary,\.small-button,\.play-realm-card,/);
+  assert.match(themesCss, /:is\(\.secondary,\.small-button,\.play-realm-card,button\[aria-pressed="false"\]\)\s*\{background:var\(--panel\);color:var\(--gold\)/);
+  assert.match(themesCss, /#accountVipRealms button:not\(\[aria-pressed="true"\]\),#accountHistoryTabs button:not\(\[aria-pressed="true"\]\),#accountRealmSwitcher button:not\(\[aria-pressed="true"\]\):not\(\[aria-current="true"\]\)/);
+
+  const themeLayoutSrc = fs.readFileSync(path.join(webRoot, 'src/websiteThemeLayout.ts'), 'utf8');
+  assert.match(themeLayoutSrc, /\['adventure',\s*\[[^\]]*'arena'[^\]]*\]\]/);
 
   const homeCss = fs.readFileSync(path.join(webRoot, 'public/home.css'), 'utf8');
   assert.match(homeCss, /\.season-picker\[hidden\]\s*\{\s*display:\s*none\s*!important;/);

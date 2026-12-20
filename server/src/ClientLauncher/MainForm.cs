@@ -301,6 +301,26 @@ public partial class MainForm : Form
         }
     }
 
+    /// <summary>Gets a value indicating whether the permanent credit &amp; disclaimer footer is visible.</summary>
+    public bool IsCreditFooterVisible =>
+        this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    /// <summary>Gets the current localized credit &amp; disclaimer footer text.</summary>
+    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
+
+    /// <summary>Gets the realm button labels currently displayed for the selected server.</summary>
+    public IReadOnlyList<string> RealmChipTextsForTests =>
+        this._realmChipsPanel.Controls.OfType<Button>().Select(b => b.Text).ToArray();
+
+    /// <summary>Applies a host server brand entry directly for launcher tests.</summary>
+    /// <param name="server">The host server entry to select and display.</param>
+    public void ApplyHostServerBrandForTests(SavedServerEntry server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        this._servers.Clear();
+        this._servers.Add(server);
+        this.RefreshServerList(server);
+    }
     /// <summary>Selects the language (<c>en</c> or <c>vi</c>) and updates all labels.</summary>
     /// <param name="language">Language code (<c>en</c> or <c>vi</c>).</param>
     public void SetLanguage(string language)
@@ -1625,10 +1645,16 @@ public partial class MainForm : Form
             this.CancelActiveLogoLoad();
         }
 
+        var defaultHostName = this._hostProfile.Profile?.DisplayName is { Length: > 0 } pn
+            ? pn
+            : LauncherLocalization.Get("AppTitle", this._language);
         if (s is null)
         {
-            this._serverNameLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
-            this.SetLogoImage(BuildMonogramLogo("HN"));
+            this._brandTitleLabel.Text = defaultHostName;
+            this._brandLogoGlyphLabel.Text = BuildBrandInitial(defaultHostName);
+            this.Text = defaultHostName;
+            this._serverNameLabel.Text = defaultHostName;
+            this.SetLogoImage(BuildMonogramLogo(defaultHostName));
             this._serverMetaLabel.Text = string.Empty;
             this._serverDescriptionLabel.Text = LauncherLocalization.Get("NoServersYet", this._language);
             this._cachedNewsBadgeLabel.Visible = false;
@@ -1641,14 +1667,18 @@ public partial class MainForm : Form
             return;
         }
 
-        this._serverNameLabel.Text = string.IsNullOrWhiteSpace(s.Name) ? s.Host : s.Name;
+        var brandName = string.IsNullOrWhiteSpace(s.Name) ? defaultHostName : s.Name.Trim();
+        this._brandTitleLabel.Text = brandName;
+        this._brandLogoGlyphLabel.Text = BuildBrandInitial(brandName);
+        this.Text = brandName;
+        this._serverNameLabel.Text = brandName;
         if (!string.IsNullOrWhiteSpace(s.LogoUrl) && this._logoLoader.TryGetCached(s.LogoUrl!, out var cachedLogo) && cachedLogo is not null)
         {
             this.SetLogoImage(cachedLogo);
         }
         else
         {
-            this.SetLogoImage(BuildMonogramLogo(this._serverNameLabel.Text));
+            this.SetLogoImage(BuildMonogramLogo(brandName));
         }
 
         var localInfo = ClientHostUpdater.ReadLocalVersionInfo(this._clientDir);
@@ -1996,8 +2026,10 @@ public partial class MainForm : Form
 
     private void ApplyLocalization()
     {
-        this.Text = LauncherLocalization.Get("AppTitle", this._language);
-        this._brandTitleLabel.Text = LauncherLocalization.Get("AppTitle", this._language);
+        this.Text = this.SelectedServer?.Name is { Length: > 0 } selectedName
+            ? selectedName.Trim()
+            : LauncherLocalization.Get("AppTitle", this._language);
+        this._brandTitleLabel.Text = this.Text;
         this._settingsButton.Text = LauncherLocalization.Get("Settings", this._language);
         this._supportButton.Text = LauncherLocalization.Get("Support", this._language);
         this._heroHeadlineLabel.Text = LauncherLocalization.Get("HeroHeadline", this._language);
@@ -2013,6 +2045,10 @@ public partial class MainForm : Form
         this._repairButton.Text = LauncherLocalization.Get("RepairFiles", this._language);
         this._reportProblemButton.Text = LauncherLocalization.Get("ReportProblem", this._language);
         this._developerCreditLabel.Text = LauncherLocalization.Get("DeveloperCredit", this._language);
+        this._creditFooterLabel.Text = LauncherLocalization.Get("HostDisclaimerSuffix", this._language);
+        this._creditFooterPanel.Visible = true;
+        this._developerCreditLabel.Visible = true;
+        this._creditFooterLabel.Visible = true;
         this.RebuildServerCards();
         this.BindSelectedServer();
         this.LayoutNewsHeaderRow();
@@ -2022,6 +2058,19 @@ public partial class MainForm : Form
         {
             _ = this.LoadServerLogoAsync(sel);
         }
+    }
+
+    private static string BuildBrandInitial(string name)
+    {
+        foreach (var ch in name)
+        {
+            if (char.IsLetterOrDigit(ch))
+            {
+                return char.ToUpperInvariant(ch).ToString();
+            }
+        }
+
+        return "H";
     }
 
     private void RelayoutShellContent()
@@ -2607,6 +2656,20 @@ public partial class MainForm : Form
                 LauncherLocalization.Get("UpdateConfirmTitle", this._language),
                 MessageBoxIcon.Warning);
             return;
+        }
+
+        if (PakRepairAndUpdater.IsPackagedBuild || PakRepairAndUpdater.HasSignatureArtifacts(this._clientDir))
+        {
+            var verify = PakRepairAndUpdater.VerifyLocalFiles(this._clientDir, this.TrustedPublicKeysPem);
+            if (!verify.IsValid)
+            {
+                this.LaunchBlockedCountForTests++;
+                var msg = string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase)
+                    ? $"Không thể xác minh tính toàn vẹn client ({verify.Message}). Vui lòng chạy Repair files hoặc tải lại client chính thức."
+                    : $"Client integrity verification failed ({verify.Message}). Run Repair files or re-download the official client.";
+                this.ShowMessageBoxOrCapture(msg, "HNMO", MessageBoxIcon.Error);
+                return;
+            }
         }
 
         if (this.LaunchHookForTests is not null)

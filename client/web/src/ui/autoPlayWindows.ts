@@ -616,6 +616,7 @@ export class AutoPlaySettingsWindow {
       const bar = hit.parentElement;
       const gauge = bar ? gauges[bar.id] : undefined;
       if (!bar || gauge === undefined) continue;
+      hit.style.touchAction = 'none';
       const fromPointer = (event: PointerEvent) => {
         const rect = bar.getBoundingClientRect();
         if (rect.width <= 0) return;

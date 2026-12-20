@@ -4785,7 +4785,7 @@
     <value>Cách sử dụng trang này</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO.</value>
+    <value>Mọi cài đặt máy chủ được lưu trong một tệp (save/hnmo-settings.json). Các thay đổi được kiểm tra hợp lệ trước khi lưu. Thay đổi về cổng, URL, đường dẫn và kết nối cơ sở dữ liệu sẽ có hiệu lực sau khi bấm Khởi động lại HNMO. Máy nhà + Tailscale: chỉ dùng Share cho riêng máy game này (không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: bạn bè vào thẳng, không cần Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Thay đổi về cổng, URL, đường dẫn hoặc kết nối cơ sở dữ liệu cần khởi động lại để có hiệu lực.</value>
@@ -5221,6 +5221,9 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AccountCoinHistoryMarketAccess" xml:space="preserve">
     <value>Phí vào chợ</value>
   </data>
+  <data name="AccountCoinHistoryEscrow" xml:space="preserve">
+    <value>Hợp đồng ký gửi ({0})</value>
+  </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Đấu trường</value>
   </data>
@@ -5590,10 +5593,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="AdminUsersManageInTeam" xml:space="preserve">
     <value>Quản lý thành viên, vai trò và khóa API ở</value>
   </data>
-  <data name="PoweredByHnmo" xml:space="preserve">
-    <value>Vận hành bởi HNMO</value>
-  </data>
-  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+  <data name="PoweredByHnmoDevelopedBy" xml:space="preserve">
     <value>Vận hành bởi HNMO, phát triển bởi HenryN</value>
   </data>
   <data name="ConfigurationSearchItemGroup" xml:space="preserve">

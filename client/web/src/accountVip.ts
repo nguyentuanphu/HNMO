@@ -192,6 +192,7 @@ export class AccountVip {
     if (this.busy || !this.state?.daily.available) return;
     const generation = ++this.generation; this.busy = true; this.render();
     try {
+      const realm = (this.options.realms?.length ? this.realmId() : undefined) ?? this.state.realm;
       const state = await this.options.request<VipStateView>(
         this.endpoint('daily'),
         this.state.realm ? { realm: this.state.realm } : undefined);

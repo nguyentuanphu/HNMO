@@ -139,13 +139,14 @@ test('U4: starting page formats configured host name as HNMO — {realm} is star
   const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
   assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);
 
+  const retiredCredit = new RegExp('made ' + 'by HenryN');
   const themeEntry = fs.readFileSync(path.resolve(__dirname, '../src/websiteThemeEntry.ts'), 'utf8');
   assert.match(themeEntry, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(themeEntry, /made by HenryN/);
+  assert.doesNotMatch(themeEntry, retiredCredit);
 
   const resx = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Properties/Resources.resx'), 'utf8');
   assert.match(resx, /Powered by HNMO, developed by HenryN/);
-  assert.doesNotMatch(resx, /made by HenryN/);
+  assert.doesNotMatch(resx, retiredCredit);
 });
 
 function runStopHnmoScenario({

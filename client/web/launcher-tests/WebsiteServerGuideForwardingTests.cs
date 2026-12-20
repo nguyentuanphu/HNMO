@@ -56,6 +56,7 @@ public sealed class WebsiteServerGuideForwardingTests
         {
             options.RejectionStatusCode = 429;
             options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
+            options.AddFixedWindowLimiter("website-read", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
         });
         await using var app = builder.Build();
         app.UseRateLimiter();
@@ -167,6 +168,7 @@ public sealed class WebsiteServerGuideForwardingTests
         {
             options.RejectionStatusCode = 429;
             options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
+            options.AddFixedWindowLimiter("website-read", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
         });
         await using var app = builder.Build();
         app.UseRateLimiter();
@@ -217,6 +219,7 @@ public sealed class WebsiteServerGuideForwardingTests
         {
             options.RejectionStatusCode = 429;
             options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
+            options.AddFixedWindowLimiter("website-read", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
         });
         await using var app = builder.Build();
         app.UseRateLimiter();
@@ -390,6 +393,7 @@ public sealed class WebsiteServerGuideForwardingTests
         {
             options.RejectionStatusCode = 429;
             options.AddFixedWindowLimiter("per-visitor", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
+            options.AddFixedWindowLimiter("website-read", limiter => { limiter.PermitLimit = 20; limiter.Window = TimeSpan.FromHours(1); });
         });
         await using var app = builder.Build();
         app.UseRateLimiter();

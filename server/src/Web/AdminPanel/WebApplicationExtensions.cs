@@ -100,6 +100,8 @@ public static class WebApplicationExtensions
         services.AddSingleton<SetupService>();
         services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
+        services.TryAddSingleton<HostBrandState>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, BrandSetupWizardAdapter>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
@@ -127,7 +129,6 @@ public static class WebApplicationExtensions
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<AdminUserManagementService>();
-        services.TryAddScoped<ISetupWizardBrandAdapter, SetupWizardBrandAdapter>();
         services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
         services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
         services.TryAddScoped<ISetupWizardService, SetupWizardService>();

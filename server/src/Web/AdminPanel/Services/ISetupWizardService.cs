@@ -183,24 +183,6 @@ public interface ISetupWizardService
 }
 
 /// <summary>
-/// Post-merge adapter seam for Step 1 Brand &amp; Identity (<c>u4-brand-host</c> <c>HostBrandResolver</c>).
-/// </summary>
-public interface ISetupWizardBrandAdapter
-{
-    /// <summary>Loads current host brand fields.</summary>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The brand draft.</returns>
-    Task<SetupWizardBrandDraft> LoadAsync(CancellationToken cancellationToken = default);
-
-    /// <summary>Validates and saves host brand fields.</summary>
-    /// <param name="draft">The brand draft.</param>
-    /// <param name="isVi">Whether Vietnamese messages should be returned.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>Validation errors, or empty when saved.</returns>
-    Task<IReadOnlyList<string>> SaveAsync(SetupWizardBrandDraft draft, bool isVi, CancellationToken cancellationToken = default);
-}
-
-/// <summary>
 /// Post-merge adapter seam for Step 3 HNMO Hub account linking
 /// (<c>feat/108-hub-account-link</c> <c>IHostHubLinkService</c> / <c>IDeveloperHubLinkService</c>).
 /// </summary>
@@ -393,32 +375,6 @@ public sealed class SetupWizardChecklistState
         CompletedAtUtc = this.CompletedAtUtc,
         DismissedAtUtc = this.DismissedAtUtc,
     };
-}
-
-/// <summary>Step 1 draft model for Brand &amp; Identity.</summary>
-public sealed class SetupWizardBrandDraft
-{
-    /// <summary>Default display name when nothing has been configured yet.</summary>
-    public const string DefaultDisplayName = "HenryN Mu Online";
-
-    /// <summary>Gets or sets the server display name (1–60 characters).</summary>
-    public string Name { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets the short plain-text description (up to 200 characters).</summary>
-    public string ShortDescription { get; set; } = string.Empty;
-
-    /// <summary>Gets or sets a value indicating whether the unified <c>u4</c> host-brand adapter is wired.</summary>
-    public bool HasUnifiedBrandAdapter { get; set; }
-
-    /// <summary>Gets or sets a value indicating whether a custom brand logo is configured.</summary>
-    public bool HasLogo { get; set; }
-
-    /// <summary>Gets or sets the AdminPanel preview URL of any uploaded brand logo.</summary>
-    public string? AdminLogoUrl { get; set; }
-
-    /// <summary>Gets the non-empty preview name shown in summary cards.</summary>
-    [JsonIgnore]
-    public string EffectiveName => string.IsNullOrWhiteSpace(this.Name) ? DefaultDisplayName : this.Name.Trim();
 }
 
 /// <summary>SMTP provider presets for the simplified optional email picker.</summary>

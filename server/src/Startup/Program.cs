@@ -180,6 +180,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="args">The command line args.</param>
     public static async Task Main(string[] args)
     {
+        try
+        {
+            Console.OutputEncoding = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // Keep default encoding if the host does not permit changing console output encoding.
+        }
+
         if (!TryValidateRequestedSeason(
                 Environment.GetEnvironmentVariable(HNMO.Interfaces.HnmoSeasonInstance.EnvironmentVariableName),
                 out var invalidSeasonError))
@@ -560,16 +569,32 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var serverDir = AppContext.BaseDirectory;
         var contentRoot = Path.GetFullPath(Path.Combine(serverDir, ".."));
+        var isPackagedBuild = IntegrityVerifier.IsPackagedBuild;
         var cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
         var cachedAtUtc = DateTime.UtcNow;
+        var runtimeCreditShutdownScheduled = 0;
 
         IntegrityStatus CheckIntegrity()
         {
             var now = DateTime.UtcNow;
             if (now - cachedAtUtc >= TimeSpan.FromMinutes(1))
             {
-                cachedResult = IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem);
+                var refresh = StartupIntegrityGate.VerifyRuntimeRefresh(
+                    () => IntegrityVerifier.VerifyFolder(serverDir, contentRoot, publicKeyPem),
+                    isPackagedBuild);
+                cachedResult = refresh.Result;
                 cachedAtUtc = now;
+                DeveloperHub.Integrity = refresh.TelemetryStatus;
+                DeveloperHub.CreditTamperDetected = refresh.CreditTamperConfirmed;
+                DeveloperHub.CreditTamperFiles = refresh.CreditTamperFiles ?? string.Empty;
+
+                if (refresh.ShouldScheduleCleanShutdown
+                    && Interlocked.Exchange(ref runtimeCreditShutdownScheduled, 1) == 0)
+                {
+                    _ = this.ScheduleCleanSaveAndShutdownForCreditTamperAsync(refresh.CreditTamperFiles);
+                }
+
+                return cachedResult.Status;
             }
 
             DeveloperHub.Integrity = cachedResult.Status switch
@@ -590,9 +615,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             onMismatch,
             requireSigned,
             buildStampValid,
-            requireNative,
-            IntegrityVerifier.IsNativeSecurityLoaded);
+            isPackagedBuild: isPackagedBuild,
+            requireNative: requireNative,
+            nativeLoaded: IntegrityVerifier.IsNativeSecurityLoaded);
         DeveloperHub.Integrity = decision.TelemetryStatus;
+        DeveloperHub.CreditTamperDetected = !decision.Allowed && isPackagedBuild && cachedResult.HasCreditMismatch;
+        DeveloperHub.CreditTamperFiles = DeveloperHub.CreditTamperDetected
+            ? string.Join(", ", cachedResult.MismatchedCreditFiles ?? cachedResult.MismatchedFiles)
+            : string.Empty;
 
         if (!decision.Allowed)
         {
@@ -611,6 +641,46 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         else
         {
             this._logger.Warning("{Message}", cachedResult.Message);
+        }
+    }
+
+    private async Task ScheduleCleanSaveAndShutdownForCreditTamperAsync(string? creditFiles)
+    {
+        this._logger.Fatal(
+            "HNMO integrity: developer credit or fixed theme files were modified during runtime ({Files}). Scheduling clean state save and shutdown; next startup will be refused. / Phát hiện tệp ghi công nhà phát triển hoặc giao diện cố định bị sửa khi đang chạy ({Files}). Đang lưu trạng thái an toàn và tắt máy chủ; lần khởi động tiếp theo sẽ bị từ chối.",
+            creditFiles ?? string.Empty);
+
+        try
+        {
+            foreach (var server in this._servers.ToArray())
+            {
+                try
+                {
+                    await server.ShutdownAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    this._logger.Error(ex, "Error shutting down server {Server} during runtime credit integrity enforcement.", server);
+                }
+            }
+
+            Environment.ExitCode = 1;
+            if (this._serverHost is { } serverHost)
+            {
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            this._logger.Error(ex, "Failed to stop host cleanly during runtime credit integrity enforcement.");
+        }
+        finally
+        {
+            if (this._exitCts is { } exitCts)
+            {
+                await exitCts.CancelAsync().ConfigureAwait(false);
+            }
         }
     }
 

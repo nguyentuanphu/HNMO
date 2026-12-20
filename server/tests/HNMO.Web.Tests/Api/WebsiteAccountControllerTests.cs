@@ -304,6 +304,8 @@ public class WebsiteAccountControllerTests
         {
             System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(language);
             Assert.That(HNMO.Web.AdminPanel.Services.CashShopHistoryText.Format(grant.Reason), Is.EqualTo(language == "vi" ? "Đã nhận quà: Quà sự kiện" : "Gift collected: Event gift"));
+            var escrowReason = CashShopBalanceReceipt.Describe(CashShopBalanceReason.Escrow, "KnightA");
+            Assert.That(HNMO.Web.AdminPanel.Services.CashShopHistoryText.Format(escrowReason), Is.EqualTo(language == "vi" ? "Hợp đồng ký gửi (KnightA)" : "Escrow contract (KnightA)"));
         }
         finally
         {
@@ -616,6 +618,37 @@ public class WebsiteAccountControllerTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    /// <summary>Overview exposes <c>cashShopEnabled</c> reflecting stored CashShopFeaturePlugIn state.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task OverviewExposesCashShopEnabledStateAsync()
+    {
+        var initial = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(initial.GetProperty("cashShopEnabled").GetBoolean(), Is.False);
+
+        using (var setup = this._persistence.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), false))
+        {
+            var cfg = setup.CreateNew<HNMO.PlugIns.PlugInConfiguration>();
+            cfg.TypeId = typeof(CashShopFeaturePlugIn).GUID;
+            cfg.IsActive = true;
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var enabledSnapshot = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(enabledSnapshot.GetProperty("cashShopEnabled").GetBoolean(), Is.True);
+
+        using (var update = this._persistence.CreateNewTypedContext(typeof(HNMO.PlugIns.PlugInConfiguration), false))
+        {
+            var row = (await update.GetAsync<HNMO.PlugIns.PlugInConfiguration>().ConfigureAwait(false))
+                .First(c => c.TypeId == typeof(CashShopFeaturePlugIn).GUID);
+            row.IsActive = false;
+            await update.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var disabledSnapshot = await this.ReadAsync(0).ConfigureAwait(false);
+        Assert.That(disabledSnapshot.GetProperty("cashShopEnabled").GetBoolean(), Is.False);
     }
 
     private async ValueTask<JsonElement> ReadAsync(int page)

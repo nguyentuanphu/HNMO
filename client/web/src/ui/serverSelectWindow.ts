@@ -236,6 +236,7 @@ export async function openServerSelect<T>(options: ServerSelectOptions<T>): Prom
     pvp_notice_line1: '',
     pvp_notice_line2: '',
     description_text: '',
+    developer_credit: vi ? 'Vận hành bởi HNMO, phát triển bởi HenryN' : 'Powered by HNMO, developed by HenryN',
     serversel_select_group: (position: number) => {
       if (!groups[position]) return;
       options.playClick?.('select');

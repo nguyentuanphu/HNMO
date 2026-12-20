@@ -72,6 +72,10 @@ MANIFEST = 'manifest.json'
 MANIFEST_SIG = 'manifest.json.sig'
 CLIENT_ARTIFACT_TYPE = 'hnmo-desktop-client'
 CLIENT_SIGN_DOMAIN = b'HNMO-CLIENT-MANIFEST-V1\n'
+CLIENT_INTEGRITY_ARTIFACT_TYPE = 'hnmo-desktop-client-integrity'
+CLIENT_INTEGRITY_SIGN_DOMAIN = b'HNMO-CLIENT-INTEGRITY-V1\n'
+CLIENT_INTEGRITY_MANIFEST = 'Data/hnmo.client.integrity.json'
+CLIENT_INTEGRITY_SIG = 'Data/hnmo.client.integrity.json.sig'
 PAK_SIGN_DOMAIN = b'HNMO-PAK-MANIFEST-V1\n'
 # The host update flow's latest.json (write-latest-file.py) is signed over this prefix + its bytes (hub kind "latest"),
 # so its signature never stands for an integrity list or an update manifest (signed without a prefix), nor the reverse.
@@ -89,6 +93,46 @@ OPTIONAL_SERVER = ('HNMO.Startup.deps.json', 'HNMO.Startup.runtimeconfig.json')
 OPTIONAL_WEB = ('HNMO.dll', 'HNMO.deps.json', 'HNMO.runtimeconfig.json')
 LAUNCHER_SUFFIXES = ('.ps1', '.vbs')
 MAIN_BUNDLES = ('web/wwwroot/js/main.min.js', 'web/wwwroot/js/main.js')
+
+# Explicit credit-bearing / credit-styling allowlist (excluded: save/, logs/, appsettings.json, ConnectionSettings.xml,
+# web/wwwroot/images/, account-profile-preview.html, and non-credit assets).
+CREDIT_PUBLIC_HTML = (
+    'web/wwwroot/home.html',
+    'web/wwwroot/index.html',
+    'web/wwwroot/account.html',
+    'web/wwwroot/topup.html',
+    'web/wwwroot/information.html',
+    'web/wwwroot/guide.html',
+    'web/wwwroot/calculator.html',
+    'web/wwwroot/tracker.html',
+    'web/wwwroot/jewel-history.html',
+    'web/wwwroot/pvp-history.html',
+)
+CREDIT_BRIDGE_HTML = (
+    'web/wwwroot/starting.html',
+    'web/wwwroot/control.html',
+    'web/wwwroot/control-recovery.html',
+)
+CREDIT_WEB_CSS = (
+    'web/wwwroot/website-shell.css',
+    'web/wwwroot/website-themes.css',
+)
+CREDIT_SERVER_STATIC = (
+    'server/wwwroot/_content/HNMO.Web.AdminPanel/HNMO.Web.AdminPanel.styles.css',
+    'server/wwwroot/HNMO.Startup.styles.css',
+)
+CREDIT_LAUNCHER_BINARIES = ('launcher/Start HNMO.exe', 'launcher/Start HNMO.dll')
+CREDIT_EXACT_PATHS = frozenset({
+    'server/HNMO.Web.AdminPanel.dll',
+    'web/HNMO.dll',
+    'web/HNMO.exe',
+    'web/HNMO',
+    *CREDIT_LAUNCHER_BINARIES,
+    *CREDIT_SERVER_STATIC,
+    *CREDIT_PUBLIC_HTML,
+    *CREDIT_BRIDGE_HTML,
+    *CREDIT_WEB_CSS,
+})
 
 
 class PolicyError(Exception):
@@ -145,9 +189,42 @@ def required_files(target: str) -> list[str]:
     raise ValueError(f'unknown package target {target!r}')
 
 
+def _culture_resource_files(folder: str, base_rel: str, skip_dirs: tuple[str, ...], predicate) -> list[str]:
+    """Lists regular files inside direct subdirectories `<base_rel>/<culture>/<name>` matching `predicate(name)`."""
+    base_dir = os.path.join(folder, base_rel)
+    out: list[str] = []
+    try:
+        with os.scandir(base_dir) as dirs:
+            subdirs = sorted((d.name for d in dirs if d.name not in skip_dirs and d.is_dir(follow_symlinks=False)))
+    except FileNotFoundError:
+        return out
+    for sub in subdirs:
+        sub_rel = f'{base_rel}/{sub}'
+        for name in sorted(entries_of(folder, sub_rel)):
+            if predicate(name):
+                out.append(f'{sub_rel}/{name}')
+    return out
+
+
+def is_credit_file(rel: str) -> bool:
+    """Returns True when `rel` belongs to the shipped developer-credit / fixed-theme integrity allowlist."""
+    norm = rel.replace('\\', '/')
+    if norm in CREDIT_EXACT_PATHS:
+        return True
+    parts = norm.split('/')
+    if len(parts) == 3 and parts[0] == 'server' and parts[1] not in ('wwwroot', 'runtimes'):
+        return parts[2].startswith('HNMO.') and parts[2].endswith('.resources.dll')
+    if parts[0] == 'launcher':
+        if len(parts) == 3:
+            return parts[2] == 'Start HNMO.resources.dll'
+    if len(parts) == 4 and norm.startswith('web/wwwroot/js/') and parts[3].endswith('.js'):
+        return True
+    return False
+
+
 def integrity_files(folder: str, target: str) -> list[str]:
     """The security-sensitive immutable files of the folder, exact paths, sorted; raises on a missing or colliding one."""
-    names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot/js')}
+    names = {d: entries_of(folder, d) for d in ('', 'server', 'web', 'launcher', 'web/wwwroot', 'web/wwwroot/js')}
 
     def exists(rel: str) -> bool:
         d, _, n = rel.rpartition('/')
@@ -160,7 +237,16 @@ def integrity_files(folder: str, target: str) -> list[str]:
     files = list(required)
     native_lib_names = ('HNMO.Security.Native.dll', 'libHNMO.Security.Native.so', 'libHNMO.Security.Native.dylib')
     files += [f'server/{n}' for n in sorted(names['server']) if (n.startswith('HNMO.') and n.endswith('.dll')) or n in native_lib_names]
+    files += _culture_resource_files(
+        folder,
+        'server',
+        ('wwwroot', 'runtimes'),
+        lambda n: n.startswith('HNMO.') and n.endswith('.resources.dll'),
+    )
     files += [f'server/{n}' for n in OPTIONAL_SERVER if n in names['server'] and f'server/{n}' not in files]
+    for rel in CREDIT_SERVER_STATIC:
+        if exists(rel):
+            files.append(rel)
     runtimes_dir = os.path.join(folder, 'server', 'runtimes')
     if os.path.isdir(runtimes_dir):
         for rid_name in sorted(os.listdir(runtimes_dir)):
@@ -175,11 +261,26 @@ def integrity_files(folder: str, target: str) -> list[str]:
                         files.append(rel_native)
     files += [f'web/{n}' for n in OPTIONAL_WEB if n in names['web']]
     files += [n for n in OPTIONAL_TOP if n in names['']]
+    files += [rel for rel in CREDIT_LAUNCHER_BINARIES if exists(rel)]
+    files += _culture_resource_files(
+        folder,
+        'launcher',
+        (),
+        lambda n: n == 'Start HNMO.resources.dll',
+    )
     files += [f'launcher/{n}' for n in sorted(names['launcher']) if n.lower().endswith(LAUNCHER_SUFFIXES)]
+    for rel in CREDIT_PUBLIC_HTML + CREDIT_BRIDGE_HTML + CREDIT_WEB_CSS:
+        if exists(rel):
+            files.append(rel)
     bundle = next((b for b in MAIN_BUNDLES if exists(b)), None)
     if bundle is None:
         raise VerifyError('the web client bundle (web/wwwroot/js/main.min.js or main.js) is missing')
     files.append(bundle)
+    files += [
+        f'web/wwwroot/js/{n}'
+        for n in sorted(names['web/wwwroot/js'])
+        if n.endswith('.min.js') or (n.startswith('chunk-') and n.endswith('.js'))
+    ]
     if not exists('version.json'):
         raise VerifyError('version.json is missing')
     files.append('version.json')
@@ -207,7 +308,8 @@ def integrity_bytes(folder: str, files: list[str], project_id: str, stamp: str, 
              f'  "created": {json.dumps(created)},', '  "algorithm": "SHA-256",', '  "files": [']
     for i, rel in enumerate(files):
         sep = ',' if i < len(files) - 1 else ''
-        lines.append(f'    {{ "path": {json.dumps(rel)}, "sha256": "{sha256_file(os.path.join(folder, rel))}" }}{sep}')
+        role_part = ', "role": "credit"' if is_credit_file(rel) else ''
+        lines.append(f'    {{ "path": {json.dumps(rel)}, "sha256": "{sha256_file(os.path.join(folder, rel))}"{role_part} }}{sep}')
     lines += ['  ]', '}']
     return ('\n'.join(lines) + '\n').encode('utf-8')
 
@@ -366,7 +468,7 @@ class RemoteSigner:
         raise HubError('unreachable')
 
     def sign(self, kind: str, data: bytes) -> bytes:
-        if kind not in ('integrity', 'manifest', 'client-manifest', 'latest', 'pak-manifest'):
+        if kind not in ('integrity', 'manifest', 'client-manifest', 'latest', 'pak-manifest', 'client-integrity'):
             raise ValueError(f'unknown signature kind {kind!r}')
         if len(data) > REMOTE_MAX_PAYLOAD:
             raise PolicyError(f'the {kind} payload ({len(data)} bytes) is over the hub\'s 5 MiB limit')
@@ -734,6 +836,150 @@ def verify_pak_manifest(manifest_path: str, sig_path: str, public_keys: list[byt
     return {'keyId': kid, 'verified': True}
 
 
+CLIENT_MUTABLE_FILES = frozenset({'config.ini', 'hnmo-server.json'})
+CLIENT_MUTABLE_DIRS = frozenset({'save', 'logs'})
+CLIENT_CREDIT_FILES = frozenset({
+    'HNMO.exe',
+    'game/HNMO-game.exe',
+    'Data/hnmo.pak',
+    'Data/hnmo.pak.manifest.json',
+    'Data/hnmo.pak.manifest.json.sig',
+})
+CLIENT_REQUIRED_FILES = ('HNMO.exe', 'game/HNMO-game.exe', 'Data/hnmo.pak', 'Data/hnmo.pak.manifest.json', 'Data/hnmo.pak.manifest.json.sig')
+
+
+def is_client_credit_file(rel: str) -> bool:
+    return rel.replace('\\', '/') in CLIENT_CREDIT_FILES
+
+
+def client_integrity_files(client_dir: str) -> list[str]:
+    """Lists all immutable shipped files inside an unpacked desktop client folder."""
+    files: list[str] = []
+    for root_dir, dirnames, filenames in os.walk(client_dir, followlinks=False):
+        rel_root = os.path.relpath(root_dir, client_dir).replace('\\', '/')
+        if rel_root == '.':
+            rel_root = ''
+            dirnames[:] = sorted(d for d in dirnames if d.casefold() not in CLIENT_MUTABLE_DIRS)
+        else:
+            dirnames[:] = sorted(dirnames)
+        for name in sorted(filenames):
+            rel = f'{rel_root}/{name}' if rel_root else name
+            norm = rel.replace('\\', '/')
+            if norm in (CLIENT_INTEGRITY_MANIFEST, CLIENT_INTEGRITY_SIG):
+                continue
+            if norm.casefold() in CLIENT_MUTABLE_FILES or norm.lower().endswith('.log'):
+                continue
+            files.append(norm)
+    existing = set(files)
+    missing = [req for req in CLIENT_REQUIRED_FILES if req not in existing]
+    if missing:
+        raise VerifyError(f'required desktop client files missing: {", ".join(missing)}')
+    return check_unique(files)
+
+
+def client_integrity_bytes(client_dir: str, version: str, commit: str, files: list[str]) -> bytes:
+    entries = []
+    for rel in files:
+        entry: dict[str, str] = {'path': rel, 'sha256': sha256_file(os.path.join(client_dir, rel))}
+        if is_client_credit_file(rel):
+            entry['role'] = 'credit'
+        entries.append(entry)
+    doc = {
+        'schemaVersion': SIGNATURE_SCHEMA,
+        'artifactType': CLIENT_INTEGRITY_ARTIFACT_TYPE,
+        'version': version,
+        'commit': commit,
+        'algorithm': 'SHA-256',
+        'files': entries,
+    }
+    return (json.dumps(doc, indent=2) + '\n').encode('utf-8')
+
+
+def sign_client_integrity(client_dir: str, version: str, commit: str, env: dict[str, str], official: bool,
+                          trusted: str | None, remote: bool = False, tag: str | None = None,
+                          manifest_out: str | None = None, sig_out: str | None = None) -> dict:
+    if not re.fullmatch(r'\d+\.\d+\.\d+', version or ''):
+        raise ValueError(f'invalid client version {version!r}')
+    manifest_out = manifest_out or os.path.join(client_dir, CLIENT_INTEGRITY_MANIFEST)
+    sig_out = sig_out or (manifest_out + '.sig')
+    os.makedirs(os.path.dirname(manifest_out), exist_ok=True)
+    files = client_integrity_files(client_dir)
+    manifest_bytes = client_integrity_bytes(client_dir, version, commit, files)
+    if remote:
+        tag = (tag or version).strip()
+        if tag != version:
+            raise PolicyError(f'the release tag {tag!r} is not the version {version!r}')
+        public = remote_public_key(official, trusted)
+        signer = RemoteSigner(env, tag, public)
+        raw_sig = signer.sign('client-integrity', CLIENT_INTEGRITY_SIGN_DOMAIN + manifest_bytes)
+    else:
+        with SigningKey(env) as key:
+            if not key.present:
+                if official:
+                    raise PolicyError('an official release must be signed: HNMO_SIGNING_KEY or HNMO_SIGNING_KEY_FILE is not set')
+                raise PolicyError('no signing key (HNMO_SIGNING_KEY / HNMO_SIGNING_KEY_FILE)')
+            public = authorized_public_key(key, official, trusted)
+            raw_sig = key.sign(CLIENT_INTEGRITY_SIGN_DOMAIN + manifest_bytes)
+    write_atomic(manifest_out, manifest_bytes)
+    write_atomic(sig_out, signature_file_bytes(raw_sig, public))
+    return verify_client_integrity(client_dir, [public], expected_version=version,
+                                   manifest_path=manifest_out, sig_path=sig_out)
+
+
+def verify_client_integrity(client_dir: str, public_keys: list[bytes], revoked: set[str] | None = None,
+                            expected_version: str | None = None, manifest_path: str | None = None,
+                            sig_path: str | None = None) -> dict:
+    revoked = revoked or set()
+    trusted = {key_id(k): k for k in public_keys}
+    manifest_path = manifest_path or os.path.join(client_dir, CLIENT_INTEGRITY_MANIFEST)
+    sig_path = sig_path or os.path.join(client_dir, CLIENT_INTEGRITY_SIG)
+    try:
+        with open(manifest_path, 'rb') as f:
+            manifest_bytes = f.read()
+        with open(sig_path, 'rb') as f:
+            sig_bytes = f.read()
+    except FileNotFoundError as e:
+        raise VerifyError(f'missing {e.filename}') from e
+    kid, signature = parse_signature_file(sig_bytes)
+    if kid in revoked:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is revoked')
+    if kid not in trusted:
+        raise VerifyError(f'{os.path.basename(sig_path)}: key {kid} is not a trusted key')
+    if not verify_signature(CLIENT_INTEGRITY_SIGN_DOMAIN + manifest_bytes, signature, trusted[kid]):
+        raise VerifyError(f'{os.path.basename(manifest_path)}: the signature does not verify')
+    try:
+        doc = json.loads(manifest_bytes.decode('utf-8'))
+    except (UnicodeDecodeError, ValueError) as e:
+        raise VerifyError(f'{os.path.basename(manifest_path)} is not JSON') from e
+    if not isinstance(doc, dict) or doc.get('schemaVersion') != SIGNATURE_SCHEMA or doc.get('artifactType') != CLIENT_INTEGRITY_ARTIFACT_TYPE:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: invalid schemaVersion or artifactType')
+    if expected_version is not None and doc.get('version') != expected_version:
+        raise VerifyError(f'{os.path.basename(manifest_path)} is for {doc.get("version")!r}, expected {expected_version!r}')
+    entries = doc.get('files')
+    if not isinstance(entries, list) or not entries:
+        raise VerifyError(f'{os.path.basename(manifest_path)}: missing files list')
+    listed_paths: list[str] = []
+    client_root = os.path.realpath(client_dir)
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get('path'), str) or not isinstance(entry.get('sha256'), str):
+            raise VerifyError(f'{os.path.basename(manifest_path)}: malformed file entry')
+        rel = entry['path']
+        if os.path.isabs(rel) or '\\' in rel or '..' in rel.split('/'):
+            raise VerifyError(f'{os.path.basename(manifest_path)}: unsafe path {rel!r}')
+        full = os.path.realpath(os.path.join(client_root, rel))
+        if not (full == client_root or full.startswith(client_root + os.sep)) or not os.path.isfile(full):
+            raise VerifyError(f'{os.path.basename(manifest_path)} lists missing file {rel}')
+        if sha256_file(full) != entry['sha256']:
+            raise VerifyError(f'{rel} does not match {os.path.basename(manifest_path)}')
+        listed_paths.append(rel)
+    check_unique(listed_paths)
+    listed_set = set(listed_paths)
+    for req in CLIENT_REQUIRED_FILES:
+        if req not in listed_set:
+            raise VerifyError(f'{os.path.basename(manifest_path)} does not list required file {req}')
+    return {'version': doc.get('version'), 'keyId': kid, 'fileCount': len(listed_paths)}
+
+
 def default_trust() -> tuple[list[bytes], set[str]]:
     """The keys the launcher embeds: integrity-pub.pem and update-keys/*.pem, less the key ids in update-keys/revoked.txt."""
     paths = [EMBEDDED_PUBLIC_KEY]
@@ -804,6 +1050,23 @@ def main(argv: list[str]) -> int:
     vp.add_argument('--sig', required=True)
     vp.add_argument('--public-key', action='append', default=[])
     vp.add_argument('--revoked-key-id', action='append', default=[])
+    sci = sub.add_parser('sign-client-integrity')
+    sci.add_argument('--client-dir', required=True)
+    sci.add_argument('--version', required=True)
+    sci.add_argument('--commit', default='unknown')
+    sci.add_argument('--manifest')
+    sci.add_argument('--sig')
+    sci.add_argument('--trusted-public-key')
+    sci.add_argument('--official', action='store_true')
+    sci.add_argument('--remote-signer', action='store_true')
+    sci.add_argument('--tag')
+    vci = sub.add_parser('verify-client-integrity')
+    vci.add_argument('--client-dir', required=True)
+    vci.add_argument('--manifest')
+    vci.add_argument('--sig')
+    vci.add_argument('--version')
+    vci.add_argument('--public-key', action='append', default=[])
+    vci.add_argument('--revoked-key-id', action='append', default=[])
     args = parser.parse_args(argv)
     env = dict(os.environ)
     try:
@@ -857,6 +1120,22 @@ def main(argv: list[str]) -> int:
                 keys = [open(p, 'rb').read() for p in args.public_key]
             result = verify_pak_manifest(args.manifest, args.sig, keys, revoked | {k.lower() for k in args.revoked_key_id})
             print(f"Verified pak manifest (key {result['keyId']})")
+        elif args.command == 'sign-client-integrity':
+            official = args.official or truthy('HNMO_OFFICIAL_RELEASE', env)
+            remote = args.remote_signer or truthy('HNMO_REMOTE_SIGNER', env)
+            if args.tag and not remote:
+                raise PolicyError('--tag is used with the remote signer only')
+            result = sign_client_integrity(args.client_dir, args.version, args.commit, env, official,
+                                           args.trusted_public_key, remote, args.tag, args.manifest, args.sig)
+            print(f"Signed client integrity ({result['fileCount']} file(s), key {result['keyId']}, version {result['version']})")
+        elif args.command == 'verify-client-integrity':
+            keys, revoked = default_trust()
+            if args.public_key:
+                keys = [open(p, 'rb').read() for p in args.public_key]
+            result = verify_client_integrity(args.client_dir, keys,
+                                             revoked | {k.lower() for k in args.revoked_key_id},
+                                             expected_version=args.version, manifest_path=args.manifest, sig_path=args.sig)
+            print(f"Verified client integrity ({result['fileCount']} file(s), key {result['keyId']}, version {result['version']})")
         elif args.command == 'integrity-files':
             print('\n'.join(integrity_files(args.folder, args.target)))
         else:

@@ -85,6 +85,7 @@ public sealed class HostSettingsService : IHostSettingsService
     private readonly string _baseDirectory;
     private readonly IHostLicenseProvider? _licenseProvider;
     private readonly IDatabasePasswordUpdater? _passwordUpdater;
+    private readonly HostBrandState? _brandState;
     private readonly Func<bool>? _isHubLinkedProvider;
 
     /// <summary>
@@ -92,12 +93,15 @@ public sealed class HostSettingsService : IHostSettingsService
     /// </summary>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
     /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public HostSettingsService(
         IHostLicenseProvider? licenseProvider = null,
         IDatabasePasswordUpdater? passwordUpdater = null,
+        HostBrandState? brandState = null,
         Func<bool>? isHubLinkedProvider = null)
-        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, isHubLinkedProvider)
+        : this(AppContext.BaseDirectory, licenseProvider, passwordUpdater, brandState, isHubLinkedProvider)
     {
     }
 
@@ -107,16 +111,19 @@ public sealed class HostSettingsService : IHostSettingsService
     /// <param name="baseDirectory">The server application base directory.</param>
     /// <param name="licenseProvider">Optional license provider.</param>
     /// <param name="passwordUpdater">Optional database password updater.</param>
+    /// <param name="brandState">Optional shared brand cache to invalidate on save.</param>
     /// <param name="isHubLinkedProvider">Optional delegate overriding Hub-link detection in tests.</param>
     public HostSettingsService(
         string baseDirectory,
         IHostLicenseProvider? licenseProvider = null,
         IDatabasePasswordUpdater? passwordUpdater = null,
+        HostBrandState? brandState = null,
         Func<bool>? isHubLinkedProvider = null)
     {
         this._baseDirectory = baseDirectory;
         this._licenseProvider = licenseProvider;
         this._passwordUpdater = passwordUpdater;
+        this._brandState = brandState;
         this._isHubLinkedProvider = isHubLinkedProvider;
         this.SettingsFilePath = HostSettingsStore.ResolveDefaultPath(baseDirectory);
     }
@@ -168,6 +175,7 @@ public sealed class HostSettingsService : IHostSettingsService
 
         SyncWebUrlsPort(settings);
         HostSettingsStore.Save(this.SettingsFilePath, settings);
+        this._brandState?.Invalidate();
     }
 
     private static void SyncWebUrlsPort(HostSettings settings)

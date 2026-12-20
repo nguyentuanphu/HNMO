@@ -82,6 +82,8 @@ public static class TrayState
     public static string DeveloperCreditText(string? language) =>
         L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", language);
 
+    public static string DeveloperCreditText(CultureInfo culture) =>
+        L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", culture);
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 
@@ -387,6 +389,115 @@ public static class TrayState
         }
 
         return (L("Host running", "Host đang hoạt động", language), "healthy");
+    }
+
+    public static bool TryParseServerPidFile(string? content, out int pid, out long? startedUtcTicks)
+    {
+        pid = 0;
+        startedUtcTicks = null;
+        if (string.IsNullOrWhiteSpace(content))
+        {
+            return false;
+        }
+
+        var parts = content.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0 || !int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out pid) || pid <= 0)
+        {
+            pid = 0;
+            return false;
+        }
+
+        if (parts.Length >= 2 && long.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedTicks) && parsedTicks > 0)
+        {
+            startedUtcTicks = parsedTicks;
+        }
+
+        return true;
+    }
+
+    public static bool IsOwnedServerProcess(
+        string? processName,
+        string? mainModuleFileName,
+        string rootDir,
+        long? expectedStartUtcTicks = null,
+        long? actualStartUtcTicks = null)
+    {
+        if (expectedStartUtcTicks.HasValue
+            && (!actualStartUtcTicks.HasValue
+                || Math.Abs(actualStartUtcTicks.Value - expectedStartUtcTicks.Value) > TimeSpan.TicksPerSecond * 5))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(mainModuleFileName) && !string.IsNullOrWhiteSpace(rootDir))
+        {
+            try
+            {
+                var normalizedRoot = Path.GetFullPath(rootDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                var normalizedModule = Path.GetFullPath(mainModuleFileName);
+                if (normalizedModule.StartsWith(normalizedRoot, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch
+            {
+                // Ignore malformed paths and fall back to process name checks below.
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(processName))
+        {
+            return false;
+        }
+
+        if (processName.StartsWith("HNMO", StringComparison.OrdinalIgnoreCase)
+            || processName.StartsWith("OpenMU", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return expectedStartUtcTicks.HasValue
+            && string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string? ExtractControlErrorMessage(JsonElement? body, string? language = null)
+    {
+        if (body is not { ValueKind: JsonValueKind.Object } obj)
+        {
+            return null;
+        }
+
+        if (string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase)
+            && obj.TryGetProperty("vi", out var viEl)
+            && viEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(viEl.GetString()))
+        {
+            return viEl.GetString();
+        }
+
+        if (obj.TryGetProperty("en", out var enEl)
+            && enEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(enEl.GetString()))
+        {
+            return enEl.GetString();
+        }
+
+        if (obj.TryGetProperty("message", out var msgEl)
+            && msgEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(msgEl.GetString()))
+        {
+            return msgEl.GetString();
+        }
+
+        if (obj.TryGetProperty("error", out var errEl)
+            && errEl.ValueKind == JsonValueKind.String
+            && !string.IsNullOrWhiteSpace(errEl.GetString()))
+        {
+            return errEl.GetString();
+        }
+
+        return null;
     }
 
     public static string FormatControlError(int statusCode, string? responseBody, string? language = null)
