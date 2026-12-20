@@ -4,11 +4,11 @@
 
 namespace HNMO.Web.AdminPanel.API;
 
-using System.Text.Json;
+using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
-using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -27,6 +27,17 @@ public class GameNameController : Controller
 
     private readonly IPersistenceContextProvider _contextProvider;
 
+    static GameNameController()
+    {
+        PluginWriteOperations.PlugInConfigurationChanged += static pluginId =>
+        {
+            if (pluginId == PlugInTypeId)
+            {
+                _cached = Tuple.Create(GameInfo.Default, DateTime.MinValue);
+            }
+        };
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="GameNameController"/> class.
     /// </summary>
@@ -44,7 +55,11 @@ public class GameNameController : Controller
     [Route("game-name")]
     public async Task<IActionResult> GetGameNameAsync()
     {
-        this.Response.Headers.CacheControl = "no-cache";
+        if (this.Response is not null)
+        {
+            this.Response.Headers.CacheControl = "no-cache";
+        }
+
         if (!HubFeatureGate.Default.IsFeatureAllowed("whitelabel-classic:whitelabel-client"))
         {
             var fallback = GameInfo.Default;
@@ -67,30 +82,21 @@ public class GameNameController : Controller
     /// </summary>
     private async Task<GameInfo> ReadAsync()
     {
-        try
-        {
-            using var context = this._contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-            var configurations = await context.GetAsync<PlugInConfiguration>(this.HttpContext.RequestAborted).ConfigureAwait(false);
-            var configuration = configurations.FirstOrDefault(c => c.TypeId == PlugInTypeId);
-            if (configuration is not { IsActive: true } || string.IsNullOrWhiteSpace(configuration.CustomConfiguration))
-            {
-                return GameInfo.Default;
-            }
-
-            using var document = JsonDocument.Parse(configuration.CustomConfiguration);
-            var root = document.RootElement;
-            string Text(string property) => root.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()!.Trim() : string.Empty;
-            var name = Text(nameof(GameNameConfiguration.Name));
-            return new GameInfo(
-                string.IsNullOrWhiteSpace(name) ? GameNameConfiguration.DefaultName : name,
-                SafeLink(Text(nameof(GameNameConfiguration.ZaloLink))),
-                SafeLink(Text(nameof(GameNameConfiguration.DiscordLink))),
-                SafeLink(Text(nameof(GameNameConfiguration.FacebookLink))));
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        var config = await PlugInSettings.ReadActiveAsync<GameNameConfiguration>(
+            this._contextProvider,
+            typeof(GameNamePlugIn),
+            this.HttpContext?.RequestAborted ?? CancellationToken.None).ConfigureAwait(false);
+        if (config is null)
         {
             return GameInfo.Default;
         }
+
+        var name = (config.Name ?? string.Empty).Trim();
+        return new GameInfo(
+            string.IsNullOrWhiteSpace(name) ? GameNameConfiguration.DefaultName : name,
+            SafeLink((config.ZaloLink ?? string.Empty).Trim()),
+            SafeLink((config.DiscordLink ?? string.Empty).Trim()),
+            SafeLink((config.FacebookLink ?? string.Empty).Trim()));
     }
 
     /// <summary>

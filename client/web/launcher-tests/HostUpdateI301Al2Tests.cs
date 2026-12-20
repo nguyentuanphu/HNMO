@@ -954,6 +954,57 @@ public class HostUpdateI301Al2Tests
         }
     }
 
+    [Test]
+    public void UpdaterAndWiringTopologyMatchesGameLauncherBuildLaunchProcessPlan()
+    {
+        var tempDir = CreateTempRoot();
+        try
+        {
+            var options = new LauncherOptions
+            {
+                AdminUrl = "http://127.0.0.1:8095",
+                ConnectServerPort = 44406,
+                DatabasePort = 55432,
+                HostSetupToken = "tok-an6",
+                StandaloneSharedHostMode = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new NoopHostApplicationLifetime(), NullLogger<GameLauncher>.Instance);
+
+            var allFour = new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                DatabasePort = 55432,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            };
+
+            var launchPlan = launcher.BuildLaunchProcessPlan(allFour);
+            var updateTopology = UpdateApplier.ResolveHostPortTopology(allFour);
+            var adminUrls = HostUpdateWiring.ResolveAdminUrls(options, allFour);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(launchPlan.StartsSharedHostFirst, Is.True);
+                Assert.That(launchPlan.SharedHostAdminUrl, Is.EqualTo($"http://127.0.0.1:{updateTopology.PrimaryAdminPort}"));
+                Assert.That(launchPlan.SharedHostConnectPort, Is.EqualTo(updateTopology.PrimaryConnectServerPort));
+                Assert.That(launchPlan.Realms.Select(r => r.Season), Is.EqualTo(updateTopology.Realms.Select(r => r.Season)));
+                Assert.That(
+                    launchPlan.Realms.Select(r => r.AdminUrl),
+                    Is.EqualTo(updateTopology.Realms.Select(r => $"http://127.0.0.1:{r.AdminPort}")));
+                Assert.That(adminUrls[0], Is.EqualTo(launchPlan.SharedHostAdminUrl));
+                Assert.That(adminUrls.Skip(1), Is.EqualTo(launchPlan.Realms.Select(r => r.AdminUrl)));
+            });
+        }
+        finally
+        {
+            CleanupDir(tempDir);
+        }
+    }
+
     private static string FindTrayScriptPath()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -1048,5 +1099,18 @@ public class HostUpdateI301Al2Tests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => respond(request, cancellationToken);
+    }
+
+    private sealed class NoopHostApplicationLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
     }
 }

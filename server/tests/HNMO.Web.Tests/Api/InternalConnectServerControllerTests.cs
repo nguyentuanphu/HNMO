@@ -158,6 +158,43 @@ public class InternalConnectServerControllerTests
         });
     }
 
+    /// <summary>Verifies fallback adapter isolates S6, S9, and Classic server 0 registrations and unregistrations.</summary>
+    [Test]
+    public void ConnectServerAdapterCoexistsAcrossRealmsSharingServerIdZero()
+    {
+        var connectServer = new Moq.Mock<IConnectServer>();
+        var registered = new Dictionary<ushort, ServerInfo>();
+        connectServer
+            .Setup(c => c.RegisterGameServer(Moq.It.IsAny<ServerInfo>(), Moq.It.IsAny<IPEndPoint>()))
+            .Callback<ServerInfo, IPEndPoint>((info, _) => registered[info.Id] = info);
+        connectServer
+            .Setup(c => c.UnregisterGameServer(Moq.It.IsAny<ushort>()))
+            .Callback<ushort>(id => registered.Remove(id));
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        httpContext.Request.Host = new HostString("127.0.0.1", 5000);
+        httpContext.Request.Headers[HostSetupEndpoints.TokenHeaderName] = TestHostToken;
+        var controller = new InternalConnectServerController(registry: null, connectServer: connectServer.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+
+        var rS6 = (ConnectServerRegisterResponse)((OkObjectResult)controller.Register(new ConnectServerRegisterRequest(0, "S6", 1, 100, "203.0.113.10", 55901, Realm: "s6", ClientKey: "s106.e3"))).Value!;
+        var rS9 = (ConnectServerRegisterResponse)((OkObjectResult)controller.Register(new ConnectServerRegisterRequest(0, "S9", 2, 100, "203.0.113.10", 56001, Realm: "s9", ClientKey: "s106.e3"))).Value!;
+        var rClassic = (ConnectServerRegisterResponse)((OkObjectResult)controller.Register(new ConnectServerRegisterRequest(0, "Classic", 3, 100, "203.0.113.10", 56201, Realm: "classic", ClientKey: "s0.e97"))).Value!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(registered, Has.Count.EqualTo(3));
+            Assert.That(new[] { rS6.ServerId, rS9.ServerId, rClassic.ServerId }.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(controller.Unregister(new ConnectServerUnregisterRequest(0, Realm: "s9", ClientKey: "s106.e3")), Is.InstanceOf<OkObjectResult>());
+            Assert.That(registered.ContainsKey(rS9.ServerId), Is.False);
+            Assert.That(registered.ContainsKey(rS6.ServerId), Is.True);
+            Assert.That(registered.ContainsKey(rClassic.ServerId), Is.True);
+        });
+    }
+
     private sealed class ThrowingConnectServerRegistry : IRemoteConnectServerRegistry
     {
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)

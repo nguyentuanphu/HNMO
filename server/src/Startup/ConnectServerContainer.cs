@@ -10,6 +10,7 @@ using HNMO.ConnectServer;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.Interfaces;
+using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization;
 using Microsoft.Extensions.Hosting;
@@ -32,6 +33,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private readonly ILogger<ConnectServerContainer> _logger;
     private readonly ConnectServerFactory _connectServerFactory;
     private readonly IList<IConnectServer> _connectServers = new List<IConnectServer>();
+    private readonly Dictionary<IConnectServer, ConnectServerRoute> _routes = new();
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
     private readonly Lock _syncRoot = new();
     private CancellationTokenSource? _reaperCts;
@@ -63,7 +65,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             .GetByIdAsync<ConnectServerDefinition>(connectServerDefinitionId)
             .ConfigureAwait(false);
 
-        var newConnectServer = this.InitializeConnectServer(definition ?? throw new InvalidOperationException($"ConnectServerDefinition with id {connectServerDefinitionId} was not found."));
+        var newConnectServer = this.InitializeConnectServer(
+            definition ?? throw new InvalidOperationException($"ConnectServerDefinition with id {connectServerDefinitionId} was not found."),
+            realm: Program.HostMode == HnmoHostMode.Shared ? HnmoSeasonInstance.SeasonSix : null);
         MulticastConnectionServerStateObserver? observer;
         lock (this._syncRoot)
         {
@@ -91,6 +95,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         lock (this._syncRoot)
         {
             this._connectServers.Remove(connectServer);
+            this._routes.Remove(connectServer);
             this._servers.Remove(connectServer);
             foreach (var observer in this._observers.Values)
             {
@@ -269,6 +274,157 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return Task.WhenAll(snapshot.Select(server => server.StartAsync(cancellationToken)));
     }
 
+    /// <summary>
+    /// Builds missing per-(realm, clientKey) ConnectServer definitions for standalone Shared Host mode,
+    /// skipping any listener port already present in <paramref name="existingDefinitions"/>.
+    /// </summary>
+    /// <param name="hostSettings">Optional host settings controlling base port and enabled realms.</param>
+    /// <param name="existingDefinitions">Definitions already loaded from the database.</param>
+    /// <returns>Synthesized realm-tagged ConnectServer definitions.</returns>
+    internal static List<(string Realm, ConnectServerDefinition Definition)> BuildSharedHostDefinitions(
+        HostSettings? hostSettings,
+        IReadOnlyCollection<ConnectServerDefinition> existingDefinitions)
+    {
+        var baseWebPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort;
+        var baseClassicPort = Math.Max(1, baseWebPort - 1);
+        var idleTimeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120);
+        var usedPorts = new HashSet<int>(existingDefinitions.Select(d => d.ClientListenerPort));
+        var nextServerId = existingDefinitions.Count == 0 ? 0 : existingDefinitions.Max(d => (int)d.ServerId) + 1;
+        var result = new List<(string Realm, ConnectServerDefinition Definition)>();
+
+        void TryAdd(string realm, byte season, byte episode, int port, string description)
+        {
+            if (usedPorts.Contains(port) || nextServerId > byte.MaxValue)
+            {
+                return;
+            }
+
+            var definition = new ConnectServerDefinition
+            {
+                ServerId = (byte)nextServerId++,
+                Description = description,
+                ClientListenerPort = port,
+                Client = new GameClientDefinition { Season = season, Episode = episode, Language = ClientLanguage.English },
+                Timeout = idleTimeout,
+            };
+            definition.InitializeDefaults();
+            usedPorts.Add(port);
+            result.Add((realm, definition));
+        }
+
+        // Pinned Shared Host offset 0 web listener stays available even when S6 gameplay is disabled.
+        TryAdd(HnmoSeasonInstance.SeasonSix, 106, 3, baseWebPort, "Shared Host Web ConnectServer (s6)");
+        if (hostSettings is null || hostSettings.SeasonSixEnabled)
+        {
+            TryAdd(HnmoSeasonInstance.SeasonSix, 6, 3, baseClassicPort, "Shared Host Classic Client ConnectServer (s6)");
+        }
+
+        if (hostSettings?.SeasonNineEnabled == true)
+        {
+            TryAdd(HnmoSeasonInstance.SeasonNine, 6, 3, baseClassicPort + HnmoSeasonInstance.SeasonNinePortOffset, "Shared Host Classic Client ConnectServer (s9)");
+            TryAdd(HnmoSeasonInstance.SeasonNine, 106, 3, baseWebPort + HnmoSeasonInstance.SeasonNinePortOffset, "Shared Host Web ConnectServer (s9)");
+        }
+
+        if (hostSettings?.ArenaEnabled == true && HnmoSeasonInstance.HasArenaDependencies(hostSettings))
+        {
+            TryAdd(HnmoSeasonInstance.Arena, 6, 3, baseClassicPort + HnmoSeasonInstance.ArenaPortOffset, "Shared Host Classic Client ConnectServer (arena)");
+            TryAdd(HnmoSeasonInstance.Arena, 106, 3, baseWebPort + HnmoSeasonInstance.ArenaPortOffset, "Shared Host Web ConnectServer (arena)");
+        }
+
+        if (hostSettings?.ClassicEnabled == true)
+        {
+            TryAdd(HnmoSeasonInstance.Classic, 0, 97, baseClassicPort + HnmoSeasonInstance.ClassicPortOffset, "Shared Host Classic 0.97d Client ConnectServer (classic)");
+            TryAdd(HnmoSeasonInstance.Classic, 106, 3, baseWebPort + HnmoSeasonInstance.ClassicPortOffset, "Shared Host Web ConnectServer (classic)");
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// Resolves the <see cref="IRemoteConnectServerRegistry"/> listener(s) matching the originating
+    /// <paramref name="realm"/> and <paramref name="clientKey"/> so each client version sees its own server list.
+    /// </summary>
+    /// <param name="realm">Optional originating realm key.</param>
+    /// <param name="clientKey">Optional normalized client definition key.</param>
+    /// <returns>Matching registries (empty when no compatible listener exists).</returns>
+    internal IReadOnlyList<IRemoteConnectServerRegistry> ResolveRegistries(string? realm, string? clientKey)
+    {
+        var normRealm = ConnectServerClientKeys.Normalize(realm);
+        var normClientKey = ConnectServerClientKeys.Normalize(clientKey);
+
+        List<ConnectServerRoute> snapshot;
+        lock (this._syncRoot)
+        {
+            snapshot = this._routes.Values.ToList();
+        }
+
+        if (snapshot.Count == 0)
+        {
+            return [];
+        }
+
+        static IReadOnlyList<IRemoteConnectServerRegistry> ToRegistries(IEnumerable<ConnectServerRoute> routes)
+            => routes.Select(r => r.Server).OfType<IRemoteConnectServerRegistry>().ToList();
+
+        if (normRealm.Length > 0 && normClientKey.Length > 0)
+        {
+            var exact = snapshot.Where(r => r.Realm == normRealm && r.ClientKey == normClientKey).ToList();
+            if (exact.Count > 0)
+            {
+                return ToRegistries(exact);
+            }
+        }
+
+        if (normClientKey.Length > 0)
+        {
+            var untaggedByClient = snapshot.Where(r => r.Realm.Length == 0 && r.ClientKey == normClientKey).ToList();
+            if (untaggedByClient.Count > 0)
+            {
+                return ToRegistries(untaggedByClient);
+            }
+        }
+
+        if (normRealm.Length > 0 && normClientKey.Length == 0)
+        {
+            var byRealm = snapshot.Where(r => r.Realm == normRealm).ToList();
+            if (byRealm.Count > 0)
+            {
+                return ToRegistries(byRealm);
+            }
+        }
+
+        if (normRealm.Length == 0 && normClientKey.Length == 0)
+        {
+            var untagged = snapshot.Where(r => r.Realm.Length == 0).ToList();
+            return ToRegistries(untagged.Count > 0 ? untagged : snapshot.Take(1));
+        }
+
+        if (snapshot.Count == 1 && snapshot[0].Realm.Length == 0)
+        {
+            return ToRegistries(snapshot);
+        }
+
+        return [];
+    }
+
+    /// <summary>
+    /// Registers an already-created ConnectServer instance with explicit route metadata (for unit tests).
+    /// </summary>
+    /// <param name="connectServer">The ConnectServer instance.</param>
+    /// <param name="realm">Optional realm key.</param>
+    /// <param name="clientKey">Optional client definition key.</param>
+    internal void RegisterRouteForTest(IConnectServer connectServer, string? realm, string? clientKey)
+    {
+        lock (this._syncRoot)
+        {
+            this._connectServers.Add(connectServer);
+            this._routes[connectServer] = new ConnectServerRoute(
+                ConnectServerClientKeys.Normalize(realm),
+                ConnectServerClientKeys.Normalize(clientKey),
+                connectServer);
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
@@ -276,24 +432,20 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         LicensedPlayerLimit.MaximumChanged += this.OnLicensedMaximumChanged;
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
         var definitions = (await persistenceContext.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false)).ToList();
-        if (definitions.Count == 0 && Program.HostMode == HnmoHostMode.Shared)
+        var isSharedHost = Program.HostMode == HnmoHostMode.Shared;
+        var existingSet = new HashSet<ConnectServerDefinition>(definitions);
+        var taggedDefinitions = definitions
+            .Select(def => (Realm: isSharedHost ? (string?)HnmoSeasonInstance.SeasonSix : null, Definition: def))
+            .ToList();
+        if (isSharedHost)
         {
-            // Synthesize a default ConnectServer in standalone Shared Host mode when no world DB definition is seeded.
             var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-            var defaultDef = new ConnectServerDefinition
-            {
-                ServerId = 0,
-                Description = "Shared Host ConnectServer",
-                ClientListenerPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort,
-                Client = new GameClientDefinition { Season = 6, Episode = 3 },
-                Timeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120),
-            };
-            definitions.Add(defaultDef);
+            taggedDefinitions.AddRange(BuildSharedHostDefinitions(hostSettings, definitions).Select(d => ((string?)d.Realm, d.Definition)));
         }
 
-        foreach (var connectServerDefinition in definitions)
+        foreach (var (realm, connectServerDefinition) in taggedDefinitions)
         {
-            this.InitializeConnectServer(connectServerDefinition);
+            this.InitializeConnectServer(connectServerDefinition, realm, isSynthesizedPort: isSharedHost && !existingSet.Contains(connectServerDefinition));
         }
 
         this.StartReaperLoop();
@@ -326,16 +478,21 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         lock (this._syncRoot)
         {
             this._connectServers.Clear();
+            this._routes.Clear();
         }
     }
 
-    private IConnectServer InitializeConnectServer(ConnectServerDefinition connectServerDefinition)
+    private IConnectServer InitializeConnectServer(ConnectServerDefinition connectServerDefinition, string? realm = null, bool isSynthesizedPort = false)
     {
         var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-        connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
-            connectServerDefinition.ClientListenerPort,
-            hostSettings?.ConnectServerPort,
-            HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current));
+        if (!isSynthesizedPort)
+        {
+            connectServerDefinition.ClientListenerPort = ResolveClientListenerPort(
+                connectServerDefinition.ClientListenerPort,
+                hostSettings?.ConnectServerPort,
+                HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current));
+        }
+
         var idleSeconds = hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 }
             ? hostSettings.ConnectionIdleTimeoutSeconds
             : 120;
@@ -348,22 +505,32 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         if (connectServer is HNMO.ConnectServer.ConnectServer concreteConnectServer)
         {
             concreteConnectServer.EffectiveMaximumConnectionsProvider = () => LicensedPlayerLimit.Maximum;
+            concreteConnectServer.Realm = string.IsNullOrWhiteSpace(realm) ? null : realm.Trim().ToLowerInvariant();
         }
 
-        this._servers.Add(connectServer);
-        this._connectServers.Add(connectServer);
-        var client = connectServerDefinition.Client!;
-        if (!this._observers.TryGetValue(client, out var observer))
+        var normalizedRealm = ConnectServerClientKeys.Normalize(realm);
+        var clientKey = ConnectServerClientKeys.For(connectServerDefinition.Client);
+        lock (this._syncRoot)
         {
-            // we're now always creating a multicast observer, because we want to support
-            // creation of connect servers during runtime.
-            observer = new MulticastConnectionServerStateObserver();
-            this._observers[client] = observer;
+            this._servers.Add(connectServer);
+            this._connectServers.Add(connectServer);
+            this._routes[connectServer] = new ConnectServerRoute(normalizedRealm, clientKey, connectServer);
+            var client = connectServerDefinition.Client!;
+            if (!this._observers.TryGetValue(client, out var observer))
+            {
+                // we're now always creating a multicast observer, because we want to support
+                // creation of connect servers during runtime.
+                observer = new MulticastConnectionServerStateObserver();
+                this._observers[client] = observer;
+            }
+
+            observer.AddObserver(connectServer);
         }
 
-        observer.AddObserver(connectServer);
         return connectServer;
     }
+
+    private sealed record ConnectServerRoute(string Realm, string ClientKey, IConnectServer Server);
 
     private void StartReaperLoop()
     {

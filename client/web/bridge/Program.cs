@@ -597,7 +597,8 @@ AdminGateway.Use(app, new AdminGateway(
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.SeasonNine),
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Arena),
     () => portalOptions.ResolveSecondaryApiBaseUrl!(HnmoSeasonInstance.Classic),
-    ResolvePrimaryAdminUrl));
+    ResolvePrimaryAdminUrl,
+    () => AdminGateway.ResolveSeasonSixAdminUrl(LoadLiveSettings(), launcherOptions.AdminUrl, launcherOptions.SeasonSixEnabled, launcherOptions.StandaloneSharedHostMode)));
 
 app.MapGet("/health", () => "ok");
 
@@ -1388,7 +1389,7 @@ internal partial class Program
             var arena = (l?.ArenaEnabled ?? launcherOptions.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
             return season switch
             {
-                HnmoSeasonInstance.SeasonSix => s6 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix), l?.AdminPort) : null,
+                HnmoSeasonInstance.SeasonSix => s6 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, l?.StandaloneSharedHostMode ?? launcherOptions.StandaloneSharedHostMode), l?.AdminPort) : null,
                 HnmoSeasonInstance.SeasonNine => s9 ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine), l?.AdminPort) : null,
                 HnmoSeasonInstance.Arena => arena ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena), l?.AdminPort) : null,
                 HnmoSeasonInstance.Classic => classic ? adminAt(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), l?.AdminPort) : null,

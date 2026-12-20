@@ -29,6 +29,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     private readonly ServerList _serverList;
     private readonly Dictionary<ushort, DateTime> _lastSeenUtc = new();
     private readonly HashSet<ushort> _remoteServerIds = new();
+    private readonly Dictionary<ConnectServerEntryKey, RemoteRegistration> _remoteEntries = new();
     private readonly Lock _registrationLock = new();
     private ServerState _serverState;
 
@@ -97,6 +98,16 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
 
     /// <inheritdoc />
     public ClientVersion ClientVersion { get; }
+
+    /// <summary>
+    /// Gets or sets the optional realm key this ConnectServer listener is dedicated to (e.g. <c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) in Shared Host mode.
+    /// </summary>
+    public string? Realm { get; set; }
+
+    /// <summary>
+    /// Gets the canonical client definition routing key (e.g. <c>s0.e97</c>, <c>s6.e3</c>, <c>s106.e3</c>) for this ConnectServer listener.
+    /// </summary>
+    public string ClientKey => ConnectServerClientKeys.For(this.Settings.Client);
 
     /// <summary>
     /// Gets the maximum allowed connections.
@@ -205,37 +216,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         {
             lock (this._registrationLock)
             {
-                var existing = this._serverList.GetItem(gameServer.Id);
-                if (existing is not null)
-                {
-                    existing.MaximumConnections = gameServer.MaximumConnections;
-                    existing.EndPoint = publicEndPoint;
-                    existing.CurrentConnections = gameServer.CurrentConnections;
-                    this.ConnectInfos[gameServer.Id] = existing.ConnectInfo;
-                }
-                else
-                {
-                    if (this.ConnectInfos.ContainsKey(gameServer.Id))
-                    {
-                        this._logger.LogInformation("GameServer {0} was already registered and needs to be removed before...", gameServer);
-                        this.UnregisterGameServerCore(gameServer.Id);
-                    }
-
-                    var serverListItem = new ServerListItem(this._serverList)
-                    {
-                        ServerId = gameServer.Id,
-                        EndPoint = publicEndPoint,
-                        MaximumConnections = gameServer.MaximumConnections,
-                        CurrentConnections = gameServer.CurrentConnections,
-                    };
-
-                    if (this.ConnectInfos.TryAdd(serverListItem.ServerId, serverListItem.ConnectInfo))
-                    {
-                        this._serverList.Add(serverListItem);
-                    }
-                }
-
-                this._lastSeenUtc[gameServer.Id] = DateTime.UtcNow;
+                this.RegisterGameServerUnlocked(gameServer, publicEndPoint);
             }
         }
         catch (Exception ex)
@@ -304,7 +285,9 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             }
 
             serverListItem.CurrentConnections = currentConnections;
-            this._lastSeenUtc[gameServerId] = nowUtc.ToUniversalTime();
+            var normalizedUtc = nowUtc.ToUniversalTime();
+            this._lastSeenUtc[gameServerId] = normalizedUtc;
+            this.UpdateRemoteEntryTimestampUnlocked(gameServerId, normalizedUtc);
             return true;
         }
     }
@@ -327,27 +310,54 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         var removed = 0;
         lock (this._registrationLock)
         {
-            List<ushort>? expired = null;
+            List<ConnectServerEntryKey>? expiredEntries = null;
+            foreach (var (key, entry) in this._remoteEntries)
+            {
+                if (entry.LastSeenUtc < cutoff)
+                {
+                    expiredEntries ??= new List<ConnectServerEntryKey>();
+                    expiredEntries.Add(key);
+                }
+            }
+
+            if (expiredEntries is not null)
+            {
+                foreach (var key in expiredEntries)
+                {
+                    if (this._remoteEntries.Remove(key, out var entry))
+                    {
+                        this._logger.LogInformation(
+                            "GameServer {0} (realm={1}, client={2}, slot={3}) lease expired (cutoff {4:O}); unregistering",
+                            key.ServerId,
+                            key.Realm,
+                            key.ClientKey,
+                            entry.EffectiveServerId,
+                            cutoff);
+                        this.UnregisterGameServerCore(entry.EffectiveServerId);
+                        removed++;
+                    }
+                }
+            }
+
+            List<ushort>? expiredFallback = null;
             foreach (var (serverId, lastSeenUtc) in this._lastSeenUtc)
             {
                 // Only expire remote registrations; never expire local in-process AllInOne GameServers.
                 if (this._remoteServerIds.Contains(serverId) && lastSeenUtc < cutoff)
                 {
-                    expired ??= new List<ushort>();
-                    expired.Add(serverId);
+                    expiredFallback ??= new List<ushort>();
+                    expiredFallback.Add(serverId);
                 }
             }
 
-            if (expired is null)
+            if (expiredFallback is not null)
             {
-                return 0;
-            }
-
-            foreach (var serverId in expired)
-            {
-                this._logger.LogInformation("GameServer {0} lease expired (cutoff {1:O}); unregistering", serverId, cutoff);
-                this.UnregisterGameServerCore(serverId);
-                removed++;
+                foreach (var serverId in expiredFallback)
+                {
+                    this._logger.LogInformation("GameServer {0} lease expired (cutoff {1:O}); unregistering", serverId, cutoff);
+                    this.UnregisterGameServerCore(serverId);
+                    removed++;
+                }
             }
         }
 
@@ -362,15 +372,30 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             throw new ArgumentException(error ?? "Invalid registration request.", nameof(request));
         }
 
-        var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+        var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
+        ushort effectiveServerId;
+        DateTime registeredAt;
         lock (this._registrationLock)
         {
-            this._remoteServerIds.Add(request.ServerId);
+            effectiveServerId = this._remoteEntries.TryGetValue(key, out var existingEntry)
+                ? existingEntry.EffectiveServerId
+                : this.AllocateEffectiveServerIdUnlocked(key);
+
+            var serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+            this._remoteServerIds.Add(effectiveServerId);
+            this.RegisterGameServerUnlocked(serverInfo, endPoint);
+            registeredAt = this._lastSeenUtc[effectiveServerId];
+            this._remoteEntries[key] = new RemoteRegistration(key, effectiveServerId, registeredAt);
         }
 
-        this.RegisterGameServer(serverInfo, endPoint);
-        var registeredAt = this.GetLastSeenUtc(request.ServerId) ?? DateTime.UtcNow;
-        return new ConnectServerRegisterResponse(true, request.ServerId, registeredAt, (int)DefaultLeaseTtl.TotalSeconds);
+        this._logger.LogInformation(
+            "GameServer {ServerId} (realm={Realm}, client={ClientKey}, slot={EffectiveServerId}) has registered with endpoint {EndPoint}",
+            request.ServerId,
+            key.Realm,
+            key.ClientKey,
+            effectiveServerId,
+            endPoint);
+        return new ConnectServerRegisterResponse(true, effectiveServerId, registeredAt, (int)DefaultLeaseTtl.TotalSeconds);
     }
 
     /// <inheritdoc />
@@ -381,7 +406,55 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             throw new ArgumentException(error ?? "Invalid heartbeat request.", nameof(request));
         }
 
-        return this.RecordHeartbeat(request.ServerId, request.CurrentConnections, DateTime.UtcNow, request.MaximumConnections);
+        var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
+        lock (this._registrationLock)
+        {
+            if (this._remoteEntries.TryGetValue(key, out var entry))
+            {
+                var item = this._serverList.GetItem(entry.EffectiveServerId);
+                if (item is null)
+                {
+                    return false;
+                }
+
+                if (request.MaximumConnections is > 0)
+                {
+                    item.MaximumConnections = request.MaximumConnections.Value;
+                }
+
+                item.CurrentConnections = request.CurrentConnections;
+                var now = DateTime.UtcNow;
+                this._lastSeenUtc[entry.EffectiveServerId] = now;
+                this._remoteEntries[key] = entry with { LastSeenUtc = now };
+                return true;
+            }
+
+            if (key.IsScoped)
+            {
+                return false;
+            }
+
+            // Legacy untagged heartbeat may only target an unowned or untagged server slot.
+            if (this._remoteEntries.Values.Any(e => e.EffectiveServerId == request.ServerId && e.Key.IsScoped))
+            {
+                return false;
+            }
+
+            var legacyItem = this._serverList.GetItem(request.ServerId);
+            if (legacyItem is null)
+            {
+                return false;
+            }
+
+            if (request.MaximumConnections is > 0)
+            {
+                legacyItem.MaximumConnections = request.MaximumConnections.Value;
+            }
+
+            legacyItem.CurrentConnections = request.CurrentConnections;
+            this._lastSeenUtc[request.ServerId] = DateTime.UtcNow;
+            return true;
+        }
     }
 
     /// <inheritdoc />
@@ -392,8 +465,25 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             throw new ArgumentException(error ?? "Invalid unregister request.", nameof(request));
         }
 
+        var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
         lock (this._registrationLock)
         {
+            if (this._remoteEntries.Remove(key, out var entry))
+            {
+                this.UnregisterGameServerCore(entry.EffectiveServerId);
+                return true;
+            }
+
+            if (key.IsScoped)
+            {
+                return false;
+            }
+
+            if (this._remoteEntries.Values.Any(e => e.EffectiveServerId == request.ServerId && e.Key.IsScoped))
+            {
+                return false;
+            }
+
             var existed = this._serverList.GetItem(request.ServerId) is not null
                 || this._lastSeenUtc.ContainsKey(request.ServerId)
                 || this.ConnectInfos.ContainsKey(request.ServerId);
@@ -407,10 +497,111 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
     }
 
+    private void RegisterGameServerUnlocked(ServerInfo gameServer, IPEndPoint publicEndPoint)
+    {
+        var existing = this._serverList.GetItem(gameServer.Id);
+        if (existing is not null)
+        {
+            existing.MaximumConnections = gameServer.MaximumConnections;
+            existing.EndPoint = publicEndPoint;
+            existing.CurrentConnections = gameServer.CurrentConnections;
+            this.ConnectInfos[gameServer.Id] = existing.ConnectInfo;
+        }
+        else
+        {
+            if (this.ConnectInfos.ContainsKey(gameServer.Id))
+            {
+                this._logger.LogInformation("GameServer {0} was already registered and needs to be removed before...", gameServer);
+                this.UnregisterGameServerCore(gameServer.Id);
+            }
+
+            var serverListItem = new ServerListItem(this._serverList)
+            {
+                ServerId = gameServer.Id,
+                EndPoint = publicEndPoint,
+                MaximumConnections = gameServer.MaximumConnections,
+                CurrentConnections = gameServer.CurrentConnections,
+            };
+
+            if (this.ConnectInfos.TryAdd(serverListItem.ServerId, serverListItem.ConnectInfo))
+            {
+                this._serverList.Add(serverListItem);
+            }
+        }
+
+        this._lastSeenUtc[gameServer.Id] = DateTime.UtcNow;
+    }
+
+    private bool IsServerIdOccupiedUnlocked(ushort serverId)
+        => this._serverList.GetItem(serverId) is not null
+           || this._lastSeenUtc.ContainsKey(serverId)
+           || this.ConnectInfos.ContainsKey(serverId);
+
+    private ushort AllocateEffectiveServerIdUnlocked(ConnectServerEntryKey key)
+    {
+        if (!this.IsServerIdOccupiedUnlocked(key.ServerId))
+        {
+            return key.ServerId;
+        }
+
+        var ownedByKeyedRemote = this._remoteEntries.Values.Any(e => e.EffectiveServerId == key.ServerId && e.Key != key);
+        if (!key.IsScoped && !ownedByKeyedRemote)
+        {
+            return key.ServerId;
+        }
+
+        ushort maxId = this.ClientVersion.Season == 0 ? byte.MaxValue : (ushort)(ushort.MaxValue - 1);
+        for (int candidate = 1; candidate <= maxId; candidate++)
+        {
+            var id = (ushort)candidate;
+            if (!this.IsServerIdOccupiedUnlocked(id))
+            {
+                return id;
+            }
+        }
+
+        throw new InvalidOperationException($"No free ConnectServer slot is available for realm '{key.Realm}' client '{key.ClientKey}' server {key.ServerId}.");
+    }
+
+    private void UpdateRemoteEntryTimestampUnlocked(ushort effectiveServerId, DateTime timestampUtc)
+    {
+        ConnectServerEntryKey? matchKey = null;
+        RemoteRegistration? matchEntry = null;
+        foreach (var (key, entry) in this._remoteEntries)
+        {
+            if (entry.EffectiveServerId == effectiveServerId)
+            {
+                matchKey = key;
+                matchEntry = entry;
+                break;
+            }
+        }
+
+        if (matchKey is { } foundKey && matchEntry is not null)
+        {
+            this._remoteEntries[foundKey] = matchEntry with { LastSeenUtc = timestampUtc };
+        }
+    }
+
     private void UnregisterGameServerCore(ushort gameServerId)
     {
         this._lastSeenUtc.Remove(gameServerId);
         this._remoteServerIds.Remove(gameServerId);
+        ConnectServerEntryKey? removeKey = null;
+        foreach (var (key, entry) in this._remoteEntries)
+        {
+            if (entry.EffectiveServerId == gameServerId)
+            {
+                removeKey = key;
+                break;
+            }
+        }
+
+        if (removeKey is { } keyToRemove)
+        {
+            this._remoteEntries.Remove(keyToRemove);
+        }
+
         var serverListItem = this._serverList.GetItem(gameServerId);
         if (serverListItem != null)
         {
@@ -431,9 +622,13 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             }
 
             serverListItem.CurrentConnections = currentConnections;
-            this._lastSeenUtc[serverId] = DateTime.UtcNow;
+            var now = DateTime.UtcNow;
+            this._lastSeenUtc[serverId] = now;
+            this.UpdateRemoteEntryTimestampUnlocked(serverId, now);
         }
     }
+
+    private sealed record RemoteRegistration(ConnectServerEntryKey Key, ushort EffectiveServerId, DateTime LastSeenUtc);
 
     private void CreatePlugins()
     {
