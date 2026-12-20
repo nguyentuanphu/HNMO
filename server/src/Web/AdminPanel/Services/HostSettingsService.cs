@@ -75,6 +75,65 @@ public interface IHostSettingsService
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The resolved path where the license was written.</returns>
     Task<string> SaveLicenseFileAsync(string? configuredPath, byte[] content, CancellationToken cancellationToken = default);
+
+    /// <summary>Updates <see cref="HostSettings.OpenBrowserUrl"/> to the confirmed HTTPS domain URL.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainOpenBrowserUrlAsync(string publicDomainUrl, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.OpenBrowserUrl = normalized + "/";
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Updates <see cref="HostSettings.PublicAddress"/> (and optional raw TCP <see cref="HostSettings.GameAddress"/>) after domain checks pass.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="tcpGameAddress">Optional raw TCP game address (<c>ServerIP</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainClientDownloadLinksAsync(string publicDomainUrl, string? tcpGameAddress = null, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0 || !Uri.TryCreate(normalized, UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.PublicDomainUrl = normalized;
+        settings.PublicAddress = uri.Host;
+        if (tcpGameAddress is not null && HostSettingsValidator.IsValidGameAddress(tcpGameAddress))
+        {
+            settings.GameAddress = tcpGameAddress.Trim();
+        }
+
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Updates the shared <see cref="HostBrandSettings.WebsiteLink"/> to the confirmed HTTPS domain URL.</summary>
+    /// <param name="publicDomainUrl">Normalized HTTPS domain URL.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous update.</returns>
+    async Task ApplyDomainWebsiteLinkAsync(string publicDomainUrl, CancellationToken cancellationToken = default)
+    {
+        var normalized = HostSettings.NormalizePublicDomainUrl(publicDomainUrl);
+        if (normalized.Length == 0)
+        {
+            return;
+        }
+
+        var settings = this.Load();
+        settings.Brand ??= new HostBrandSettings();
+        settings.Brand.WebsiteLink = normalized + "/";
+        await this.SaveAsync(settings, null, cancellationToken).ConfigureAwait(false);
+    }
 }
 
 /// <summary>

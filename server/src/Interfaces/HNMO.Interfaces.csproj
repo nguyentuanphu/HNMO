@@ -20,4 +20,10 @@
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="HNMO" />
+    <InternalsVisibleTo Include="HNMO.Launcher.Tests" />
+    <InternalsVisibleTo Include="HNMO.Web.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -458,6 +458,35 @@ bool IsRefusedRelayPort(int port) =>
 
 var app = builder.Build();
 var realmReadiness = app.Services.GetRequiredService<RealmReadiness>();
+var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var domainTunnel = new CloudflaredTunnelService(
+    app.Environment.ContentRootPath,
+    app.Services.GetRequiredService<ILogger<CloudflaredTunnelService>>(),
+    saveDir: resolvedSaveDir,
+    settingsProvider: LoadLiveSettings);
+app.Lifetime.ApplicationStopping.Register(domainTunnel.Dispose);
+if (!isToolCommand)
+{
+    app.Lifetime.ApplicationStarted.Register(() => _ = Task.Run(async () =>
+    {
+        try
+        {
+            var bootSettings = LoadLiveSettings() ?? hostSettings;
+            if (bootSettings is { CloudflaredAutoStart: true } && CloudflaredTokenStore.HasToken(resolvedSaveDir))
+            {
+                var bootWebPort = bootSettings.WebPort is >= 1 and <= 65535 ? bootSettings.WebPort : launcherOptions.WebPort;
+                await domainTunnel.StartConfiguredAsync(bootWebPort, bootSettings, app.Lifetime.ApplicationStopping).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            app.Logger.LogWarning("Cloudflare tunnel auto-start failed: {Message}", ex.Message);
+        }
+    }));
+}
 app.Lifetime.ApplicationStarted.Register(() =>
 {
     // The probes go through this web server's own /relay, at the address it really listens on.
@@ -508,55 +537,16 @@ var connectTimeout = TimeSpan.FromSeconds(hostSettings?.RelayConnectTimeoutSecon
 var sendClientAddress = app.Configuration.GetValue("Relay:SendClientAddress", true);
 const int MaximumPacketSize = 0xFFFF;
 
-var forwardedHeaders = new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
-{
-    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
-        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
-        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedHost,
-};
-var knownProxiesRaw = Environment.GetEnvironmentVariable("HNMO_KNOWN_PROXIES") ?? app.Configuration["HNMO:KnownProxies"];
-if (!string.IsNullOrWhiteSpace(knownProxiesRaw))
-{
-    foreach (var entry in knownProxiesRaw.Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries))
-    {
-        var trimmed = entry.Trim();
-        if (trimmed.Contains('/') && System.Net.IPNetwork.TryParse(trimmed, out var network))
-        {
-            forwardedHeaders.KnownIPNetworks.Add(network);
-        }
-        else if (IPAddress.TryParse(trimmed, out var proxyIp))
-        {
-            forwardedHeaders.KnownProxies.Add(proxyIp);
-        }
-    }
-}
-
-var trustCloudflare = string.Equals(
-    Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"],
-    "1",
-    StringComparison.OrdinalIgnoreCase)
-    || string.Equals(Environment.GetEnvironmentVariable("HNMO_TRUST_CLOUDFLARE") ?? app.Configuration["HNMO:TrustCloudflare"], "true", StringComparison.OrdinalIgnoreCase);
-if (trustCloudflare)
-{
-    string[] cloudflareCidrs =
-    [
-        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
-        "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
-        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
-        "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
-        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
-        "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
-    ];
-    foreach (var cidr in cloudflareCidrs)
-    {
-        if (System.Net.IPNetwork.TryParse(cidr, out var cfNet))
-        {
-            forwardedHeaders.KnownIPNetworks.Add(cfNet);
-        }
-    }
-}
-
-app.UseForwardedHeaders(forwardedHeaders);
+string[] cloudflareCidrs =
+[
+    "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+    "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+    "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+    "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+    "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+];
+app.UseForwardedHeaders(TunnelEndpoints.BuildForwardedHeadersOptions(app.Configuration, cloudflareCidrs));
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 
 // Password guessing on the website, per account (audit 2.8) + strict 64 KB bounded JSON guard before buffering/parsing:
@@ -564,6 +554,10 @@ app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSecond
 // Runs before UseRateLimiter so auth-strict can partition by parsed loginName under shared NAT IPs.
 app.Use((context, next) => AccountGuessGuard.InvokeWithBodyLimitAsync(context, next, app.Logger));
 app.UseRateLimiter();
+TunnelEndpoints.UseCloudflareAdminGate(
+    app,
+    LoadLiveSettings,
+    ct => AdminGateway.Current?.PathAsync(ct) ?? Task.FromResult("/adminpanel"));
 var visitorLimits = new VisitorLimits(app.Configuration.GetSection("Limits").Get<VisitorLimitOptions>() ?? new VisitorLimitOptions());
 
 string? LiveSeasonAdminUrl(int offset, Func<HostSettings?, bool> enabledSelector, bool fallbackEnabled, string fallbackUrl)
@@ -712,6 +706,7 @@ app.MapGet("/", (HttpContext context) =>
     context.Response.Headers.CacheControl = "no-store";
     return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
 });
+TunnelEndpoints.MapRealmEntryRoutes(app, LoadLiveSettings, launcherOptions, startingLauncher);
 var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
 {
@@ -848,9 +843,13 @@ app.MapGet("/download/hnmo-server.json", async (HttpContext ctx, IHttpClientFact
     var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
     var seasons = BuildDownloadSeasons(metadata, basePort);
     var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
-    var safeHost = ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host);
+    var liveDownload = LoadLiveSettings();
+    var (webUrl, gameHost) = ClientDownloadPage.ResolveSplitEndpoint(
+        ctx.Request.Host.Host,
+        liveDownload?.PublicDomainUrl,
+        liveDownload?.GameAddress ?? launcherOptions.GameAddress);
     var season = ctx.Request.Query["season"].ToString();
-    var json = ClientDownloadPage.BuildServerProfileJson(displayName, safeHost, basePort, season, seasons);
+    var json = ClientDownloadPage.BuildServerProfileJson(displayName, gameHost, basePort, season, seasons, webUrl);
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers.ContentDisposition = "attachment; filename=\"hnmo-server.json\"";
     return Results.Text(json, "application/json; charset=utf-8");
@@ -868,19 +867,25 @@ app.MapGet("/download/client", async (HttpContext ctx, IHttpClientFactory client
     var basePort = metadata.ConnectPort ?? ResolvePrimaryConnectPort();
     var seasons = BuildDownloadSeasons(metadata, basePort);
     var displayName = !string.IsNullOrWhiteSpace(metadata.GameName) ? metadata.GameName : gameInfo.Item1;
+    var liveDownload = LoadLiveSettings();
+    var (webUrl, gameHost) = ClientDownloadPage.ResolveSplitEndpoint(
+        ctx.Request.Host.Host,
+        liveDownload?.PublicDomainUrl,
+        liveDownload?.GameAddress ?? launcherOptions.GameAddress);
     var season = ctx.Request.Query["season"].ToString();
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Content(
         ClientDownloadPage.RenderHtml(
             displayName,
-            ClientDownloadPage.SanitizeHost(ctx.Request.Host.Host),
+            gameHost,
             basePort,
             clientUrl,
             season,
             seasons,
             metadata.LogoUrl,
             metadata.Theme,
-            status),
+            status,
+            webUrl),
         "text/html; charset=utf-8");
 }).RequireRateLimiting("website-read");
 
@@ -1113,6 +1118,7 @@ ControlEndpoints.Map(
         () => app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(HubLinkService.HttpClientName),
         app.Logger,
         loopbackPortProvider: () => launcherOptions.WebPort));
+TunnelEndpoints.Map(app, launcherOptions, domainTunnel, LoadLiveSettings, resolvedSaveDir);
 HostAccountEndpoints.Map(app, launcherOptions, app.Services.GetRequiredService<IHttpClientFactory>().CreateClient(), Path.GetFullPath(Path.Combine(contentRoot, portalOptions.ApiKeyFile)), Path.GetFullPath(Path.Combine(contentRoot, launcherOptions.SavePath)), ResolvePrimaryAdminUrl);
 app.Logger.LogInformation(
     "Web client: {WebRoot}. Game data: {DataRoot} ({Mode}).",

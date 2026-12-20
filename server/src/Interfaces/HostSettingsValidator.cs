@@ -165,6 +165,26 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
+        if (!IsValidPublicDomainUrl(settings.PublicDomainUrl))
+        {
+            errors.Add(T("PublicDomainUrl must be empty or a valid HTTPS origin (for example https://mu.example.com).", $"{Vi(nameof(HostSettings.PublicDomainUrl))} phải để trống hoặc là địa chỉ HTTPS hợp lệ (ví dụ https://mu.example.com)."));
+        }
+
+        if (!IsValidCloudflaredMode(settings.CloudflaredMode))
+        {
+            errors.Add(T("CloudflaredMode must be empty, named, or quick.", $"{Vi(nameof(HostSettings.CloudflaredMode))} phải để trống, named hoặc quick."));
+        }
+
+        if (!IsValidCloudflaredBinaryPath(settings.CloudflaredBinaryPath))
+        {
+            errors.Add(T("CloudflaredBinaryPath must be empty or a valid path ending in cloudflared or cloudflared.exe.", $"{Vi(nameof(HostSettings.CloudflaredBinaryPath))} phải để trống hoặc là đường dẫn hợp lệ trỏ tới cloudflared hoặc cloudflared.exe."));
+        }
+
+        if (!IsValidCloudflaredExpectedSha256(settings.CloudflaredExpectedSha256))
+        {
+            errors.Add(T("CloudflaredExpectedSha256 must be empty or a 64-character hexadecimal SHA-256 digest.", $"{Vi(nameof(HostSettings.CloudflaredExpectedSha256))} phải để trống hoặc là chuỗi SHA-256 thập lục phân 64 ký tự."));
+        }
+
         if (settings.Brand is not null)
         {
             errors.AddRange(ValidateBrand(settings.Brand, requireName: false));
@@ -496,6 +516,72 @@ public static class HostSettingsValidator
         return trimmed.Length <= 256 && !trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c));
     }
 
+    /// <summary>Validates <see cref="HostSettings.PublicDomainUrl"/>.</summary>
+    /// <param name="value">The candidate domain URL.</param>
+    /// <returns><c>true</c> if empty or a valid HTTPS origin without path, query, or userinfo.</returns>
+    public static bool IsValidPublicDomainUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            && HostSettings.NormalizePublicDomainUrl(trimmed).Length > 0;
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredMode"/>.</summary>
+    /// <param name="value">The mode string.</param>
+    /// <returns><c>true</c> if empty, <c>named</c>, or <c>quick</c>.</returns>
+    public static bool IsValidCloudflaredMode(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Equals("named", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("quick", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredBinaryPath"/>.</summary>
+    /// <param name="value">The binary path.</param>
+    /// <returns><c>true</c> if empty or a safe path whose file name is <c>cloudflared</c> or <c>cloudflared.exe</c>.</returns>
+    public static bool IsValidCloudflaredBinaryPath(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > 400
+            || trimmed.Any(c => char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c is '"' or '\'' or '<' or '>' or '|' or '*' or '?'))
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(trimmed);
+        return fileName.Equals("cloudflared", StringComparison.OrdinalIgnoreCase)
+            || fileName.Equals("cloudflared.exe", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Validates <see cref="HostSettings.CloudflaredExpectedSha256"/>.</summary>
+    /// <param name="value">The SHA-256 hex digest.</param>
+    /// <returns><c>true</c> if empty or exactly 64 hex characters.</returns>
+    public static bool IsValidCloudflaredExpectedSha256(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit);
+    }
+
     /// <summary>Vietnamese labels of the settings, as the host settings page shows them; the key stays in brackets.</summary>
     private static readonly Dictionary<string, string> VietnameseLabels = new(StringComparer.Ordinal)
     {
@@ -525,6 +611,12 @@ public static class HostSettingsValidator
         [nameof(HostSettings.AdminGoogleSignInMode)] = "Chế độ đăng nhập Google quản trị",
         [nameof(HostSettings.AdminGoogleAllowedOrigin)] = "Origin công khai được phép cho Google",
         [nameof(HostSettings.AdminGoogleClientId)] = "Google Client ID quản trị",
+        [nameof(HostSettings.PublicDomainUrl)] = "URL tên miền HTTPS công khai",
+        [nameof(HostSettings.CloudflaredMode)] = "Chế độ Cloudflare Tunnel",
+        [nameof(HostSettings.CloudflaredAutoStart)] = "Tự chạy Cloudflare Tunnel khi mở máy",
+        [nameof(HostSettings.CloudflaredBinaryPath)] = "Đường dẫn tệp cloudflared",
+        [nameof(HostSettings.CloudflaredExpectedSha256)] = "Mã băm SHA-256 cloudflared",
+        [nameof(HostSettings.CloudflaredExposeAdminOptIn)] = "Cho phép mở trang quản trị qua Tunnel",
     };
 
     /// <summary>The Vietnamese label of a setting followed by its key, for example "Cổng web (WebPort)".</summary>

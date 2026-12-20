@@ -1,0 +1,425 @@
+@page "/domain-https"
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+@using System.Globalization
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Services
+
+<AdminPageTitle>@L("Domain & HTTPS", "Tên miền & HTTPS")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@L("Domain & HTTPS", "Tên miền & HTTPS")" />
+
+<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <h1 class="mb-0">@L("Domain & HTTPS", "Tên miền & HTTPS")</h1>
+    <ScopeBadge Badge="@AdminNavScopeBadge.Shared" Id="domain-https-scope" />
+</div>
+<p class="text-muted mb-3">
+    @L("Publish your website and web game on your own HTTPS domain via Cloudflare Tunnel without opening HTTP port 80/443 on your router.", "Đưa website và web game lên tên miền HTTPS riêng qua Cloudflare Tunnel mà không cần mở cổng HTTP 80/443 trên router.")
+</p>
+<PageHelp Text="@L("How Domain & HTTPS works: this computer keeps an encrypted outbound Cloudflare Tunnel open to Cloudflare, so visitors reach your website and web client over HTTPS without opening router port 80 or 443. AdminPanel stays blocked through the tunnel unless you explicitly opt in.", "Cách Tên miền & HTTPS hoạt động: máy chủ mở một kết nối Cloudflare Tunnel mã hóa đi ra tới Cloudflare để người chơi truy cập website và web game qua HTTPS mà không cần mở cổng 80 hay 443 trên router. AdminPanel mặc định bị chặn qua tunnel trừ khi bạn tự chọn bật.")" />
+
+@if (!this.IsHostComputer)
+{
+    <div class="alert alert-warning" id="domain-https-host-only" role="alert">
+        @L("For security, Cloudflare Tunnel tokens, binary settings, and domain configuration can only be edited from the host computer itself.", "Vì lý do bảo mật, chỉ có thể chỉnh token Cloudflare Tunnel, đường dẫn tệp chạy và cấu hình tên miền trực tiếp trên máy chủ.")
+    </div>
+}
+
+@if (this._errors.Count > 0)
+{
+    <div class="alert alert-danger" id="domain-https-errors" role="alert">
+        <ul class="mb-0">
+            @foreach (var err in this._errors)
+            {
+                <li>@err</li>
+            }
+        </ul>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(this._statusMessage))
+{
+    <div class="alert alert-success" id="domain-https-status-msg" role="status">@this._statusMessage</div>
+}
+
+<div class="card mb-3" id="domain-https-overview-card">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+            <div>
+                <h2 class="h5 mb-1">@L("Tunnel Status & Controls", "Trạng thái & Điều khiển Tunnel")</h2>
+                <p class="text-muted small mb-0">@L("Outbound encrypted connection from this computer to Cloudflare.", "Kết nối mã hóa đi ra từ máy này tới Cloudflare.")</p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                @if (this._status?.Running == true)
+                {
+                    <span class="badge text-bg-success" id="domain-tunnel-badge">@L("Running", "Đang chạy")</span>
+                }
+                else if (!string.IsNullOrWhiteSpace(this._status?.Error))
+                {
+                    <span class="badge text-bg-danger" id="domain-tunnel-badge">@L("Error", "Lỗi")</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-secondary" id="domain-tunnel-badge">@L("Stopped", "Đã dừng")</span>
+                }
+                @if (this._status?.BinaryVerified == true)
+                {
+                    <span class="badge text-bg-success" id="domain-binary-badge">@L("SHA-256 verified", "Đã xác minh SHA-256")</span>
+                }
+                else if (this._status?.Installed == true)
+                {
+                    <span class="badge text-bg-warning" id="domain-binary-badge">@L("Binary unverified", "Chưa xác minh tệp chạy")</span>
+                }
+                else
+                {
+                    <span class="badge text-bg-secondary" id="domain-binary-badge">@L("cloudflared not found", "Chưa thấy cloudflared")</span>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(this._status?.Error))
+        {
+            <div class="alert alert-danger py-2 mb-3" id="domain-tunnel-error">@this._status.Error</div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(this._status?.BinaryVerificationError))
+        {
+            <div class="alert alert-warning py-2 mb-3" id="domain-binary-error">@this._status.BinaryVerificationError</div>
+        }
+
+        <div class="p-3 bg-body-tertiary border rounded mb-3">
+            <svg viewBox="0 0 680 96" class="w-100" style="max-width:680px;height:auto;" role="img" aria-label="@L("Cloudflare Tunnel traffic diagram", "Sơ đồ kết nối Cloudflare Tunnel")">
+                <rect x="8" y="18" width="142" height="58" rx="8" fill="#1e293b" stroke="#64748b" />
+                <text x="79" y="43" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="600">@L("Players (Browser)", "Người chơi (Web)")</text>
+                <text x="79" y="61" text-anchor="middle" fill="#94a3b8" font-size="11">@("HTTPS & WSS")</text>
+
+                <line x1="150" y1="47" x2="196" y2="47" stroke="#f59e0b" stroke-width="2" />
+                <polygon points="196,42 206,47 196,52" fill="#f59e0b" />
+
+                <rect x="208" y="18" width="148" height="58" rx="8" fill="#292524" stroke="#f59e0b" />
+                <text x="282" y="43" text-anchor="middle" fill="#fef3c7" font-size="12" font-weight="600">@L("Cloudflare Edge", "Mạng biên Cloudflare")</text>
+                <text x="282" y="61" text-anchor="middle" fill="#fcd34d" font-size="11">@L("Free SSL / DNS", "SSL & DNS miễn phí")</text>
+
+                <line x1="356" y1="47" x2="402" y2="47" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" />
+                <polygon points="402,42 412,47 402,52" fill="#38bdf8" />
+
+                <rect x="414" y="18" width="118" height="58" rx="8" fill="#0f172a" stroke="#38bdf8" />
+                <text x="473" y="43" text-anchor="middle" fill="#e0f2fe" font-size="12" font-weight="600">@("cloudflared")</text>
+                <text x="473" y="61" text-anchor="middle" fill="#7dd3fc" font-size="11">@L("Outbound only", "Chỉ kết nối ra")</text>
+
+                <line x1="532" y1="47" x2="564" y2="47" stroke="#22c55e" stroke-width="2" />
+                <polygon points="564,42 574,47 564,52" fill="#22c55e" />
+
+                <rect x="576" y="18" width="96" height="58" rx="8" fill="#14532d" stroke="#22c55e" />
+                <text x="624" y="43" text-anchor="middle" fill="#dcfce7" font-size="12" font-weight="600">@("HNMO Web")</text>
+                <text x="624" y="61" text-anchor="middle" fill="#86efac" font-size="11">@($":{this._settings?.WebPort ?? 8080}")</text>
+            </svg>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <button type="button" class="btn btn-success" id="btn-tunnel-start"
+                    disabled="@(!this.IsHostComputer || this._busy || this._status?.Running == true)"
+                    @onclick="this.StartTunnelAsync">
+                @L("Turn on tunnel", "Bật tunnel")
+            </button>
+            <button type="button" class="btn btn-outline-danger" id="btn-tunnel-stop"
+                    disabled="@(!this.IsHostComputer || this._busy || this._status?.Running != true)"
+                    @onclick="this.StopTunnelAsync">
+                @L("Turn off tunnel", "Tắt tunnel")
+            </button>
+            <button type="button" class="btn btn-outline-secondary" id="btn-tunnel-refresh"
+                    disabled="@this._busy"
+                    @onclick="this.RefreshStatusAsync">
+                @L("Refresh status", "Làm mới")
+            </button>
+        </div>
+
+        @if (this._settings is not null)
+        {
+            <div class="form-check mb-2">
+                <input class="form-check-input" type="checkbox" id="chk-tunnel-autostart"
+                       disabled="@(!this.IsHostComputer)"
+                       @bind="this._settings.CloudflaredAutoStart" />
+                <label class="form-check-label" for="chk-tunnel-autostart">
+                    @L("Auto-start tunnel when HNMO starts (if a token is saved)", "Tự chạy tunnel khi mở HNMO (nếu đã lưu token)")
+                </label>
+            </div>
+
+            <details class="mt-2">
+                <summary class="small text-muted" style="cursor:pointer;">
+                    @L("Security & binary pinning options (AdminPanel exposure, path, SHA-256)", "Tùy chọn bảo mật & ghim tệp chạy (mở trang quản trị, đường dẫn, SHA-256)")
+                </summary>
+                <div class="pt-3 row g-3">
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="chk-expose-admin-optin"
+                                   disabled="@(!this.IsHostComputer)"
+                                   @bind="this._settings.CloudflaredExposeAdminOptIn" />
+                            <label class="form-check-label text-danger-emphasis" for="chk-expose-admin-optin">
+                                @L("Allow reaching AdminPanel through the Cloudflare Tunnel (not recommended — blocked with 403 by default)", "Cho phép mở Trang quản trị qua Cloudflare Tunnel (không khuyến nghị — mặc định bị chặn 403)")
+                            </label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="inp-cloudflared-bin">@L("Custom cloudflared binary path (optional)", "Đường dẫn tệp cloudflared riêng (tùy chọn)")</label>
+                        <input id="inp-cloudflared-bin" type="text" class="form-control"
+                               disabled="@(!this.IsHostComputer)"
+                               placeholder="@L("Leave empty for auto-detect", "Để trống để tự tìm")"
+                               @bind="this._settings.CloudflaredBinaryPath" />
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="inp-cloudflared-sha">@L("Expected SHA-256 override (optional, 64 hex chars)", "Mã SHA-256 kỳ vọng (tùy chọn, 64 ký tự hex)")</label>
+                        <input id="inp-cloudflared-sha" type="text" class="form-control font-monospace"
+                               disabled="@(!this.IsHostComputer)"
+                               placeholder="@L("Leave empty to use built-in official table", "Để trống để dùng bảng mã chính thức")"
+                               @bind="this._settings.CloudflaredExpectedSha256" />
+                    </div>
+                </div>
+            </details>
+
+            <div class="mt-3">
+                <button type="button" class="btn btn-primary btn-sm" id="btn-save-domain-settings"
+                        disabled="@(!this.IsHostComputer || this._busy)"
+                        @onclick="this.SaveSettingsAsync">
+                    @L("Save settings", "Lưu cài đặt")
+                </button>
+            </div>
+        }
+    </div>
+</div>
+
+@* Step 1 *@
+<div class="card mb-3" id="step-1-domain">
+    <div class="card-body">
+        <h2 class="h5 mb-1">@L("Step 1 — Add your domain to a free Cloudflare account", "Bước 1 — Đưa tên miền lên tài khoản Cloudflare miễn phí")</h2>
+        <p class="text-muted small mb-2">@L("Cloudflare gives you free HTTPS and hides your home IP.", "Cloudflare cấp HTTPS miễn phí và che IP mạng nhà của bạn.")</p>
+        @if (this._settings is not null)
+        {
+            <div class="row g-2 align-items-end mb-2">
+                <div class="col-md-8">
+                    <label class="form-label" for="inp-public-domain">@L("Your HTTPS domain", "Tên miền HTTPS của bạn")</label>
+                    <input id="inp-public-domain" type="text" class="form-control"
+                           disabled="@(!this.IsHostComputer)"
+                           placeholder="@("https://mu.example.com")"
+                           @bind="this._settings.PublicDomainUrl" />
+                </div>
+                <div class="col-md-4">
+                    <button type="button" class="btn btn-outline-primary w-100" id="btn-save-step1"
+                            disabled="@(!this.IsHostComputer || this._busy)"
+                            @onclick="this.SaveSettingsAsync">
+                        @L("Save domain", "Lưu tên miền")
+                    </button>
+                </div>
+            </div>
+        }
+        <details>
+            <summary class="small" style="cursor:pointer;">@L("? What is a domain and why Cloudflare?", "? Tên miền là gì và vì sao dùng Cloudflare?")</summary>
+            <p class="small text-muted mt-2 mb-0">
+                @L("Instead of giving players an IP like 203.0.113.10:8080 without HTTPS, you buy a domain name (e.g. myserver.com) and point its nameservers to a free Cloudflare account. Cloudflare handles TLS certificates and forwards web + WebSocket traffic to your PC over one outbound tunnel.", "Thay vì gửi cho người chơi IP dạng 203.0.113.10:8080 không có HTTPS, bạn dùng một tên miền (ví dụ myserver.com) và trỏ nameserver về tài khoản Cloudflare miễn phí. Cloudflare lo chứng chỉ HTTPS và chuyển lưu lượng web + WebSocket về máy bạn qua một tunnel đi ra.")
+            </p>
+        </details>
+    </div>
+</div>
+
+@* Step 2 *@
+<div class="card mb-3" id="step-2-cloudflare-clicks">
+    <div class="card-body">
+        <h2 class="h5 mb-1">@L("Step 2 — Create a tunnel in Cloudflare Zero Trust", "Bước 2 — Tạo tunnel trong Cloudflare Zero Trust")</h2>
+        <p class="text-muted small mb-2">@L("Create one named tunnel and copy its install token.", "Tạo một tunnel cố định và sao chép token cài đặt của nó.")</p>
+        <details>
+            <summary class="small" style="cursor:pointer;">@L("Show numbered clicks in Cloudflare Dashboard", "Xem từng bước bấm trong Cloudflare Dashboard")</summary>
+            <ol class="small mt-2 mb-0">
+                <li>@L("Open Cloudflare Dashboard → Zero Trust (free plan works).", "Mở Cloudflare Dashboard → Zero Trust (gói miễn phí dùng được).")</li>
+                <li>@L("Go to Networks → Tunnels → Create a tunnel.", "Vào Networks → Tunnels → Create a tunnel.")</li>
+                <li>@L("Choose Cloudflared, name it (e.g. hnmo-web), and save.", "Chọn Cloudflared, đặt tên (ví dụ hnmo-web) rồi lưu.")</li>
+                <li>@L("In Install and run a connector, copy the token string (starting with eyJ...).", "Ở mục Install and run a connector, sao chép chuỗi token (bắt đầu bằng eyJ...).")</li>
+            </ol>
+        </details>
+    </div>
+</div>
+
+@* Step 3 *@
+<div class="card mb-3" id="step-3-token">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <h2 class="h5 mb-0">@L("Step 3 — Save the tunnel token (write-only)", "Bước 3 — Lưu tunnel token (chỉ ghi, không hiển thị lại)")</h2>
+            @if (this._status?.HasToken == true)
+            {
+                <span class="badge text-bg-success" id="token-saved-badge">@L("Saved", "Đã lưu")</span>
+            }
+            else
+            {
+                <span class="badge text-bg-secondary" id="token-saved-badge">@L("Not saved", "Chưa lưu")</span>
+            }
+        </div>
+        <p class="text-muted small mb-3">@L("The token is encrypted on this machine and never written to hnmo-settings.json or sent back to browsers.", "Token được mã hóa ngay trên máy này, không bao giờ ghi vào hnmo-settings.json hay gửi ngược ra trình duyệt.")</p>
+
+        @if (this._status?.HasToken == true && !this._editingToken)
+        {
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm" id="btn-change-token"
+                        disabled="@(!this.IsHostComputer || this._busy)"
+                        @onclick="this.BeginChangeToken">
+                    @L("Change token", "Thay token")
+                </button>
+                <button type="button" class="btn btn-outline-danger btn-sm" id="btn-clear-token"
+                        disabled="@(!this.IsHostComputer || this._busy)"
+                        @onclick="this.ClearTokenAsync">
+                    @L("Clear token", "Xóa token")
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="row g-2 align-items-end">
+                <div class="col-md-8">
+                    <label class="form-label" for="inp-tunnel-token">@L("Paste Cloudflare Tunnel token", "Dán Cloudflare Tunnel token")</label>
+                    <input id="inp-tunnel-token" type="password" autocomplete="off" class="form-control font-monospace"
+                           disabled="@(!this.IsHostComputer)"
+                           placeholder="@("eyJ...")"
+                           @bind="this._tokenInput" />
+                </div>
+                <div class="col-md-4 d-flex gap-2">
+                    <button type="button" class="btn btn-primary flex-grow-1" id="btn-save-token"
+                            disabled="@(!this.IsHostComputer || this._busy)"
+                            @onclick="this.SaveTokenAsync">
+                        @L("Save token", "Lưu token")
+                    </button>
+                    @if (this._status?.HasToken == true)
+                    {
+                        <button type="button" class="btn btn-outline-secondary" id="btn-cancel-token"
+                                @onclick="this.CancelChangeToken">
+                            @L("Cancel", "Hủy")
+                        </button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@* Step 4 *@
+<div class="card mb-3" id="step-4-hostname">
+    <div class="card-body">
+        <h2 class="h5 mb-1">@L("Step 4 — Point Cloudflare Public Hostname to HNMO", "Bước 4 — Trỏ Public Hostname trên Cloudflare về HNMO")</h2>
+        <p class="text-muted small mb-2">@L("In your tunnel's Public Hostname tab, add your domain and set Service Type = HTTP with the URL below.", "Trong tab Public Hostname của tunnel, thêm tên miền của bạn và chọn Service Type = HTTP với địa chỉ bên dưới.")</p>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <code class="fs-6 px-2 py-1 border rounded bg-body-tertiary" id="local-origin-code">@this.LocalOriginUrl</code>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-copy-origin" @onclick="this.CopyOriginAsync">
+                @(this._copiedOrigin ? L("Copied", "Đã sao chép") : L("Copy", "Sao chép"))
+            </button>
+        </div>
+        <details class="mt-2">
+            <summary class="small text-muted" style="cursor:pointer;">@L("Cloudflare SSL/TLS & WebSocket checklist", "Danh sách kiểm tra SSL/TLS & WebSocket trên Cloudflare")</summary>
+            <ul class="small text-muted mt-2 mb-0">
+                <li>@L("Enable WebSockets under Cloudflare Dashboard → Network → WebSockets.", "Bật WebSockets tại Cloudflare Dashboard → Network → WebSockets.")</li>
+                <li>@L("Ensure /data/seasons.json is not redirected by any Cloudflare Page Rule or Redirect Rule.", "Đảm bảo /data/seasons.json không bị chuyển hướng bởi Page Rule hay Redirect Rule nào.")</li>
+            </ul>
+        </details>
+    </div>
+</div>
+
+@* Step 5 *@
+<div class="card mb-3" id="step-5-check">
+    <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <div>
+                <h2 class="h5 mb-1">@L("Step 5 — Check live HTTPS, WebSocket & all 4 realms", "Bước 5 — Kiểm tra HTTPS, WebSocket & cả 4 cụm máy chủ")</h2>
+                <p class="text-muted small mb-0">@L("Tests tunnel status, https://<domain>/, /data/seasons.json (200 JSON), wss://<domain>/relay, and /, /s9/, /arena/, /classic/.", "Kiểm tra kết nối tunnel, https://<tên-miền>/, /data/seasons.json (200 JSON), wss://<tên-miền>/relay và /, /s9/, /arena/, /classic/.")</p>
+            </div>
+            <button type="button" class="btn btn-primary" id="btn-domain-check"
+                    disabled="@(!this.IsHostComputer || this._checking)"
+                    @onclick="this.RunCheckAsync">
+                @(this._checking ? L("Checking…", "Đang kiểm tra…") : L("Check", "Kiểm tra"))
+            </button>
+        </div>
+
+        @if (this._checkReport is { } report)
+        {
+            @if (!string.IsNullOrWhiteSpace(report.Error))
+            {
+                <div class="alert alert-danger py-2" id="domain-check-error">@report.Error</div>
+            }
+
+            <ul class="list-group mb-3" id="domain-check-list">
+                @foreach (var item in report.Checks)
+                {
+                    <li class="list-group-item" data-check-key="@item.Key" data-check-status="@item.Status">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                            <strong>@L(item.TitleEn, item.TitleVi)</strong>
+                            @if (item.Status == "pass")
+                            {
+                                <span class="badge text-bg-success">@L("Pass", "Đạt")</span>
+                            }
+                            else if (item.Status == "disabled")
+                            {
+                                <span class="badge text-bg-secondary">@L("Off", "Tắt")</span>
+                            }
+                            else
+                            {
+                                <span class="badge text-bg-danger">@L("Fail", "Lỗi")</span>
+                            }
+                        </div>
+                        <div class="small text-muted mt-1">@L(item.DetailEn, item.DetailVi)</div>
+                        @if (item.Status == "fail" && !string.IsNullOrWhiteSpace(L(item.RemediationEn ?? string.Empty, item.RemediationVi ?? string.Empty)))
+                        {
+                            <div class="small text-danger-emphasis mt-1">@L(item.RemediationEn!, item.RemediationVi!)</div>
+                        }
+                    </li>
+                }
+            </ul>
+
+            @if (report.AllPassed)
+            {
+                <div class="border rounded p-3 bg-body-tertiary" id="domain-apply-actions">
+                    <h3 class="h6 mb-2">@L("Checks passed — optional confirmed link updates", "Kiểm tra đạt — tùy chọn cập nhật liên kết (có xác nhận)")</h3>
+                    <p class="small text-muted mb-3">@L("Each button updates only the chosen setting after you confirm.", "Mỗi nút chỉ cập nhật mục tương ứng sau khi bạn bấm xác nhận.")</p>
+
+                    <div class="mb-3">
+                        <label class="form-label small" for="inp-confirm-game-ip">@L("Raw TCP GameAddress (ServerIP) for desktop players (leave empty to keep current)", "Địa chỉ TCP GameAddress (ServerIP) cho client PC (để trống để giữ nguyên)")</label>
+                        <input id="inp-confirm-game-ip" type="text" class="form-control form-control-sm"
+                               disabled="@(!this.IsHostComputer)"
+                               placeholder="@L("e.g. 203.0.113.10 or game.example.com", "ví dụ 203.0.113.10 hoặc game.example.com")"
+                               @bind="this._confirmTcpGameAddress" />
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (this._pendingConfirmAction == "browser")
+                        {
+                            <button type="button" class="btn btn-sm btn-warning" id="btn-confirm-apply-browser" @onclick="this.ApplyOpenBrowserUrlAsync">@L("Confirm: update OpenBrowserUrl", "Xác nhận: cập nhật OpenBrowserUrl")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.CancelConfirmAction">@L("Cancel", "Hủy")</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-apply-browser" disabled="@(!this.IsHostComputer || this._busy)" @onclick='() => this.RequestConfirm("browser")'>@L("Update OpenBrowserUrl", "Cập nhật URL mở trình duyệt")</button>
+                        }
+
+                        @if (this._pendingConfirmAction == "download")
+                        {
+                            <button type="button" class="btn btn-sm btn-warning" id="btn-confirm-apply-download" @onclick="this.ApplyClientDownloadLinksAsync">@L("Confirm: update client download & ServerIP", "Xác nhận: cập nhật link tải & ServerIP")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.CancelConfirmAction">@L("Cancel", "Hủy")</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-apply-download" disabled="@(!this.IsHostComputer || this._busy)" @onclick='() => this.RequestConfirm("download")'>@L("Update client ServerIP / download links", "Cập nhật ServerIP / link tải client")</button>
+                        }
+
+                        @if (this._pendingConfirmAction == "website")
+                        {
+                            <button type="button" class="btn btn-sm btn-warning" id="btn-confirm-apply-website" @onclick="this.ApplyWebsiteLinkAsync">@L("Confirm: update website link", "Xác nhận: cập nhật liên kết website")</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="this.CancelConfirmAction">@L("Cancel", "Hủy")</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-apply-website" disabled="@(!this.IsHostComputer || this._busy)" @onclick='() => this.RequestConfirm("website")'>@L("Update website links", "Cập nhật liên kết website")</button>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@* Desktop TCP ports notice *@
+<div class="alert alert-info" id="domain-tcp-ports-notice" role="note">
+    <strong>@L("Desktop client TCP ports note:", "Lưu ý cổng TCP cho bản tải PC:")</strong>
+    @L("Desktop players can view the realm list (/data/seasons.json) and download hnmo-server.json through the Cloudflare HTTPS tunnel, while raw TCP game ports (44405–44706, 45901+/55901+, 55980/45980) still require open game ports on your router/firewall or a VPS/TCP option.", "Người chơi dùng client PC có thể xem danh sách cụm (/data/seasons.json) và tải hnmo-server.json qua tunnel HTTPS của Cloudflare, nhưng các cổng TCP vào game (44405–44706, 45901+/55901+, 55980/45980) vẫn cần mở cổng trên router/firewall hoặc dùng VPS/TCP.")
+</div>

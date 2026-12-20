@@ -198,6 +198,8 @@ public static class HostSettingsStore
             return false;
         }
 
+        StripSecretExtensionKeys(settings);
+
         // Legacy 1.0.7 configs could persist ArenaEnabled=true without Classic or both SeasonSixEnabled/SeasonNineEnabled enabled.
         if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
@@ -207,6 +209,26 @@ public static class HostSettingsStore
         }
 
         return false;
+    }
+
+    private static void StripSecretExtensionKeys(HostSettings settings)
+    {
+        if (settings.ExtensionData is null || settings.ExtensionData.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var key in settings.ExtensionData.Keys.ToArray())
+        {
+            if (key.Equals("tunnelToken", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("tunnel_token", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflaredToken", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("cloudflared_token", StringComparison.OrdinalIgnoreCase)
+                || key.Equals("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase))
+            {
+                settings.ExtensionData.Remove(key);
+            }
+        }
     }
 
     /// <summary>
@@ -263,6 +285,7 @@ public static class HostSettingsStore
         lock (JsonOptions)
         {
             var dir = Path.GetDirectoryName(fullPath);
+            StripSecretExtensionKeys(settings);
             PrepareGrandfatherFieldsForSave(dir, settings);
             var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
             try

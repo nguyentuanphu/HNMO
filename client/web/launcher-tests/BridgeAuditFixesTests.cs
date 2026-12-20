@@ -459,7 +459,10 @@ public sealed class BridgeAuditFixesTests
                 """);
             Environment.SetEnvironmentVariable("HNMO_CLOUDFLARED_PATH", exePath);
 
-            using var svc = new CloudflaredTunnelService(root, NullLogger.Instance);
+            using var svc = new CloudflaredTunnelService(root, NullLogger.Instance)
+            {
+                ExpectedSha256Override = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(exePath))),
+            };
             var (ok, _, error, _) = await svc.StartAsync(18080, "named", namedTunnelArg, "https://play.example.com", CancellationToken.None);
             Assert.That(ok, Is.True, error);
 

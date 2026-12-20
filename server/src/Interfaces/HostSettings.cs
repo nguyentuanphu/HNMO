@@ -378,6 +378,41 @@ public sealed class HostSettings
     public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the configured public HTTPS domain URL served through Cloudflare Tunnel
+    /// (for example <c>https://mu.example.com</c>; empty when not configured).
+    /// </summary>
+    public string PublicDomainUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the Cloudflare Tunnel mode (<c>"named"</c> or <c>"quick"</c>; defaults to <c>"named"</c>).
+    /// </summary>
+    public string CloudflaredMode { get; set; } = "named";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <c>cloudflared</c> starts automatically on bridge boot
+    /// when a tunnel token is saved in <see cref="CloudflaredTokenStore"/>.
+    /// </summary>
+    public bool CloudflaredAutoStart { get; set; }
+
+    /// <summary>
+    /// Gets or sets an optional explicit path to the <c>cloudflared</c> binary.
+    /// Empty auto-discovers next to HNMO or on <c>PATH</c>.
+    /// </summary>
+    public string CloudflaredBinaryPath { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets an optional operator-pinned 64-character SHA-256 hex digest for <c>cloudflared</c>.
+    /// Empty verifies against the built-in official Cloudflare release SHA-256 table.
+    /// </summary>
+    public string CloudflaredExpectedSha256 { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether AdminPanel (<c>/{adminPath}/*</c>) may be reached through
+    /// a Cloudflare Tunnel. Defaults to <see langword="false"/> (fail-closed <c>403</c>).
+    /// </summary>
+    public bool CloudflaredExposeAdminOptIn { get; set; }
+
+    /// <summary>
     /// Gets or sets the unified host brand shared across Season 6.3, Season 9, Arena, Classic 0.97d, AdminPanel, Website, Web Game, Launcher, and Host Window.
     /// </summary>
     public HostBrandSettings Brand { get; set; } = new();
@@ -562,6 +597,46 @@ public sealed class HostSettings
     public static bool IsValidQuietTime(string? value) =>
         string.IsNullOrWhiteSpace(value)
         || TimeOnly.TryParseExact(value.Trim(), ["HH:mm", "H:mm"], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+
+    /// <summary>
+    /// Normalizes a candidate Cloudflare public domain or HTTPS URL into an origin without path, query, or userinfo
+    /// (for example <c>https://mu.example.com</c>), or returns <see cref="string.Empty"/> when invalid.
+    /// </summary>
+    /// <param name="value">Raw domain or HTTPS URL.</param>
+    /// <returns>Normalized <c>https://host[:port]</c> origin or empty string.</returns>
+    public static string NormalizePublicDomainUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > 260
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || HostBrandSettings.IsDisallowedHiddenUnicode(c) || c is '<' or '>' or '"' or '\'' or '\\'))
+        {
+            return string.Empty;
+        }
+
+        if (!trimmed.Contains("://", StringComparison.Ordinal))
+        {
+            trimmed = "https://" + trimmed;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || (uri.AbsolutePath != "/" && uri.AbsolutePath.Length > 0)
+            || string.IsNullOrWhiteSpace(uri.Host)
+            || Uri.CheckHostName(uri.Host) == UriHostNameType.Unknown)
+        {
+            return string.Empty;
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+    }
 
     /// <summary>
     /// Resolves the host's configured timezone from <c>save/hnmo-settings.json</c>,

@@ -48,9 +48,41 @@ public sealed record HostAddresses(
     public static HostAddresses From(HostSettings settings, string? adminPath, string? advertisedIp = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        var address = string.IsNullOrWhiteSpace(settings.PublicAddress) ? "localhost" : settings.PublicAddress.Trim();
-        var local = address.Equals("localhost", StringComparison.OrdinalIgnoreCase) || address.StartsWith("127.", StringComparison.Ordinal) || address == "::1";
         var path = adminPath?.Trim().Trim('/') ?? string.Empty;
+        var normalizedDomain = HostSettings.NormalizePublicDomainUrl(settings.PublicDomainUrl);
+        if (normalizedDomain.Length > 0 && Uri.TryCreate(normalizedDomain, UriKind.Absolute, out var domainUri))
+        {
+            return new HostAddresses(
+                normalizedDomain + "/",
+                $"http://localhost:{settings.WebPort}/control",
+                $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
+                domainUri.Host,
+                path.Length == 0 ? null : $"{normalizedDomain}/{path}/",
+                false,
+                settings.GameAddress?.Trim() ?? string.Empty,
+                settings.GameAddressRefreshSeconds,
+                string.IsNullOrWhiteSpace(advertisedIp) ? null : advertisedIp.Trim());
+        }
+
+        var address = string.IsNullOrWhiteSpace(settings.PublicAddress) ? "localhost" : settings.PublicAddress.Trim();
+        if ((address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || address.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            && Uri.TryCreate(address, UriKind.Absolute, out var explicitUri))
+        {
+            var origin = explicitUri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+            var localUrl = explicitUri.IsLoopback || string.Equals(explicitUri.Host, "localhost", StringComparison.OrdinalIgnoreCase);
+            return new HostAddresses(
+                origin + "/",
+                $"http://localhost:{settings.WebPort}/control",
+                $"http://127.0.0.1:{settings.GetPrimaryAdminPort()}/",
+                explicitUri.Host,
+                path.Length == 0 ? null : $"{origin}/{path}/",
+                localUrl,
+                settings.GameAddress?.Trim() ?? string.Empty,
+                settings.GameAddressRefreshSeconds,
+                string.IsNullOrWhiteSpace(advertisedIp) ? null : advertisedIp.Trim());
+        }
+
+        var local = address.Equals("localhost", StringComparison.OrdinalIgnoreCase) || address.StartsWith("127.", StringComparison.Ordinal) || address == "::1";
         return new HostAddresses(
             $"http://{address}:{settings.WebPort}/",
             $"http://localhost:{settings.WebPort}/control",
@@ -80,6 +112,23 @@ public sealed record HostProblem(string TextEn, string TextVi, string Link);
 /// <param name="Known">Whether the answer is here.</param>
 /// <param name="Latest">What the hub published.</param>
 public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
+
+/// <summary>Domain &amp; Cloudflare Tunnel status summary shown on the Dashboard host overview.</summary>
+/// <param name="Configured">Whether a public HTTPS domain or tunnel token is configured.</param>
+/// <param name="Running">Whether <c>cloudflared</c> is currently running.</param>
+/// <param name="PublicDomainUrl">Configured public HTTPS domain URL, if any.</param>
+/// <param name="Error">Active tunnel error, if any.</param>
+/// <param name="HasToken">Whether an encrypted tunnel token is stored.</param>
+/// <param name="AutoStart">Whether auto-start on boot is enabled.</param>
+/// <param name="ExposeAdminOptIn">Whether AdminPanel exposure via tunnel is enabled.</param>
+public sealed record HostDomainTunnelSummary(
+    bool Configured,
+    bool Running,
+    string? PublicDomainUrl,
+    string? Error,
+    bool HasToken,
+    bool AutoStart,
+    bool ExposeAdminOptIn);
 
 /// <summary>What the Host page shows.</summary>
 /// <param name="DatabaseUp">Whether the database port answers.</param>
@@ -112,7 +161,8 @@ public sealed record HostOverview(
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
     LoginCaseConflictReport? AccountLoginCaseConflicts = null,
-    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
+    HostDomainTunnelSummary? DomainTunnel = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -132,6 +182,7 @@ public sealed class HostOverviewService
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
     private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
+    private readonly IDomainTunnelService? _domainTunnel;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -145,18 +196,21 @@ public sealed class HostOverviewService
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
     /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
+    /// <param name="domainTunnel">Optional Cloudflare domain tunnel status coordinator.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
         ILogger<HostOverviewService>? logger = null,
-        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null,
+        IDomainTunnelService? domainTunnel = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
         this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
+        this._domainTunnel = domainTunnel;
     }
 
     /// <summary>
@@ -206,6 +260,7 @@ public sealed class HostOverviewService
         var arenaNotice = HostSettingsStore.HasPendingArenaAutoDisableNotice(this._settings.SettingsFilePath);
         var sharedOutage = SharedAccountHealth.CurrentOutage;
         var caseConflicts = SharedAccountHealth.CurrentCaseConflicts;
+        var domainSummary = await this.LoadDomainSummaryAsync(settings, saveDir, cancellationToken).ConfigureAwait(false);
         var result = new HostOverview(
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
@@ -221,7 +276,8 @@ public sealed class HostOverviewService
             arenaNotice,
             sharedOutage,
             caseConflicts,
-            this._readNameDuplicates());
+            this._readNameDuplicates(),
+            domainSummary);
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -320,6 +376,14 @@ public sealed class HostOverviewService
                 "#host-name-duplicates"));
         }
 
+        if (overview.DomainTunnel is { Configured: true, Error.Length: > 0 } dt)
+        {
+            problems.Add(new HostProblem(
+                $"Domain tunnel error: {dt.Error}",
+                $"Lỗi tunnel tên miền: {dt.Error}",
+                "domain-https"));
+        }
+
         return problems;
     }
 
@@ -363,6 +427,42 @@ public sealed class HostOverviewService
     }
 
     internal static string SeasonName(string season) => HnmoSeasonInstance.Describe(season).DisplayName;
+
+    private async Task<HostDomainTunnelSummary> LoadDomainSummaryAsync(HostSettings settings, string saveDir, CancellationToken cancellationToken)
+    {
+        var normalizedDomain = HostSettings.NormalizePublicDomainUrl(settings.PublicDomainUrl);
+        if (this._domainTunnel is not null)
+        {
+            try
+            {
+                var status = await this._domainTunnel.GetStatusAsync(cancellationToken).ConfigureAwait(false);
+                var domain = HostSettings.NormalizePublicDomainUrl(status.PublicDomainUrl);
+                var effectiveDomain = domain.Length > 0 ? domain : (normalizedDomain.Length > 0 ? normalizedDomain : status.PublicUrl);
+                var configured = !string.IsNullOrWhiteSpace(effectiveDomain) || status.HasToken || status.Running;
+                return new HostDomainTunnelSummary(
+                    configured,
+                    status.Running,
+                    effectiveDomain,
+                    status.Error ?? (!status.BinaryVerified && status.Installed ? status.BinaryVerificationError : null),
+                    status.HasToken,
+                    status.AutoStart,
+                    status.ExposeAdminOptIn);
+            }
+            catch
+            {
+            }
+        }
+
+        var hasToken = Safe(() => CloudflaredTokenStore.HasToken(saveDir));
+        return new HostDomainTunnelSummary(
+            normalizedDomain.Length > 0 || hasToken,
+            false,
+            normalizedDomain.Length > 0 ? normalizedDomain : null,
+            null,
+            hasToken,
+            settings.CloudflaredAutoStart,
+            settings.CloudflaredExposeAdminOptIn);
+    }
 
     // A pressed "check now" asks again, but never more than once a minute.
     private bool IsFresh(DateTime now, bool forceRefresh)
