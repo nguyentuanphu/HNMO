@@ -198,6 +198,9 @@ public static class GameLauncher
     /// <param name="workingDirectory">Working directory containing <c>Data/hnmo.pak</c>, or <c>null</c> to resolve automatically.</param>
     /// <param name="loginUsername">Optional account name for website ticket redeem.</param>
     /// <param name="loginTicket">Optional one-time login ticket (<c>HNMO_LOGIN_TICKET</c>).</param>
+    /// <param name="webHost">Optional distinct HTTPS/HTTP metadata host (<c>HNMO_WEB_HOST</c>).</param>
+    /// <param name="webScheme">Optional metadata scheme (<c>https</c> or <c>http</c>).</param>
+    /// <param name="webPort">Optional metadata port (<c>1..65535</c>).</param>
     /// <returns>Configured <see cref="ProcessStartInfo"/>.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string gameExecutablePath,
@@ -205,7 +208,10 @@ public static class GameLauncher
         int port,
         string? workingDirectory = null,
         string? loginUsername = null,
-        string? loginTicket = null)
+        string? loginTicket = null,
+        string? webHost = null,
+        string? webScheme = null,
+        int? webPort = null)
     {
         if (string.IsNullOrWhiteSpace(gameExecutablePath))
         {
@@ -233,6 +239,21 @@ public static class GameLauncher
         {
             startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername.Trim();
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(webHost) && !webHost.Trim().Any(char.IsWhiteSpace))
+        {
+            startInfo.Environment["HNMO_WEB_HOST"] = webHost.Trim();
+        }
+
+        if (webScheme?.Trim().ToLowerInvariant() is "https" or "http")
+        {
+            startInfo.Environment["HNMO_WEB_SCHEME"] = webScheme.Trim().ToLowerInvariant();
+        }
+
+        if (webPort is >= 1 and <= 65535)
+        {
+            startInfo.Environment["HNMO_WEB_PORT"] = webPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         return startInfo;

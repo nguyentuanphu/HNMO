@@ -84,6 +84,7 @@ void GameConfig::Load()
         ReadString(CfgSectionConnectionSettings, CfgKeyServerIP, CfgDefaultServerIP), CfgDefaultServerIP);
     m_serverPort = GameConfigValidation::ValidateServerPort(
         ReadInt(CfgSectionConnectionSettings, CfgKeyServerPort, CfgDefaultServerPort), CfgDefaultServerPort);
+    m_webHost = ReadString(CfgSectionConnectionSettings, CfgKeyWebHost, L"");
     m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
     m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
     m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
@@ -171,6 +172,8 @@ void GameConfig::Save()
     WriteString(CfgSectionConnectionSettings, CfgKeyServerIP, m_serverIP);
     WriteInt(CfgSectionConnectionSettings, CfgKeyServerPort, m_serverPort);
     // The metadata keys are written only when set, so a missing key keeps meaning "the default" (i173).
+    if (!m_webHost.empty())
+        WriteString(CfgSectionConnectionSettings, CfgKeyWebHost, m_webHost);
     if (m_webPort > 0) // never rewrites a refused value with another one
         WriteInt(CfgSectionConnectionSettings, CfgKeyWebPort, m_webPort);
     if (!m_webScheme.empty())
@@ -420,9 +423,47 @@ void GameConfig::SetLastRealm(const std::wstring& realm)
     WriteString(CfgSections::CfgSectionConnectionSettings, CfgKeys::CfgKeyLastRealm, m_lastRealm);
 }
 
+void GameConfig::SetWebHost(const std::wstring& host)
+{
+    m_webHost = host;
+}
+
 void GameConfig::SetWebPort(int port)
 {
     m_webPort = (port >= 0 && port <= 65535) ? port : -1;
+}
+
+std::string GameConfig::GetEffectiveWebHostUtf8() const
+{
+    if (const char* env = std::getenv("HNMO_WEB_HOST"))
+    {
+        if (*env != '\0')
+            return std::string(env);
+    }
+    return StringUtils::WideToNarrow(m_webHost.c_str());
+}
+
+std::string GameConfig::GetEffectiveWebSchemeUtf8() const
+{
+    if (const char* env = std::getenv("HNMO_WEB_SCHEME"))
+    {
+        if (*env != '\0')
+            return std::string(env);
+    }
+    return StringUtils::WideToNarrow(m_webScheme.c_str());
+}
+
+int GameConfig::GetEffectiveWebPort() const
+{
+    if (const char* env = std::getenv("HNMO_WEB_PORT"))
+    {
+        if (*env != '\0')
+        {
+            const std::wstring wide(env, env + std::char_traits<char>::length(env));
+            return GameConfigValidation::ParseWebPort(wide);
+        }
+    }
+    return m_webPort;
 }
 
 void GameConfig::SetZoom(int zoom)

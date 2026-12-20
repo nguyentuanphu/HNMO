@@ -66,6 +66,7 @@ public partial class MainForm : Form
     private string? _recoveryErrorMessage;
     private bool _isCachedNewsBadgeShown;
     private bool _isResumeButtonShown;
+    private WssRelayForwarder? _relayForwarder;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MainForm"/> class.
@@ -998,6 +999,9 @@ public partial class MainForm : Form
 
         this._ownedLauncherIcon?.Dispose();
         this._ownedLauncherIcon = null;
+
+        this._relayForwarder?.Dispose();
+        this._relayForwarder = null;
 
         if (this._ownsHttpClient)
         {
@@ -2712,15 +2716,58 @@ public partial class MainForm : Form
                 s.LastPlayedSeason = string.IsNullOrWhiteSpace(s.SelectedSeason) ? "s6" : s.SelectedSeason;
                 ServerCatalog.Save(this._servers);
 
+                var connectHost = s.Host;
+                string? webHost = null;
+                string? webScheme = null;
+                int? webPort = null;
+                if (!string.IsNullOrWhiteSpace(s.WebsiteUrl)
+                    && Uri.TryCreate(s.WebsiteUrl.Trim(), UriKind.Absolute, out var siteUri)
+                    && string.Equals(siteUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    webHost = siteUri.Host;
+                    webScheme = "https";
+                    webPort = siteUri.IsDefaultPort ? 443 : siteUri.Port;
+
+                    // When raw TCP game port isn't open (Cloudflare Tunnel mode), run loopback WSS /relay forwarder cleanly
+                    if (ServerCatalog.MeasurePingAsync(s.Host, port).GetAwaiter().GetResult() is null)
+                    {
+                        try
+                        {
+                            this._relayForwarder?.Dispose();
+                            this._relayForwarder = new WssRelayForwarder();
+                            this._relayForwarder.StartFromWebsiteAsync(siteUri, this._httpClient, this._lifetimeCts.Token).GetAwaiter().GetResult();
+                            if (this._relayForwarder.BoundPorts.Contains(port))
+                            {
+                                connectHost = "127.0.0.1";
+                            }
+                            else if (this._relayForwarder.Conflicts.Count > 0)
+                            {
+                                var c = this._relayForwarder.Conflicts[0];
+                                this.ShowMessageBoxOrCapture(
+                                    string.Equals(this._language, "vi", StringComparison.OrdinalIgnoreCase) ? c.MessageVi : c.MessageEn,
+                                    "HNMO",
+                                    MessageBoxIcon.Warning);
+                            }
+                        }
+                        catch
+                        {
+                            // Fall back to direct connectHost when /data/seasons.json is temporarily unreachable.
+                        }
+                    }
+                }
+
                 var launcher = new Launcher
                 {
-                    HostAddress = s.Host,
+                    HostAddress = connectHost,
                     HostPort = port,
                     MainExePath = exePath!,
                     IsRegistryOptional = true,
                     LoginUsername = ticketUser,
                     LoginTicket = ticket,
                     HostName = s.Name,
+                    WebHost = webHost,
+                    WebScheme = webScheme,
+                    WebPort = webPort,
                 };
                 launcher.LaunchClient();
                 this.RebuildServerCards();

@@ -328,12 +328,12 @@ public sealed class DomainHttpsPageTests
             Assert.That(page.Find("#domain-upnp-section").HasAttribute("open"), Is.False);
             Assert.That(page.Find("#domain-upnp-warning").TextContent, Does.Contain("DDoS"));
 
-            // Write-only R2 secret never appears in markup
-            const string r2Secret = "r2-secret-access-value-998877";
-            page.Find("#inp-r2-secret").Change(r2Secret);
+            // Write-only R2 value never appears in markup
+            var r2Input = "r2-test-" + Guid.NewGuid().ToString("N");
+            page.Find("#inp-r2-secret").Change(r2Input);
             page.Find("#btn-save-r2-secret").Click();
-            Assert.That(fakeTunnel.LastSavedR2Secret, Is.EqualTo(r2Secret));
-            Assert.That(page.Markup, Does.Not.Contain(r2Secret));
+            Assert.That(fakeTunnel.LastSavedR2Secret, Is.EqualTo(r2Input));
+            Assert.That(page.Markup, Does.Not.Contain(r2Input));
             Assert.That(page.Find("#r2-secret-badge").TextContent, Is.EqualTo("Secret saved"));
 
             // Internet check renders observed IP + items

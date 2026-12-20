@@ -62,6 +62,12 @@ public:
     // Connection
     std::wstring GetServerIP() const { return m_serverIP; }
     int GetServerPort() const { return m_serverPort; }
+    // WebHost as written ("" when missing: falls back to ServerIP / ConnectHost).
+    std::wstring GetWebHost() const { return m_webHost; }
+    // Effective WebHost / WebScheme / WebPort (launcher HNMO_WEB_* env overrides or config.ini).
+    std::string GetEffectiveWebHostUtf8() const;
+    std::string GetEffectiveWebSchemeUtf8() const;
+    int GetEffectiveWebPort() const;
     // WebPort as written: 0 when missing (the scheme's default), -1 when it is not a whole number. Not clamped:
     // GameLogic::SeasonNine::ResolveMetadataEndpoint refuses an invalid value instead of guessing one.
     int GetWebPort() const { return m_webPort; }
@@ -79,6 +85,7 @@ public:
 
     void SetServerIP(const std::wstring& ip);
     void SetServerPort(int port);
+    void SetWebHost(const std::wstring& host);
     void SetWebPort(int port);
 
     // UI — I18N locale code ("en", "de", ...) for the typed translation
@@ -244,6 +251,7 @@ private:
 
     std::wstring m_serverIP;
     int m_serverPort;
+    std::wstring m_webHost;
     int m_webPort;
     std::wstring m_webScheme;
     std::wstring m_webCaFile;

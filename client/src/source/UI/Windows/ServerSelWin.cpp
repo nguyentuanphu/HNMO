@@ -58,9 +58,10 @@ GameLogic::SeasonNine::MetadataEndpoint CurrentMetadataEndpoint()
     const auto& config = GameConfig::GetInstance();
     GameLogic::SeasonNine::MetadataEndpointSettings settings;
     settings.host = StringUtils::WideToNarrow(szServerIpAddress);
-    settings.scheme = StringUtils::WideToNarrow(config.GetWebScheme().c_str());
+    settings.webHost = config.GetEffectiveWebHostUtf8();
+    settings.scheme = config.GetEffectiveWebSchemeUtf8();
     settings.localWebHttp = config.GetLocalWebHttp();
-    settings.port = config.GetWebPort();
+    settings.port = config.GetEffectiveWebPort();
     settings.caFile = StringUtils::WideToNarrow(config.GetWebCaFile().c_str());
     auto endpoint = GameLogic::SeasonNine::ResolveMetadataEndpoint(settings);
     static GameLogic::SeasonNine::MetadataEndpointError lastLogged = GameLogic::SeasonNine::MetadataEndpointError::None;

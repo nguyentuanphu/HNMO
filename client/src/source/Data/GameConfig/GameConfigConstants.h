@@ -38,6 +38,7 @@ namespace CfgKeys
     // LocalWebHttp=1: without WebScheme, http for a server on this computer and https for any other server.
     // WebPort: missing means 443 for https, 8080 for http. WebCaFile: an optional PEM CA bundle for a local or QA
     // certificate authority; it replaces the system trust store for metadata requests. Never a plain-HTTP fallback.
+    inline constexpr wchar_t CfgKeyWebHost[]    = L"WebHost";
     inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";
     inline constexpr wchar_t CfgKeyWebScheme[]  = L"WebScheme";
     inline constexpr wchar_t CfgKeyWebCaFile[]  = L"WebCaFile";

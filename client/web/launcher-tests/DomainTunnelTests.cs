@@ -752,8 +752,8 @@ public sealed class DomainTunnelTests
     [Test]
     public async Task CloudflareR2Service_And_SignedHubReachability560ebcf_WorkCleanlyAsync()
     {
-        var r2Secret = "r2-top-secret-access-key-001122";
-        Assert.That(CloudflareR2SecretStore.SaveSecret(this._saveDir!, r2Secret), Is.True);
+        var r2Input = "r2-test-" + Guid.NewGuid().ToString("N");
+        Assert.That(CloudflareR2SecretStore.SaveSecret(this._saveDir!, r2Input), Is.True);
         Assert.That(CloudflareR2SecretStore.HasSecret(this._saveDir!), Is.True);
 
         // Verify StripSecretExtensionKeys removes any accidental R2 secret from hnmo-settings.json
@@ -768,12 +768,12 @@ public sealed class DomainTunnelTests
                 "R2BucketName": "hnmo-assets",
                 "R2AccessKeyId": "akid1234",
                 "R2PublicBaseUrl": "https://assets.example.com",
-                "r2SecretAccessKey": "{{r2Secret}}"
+                "r2SecretAccessKey": "{{r2Input}}"
               }
               """).ConfigureAwait(false);
         var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
         HostSettingsStore.Save(settingsPath, loaded);
-        Assert.That(await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false), Does.Not.Contain(r2Secret));
+        Assert.That(await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false), Does.Not.Contain(r2Input));
 
         // PutObject + CORS + Public URL probe + bulk asset upload
         var dataDir = Path.Combine(this._tempRoot!, "data");
@@ -788,7 +788,7 @@ public sealed class DomainTunnelTests
             CancellationToken.None,
             () => new StubHttpHandler(req =>
             {
-                Assert.That(req.RequestUri!.ToString(), Does.Not.Contain(r2Secret));
+                Assert.That(req.RequestUri!.ToString(), Does.Not.Contain(r2Input));
                 if (req.Method == HttpMethod.Put && req.RequestUri.Query.Contains("cors", StringComparison.Ordinal))
                 {
                     var xml = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();

@@ -335,7 +335,8 @@ MetadataEndpoint ResolveMetadataEndpoint(const MetadataEndpointSettings& setting
         return fail(MetadataEndpointError::BadScheme);
     }
 
-    const std::string_view host = Trim(settings.host);
+    const std::string_view explicitWebHost = Trim(settings.webHost);
+    const std::string_view host = explicitWebHost.empty() ? Trim(settings.host) : explicitWebHost;
     if (host.empty() || !IsValidMetadataHost(host))
     {
         return fail(MetadataEndpointError::BadHost);
