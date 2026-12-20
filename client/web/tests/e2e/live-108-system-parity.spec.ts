@@ -8,6 +8,7 @@ import {
   bagSnapshot,
   collectMatchingDrops,
   configureEscrowForTest,
+  countChatMatches,
   detectTargetCompatibility,
   ensureDemoWCoinBalance,
   enterSeasonAccount,
@@ -20,6 +21,7 @@ import {
   restoreBagExtras,
   sayLine,
   walkOutLorenciaEastGate,
+  walkTowardCell,
   type BagSnapshotItem,
   type LiveGameWindow,
   type SeasonColumn,
@@ -192,7 +194,12 @@ test('Golden Invasion live QA: timetable API + GM /spawn Golden Budge Dragon (43
     expect(expAfter, 'slaying Golden Budge Dragon must advance EXP').toBeGreaterThanOrEqual(expBefore);
 
     if (compat.seasonColumn === 's6' || compat.seasonColumn === 's9') {
+      await walkTowardCell(page, { x: 192, y: 129 }, 3, 30_000);
+      await page.keyboard.press('q');
+      const spawnChatBefore = (await countChatMatches(page, /Monster with number 78 created/i)).count;
       await sayLine(page, `/spawn ${GOLDEN_GOBLIN}`);
+      await expect.poll(async () => (await countChatMatches(page, /Monster with number 78 created/i)).count, { timeout: 20_000 })
+        .toBeGreaterThan(spawnChatBefore);
       const goblinKill = await findAndAttackMonster(page, {
         monsterNumbers: [GOLDEN_GOBLIN],
         waypoints: [{ x: 192, y: 129 }],

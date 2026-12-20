@@ -526,9 +526,23 @@ export async function isHeroInSafeZone(page: Page): Promise<boolean> {
   });
 }
 
+/** Drinks a hotbar healing potion ('q') when HP drops below threshold so long 3-5fps event/combat walks don't die. */
+export async function healHeroIfLow(page: Page, minRatio = 0.75): Promise<void> {
+  const needsHeal = await page.evaluate((ratio) => {
+    const g = (window as unknown as LiveGameWindow).__game;
+    const hp = g.stats?.life ?? 0;
+    const maxHp = g.stats?.maxLife ?? 0;
+    return maxHp > 0 && hp > 0 && hp < maxHp * ratio;
+  }, minRatio).catch(() => false);
+  if (needsHeal) {
+    await page.keyboard.press('q').catch(() => undefined);
+  }
+}
+
 /** Walks in short hops toward target coordinates until within maxDist cells or idle. */
 export async function walkTowardCell(page: Page, target: LiveCell, maxDist = 2, timeoutMs = 90_000): Promise<void> {
   await expect(async () => {
+    await healHeroIfLow(page, 0.75);
     const status = await page.evaluate(({ dest, maxD }) => {
       const g = (window as unknown as LiveGameWindow).__game;
       const cur = g.online.hero.cell;
@@ -767,6 +781,7 @@ export async function findAndAttackMonster(
 
   const deadline = Date.now() + (options.killTimeoutMs ?? 45_000);
   while (Date.now() < deadline) {
+    await healHeroIfLow(page, 0.75);
     const state = await page.evaluate(({ id, skill }) => {
       const g = (window as unknown as LiveGameWindow).__game;
       const target = g.online.characters.get(id);
@@ -980,6 +995,8 @@ export async function setMiniGameDurationForTest(
         await expect(row).toBeVisible({ timeout: 20_000 });
         if (!state.wasActive && await row.locator('button.btn-warning').isVisible().catch(() => false)) {
           await row.locator('button.btn-warning').click();
+          const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
+          await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
           await expect(row.locator('button.btn-success')).toBeVisible({ timeout: 15_000 });
         }
       }
@@ -1005,6 +1022,8 @@ export async function setMiniGameDurationForTest(
         await expect(row).toBeVisible({ timeout: 20_000 });
         if (await row.locator('button.btn-success').isVisible().catch(() => false)) {
           await row.locator('button.btn-success').click();
+          const confirmYes = admin.locator('.modal button.btn-primary, .blazored-modal button.btn-primary').first();
+          await confirmYes.waitFor({ state: 'visible', timeout: 5_000 }).then(() => confirmYes.click()).catch(() => undefined);
           await expect(row.locator('button.btn-warning')).toBeVisible({ timeout: 15_000 });
         }
       }

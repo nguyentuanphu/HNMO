@@ -816,19 +816,25 @@ test('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically 
   pageA.on('pageerror', (e) => errors.push(`escrowA: ${e.message}`));
   pageB.on('pageerror', (e) => errors.push(`escrowB: ${e.message}`));
 
+  await configureEscrowForTest(browser, serverConfig);
   await enterSeasonAccount(pageA, 'test2', 0);
   const compat = await detectTargetCompatibility(pageA);
   base.skip(compat.seasonColumn === 'arena', 'Arena disables normal Lorencia Escrow contract workflow.');
 
-  await configureEscrowForTest(browser, serverConfig);
   const bagA0 = await bagSnapshot(pageA);
   const bagB0: BagSnapshotItem[] = [];
 
   try {
     await enterSeasonAccount(pageB, 'test3', 0);
     bagB0.push(...await bagSnapshot(pageB));
+    await pageA.bringToFront();
+    await pageA.evaluate(() => {
+      const g = (window as unknown as LiveGameWindow).__game;
+      (g.online as unknown as { ping?: () => void }).ping?.();
+    });
     await moveAndSettle(pageA, 'lorencia');
     await moveAndSettle(pageB, 'lorencia');
+    await pageA.bringToFront();
 
     const nameB = await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
     const zenB0 = await moneyOf(pageB);
@@ -1008,15 +1014,18 @@ test('Group 40 Trial quest (QuestRewardType.Skill) rewards real skill on S6/S9',
       await gmPage.evaluate((id) => (window as unknown as LiveGameWindow).__game.trade?.requestTrade(id), heroIdOnGm!);
       await confirmPrimaryDialog(page, 30_000);
       await expect.poll(() => gmPage.evaluate(() => (window as unknown as LiveGameWindow).__game.trade?.isOpen ?? false), { timeout: 30_000 }).toBe(true);
-      await gmPage.evaluate((count) => {
-        const g = (window as unknown as LiveGameWindow).__game;
-        const chaosSlots = [...g.inventory.items.entries()]
-          .filter(([s, it]) => s >= 12 && it.group === 12 && it.number === 15)
-          .map(([s]) => s)
-          .slice(0, count);
-        chaosSlots.forEach((slot, idx) => g.inventory.move(0, slot, 1, idx));
-      }, 5 - haveChaos);
-      await expect.poll(() => gmPage.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.trade.size), { timeout: 30_000 }).toBe(5 - haveChaos);
+      const needed = 5 - haveChaos;
+      for (let idx = 0; idx < needed; idx++) {
+        await gmPage.evaluate((toSlot) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          const slot = [...g.inventory.items.entries()]
+            .filter(([s, it]) => s >= 12 && it.group === 12 && it.number === 15)
+            .map(([s]) => s)[0];
+          if (slot !== undefined) g.inventory.move(0, slot, 1, toSlot);
+        }, idx);
+        await expect.poll(() => gmPage.evaluate(() => (window as unknown as LiveGameWindow).__game.inventory.trade.size), { timeout: 20_000 })
+          .toBe(idx + 1);
+      }
       await expect.poll(() => gmPage.evaluate(() => performance.now() > ((window as unknown as LiveGameWindow).__game.trade?.view.waitUntil ?? Infinity) + 200), { timeout: 20_000 }).toBe(true);
       await gmPage.locator('.rml-trade #my_confirm').click();
       await page.locator('.rml-trade #my_confirm').click();

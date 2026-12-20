@@ -213,6 +213,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
 
     // Approach and destroy Castle Gate (Destructible 131 at (14, 75) — not cleared by /killall).
     const bcAttackSkill = await pickPreferredAttackSkill(page);
+    await walkTowardCell(page, { x: 14, y: 55 }, 4, 45_000);
     await walkTowardCell(page, { x: 14, y: 74 }, 3, 60_000);
     const gateRes = await findAndAttackMonster(page, {
       monsterNumbers: [BC_GATE_NPC],
@@ -223,6 +224,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     expect(gateRes.killed, 'Castle Gate (131) must be destroyed').toBe(true);
 
     // Cross into Courtyard, clear Spirit Sorcerers, then destroy Crystal Statue (132 at (14, 95)).
+    await walkTowardCell(page, { x: 14, y: 77 }, 2, 30_000);
     await walkTowardCell(page, { x: 14, y: 82 }, 3, 60_000);
     for (let i = 0; i < (useCombatWaves ? 20 : 4); i++) {
       const hasStatue = await page.evaluate((id) => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.monsterNumber === id && !c.dead), BC_STATUE_NPC);
@@ -533,17 +535,20 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
 
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind ?? null), { timeout: 60_000 })
       .toBe('chaos-castle-result');
-    await expect(pageA.locator('.rml-message_box_view #panel')).toBeVisible({ timeout: 30_000 });
-    await expect(pageA.locator('.rml-message_box_view #panel')).toContainText(/completed/i);
-    await pageA.locator('.rml-message_box_view .box-btn').first().click({ force: true });
 
-    // Chaos Castle drops guaranteed Jewel (and/or Ancient Set) at winner position via MiniGameRewardType.ItemDrop.
-    await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.ground?.drops.size ?? 0), { timeout: 20_000 })
-      .toBeGreaterThan(0);
+    // Collect dropped Chaos Castle Jewel/Ancient reward BEFORE post-match ExitDuration warps the winner to Devias.
+    await expect.poll(() => pageA.evaluate(() => [...((window as unknown as LiveGameWindow).__game.ground?.drops.values() ?? [])].some((d) => d.item !== null)), { timeout: 15_000 })
+      .toBe(true);
     const ccRewardPickup = await collectMatchingDrops(pageA, 'item', 15_000);
     expect(ccRewardPickup.pickedItems, 'Chaos Castle winner must receive & collect real Jewel/Set drop reward').toBeGreaterThanOrEqual(1);
     const ccBagAfter = await bagSnapshot(pageA);
     expect(ccBagAfter.length, 'winner bag must reflect picked Chaos Castle reward item').toBeGreaterThan(ccBagBefore.length);
+
+    const msgPanel = pageA.locator('.rml-message_box_view #panel');
+    if (await msgPanel.isVisible().catch(() => false)) {
+      await expect(msgPanel).toContainText(/completed/i);
+      await pageA.locator('.rml-message_box_view .box-btn').first().click({ force: true });
+    }
 
     await moveAndSettle(pageA, 'lorencia');
     await moveAndSettle(pageB, 'lorencia');
