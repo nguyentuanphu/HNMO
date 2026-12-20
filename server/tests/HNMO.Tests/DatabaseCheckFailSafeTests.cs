@@ -11,6 +11,7 @@ using HNMO.Persistence.EntityFramework;
 using HNMO.PlugIns;
 using HNMO.Startup;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Nito.Disposables;
 using Npgsql;
 
@@ -634,6 +635,41 @@ public sealed class DatabaseCheckFailSafeTests
         var setupService = new SetupService(provider, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
 
         Assert.That(setupService.IsInstalled, Is.False);
+    }
+
+    /// <summary><see cref="SetupService.IsInstalledWithTimeout"/> treats a timeout cancellation from its own token source as not installed.</summary>
+    [Test]
+    public void SetupServiceIsInstalledReturnsFalseOnTimeout()
+    {
+        CancellationToken observedToken = default;
+        var provider = new PersistenceContextProvider(
+            NullLoggerFactory.Instance,
+            changeListener: null,
+            async ct =>
+            {
+                observedToken = ct;
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct).ConfigureAwait(false);
+                return PersistenceContextProvider.DatabaseMigrationState.Migrated;
+            },
+            _ => Task.FromResult(PersistenceContextProvider.DatabaseTableState.HasTables),
+            _ => Task.FromResult(false));
+        var setupService = new SetupService(provider, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+
+        Assert.That(setupService.IsInstalledWithTimeout(TimeSpan.FromMilliseconds(50)), Is.False);
+        Assert.That(observedToken.IsCancellationRequested, Is.True);
+    }
+
+    /// <summary><see cref="SetupService.IsInstalled"/> lets an unrelated <see cref="OperationCanceledException"/> propagate.</summary>
+    [Test]
+    public void SetupServiceIsInstalledPropagatesUnrelatedCancellation()
+    {
+        var provider = new Mock<IMigratableDatabaseContextProvider>();
+        provider
+            .Setup(p => p.DatabaseExistsAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.FromException<bool>(new OperationCanceledException("Unrelated caller cancellation.")));
+        var setupService = new SetupService(provider.Object, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+
+        Assert.Throws<OperationCanceledException>(() => _ = setupService.IsInstalled);
     }
 
     /// <summary><see cref="Program.TryGetDatabaseName"/> extracts only the database name and ignores credentials or invalid strings.</summary>

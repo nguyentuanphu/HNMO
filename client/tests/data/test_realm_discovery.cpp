@@ -813,3 +813,106 @@ TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and 
     REQUIRE(unsetNames.contains(0));
     CHECK(unsetNames.at(0).empty());
 }
+
+TEST_CASE("ParseSeasonsJson parses optional chat ports and stays compatible when absent or invalid [data][season]")
+{
+    const auto withDefaults = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 },
+        "chat": { "s6": 45980, "s9": 46080, "arena": 46180, "classic": 46280 }
+    })");
+    REQUIRE(withDefaults.ok);
+    CHECK(withDefaults.s6.chatPort == 45980);
+    CHECK(withDefaults.s9.chatPort == 46080);
+    CHECK(withDefaults.arena.chatPort == 46180);
+    CHECK(withDefaults.classic.chatPort == 46280);
+
+    const auto withCustom = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": null, "classic": 44706 },
+        "chat": { "s6": 47555, "s9": 47666, "arena": null, "classic": 47777 }
+    })");
+    REQUIRE(withCustom.ok);
+    CHECK(withCustom.s6.chatPort == 47555);
+    CHECK(withCustom.s9.chatPort == 47666);
+    CHECK(withCustom.arena.chatPort == 0);
+    CHECK(withCustom.classic.chatPort == 47777);
+
+    const auto withoutChat = ParseSeasonsJson(kValidSeasons);
+    REQUIRE(withoutChat.ok);
+    CHECK(withoutChat.s6.chatPort == 0);
+    CHECK(withoutChat.s9.chatPort == 0);
+    CHECK(withoutChat.arena.chatPort == 0);
+    CHECK(withoutChat.classic.chatPort == 0);
+
+    const auto nonObjectChat = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": null },
+        "chat": null
+    })");
+    REQUIRE(nonObjectChat.ok);
+    CHECK(nonObjectChat.s6.chatPort == 0);
+    CHECK(nonObjectChat.s9.chatPort == 0);
+
+    const auto invalidChatPorts = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": null, "classic": 44706 },
+        "chat": { "s6": 0, "s9": 65536, "arena": true, "classic": "46280" }
+    })");
+    REQUIRE(invalidChatPorts.ok);
+    CHECK(invalidChatPorts.s6.chatPort == 0);
+    CHECK(invalidChatPorts.s9.chatPort == 0);
+    CHECK(invalidChatPorts.arena.chatPort == 0);
+    CHECK(invalidChatPorts.classic.chatPort == 0);
+}
+
+TEST_CASE("DefaultChatPortForRealm and ActiveChatPort resolve custom or per-realm default ports [data][season]")
+{
+    CHECK(DefaultChatPortForRealm("s6") == 45980);
+    CHECK(DefaultChatPortForRealm("s9") == 46080);
+    CHECK(DefaultChatPortForRealm("arena") == 46180);
+    CHECK(DefaultChatPortForRealm("classic") == 46280);
+    CHECK(DefaultChatPortForRealm("") == 45980);
+    CHECK(DefaultChatPortForRealm("unknown") == 45980);
+
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+
+    // Without discovery, ActiveChatPort falls back per active realm.
+    CHECK(cache.ActiveChatPort() == 45980);
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(cache.ActiveChatPort() == 46080);
+    cache.SwitchRealm(RealmKey::Arena, 44606);
+    CHECK(cache.ActiveChatPort() == 46180);
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(cache.ActiveChatPort() == 46280);
+
+    // With custom chatPort in discovery, ActiveChatPort prefers discovered port and falls back only where 0.
+    const auto custom = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 },
+        "chat": { "s6": 47555, "s9": 0, "classic": 47777 }
+    })");
+    REQUIRE(custom.ok);
+    cache.SetDiscovery(custom);
+
+    cache.SwitchRealm(RealmKey::SeasonSix, 44406);
+    CHECK(cache.ActiveChatPort() == 47555);
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK(cache.ActiveChatPort() == 46080);
+    cache.SwitchRealm(RealmKey::Arena, 44606);
+    CHECK(cache.ActiveChatPort() == 46180);
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(cache.ActiveChatPort() == 47777);
+
+    cache.ClearAll();
+}
