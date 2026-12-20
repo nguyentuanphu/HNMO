@@ -73,3 +73,7 @@ html.hnmo-store-mode #storeModeTopupNotice { display: grid !important; }
   font-size: 13px;
   line-height: 1.45;
 }
+
+:root[data-website-theme="parchment"] .hn-payments-beta-notice {
+  border-color: #8c6d1f;
+}

@@ -46,9 +46,21 @@ test('i309: account Coins, VIP, and Escrow tabs mount Beta badge and player noti
   const escrowAccount = fs.readFileSync(path.join(webRoot, 'src/escrowAccount.ts'), 'utf8');
 
   assert.match(accountPage, /accountCoinsBetaNotice/);
+  assert.match(accountPage, /heading\.id = 'account-title-coins'/);
   assert.match(accountPage, /createPaymentsBetaBadge\(language\)/);
+  assert.match(accountPage, /mountEscrowContractsSection\([\s\S]*language:\s*\(\)\s*=>\s*language/);
   assert.match(accountVip, /accountVipBetaNotice/);
   assert.match(accountVip, /createPaymentsBetaBadge\(this\.options\.language\(\)\)/);
   assert.match(escrowAccount, /accountEscrowBetaNotice/);
   assert.match(escrowAccount, /createPaymentsBetaBadge\(lang\(\)\)/);
+  assert.match(escrowAccount, /language\?:\s*\(\)\s*=>\s*'en'\s*\|\s*'vi'/);
+  assert.match(escrowAccount, /options\.language\s*\?\s*options\.language\(\)\s*:\s*currentLanguage\(\)/);
+});
+
+test('i309: light theme CSS contrast overrides exist for parchment and admin light beta notice', () => {
+  const shellCss = fs.readFileSync(path.join(webRoot, 'public/website-shell.css'), 'utf8');
+  const navCss = fs.readFileSync(path.resolve(webRoot, '../../server/src/Web/Shared/wwwroot/css/navigation.css'), 'utf8');
+
+  assert.match(shellCss, /:root\[data-website-theme="parchment"\]\s+\.hn-payments-beta-notice\s*\{[^}]*border-color:\s*#8c6d1f;/);
+  assert.match(navCss, /\[data-bs-theme=light\]\s+\.hn-beta-notice\s+\.hn-beta-badge\s*\{[^}]*background:\s*#ffe69c;[^}]*border-color:\s*#e0b45a;/);
 });

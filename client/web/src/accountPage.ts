@@ -325,6 +325,7 @@ function renderCoins(): void {
   if (!snapshot) return;
   const root = element('account-coins');
   const heading = node('h2', t('coins'));
+  heading.id = 'account-title-coins';
   heading.append(' ', createPaymentsBetaBadge(language));
   const topupLink = link('topup', 'topupHint', '/topup.html'); topupLink.dataset.hnmoTopupEntry = '1';
   root.replaceChildren(heading, createPaymentsBetaNotice(language, 'accountCoinsBetaNotice'), balances(), topupLink, node('h3', t('history')), node('p', t('historyNote')));
@@ -520,6 +521,7 @@ function mount(): void {
     loginName: '',
     password: 'session',
     request,
+    language: () => language,
   });
   panel('history', 'txHistory', 'txHistoryNote').append(txHistory.root);
   onAccountSectionsChanged(() => { renderNavigation(); });

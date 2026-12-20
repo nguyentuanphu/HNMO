@@ -10,6 +10,8 @@ export interface EscrowAccountMountOptions {
   baseUrl?: string;
   /** Optional authenticated request helper (e.g. accountPage session transport). */
   request?: <T>(path: string, body?: Readonly<Record<string, unknown>>) => Promise<T>;
+  /** Optional language getter (e.g. accountPage state) so labels stay synced before i18n JSON loads. */
+  language?: () => 'en' | 'vi';
 }
 
 export interface EscrowAccountHandle {
@@ -50,7 +52,7 @@ export function mountEscrowContractsSection(container: HTMLElement, options: Esc
   let busy = false;
   let generation = 0;
 
-  const lang = (): 'en' | 'vi' => currentLanguage() === 'vi' ? 'vi' : 'en';
+  const lang = (): 'en' | 'vi' => (options.language ? options.language() : currentLanguage()) === 'vi' ? 'vi' : 'en';
   const t = (en: string, vi: string) => (lang() === 'vi' ? vi : en);
   const fmt = (n: number) => n.toLocaleString(lang() === 'vi' ? 'vi-VN' : 'en-AU');
 

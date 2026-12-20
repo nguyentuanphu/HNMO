@@ -553,6 +553,11 @@
   border-color: #8c6d1f;
 }
 
+[data-bs-theme=light] .hn-beta-notice .hn-beta-badge {
+  background: #ffe69c;
+  border-color: #e0b45a;
+}
+
 .sidebar .hn-scope-legend {
   list-style: none;
   display: flex;
