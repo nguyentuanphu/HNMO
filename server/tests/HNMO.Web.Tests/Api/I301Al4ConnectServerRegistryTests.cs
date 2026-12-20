@@ -209,18 +209,23 @@ public class I301Al4ConnectServerRegistryTests
             .Callback<ushort>(id => registeredServers.Remove(id));
 
         var adapterController = CreateAdapterController(mockConnectServer.Object, IPAddress.Loopback, ValidToken);
+        var effectiveIds = new Dictionary<ushort, ushort>();
         foreach (var (serverId, desc, port) in realms)
         {
-            Assert.That(adapterController.Register(new ConnectServerRegisterRequest(serverId, desc, 1, 100, "203.0.113.10", port)), Is.InstanceOf<OkObjectResult>());
+            var regResult = adapterController.Register(new ConnectServerRegisterRequest(serverId, desc, 1, 100, "203.0.113.10", port)) as OkObjectResult;
+            Assert.That(regResult, Is.Not.Null);
+            effectiveIds[serverId] = ((ConnectServerRegisterResponse)regResult!.Value!).ServerId;
         }
 
+        var classicSlot = effectiveIds[300];
+        Assert.That(classicSlot, Is.LessThanOrEqualTo(byte.MaxValue), "Fallback adapter caps effective ServerId at byte.MaxValue (255).");
         Assert.That(registeredServers, Has.Count.EqualTo(4));
         Assert.That(adapterController.Heartbeat(new ConnectServerHeartbeatRequest(300, 19)), Is.InstanceOf<OkObjectResult>());
-        Assert.That(registeredServers[300].CurrentConnections, Is.EqualTo(19));
+        Assert.That(registeredServers[classicSlot].CurrentConnections, Is.EqualTo(19));
         Assert.That(adapterController.Heartbeat(new ConnectServerHeartbeatRequest(300, 21, 300)), Is.InstanceOf<OkObjectResult>());
-        Assert.That(registeredServers[300].MaximumConnections, Is.EqualTo(300));
+        Assert.That(registeredServers[classicSlot].MaximumConnections, Is.EqualTo(300));
         Assert.That(adapterController.Unregister(new ConnectServerUnregisterRequest(300)), Is.InstanceOf<OkObjectResult>());
-        Assert.That(registeredServers.ContainsKey(300), Is.False);
+        Assert.That(registeredServers.ContainsKey(classicSlot), Is.False);
     }
 
     /// <summary>

@@ -122,7 +122,7 @@ public class I301Al4LauncherSplitTests
             Assert.That(options.PrimaryAdminUrl, Is.EqualTo("http://127.0.0.1:18095"));
             Assert.That(options.PrimaryConnectServerPort, Is.EqualTo(45406));
             Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(splitLive, options.AdminUrl), Is.EqualTo("http://127.0.0.1:18099"));
-            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(legacyLive, options.AdminUrl), Is.EqualTo("http://127.0.0.1:18095"));
+            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(legacyLive, options.AdminUrl), Is.Null);
 
             Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, standaloneSharedHost: true), Is.EqualTo(1));
             Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonNine), Is.EqualTo(100));
@@ -192,7 +192,13 @@ public class I301Al4LauncherSplitTests
 
         var blockedSharedCtx = CreateHttpContext("/adminpanel/s6/api/website/settings/host");
         await pipeline(blockedSharedCtx).ConfigureAwait(false);
-        Assert.That(blockedSharedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        var blockedInternalCtx = CreateHttpContext("/adminpanel/s6/internal/connect-server/register");
+        await pipeline(blockedInternalCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blockedSharedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(blockedInternalCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        });
     }
 
     /// <summary>
@@ -208,8 +214,8 @@ public class I301Al4LauncherSplitTests
     {
         var sharedEnv = GameLauncher.BuildSharedHostEnvironment("al4-secret", " hnmo_shared ");
         var sharedWithoutCustomDb = GameLauncher.BuildSharedHostEnvironment("al4-secret", "   ");
-        var realmEnvSplit = GameLauncher.BuildRealmProcessEnvironment(season, "http://127.0.0.1:8095///", "al4-secret", splitSeasonSixDatabase: true);
-        var realmEnvNoSplit = GameLauncher.BuildRealmProcessEnvironment(season, "http://127.0.0.1:8095", "al4-secret", splitSeasonSixDatabase: false);
+        var realmEnvSplit = GameLauncher.BuildRealmProcessEnvironment(season, "http://127.0.0.1:8095///", "al4-secret", splitSeasonSixDatabase: true, sharedHostDatabaseName: " hnmo_custom ");
+        var realmEnvNoSplit = GameLauncher.BuildRealmProcessEnvironment(season, "http://127.0.0.1:8095", "al4-secret", splitSeasonSixDatabase: false, sharedHostDatabaseName: "  ");
 
         Assert.Multiple(() =>
         {
@@ -224,7 +230,9 @@ public class I301Al4LauncherSplitTests
             Assert.That(realmEnvSplit["HNMO_SHARED_HOST_URL"], Is.EqualTo("http://127.0.0.1:8095"));
             Assert.That(realmEnvSplit["HNMO_HOST_SETUP_TOKEN"], Is.EqualTo("al4-secret"));
             Assert.That(realmEnvSplit[HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar], Is.EqualTo("1"));
+            Assert.That(realmEnvSplit["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo_custom"));
             Assert.That(realmEnvNoSplit.ContainsKey(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar), Is.False);
+            Assert.That(realmEnvNoSplit.ContainsKey("HNMO_SHARED_DB_NAME"), Is.False);
         });
     }
 
@@ -384,18 +392,27 @@ public class I301Al4LauncherSplitTests
                 Assert.That(plan.Realms[0].ConnectPort, Is.EqualTo(44406));
                 Assert.That(plan.Realms[0].DatabaseName, Is.EqualTo("hnmo_s6"));
                 Assert.That(plan.Realms[0].Environment["HNMO_SPLIT_S6_DB"], Is.EqualTo("1"));
+                Assert.That(plan.Realms[0].Environment["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo"));
 
                 Assert.That(plan.Realms[1].AdminUrl, Is.EqualTo("http://127.0.0.1:8096"));
                 Assert.That(plan.Realms[1].ConnectPort, Is.EqualTo(44506));
                 Assert.That(plan.Realms[1].DatabaseName, Is.EqualTo("hnmo_s9"));
+                Assert.That(plan.Realms[1].Environment["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo"));
 
                 Assert.That(plan.Realms[2].AdminUrl, Is.EqualTo("http://127.0.0.1:8097"));
                 Assert.That(plan.Realms[2].ConnectPort, Is.EqualTo(44606));
                 Assert.That(plan.Realms[2].DatabaseName, Is.EqualTo("hnmo_arena"));
+                Assert.That(plan.Realms[2].Environment["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo"));
 
                 Assert.That(plan.Realms[3].AdminUrl, Is.EqualTo("http://127.0.0.1:8098"));
                 Assert.That(plan.Realms[3].ConnectPort, Is.EqualTo(44706));
                 Assert.That(plan.Realms[3].DatabaseName, Is.EqualTo("hnmo_classic"));
+                Assert.That(plan.Realms[3].Environment["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo"));
+
+                Assert.That(GameLauncher.ResolveRestartWaitConnectPort(standaloneSharedHost: true, 44406), Is.EqualTo(0));
+                Assert.That(GameLauncher.ShouldUsePrimaryStopWait(isS6: true, standaloneSharedHost: true), Is.False);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: true, HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(GameLauncher.PrimaryDisplayName(standaloneSharedHost: true), Is.EqualTo("Shared Host"));
             });
         }
         finally

@@ -925,10 +925,11 @@ public class I301Al4FullSplitMatrixTests
         {
             Assert.That(
                 coinFilter,
-                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:%')"""));
+                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:s6:%')"""));
             Assert.That(pfsFilter, Does.StartWith("WHERE feature NOT IN ("));
             Assert.That(pfsFilter, Does.Contain("'accounts.softDelete'"));
 
+            Assert.That(SplitSeasonSixMigrator.StatusCopyCommitted, Is.EqualTo("copy_committed"));
             Assert.That(
                 SplitSeasonSixMigrator.EvaluateSkipConditions(false, true, true, null),
                 Is.EqualTo(SplitSkipReason.SplitDisabled));
@@ -942,8 +943,19 @@ public class I301Al4FullSplitMatrixTests
                 SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, true, SplitSeasonSixMigrator.StatusCompleted),
                 Is.EqualTo(SplitSkipReason.AlreadyCompleted));
             Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, true, SplitSeasonSixMigrator.StatusCopyCommitted),
+                Is.EqualTo(SplitSkipReason.None));
+            Assert.That(
                 SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, true, null),
                 Is.EqualTo(SplitSkipReason.None));
+
+            Assert.That(SplitSeasonSixMigrator.EvaluateReplicationRolePrivilege(false, 140000, true), Is.False);
+            Assert.That(SplitSeasonSixMigrator.EvaluateReplicationRolePrivilege(false, 150000, true), Is.True);
+            Assert.That(
+                SplitSeasonSixMigrator.FindColumnMismatch(
+                    [("Id", "uuid", "uuid"), ("Amount", "int4", "integer")],
+                    [("Id", "uuid", "uuid"), ("Amount", "int8", "bigint")]),
+                Does.Contain("Amount").And.Contain("int4").And.Contain("int8"));
 
             Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "shared_plugin_setting", true), Is.False);
             Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "hnmo_split_migration", true), Is.False);
@@ -1026,6 +1038,111 @@ public class I301Al4FullSplitMatrixTests
         classicObserver.UnregisterGameServer(1);
         Assert.That(await WaitForAsync(() => connectServer.ConnectInfos.Count == 1, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
         Assert.That(connectServer.ConnectInfos.ContainsKey(classicSlot), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="RemoteConnectServerStateObserver"/> monotonic <c>Generation</c> tracking prevents
+    /// queued stale heartbeats from an older registration generation from reviving an unregistered slot,
+    /// while preserving a subsequent re-registration generation cleanly.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RemoteConnectServerStateObserver_MonotonicGenerationIgnoresStaleHeartbeatAfterUnregisterAsync()
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, TestHostToken);
+        var connectServer = CreateConnectServer();
+        var recordedPaths = new ConcurrentQueue<string>();
+        var handler = new InProcessControllerHandler(connectServer, recordedPaths);
+
+        await using var observer = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5095"),
+            TestHostToken,
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            requestTimeout: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromSeconds(30),
+            realm: "s9",
+            clientKey: ConnectServerClientKeys.Format(106, 3));
+
+        observer.RegisterGameServer(new ServerInfo(1, "Split S9", 2, 100), new IPEndPoint(IPAddress.Parse("203.0.113.20"), 56000));
+        observer.CurrentConnectionsChanged(1, 7);
+        observer.UnregisterGameServer(1);
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        Assert.That(connectServer.ConnectInfos, Is.Empty, "Unregistered server must stay removed after draining stale heartbeats.");
+
+        observer.RegisterGameServer(new ServerInfo(1, "Split S9 Gen2", 11, 100), new IPEndPoint(IPAddress.Parse("203.0.113.20"), 56000));
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(connectServer.ConnectInfos, Has.Count.EqualTo(1));
+            Assert.That(connectServer.CurrentGameServerConnections, Is.EqualTo(11));
+        });
+    }
+
+    /// <summary>
+    /// Verifies durable <see cref="MarketPendingPurchase"/> reservations survive store reopen and reconcile
+    /// cleanly across uncertain (<see langword="null"/>), confirmed (<see langword="true"/>), and rolled-back (<see langword="false"/>) outcomes.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task MarketPendingPurchase_RoundTripsAndReconcilesAcrossFinalizeAndRestoreAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-al4-mkt-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var statePath = Path.Combine(tempDir, "hnmo-state.json");
+            var cfg = new MarketConfiguration { FileName = statePath };
+            var item = new MarketItemSnapshot
+            {
+                Group = 0,
+                Number = 19,
+                Level = 13,
+                Durability = 255,
+                Skill = true,
+                Luck = true,
+                OptionLevel = 4,
+                ExcellentOptions = 3,
+                NameEn = "Sword of Archangel",
+                NameVi = "Kiem Thien Su",
+            };
+
+            var engine = new MarketEngine(cfg, MarketStore.Open(statePath), enabled: true);
+            var now = DateTime.UtcNow;
+            Assert.That(engine.CreateListing("seller1", "Knight", item, MarketCurrency.WCoinC, 500, now, out var l1), Is.EqualTo(MarketListResult.Success));
+            Assert.That(engine.CreateListing("seller1", "Knight", item, MarketCurrency.WCoinC, 800, now, out var l2), Is.EqualTo(MarketListResult.Success));
+
+            var claim1 = engine.TryClaimForBuy("buyer1", l1!.Id, now);
+            var claim2 = engine.TryClaimForBuy("buyer2", l2!.Id, now);
+            var attempt1 = Guid.NewGuid();
+            var attempt2 = Guid.NewGuid();
+
+            engine.RecordPendingPurchase(attempt1, "buyer1", claim1, now);
+            engine.RecordPendingPurchase(attempt2, "buyer2", claim2, now);
+
+            // Reopen from disk to prove MarketPendingPurchase state is durably persisted.
+            var reopened = new MarketEngine(cfg, MarketStore.Open(statePath), enabled: true);
+            IReadOnlyList<MarketPendingPurchase> pending = reopened.ListPendingPurchases();
+            Assert.That(pending, Has.Count.EqualTo(2));
+
+            Assert.That(await reopened.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(null), "reconcile", now).ConfigureAwait(false), Is.False);
+            Assert.That(await reopened.ReconcilePendingPurchaseAsync(attempt1, (_, _) => Task.FromResult<bool?>(true), "reconcile", now).ConfigureAwait(false), Is.True);
+            Assert.That(await reopened.ReconcilePendingPurchaseAsync(attempt2, (_, _) => Task.FromResult<bool?>(false), "reconcile", now).ConfigureAwait(false), Is.True);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(reopened.PeekDeliveries("buyer1"), Has.Count.EqualTo(1));
+                Assert.That(reopened.Store.Read(d => d.Listings.Any(l => l.Id == l2.Id)), Is.True);
+                Assert.That(reopened.ListPendingPurchases(), Is.Empty);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private static string? ResolvePostgresTestConnectionString()
