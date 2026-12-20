@@ -111,9 +111,10 @@ public class DiscordConfigurationService
         using (await this._lock.LockAsync(cancellationToken).ConfigureAwait(false))
         {
             var root = await this.ReadRootAsync(cancellationToken).ConfigureAwait(false);
+            var existingSection = root[DiscordSettings.SectionName] as JsonObject;
             var updated = JsonSerializer.SerializeToNode(settings, SerializerOptions)!.AsObject();
-            this.CopyManagedValues(updated, root[DiscordSettings.SectionName] as JsonObject ?? new JsonObject());
-            this.ProtectEditableSecrets(updated);
+            this.CopyManagedValues(updated, existingSection ?? new JsonObject());
+            this.ProtectEditableSecrets(updated, existingSection);
             root[DiscordSettings.SectionName] = updated;
 
             // We overwrite the file in place instead of replacing it with a new one,
@@ -240,14 +241,10 @@ public class DiscordConfigurationService
         }
     }
 
-    private void ProtectEditableSecrets(JsonObject section)
+    private void ProtectEditableSecrets(JsonObject section, JsonObject? existingSection)
     {
         var protector = this._secretProtector ?? WebhookSecretProtection.Current;
-        if (protector is null)
-        {
-            return;
-        }
-
+        var existingWebhooks = existingSection?["Webhooks"] as JsonObject;
         if (section["Webhooks"] is JsonObject webhooks)
         {
             foreach (var key in webhooks.Select(entry => entry.Key).ToList())
@@ -259,7 +256,8 @@ public class DiscordConfigurationService
 
                 if (webhooks[key] is JsonValue val && val.TryGetValue<string>(out var raw) && !string.IsNullOrWhiteSpace(raw))
                 {
-                    webhooks[key] = protector.Protect(raw);
+                    var existingRaw = existingWebhooks?[key] is JsonValue ev && ev.TryGetValue<string>(out var es) ? es : null;
+                    webhooks[key] = ProtectOrReuseExisting(raw.Trim(), existingRaw, WebhookSecretProtection.DiscordWebhookContext, protector);
                 }
             }
         }
@@ -270,8 +268,40 @@ public class DiscordConfigurationService
             && tokenVal.TryGetValue<string>(out var token)
             && !string.IsNullOrWhiteSpace(token))
         {
-            bot["Token"] = protector.Protect(token);
+            var existingToken = existingSection?["Bot"] is JsonObject existingBot
+                && existingBot["Token"] is JsonValue etv
+                && etv.TryGetValue<string>(out var et)
+                    ? et
+                    : null;
+            bot["Token"] = ProtectOrReuseExisting(token.Trim(), existingToken, WebhookSecretProtection.DiscordBotTokenContext, protector);
         }
+    }
+
+    private static string ProtectOrReuseExisting(string candidate, string? existingStored, string context, IWebhookSecretProtector? protector)
+    {
+        if (!string.IsNullOrEmpty(existingStored) && WebhookSecretProtection.IsProtected(existingStored))
+        {
+            // Preserve the exact stored ciphertext when round-tripping an unchanged secret (including when undecryptable under a rotated key ring).
+            if (string.Equals(candidate, existingStored, StringComparison.Ordinal))
+            {
+                return existingStored;
+            }
+
+            if (protector is not null
+                && protector.TryUnprotect(existingStored, context, out var existingPlain)
+                && string.Equals(candidate, existingPlain, StringComparison.Ordinal))
+            {
+                return existingStored;
+            }
+        }
+
+        if (protector is null)
+        {
+            throw new InvalidOperationException("No webhook secret protector is configured; refusing to store Discord secrets in plaintext.");
+        }
+
+        // Always encrypt newly supplied or changed input, even if it begins with the dp:v1: prefix.
+        return protector.Protect(candidate, context);
     }
 
     private void UnprotectSecrets(DiscordSettings settings)
@@ -280,21 +310,24 @@ public class DiscordConfigurationService
         foreach (var category in settings.Webhooks.Keys.ToList())
         {
             var raw = settings.Webhooks[category];
-            if (WebhookSecretProtection.TryUnprotect(raw, out var plain, protector))
+            if (WebhookSecretProtection.TryUnprotect(raw, WebhookSecretProtection.DiscordWebhookContext, out var plain, protector))
             {
                 settings.Webhooks[category] = plain;
             }
-            else
+            else if (WebhookSecretProtection.IsProtected(raw))
             {
-                settings.Webhooks.Remove(category);
+                // Retain the unreadable ciphertext in memory so saving unrelated fields never silently wipes it;
+                // DiscordSetup only checks key presence and uses write-only inputs.
+                settings.Webhooks[category] = raw;
             }
         }
 
         if (!string.IsNullOrEmpty(settings.Bot.Token))
         {
-            settings.Bot.Token = WebhookSecretProtection.TryUnprotect(settings.Bot.Token, out var token, protector)
-                ? token
-                : null;
+            if (WebhookSecretProtection.TryUnprotect(settings.Bot.Token, WebhookSecretProtection.DiscordBotTokenContext, out var token, protector))
+            {
+                settings.Bot.Token = token;
+            }
         }
     }
 

@@ -40,6 +40,12 @@ public partial class BankTopUps
     private int _previewIndex;
     private string? _previewSvg;
     private string _previewCaption = string.Empty;
+    private bool _hasCassoToken;
+    private bool _hasSepayKey;
+    private string _newCassoToken = string.Empty;
+    private string _newSepayKey = string.Empty;
+    private bool _removeCassoToken;
+    private bool _removeSepayKey;
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -89,9 +95,14 @@ public partial class BankTopUps
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
         this._config = saved ?? new BankTopUpConfiguration();
-        var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
-        this._config.CassoSecureToken = HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(this._config.CassoSecureToken, out var casso, protector) ? casso : string.Empty;
-        this._config.SepayApiKey = HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(this._config.SepayApiKey, out var sepay, protector) ? sepay : string.Empty;
+        this._hasCassoToken = !string.IsNullOrWhiteSpace(this._config.CassoSecureToken);
+        this._hasSepayKey = !string.IsNullOrWhiteSpace(this._config.SepayApiKey);
+        this._config.CassoSecureToken = string.Empty;
+        this._config.SepayApiKey = string.Empty;
+        this._newCassoToken = string.Empty;
+        this._newSepayKey = string.Empty;
+        this._removeCassoToken = false;
+        this._removeSepayKey = false;
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
@@ -184,6 +195,18 @@ public partial class BankTopUps
         this._previewCaption = $"{VietnameseBanks.NameOf(account.Bin)} · {account.Number.Trim()} · {this._config.HolderOf(account)} · {code}";
     }
 
+    private void StageRemoveCassoToken()
+    {
+        this._removeCassoToken = true;
+        this._newCassoToken = string.Empty;
+    }
+
+    private void StageRemoveSepayKey()
+    {
+        this._removeSepayKey = true;
+        this._newSepayKey = string.Empty;
+    }
+
     private async Task SaveAsync()
     {
         if (this._config is null || !await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true))
@@ -223,9 +246,18 @@ public partial class BankTopUps
         {
             var id = typeof(BankTopUpPlugIn).GUID;
             var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+            var (_, _, existingSaved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
-            toStore.CassoSecureToken = HNMO.Interfaces.WebhookSecretProtection.ProtectOrKeep(toStore.CassoSecureToken, protector);
-            toStore.SepayApiKey = HNMO.Interfaces.WebhookSecretProtection.ProtectOrKeep(toStore.SepayApiKey, protector);
+            toStore.CassoSecureToken = !string.IsNullOrWhiteSpace(this._newCassoToken)
+                ? HNMO.Interfaces.WebhookSecretProtection.Protect(this._newCassoToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, protector)
+                : (this._removeCassoToken
+                    ? string.Empty
+                    : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.CassoSecureToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, protector));
+            toStore.SepayApiKey = !string.IsNullOrWhiteSpace(this._newSepayKey)
+                ? HNMO.Interfaces.WebhookSecretProtection.Protect(this._newSepayKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector)
+                : (this._removeSepayKey
+                    ? string.Empty
+                    : HNMO.Interfaces.WebhookSecretProtection.ProtectIfLegacyOrKeepStored(existingSaved?.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, protector));
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(toStore, null);
             var json = serialized.CustomConfiguration ?? "{}";
@@ -234,6 +266,13 @@ public partial class BankTopUps
             {
                 await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
             }
+
+            this._hasCassoToken = !string.IsNullOrWhiteSpace(toStore.CassoSecureToken);
+            this._hasSepayKey = !string.IsNullOrWhiteSpace(toStore.SepayApiKey);
+            this._newCassoToken = string.Empty;
+            this._newSepayKey = string.Empty;
+            this._removeCassoToken = false;
+            this._removeSepayKey = false;
 
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
             if (active != this._active)

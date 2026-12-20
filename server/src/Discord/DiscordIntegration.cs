@@ -288,7 +288,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
         foreach (var category in settings.Webhooks.Keys.ToList())
         {
             var raw = settings.Webhooks[category];
-            if (WebhookSecretProtection.TryUnprotect(raw, out var plain, protector))
+            if (WebhookSecretProtection.TryUnprotect(raw, WebhookSecretProtection.DiscordWebhookContext, out var plain, protector))
             {
                 settings.Webhooks[category] = plain;
             }
@@ -301,7 +301,7 @@ public sealed class DiscordIntegration : IManageableServer, IGameEventListener, 
 
         if (!string.IsNullOrEmpty(settings.Bot.Token))
         {
-            if (WebhookSecretProtection.TryUnprotect(settings.Bot.Token, out var token, protector))
+            if (WebhookSecretProtection.TryUnprotect(settings.Bot.Token, WebhookSecretProtection.DiscordBotTokenContext, out var token, protector))
             {
                 settings.Bot.Token = token;
             }

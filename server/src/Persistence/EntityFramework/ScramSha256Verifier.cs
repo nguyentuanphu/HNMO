@@ -57,7 +57,7 @@ public static class ScramSha256Verifier
             throw new ArgumentOutOfRangeException(nameof(iterations), "Iteration count must be at least 1.");
         }
 
-        var normalized = password.Normalize(NormalizationForm.FormC);
+        var normalized = SaslPrep(password);
         var passwordBytes = Encoding.UTF8.GetBytes(normalized);
         var saltedPassword = new byte[KeyLengthBytes];
         byte[]? clientKey = null;
@@ -93,4 +93,51 @@ public static class ScramSha256Verifier
             }
         }
     }
+
+    /// <summary>
+    /// Applies RFC 4013 SASLprep mapping matching PostgreSQL <c>pg_saslprep</c> for valid Unicode passwords:
+    /// maps RFC 3454 Table C.1.2 non-ASCII spaces to ASCII space (<c>U+0020</c>), removes Table B.1 characters
+    /// commonly mapped to nothing, and normalizes to Unicode NFKC (<see cref="NormalizationForm.FormKC"/>).
+    /// </summary>
+    private static string SaslPrep(string input)
+    {
+        var buffer = new char[input.Length];
+        var len = 0;
+        try
+        {
+            foreach (var ch in input)
+            {
+                if (IsMappedToNothingB1(ch))
+                {
+                    continue;
+                }
+
+                buffer[len++] = IsNonAsciiSpaceC12(ch) ? ' ' : ch;
+            }
+
+            return new string(buffer, 0, len).Normalize(NormalizationForm.FormKC);
+        }
+        finally
+        {
+            Array.Clear(buffer, 0, buffer.Length);
+        }
+    }
+
+    private static bool IsNonAsciiSpaceC12(char ch) =>
+        ch is '\u00A0'
+            or '\u1680'
+            or (>= '\u2000' and <= '\u200A')
+            or '\u202F'
+            or '\u205F'
+            or '\u3000';
+
+    private static bool IsMappedToNothingB1(char ch) =>
+        ch is '\u00AD'
+            or '\u034F'
+            or '\u1806'
+            or (>= '\u180B' and <= '\u180D')
+            or (>= '\u200B' and <= '\u200D')
+            or '\u2060'
+            or (>= '\uFE00' and <= '\uFE0F')
+            or '\uFEFF';
 }

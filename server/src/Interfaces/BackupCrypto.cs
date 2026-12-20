@@ -6,7 +6,9 @@ namespace HNMO.Interfaces;
 
 using System;
 using System.IO;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 
 /// <summary>
@@ -16,10 +18,10 @@ using System.Text;
 /// <remarks>
 /// Key resolution order:
 /// <list type="number">
-///   <item><description><c>HNMO_BACKUP_KEY</c> environment variable (base64-encoded 32 bytes; invalid values fail closed).</description></item>
-///   <item><description>Machine-wide external key file outside <c>save/</c> (Windows: <c>%ProgramData%\HNMO\backup-key</c> protected with DPAPI <c>LocalMachine</c>; Unix: <c>/var/lib/hnmo/backup-key</c> mode <c>0600</c>, falling back to <c>$XDG_STATE_HOME/hnmo/backup-key</c> or <c>~/.local/state/hnmo/backup-key</c>).</description></item>
+///   <item><description><c>HNMO_BACKUP_KEY</c> environment variable (base64-encoded 32 bytes; empty, whitespace, or invalid values fail closed).</description></item>
+///   <item><description>Machine-wide external key file outside <c>save/</c> (Windows: <c>%ProgramData%\HNMO\backup-key</c> protected with DPAPI <c>LocalMachine</c> and restricted ACL; Unix: <c>/var/lib/hnmo/backup-key</c> mode <c>0600</c> in a <c>0700</c> dir, falling back to a validated absolute non-temp <c>$XDG_STATE_HOME/hnmo/backup-key</c> or <c>~/.local/state/hnmo/backup-key</c>).</description></item>
 /// </list>
-/// Key bytes are never logged.
+/// Key bytes are never logged. Chunked streaming AEAD for very large database archives is tracked as a follow-up.
 /// </remarks>
 public static class BackupCrypto
 {
@@ -49,8 +51,11 @@ public static class BackupCrypto
     /// <summary>Gets or sets an isolated key-file path override for unit tests.</summary>
     internal static string? KeyFilePathOverrideForTests { get; set; }
 
-    /// <summary>Gets or sets an environment-variable value override for unit tests (when non-null, overrides <c>HNMO_BACKUP_KEY</c>).</summary>
+    /// <summary>Gets or sets an environment-variable value override for unit tests (when non-null, overrides <c>HNMO_BACKUP_KEY</c>; empty/whitespace fails closed).</summary>
     internal static string? EnvKeyOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets whether unit tests should ignore the process <c>HNMO_BACKUP_KEY</c> when <see cref="EnvKeyOverrideForTests"/> is <see langword="null"/>.</summary>
+    internal static bool IgnoreEnvForTests { get; set; }
 
     /// <summary>Returns whether the given bytes start with the encrypted backup envelope header.</summary>
     /// <param name="data">Leading bytes of the archive.</param>
@@ -123,12 +128,19 @@ public static class BackupCrypto
     /// machine-wide key file outside <c>save/</c>. Returns <see langword="null"/> when none is configured yet.
     /// </summary>
     /// <returns>The 32-byte key, or <see langword="null"/> if not configured.</returns>
-    /// <exception cref="InvalidOperationException"><c>HNMO_BACKUP_KEY</c> is set to an invalid or wrong-length value.</exception>
+    /// <exception cref="InvalidOperationException"><c>HNMO_BACKUP_KEY</c> is set to an empty, whitespace, invalid, or wrong-length value, or the key file path/permissions are unsafe.</exception>
     public static byte[]? TryResolveKey()
     {
-        var envValue = EnvKeyOverrideForTests ?? Environment.GetEnvironmentVariable(KeyEnvironmentVariableName);
-        if (!string.IsNullOrWhiteSpace(envValue))
+        var envValue = EnvKeyOverrideForTests is not null
+            ? EnvKeyOverrideForTests
+            : (IgnoreEnvForTests ? null : Environment.GetEnvironmentVariable(KeyEnvironmentVariableName));
+        if (envValue is not null)
         {
+            if (string.IsNullOrWhiteSpace(envValue))
+            {
+                throw new InvalidOperationException($"The backup key in {KeyEnvironmentVariableName} is set but empty or whitespace.");
+            }
+
             return ParseBase64Key(envValue, KeyEnvironmentVariableName);
         }
 
@@ -308,7 +320,7 @@ public static class BackupCrypto
             var parent = Path.GetDirectoryName(overridePath);
             if (createParentDirectory && !string.IsNullOrEmpty(parent))
             {
-                Directory.CreateDirectory(parent);
+                CreateRestrictedDirectory(parent);
             }
 
             return overridePath;
@@ -319,7 +331,7 @@ public static class BackupCrypto
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO");
             if (createParentDirectory)
             {
-                Directory.CreateDirectory(dir);
+                CreateRestrictedDirectory(dir);
             }
 
             return Path.Combine(dir, "backup-key");
@@ -339,7 +351,7 @@ public static class BackupCrypto
 
         try
         {
-            Directory.CreateDirectory("/var/lib/hnmo");
+            CreateRestrictedDirectory("/var/lib/hnmo");
             return systemPath;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -348,7 +360,7 @@ public static class BackupCrypto
             var fallbackDir = Path.GetDirectoryName(fallbackPath);
             if (!string.IsNullOrEmpty(fallbackDir))
             {
-                Directory.CreateDirectory(fallbackDir);
+                CreateRestrictedDirectory(fallbackDir);
             }
 
             return fallbackPath;
@@ -358,34 +370,204 @@ public static class BackupCrypto
     private static string ResolveUnixUserFallbackPath()
     {
         var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-        var baseDir = !string.IsNullOrWhiteSpace(xdg)
-            ? xdg
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-        return Path.Combine(baseDir, "hnmo", "backup-key");
+        string baseDir;
+        if (!string.IsNullOrWhiteSpace(xdg))
+        {
+            var trimmed = xdg.Trim();
+            if (!Path.IsPathRooted(trimmed))
+            {
+                throw new InvalidOperationException("XDG_STATE_HOME must be an absolute path when resolving the backup key directory.");
+            }
+
+            RejectSymlinkIfExists(trimmed, "XDG_STATE_HOME");
+            baseDir = Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar);
+            if (baseDir.Length == 0)
+            {
+                baseDir = "/";
+            }
+
+            if (IsDisallowedTempRoot(baseDir))
+            {
+                throw new InvalidOperationException("Refusing to store backup encryption key under a temporary directory via XDG_STATE_HOME.");
+            }
+
+            if (!OperatingSystem.IsWindows() && Directory.Exists(baseDir))
+            {
+                var mode = File.GetUnixFileMode(baseDir);
+                if ((mode & UnixFileMode.OtherWrite) != 0)
+                {
+                    throw new InvalidOperationException("Refusing to store backup encryption key inside a world-writable XDG_STATE_HOME directory.");
+                }
+            }
+        }
+        else
+        {
+            baseDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+        }
+
+        var hnmoDir = Path.Combine(baseDir, "hnmo");
+        RejectSymlinkIfExists(hnmoDir, "backup key directory");
+        return Path.Combine(hnmoDir, "backup-key");
+    }
+
+    private static bool IsDisallowedTempRoot(string normalizedPath) =>
+        string.Equals(normalizedPath, "/tmp", StringComparison.Ordinal)
+        || normalizedPath.StartsWith("/tmp/", StringComparison.Ordinal)
+        || string.Equals(normalizedPath, "/var/tmp", StringComparison.Ordinal)
+        || normalizedPath.StartsWith("/var/tmp/", StringComparison.Ordinal);
+
+    private static void RejectSymlinkIfExists(string path, string description)
+    {
+        FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
+        var existsOrIsLink = File.Exists(path) || Directory.Exists(path) || info.LinkTarget is not null;
+        if (!existsOrIsLink)
+        {
+            return;
+        }
+
+        if (info.LinkTarget is not null)
+        {
+            throw new InvalidOperationException($"Refusing to use symlink for {description}.");
+        }
+
+        var attributes = File.GetAttributes(path);
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        {
+            throw new InvalidOperationException($"Refusing to use symlink or reparse point for {description}.");
+        }
+    }
+
+    private static void CreateRestrictedDirectory(string directoryPath)
+    {
+        var existed = Directory.Exists(directoryPath);
+        if (existed)
+        {
+            RejectSymlinkIfExists(directoryPath, "backup key directory");
+        }
+
+        var created = Directory.CreateDirectory(directoryPath);
+        if (existed)
+        {
+            return;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            TryApplyRestrictedWindowsDirectoryAcl(created);
+        }
+        else
+        {
+            File.SetUnixFileMode(
+                directoryPath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+    }
+
+    private static void TryApplyRestrictedWindowsDirectoryAcl(DirectoryInfo directory)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var security = new DirectorySecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            if (WindowsIdentity.GetCurrent().User is { } currentUser)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(currentUser, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            }
+
+            directory.SetAccessControl(security);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or PrivilegeNotHeldException)
+        {
+            // Best-effort when running non-elevated under a restricted policy; unreadable/unsafe keys still fail closed.
+        }
+    }
+
+    private static void TryApplyRestrictedWindowsFileAcl(string filePath)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
+            security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl, AccessControlType.Allow));
+            if (WindowsIdentity.GetCurrent().User is { } currentUser)
+            {
+                security.AddAccessRule(new FileSystemAccessRule(currentUser, FileSystemRights.FullControl, AccessControlType.Allow));
+            }
+
+            new FileInfo(filePath).SetAccessControl(security);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or PlatformNotSupportedException or PrivilegeNotHeldException)
+        {
+            // Best-effort when running non-elevated under a restricted policy; unreadable/unsafe keys still fail closed.
+        }
     }
 
     private static byte[] ReadKeyFile(string keyPath)
     {
-        var raw = File.ReadAllBytes(keyPath);
-        if (OperatingSystem.IsWindows())
+        var parent = Path.GetDirectoryName(keyPath);
+        if (!string.IsNullOrEmpty(parent))
         {
-            var unprotected = ProtectedData.Unprotect(raw, DpapiEntropy, DataProtectionScope.LocalMachine);
-            if (unprotected.Length != KeySizeBytes)
+            RejectSymlinkIfExists(parent, "backup key directory");
+        }
+
+        RejectSymlinkIfExists(keyPath, "backup key file");
+        if (!OperatingSystem.IsWindows())
+        {
+            const UnixFileMode forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            var mode = File.GetUnixFileMode(keyPath);
+            if ((mode & forbidden) != 0)
             {
-                CryptographicOperations.ZeroMemory(unprotected);
-                throw new InvalidOperationException("The stored backup encryption key file has an invalid length.");
+                throw new InvalidOperationException("Refusing to load backup encryption key file because it is accessible to group or other users.");
+            }
+        }
+
+        var raw = File.ReadAllBytes(keyPath);
+        var clearRaw = true;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var unprotected = ProtectedData.Unprotect(raw, DpapiEntropy, DataProtectionScope.LocalMachine);
+                if (unprotected.Length != KeySizeBytes)
+                {
+                    CryptographicOperations.ZeroMemory(unprotected);
+                    throw new InvalidOperationException("The stored backup encryption key file has an invalid length.");
+                }
+
+                return unprotected;
             }
 
-            return unprotected;
-        }
+            if (raw.Length == KeySizeBytes)
+            {
+                clearRaw = false;
+                return raw;
+            }
 
-        if (raw.Length == KeySizeBytes)
+            var text = Encoding.UTF8.GetString(raw).Trim();
+            return ParseBase64Key(text, keyPath);
+        }
+        finally
         {
-            return raw;
+            if (clearRaw)
+            {
+                CryptographicOperations.ZeroMemory(raw);
+            }
         }
-
-        var text = Encoding.UTF8.GetString(raw).Trim();
-        return ParseBase64Key(text, keyPath);
     }
 
     private static bool TryWriteKeyFileOnce(string keyPath, ReadOnlySpan<byte> key)
@@ -396,23 +578,46 @@ public static class BackupCrypto
         {
             if (OperatingSystem.IsWindows())
             {
-                var protectedBytes = ProtectedData.Protect(key.ToArray(), DpapiEntropy, DataProtectionScope.LocalMachine);
-                using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-                fs.Write(protectedBytes);
-                fs.Flush(flushToDisk: true);
+                var keyCopy = key.ToArray();
+                byte[]? protectedBytes = null;
+                try
+                {
+                    protectedBytes = ProtectedData.Protect(keyCopy, DpapiEntropy, DataProtectionScope.LocalMachine);
+                    using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                    fs.Write(protectedBytes);
+                    fs.Flush(flushToDisk: true);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(keyCopy);
+                    if (protectedBytes is not null)
+                    {
+                        CryptographicOperations.ZeroMemory(protectedBytes);
+                    }
+                }
+
+                TryApplyRestrictedWindowsFileAcl(tmpPath);
             }
             else
             {
-                var opts = new FileStreamOptions
+                var keyCopy = key.ToArray();
+                try
                 {
-                    Mode = FileMode.CreateNew,
-                    Access = FileAccess.Write,
-                    Share = FileShare.None,
-                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                };
-                using var fs = new FileStream(tmpPath, opts);
-                fs.Write(key);
-                fs.Flush(flushToDisk: true);
+                    var opts = new FileStreamOptions
+                    {
+                        Mode = FileMode.CreateNew,
+                        Access = FileAccess.Write,
+                        Share = FileShare.None,
+                        UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    };
+                    using var fs = new FileStream(tmpPath, opts);
+                    fs.Write(keyCopy);
+                    fs.Flush(flushToDisk: true);
+                }
+                finally
+                {
+                    CryptographicOperations.ZeroMemory(keyCopy);
+                }
             }
 
             File.Move(tmpPath, keyPath, overwrite: false);

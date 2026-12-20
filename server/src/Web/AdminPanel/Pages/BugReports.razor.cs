@@ -144,7 +144,7 @@ public partial class BugReports : ComponentBase
             this._configuration = saved ?? new BugReportsConfiguration();
             this._active = active;
             var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
-            var hasWebhook = WebhookSecretProtection.TryUnprotect(this._configuration.DeveloperWebhookUrl, out var webhookUrl, protector)
+            var hasWebhook = WebhookSecretProtection.TryUnprotect(this._configuration.DeveloperWebhookUrl, WebhookSecretProtection.BugReportsWebhookContext, out var webhookUrl, protector)
                 && BugReportForwarder.IsDiscordWebhook(webhookUrl);
             this._canForward = DeveloperHub.Url.Length > 0 || hasWebhook;
             this._autoOn = this._configuration.AutomaticReports;
@@ -255,7 +255,7 @@ public partial class BugReports : ComponentBase
             configuration.AutomaticDailyLimitPerServer = Math.Max(0, this._autoCapServer);
 
             var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
-            configuration.DeveloperWebhookUrl = WebhookSecretProtection.ProtectOrKeep(configuration.DeveloperWebhookUrl, protector);
+            configuration.DeveloperWebhookUrl = WebhookSecretProtection.ProtectIfLegacyOrKeepStored(configuration.DeveloperWebhookUrl, WebhookSecretProtection.BugReportsWebhookContext, protector);
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(configuration, null);
             var json = serialized.CustomConfiguration ?? "{}";

@@ -172,6 +172,12 @@ public static class WebApplicationExtensions
     /// <returns>The configured web application.</returns>
     public static WebApplication ConfigureAdminPanel(this WebApplication app)
     {
+        // Eagerly register the webhook secret protector so background/non-DI callers never see an uninitialized Current protector.
+        if (app.Services.GetService<IWebhookSecretProtector>() is { } webhookProtector)
+        {
+            WebhookSecretProtection.Configure(webhookProtector);
+        }
+
         if (app.Environment.IsDevelopment())
         {
             app.UseDeveloperExceptionPage();
