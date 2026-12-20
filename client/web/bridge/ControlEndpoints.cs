@@ -520,7 +520,7 @@ internal static class ControlEndpoints
                 operations = launcher?.RecentOperations() ?? [],
                 restoreSnapshots = launcher?.PruneAndListPendingSnapshots()
                     ?? ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir),
-                setupNeeded = !File.Exists(setupMarker),
+                setupNeeded = !File.Exists(hostAccountReadyMarker),
                 autoStartEnabled = IsAutoStartEnabled(),
                 serviceInstalled = IsServiceInstalled(),
                 backups,
