@@ -321,10 +321,13 @@ portalOptions.ResolveApiBaseUrl = ResolvePrimaryAdminUrl;
 portalOptions.ResolveSecondaryApiBaseUrl = BuildSecondaryApiBaseUrlResolver(LoadLiveSettings, launcherOptions, AdminAt);
 portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
-var suppressBrowser = GameLauncher.ShouldSuppressBrowser(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
-if (suppressBrowser)
+var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
+var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
+var hostAccountReady = File.Exists(Path.Combine(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)), HostAccountEndpoints.HostAccountReadyFileName));
+launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
+launcherOptions.NoBrowser = noBrowser;
+if (headlessNoBrowser || noBrowser)
 {
-    launcherOptions.NoBrowser = true;
     launcherOptions.OpenBrowserUrl = null;
 }
 
@@ -336,7 +339,7 @@ if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOption
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
         Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
-        if (!suppressBrowser)
+        if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
         {
             GameLauncher.OpenBrowser(control);
         }
