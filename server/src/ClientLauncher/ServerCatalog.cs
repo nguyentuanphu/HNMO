@@ -588,6 +588,77 @@ public static class ServerCatalog
         }
     }
 
+    /// <summary>
+    /// Measures TCP connect latency, falling back to an HTTPS endpoint check when running in tunnel mode.
+    /// </summary>
+    public static async Task<int?> MeasurePingAsync(
+        string host,
+        int port,
+        string? fallbackWebsiteUrl,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        var tcpPing = await MeasurePingAsync(host, port, cancellationToken).ConfigureAwait(false);
+        if (tcpPing.HasValue)
+        {
+            return tcpPing;
+        }
+
+        return await MeasureHttpsPingAsync(fallbackWebsiteUrl, httpClient, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Measures HTTPS (or loopback HTTP) round-trip latency when direct TCP game ports are tunneled.
+    /// </summary>
+    public static async Task<int?> MeasureHttpsPingAsync(
+        string? websiteUrl,
+        HttpClient? httpClient = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(websiteUrl)
+            || !Uri.TryCreate(websiteUrl.Trim(), UriKind.Absolute, out var uri)
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return null;
+        }
+
+        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
+            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
+        if (uri.Scheme != Uri.UriSchemeHttps && !isLocalHttp)
+        {
+            return null;
+        }
+
+        var ownsClient = httpClient is null;
+        var client = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(TimeSpan.FromMilliseconds(2500));
+            var sw = Stopwatch.StartNew();
+            using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(uri, "/data/seasons.json"));
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            sw.Stop();
+            return (int)Math.Max(1, sw.ElapsedMilliseconds);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        finally
+        {
+            if (ownsClient)
+            {
+                client.Dispose();
+            }
+        }
+    }
+
     private static string SafeHttps(JsonElement obj, string prop)
     {
         if (!obj.TryGetProperty(prop, out var val) || val.ValueKind != JsonValueKind.String)

@@ -727,8 +727,26 @@ internal sealed class CloudflaredTunnelService : IDisposable
         }
         else
         {
-            // Brief settle window so immediate invalid-token exits are surfaced directly.
-            await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            // Poll briefly so immediate invalid-token exits + async stderr flush are surfaced directly.
+            var deadline = DateTime.UtcNow + TimeSpan.FromMilliseconds(1500);
+            while (DateTime.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+            {
+                if (proc.HasExited)
+                {
+                    proc.WaitForExit();
+                    lock (this._gate)
+                    {
+                        if (ReferenceEquals(this._process, proc) && !this._intentionalStop && proc.ExitCode != 0)
+                        {
+                            this._error = DetectProcessErrorSummary(this._recent, proc.ExitCode);
+                        }
+                    }
+
+                    break;
+                }
+
+                await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         var current = this.GetStatus();
@@ -1087,10 +1105,10 @@ internal sealed class CloudflaredTunnelService : IDisposable
                     titleVi,
                     "fail",
                     statusCode,
-                    $"/data/seasons.json returned HTTP {statusCode} redirect (expected 200 JSON without 3xx redirect).",
-                    $"/data/seasons.json trả về chuyển hướng HTTP {statusCode} (cần HTTP 200 JSON không qua chuyển hướng 3xx).",
-                    "In Cloudflare SSL/TLS set mode to Full (or Flexible -> origin HTTP) and remove Page/Redirect Rules affecting /data/*.",
-                    "Trong Cloudflare SSL/TLS, đặt chế độ phù hợp và tắt các quy tắc chuyển hướng ảnh hưởng tới /data/*.");
+                    $"/data/seasons.json returned HTTP {statusCode} redirect (C++ desktop client disables redirects and requires HTTP 200 JSON without 3xx apex/www hops).",
+                    $"/data/seasons.json trả về chuyển hướng HTTP {statusCode} (client desktop không theo chuyển hướng 3xx; cần HTTP 200 JSON trực tiếp, không qua apex/www).",
+                    "In Cloudflare SSL/TLS set mode to Full and remove apex/www Page or Redirect Rules affecting /data/seasons.json.",
+                    "Trong Cloudflare SSL/TLS, đặt chế độ Full và tắt mọi quy tắc chuyển hướng apex/www ảnh hưởng tới /data/seasons.json.");
             }
 
             if (statusCode != StatusCodes.Status200OK)
@@ -1330,6 +1348,11 @@ internal sealed class CloudflaredTunnelService : IDisposable
             if (this._mode == "quick" && this._publicUrl is null && TryExtractQuickTunnelUrl(sanitized) is { } url)
             {
                 this._publicUrl = url;
+            }
+
+            if (!this._intentionalStop && this._process is { HasExited: true } exitedProc && exitedProc.ExitCode != 0)
+            {
+                this._error = DetectProcessErrorSummary(this._recent, exitedProc.ExitCode);
             }
         }
     }

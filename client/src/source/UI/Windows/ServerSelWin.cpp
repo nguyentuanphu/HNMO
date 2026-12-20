@@ -244,7 +244,8 @@ void CServerSelWin::StartRealmWorker(std::shared_ptr<RealmSwitchJob> job)
             {
                 const auto initialActiveRealm = cache.ActiveRealm();
                 const auto fetch = GameLogic::SeasonNine::MakeMetadataFetcher(job->endpoint);
-                const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", 500);
+                const long seasonsTimeoutMs = (job->endpoint.scheme == "https") ? 2500 : 500;
+                const auto resp = fetch(job->endpoint.BaseUrl() + "/data/seasons.json", seasonsTimeoutMs);
                 if (resp.ok)
                 {
                     const auto discovery = GameLogic::SeasonNine::ParseSeasonsJson(resp.body);

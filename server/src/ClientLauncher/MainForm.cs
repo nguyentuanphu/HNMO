@@ -1275,7 +1275,7 @@ public partial class MainForm : Form
     {
         ServerCatalog.SynchronizeSelectedSeasonPort(entry);
         var initialPort = entry.Port;
-        entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+        entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, entry.WebsiteUrl, this._httpClient).ConfigureAwait(true);
         var fetchedLive = false;
         if (!string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
@@ -1309,7 +1309,7 @@ public partial class MainForm : Form
 
         if (entry.Port != initialPort)
         {
-            entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port).ConfigureAwait(true);
+            entry.PingMs = await ServerCatalog.MeasurePingAsync(entry.Host, entry.Port, entry.WebsiteUrl, this._httpClient).ConfigureAwait(true);
         }
 
         if (saveCatalog)
@@ -1328,7 +1328,7 @@ public partial class MainForm : Form
     private async Task RefreshServerPingAsync(SavedServerEntry entry)
     {
         var measuredPort = entry.Port;
-        var pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort).ConfigureAwait(true);
+        var pingMs = await ServerCatalog.MeasurePingAsync(entry.Host, measuredPort, entry.WebsiteUrl, this._httpClient).ConfigureAwait(true);
         if (this.IsDisposed || entry.Port != measuredPort)
         {
             return;
