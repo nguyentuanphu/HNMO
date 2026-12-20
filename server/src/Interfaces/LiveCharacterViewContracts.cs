@@ -89,6 +89,70 @@ public static class LiveErrorCodes
 
     /// <summary>The requested character was not found or is not owned by the caller.</summary>
     public const string CharacterNotFound = "character_not_found";
+
+    /// <summary>The caller exceeded the control or stream rate limit.</summary>
+    public const string RateLimited = "rate_limited";
+
+    /// <summary>The push subscription endpoint is invalid or not on the allowlist.</summary>
+    public const string InvalidPushEndpoint = "invalid_push_endpoint";
+
+    /// <summary>The account or realm reached its push subscription cap.</summary>
+    public const string SubscriptionLimitReached = "subscription_limit_reached";
+
+    /// <summary>A control action is already running for this character.</summary>
+    public const string ControlBusy = "control_busy";
+
+    /// <summary>The live 3D binary spectator relay is not yet bridged on this host.</summary>
+    public const string SpectatorStreamUnavailable = "spectator_stream_unavailable";
+}
+
+/// <summary>
+/// Shared validation limits for live character view APIs and stores.
+/// </summary>
+public static class LiveCharacterViewLimits
+{
+    /// <summary>Maximum MU Online account login name length.</summary>
+    public const int MaxLoginNameLength = 10;
+
+    /// <summary>Maximum MU Online character name length.</summary>
+    public const int MaxCharacterNameLength = 10;
+
+    /// <summary>Maximum number of markers returned in a single 2D mini-map snapshot.</summary>
+    public const int MaxMinimapMarkers = 250;
+
+    /// <summary>Maximum simultaneous spectator/SSE streams per account per realm.</summary>
+    public const int MaxStreamsPerAccount = 2;
+
+    /// <summary>Checks whether <paramref name="realmKey"/> is one of the 4 canonical realm keys.</summary>
+    /// <param name="realmKey">Candidate realm key.</param>
+    /// <param name="canonical">Normalized canonical key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
+    public static bool TryNormalizeCanonicalRealm(string? realmKey, out string canonical)
+    {
+        canonical = string.Empty;
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return false;
+        }
+
+        switch (realmKey.Trim().ToLowerInvariant())
+        {
+            case HnmoSeasonInstance.SeasonSix:
+                canonical = HnmoSeasonInstance.SeasonSix;
+                return true;
+            case HnmoSeasonInstance.SeasonNine:
+                canonical = HnmoSeasonInstance.SeasonNine;
+                return true;
+            case HnmoSeasonInstance.Arena:
+                canonical = HnmoSeasonInstance.Arena;
+                return true;
+            case HnmoSeasonInstance.Classic:
+                canonical = HnmoSeasonInstance.Classic;
+                return true;
+            default:
+                return false;
+        }
+    }
 }
 
 /// <summary>
@@ -134,6 +198,30 @@ public sealed class LiveViewConfig
 
     /// <summary>Gets or sets the maximum duration in seconds of a spectator stream.</summary>
     public int SpectatorMaxDurationSeconds { get; set; } = DefaultSpectatorMaxDurationSeconds;
+
+    /// <summary>Minimum allowed spectator session duration in seconds.</summary>
+    public const int MinSpectatorDurationSeconds = 30;
+
+    /// <summary>Maximum allowed spectator session duration in seconds (1 hour).</summary>
+    public const int MaxSpectatorDurationSeconds = 3600;
+
+    /// <summary>Maximum allowed simultaneous spectators per realm.</summary>
+    public const int MaxAllowedSpectatorsPerRealm = 500;
+
+    /// <summary>Returns a copy with all numeric bounds clamped to safe host limits.</summary>
+    /// <returns>Normalized configuration snapshot.</returns>
+    public LiveViewConfig Normalized() => new()
+    {
+        Enabled = this.Enabled,
+        StatsLootVipTier = Math.Max(0, this.StatsLootVipTier),
+        MinimapVipTier = Math.Max(0, this.MinimapVipTier),
+        WatchLiveVipTier = Math.Max(0, this.WatchLiveVipTier),
+        ControlsVipTier = Math.Max(0, this.ControlsVipTier),
+        PushVipTier = Math.Max(0, this.PushVipTier),
+        MaxSpectatorsPerCharacter = Math.Clamp(this.MaxSpectatorsPerCharacter, 1, 2),
+        MaxSpectatorsPerRealm = Math.Clamp(this.MaxSpectatorsPerRealm, 1, MaxAllowedSpectatorsPerRealm),
+        SpectatorMaxDurationSeconds = Math.Clamp(this.SpectatorMaxDurationSeconds, MinSpectatorDurationSeconds, MaxSpectatorDurationSeconds),
+    };
 
     /// <summary>Returns the configured minimum VIP tier for <paramref name="part"/>.</summary>
     /// <param name="part">Part key from <see cref="LiveViewParts"/>.</param>

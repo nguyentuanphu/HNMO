@@ -11,7 +11,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -81,16 +83,36 @@ public sealed class WebsiteAccountLiveController(
     ILogger<WebsiteAccountLiveController> logger,
     LiveViewConfigStore? configStore = null,
     LiveAlertSubscriptionStore? alertStore = null,
-    LiveDailyHistoryStore? historyStore = null) : ControllerBase
+    LiveDailyHistoryStore? historyStore = null,
+    IPersistenceContextProvider? persistence = null,
+    IDataSource<GameConfiguration>? configurations = null,
+    ISharedPersistenceContextProvider? sharedPersistence = null) : ControllerBase
 {
     /// <summary>Server-stamped header populated exclusively by the bridge's <c>WebsiteSessions</c> middleware.</summary>
     public const string AuthMethodHeaderName = "X-HNMO-Auth-Method";
 
     private const int MaxControlActionsPerMinute = 6;
+    private const int MaxControlRateEntries = 10_000;
+    private const int RatePruneThreshold = 512;
     private static readonly TimeSpan ControlCooldown = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan RateWindow = TimeSpan.FromMinutes(1);
+    private static readonly HashSet<string> AllowedLootFilters = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "all",
+        "rare",
+        "excellent",
+        "ancient",
+        "jewels",
+    };
 
-    private static readonly ConcurrentDictionary<string, ControlRateState> ControlRates = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> AllowedControlActions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "stop_offlevel",
+        "return_to_town",
+        "toggle_pickup",
+    };
+
+    private static readonly ConcurrentDictionary<ControlRateKey, ControlRateState> ControlRates = new(ControlRateKeyComparer.Instance);
 
     /// <summary>Gets or sets an optional season key override for deterministic multi-realm unit tests.</summary>
     internal static Func<string>? CurrentSeasonOverrideForTests { get; set; }
@@ -118,7 +140,9 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var (reply, _, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
             return serverErr;
@@ -152,7 +176,9 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var (reply, server, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
             return serverErr;
@@ -163,16 +189,10 @@ public sealed class WebsiteAccountLiveController(
             return vipFail;
         }
 
-        foreach (var server in this.LiveServers())
-        {
-            var snap = await server.GetLiveMinimapAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
-            if (snap is not null)
-            {
-                return this.Ok(snap);
-            }
-        }
-
-        return this.NotFound(new { error = LiveErrorCodes.CharacterNotFound });
+        var snap = await server!.GetLiveMinimapAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        return snap is not null
+            ? this.Ok(snap)
+            : this.NotFound(new { error = LiveErrorCodes.CharacterNotFound });
     }
 
     /// <summary>Returns recent bounded loot entries with artwork metadata.</summary>
@@ -187,7 +207,15 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var filter = string.IsNullOrWhiteSpace(request.Filter) ? "all" : request.Filter.Trim().ToLowerInvariant();
+        if (!AllowedLootFilters.Contains(filter))
+        {
+            return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
+        }
+
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var (reply, server, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
             return serverErr;
@@ -198,18 +226,11 @@ public sealed class WebsiteAccountLiveController(
             return vipFail;
         }
 
-        var filter = string.IsNullOrWhiteSpace(request.Filter) ? "all" : request.Filter.Trim();
         var limit = Math.Clamp(request.Limit, 1, LiveCharacterSessionTracker.MaxLootEntries);
-        foreach (var server in this.LiveServers())
-        {
-            var entries = await server.GetLiveLootAsync(request.LoginName!, request.CharacterName!, filter, limit, this.HttpContext.RequestAborted).ConfigureAwait(false);
-            if (entries is not null)
-            {
-                return this.Ok(new { filter, items = entries });
-            }
-        }
-
-        return this.NotFound(new { error = LiveErrorCodes.CharacterNotFound });
+        var entries = await server!.GetLiveLootAsync(loginName, characterName, filter, limit, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        return entries is not null
+            ? this.Ok(new { filter, items = entries })
+            : this.NotFound(new { error = LiveErrorCodes.CharacterNotFound });
     }
 
     /// <summary>Returns up to 30 Sydney-calendar days of offline farming history for the owned character.</summary>
@@ -224,19 +245,56 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var requiredTier = cfg.RequiredVipTierFor(LiveViewParts.StatsLoot);
+        var (vipLevel, ownerErr) = await this.ResolveOwnershipAndVipAsync(loginName, characterName, requiredTier, allowPersisted: true, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (ownerErr is not null)
+        {
+            return ownerErr;
+        }
+
+        if (this.CheckVipGate(vipLevel, requiredTier) is { } vipFail)
+        {
+            return vipFail;
+        }
+
+        var days = this.History.Get(loginName, characterName);
+        return this.Ok(new { realm = CurrentSeason, characterName, days });
+    }
+
+    /// <summary>Authorizes a read-only 3D watch-live spectator session against ownership, ban, enabled, and VIP tier rules.</summary>
+    /// <param name="request">Query payload.</param>
+    /// <returns>Authorization confirmation or gated error.</returns>
+    [HttpPost("spectate/authorize")]
+    public async ValueTask<IActionResult> SpectateAuthorizeAsync([FromBody] WebsiteLiveQueryRequest request)
+    {
+        this.Response.Headers.CacheControl = "no-store";
+        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.WatchLive, out var cfg) is { } failure)
+        {
+            return failure;
+        }
+
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var (reply, _, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
             return serverErr;
         }
 
-        if (this.CheckVipGate(reply!.VipLevel, cfg.RequiredVipTierFor(LiveViewParts.StatsLoot)) is { } vipFail)
+        if (this.CheckVipGate(reply!.VipLevel, cfg.RequiredVipTierFor(LiveViewParts.WatchLive)) is { } vipFail)
         {
             return vipFail;
         }
 
-        var days = this.History.Get(request.LoginName!, request.CharacterName!);
-        return this.Ok(new { realm = CurrentSeason, characterName = request.CharacterName, days });
+        return this.Ok(new
+        {
+            ok = true,
+            realm = reply.State.Realm,
+            characterName = reply.State.CharacterName,
+            vipLevel = reply.VipLevel,
+        });
     }
 
     /// <summary>Executes a safe offline control (<c>stop_offlevel</c>, <c>return_to_town</c>, or <c>toggle_pickup</c>).</summary>
@@ -251,52 +309,55 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var action = request.Action?.Trim().ToLowerInvariant() ?? string.Empty;
+        var safeAction = SanitizeActionForLog(request.Action);
+        if (!AllowedControlActions.Contains(action))
+        {
+            logger.LogWarning("Live view control {Action} rejected (invalid_request) for {LoginName}/{CharacterName} on {Realm}.", safeAction, loginName, characterName, CurrentSeason);
+            return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
+        }
+
+        if (action is "stop_offlevel" or "return_to_town" && !request.Confirm)
+        {
+            logger.LogWarning("Live view control {Action} rejected (confirm_required) for {LoginName}/{CharacterName} on {Realm}.", safeAction, loginName, characterName, CurrentSeason);
+            return this.BadRequest(new { error = LiveErrorCodes.ConfirmRequired, message = "Confirmation (confirm: true) is required." });
+        }
+
+        var (reply, server, serverErr) = await this.FindStateAsync(loginName, characterName, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (serverErr is not null)
         {
+            logger.LogWarning("Live view control {Action} rejected (character_not_found) for {LoginName}/{CharacterName} on {Realm}.", safeAction, loginName, characterName, CurrentSeason);
             return serverErr;
         }
 
         if (this.CheckVipGate(reply!.VipLevel, cfg.RequiredVipTierFor(LiveViewParts.Controls)) is { } vipFail)
         {
+            logger.LogWarning("Live view control {Action} rejected (vip_tier_required) for {LoginName}/{CharacterName} on {Realm}.", safeAction, loginName, characterName, CurrentSeason);
             return vipFail;
         }
 
         var ip = this.HttpContext.Connection.RemoteIpAddress?.ToString() ?? "local";
-        if (CheckControlRateLimit(ip, request.LoginName!, request.CharacterName!, DateTimeOffset.UtcNow, out var retrySeconds))
+        if (CheckControlRateLimit(ip, loginName, characterName, DateTimeOffset.UtcNow, out var retrySeconds))
         {
-            return this.StatusCode(StatusCodes.Status429TooManyRequests, new { error = "rate_limited", retryAfterSeconds = retrySeconds });
+            logger.LogWarning("Live view control {Action} rejected (rate_limited) for {LoginName}/{CharacterName} on {Realm}.", safeAction, loginName, characterName, CurrentSeason);
+            return this.StatusCode(StatusCodes.Status429TooManyRequests, new { error = LiveErrorCodes.RateLimited, retryAfterSeconds = retrySeconds });
         }
 
-        var controlReq = new LiveControlRequest(request.Action ?? string.Empty, request.Confirm, request.PickupEnabled);
-        LiveControlResult? lastResult = null;
-        foreach (var server in this.LiveServers())
-        {
-            var res = await server.ExecuteLiveControlAsync(request.LoginName!, request.CharacterName!, controlReq, this.HttpContext.RequestAborted).ConfigureAwait(false);
-            if (res.ErrorCode == LiveErrorCodes.CharacterNotFound)
-            {
-                continue;
-            }
-
-            lastResult = res;
-            break;
-        }
-
-        if (lastResult is null)
-        {
-            return this.NotFound(new { error = LiveErrorCodes.CharacterNotFound });
-        }
-
+        var controlReq = new LiveControlRequest(action, request.Confirm, request.PickupEnabled);
+        var lastResult = await server!.ExecuteLiveControlAsync(loginName, characterName, controlReq, this.HttpContext.RequestAborted).ConfigureAwait(false);
         if (!lastResult.Accepted)
         {
+            logger.LogWarning("Live view control {Action} rejected ({ErrorCode}) for {LoginName}/{CharacterName} on {Realm}.", safeAction, lastResult.ErrorCode, loginName, characterName, CurrentSeason);
             return this.StatusCode(lastResult.StatusCode, new { error = lastResult.ErrorCode, message = lastResult.Message });
         }
 
         logger.LogInformation(
             "Live view control {Action} accepted for {LoginName}/{CharacterName} on {Realm}.",
-            controlReq.Action,
-            request.LoginName,
-            request.CharacterName,
+            safeAction,
+            loginName,
+            characterName,
             CurrentSeason);
 
         return this.Ok(new
@@ -315,12 +376,14 @@ public sealed class WebsiteAccountLiveController(
     public IActionResult AlertsState([FromBody] WebsiteLiveAlertRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _) is { } failure)
+        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _, requireCharacterName: false) is { } failure)
         {
             return failure;
         }
 
-        var items = this.Alerts.ListForAccount(request.LoginName!, request.CharacterName);
+        var loginName = request.LoginName!.Trim();
+        var characterName = string.IsNullOrWhiteSpace(request.CharacterName) ? null : request.CharacterName.Trim();
+        var items = this.Alerts.ListForAccount(loginName, characterName);
         return this.Ok(new { subscriptions = items });
     }
 
@@ -336,21 +399,24 @@ public sealed class WebsiteAccountLiveController(
             return failure;
         }
 
-        var (reply, serverErr) = await this.FindStateAsync(request.LoginName!, request.CharacterName!, this.HttpContext.RequestAborted).ConfigureAwait(false);
-        if (serverErr is not null)
+        var loginName = request.LoginName!.Trim();
+        var characterName = request.CharacterName!.Trim();
+        var requiredTier = cfg.RequiredVipTierFor(LiveViewParts.Push);
+        var (vipLevel, ownerErr) = await this.ResolveOwnershipAndVipAsync(loginName, characterName, requiredTier, allowPersisted: true, this.HttpContext.RequestAborted).ConfigureAwait(false);
+        if (ownerErr is not null)
         {
-            return serverErr;
+            return ownerErr;
         }
 
-        if (this.CheckVipGate(reply!.VipLevel, cfg.RequiredVipTierFor(LiveViewParts.Push)) is { } vipFail)
+        if (this.CheckVipGate(vipLevel, requiredTier) is { } vipFail)
         {
             return vipFail;
         }
 
         var sub = new LiveAlertSubscription(
-            request.LoginName!,
+            loginName,
             CurrentSeason,
-            request.CharacterName!,
+            characterName,
             request.Endpoint ?? string.Empty,
             request.P256dh ?? string.Empty,
             request.Auth ?? string.Empty,
@@ -360,32 +426,97 @@ public sealed class WebsiteAccountLiveController(
 
         if (!this.Alerts.TrySubscribe(sub, out var error))
         {
-            return this.BadRequest(new { error });
+            return error == LiveErrorCodes.SubscriptionLimitReached
+                ? this.StatusCode(StatusCodes.Status429TooManyRequests, new { error })
+                : error == LiveErrorCodes.FeatureNotLicensed
+                    ? this.StatusCode(StatusCodes.Status403Forbidden, new { error })
+                    : this.BadRequest(new { error });
         }
 
         return this.Ok(new { ok = true });
     }
 
-    /// <summary>Removes an account-bound Web Push subscription.</summary>
+    /// <summary>Removes an account-bound Web Push subscription (character name optional).</summary>
     /// <param name="request">Unsubscribe payload.</param>
     /// <returns>Removed count.</returns>
     [HttpPost("alerts/unsubscribe")]
     public IActionResult AlertsUnsubscribe([FromBody] WebsiteLiveAlertRequest request)
     {
         this.Response.Headers.CacheControl = "no-store";
-        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _) is { } failure)
+        if (this.CheckPreconditions(request.LoginName, request.CharacterName, LiveViewParts.Push, out _, requireCharacterName: false) is { } failure)
         {
             return failure;
         }
 
-        var removed = this.Alerts.Unsubscribe(request.LoginName!, request.Endpoint ?? string.Empty, request.CharacterName);
+        var loginName = request.LoginName!.Trim();
+        var characterName = string.IsNullOrWhiteSpace(request.CharacterName) ? null : request.CharacterName.Trim();
+        var removed = this.Alerts.Unsubscribe(loginName, request.Endpoint ?? string.Empty, characterName);
         return this.Ok(new { ok = true, removed });
+    }
+
+    private static string SanitizeActionForLog(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return "<empty>";
+        }
+
+        var trimmed = action.Trim();
+        var maxLen = Math.Min(trimmed.Length, 32);
+        return string.Create(maxLen, trimmed, static (span, src) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var c = src[i];
+                span[i] = char.IsControl(c) ? '_' : c;
+            }
+        });
+    }
+
+    private static void PruneStaleRates(DateTimeOffset nowUtc)
+    {
+        foreach (var (key, value) in ControlRates)
+        {
+            var remove = false;
+            lock (value.Gate)
+            {
+                value.Timestamps.RemoveAll(t => nowUtc - t >= RateWindow);
+                if (value.Timestamps.Count == 0 && (value.LastActionUtc is null || nowUtc - value.LastActionUtc.Value >= RateWindow))
+                {
+                    remove = true;
+                }
+            }
+
+            if (remove)
+            {
+                ControlRates.TryRemove(key, out _);
+            }
+        }
     }
 
     private static bool CheckControlRateLimit(string ip, string loginName, string characterName, DateTimeOffset nowUtc, out int retryAfterSeconds)
     {
-        var key = $"{ip}:{loginName}:{characterName}";
-        var state = ControlRates.GetOrAdd(key, _ => new ControlRateState());
+        if (ControlRates.Count > RatePruneThreshold)
+        {
+            PruneStaleRates(nowUtc);
+        }
+
+        var key = new ControlRateKey(ip, loginName, characterName);
+        if (!ControlRates.TryGetValue(key, out var state))
+        {
+            if (ControlRates.Count >= MaxControlRateEntries)
+            {
+                PruneStaleRates(nowUtc);
+                if (ControlRates.Count >= MaxControlRateEntries)
+                {
+                    retryAfterSeconds = 5;
+                    return true;
+                }
+            }
+
+            state = ControlRates.GetOrAdd(key, static _ => new ControlRateState());
+        }
+
         lock (state.Gate)
         {
             if (state.LastActionUtc is { } last && nowUtc - last < ControlCooldown)
@@ -409,7 +540,7 @@ public sealed class WebsiteAccountLiveController(
         }
     }
 
-    private IActionResult? CheckPreconditions(string? loginName, string? characterName, string part, out LiveViewConfig config)
+    private IActionResult? CheckPreconditions(string? loginName, string? characterName, string part, out LiveViewConfig config, bool requireCharacterName = true)
     {
         config = this.Configs.Get();
         if (!config.Enabled)
@@ -420,10 +551,24 @@ public sealed class WebsiteAccountLiveController(
         var authMethod = this.Request.Headers[AuthMethodHeaderName].FirstOrDefault();
         if (!string.Equals(authMethod, "google", StringComparison.OrdinalIgnoreCase))
         {
-            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = "google_signin_required" });
+            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = LiveErrorCodes.GoogleAuthRequired });
         }
 
-        if (string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(characterName))
+        var trimmedLogin = loginName?.Trim() ?? string.Empty;
+        if (trimmedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength)
+        {
+            return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
+        }
+
+        var trimmedChar = characterName?.Trim() ?? string.Empty;
+        if (requireCharacterName)
+        {
+            if (trimmedChar.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+            {
+                return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
+            }
+        }
+        else if (trimmedChar.Length > LiveCharacterViewLimits.MaxCharacterNameLength)
         {
             return this.BadRequest(new { error = LiveErrorCodes.InvalidRequest });
         }
@@ -438,7 +583,7 @@ public sealed class WebsiteAccountLiveController(
         {
             return this.StatusCode(StatusCodes.Status403Forbidden, new
             {
-                error = "vip_required",
+                error = LiveErrorCodes.VipTierRequired,
                 requiredVipLevel,
                 currentVipLevel,
             });
@@ -450,18 +595,84 @@ public sealed class WebsiteAccountLiveController(
     private IEnumerable<IWebsiteAccountGameServer> LiveServers()
         => servers.Servers.Where(s => s.Type == ServerType.GameServer).OfType<IWebsiteAccountGameServer>();
 
-    private async ValueTask<(LiveCharacterStateReply? Reply, IActionResult? Error)> FindStateAsync(string loginName, string characterName, CancellationToken cancellationToken)
+    private async ValueTask<(LiveCharacterStateReply? Reply, IWebsiteAccountGameServer? Server, IActionResult? Error)> FindStateAsync(string loginName, string characterName, CancellationToken cancellationToken)
     {
         foreach (var server in this.LiveServers())
         {
             var reply = await server.GetLiveCharacterStateAsync(loginName, characterName, CurrentSeason, cancellationToken).ConfigureAwait(false);
             if (reply is not null)
             {
-                return (reply, null);
+                return (reply, server, null);
             }
         }
 
-        return (null, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+        return (null, null, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+    }
+
+    private async ValueTask<(int VipLevel, IActionResult? Error)> ResolveOwnershipAndVipAsync(
+        string loginName,
+        string characterName,
+        int requiredVipTier,
+        bool allowPersisted,
+        CancellationToken cancellationToken)
+    {
+        var (reply, _, serverErr) = await this.FindStateAsync(loginName, characterName, cancellationToken).ConfigureAwait(false);
+        if (reply is not null)
+        {
+            return (reply.VipLevel, null);
+        }
+
+        if (!allowPersisted || persistence is null || configurations is null)
+        {
+            return (0, serverErr);
+        }
+
+        var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
+        var config = await configurations.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        using var sharedCtx = shared.CreateNewPlayerContext(config);
+        var account = await sharedCtx.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false);
+        if (account is null || account.IsBot || account.State is AccountState.Banned or AccountState.TemporarilyBanned)
+        {
+            return (0, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+        }
+
+        var owned = account.Characters.Any(c => string.Equals(c.Name, characterName, StringComparison.OrdinalIgnoreCase));
+        if (!owned)
+        {
+            using var realmCtx = persistence.CreateNewPlayerContext(config);
+            if (await realmCtx.GetAccountByLoginNameAsync(account.LoginName, cancellationToken).ConfigureAwait(false) is { } realmAccount)
+            {
+                owned = realmAccount.Characters.Any(c => string.Equals(c.Name, characterName, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        if (!owned)
+        {
+            return (0, this.NotFound(new { error = LiveErrorCodes.CharacterNotFound }));
+        }
+
+        var vipLevel = requiredVipTier > 0
+            ? (VipStateStore.OpenHost().GetActiveMembership(account.LoginName, DateTime.UtcNow)?.LevelId ?? 0)
+            : 0;
+        return (vipLevel, null);
+    }
+
+    private readonly record struct ControlRateKey(string Ip, string LoginName, string CharacterName);
+
+    private sealed class ControlRateKeyComparer : IEqualityComparer<ControlRateKey>
+    {
+        public static ControlRateKeyComparer Instance { get; } = new();
+
+        public bool Equals(ControlRateKey x, ControlRateKey y)
+            => string.Equals(x.Ip, y.Ip, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(x.LoginName, y.LoginName, StringComparison.OrdinalIgnoreCase)
+               && string.Equals(x.CharacterName, y.CharacterName, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode(ControlRateKey obj)
+            => HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Ip),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.LoginName),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.CharacterName));
     }
 
     private sealed class ControlRateState

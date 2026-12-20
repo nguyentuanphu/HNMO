@@ -7,8 +7,11 @@ namespace HNMO.GameLogic.Offline;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.Interfaces;
@@ -48,6 +51,21 @@ public sealed class LiveAlertSubscriptionStore
     /// <summary>Maximum subscriptions retained across a realm.</summary>
     public const int MaxSubscriptions = 10_000;
 
+    /// <summary>Maximum subscriptions retained per account on a realm.</summary>
+    public const int MaxSubscriptionsPerAccount = 20;
+
+    /// <summary>Maximum allowed push endpoint URL length.</summary>
+    public const int MaxEndpointLength = 1024;
+
+    /// <summary>Maximum allowed encoded push key length.</summary>
+    public const int MaxKeyLength = 256;
+
+    /// <summary>Maximum allowed event entries per subscription.</summary>
+    public const int MaxEventsPerSubscription = 8;
+
+    /// <summary>Time-to-live after which stale subscriptions are pruned.</summary>
+    public static readonly TimeSpan SubscriptionTtl = TimeSpan.FromDays(90);
+
     /// <summary>All 8 canonical alert event names accepted by live character view push alerts.</summary>
     public static readonly IReadOnlySet<string> AllowedEventNames = new HashSet<string>(
         Enum.GetNames<LiveAlertEventType>(),
@@ -58,80 +76,178 @@ public sealed class LiveAlertSubscriptionStore
 
     private readonly object _gate = new();
     private readonly HnmoStateStore? _stateStore;
+    private readonly Func<bool> _isFeatureAllowed;
     private readonly List<LiveAlertSubscription> _subscriptions;
+
+    /// <summary>Optional test hook overriding the base state file path used by <see cref="ForRealm"/>.</summary>
+    internal static Func<string, string?>? DefaultStateFilePathProviderForTests { get; set; }
 
     /// <summary>Returns the shared store for the given realm key.</summary>
     /// <param name="realmKey">Realm key (<c>s6</c>, <c>s9</c>, <c>arena</c>, or <c>classic</c>).</param>
     /// <returns>The store instance.</returns>
     public static LiveAlertSubscriptionStore ForRealm(string realmKey)
-        => Shared.GetOrAdd(realmKey, key => new LiveAlertSubscriptionStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(null, key, SectionKey)));
+    {
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var canonical))
+        {
+            throw new ArgumentException($"Invalid realm key '{realmKey}'.", nameof(realmKey));
+        }
+
+        return Shared.GetOrAdd(canonical, key =>
+        {
+            var basePath = DefaultStateFilePathProviderForTests?.Invoke(key)
+                           ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            return new LiveAlertSubscriptionStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(basePath, key, SectionKey));
+        });
+    }
 
     /// <summary>Initializes a new instance of the <see cref="LiveAlertSubscriptionStore"/> class.</summary>
     /// <param name="filePath">Optional state file path/key (null for in-memory test instance).</param>
     /// <param name="stateStore">Optional pre-opened <see cref="HnmoStateStore"/>.</param>
-    public LiveAlertSubscriptionStore(string? filePath = null, HnmoStateStore? stateStore = null)
+    /// <param name="isFeatureAllowed">Optional Layer-2 Hub feature gate predicate (defaults to <c>ultimate-autoplay:live-view</c>).</param>
+    public LiveAlertSubscriptionStore(
+        string? filePath = null,
+        HnmoStateStore? stateStore = null,
+        Func<bool>? isFeatureAllowed = null)
     {
         this._stateStore = stateStore ?? (filePath is null ? null : HnmoStateStore.Open(filePath, SectionKey));
+        this._isFeatureAllowed = isFeatureAllowed ?? (static () => HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view"));
         this._subscriptions = this.Load();
     }
 
     /// <summary>Validates and upserts an account-bound push subscription.</summary>
     /// <param name="subscription">The subscription to store.</param>
     /// <param name="error">Error code when rejected.</param>
+    /// <param name="nowUtc">Optional clock override for deterministic tests.</param>
     /// <returns><see langword="true"/> when accepted and persisted.</returns>
-    public bool TrySubscribe(LiveAlertSubscription subscription, out string? error)
+    public bool TrySubscribe(LiveAlertSubscription subscription, out string? error, DateTimeOffset? nowUtc = null)
     {
         ArgumentNullException.ThrowIfNull(subscription);
-        if (string.IsNullOrWhiteSpace(subscription.LoginName) || string.IsNullOrWhiteSpace(subscription.CharacterName))
+        if (!this._isFeatureAllowed())
+        {
+            error = LiveErrorCodes.FeatureNotLicensed;
+            return false;
+        }
+
+        var loginName = subscription.LoginName?.Trim() ?? string.Empty;
+        var characterName = subscription.CharacterName?.Trim() ?? string.Empty;
+        if (loginName.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
+            || characterName.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength
+            || !LiveCharacterViewLimits.TryNormalizeCanonicalRealm(subscription.Realm, out var canonicalRealm))
         {
             error = LiveErrorCodes.InvalidRequest;
             return false;
         }
 
-        if (!Uri.TryCreate(subscription.Endpoint, UriKind.Absolute, out var uri)
+        var rawEndpoint = subscription.Endpoint?.Trim() ?? string.Empty;
+        if (rawEndpoint.Length is 0 or > MaxEndpointLength
+            || !Uri.TryCreate(rawEndpoint, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo)
             || !EventAlertStore.IsPushService(uri))
         {
-            error = "invalid_push_endpoint";
+            error = LiveErrorCodes.InvalidPushEndpoint;
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(subscription.P256dh) || string.IsNullOrWhiteSpace(subscription.Auth))
+        var normalizedEndpoint = uri.AbsoluteUri;
+        if (normalizedEndpoint.Length > MaxEndpointLength)
+        {
+            error = LiveErrorCodes.InvalidPushEndpoint;
+            return false;
+        }
+
+        var p256dh = subscription.P256dh?.Trim() ?? string.Empty;
+        var auth = subscription.Auth?.Trim() ?? string.Empty;
+        if (p256dh.Length is 0 or > MaxKeyLength
+            || auth.Length is 0 or > MaxKeyLength
+            || !TryDecodeBase64Url(p256dh, out var p256Bytes)
+            || p256Bytes.Length != 65
+            || p256Bytes[0] != 0x04
+            || !TryDecodeBase64Url(auth, out var authBytes)
+            || authBytes.Length != 16)
         {
             error = LiveErrorCodes.InvalidRequest;
             return false;
         }
 
-        var normalizedEvents = (subscription.Events ?? [])
-            .Where(e => !string.IsNullOrWhiteSpace(e) && AllowedEventNames.Contains(e.Trim()))
-            .Select(e => e.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (normalizedEvents.Count == 0)
+        List<string> normalizedEvents;
+        if (subscription.Events is null || subscription.Events.Count == 0)
         {
             normalizedEvents = [.. AllowedEventNames];
         }
-
-        var lang = string.Equals(subscription.Language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        var normalized = subscription with
+        else
         {
-            Language = lang,
-            Events = normalizedEvents,
-            UpdatedUtc = DateTimeOffset.UtcNow,
-        };
+            if (subscription.Events.Count > MaxEventsPerSubscription)
+            {
+                error = LiveErrorCodes.InvalidRequest;
+                return false;
+            }
+
+            normalizedEvents = [];
+            foreach (var rawEvent in subscription.Events)
+            {
+                var trimmedEvent = rawEvent?.Trim();
+                if (string.IsNullOrEmpty(trimmedEvent) || !AllowedEventNames.Contains(trimmedEvent))
+                {
+                    error = LiveErrorCodes.InvalidRequest;
+                    return false;
+                }
+
+                if (!normalizedEvents.Contains(trimmedEvent, StringComparer.OrdinalIgnoreCase))
+                {
+                    normalizedEvents.Add(trimmedEvent);
+                }
+            }
+
+            if (normalizedEvents.Count == 0)
+            {
+                error = LiveErrorCodes.InvalidRequest;
+                return false;
+            }
+        }
+
+        var lang = string.Equals(subscription.Language?.Trim(), "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
+        var normalized = new LiveAlertSubscription(
+            loginName,
+            canonicalRealm,
+            characterName,
+            normalizedEndpoint,
+            p256dh,
+            auth,
+            lang,
+            normalizedEvents,
+            now);
 
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
-            this._subscriptions.RemoveAll(s =>
+            var pruned = this.PruneExpiredUnsafe(now);
+            var existingIndex = this._subscriptions.FindIndex(s =>
                 string.Equals(s.Endpoint, normalized.Endpoint, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(s.LoginName, normalized.LoginName, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(s.CharacterName, normalized.CharacterName, StringComparison.OrdinalIgnoreCase));
-            if (this._subscriptions.Count >= MaxSubscriptions)
+
+            if (existingIndex >= 0)
             {
-                this._subscriptions.RemoveAt(0);
+                this._subscriptions[existingIndex] = normalized;
+            }
+            else
+            {
+                var accountCount = this._subscriptions.Count(s => string.Equals(s.LoginName, normalized.LoginName, StringComparison.OrdinalIgnoreCase));
+                if (accountCount >= MaxSubscriptionsPerAccount || this._subscriptions.Count >= MaxSubscriptions)
+                {
+                    if (pruned > 0)
+                    {
+                        this.Save();
+                    }
+
+                    error = LiveErrorCodes.SubscriptionLimitReached;
+                    return false;
+                }
+
+                this._subscriptions.Add(normalized);
             }
 
-            this._subscriptions.Add(normalized);
             this.Save();
         }
 
@@ -146,13 +262,21 @@ public sealed class LiveAlertSubscriptionStore
     /// <returns>Number of removed subscriptions.</returns>
     public int Unsubscribe(string loginName, string endpoint, string? characterName = null)
     {
+        var trimmedLogin = loginName?.Trim() ?? string.Empty;
+        var trimmedEndpoint = endpoint?.Trim() ?? string.Empty;
+        if (Uri.TryCreate(trimmedEndpoint, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
+        {
+            trimmedEndpoint = uri.AbsoluteUri;
+        }
+
+        var trimmedCharacter = string.IsNullOrWhiteSpace(characterName) ? null : characterName.Trim();
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
             var removed = this._subscriptions.RemoveAll(s =>
-                string.Equals(s.LoginName, loginName, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.Endpoint, endpoint, StringComparison.OrdinalIgnoreCase)
-                && (string.IsNullOrWhiteSpace(characterName)
-                    || string.Equals(s.CharacterName, characterName, StringComparison.OrdinalIgnoreCase)));
+                string.Equals(s.LoginName, trimmedLogin, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(s.Endpoint, trimmedEndpoint, StringComparison.OrdinalIgnoreCase)
+                && (trimmedCharacter is null
+                    || string.Equals(s.CharacterName, trimmedCharacter, StringComparison.OrdinalIgnoreCase)));
             if (removed > 0)
             {
                 this.Save();
@@ -165,18 +289,70 @@ public sealed class LiveAlertSubscriptionStore
     /// <summary>Lists subscriptions owned by <paramref name="loginName"/> (optionally filtered by character).</summary>
     /// <param name="loginName">Owning account login name.</param>
     /// <param name="characterName">Optional character filter.</param>
+    /// <param name="nowUtc">Optional clock override for TTL pruning.</param>
     /// <returns>Matching subscriptions (never includes another account's rows).</returns>
-    public IReadOnlyList<LiveAlertSubscription> ListForAccount(string loginName, string? characterName = null)
+    public IReadOnlyList<LiveAlertSubscription> ListForAccount(string loginName, string? characterName = null, DateTimeOffset? nowUtc = null)
     {
+        var trimmedLogin = loginName?.Trim() ?? string.Empty;
+        var trimmedCharacter = string.IsNullOrWhiteSpace(characterName) ? null : characterName.Trim();
+        var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
+            if (this.PruneExpiredUnsafe(now) > 0)
+            {
+                this.Save();
+            }
+
             return this._subscriptions
-                .Where(s => string.Equals(s.LoginName, loginName, StringComparison.OrdinalIgnoreCase)
-                    && (string.IsNullOrWhiteSpace(characterName)
-                        || string.Equals(s.CharacterName, characterName, StringComparison.OrdinalIgnoreCase)))
+                .Where(s => string.Equals(s.LoginName, trimmedLogin, StringComparison.OrdinalIgnoreCase)
+                    && (trimmedCharacter is null
+                        || string.Equals(s.CharacterName, trimmedCharacter, StringComparison.OrdinalIgnoreCase)))
                 .ToList();
         }
     }
+
+    private static bool TryDecodeBase64Url(string input, out byte[] bytes)
+    {
+        bytes = [];
+        if (string.IsNullOrEmpty(input))
+        {
+            return false;
+        }
+
+        foreach (var ch in input)
+        {
+            var ok = ch is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_';
+            if (!ok)
+            {
+                return false;
+            }
+        }
+
+        var rem = input.Length % 4;
+        if (rem == 1)
+        {
+            return false;
+        }
+
+        var padded = input.Replace('-', '+').Replace('_', '/');
+        if (rem > 0)
+        {
+            padded = padded.PadRight(padded.Length + (4 - rem), '=');
+        }
+
+        try
+        {
+            bytes = Convert.FromBase64String(padded);
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
+
+    private int PruneExpiredUnsafe(DateTimeOffset nowUtc)
+        => this._subscriptions.RemoveAll(s => nowUtc - s.UpdatedUtc > SubscriptionTtl);
 
     private List<LiveAlertSubscription> Load()
     {
@@ -187,7 +363,10 @@ public sealed class LiveAlertSubscriptionStore
 
         try
         {
-            return this._stateStore.ReadSection<List<LiveAlertSubscription>>(SectionKey, JsonOptions) ?? [];
+            var loaded = this._stateStore.ReadSection<List<LiveAlertSubscription>>(SectionKey, JsonOptions) ?? [];
+            var now = DateTimeOffset.UtcNow;
+            loaded.RemoveAll(s => s is null || now - s.UpdatedUtc > SubscriptionTtl);
+            return loaded;
         }
         catch (JsonException)
         {
@@ -209,12 +388,15 @@ public sealed class LiveDailyHistoryStore
     /// <summary>Section key inside <see cref="HnmoStateStore"/>.</summary>
     public const string SectionKey = "liveViewHistory";
 
+    /// <summary>Maximum distinct characters retained in one realm history store.</summary>
+    public const int MaxCharacters = 10_000;
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
     private static readonly ConcurrentDictionary<string, LiveDailyHistoryStore> Shared = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly object _gate = new();
     private readonly HnmoStateStore? _stateStore;
-    private readonly Dictionary<string, List<LiveDailyHistoryEntry>> _byCharacter;
+    private readonly Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>> _byCharacter;
 
     /// <summary>Initializes a new instance of the <see cref="LiveDailyHistoryStore"/> class.</summary>
     /// <param name="filePath">Optional state file path (null for in-memory tests).</param>
@@ -229,20 +411,60 @@ public sealed class LiveDailyHistoryStore
     /// <param name="realmKey">Realm key.</param>
     /// <returns>The store instance.</returns>
     public static LiveDailyHistoryStore ForRealm(string realmKey)
-        => Shared.GetOrAdd(realmKey, key => new LiveDailyHistoryStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(null, key, SectionKey)));
+    {
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var canonical))
+        {
+            throw new ArgumentException($"Invalid realm key '{realmKey}'.", nameof(realmKey));
+        }
 
-    /// <summary>Upserts a daily history entry and prunes entries beyond <see cref="LiveCharacterSessionTracker.MaxDailyHistoryDays"/>.</summary>
+        return Shared.GetOrAdd(canonical, key =>
+        {
+            var basePath = LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests?.Invoke(key)
+                           ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            return new LiveDailyHistoryStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(basePath, key, SectionKey));
+        });
+    }
+
+    /// <summary>Upserts a daily history entry and prunes entries beyond <see cref="LiveCharacterSessionTracker.MaxDailyHistoryDays"/> days.</summary>
     /// <param name="loginName">Owning account login name.</param>
     /// <param name="characterName">Character name.</param>
-    /// <param name="entry">Daily entry keyed by <c>DateSydney</c>.</param>
-    public void Upsert(string loginName, string characterName, LiveDailyHistoryEntry entry)
+    /// <param name="entry">Daily entry keyed by <c>DateSydney</c> (<c>yyyy-MM-dd</c>).</param>
+    /// <param name="todaySydney">Optional Sydney date override for deterministic tests.</param>
+    public void Upsert(string loginName, string characterName, LiveDailyHistoryEntry entry, DateOnly? todaySydney = null)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        var key = BuildKey(loginName, characterName);
+        var trimmedLogin = loginName?.Trim() ?? string.Empty;
+        var trimmedCharacter = characterName?.Trim() ?? string.Empty;
+        if (trimmedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
+            || trimmedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            throw new ArgumentException("Login name and character name must be 1–10 characters.");
+        }
+
+        if (!TryParseSydneyDate(entry.DateSydney, out var entryDate))
+        {
+            throw new ArgumentException($"Invalid DateSydney value '{entry.DateSydney}'. Expected yyyy-MM-dd.", nameof(entry));
+        }
+
+        var today = todaySydney ?? GetCurrentSydneyDate();
+        var cutoff = today.AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
+        if (entryDate < cutoff)
+        {
+            return;
+        }
+
+        var key = BuildKey(trimmedLogin, trimmedCharacter);
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
+            this.PruneAllByAgeUnsafe(cutoff);
+
             if (!this._byCharacter.TryGetValue(key, out var list))
             {
+                if (this._byCharacter.Count >= MaxCharacters)
+                {
+                    return;
+                }
+
                 list = [];
                 this._byCharacter[key] = list;
             }
@@ -257,12 +479,7 @@ public sealed class LiveDailyHistoryStore
                 list.Add(entry);
             }
 
-            if (list.Count > LiveCharacterSessionTracker.MaxDailyHistoryDays)
-            {
-                list.Sort((a, b) => string.Compare(a.DateSydney, b.DateSydney, StringComparison.Ordinal));
-                list.RemoveRange(0, list.Count - LiveCharacterSessionTracker.MaxDailyHistoryDays);
-            }
-
+            PruneListUnsafe(list, cutoff);
             this.Save();
         }
     }
@@ -270,43 +487,130 @@ public sealed class LiveDailyHistoryStore
     /// <summary>Returns up to 30 days of newest-first history for the owned character.</summary>
     /// <param name="loginName">Owning account login name.</param>
     /// <param name="characterName">Character name.</param>
+    /// <param name="todaySydney">Optional Sydney date override for deterministic tests.</param>
     /// <returns>Daily entries newest first.</returns>
-    public IReadOnlyList<LiveDailyHistoryEntry> Get(string loginName, string characterName)
+    public IReadOnlyList<LiveDailyHistoryEntry> Get(string loginName, string characterName, DateOnly? todaySydney = null)
     {
-        var key = BuildKey(loginName, characterName);
+        var key = BuildKey(loginName ?? string.Empty, characterName ?? string.Empty);
+        var cutoff = (todaySydney ?? GetCurrentSydneyDate()).AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
+            if (this.PruneAllByAgeUnsafe(cutoff))
+            {
+                this.Save();
+            }
+
             return this._byCharacter.TryGetValue(key, out var list)
                 ? list.OrderByDescending(e => e.DateSydney, StringComparer.Ordinal).ToList()
                 : [];
         }
     }
 
-    private static string BuildKey(string loginName, string characterName)
-        => $"{loginName.Trim().ToLowerInvariant()}:{characterName.Trim().ToLowerInvariant()}";
+    private static (string Login, string Character) BuildKey(string loginName, string characterName)
+        => (loginName.Trim().ToLowerInvariant(), characterName.Trim().ToLowerInvariant());
 
-    private Dictionary<string, List<LiveDailyHistoryEntry>> Load()
+    private static bool TryParseSydneyDate(string? dateText, out DateOnly parsed)
+        => DateOnly.TryParseExact(dateText, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed);
+
+    private static DateOnly GetCurrentSydneyDate()
+        => DateOnly.ParseExact(LiveCharacterSessionTracker.ToSydneyDateKey(DateTimeOffset.UtcNow), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static void PruneListUnsafe(List<LiveDailyHistoryEntry> list, DateOnly cutoff)
     {
+        list.RemoveAll(e => !TryParseSydneyDate(e.DateSydney, out var d) || d < cutoff);
+        if (list.Count > LiveCharacterSessionTracker.MaxDailyHistoryDays)
+        {
+            list.Sort((a, b) => string.Compare(a.DateSydney, b.DateSydney, StringComparison.Ordinal));
+            list.RemoveRange(0, list.Count - LiveCharacterSessionTracker.MaxDailyHistoryDays);
+        }
+    }
+
+    private bool PruneAllByAgeUnsafe(DateOnly cutoff)
+    {
+        var changed = false;
+        List<(string Login, string Character)>? emptyKeys = null;
+        foreach (var (k, list) in this._byCharacter)
+        {
+            var before = list.Count;
+            PruneListUnsafe(list, cutoff);
+            if (list.Count != before)
+            {
+                changed = true;
+            }
+
+            if (list.Count == 0)
+            {
+                emptyKeys ??= [];
+                emptyKeys.Add(k);
+            }
+        }
+
+        if (emptyKeys is not null)
+        {
+            foreach (var k in emptyKeys)
+            {
+                this._byCharacter.Remove(k);
+                changed = true;
+            }
+        }
+
+        return changed;
+    }
+
+    private Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>> Load()
+    {
+        var result = new Dictionary<(string Login, string Character), List<LiveDailyHistoryEntry>>();
         if (this._stateStore is null)
         {
-            return new(StringComparer.OrdinalIgnoreCase);
+            return result;
         }
 
         try
         {
-            return this._stateStore.ReadSection<Dictionary<string, List<LiveDailyHistoryEntry>>>(SectionKey, JsonOptions)
-                   ?? new(StringComparer.OrdinalIgnoreCase);
+            var records = this._stateStore.ReadSection<List<PersistedCharacterHistory>>(SectionKey, JsonOptions);
+            if (records is null)
+            {
+                return result;
+            }
+
+            var cutoff = GetCurrentSydneyDate().AddDays(-(LiveCharacterSessionTracker.MaxDailyHistoryDays - 1));
+            foreach (var record in records)
+            {
+                if (record is null || string.IsNullOrWhiteSpace(record.LoginName) || string.IsNullOrWhiteSpace(record.CharacterName))
+                {
+                    continue;
+                }
+
+                var entries = record.Entries ?? [];
+                PruneListUnsafe(entries, cutoff);
+                if (entries.Count > 0)
+                {
+                    result[BuildKey(record.LoginName, record.CharacterName)] = entries;
+                }
+            }
         }
         catch (JsonException)
         {
-            return new(StringComparer.OrdinalIgnoreCase);
+            return [];
         }
+
+        return result;
     }
 
     private void Save()
     {
-        this._stateStore?.WriteSection(SectionKey, this._byCharacter, JsonOptions);
+        if (this._stateStore is null)
+        {
+            return;
+        }
+
+        var records = this._byCharacter
+            .Select(pair => new PersistedCharacterHistory(pair.Key.Login, pair.Key.Character, pair.Value))
+            .ToList();
+        this._stateStore.WriteSection(SectionKey, records, JsonOptions);
     }
+
+    private sealed record PersistedCharacterHistory(string LoginName, string CharacterName, List<LiveDailyHistoryEntry> Entries);
 }
 
 /// <summary>
@@ -337,7 +641,19 @@ public sealed class LiveViewConfigStore
     /// <param name="realmKey">Realm key.</param>
     /// <returns>The store instance.</returns>
     public static LiveViewConfigStore ForRealm(string realmKey)
-        => Shared.GetOrAdd(realmKey, key => new LiveViewConfigStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(null, key, SectionKey)));
+    {
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var canonical))
+        {
+            throw new ArgumentException($"Invalid realm key '{realmKey}'.", nameof(realmKey));
+        }
+
+        return Shared.GetOrAdd(canonical, key =>
+        {
+            var basePath = LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests?.Invoke(key)
+                           ?? Path.Combine(AppContext.BaseDirectory, "save", HnmoStateStore.StateFileName);
+            return new LiveViewConfigStore(filePath: null, stateStore: HnmoStateStore.OpenForRealm(basePath, key, SectionKey));
+        });
+    }
 
     /// <summary>Gets the active <see cref="LiveViewConfig"/>.</summary>
     /// <returns>Current configuration snapshot.</returns>
@@ -349,15 +665,16 @@ public sealed class LiveViewConfigStore
         }
     }
 
-    /// <summary>Saves an updated <see cref="LiveViewConfig"/>.</summary>
+    /// <summary>Saves an updated <see cref="LiveViewConfig"/> (clamped to safe bounds).</summary>
     /// <param name="config">New configuration.</param>
     public void Save(LiveViewConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        var normalized = config.Normalized();
         lock (this._stateStore?.SyncRoot ?? this._gate)
         {
-            this._config = config;
-            this._stateStore?.WriteSection(SectionKey, config, JsonOptions);
+            this._config = normalized;
+            this._stateStore?.WriteSection(SectionKey, normalized, JsonOptions);
         }
     }
 
@@ -370,7 +687,7 @@ public sealed class LiveViewConfigStore
 
         try
         {
-            return this._stateStore.ReadSection<LiveViewConfig>(SectionKey, JsonOptions) ?? new LiveViewConfig();
+            return (this._stateStore.ReadSection<LiveViewConfig>(SectionKey, JsonOptions) ?? new LiveViewConfig()).Normalized();
         }
         catch (JsonException)
         {

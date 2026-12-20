@@ -90,14 +90,24 @@ public sealed class OfflineControlsAndSpectatorTests
         Assert.Multiple(() =>
         {
             // Allowed ServerToClient world/animation/movement/drop frames.
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x10), Is.True); // Classic walk (0.75/0.97d)
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x12), Is.True); // Players in scope
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x13), Is.True); // Monsters in scope
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x15), Is.True); // Object moved
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x17), Is.True); // ObjectGotKilled
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x18), Is.True); // Animation
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x19), Is.True); // Skill effect
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x20), Is.True); // Ground drops
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x26), Is.True); // HP update
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x26, 0xFE), Is.True);
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x26, 0xFF), Is.True);
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xD4), Is.True); // Object walked
+
+            // Explicitly blocked or removed opcodes/subcodes.
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x16), Is.False); // ExperienceGained
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0xD8), Is.False); // Nonexistent
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x26, 0xFD), Is.False); // ItemConsumptionFailed
+            Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x26, null), Is.False);
 
             // Explicitly blocked sensitive ServerToClient frames.
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, 0x00), Is.False); // Public chat
@@ -115,6 +125,64 @@ public sealed class OfflineControlsAndSpectatorTests
             // All ClientToServer packets refused even if opcode is allowlisted for ServerToClient.
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ClientToServer, 0x12), Is.False);
             Assert.That(SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ClientToServer, 0x15), Is.False);
+        });
+    }
+
+    /// <summary>Verifies Layer-2 gate refusal, missing login/manager failures, warp error handling, and concurrency lock.</summary>
+    [Test]
+    public async Task ExecuteSafeControl_EnforcesFeatureGateMissingStateWarpErrorsAndConcurrencyLockAsync()
+    {
+        var gated = await OfflinePlayer.ExecuteSafeControlAsync(null, new LiveControlRequest("toggle_pickup"), isFeatureAllowed: () => false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(gated.Accepted, Is.False);
+            Assert.That(gated.StatusCode, Is.EqualTo(403));
+            Assert.That(gated.ErrorCode, Is.EqualTo(LiveErrorCodes.FeatureNotLicensed));
+        });
+
+        var noLoginOffline = new OfflinePlayer(CreateGameContext());
+        var missingLogin = await OfflinePlayer.ExecuteSafeControlAsync(noLoginOffline, new LiveControlRequest("stop_offlevel", Confirm: true));
+        Assert.That(missingLogin.Accepted, Is.False);
+
+        var account = new HNMO.Persistence.BasicModel.Account { LoginName = "hero_acct" };
+        var offline = new OfflinePlayer(CreateGameContext());
+        typeof(Player).GetProperty(nameof(Player.Account))!.SetValue(offline, account);
+
+        var missingMgr = await OfflinePlayer.ExecuteSafeControlAsync(offline, new LiveControlRequest("stop_offlevel", Confirm: true));
+        Assert.That(missingMgr.Accepted, Is.False);
+        Assert.That(missingMgr.StatusCode, Is.EqualTo(503));
+
+        var stopCalled = false;
+        var warpFail = await OfflinePlayer.ExecuteSafeControlAsync(
+            offline,
+            new LiveControlRequest("return_to_town", Confirm: true),
+            warpToSafezoneAsync: _ => throw new InvalidOperationException("no exit gate"),
+            stopOfflineAsync: _ => { stopCalled = true; return Task.CompletedTask; });
+        Assert.Multiple(() =>
+        {
+            Assert.That(warpFail.Accepted, Is.False);
+            Assert.That(warpFail.StatusCode, Is.EqualTo(500));
+            Assert.That(warpFail.ErrorCode, Is.EqualTo("warp_failed"));
+            Assert.That(stopCalled, Is.False);
+        });
+
+        var started = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        var firstTask = OfflinePlayer.ExecuteSafeControlAsync(
+            offline,
+            new LiveControlRequest("stop_offlevel", Confirm: true),
+            stopOfflineAsync: async _ => { started.SetResult(); await release.Task; });
+        await started.Task;
+        var concurrent = await OfflinePlayer.ExecuteSafeControlAsync(offline, new LiveControlRequest("toggle_pickup"));
+        release.SetResult();
+        var firstResult = await firstTask;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstResult.Accepted, Is.True);
+            Assert.That(concurrent.Accepted, Is.False);
+            Assert.That(concurrent.StatusCode, Is.EqualTo(409));
+            Assert.That(concurrent.ErrorCode, Is.EqualTo(LiveErrorCodes.ControlBusy));
         });
     }
 

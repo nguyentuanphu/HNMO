@@ -34,10 +34,19 @@ public class PickupItemAction
     /// <param name="player">The player.</param>
     /// <param name="dropId">The drop identifier.</param>
     public async ValueTask PickupItemAsync(Player player, ushort dropId)
+        => _ = await this.TryPickupItemWithResultAsync(player, dropId).ConfigureAwait(false);
+
+    /// <summary>
+    /// Attempts to pick up a drop and reports whether this player authoritatively claimed it.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="dropId">The drop identifier.</param>
+    /// <returns><see langword="true"/> only when this player picked up the money or item.</returns>
+    public async ValueTask<bool> TryPickupItemWithResultAsync(Player player, ushort dropId)
     {
         if (await PlugIns.Arena.ArenaRules.RefuseAsync(player, PlugIns.Arena.ArenaRules.Action.PickUp).ConfigureAwait(false))
         {
-            return;
+            return false;
         }
 
         if (player.BackupInventory is not null)
@@ -45,7 +54,7 @@ public class PickupItemAction
             // A trade or a crafting window is open: when it's cancelled (or the player disconnects), the
             // inventory is rolled back to the backup, and the picked up item or zen would be lost.
             await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
-            return;
+            return false;
         }
 
         var droppedLocateable = player.CurrentMap?.GetDrop(dropId);
@@ -57,9 +66,10 @@ public class PickupItemAction
                 {
                     LogRefusal(player, droppedMoney, CanPickup(player, droppedMoney) ? "nobody could take the money (maximum money or no eligible party member)" : GetDistanceOrDeathReason(player));
                     await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+                    return false;
                 }
 
-                break;
+                return true;
             case DroppedItem droppedItem:
                 {
                     var (success, stackTarget) = await TryPickupItemAsync(player, droppedItem).ConfigureAwait(false);
@@ -77,19 +87,17 @@ public class PickupItemAction
 
                         PlugIns.ActivityLog.ActivityLogPlugIn.Get(player.GameContext)?.RecordPickup(player, droppedItem.Item, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty, stackTarget);
                         ItemTraceHelper.OnPickedUp(stackTarget is null ? droppedItem.Item : stackTarget, player, player.CurrentMap?.Definition?.Name.ValueInNeutralLanguage ?? string.Empty);
-                    }
-                    else
-                    {
-                        await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+                        return true;
                     }
 
-                    break;
+                    await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
+                    return false;
                 }
 
             default:
                 player.Logger.Log(GetLogLevel(player), "Pickup refused: {Player} at {Map} ({Position}) requested drop {DropId}, which doesn't exist (anymore).", player, player.CurrentMap?.Definition.Name, player.Position, dropId);
                 await player.InvokeViewPlugInAsync<IItemPickUpFailedPlugIn>(p => p.ItemPickUpFailedAsync(ItemPickFailReason.General)).ConfigureAwait(false);
-                break;
+                return false;
         }
     }
 

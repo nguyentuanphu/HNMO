@@ -31,13 +31,13 @@ public static class SpectatorPacketAllowlist
     /// </summary>
     private static readonly HashSet<byte> AllowedServerToClientCodes =
     [
+        0x10, // ObjectWalked075 (Classic 0.75/0.97d walk)
         0x11, // ObjectHit / Damage animation & HP feedback
         0x12, // AddCharactersToScope
         0x13, // AddNpcsToScope / AddMonstersToScope
         0x14, // MapObjectOutOfScope
         0x15, // ObjectMoved / Walk / Run
-        0x16, // ObjectGotKilled
-        0x17, // ObjectDie / Animation
+        0x17, // ObjectGotKilled
         0x18, // ObjectAnimation
         0x19, // MagicEffect / SkillAnimation
         0x1C, // MapChanged / Teleport position
@@ -45,13 +45,19 @@ public static class SpectatorPacketAllowlist
         0x1F, // AddSummonedMonsterToScope
         0x20, // AddItemsToScope (ground drops visible in world)
         0x21, // ItemOutOfScope (ground drop removed)
-        0x25, // ItemTransform / World effect
-        0x26, // UpdateCurrentHealth / MaxHealth (self-observed target only)
+        0x25, // AppearanceChanged
+        0x26, // Health/Shield update (subcodes 0xFE max and 0xFF current only; 0xFD blocked)
         0x27, // UpdateCurrentMana / MaxMana (self-observed target only)
         0x45, // AddTransformationsToScope
         0xD4, // ObjectWalked (Season 6+)
-        0xD7, // ObjectHit / Position sync
-        0xD8, // Effect / Buff visual state
+        0xD7, // ObjectWalked (Korean/Thai instant-move/walk variant)
+    ];
+
+    /// <summary>Allowed subcodes for <c>0x26</c> (Health/Shield); excludes <c>0xFD</c> (ItemConsumptionFailed).</summary>
+    private static readonly HashSet<byte> AllowedHealthSubCodes =
+    [
+        0xFE, // MaximumHealthAndShield / MaximumStatsExtended
+        0xFF, // CurrentHealthAndShield / CurrentStatsExtended
     ];
 
     /// <summary>
@@ -94,6 +100,30 @@ public static class SpectatorPacketAllowlist
         }
 
         return AllowedServerToClientCodes.Contains(packetCode);
+    }
+
+    /// <summary>
+    /// Returns <see langword="true"/> only when the frame is a ServerToClient packet allowed by
+    /// <see cref="AllowedServerToClientCodes"/> and passes subcode filtering (for <c>0x26</c>, only
+    /// <c>0xFE</c> and <c>0xFF</c> are allowed; <c>0xFD</c> and missing subcodes are refused).
+    /// </summary>
+    /// <param name="direction">Packet direction.</param>
+    /// <param name="packetCode">Primary opcode byte.</param>
+    /// <param name="subCode">Optional subcode byte immediately following <paramref name="packetCode"/>.</param>
+    /// <returns><see langword="true"/> if safe to forward to a 3D spectator.</returns>
+    public static bool IsAllowed(SpectatorPacketDirection direction, byte packetCode, byte? subCode)
+    {
+        if (!IsAllowed(direction, packetCode))
+        {
+            return false;
+        }
+
+        if (packetCode == 0x26)
+        {
+            return subCode is { } sc && AllowedHealthSubCodes.Contains(sc);
+        }
+
+        return true;
     }
 
     /// <summary>Returns the read-only set of allowlisted ServerToClient packet codes.</summary>

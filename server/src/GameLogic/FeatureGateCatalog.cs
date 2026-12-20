@@ -241,7 +241,7 @@ public static class FeatureGateCatalog
         return Aliases.TryGetValue(normalized, out var canonical) ? canonical : normalized;
     }
 
-    /// <summary>Returns whether <paramref name="featureId"/> resolves to one of the 47 canonical sub-feature identifiers.</summary>
+    /// <summary>Returns whether <paramref name="featureId"/> resolves to one of the 48 canonical sub-feature identifiers.</summary>
     /// <param name="featureId">Feature identifier or alias.</param>
     /// <returns><c>true</c> if it resolves to a catalog sub-feature; otherwise <c>false</c>.</returns>
     public static bool IsCanonicalSubFeatureId(string? featureId)

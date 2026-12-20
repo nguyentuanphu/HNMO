@@ -115,6 +115,16 @@ public sealed class GoogleSessionAuthTests
             using var cookies = new HttpClientHandler { CookieContainer = new CookieContainer() };
             using var client = new HttpClient(cookies) { BaseAddress = new Uri(app.Urls.Single()) };
 
+            // Missing X-HNMO-Session / Origin must fail closed with 403.
+            using var csrfBlocked = await client.PostAsJsonAsync("/portal/google/session", new { credential = "fake-valid-id-token" });
+            Assert.That(csrfBlocked.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
+            client.DefaultRequestHeaders.Add("X-HNMO-Session", "1");
+            client.DefaultRequestHeaders.Add("Origin", app.Urls.Single());
+
+            var oldToken = portal.Sessions.Create("olduser", "oldpw")!;
+            cookies.CookieContainer.Add(new Uri(app.Urls.Single()), new Cookie(WebsiteSessions.CookieName, oldToken));
+
             using var resp = await client.PostAsJsonAsync("/portal/google/session", new { credential = "fake-valid-id-token" });
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
@@ -122,7 +132,8 @@ public sealed class GoogleSessionAuthTests
             {
                 Assert.That(doc.RootElement.GetProperty("authenticated").GetBoolean(), Is.True);
                 Assert.That(doc.RootElement.GetProperty("authMethod").GetString(), Is.EqualTo("google"));
-                Assert.That(doc.RootElement.GetProperty("loginName").GetString(), Is.EqualTo("google_player"));
+                Assert.That(doc.RootElement.GetProperty("loginName").GetString(), Is.EqualTo("gplayer1"));
+                Assert.That(portal.Sessions.TryGet(oldToken, out _), Is.False, "Previous session cookie must be revoked.");
             });
 
             using var statusResp = await client.GetAsync("/portal/session");
@@ -134,6 +145,11 @@ public sealed class GoogleSessionAuthTests
                 Assert.That(statusDoc.RootElement.GetProperty("authMethod").GetString(), Is.EqualTo("google"));
             });
 
+            // Banned / bot upstream response must return 403 blocked.
+            handler.ByEmailResponse = new(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":"blocked"}""", Encoding.UTF8, "application/json") };
+            using var bannedResp = await client.PostAsJsonAsync("/portal/google/session", new { credential = "fake-valid-id-token" });
+            Assert.That(bannedResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+
             await app.StopAsync();
         }
         finally
@@ -144,6 +160,8 @@ public sealed class GoogleSessionAuthTests
 
     private sealed class GoogleStubHandler : HttpMessageHandler
     {
+        public HttpResponseMessage? ByEmailResponse { get; set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var url = request.RequestUri!.ToString();
@@ -160,7 +178,7 @@ public sealed class GoogleSessionAuthTests
 
             if (url.Contains("api/accounts/by-email", StringComparison.OrdinalIgnoreCase))
             {
-                return Task.FromResult(Json("""{"loginName":"google_player"}"""));
+                return Task.FromResult(this.ByEmailResponse ?? Json("""{"loginName":"gplayer1"}"""));
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));

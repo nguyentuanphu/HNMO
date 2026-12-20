@@ -8,6 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
+using System.Threading.Channels;
+using HNMO.GameLogic;
 using HNMO.Interfaces;
 
 /// <summary>
@@ -25,8 +27,20 @@ public sealed record SpectatorJoinResult(bool Accepted, SpectatorSession? Sessio
 /// </summary>
 public sealed class SpectatorSession : IDisposable
 {
+    /// <summary>Maximum queued outbound binary frames buffered per spectator before oldest frames are dropped.</summary>
+    public const int OutboundQueueCapacity = 64;
+
     private readonly Action<SpectatorSession> _onDispose;
     private readonly Action<ReadOnlyMemory<byte>>? _sink;
+    private readonly Func<bool> _isFeatureAllowed;
+    private readonly Channel<ReadOnlyMemory<byte>> _outboundChannel = Channel.CreateBounded<ReadOnlyMemory<byte>>(
+        new BoundedChannelOptions(OutboundQueueCapacity)
+        {
+            FullMode = BoundedChannelFullMode.DropOldest,
+            SingleReader = true,
+            SingleWriter = false,
+        });
+
     private int _disposed;
 
     internal SpectatorSession(
@@ -37,7 +51,8 @@ public sealed class SpectatorSession : IDisposable
         DateTimeOffset startedUtc,
         DateTimeOffset expiresUtc,
         Action<ReadOnlyMemory<byte>>? sink,
-        Action<SpectatorSession> onDispose)
+        Action<SpectatorSession> onDispose,
+        Func<bool> isFeatureAllowed)
     {
         this.SessionId = sessionId;
         this.RealmKey = realmKey;
@@ -47,7 +62,11 @@ public sealed class SpectatorSession : IDisposable
         this.ExpiresUtc = expiresUtc;
         this._sink = sink;
         this._onDispose = onDispose;
+        this._isFeatureAllowed = isFeatureAllowed;
     }
+
+    /// <summary>Gets the bounded outbound frame channel reader for asynchronous transport consumers.</summary>
+    public ChannelReader<ReadOnlyMemory<byte>> OutboundFrames => this._outboundChannel.Reader;
 
     /// <summary>Gets the unique opaque session identifier.</summary>
     public string SessionId { get; }
@@ -86,22 +105,37 @@ public sealed class SpectatorSession : IDisposable
     /// <returns><see langword="true"/> if the frame passed the allowlist and was forwarded; otherwise <see langword="false"/>.</returns>
     public bool TrySendServerFrame(ReadOnlyMemory<byte> frame, DateTimeOffset? nowUtc = null)
     {
-        if (this.IsClosed || this.IsExpired(nowUtc ?? DateTimeOffset.UtcNow))
+        if (this.IsClosed || this.IsExpired(nowUtc ?? DateTimeOffset.UtcNow) || !this._isFeatureAllowed())
         {
             return false;
         }
 
-        if (!SpectatorSessionManager.TryExtractPacketCode(frame.Span, out var packetCode))
+        if (!SpectatorSessionManager.TryExtractPacketHeader(frame.Span, out var packetCode, out var subCode))
         {
             return false;
         }
 
-        if (!SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, packetCode))
+        if (!SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, packetCode, subCode))
         {
             return false;
         }
 
-        this._sink?.Invoke(frame);
+        var copy = frame.ToArray();
+        this._outboundChannel.Writer.TryWrite(copy);
+
+        if (this._sink is { } sink)
+        {
+            try
+            {
+                sink(copy);
+            }
+            catch
+            {
+                this.Dispose();
+                return false;
+            }
+        }
+
         return true;
     }
 
@@ -110,6 +144,7 @@ public sealed class SpectatorSession : IDisposable
     {
         if (Interlocked.Exchange(ref this._disposed, 1) == 0)
         {
+            this._outboundChannel.Writer.TryComplete();
             this._onDispose(this);
         }
     }
@@ -123,8 +158,11 @@ public sealed class SpectatorSessionManager
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, SpectatorSession> _sessions = new(StringComparer.Ordinal);
+    private readonly Func<LiveViewConfig>? _configProvider;
+    private readonly Func<bool> _isFeatureAllowed;
     private readonly int _maxPerCharacter;
     private readonly int _maxPerRealm;
+    private readonly int _maxPerAccount;
     private readonly TimeSpan _maxDuration;
 
     /// <summary>
@@ -133,16 +171,26 @@ public sealed class SpectatorSessionManager
     /// <param name="maxPerCharacter">Maximum simultaneous spectators per character (default 2).</param>
     /// <param name="maxPerRealm">Maximum simultaneous spectators per realm (default 50).</param>
     /// <param name="maxDuration">Maximum duration of one spectator session (default 10 minutes).</param>
+    /// <param name="maxPerAccount">Maximum simultaneous spectators per account per realm (default 2).</param>
+    /// <param name="configProvider">Optional live host configuration provider (<see cref="LiveViewConfig"/>).</param>
+    /// <param name="isFeatureAllowed">Optional Layer-2 Hub feature gate predicate (defaults to <c>ultimate-autoplay:live-view</c>).</param>
     public SpectatorSessionManager(
         int maxPerCharacter = LiveViewConfig.DefaultMaxSpectatorsPerCharacter,
         int maxPerRealm = LiveViewConfig.DefaultMaxSpectatorsPerRealm,
-        TimeSpan? maxDuration = null)
+        TimeSpan? maxDuration = null,
+        int maxPerAccount = LiveCharacterViewLimits.MaxStreamsPerAccount,
+        Func<LiveViewConfig>? configProvider = null,
+        Func<bool>? isFeatureAllowed = null)
     {
         this._maxPerCharacter = Math.Clamp(maxPerCharacter, 1, 2);
-        this._maxPerRealm = Math.Max(1, maxPerRealm);
+        this._maxPerRealm = Math.Clamp(maxPerRealm, 1, LiveViewConfig.MaxAllowedSpectatorsPerRealm);
+        this._maxPerAccount = Math.Clamp(maxPerAccount, 1, LiveCharacterViewLimits.MaxStreamsPerAccount);
+        var defaultDuration = TimeSpan.FromSeconds(LiveViewConfig.DefaultSpectatorMaxDurationSeconds);
         this._maxDuration = maxDuration is { } d && d > TimeSpan.Zero
-            ? d
-            : TimeSpan.FromSeconds(LiveViewConfig.DefaultSpectatorMaxDurationSeconds);
+            ? TimeSpan.FromSeconds(Math.Clamp(d.TotalSeconds, LiveViewConfig.MinSpectatorDurationSeconds, LiveViewConfig.MaxSpectatorDurationSeconds))
+            : defaultDuration;
+        this._configProvider = configProvider;
+        this._isFeatureAllowed = isFeatureAllowed ?? (static () => HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view"));
     }
 
     /// <summary>Gets the configured per-character spectator cap (1–2).</summary>
@@ -151,19 +199,34 @@ public sealed class SpectatorSessionManager
     /// <summary>Gets the configured per-realm spectator cap.</summary>
     public int MaxPerRealm => this._maxPerRealm;
 
+    /// <summary>Gets the configured per-account spectator cap per realm.</summary>
+    public int MaxPerAccount => this._maxPerAccount;
+
     /// <summary>Gets the configured maximum duration per session.</summary>
     public TimeSpan MaxDuration => this._maxDuration;
 
     /// <summary>
-    /// Extracts the primary MU Online opcode byte from a framed packet header.
-    /// Supports <c>0xC1</c>/<c>0xC3</c> (code at index 2) and <c>0xC2</c>/<c>0xC4</c> (code at index 3).
+    /// Extracts the primary MU Online opcode byte from a single exact plaintext framed packet.
+    /// Rejects encrypted <c>0xC3</c>/<c>0xC4</c> headers and any frame whose byte length does not equal its declared length.
     /// </summary>
     /// <param name="frame">Raw packet bytes.</param>
     /// <param name="packetCode">Extracted primary opcode byte.</param>
-    /// <returns><see langword="true"/> when a valid header was found.</returns>
+    /// <returns><see langword="true"/> when a single valid plaintext <c>0xC1</c>/<c>0xC2</c> frame was found.</returns>
     public static bool TryExtractPacketCode(ReadOnlySpan<byte> frame, out byte packetCode)
+        => TryExtractPacketHeader(frame, out packetCode, out _);
+
+    /// <summary>
+    /// Extracts the primary opcode and optional subcode from a single exact plaintext <c>0xC1</c>/<c>0xC2</c> frame.
+    /// Rejects encrypted <c>0xC3</c>/<c>0xC4</c> headers and truncated/coalesced buffers.
+    /// </summary>
+    /// <param name="frame">Raw packet bytes.</param>
+    /// <param name="packetCode">Extracted primary opcode byte.</param>
+    /// <param name="subCode">Extracted subcode byte when present.</param>
+    /// <returns><see langword="true"/> when a single valid plaintext <c>0xC1</c>/<c>0xC2</c> frame was found.</returns>
+    public static bool TryExtractPacketHeader(ReadOnlySpan<byte> frame, out byte packetCode, out byte? subCode)
     {
         packetCode = 0;
+        subCode = null;
         if (frame.Length < 3)
         {
             return false;
@@ -172,18 +235,44 @@ public sealed class SpectatorSessionManager
         switch (frame[0])
         {
             case 0xC1:
-            case 0xC3:
-                packetCode = frame[2];
-                return true;
-            case 0xC2:
-            case 0xC4:
-                if (frame.Length < 4)
                 {
-                    return false;
+                    var declaredLength = frame[1];
+                    if (declaredLength < 3 || frame.Length != declaredLength)
+                    {
+                        return false;
+                    }
+
+                    packetCode = frame[2];
+                    if (frame.Length >= 4)
+                    {
+                        subCode = frame[3];
+                    }
+
+                    return true;
                 }
 
-                packetCode = frame[3];
-                return true;
+            case 0xC2:
+                {
+                    if (frame.Length < 4)
+                    {
+                        return false;
+                    }
+
+                    var declaredLength = (frame[1] << 8) | frame[2];
+                    if (declaredLength < 4 || frame.Length != declaredLength)
+                    {
+                        return false;
+                    }
+
+                    packetCode = frame[3];
+                    if (frame.Length >= 5)
+                    {
+                        subCode = frame[4];
+                    }
+
+                    return true;
+                }
+
             default:
                 return false;
         }
@@ -205,32 +294,63 @@ public sealed class SpectatorSessionManager
         Action<ReadOnlyMemory<byte>>? sink = null,
         DateTimeOffset? nowUtc = null)
     {
-        if (string.IsNullOrWhiteSpace(realmKey) || string.IsNullOrWhiteSpace(loginName) || string.IsNullOrWhiteSpace(characterName))
+        if (!this._isFeatureAllowed())
+        {
+            return new SpectatorJoinResult(false, null, LiveErrorCodes.FeatureNotLicensed);
+        }
+
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
         {
             return new SpectatorJoinResult(false, null, LiveErrorCodes.InvalidRequest);
         }
+
+        var normalizedLogin = loginName?.Trim() ?? string.Empty;
+        var normalizedCharacter = characterName?.Trim() ?? string.Empty;
+        if (normalizedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
+            || normalizedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            return new SpectatorJoinResult(false, null, LiveErrorCodes.InvalidRequest);
+        }
+
+        var cfg = this._configProvider?.Invoke()?.Normalized();
+        if (cfg is { Enabled: false })
+        {
+            return new SpectatorJoinResult(false, null, LiveErrorCodes.LiveViewDisabled);
+        }
+
+        var maxPerRealm = cfg?.MaxSpectatorsPerRealm ?? this._maxPerRealm;
+        var maxPerChar = cfg?.MaxSpectatorsPerCharacter ?? this._maxPerCharacter;
+        var maxDuration = cfg is not null ? TimeSpan.FromSeconds(cfg.SpectatorMaxDurationSeconds) : this._maxDuration;
 
         var now = nowUtc ?? DateTimeOffset.UtcNow;
         lock (this._gate)
         {
             this.PruneExpiredUnsafe(now);
 
-            var realmCount = this._sessions.Values.Count(s => string.Equals(s.RealmKey, realmKey, StringComparison.OrdinalIgnoreCase));
-            if (realmCount >= this._maxPerRealm)
+            var realmCount = this._sessions.Values.Count(s => string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase));
+            if (realmCount >= maxPerRealm)
+            {
+                return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
+            }
+
+            var accountCount = this._sessions.Values.Count(s =>
+                string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(s.LoginName, normalizedLogin, StringComparison.OrdinalIgnoreCase));
+            if (accountCount >= this._maxPerAccount)
             {
                 return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
             }
 
             var charCount = this._sessions.Values.Count(s =>
-                string.Equals(s.RealmKey, realmKey, StringComparison.OrdinalIgnoreCase)
-                && string.Equals(s.CharacterName, characterName, StringComparison.OrdinalIgnoreCase));
-            if (charCount >= this._maxPerCharacter)
+                string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(s.CharacterName, normalizedCharacter, StringComparison.OrdinalIgnoreCase));
+            if (charCount >= maxPerChar)
             {
                 return new SpectatorJoinResult(false, null, LiveErrorCodes.SpectatorLimitReached);
             }
 
             var id = Guid.NewGuid().ToString("N");
-            var session = new SpectatorSession(id, realmKey, loginName, characterName, now, now + this._maxDuration, sink, this.Remove);
+            var session = new SpectatorSession(id, normalizedRealm, normalizedLogin, normalizedCharacter, now, now + maxDuration, sink, this.Remove, this._isFeatureAllowed);
             this._sessions[id] = session;
             return new SpectatorJoinResult(true, session, null);
         }
@@ -247,8 +367,24 @@ public sealed class SpectatorSessionManager
     /// <returns>Number of spectators that received the frame.</returns>
     public int BroadcastServerFrame(string realmKey, string characterName, ReadOnlyMemory<byte> frame, DateTimeOffset? nowUtc = null)
     {
-        if (!TryExtractPacketCode(frame.Span, out var code)
-            || !SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, code))
+        if (!this._isFeatureAllowed())
+        {
+            return 0;
+        }
+
+        if (!LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var normalizedRealm))
+        {
+            return 0;
+        }
+
+        var normalizedCharacter = characterName?.Trim() ?? string.Empty;
+        if (normalizedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            return 0;
+        }
+
+        if (!TryExtractPacketHeader(frame.Span, out var code, out var subCode)
+            || !SpectatorPacketAllowlist.IsAllowed(SpectatorPacketDirection.ServerToClient, code, subCode))
         {
             return 0;
         }
@@ -259,8 +395,8 @@ public sealed class SpectatorSessionManager
         {
             this.PruneExpiredUnsafe(now);
             targets = this._sessions.Values
-                .Where(s => string.Equals(s.RealmKey, realmKey, StringComparison.OrdinalIgnoreCase)
-                    && string.Equals(s.CharacterName, characterName, StringComparison.OrdinalIgnoreCase))
+                .Where(s => string.Equals(s.RealmKey, normalizedRealm, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(s.CharacterName, normalizedCharacter, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
 

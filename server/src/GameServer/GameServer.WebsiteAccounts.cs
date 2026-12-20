@@ -32,6 +32,12 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
     /// <inheritdoc />
     public ValueTask<LiveCharacterStateReply?> GetLiveCharacterStateAsync(string loginName, string characterName, string realmKey, CancellationToken cancellationToken)
     {
+        if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view")
+            || !LiveCharacterViewLimits.TryNormalizeCanonicalRealm(realmKey, out var effectiveRealm))
+        {
+            return ValueTask.FromResult<LiveCharacterStateReply?>(null);
+        }
+
         var player = this.FindOwnedPlayerIncludingOffline(loginName, characterName);
         if (player?.SelectedCharacter is not { } character)
         {
@@ -63,11 +69,8 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
             ?? (0L, 0.0, 0L, 0L, 0, 0, (int?)null, false);
 
         var bagItems = player.Inventory?.Items ?? [];
-        var effectiveRealm = HnmoSeasonInstance.AllSeasons.Any(s => string.Equals(s.Key, realmKey, StringComparison.OrdinalIgnoreCase))
-            ? HnmoSeasonInstance.Parse(realmKey)
-            : HnmoSeasonInstance.Current;
         var bag = LiveItemSnapshotBuilder.BuildBagSnapshot(bagItems, effectiveRealm);
-        var vipLevel = ResolveVipLevel(this._gameContext, player, loginName);
+        var vipLevel = ResolveVipLevel(this._gameContext, player, loginName.Trim());
 
         var state = new LiveCharacterState(
             CharacterName: character.Name,
@@ -102,6 +105,11 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
     /// <inheritdoc />
     public ValueTask<LiveMinimapSnapshot?> GetLiveMinimapAsync(string loginName, string characterName, CancellationToken cancellationToken)
     {
+        if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view"))
+        {
+            return ValueTask.FromResult<LiveMinimapSnapshot?>(null);
+        }
+
         var player = this.FindOwnedPlayerIncludingOffline(loginName, characterName);
         if (player?.CurrentMap is not { } map)
         {
@@ -115,6 +123,11 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
         var range = this._gameContext.Configuration.InfoRange;
         foreach (var obj in map.GetAttackablesInRange(player.Position, range))
         {
+            if (markers.Count >= LiveCharacterViewLimits.MaxMinimapMarkers)
+            {
+                break;
+            }
+
             if (obj is Player otherPlayer)
             {
                 if (otherPlayer == player || otherPlayer.IsInvisible)
@@ -132,6 +145,11 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
 
         foreach (var drop in map.GetDropsInRange(player.Position, range))
         {
+            if (markers.Count >= LiveCharacterViewLimits.MaxMinimapMarkers)
+            {
+                break;
+            }
+
             if (drop is DroppedItem di && di.Item is { } item)
             {
                 markers.Add(new LiveMinimapMarker("drop", di.Position.X, di.Position.Y, item.Definition?.Name.Value));
@@ -150,6 +168,11 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<LiveLootEntry>?> GetLiveLootAsync(string loginName, string characterName, string filter, int limit, CancellationToken cancellationToken)
     {
+        if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:live-view"))
+        {
+            return ValueTask.FromResult<IReadOnlyList<LiveLootEntry>?>(null);
+        }
+
         var player = this.FindOwnedPlayerIncludingOffline(loginName, characterName);
         if (player is null)
         {
@@ -172,26 +195,63 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
             request,
             warpToSafezoneAsync: async offline =>
             {
-                if (offline.CurrentMap?.Definition is { } mapDef
-                    && mapDef.ExitGates.OrderByDescending(g => g.IsSpawnGate).FirstOrDefault() is { } gate)
+                if (offline.CurrentMap?.Definition is not { } mapDef
+                    || mapDef.ExitGates.OrderByDescending(g => g.IsSpawnGate).FirstOrDefault() is not { } gate)
                 {
-                    await offline.WarpToAsync(gate).ConfigureAwait(false);
+                    throw new InvalidOperationException("No exit gate available for the current map.");
                 }
-            }).ConfigureAwait(false);
 
+                await offline.WarpToAsync(gate).ConfigureAwait(false);
+            },
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        var safeAction = SanitizeActionForLog(request.Action);
         if (result.Accepted)
         {
             this._logger.LogInformation(
                 "Live control {Action} executed for account {LoginName} character {CharacterName} (stopped={Stopped}, pickupEnabled={PickupEnabled}).",
-                request.Action,
+                safeAction,
                 loginName,
                 characterName,
                 result.Stopped,
                 result.PickupEnabled);
         }
+        else
+        {
+            this._logger.LogWarning(
+                "Live control {Action} rejected for account {LoginName} character {CharacterName} (status={StatusCode}, error={ErrorCode}).",
+                safeAction,
+                loginName,
+                characterName,
+                result.StatusCode,
+                result.ErrorCode);
+        }
 
         return result;
     }
+
+    private static string SanitizeActionForLog(string? action)
+    {
+        if (string.IsNullOrWhiteSpace(action))
+        {
+            return "<empty>";
+        }
+
+        var trimmed = action.Trim();
+        var maxLen = Math.Min(trimmed.Length, 32);
+        return string.Create(maxLen, trimmed, static (span, src) =>
+        {
+            for (var i = 0; i < span.Length; i++)
+            {
+                var c = src[i];
+                span[i] = char.IsControl(c) ? '_' : c;
+            }
+        });
+    }
+
+    private static bool IsEligibleAccount(Player player)
+        => player.Account is { IsBot: false } account
+           && account.State is not (HNMO.DataModel.Entities.AccountState.Banned or HNMO.DataModel.Entities.AccountState.TemporarilyBanned);
 
     private static int ResolveVipLevel(IGameContext gameContext, Player player, string loginName)
     {
@@ -206,16 +266,27 @@ public sealed partial class GameServer : IWebsiteAccountGameServer
 
     private Player? FindOwnedPlayerIncludingOffline(string loginName, string characterName)
     {
+        var trimmedLogin = loginName?.Trim() ?? string.Empty;
+        var trimmedCharacter = characterName?.Trim() ?? string.Empty;
+        if (trimmedLogin.Length is 0 or > LiveCharacterViewLimits.MaxLoginNameLength
+            || trimmedCharacter.Length is 0 or > LiveCharacterViewLimits.MaxCharacterNameLength)
+        {
+            return null;
+        }
+
         // Note: GameServerAdministration.IsAvailable filters out OfflinePlayer; query OfflinePlayerManager directly.
-        if (this._gameContext.OfflinePlayerManager?.TryGetPlayer(loginName, out var offline) == true
+        if (this._gameContext.OfflinePlayerManager?.TryGetPlayer(trimmedLogin, out var offline) == true
             && offline is not null
-            && string.Equals(offline.SelectedCharacter?.Name, characterName, StringComparison.OrdinalIgnoreCase))
+            && IsEligibleAccount(offline)
+            && string.Equals(offline.SelectedCharacter?.Name, trimmedCharacter, StringComparison.OrdinalIgnoreCase))
         {
             return offline;
         }
 
-        var online = this._gameContext.GetPlayerByCharacterName(characterName);
-        if (online is not null && string.Equals(online.Account?.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+        var online = this._gameContext.GetPlayerByCharacterName(trimmedCharacter);
+        if (online is not null
+            && IsEligibleAccount(online)
+            && string.Equals(online.Account?.LoginName, trimmedLogin, StringComparison.OrdinalIgnoreCase))
         {
             return online;
         }

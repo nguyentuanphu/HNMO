@@ -106,18 +106,21 @@ public sealed class ItemPickupHandler
             {
                 var moneyAmount = drop is DroppedMoney dm ? dm.Amount : 0;
                 var pickedItem = drop is DroppedItem di ? di.Item : null;
-                await PickupAction.PickupItemAsync(this._player, drop.Id).ConfigureAwait(false);
-                if (ReferenceEquals(map.GetDrop(drop.Id), drop))
+                var pickedUp = await PickupAction.TryPickupItemWithResultAsync(this._player, drop.Id).ConfigureAwait(false);
+                if (pickedUp)
+                {
+                    if (moneyAmount > 0)
+                    {
+                        this._player.LiveSessionTracker.RecordZenGained(moneyAmount, now);
+                    }
+                    else if (pickedItem is not null)
+                    {
+                        this._player.LiveSessionTracker.RecordLoot(LiveItemSnapshotBuilder.FromItem(pickedItem, HNMO.Interfaces.HnmoSeasonInstance.Current, slot: -1), now);
+                    }
+                }
+                else if (ReferenceEquals(map.GetDrop(drop.Id), drop))
                 {
                     this._ignoredDrops[drop.Id] = now + IgnoreDuration;
-                }
-                else if (moneyAmount > 0)
-                {
-                    this._player.LiveSessionTracker.RecordZenGained(moneyAmount, now);
-                }
-                else if (pickedItem is not null)
-                {
-                    this._player.LiveSessionTracker.RecordLoot(LiveItemSnapshotBuilder.FromItem(pickedItem, HNMO.Interfaces.HnmoSeasonInstance.Current, slot: -1), now);
                 }
             }
             else if (distance < nearestDistance)

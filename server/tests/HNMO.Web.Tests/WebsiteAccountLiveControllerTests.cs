@@ -11,13 +11,17 @@ using System.Net;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
 using HNMO.GameLogic.Offline;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using NUnit.Framework;
 
 /// <summary>
@@ -44,7 +48,7 @@ public sealed class WebsiteAccountLiveControllerTests
 
         Assert.That(obj, Is.Not.Null);
         Assert.That(obj!.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(ReadJsonProperty(obj.Value!, "error"), Is.EqualTo("google_signin_required"));
+        Assert.That(ReadJsonProperty(obj.Value!, "error"), Is.EqualTo(LiveErrorCodes.GoogleAuthRequired));
     }
 
     /// <summary>Verifies disabled host config refuses access with 403 live_view_disabled.</summary>
@@ -74,7 +78,7 @@ public sealed class WebsiteAccountLiveControllerTests
         var blocked = await controller.StateAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")) as ObjectResult;
         Assert.That(blocked, Is.Not.Null);
         Assert.That(blocked!.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
-        Assert.That(ReadJsonProperty(blocked.Value!, "error"), Is.EqualTo("vip_required"));
+        Assert.That(ReadJsonProperty(blocked.Value!, "error"), Is.EqualTo(LiveErrorCodes.VipTierRequired));
         Assert.That(ReadJsonInt(blocked.Value!, "requiredVipLevel"), Is.EqualTo(1));
         Assert.That(ReadJsonInt(blocked.Value!, "currentVipLevel"), Is.EqualTo(0));
 
@@ -138,7 +142,88 @@ public sealed class WebsiteAccountLiveControllerTests
         var second = await controller.ControlAsync(new WebsiteLiveControlRequest("alice", null, "Hero", "toggle_pickup", Confirm: false, PickupEnabled: true)) as ObjectResult;
         Assert.That(second, Is.Not.Null);
         Assert.That(second!.StatusCode, Is.EqualTo(StatusCodes.Status429TooManyRequests));
-        Assert.That(ReadJsonProperty(second.Value!, "error"), Is.EqualTo("rate_limited"));
+        Assert.That(ReadJsonProperty(second.Value!, "error"), Is.EqualTo(LiveErrorCodes.RateLimited));
+    }
+
+    /// <summary>Verifies loot filter validation, control pre-rate-limit validation, length bounds, optional unsubscribe character, and watchLive authorization.</summary>
+    [Test]
+    public async Task LiveController_ValidatesFiltersActionsLengthsAndWatchLiveVipAsync()
+    {
+        var server = new FakeLiveServer("s6", "alice", "Hero", mode: "offlevel", vipLevel: 1);
+        var cfgStore = new LiveViewConfigStore();
+        cfgStore.Save(new LiveViewConfig { WatchLiveVipTier = 2 });
+        var alertStore = new LiveAlertSubscriptionStore();
+        var controller = CreateController(server, cfgStore: cfgStore, alertStore: alertStore);
+
+        var badFilter = await controller.LootAsync(new WebsiteLiveQueryRequest("alice", null, "Hero", Filter: "bogus")) as ObjectResult;
+        Assert.That(badFilter!.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+        Assert.That(ReadJsonProperty(badFilter.Value!, "error"), Is.EqualTo(LiveErrorCodes.InvalidRequest));
+
+        var tooLong = await controller.ControlAsync(new WebsiteLiveControlRequest("alice", null, "VeryLongName", "toggle_pickup")) as ObjectResult;
+        Assert.That(tooLong!.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+
+        // Invalid action and missing confirm must NOT consume the rate limit.
+        var badAction = await controller.ControlAsync(new WebsiteLiveControlRequest("alice", null, "Hero", "drop_all")) as ObjectResult;
+        Assert.That(badAction!.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+        var noConfirm = await controller.ControlAsync(new WebsiteLiveControlRequest("alice", null, "Hero", "stop_offlevel", Confirm: false)) as ObjectResult;
+        Assert.That(noConfirm!.StatusCode, Is.EqualTo(StatusCodes.Status400BadRequest));
+        var validControl = await controller.ControlAsync(new WebsiteLiveControlRequest("alice", null, "Hero", "toggle_pickup", PickupEnabled: false)) as OkObjectResult;
+        Assert.That(validControl!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+        var watchDenied = await controller.SpectateAuthorizeAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")) as ObjectResult;
+        Assert.That(watchDenied!.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        Assert.That(ReadJsonProperty(watchDenied.Value!, "error"), Is.EqualTo(LiveErrorCodes.VipTierRequired));
+
+        cfgStore.Save(new LiveViewConfig { WatchLiveVipTier = 1 });
+        var watchOk = await controller.SpectateAuthorizeAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")) as OkObjectResult;
+        Assert.That(watchOk!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+        var unsub = controller.AlertsUnsubscribe(new WebsiteLiveAlertRequest("alice", null, null, "https://fcm.googleapis.com/fcm/send/x")) as OkObjectResult;
+        Assert.That(unsub!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+    }
+
+    /// <summary>Verifies <c>history</c> and <c>alerts/subscribe</c> allow persisted owned characters when offline and reject banned/bot accounts.</summary>
+    [Test]
+    public async Task HistoryAndAlertsSubscribe_AllowPersistedOwnershipAndRejectBannedOrBotAsync()
+    {
+        var server = new FakeLiveServer("s6", "other", "Other", mode: "offlevel", vipLevel: 2);
+        var cfgStore = new LiveViewConfigStore();
+        cfgStore.Save(new LiveViewConfig { StatsLootVipTier = 0, PushVipTier = 0 });
+        var aliceAcct = new HNMO.Persistence.BasicModel.Account
+        {
+            LoginName = "alice",
+            State = AccountState.Normal,
+            IsBot = false,
+            Characters = { new HNMO.Persistence.BasicModel.Character { Name = "Hero" } },
+        };
+        var bannedAcct = new HNMO.Persistence.BasicModel.Account
+        {
+            LoginName = "banned1",
+            State = AccountState.TemporarilyBanned,
+            IsBot = false,
+            Characters = { new HNMO.Persistence.BasicModel.Character { Name = "BanHero" } },
+        };
+        var playerCtx = new Mock<IPlayerContext>();
+        playerCtx.Setup(c => c.GetAccountByLoginNameAsync("alice", It.IsAny<CancellationToken>())).ReturnsAsync(aliceAcct);
+        playerCtx.Setup(c => c.GetAccountByLoginNameAsync("banned1", It.IsAny<CancellationToken>())).ReturnsAsync(bannedAcct);
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewPlayerContext(It.IsAny<GameConfiguration>())).Returns(playerCtx.Object);
+        var configs = new Mock<IDataSource<GameConfiguration>>();
+        configs.Setup(c => c.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(new HNMO.Persistence.BasicModel.GameConfiguration());
+
+        var controller = CreateController(server, cfgStore: cfgStore, persistence: persistence.Object, configurations: configs.Object);
+        var histOk = await controller.HistoryAsync(new WebsiteLiveQueryRequest("alice", null, "Hero")) as OkObjectResult;
+        Assert.That(histOk!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+        var p256Bytes = new byte[65];
+        p256Bytes[0] = 0x04;
+        var p256 = Convert.ToBase64String(p256Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var auth = Convert.ToBase64String(new byte[16]).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var subOk = await controller.AlertsSubscribeAsync(new WebsiteLiveAlertRequest("alice", null, "Hero", "https://fcm.googleapis.com/fcm/send/off-1", p256, auth, "en", ["Died"])) as OkObjectResult;
+        Assert.That(subOk!.StatusCode, Is.EqualTo(StatusCodes.Status200OK));
+
+        var bannedHist = await controller.HistoryAsync(new WebsiteLiveQueryRequest("banned1", null, "BanHero")) as ObjectResult;
+        Assert.That(bannedHist!.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
     }
 
     /// <summary>Verifies real-artwork metadata matches each owning realm (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</summary>
@@ -187,15 +272,20 @@ public sealed class WebsiteAccountLiveControllerTests
     private static WebsiteAccountLiveController CreateController(
         FakeLiveServer server,
         string? authMethod = "google",
-        LiveViewConfigStore? cfgStore = null)
+        LiveViewConfigStore? cfgStore = null,
+        LiveAlertSubscriptionStore? alertStore = null,
+        IPersistenceContextProvider? persistence = null,
+        IDataSource<GameConfiguration>? configurations = null)
     {
         var provider = new FakeServerProvider(server);
         var controller = new WebsiteAccountLiveController(
             provider,
             NullLogger<WebsiteAccountLiveController>.Instance,
             cfgStore ?? new LiveViewConfigStore(),
-            new LiveAlertSubscriptionStore(),
-            new LiveDailyHistoryStore());
+            alertStore ?? new LiveAlertSubscriptionStore(),
+            new LiveDailyHistoryStore(),
+            persistence,
+            configurations);
 
         var http = new DefaultHttpContext();
         http.Connection.RemoteIpAddress = IPAddress.Loopback;

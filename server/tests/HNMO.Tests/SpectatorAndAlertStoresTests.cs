@@ -6,8 +6,10 @@ namespace HNMO.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using HNMO.GameLogic.Offline;
+using HNMO.GameLogic.PlugIns;
 using HNMO.GameServer;
 using HNMO.Interfaces;
 using NUnit.Framework;
@@ -115,6 +117,8 @@ public sealed class SpectatorAndAlertStoresTests
     {
         var store = new LiveAlertSubscriptionStore();
         var allEight = Enum.GetNames<LiveAlertEventType>();
+        var p256 = ValidP256dh();
+        var auth = ValidAuth();
         Assert.That(allEight, Has.Length.EqualTo(8));
         Assert.That(LiveAlertSubscriptionStore.AllowedEventNames, Is.EquivalentTo(allEight));
 
@@ -124,16 +128,18 @@ public sealed class SpectatorAndAlertStoresTests
             "https://127.0.0.1/push",
             "https://localhost/push",
             "https://evil.example/steal",
+            "https://user:pass@fcm.googleapis.com/fcm/send/userinfo",
+            "https://fcm.googleapis.com/fcm/send/" + new string('a', 1050),
         };
         foreach (var bad in badEndpoints)
         {
-            var sub = new LiveAlertSubscription("alice", "s6", "Hero", bad, "p256", "auth", "en", allEight, DateTimeOffset.UtcNow);
+            var sub = new LiveAlertSubscription("alice", "s6", "Hero", bad, p256, auth, "en", allEight, DateTimeOffset.UtcNow);
             Assert.That(store.TrySubscribe(sub, out var error), Is.False, $"Endpoint {bad} must be rejected.");
-            Assert.That(error, Is.EqualTo("invalid_push_endpoint"));
+            Assert.That(error, Is.EqualTo(LiveErrorCodes.InvalidPushEndpoint));
         }
 
         const string validEndpoint = "https://fcm.googleapis.com/fcm/send/valid-token-123";
-        var aliceSub = new LiveAlertSubscription("alice", "s6", "Hero", validEndpoint, "p256key", "authkey", "vi", allEight, DateTimeOffset.UtcNow);
+        var aliceSub = new LiveAlertSubscription("alice", "s6", "Hero", validEndpoint, p256, auth, "vi", allEight, DateTimeOffset.UtcNow);
         Assert.That(store.TrySubscribe(aliceSub, out var okErr), Is.True);
         Assert.That(okErr, Is.Null);
 
@@ -151,22 +157,191 @@ public sealed class SpectatorAndAlertStoresTests
         Assert.That(store.ListForAccount("alice"), Is.Empty);
     }
 
-    /// <summary>Verifies daily history prunes cleanly to 30 Sydney-calendar days.</summary>
+    /// <summary>Verifies <see cref="LiveAlertSubscriptionStore"/> enforces Base64URL keys, event validation, per-account cap, TTL, and feature gate.</summary>
+    [Test]
+    public void AlertSubscriptionStore_ValidatesKeysEventsPerAccountCapTtlAndFeatureGate()
+    {
+        var p256 = ValidP256dh();
+        var auth = ValidAuth();
+        const string endpoint = "https://fcm.googleapis.com/fcm/send/tok-cap";
+
+        var gatedStore = new LiveAlertSubscriptionStore(isFeatureAllowed: () => false);
+        Assert.That(gatedStore.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", endpoint, p256, auth, "en", [], DateTimeOffset.UtcNow), out var gateErr), Is.False);
+        Assert.That(gateErr, Is.EqualTo(LiveErrorCodes.FeatureNotLicensed));
+
+        var store = new LiveAlertSubscriptionStore();
+        Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", endpoint, "bad+key=", auth, "en", [], DateTimeOffset.UtcNow), out var keyErr), Is.False);
+        Assert.That(keyErr, Is.EqualTo(LiveErrorCodes.InvalidRequest));
+        Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", endpoint, p256, "short", "en", [], DateTimeOffset.UtcNow), out var authErr), Is.False);
+        Assert.That(authErr, Is.EqualTo(LiveErrorCodes.InvalidRequest));
+        Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", endpoint, p256, auth, "en", ["NoSuchEvent"], DateTimeOffset.UtcNow), out var evtErr), Is.False);
+        Assert.That(evtErr, Is.EqualTo(LiveErrorCodes.InvalidRequest));
+
+        var start = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        Assert.That(store.TrySubscribe(new LiveAlertSubscription("bob", "s6", "BobHero", "https://fcm.googleapis.com/fcm/send/bob-0", p256, auth, "en", [], start), out _), Is.True);
+        for (var i = 0; i < LiveAlertSubscriptionStore.MaxSubscriptionsPerAccount; i++)
+        {
+            Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", $"https://fcm.googleapis.com/fcm/send/a-{i}", p256, auth, "en", ["Died"], start), out var err, start), Is.True, $"Expected slot {i} ok, got {err}");
+        }
+
+        Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "s6", "Hero", "https://fcm.googleapis.com/fcm/send/a-over", p256, auth, "en", ["Died"], start), out var capErr, start), Is.False);
+        Assert.That(capErr, Is.EqualTo(LiveErrorCodes.SubscriptionLimitReached));
+        Assert.That(store.ListForAccount("bob", nowUtc: start), Has.Count.EqualTo(1));
+
+        // TTL expiry prunes old subscriptions.
+        Assert.That(store.ListForAccount("alice", nowUtc: start + LiveAlertSubscriptionStore.SubscriptionTtl + TimeSpan.FromDays(1)), Is.Empty);
+    }
+
+    /// <summary>Verifies <see cref="LiveAlertSubscriptionStore.ForRealm"/> persists across store instances via <see cref="HnmoStateStore"/>.</summary>
+    [Test]
+    public void AlertSubscriptionStore_ForRealm_PersistsToDiskAndRejectsInvalidRealm()
+    {
+        Assert.Throws<ArgumentException>(() => LiveAlertSubscriptionStore.ForRealm("invalid"));
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-i311-persist-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var basePath = Path.Combine(tempDir, HnmoStateStore.StateFileName);
+        var prev = LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests;
+        LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests = _ => basePath;
+        try
+        {
+            var store = LiveAlertSubscriptionStore.ForRealm("arena");
+            const string ep = "https://fcm.googleapis.com/fcm/send/persisted-arena";
+            Assert.That(store.TrySubscribe(new LiveAlertSubscription("alice", "arena", "Hero", ep, ValidP256dh(), ValidAuth(), "en", ["Died"], DateTimeOffset.UtcNow), out var err), Is.True, err);
+
+            var reloaded = new LiveAlertSubscriptionStore(stateStore: HnmoStateStore.OpenForRealm(basePath, "arena", LiveAlertSubscriptionStore.SectionKey));
+            Assert.That(reloaded.ListForAccount("alice", "Hero"), Has.Count.EqualTo(1));
+            Assert.That(store.Unsubscribe("alice", ep, "Hero"), Is.EqualTo(1));
+        }
+        finally
+        {
+            LiveAlertSubscriptionStore.DefaultStateFilePathProviderForTests = prev;
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    /// <summary>Verifies frame header validation rejects encrypted <c>0xC3</c>/<c>0xC4</c>, truncated, and coalesced frames, and filters <c>0x26</c> subcodes.</summary>
+    [Test]
+    public void SpectatorManager_RejectsEncryptedAndMalformedFramesAndFiltersSubcodes()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC3, 0x05, 0x15, 0x01, 0x02], out _), Is.False);
+            Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC4, 0x00, 0x05, 0x12, 0x01], out _), Is.False);
+            Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC1, 0x06, 0x15, 0x01], out _), Is.False); // Truncated
+            Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC1, 0x04, 0x15, 0x01, 0xC1, 0x03, 0x12], out _), Is.False); // Coalesced
+            Assert.That(SpectatorSessionManager.TryExtractPacketCode([0xC1, 0x04, 0x15, 0x01], out var code), Is.True);
+            Assert.That(code, Is.EqualTo(0x15));
+        });
+
+        var now = DateTimeOffset.UtcNow;
+        var manager = new SpectatorSessionManager();
+        var received = new List<byte[]>();
+        var join = manager.TryJoin("s6", "acct1", "Hero", f => received.Add(f.ToArray()), nowUtc: now);
+        Assert.That(join.Accepted, Is.True);
+
+        byte[] classicWalk = [0xC1, 0x04, 0x10, 0x01];
+        byte[] expGained = [0xC1, 0x05, 0x16, 0x01, 0x02];
+        byte[] nonexistentD8 = [0xC1, 0x04, 0xD8, 0x01];
+        byte[] hpCurrent = [0xC1, 0x06, 0x26, 0xFF, 0x00, 0x10];
+        byte[] hpMax = [0xC1, 0x06, 0x26, 0xFE, 0x00, 0x20];
+        byte[] consumeFail = [0xC1, 0x06, 0x26, 0xFD, 0x00, 0x00];
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", classicWalk, now), Is.EqualTo(1));
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", expGained, now), Is.EqualTo(0));
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", nonexistentD8, now), Is.EqualTo(0));
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", hpCurrent, now), Is.EqualTo(1));
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", hpMax, now), Is.EqualTo(1));
+            Assert.That(manager.BroadcastServerFrame("s6", "Hero", consumeFail, now), Is.EqualTo(0));
+            Assert.That(join.Session!.OutboundFrames.TryRead(out var queued), Is.True);
+            Assert.That(queued.Span[2], Is.EqualTo(0x10));
+        });
+    }
+
+    /// <summary>Verifies throwing sinks are isolated, feature gate blocks joins/sends, invalid realm is refused, and per-account cap is enforced.</summary>
+    [Test]
+    public void SpectatorManager_IsolatesFaultySinkAndEnforcesFeatureGateRealmAndAccountCap()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var gated = new SpectatorSessionManager(isFeatureAllowed: () => false);
+        var gatedJoin = gated.TryJoin("s6", "acct1", "Hero", nowUtc: now);
+        Assert.That(gatedJoin.Accepted, Is.False);
+        Assert.That(gatedJoin.ErrorCode, Is.EqualTo(LiveErrorCodes.FeatureNotLicensed));
+
+        var disabledMgr = new SpectatorSessionManager(configProvider: () => new LiveViewConfig { Enabled = false });
+        var disabledJoin = disabledMgr.TryJoin("s6", "acct1", "Hero", nowUtc: now);
+        Assert.That(disabledJoin.Accepted, Is.False);
+        Assert.That(disabledJoin.ErrorCode, Is.EqualTo(LiveErrorCodes.LiveViewDisabled));
+
+        var mgr = new SpectatorSessionManager();
+        Assert.That(mgr.TryJoin("bogus", "acct1", "Hero", nowUtc: now).ErrorCode, Is.EqualTo(LiveErrorCodes.InvalidRequest));
+        Assert.That(mgr.TryJoin("s6", "acct1", "Hero1", nowUtc: now).Accepted, Is.True);
+        Assert.That(mgr.TryJoin("s6", "acct1", "Hero2", nowUtc: now).Accepted, Is.True);
+        Assert.That(mgr.TryJoin("s6", "acct1", "Hero3", nowUtc: now).ErrorCode, Is.EqualTo(LiveErrorCodes.SpectatorLimitReached));
+
+        var healthyCount = 0;
+        var faulty = mgr.TryJoin("s6", "acct2", "Target", _ => throw new InvalidOperationException("boom"), nowUtc: now);
+        var healthy = mgr.TryJoin("s6", "acct3", "Target", _ => healthyCount++, nowUtc: now);
+        Assert.That(faulty.Accepted && healthy.Accepted, Is.True);
+
+        byte[] moveFrame = [0xC1, 0x06, 0x15, 0x01, 0x02, 0x03];
+        Assert.That(mgr.BroadcastServerFrame("s6", "Target", moveFrame, now), Is.EqualTo(1));
+        Assert.That(healthyCount, Is.EqualTo(1));
+        Assert.That(faulty.Session!.IsClosed, Is.True);
+    }
+
+    /// <summary>Verifies daily history prunes cleanly to 30 Sydney-calendar days, avoids delimiter collisions, and validates dates.</summary>
     [Test]
     public void DailyHistoryStore_PrunesToThirtyDays()
     {
         var store = new LiveDailyHistoryStore();
-        var startDay = new DateOnly(2026, 11, 1);
+        var today = new DateOnly(2026, 12, 20);
+        var startDay = today.AddDays(-34);
 
         for (var i = 0; i < 35; i++)
         {
             var day = startDay.AddDays(i).ToString("yyyy-MM-dd");
-            store.Upsert("alice", "Hero", new LiveDailyHistoryEntry(day, 1000 + i, 500, 100, 10, 0, 1, 3600));
+            store.Upsert("alice", "Hero", new LiveDailyHistoryEntry(day, 1000 + i, 500, 100, 10, 0, 1, 3600), todaySydney: today);
         }
 
-        var history = store.Get("alice", "Hero");
+        var history = store.Get("alice", "Hero", todaySydney: today);
         Assert.That(history, Has.Count.EqualTo(LiveCharacterSessionTracker.MaxDailyHistoryDays));
-        Assert.That(history.Select(d => d.DateSydney), Does.Not.Contain("2026-11-01"));
-        Assert.That(history.Select(d => d.DateSydney), Does.Contain(startDay.AddDays(34).ToString("yyyy-MM-dd")));
+        Assert.That(history.Select(d => d.DateSydney), Does.Not.Contain(startDay.ToString("yyyy-MM-dd")));
+        Assert.That(history.Select(d => d.DateSydney), Does.Contain(today.ToString("yyyy-MM-dd")));
+
+        // Tuple keys prevent ':' delimiter collisions.
+        store.Upsert("a:b", "c", new LiveDailyHistoryEntry(today.ToString("yyyy-MM-dd"), 10, 0, 0, 1, 0, 0, 60), todaySydney: today);
+        store.Upsert("a", "b:c", new LiveDailyHistoryEntry(today.ToString("yyyy-MM-dd"), 99, 0, 0, 2, 0, 0, 60), todaySydney: today);
+        Assert.That(store.Get("a:b", "c", todaySydney: today)[0].ExpGained, Is.EqualTo(10));
+        Assert.That(store.Get("a", "b:c", todaySydney: today)[0].ExpGained, Is.EqualTo(99));
+
+        Assert.Throws<ArgumentException>(() => store.Upsert("alice", "Hero", new LiveDailyHistoryEntry("bad-date", 1, 0, 0, 0, 0, 0, 0), todaySydney: today));
+
+        var cfgStore = new LiveViewConfigStore();
+        cfgStore.Save(new LiveViewConfig { StatsLootVipTier = -5, MaxSpectatorsPerCharacter = 99, MaxSpectatorsPerRealm = 9999, SpectatorMaxDurationSeconds = 5 });
+        var saved = cfgStore.Get();
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.StatsLootVipTier, Is.EqualTo(0));
+            Assert.That(saved.MaxSpectatorsPerCharacter, Is.EqualTo(2));
+            Assert.That(saved.MaxSpectatorsPerRealm, Is.EqualTo(LiveViewConfig.MaxAllowedSpectatorsPerRealm));
+            Assert.That(saved.SpectatorMaxDurationSeconds, Is.EqualTo(LiveViewConfig.MinSpectatorDurationSeconds));
+        });
+    }
+
+    private static string ValidP256dh()
+    {
+        var bytes = new byte[65];
+        bytes[0] = 0x04;
+        for (var i = 1; i < bytes.Length; i++) bytes[i] = 0x11;
+        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static string ValidAuth()
+    {
+        var bytes = Enumerable.Repeat((byte)0x22, 16).ToArray();
+        return Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 }
