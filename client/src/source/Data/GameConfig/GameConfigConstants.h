@@ -191,7 +191,11 @@ namespace CfgDefaults
 namespace CfgFiles
 {
 inline constexpr wchar_t CfgFileName[] = L"config.ini";
-// Developer builds (the control socket): the config file to use instead of the one beside the
-// executable, so a scripted client runs with settings of its own and leaves the player's alone.
+inline constexpr wchar_t CfgUserFileName[] = L"client.ini";
+inline constexpr wchar_t CfgUserAppDirName[] = L"HNMO";
+// Developer builds (the control socket): the config file to use instead of the user config file
+// (%APPDATA%\HNMO\client.ini on Windows, ~/Library/Application Support/HNMO/client.ini on macOS,
+// $XDG_CONFIG_HOME/HNMO/client.ini or ~/.config/HNMO/client.ini on Linux), so a scripted client runs
+// with settings of its own and leaves the player's alone.
 inline constexpr char CfgEnvConfigPath[] = "MU_CONFIG_PATH";
 } // namespace CfgFiles

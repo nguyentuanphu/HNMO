@@ -3,6 +3,7 @@ mu_add_test(
     SOURCES
         test_server_config_validation.cpp
         ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/GameConfigValidation.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/Data/GameConfig/ClientConfigPath.cpp
 )
 
 mu_add_test(

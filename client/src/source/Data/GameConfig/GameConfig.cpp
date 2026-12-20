@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdlib>
 
+#include "ClientConfigPath.h"
 #include "GameConfigConstants.h"
 #include "GameConfigValidation.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
@@ -54,9 +55,16 @@ GameConfig::GameConfig()
 #else
     const char* overridePath = nullptr;
 #endif
+    const std::filesystem::path exeDirectory = std::filesystem::path(exePath);
     const std::filesystem::path resolvedDirectory =
-        Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
-    m_configPath = GameConfigValidation::ResolveConfigPath(resolvedDirectory, overridePath);
+        Data::SeasonData::ResolveWorkingDirectory(exeDirectory);
+    const Data::Config::ClientConfigResolution configResolution =
+        Data::Config::ResolveAndMigrateClientConfigPath(resolvedDirectory, exeDirectory, overridePath);
+    m_configPath = configResolution.path;
+    if (!configResolution.warning.empty())
+    {
+        g_ErrorReport.Write(L"> Config path warning: %hs\r\n", configResolution.warning.c_str());
+    }
 
     Load();
 }
@@ -87,7 +95,7 @@ void GameConfig::Load()
     m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
     m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
     m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
-    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, false);
+    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, true);
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
     m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
@@ -501,6 +509,16 @@ void GameConfig::DecryptCredentials(wchar_t* outUser, wchar_t* outPass, size_t u
     }
 }
 
+void GameConfig::EnsureConfigDirectory() const
+{
+    const std::filesystem::path parent = m_configPath.parent_path();
+    if (!parent.empty())
+    {
+        std::error_code ignored;
+        std::filesystem::create_directories(parent, ignored);
+    }
+}
+
 // Helper functions using Windows INI API
 int GameConfig::ReadInt(const wchar_t* section, const wchar_t* key, int defaultValue) const
 {
@@ -509,6 +527,7 @@ int GameConfig::ReadInt(const wchar_t* section, const wchar_t* key, int defaultV
 
 void GameConfig::WriteInt(const wchar_t* section, const wchar_t* key, int value)
 {
+    EnsureConfigDirectory();
     wchar_t buffer[32];
     swprintf_s(buffer, L"%d", value);
 
@@ -522,6 +541,7 @@ bool GameConfig::ReadBool(const wchar_t* section, const wchar_t* key, bool defau
 
 void GameConfig::WriteBool(const wchar_t* section, const wchar_t* key, bool value)
 {
+    EnsureConfigDirectory();
     WritePrivateProfileStringW(section, key, value ? L"1" : L"0", m_configPath.wstring().c_str());
 }
 
@@ -541,6 +561,7 @@ std::wstring GameConfig::ReadString(const wchar_t* section, const wchar_t* key, 
 
 void GameConfig::WriteString(const wchar_t* section, const wchar_t* key, const std::wstring& value)
 {
+    EnsureConfigDirectory();
     WritePrivateProfileStringW(section, key, value.c_str(), m_configPath.wstring().c_str());
 }
 

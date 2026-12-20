@@ -29,7 +29,7 @@ New-Item -ItemType Directory -Path $gameDir | Out-Null
 
 # Build by-products and developer tools stay out: symbols, the linker map, the static library, the Season 9 import tool,
 # and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it).
-$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini.template')
+$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini', 'config.ini.template')
 foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   $skip = $false
   foreach ($pattern in $leaveOut) { if ($item.Name -like $pattern) { $skip = $true; break } }
@@ -127,6 +127,12 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
   }
 }
 
+# Fail before C3 packing so a stray config.ini (e.g. Data\config.ini) cannot be packed into hnmo.pak.
+$strayConfigsBeforePack = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Filter 'config.ini')
+if ($strayConfigsBeforePack.Count -gt 0) {
+  throw ("Loose config.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigsBeforePack | ForEach-Object { $_.FullName }) -join ', '))
+}
+
 # Measure before C3 packing
 $beforeFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $beforeCount = $beforeFiles.Count
@@ -167,7 +173,7 @@ HNMO desktop client $Version (Windows 10/11, 64-bit)
      usually 44406), then select Play.
 3. Log in with the account you made on the server's website.
 
-Settings (window size, sound, language) are in the launcher's Options and in config.ini.
+Settings (window size, sound, language) are in the launcher's Options and in %APPDATA%\HNMO\client.ini.
 Errors are written to HNMO-error.log in this folder; attach it when you report a problem.
 
 You can also play in a web browser on the server's website, without installing anything.
@@ -175,7 +181,7 @@ You can also play in a web browser on the server's website, without installing a
 Set-Content -LiteralPath (Join-Path $Out 'README.txt') -Value $readme -Encoding utf8
 
 # What the client cannot start without.
-$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'config.ini', 'README.txt', 'version.txt')
+$required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.manifest.json', 'README.txt', 'version.txt')
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
@@ -183,6 +189,10 @@ foreach ($name in @('Data', 'fonts')) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing folder in the client folder: $name" }
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
+$strayConfigs = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Filter 'config.ini')
+if ($strayConfigs.Count -gt 0) {
+  throw ("Loose config.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigs | ForEach-Object { $_.FullName }) -join ', '))
+}
 
 $files = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $bytes = ($files | Measure-Object -Property Length -Sum).Sum

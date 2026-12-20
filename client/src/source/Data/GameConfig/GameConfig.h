@@ -14,7 +14,9 @@ public:
     void Load();
     void Save();
 
-    // config.ini beside the executable. Its [EnhancedTuning] section is read and written on its own
+    // Per-user client.ini (%APPDATA%\HNMO\client.ini on Windows, ~/Library/Application Support/HNMO/client.ini
+    // on macOS, $XDG_CONFIG_HOME/HNMO/client.ini or ~/.config/HNMO/client.ini on Linux; or MU_CONFIG_PATH in
+    // developer builds). Its [EnhancedTuning] section is read and written on its own
     // (Data/GameConfig/PersonalTuning.h); Save() leaves it as it is.
     const std::filesystem::path& GetConfigPath() const
     {
@@ -69,7 +71,7 @@ public:
     std::wstring GetWebScheme() const { return m_webScheme; }
     // WebCaFile as written ("" when missing: the system trust store).
     std::wstring GetWebCaFile() const { return m_webCaFile; }
-    // LocalWebHttp (off when missing): http for a server on this computer when WebScheme is not set.
+    // LocalWebHttp (on when missing): http for a server on this computer when WebScheme is not set.
     bool GetLocalWebHttp() const { return m_localWebHttp; }
     // The role config.ini declares for ServerIP:ServerPort: "connect", "game" or "" (not declared).
     std::wstring GetServerRole() const { return m_serverRole; }
@@ -247,7 +249,7 @@ private:
     int m_webPort;
     std::wstring m_webScheme;
     std::wstring m_webCaFile;
-    bool m_localWebHttp = false;
+    bool m_localWebHttp = true;
     std::wstring m_serverRole;
     std::wstring m_lastRealm;
 
@@ -280,6 +282,7 @@ private:
     std::wstring m_texturePack;
     bool m_useS6PlayerModels;
 
+    void EnsureConfigDirectory() const;
     int ReadInt(const wchar_t* section, const wchar_t* key, int defaultValue) const;
     void WriteInt(const wchar_t* section, const wchar_t* key, int value);
 

@@ -356,15 +356,8 @@ rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/MacOS/version.txt" \
        "$TARGET_GAME_APP/Contents/MacOS/release-version.txt" 2>/dev/null || true
 
-# 7. Write config.ini, version markers, and clean macOS README.txt into Contents/Resources/.
-if [ -f "$GAME_ASSET_ROOT/config.ini" ]; then
-  cp "$GAME_ASSET_ROOT/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$BUILD_DIR/config.ini" ]; then
-  cp "$BUILD_DIR/config.ini" "$RESOURCES_DIR/config.ini"
-elif [ -f "$REPO_ROOT/client/src/bin/config.ini.template" ]; then
-  cp "$REPO_ROOT/client/src/bin/config.ini.template" "$RESOURCES_DIR/config.ini"
-fi
-
+# 7. Write version markers and clean macOS README.txt into Contents/Resources/.
+# User settings live in ~/Library/Application Support/HNMO/client.ini (never inside the app bundle).
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/version.txt"
 printf '%s\n' "$CLEAN_VERSION" > "$RESOURCES_DIR/release-version.txt"
 
@@ -410,13 +403,18 @@ if find "$APP_DIR" -iname 'hnmo-server.json' | grep -q .; then
   exit 1
 fi
 
+if find "$APP_DIR" -iname 'config.ini' | grep -q .; then
+  echo "ERROR: config.ini must not be bundled inside HNMO.app (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
+  exit 1
+fi
+
 if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumainicon*' -o -iname 'rocket_16x*' \) | grep -q .; then
   echo "ERROR: Forbidden legacy filenames found inside HNMO.app." >&2
   exit 1
 fi
 
 # Reject Windows drive-letter or home-directory path leaks in text/config/plist artifacts.
-if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$RESOURCES_DIR/config.ini" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
+if grep -rnE '([CD]:[\\/]|/(Users|home)/[A-Za-z0-9._-]+)' "$RESOURCES_DIR/README.txt" "$CONTENTS_DIR/Info.plist" 2>/dev/null; then
   echo "ERROR: Local Windows path leak detected inside HNMO.app." >&2
   exit 1
 fi

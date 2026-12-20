@@ -111,6 +111,73 @@ public sealed class GameLauncherAndIniTests
     }
 
     [Test]
+    public void ConfigIniSettingsStore_MigratesLegacyAndProtectsExistingClientIni()
+    {
+        var clientRoot = Path.Combine(_tempDir, "client");
+        var userRoot = Path.Combine(_tempDir, "user-config", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        var payload = Encoding.UTF8.GetBytes("[Window]\nWidth=1600\nHeight=900\n[UI]\nLocale=vi\n");
+        File.WriteAllBytes(legacy, payload);
+
+        var warnings = new List<string>();
+        var migrated = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
+        var expected = Path.Combine(userRoot, "client.ini");
+        Assert.Multiple(() =>
+        {
+            Assert.That(migrated, Is.EqualTo(expected));
+            Assert.That(File.ReadAllBytes(expected), Is.EqualTo(payload));
+            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(warnings, Is.Empty);
+        });
+
+        // Existing client.ini must never be overwritten by a recreated legacy config.ini.
+        File.WriteAllText(legacy, "[UI]\nLocale=en\n");
+        var preserved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
+        Assert.Multiple(() =>
+        {
+            Assert.That(preserved, Is.EqualTo(expected));
+            Assert.That(File.ReadAllBytes(expected), Is.EqualTo(payload));
+            Assert.That(File.Exists(legacy), Is.True);
+        });
+
+        // Core ProblemReporter reads user client.ini over legacy config.ini.
+        var zipPath = ProblemReporter.CreateReportArchive(clientRoot, _tempDir, userConfigRoot: userRoot);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(zipPath);
+        using var reader = new StreamReader(zip.GetEntry("safe-config.json")!.Open(), Encoding.UTF8);
+        var safeJson = reader.ReadToEnd();
+        Assert.That(safeJson, Does.Contain("\"Locale\": \"vi\""));
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_ReadOnlyLegacyAndUncreatableDirAreNonFatal()
+    {
+        var clientRoot = Path.Combine(_tempDir, "ro-client");
+        var userRoot = Path.Combine(_tempDir, "ro-user");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        File.WriteAllText(legacy, "[Window]\nWidth=1024\n");
+        File.SetAttributes(legacy, File.GetAttributes(legacy) | FileAttributes.ReadOnly);
+        try
+        {
+            var warnings = new List<string>();
+            var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
+            Assert.That(resolved, Is.EqualTo(Path.Combine(userRoot, "client.ini")));
+            Assert.That(File.Exists(resolved), Is.True);
+            Assert.That(warnings, Is.Not.Empty);
+
+            var blocker = Path.Combine(_tempDir, "blocker-file");
+            File.WriteAllText(blocker, "x");
+            var fallback = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: blocker, warningSink: warnings.Add);
+            Assert.That(fallback, Is.EqualTo(legacy));
+        }
+        finally
+        {
+            File.SetAttributes(legacy, File.GetAttributes(legacy) & ~FileAttributes.ReadOnly);
+        }
+    }
+
+    [Test]
     public void ServerCatalog_OfflineFallbackIncludesAllFourRealmsAndBuildsPlayUrl()
     {
         var seasons = ServerCatalog.BuildOfflineFallbackSeasons(44406, "classic");

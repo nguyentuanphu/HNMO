@@ -140,22 +140,23 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-        # Verify packed Data/hnmo.pak + manifest + fonts + shaders + config + version markers + README.
+        # Verify packed Data/hnmo.pak + manifest + fonts + shaders + version markers + README (no loose config.ini).
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
         self.assertTrue((res / "fonts" / "DejaVuSans.ttf").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
-        self.assertTrue((res / "config.ini").is_file())
+        self.assertFalse((res / "config.ini").exists())
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         self.assertEqual((res / "release-version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
         readme = (res / "README.txt").read_text(encoding="utf-8")
         self.assertIn("Season 6.3, Season 9, Arena, or Classic 0.97d", readme)
 
-        # Verify zero hnmo-server.json anywhere inside zip.
+        # Verify zero hnmo-server.json and zero config.ini anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
             names = [info.filename for info in zf.infolist()]
             self.assertFalse(any("hnmo-server.json" in n.lower() for n in names))
+            self.assertFalse(any(n.lower().endswith("/config.ini") or n.lower() == "config.ini" for n in names))
             self.assertIn("HNMO.app/Contents/MacOS/HNMO", names)
             self.assertIn("HNMO.app/Contents/Resources/Data/hnmo.pak", names)
 
@@ -186,6 +187,12 @@ class PackageClientMacOsTests(unittest.TestCase):
         proc = self._run_packager(self.root / "out-bad")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("hnmo-server.json", proc.stderr)
+
+    def test_refuses_bundled_config_ini(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "Resources" / "config.ini").write_text("[Window]\nWidth=1024\n", encoding="utf-8")
+        proc = self._run_packager(self.root / "out-bad-config")
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("config.ini", proc.stderr)
 
     def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
         repo_root = TOOLS_DIR.parents[3]

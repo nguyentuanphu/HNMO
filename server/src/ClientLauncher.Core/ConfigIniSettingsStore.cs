@@ -16,6 +16,15 @@ using System.Text;
 /// </summary>
 public static class ConfigIniSettingsStore
 {
+    /// <summary>Legacy config file name stored beside old client installs.</summary>
+    public const string LegacyConfigFileName = "config.ini";
+
+    /// <summary>Canonical per-user client config file name.</summary>
+    public const string UserConfigFileName = "client.ini";
+
+    /// <summary>Per-user config directory name under AppData / Application Support / XDG config.</summary>
+    public const string UserConfigFolderName = "HNMO";
+
     /// <summary>
     /// Standard resolution options offered in the Options dialog.
     /// </summary>
@@ -31,43 +40,255 @@ public static class ConfigIniSettingsStore
     };
 
     /// <summary>
-    /// Resolves <c>config.ini</c> path under <paramref name="clientRoot"/>.
+    /// Resolves the per-user directory holding <c>client.ini</c>:
+    /// Windows <c>%APPDATA%\HNMO</c> (fallback <c>%LOCALAPPDATA%\HNMO</c>, then temp),
+    /// macOS <c>$HOME/Library/Application Support/HNMO</c>,
+    /// Linux <c>$XDG_CONFIG_HOME/HNMO</c> or <c>$HOME/.config/HNMO</c>.
     /// </summary>
-    /// <param name="clientRoot">Resolved client root directory.</param>
-    /// <returns>Path to <c>config.ini</c>.</returns>
-    public static string GetConfigIniPath(string clientRoot) =>
-        Path.Combine(Path.GetFullPath(clientRoot), "config.ini");
+    /// <param name="userConfigRoot">Optional explicit directory override for deterministic tests.</param>
+    /// <returns>Full path to the per-user config directory.</returns>
+    public static string GetUserConfigDirectory(string? userConfigRoot = null)
+    {
+        if (!string.IsNullOrWhiteSpace(userConfigRoot))
+        {
+            return Path.GetFullPath(userConfigRoot);
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            if (!string.IsNullOrWhiteSpace(appData))
+            {
+                return Path.Combine(appData, UserConfigFolderName);
+            }
+
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrWhiteSpace(localAppData))
+            {
+                return Path.Combine(localAppData, UserConfigFolderName);
+            }
+
+            return Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var home = Environment.GetEnvironmentVariable("HOME");
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            }
+
+            return !string.IsNullOrWhiteSpace(home)
+                ? Path.Combine(home, "Library", "Application Support", UserConfigFolderName)
+                : Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+        }
+
+        var xdgConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        if (!string.IsNullOrWhiteSpace(xdgConfig) && Path.IsPathFullyQualified(xdgConfig))
+        {
+            return Path.Combine(xdgConfig, UserConfigFolderName);
+        }
+
+        var linuxHome = Environment.GetEnvironmentVariable("HOME");
+        if (string.IsNullOrWhiteSpace(linuxHome))
+        {
+            linuxHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        }
+
+        return !string.IsNullOrWhiteSpace(linuxHome)
+            ? Path.Combine(linuxHome, ".config", UserConfigFolderName)
+            : Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+    }
 
     /// <summary>
-    /// Tests whether <c>config.ini</c> (or its parent directory) can be written cleanly without permission errors.
-    /// Useful when <c>HNMO.app</c> is launched from a read-only disk image or protected folder.
+    /// Resolves the canonical per-user <c>client.ini</c> path.
+    /// </summary>
+    /// <param name="userConfigRoot">Optional explicit directory override for deterministic tests.</param>
+    /// <returns>Path to <c>client.ini</c>.</returns>
+    public static string GetUserConfigIniPath(string? userConfigRoot = null) =>
+        Path.Combine(GetUserConfigDirectory(userConfigRoot), UserConfigFileName);
+
+    /// <summary>
+    /// Resolves legacy <c>config.ini</c> path under <paramref name="clientRoot"/>.
     /// </summary>
     /// <param name="clientRoot">Resolved client root directory.</param>
-    /// <returns><c>true</c> if writable; otherwise <c>false</c>.</returns>
-    public static bool IsConfigWritable(string clientRoot)
+    /// <returns>Path to legacy <c>config.ini</c>.</returns>
+    public static string GetConfigIniPath(string clientRoot) =>
+        Path.Combine(Path.GetFullPath(clientRoot), LegacyConfigFileName);
+
+    /// <summary>
+    /// Resolves the INI path to read without triggering migration: prefers user <c>client.ini</c> when it exists,
+    /// otherwise falls back to legacy <c>&lt;clientRoot&gt;/config.ini</c> (or distinct <paramref name="legacyExeDirectory"/>).
+    /// </summary>
+    /// <param name="clientRoot">Resolved client root directory.</param>
+    /// <param name="userConfigRoot">Optional explicit directory override for deterministic tests.</param>
+    /// <param name="legacyExeDirectory">Optional distinct executable directory to check for legacy <c>config.ini</c>.</param>
+    /// <returns>Path to read.</returns>
+    public static string ResolveConfigIniPathForRead(
+        string clientRoot,
+        string? userConfigRoot = null,
+        string? legacyExeDirectory = null)
     {
-        var iniPath = GetConfigIniPath(clientRoot);
-        var dir = Path.GetDirectoryName(iniPath);
-        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        var userPath = GetUserConfigIniPath(userConfigRoot);
+        if (File.Exists(userPath))
+        {
+            return userPath;
+        }
+
+        var legacyPath = FindLegacyConfigIniPath(clientRoot, legacyExeDirectory);
+        return legacyPath ?? userPath;
+    }
+
+    /// <summary>
+    /// Resolves user <c>client.ini</c> and safely migrates legacy <c>&lt;clientRoot&gt;/config.ini</c>
+    /// (or distinct <paramref name="legacyExeDirectory"/>) on first start without ever overwriting an existing <c>client.ini</c>.
+    /// </summary>
+    /// <param name="clientRoot">Resolved client root directory.</param>
+    /// <param name="legacyExeDirectory">Optional distinct executable directory to check for legacy <c>config.ini</c>.</param>
+    /// <param name="userConfigRoot">Optional explicit user config directory holding <c>client.ini</c> for deterministic tests.</param>
+    /// <param name="warningSink">Optional callback receiving non-fatal migration warnings.</param>
+    /// <returns>Active config path (<c>client.ini</c>, or legacy fallback if target directory cannot be created or migration fails).</returns>
+    public static string ResolveAndMigrateConfigIniPath(
+        string clientRoot,
+        string? legacyExeDirectory = null,
+        string? userConfigRoot = null,
+        Action<string>? warningSink = null)
+    {
+        var targetDir = GetUserConfigDirectory(userConfigRoot);
+        var targetPath = Path.Combine(targetDir, UserConfigFileName);
+        var legacyPath = FindLegacyConfigIniPath(clientRoot, legacyExeDirectory);
+
+        try
+        {
+            Directory.CreateDirectory(targetDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            warningSink?.Invoke($"Could not create user config directory '{targetDir}': {ex.Message}");
+            return legacyPath ?? targetPath;
+        }
+
+        if (File.Exists(targetPath))
+        {
+            return targetPath;
+        }
+
+        if (legacyPath is null)
+        {
+            return targetPath;
+        }
+
+        var tmpPath = Path.Combine(targetDir, $"{UserConfigFileName}.tmp-{Environment.ProcessId}");
+        try
+        {
+            var sourceBytes = File.ReadAllBytes(legacyPath);
+            using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                fs.Write(sourceBytes, 0, sourceBytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
+            var tmpBytes = File.ReadAllBytes(tmpPath);
+            if (!tmpBytes.AsSpan().SequenceEqual(sourceBytes))
+            {
+                TryDeleteQuietly(tmpPath);
+                warningSink?.Invoke($"Migration temp verification failed for '{tmpPath}'; keeping legacy '{legacyPath}'.");
+                return legacyPath;
+            }
+
+            try
+            {
+                File.Move(tmpPath, targetPath, overwrite: false);
+            }
+            catch (IOException) when (File.Exists(targetPath))
+            {
+                // Another launcher/client created client.ini first; preserve theirs.
+                TryDeleteQuietly(tmpPath);
+                return targetPath;
+            }
+
+            var destBytes = File.ReadAllBytes(targetPath);
+            if (!destBytes.AsSpan().SequenceEqual(sourceBytes))
+            {
+                warningSink?.Invoke($"Destination verification failed for '{targetPath}'; keeping legacy '{legacyPath}'.");
+                return legacyPath;
+            }
+
+            try
+            {
+                File.Delete(legacyPath);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+            {
+                // Read-only install directory is non-fatal once client.ini is safely written and verified.
+                warningSink?.Invoke($"Migrated '{legacyPath}' to '{targetPath}', but could not delete legacy file: {ex.Message}");
+            }
+
+            return targetPath;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            TryDeleteQuietly(tmpPath);
+            warningSink?.Invoke($"Failed migrating '{legacyPath}' to '{targetPath}': {ex.Message}");
+            return File.Exists(targetPath) ? targetPath : legacyPath;
+        }
+    }
+
+    /// <summary>
+    /// Tests whether the user <c>client.ini</c> (or its parent directory) can be written cleanly without permission errors.
+    /// </summary>
+    /// <param name="clientRoot">Resolved client root directory (kept for API compatibility).</param>
+    /// <returns><c>true</c> if writable; otherwise <c>false</c>.</returns>
+    public static bool IsConfigWritable(string clientRoot) =>
+        IsConfigFileWritable(GetUserConfigIniPath());
+
+    /// <summary>
+    /// Tests whether <paramref name="iniPath"/> (or its nearest existing parent directory) can be written cleanly.
+    /// </summary>
+    /// <param name="iniPath">Target INI file path.</param>
+    /// <returns><c>true</c> if writable; otherwise <c>false</c>.</returns>
+    public static bool IsConfigFileWritable(string iniPath)
+    {
+        if (string.IsNullOrWhiteSpace(iniPath))
+        {
+            return false;
+        }
+
+        var fullIniPath = Path.GetFullPath(iniPath);
+        var dir = Path.GetDirectoryName(fullIniPath);
+        if (string.IsNullOrWhiteSpace(dir))
         {
             return false;
         }
 
         try
         {
-            if (File.Exists(iniPath))
+            if (File.Exists(fullIniPath))
             {
-                var attrs = File.GetAttributes(iniPath);
+                var attrs = File.GetAttributes(fullIniPath);
                 if ((attrs & FileAttributes.ReadOnly) != 0)
                 {
                     return false;
                 }
 
-                using var probe = File.Open(iniPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                using var probe = File.Open(fullIniPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
                 return true;
             }
 
-            var probeFile = Path.Combine(dir, $".write-probe-{Guid.NewGuid():N}.tmp");
+            var probeDir = dir;
+            while (!Directory.Exists(probeDir))
+            {
+                var parent = Path.GetDirectoryName(probeDir);
+                if (string.IsNullOrWhiteSpace(parent) || string.Equals(parent, probeDir, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                probeDir = parent;
+            }
+
+            var probeFile = Path.Combine(probeDir, $".write-probe-{Guid.NewGuid():N}.tmp");
             File.WriteAllText(probeFile, string.Empty);
             File.Delete(probeFile);
             return true;
@@ -254,6 +475,42 @@ public static class ConfigIniSettingsStore
         var tmpPath = iniPath + ".tmp";
         File.WriteAllLines(tmpPath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.Move(tmpPath, iniPath, overwrite: true);
+    }
+
+    private static string? FindLegacyConfigIniPath(string clientRoot, string? legacyExeDirectory)
+    {
+        var primary = string.IsNullOrWhiteSpace(clientRoot) ? null : GetConfigIniPath(clientRoot);
+        if (primary is not null && File.Exists(primary))
+        {
+            return primary;
+        }
+
+        if (!string.IsNullOrWhiteSpace(legacyExeDirectory))
+        {
+            var secondary = GetConfigIniPath(legacyExeDirectory);
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if ((primary is null || !string.Equals(Path.GetFullPath(secondary), Path.GetFullPath(primary), comparison)) &&
+                File.Exists(secondary))
+            {
+                return secondary;
+            }
+        }
+
+        return null;
+    }
+
+    private static void TryDeleteQuietly(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     private static void AdjustSectionIndices(Dictionary<string, int> map, int insertedAfter)

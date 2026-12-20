@@ -11,14 +11,16 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Windows.Forms;
+using HNMO.ClientLauncher.Core;
 
 /// <summary>
-/// Dark-themed client settings dialog with graphics presets and <c>config.ini</c> sync.
+/// Dark-themed client settings dialog with graphics presets and <c>client.ini</c> sync.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal partial class ClientSettingsDialog : Form
 {
     private readonly string _language;
+    private readonly string _iniPath;
     private Icon? _ownedIcon;
     private IntPtr _iconHandle;
 
@@ -27,8 +29,23 @@ internal partial class ClientSettingsDialog : Form
     /// </summary>
     /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
     public ClientSettingsDialog(string language = "en")
+        : this(language, iniPathOverride: null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ClientSettingsDialog"/> class using an explicit INI path for tests.
+    /// </summary>
+    /// <param name="language">UI language (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="iniPathOverride">Optional explicit <c>client.ini</c> path (skips migration when provided).</param>
+    internal ClientSettingsDialog(string language, string? iniPathOverride)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+        this._iniPath = !string.IsNullOrWhiteSpace(iniPathOverride)
+            ? Path.GetFullPath(iniPathOverride)
+            : ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+                HostProfileLoader.LauncherDirectory,
+                legacyExeDirectory: Path.Combine(HostProfileLoader.LauncherDirectory, "game"));
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
         this.clientResolutionComboBox.ValueMember = nameof(ClientResolution.Index);
@@ -104,6 +121,9 @@ internal partial class ClientSettingsDialog : Form
             }
         }
     }
+
+    /// <summary>Persists current dialog values to <c>client.ini</c> (exposed for deterministic unit tests).</summary>
+    internal void SaveIniOverridesForTests() => this.SaveIniOverrides();
 
     internal void ReleaseIconResources(bool disposing)
     {
@@ -190,152 +210,79 @@ internal partial class ClientSettingsDialog : Form
 
     private void LoadIniOverrides()
     {
-        var iniPath = Path.Combine(HostProfileLoader.LauncherDirectory, "config.ini");
-        if (!File.Exists(iniPath))
+        if (!File.Exists(this._iniPath))
         {
             return;
         }
 
         try
         {
-            int? width = null;
-            int? height = null;
-            var enhanced = true;
-            var dynamicLights = true;
-            var postProcessing = true;
-            foreach (var raw in File.ReadAllLines(iniPath))
+            var settings = ConfigIniSettingsStore.Load(this._iniPath);
+            this.windowModeCheckBox.Checked = settings.Windowed;
+            this.soundActiveCheckBox.Checked = settings.SoundVolume > 0;
+            this.soundVolumeTrackBar.Value = Math.Clamp(settings.SoundVolume, 0, 10);
+            this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
+            this.musicActiveCheckBox.Checked = settings.MusicVolume > 0;
+            this.clientLanguageComboBox.SelectedIndex = string.Equals(settings.Locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+
+            var idx = 0;
+            foreach (var res in LauncherSettings.DefaultResolutions)
             {
-                var line = raw.Trim();
-                var eq = line.IndexOf('=', StringComparison.Ordinal);
-                if (eq <= 0)
+                if (res.Caption.Contains($"{settings.Width}x{settings.Height}", StringComparison.OrdinalIgnoreCase))
                 {
-                    continue;
+                    this.clientResolutionComboBox.SelectedIndex = idx;
+                    break;
                 }
 
-                var key = line[..eq].Trim();
-                var val = line[(eq + 1)..].Trim();
-                if (string.Equals(key, "Width", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var w))
-                {
-                    width = w;
-                }
-                else if (string.Equals(key, "Height", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
-                {
-                    height = h;
-                }
-                else if (string.Equals(key, "Windowed", StringComparison.OrdinalIgnoreCase))
-                {
-                    this.windowModeCheckBox.Checked = val == "1" || string.Equals(val, "true", StringComparison.OrdinalIgnoreCase);
-                }
-                else if (string.Equals(key, "SoundVolume", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var sv))
-                {
-                    this.soundActiveCheckBox.Checked = sv > 0;
-                    this.soundVolumeTrackBar.Value = Math.Clamp(sv, 0, 10);
-                }
-                else if (string.Equals(key, "MusicVolume", StringComparison.OrdinalIgnoreCase) && int.TryParse(val, NumberStyles.Integer, CultureInfo.InvariantCulture, out var mv))
-                {
-                    this.musicActiveCheckBox.Checked = mv > 0;
-                }
-                else if (string.Equals(key, "Locale", StringComparison.OrdinalIgnoreCase))
-                {
-                    this.clientLanguageComboBox.SelectedIndex = string.Equals(val, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
-                }
-                else if (string.Equals(key, "EnhancedLighting", StringComparison.OrdinalIgnoreCase))
-                {
-                    enhanced = val == "1";
-                }
-                else if (string.Equals(key, "DynamicLights", StringComparison.OrdinalIgnoreCase))
-                {
-                    dynamicLights = val == "1";
-                }
-                else if (string.Equals(key, "PostProcessing", StringComparison.OrdinalIgnoreCase))
-                {
-                    postProcessing = val == "1";
-                }
+                idx++;
             }
 
-            if (width.HasValue && height.HasValue)
+            this.graphicsPresetComboBox.SelectedIndex = settings.GetQualityPreset() switch
             {
-                var idx = 0;
-                foreach (var res in LauncherSettings.DefaultResolutions)
-                {
-                    if (res.Caption.Contains($"{width.Value}x{height.Value}", StringComparison.OrdinalIgnoreCase))
-                    {
-                        this.clientResolutionComboBox.SelectedIndex = idx;
-                        break;
-                    }
-
-                    idx++;
-                }
-            }
-
-            this.graphicsPresetComboBox.SelectedIndex = !enhanced && !dynamicLights ? 0 : postProcessing && enhanced ? 2 : 1;
+                GraphicsQualityPreset.Low => 0,
+                GraphicsQualityPreset.High => 2,
+                _ => 1,
+            };
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Keep registry defaults if config.ini is unreadable.
+            // Keep registry defaults if client.ini is unreadable.
         }
     }
 
     private void SaveIniOverrides()
     {
-        var iniPath = Path.Combine(HostProfileLoader.LauncherDirectory, "config.ini");
-        if (!File.Exists(iniPath))
-        {
-            return;
-        }
-
         try
         {
-            var preset = Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2);
-            var (enhanced, dynamicLights, post) = preset switch
+            var settings = ConfigIniSettingsStore.Load(this._iniPath);
+            settings.Windowed = this.windowModeCheckBox.Checked;
+            settings.SoundVolume = this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
+            settings.MusicVolume = this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0;
+            settings.Locale = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en";
+            settings.ApplyQualityPreset(Math.Clamp(this.graphicsPresetComboBox.SelectedIndex, 0, 2) switch
             {
-                0 => ("0", "0", "0"),
-                2 => ("1", "1", "1"),
-                _ => ("1", "1", "0"),
-            };
-
-            var updates = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["Windowed"] = this.windowModeCheckBox.Checked ? "1" : "0",
-                ["SoundVolume"] = (this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture),
-                ["MusicVolume"] = (this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture),
-                ["Locale"] = this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en",
-                ["EnhancedLighting"] = enhanced,
-                ["DynamicLights"] = dynamicLights,
-                ["PostProcessing"] = post,
-            };
+                0 => GraphicsQualityPreset.Low,
+                2 => GraphicsQualityPreset.High,
+                _ => GraphicsQualityPreset.Medium,
+            });
 
             if (this.clientResolutionComboBox.SelectedItem is ClientResolution res)
             {
                 var parts = res.Caption.Split('x');
-                if (parts.Length == 2 && int.TryParse(parts[0].Trim(), out var w) && int.TryParse(parts[1].Trim(), out var h))
+                if (parts.Length == 2 &&
+                    int.TryParse(parts[0].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) &&
+                    int.TryParse(parts[1].Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var h))
                 {
-                    updates["Width"] = w.ToString(CultureInfo.InvariantCulture);
-                    updates["Height"] = h.ToString(CultureInfo.InvariantCulture);
+                    settings.Width = w;
+                    settings.Height = h;
                 }
             }
 
-            var lines = File.ReadAllLines(iniPath).ToList();
-            for (var i = 0; i < lines.Count; i++)
-            {
-                var eq = lines[i].IndexOf('=', StringComparison.Ordinal);
-                if (eq <= 0)
-                {
-                    continue;
-                }
-
-                var key = lines[i][..eq].Trim();
-                if (updates.TryGetValue(key, out var newVal))
-                {
-                    lines[i] = $"{key}={newVal}";
-                }
-            }
-
-            File.WriteAllLines(iniPath, lines);
+            ConfigIniSettingsStore.Save(this._iniPath, settings);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Non-fatal if config.ini is read-only.
+            // Non-fatal if client.ini is read-only.
         }
     }
 }

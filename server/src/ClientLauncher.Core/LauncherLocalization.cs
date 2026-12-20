@@ -70,7 +70,7 @@ public static class LauncherLocalization
             ["SettingsClientFolder"] = ("Game client folder", "Thư mục game"),
             ["SettingsSave"] = ("Save settings", "Lưu cài đặt"),
             ["SettingsCancel"] = ("Cancel", "Hủy"),
-            ["SettingsReadOnlyWarning"] = ("Bundle config.ini is read-only. Move HNMO.app to a writable folder (e.g. Applications or Downloads) to save game settings.", "Tệp config.ini đang ở chế độ chỉ đọc. Hãy di chuyển HNMO.app vào thư mục có quyền ghi (như Applications hoặc Downloads) để lưu cài đặt."),
+            ["SettingsReadOnlyWarning"] = ("User settings file client.ini is read-only. Check permissions on your HNMO settings folder (~/Library/Application Support/HNMO) to save game settings.", "Tệp cài đặt client.ini đang ở chế độ chỉ đọc. Hãy kiểm tra quyền ghi của thư mục cài đặt HNMO (~/Library/Application Support/HNMO) để lưu cài đặt."),
             ["SupportTitle"] = ("Support & Maintenance", "Hỗ trợ & Bảo trì"),
             ["SupportRepairFiles"] = ("Verify & repair game files", "Kiểm tra & sửa tệp game"),
             ["SupportReportProblem"] = ("Export problem report (.zip)", "Xuất báo lỗi (.zip)"),

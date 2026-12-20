@@ -17,6 +17,7 @@
     <OutputPath>bin\Release\</OutputPath>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\ClientLauncher.Core\HNMO.ClientLauncher.Core.csproj" />
     <ProjectReference Include="..\Integrity\HNMO.Integrity.csproj" />
     <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
