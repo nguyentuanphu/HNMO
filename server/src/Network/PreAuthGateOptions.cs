@@ -52,6 +52,16 @@ public sealed record PreAuthGateOptions
     public const string EnvConnectionReplenishPerSecond = "HNMO_PREAUTH_CONNECTION_REPLENISH_PER_SECOND";
 
     /// <summary>
+    /// Gets the environment variable name overriding <see cref="AuthenticatedConnectionRateBurst"/>.
+    /// </summary>
+    public const string EnvAuthenticatedConnectionBurst = "HNMO_PREAUTH_AUTH_CONNECTION_BURST";
+
+    /// <summary>
+    /// Gets the environment variable name overriding <see cref="AuthenticatedConnectionRateReplenishPerSecond"/>.
+    /// </summary>
+    public const string EnvAuthenticatedConnectionReplenishPerSecond = "HNMO_PREAUTH_AUTH_CONNECTION_REPLENISH_PER_SECOND";
+
+    /// <summary>
     /// Gets the environment variable name overriding <see cref="ExemptLoopback"/>.
     /// </summary>
     public const string EnvExemptLoopback = "HNMO_PREAUTH_EXEMPT_LOOPBACK";
@@ -107,6 +117,16 @@ public sealed record PreAuthGateOptions
     public double ConnectionRateReplenishPerSecond { get; set; } = PreAuthIpGate.DefaultConnectionRateReplenishPerSecond;
 
     /// <summary>
+    /// Gets or sets the generous post-login authenticated per-connection packet token-bucket burst limit.
+    /// </summary>
+    public int AuthenticatedConnectionRateBurst { get; set; } = PreAuthIpGate.DefaultAuthenticatedConnectionRateBurst;
+
+    /// <summary>
+    /// Gets or sets the generous post-login authenticated per-connection packet token-bucket refill rate per second.
+    /// </summary>
+    public double AuthenticatedConnectionRateReplenishPerSecond { get; set; } = PreAuthIpGate.DefaultAuthenticatedConnectionRateReplenishPerSecond;
+
+    /// <summary>
     /// Gets or sets a value indicating whether loopback addresses (<c>127.0.0.1</c>, <c>::1</c>) are exempt from pre-auth IP caps.
     /// </summary>
     public bool ExemptLoopback { get; set; } = true;
@@ -149,6 +169,8 @@ public sealed record PreAuthGateOptions
         var banSeconds = ReadPositiveDouble(EnvBanSeconds, baseOptions.BanDuration.TotalSeconds);
         var connBurst = ReadPositiveInt(EnvConnectionBurst, baseOptions.ConnectionRateBurst);
         var connReplenish = ReadPositiveDouble(EnvConnectionReplenishPerSecond, baseOptions.ConnectionRateReplenishPerSecond);
+        var authConnBurst = ReadPositiveInt(EnvAuthenticatedConnectionBurst, baseOptions.AuthenticatedConnectionRateBurst);
+        var authConnReplenish = ReadPositiveDouble(EnvAuthenticatedConnectionReplenishPerSecond, baseOptions.AuthenticatedConnectionRateReplenishPerSecond);
         var exemptLoopback = ReadBool(EnvExemptLoopback, baseOptions.ExemptLoopback);
 
         var exemptList = new List<string>(baseOptions.ExemptIps ?? []);
@@ -171,6 +193,8 @@ public sealed record PreAuthGateOptions
             BanDuration = TimeSpan.FromSeconds(banSeconds),
             ConnectionRateBurst = connBurst,
             ConnectionRateReplenishPerSecond = connReplenish,
+            AuthenticatedConnectionRateBurst = authConnBurst,
+            AuthenticatedConnectionRateReplenishPerSecond = authConnReplenish,
             ExemptLoopback = exemptLoopback,
             ExemptIps = exemptList,
         };

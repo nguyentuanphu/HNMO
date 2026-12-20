@@ -37,12 +37,17 @@
     <PackageReference Include="Moq" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit3TestAdapter" />
+    <PackageReference Include="Swashbuckle.AspNetCore" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Dapr\CentralServer.Host\HNMO.CentralServer.Host.csproj" />
     <ProjectReference Include="..\..\src\Dapr\Common\HNMO.Dapr.Common.csproj" />
     <ProjectReference Include="..\..\src\Dapr\GameServer.Host\HNMO.GameServer.Host.csproj" />
+    <ProjectReference Include="..\..\src\Dapr\ServerClients\HNMO.ServerClients.csproj" />
+    <ProjectReference Include="..\..\src\DataModel\HNMO.DataModel.csproj" />
     <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
+    <ProjectReference Include="..\..\src\Persistence\HNMO.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\Persistence\InMemory\HNMO.Persistence.InMemory.csproj" />
   </ItemGroup>
 </Project>

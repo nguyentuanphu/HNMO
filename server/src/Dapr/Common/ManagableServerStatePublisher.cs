@@ -82,7 +82,7 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
             }
         }
 
-        this._heartbeatTask = RunHeartbeatTaskAsync();
+        this._heartbeatTask = Task.Run(RunHeartbeatTaskAsync);
         return Task.CompletedTask;
     }
 
@@ -92,12 +92,23 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        await (this._heartbeatCancellationTokenSource?.CancelAsync() ?? Task.CompletedTask).ConfigureAwait(false);
-        this._heartbeatCancellationTokenSource?.Dispose();
-        if (this._heartbeatTask is { } heartbeatTask)
+        var cts = Interlocked.Exchange(ref this._heartbeatCancellationTokenSource, null);
+        if (cts is not null)
         {
-            this._heartbeatTask = null;
-            await heartbeatTask.ConfigureAwait(false);
+            await cts.CancelAsync().ConfigureAwait(false);
+            cts.Dispose();
+        }
+
+        if (Interlocked.Exchange(ref this._heartbeatTask, null) is { } heartbeatTask)
+        {
+            try
+            {
+                await heartbeatTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Shutdown timeout expired while awaiting heartbeat cleanup.
+            }
         }
     }
 
@@ -110,7 +121,7 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
 
         while (!cancellationToken.IsCancellationRequested)
         {
-            await this.PublishCurrentStateAsync().ConfigureAwait(false);
+            await this.PublishCurrentStateAsync(cancellationToken).ConfigureAwait(false);
             await Task.Delay(5000, cancellationToken).ConfigureAwait(false);
         }
     }
@@ -138,7 +149,7 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
         }
     }
 
-    private async Task PublishCurrentStateAsync()
+    private async Task PublishCurrentStateAsync(CancellationToken cancellationToken = default)
     {
         if (this._servers is not { } servers)
         {
@@ -146,7 +157,7 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
         }
 
         using var asyncLock = await this._lock.LockAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
-        if (asyncLock is null)
+        if (asyncLock is null || cancellationToken.IsCancellationRequested)
         {
             return;
         }
@@ -156,7 +167,11 @@ public sealed class ManagableServerStatePublisher : IHostedLifecycleService, IDi
             try
             {
                 data.UpdateState(server);
-                await this._daprClient.PublishEventAsync("pubsub", TopicName, data).ConfigureAwait(false);
+                await this._daprClient.PublishEventAsync("pubsub", TopicName, data, cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
             }
             catch (Exception ex)
             {

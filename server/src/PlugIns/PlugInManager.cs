@@ -117,7 +117,7 @@ public class PlugInManager
     public ReferenceHandler? CustomConfigReferenceHandler { get; }
 
     /// <summary>
-    /// Gets a value indicating whether a runtime feature-policy gate delegate is currently attached.
+    /// Gets a value indicating whether a runtime feature-policy gate delegate is attached.
     /// </summary>
     public bool HasRuntimePolicyGate => Volatile.Read(ref this._isPlugInAllowed) is not null;
 
@@ -310,6 +310,37 @@ public class PlugInManager
                 this.ConfigurePlugIn(plugInType, config);
             }
         }
+    }
+
+    /// <summary>
+    /// Re-emits a configuration or activation refresh notification for an already-active plugin so listeners
+    /// (such as policy writers pushing sub-feature or VIP clamps to online clients) recalculate live state
+    /// without mutating persisted plugin configuration.
+    /// </summary>
+    /// <param name="plugInType">The active plugin type to refresh.</param>
+    public void NotifyObservedConfigurationRefresh(Type plugInType)
+    {
+        ArgumentNullException.ThrowIfNull(plugInType);
+        PlugInConfiguration? latestConfig;
+        bool isActive;
+        lock (this._activationLock)
+        {
+            isActive = this._activePlugIns.ContainsKey(plugInType.GUID);
+            latestConfig = isActive ? this.FindObservedConfigurationLocked(plugInType.GUID) : null;
+        }
+
+        if (!isActive)
+        {
+            return;
+        }
+
+        if (latestConfig is not null)
+        {
+            this.ConfigurePlugIn(plugInType, latestConfig);
+            return;
+        }
+
+        this.PlugInActivated?.Invoke(this, new PlugInEventArgs(plugInType));
     }
 
     /// <summary>

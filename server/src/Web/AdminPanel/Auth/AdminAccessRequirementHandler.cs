@@ -4,6 +4,7 @@
 
 namespace HNMO.Web.AdminPanel.Auth;
 
+using HNMO.GameLogic;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Operations;
 using Microsoft.AspNetCore.Authorization;
@@ -48,9 +49,16 @@ public class AdminAccessRequirementHandler : AuthorizationHandler<AdminAccessReq
             return;
         }
 
-        if (requirement.RequiredRole is null || context.User.IsInRole(requirement.RequiredRole))
+        if (requirement.RequiredRole is null
+            || context.User.IsInRole(requirement.RequiredRole)
+            || context.User.IsInRole(AdminRoles.Administrator))
         {
             context.Succeed(requirement);
+            return;
+        }
+
+        if (!HubFeatureGate.Default.IsFeatureAllowed("enterprise-security:rbac-audit"))
+        {
             return;
         }
 

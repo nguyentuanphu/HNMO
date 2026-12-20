@@ -246,6 +246,21 @@ public sealed class WorldsPageTests
         Assert.That(byId["unmatched"].CachedOnlinePlayers, Is.EqualTo(7), "negative control: unmatched world keeps prior cached count");
     }
 
+    /// <summary>Verifies <see cref="Worlds"/> includes Classic 0.97d as an explicit selectable season in #editSeason and #tplSeason.</summary>
+    [Test]
+    public void WorldsModal_ContainsClassicSeasonOption()
+    {
+        var cut = this._context.Render<Worlds>();
+        cut.Find("button[title='Load this world into rate editor']").Click();
+        var tplOptions = cut.FindAll("#tplSeason option").Select(o => o.GetAttribute("value")).ToArray();
+        var editOptions = cut.FindAll("#editSeason option").Select(o => o.GetAttribute("value")).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(tplOptions, Does.Contain(nameof(WorldSeason.Classic)));
+            Assert.That(editOptions, Does.Contain(nameof(WorldSeason.Classic)));
+        });
+    }
+
     /// <summary>
     /// Reproduces i266: requesting <c>GET /worlds</c> over the real <see cref="WebApplicationExtensions.AddAdminPanel"/>
     /// + <see cref="WebApplicationExtensions.ConfigureAdminPanel"/> pipeline must resolve <see cref="WorldsOperations"/>

@@ -280,7 +280,7 @@ public abstract class ChatCommandPlugInBase<T> : IChatCommandPlugIn
                 return false;
             }
         }
-        else if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        else if (HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             return false;
         }

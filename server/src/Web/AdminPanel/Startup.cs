@@ -56,7 +56,7 @@ public class Startup
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new TimeSpanConverter()));
 
@@ -88,6 +88,10 @@ public class Startup
 
         services.AddScoped<IChangeNotificationService, ChangeNotificationService>();
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, SetupWizardBrandAdapter>();
+        services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
+        services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
+        services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();

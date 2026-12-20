@@ -62,10 +62,12 @@ body {
 .group-btn {
 	display: block;
 	width: calc(70 * var(--px));
-	height: calc(16 * var(--px));
-	line-height: calc(16 * var(--px));
+	min-height: calc(16 * var(--px));
+	height: auto;
+	padding: calc(2 * var(--px)) calc(4 * var(--px));
+	line-height: calc(13 * var(--px));
 	text-align: center;
-	white-space: nowrap;
+	box-sizing: border-box;
 	cursor: pointer;
 	pointer-events: auto;
 	decorator: image(classic-server-box);

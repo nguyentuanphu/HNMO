@@ -18,16 +18,25 @@ using Microsoft.Extensions.Logging;
 /// <summary>
 /// A container which keeps all <see cref="Interfaces.IConnectServer"/>s in one <see cref="IHostedService"/>.
 /// </summary>
-public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectServer>, IConnectServerInstanceManager
+public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectServer>, IConnectServerInstanceManager, IDisposable, IAsyncDisposable
 {
+    /// <summary>
+    /// The default interval between stale remote game server expiration sweeps.
+    /// </summary>
+    internal static readonly TimeSpan DefaultReaperInterval = TimeSpan.FromSeconds(10);
+
     private const int DefaultWebConnectServerPort = 44406;
 
     private readonly IList<IManageableServer> _servers;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
+    private readonly ILogger<ConnectServerContainer> _logger;
     private readonly ConnectServerFactory _connectServerFactory;
     private readonly IList<IConnectServer> _connectServers = new List<IConnectServer>();
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
     private readonly Lock _syncRoot = new();
+    private CancellationTokenSource? _reaperCts;
+    private Task? _reaperTask;
+    private int _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectServerContainer" /> class.
@@ -42,6 +51,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     {
         this._servers = servers;
         this._persistenceContextProvider = persistenceContextProvider;
+        this._logger = logger;
         this._connectServerFactory = connectServerFactory;
     }
 
@@ -148,6 +158,105 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return storedPort;
     }
 
+    /// <summary>
+    /// Gets or sets the interval between background stale remote game server expiration sweeps.
+    /// </summary>
+    internal TimeSpan ReaperInterval { get; set; } = DefaultReaperInterval;
+
+    /// <summary>
+    /// Gets or sets the lease TTL used when expiring stale remote game servers.
+    /// </summary>
+    internal TimeSpan ReaperLeaseTtl { get; set; } = HNMO.ConnectServer.ConnectServer.DefaultLeaseTtl;
+
+    /// <summary>
+    /// Gets or sets the UTC clock provider used during expiration sweeps.
+    /// </summary>
+    internal Func<DateTime> UtcNowProvider { get; set; } = static () => DateTime.UtcNow;
+
+    /// <inheritdoc />
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+        {
+            return;
+        }
+
+        CancellationTokenSource? cts;
+        Task? loopTask;
+        lock (this._syncRoot)
+        {
+            cts = this._reaperCts;
+            loopTask = this._reaperTask;
+            this._reaperCts = null;
+            this._reaperTask = null;
+        }
+
+        if (cts is not null)
+        {
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        if (loopTask is not null)
+        {
+            try
+            {
+                loopTask.GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        cts?.Dispose();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <inheritdoc />
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+        {
+            return;
+        }
+
+        await this.StopReaperLoopAsync().ConfigureAwait(false);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Runs a single stale remote game server expiration sweep across all managed connect servers.
+    /// </summary>
+    /// <returns>The total number of expired remote game server entries removed.</returns>
+    internal int ExpireStaleGameServersOnce()
+    {
+        List<HNMO.ConnectServer.ConnectServer> snapshot;
+        lock (this._syncRoot)
+        {
+            snapshot = this._connectServers.OfType<HNMO.ConnectServer.ConnectServer>().ToList();
+        }
+
+        if (snapshot.Count == 0)
+        {
+            return 0;
+        }
+
+        var nowUtc = this.UtcNowProvider();
+        var ttl = this.ReaperLeaseTtl;
+        var totalRemoved = 0;
+        foreach (var connectServer in snapshot)
+        {
+            totalRemoved += connectServer.ExpireStaleGameServers(ttl, nowUtc);
+        }
+
+        return totalRemoved;
+    }
+
     /// <inheritdoc />
     protected override Task StartListenersAsync(CancellationToken cancellationToken)
     {
@@ -186,12 +295,15 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             this.InitializeConnectServer(connectServerDefinition);
         }
+
+        this.StartReaperLoop();
     }
 
     /// <inheritdoc />
     protected override async Task StopInnerAsync(CancellationToken cancellationToken)
     {
         LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
+        await this.StopReaperLoopAsync().ConfigureAwait(false);
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
         {
@@ -251,6 +363,92 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
 
         observer.AddObserver(connectServer);
         return connectServer;
+    }
+
+    private void StartReaperLoop()
+    {
+        lock (this._syncRoot)
+        {
+            if (this._disposed != 0 || this._reaperTask is { IsCompleted: false })
+            {
+                return;
+            }
+
+            this._reaperCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            this._reaperCts = cts;
+            this._reaperTask = this.RunReaperLoopAsync(cts.Token);
+        }
+    }
+
+    private async Task StopReaperLoopAsync()
+    {
+        CancellationTokenSource? cts;
+        Task? loopTask;
+        lock (this._syncRoot)
+        {
+            cts = this._reaperCts;
+            loopTask = this._reaperTask;
+            this._reaperCts = null;
+            this._reaperTask = null;
+        }
+
+        if (cts is not null)
+        {
+            try
+            {
+                await cts.CancelAsync().ConfigureAwait(false);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        if (loopTask is not null)
+        {
+            try
+            {
+                await loopTask.ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
+
+        cts?.Dispose();
+    }
+
+    private async Task RunReaperLoopAsync(CancellationToken cancellationToken)
+    {
+        var interval = this.ReaperInterval > TimeSpan.Zero ? this.ReaperInterval : DefaultReaperInterval;
+        using var timer = new PeriodicTimer(interval);
+        while (true)
+        {
+            try
+            {
+                if (!await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+                {
+                    break;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            try
+            {
+                this.ExpireStaleGameServersOnce();
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Error while expiring stale remote game server registrations from ConnectServer.");
+            }
+        }
     }
 
     private void OnLicensedMaximumChanged(int maxPlayers)

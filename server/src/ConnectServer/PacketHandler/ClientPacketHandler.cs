@@ -6,6 +6,7 @@ namespace HNMO.ConnectServer.PacketHandler;
 
 using System.Net.Sockets;
 using HNMO.Interfaces;
+using HNMO.Network;
 using Microsoft.Extensions.Logging;
 using IConnectServer = HNMO.ConnectServer.IConnectServer;
 
@@ -20,19 +21,23 @@ internal class ClientPacketHandler : IPacketHandler<Client>
 
     private readonly IConnectServerSettings _connectServerSettings;
 
+    private readonly PreAuthIpGate? _preAuthIpGate;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ClientPacketHandler" /> class.
     /// </summary>
     /// <param name="connectServer">The connect server.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ClientPacketHandler(IConnectServer connectServer, ILoggerFactory loggerFactory)
+    /// <param name="preAuthIpGate">Optional pre-auth IP gate for malformed packet strikes.</param>
+    public ClientPacketHandler(IConnectServer connectServer, ILoggerFactory loggerFactory, PreAuthIpGate? preAuthIpGate = null)
     {
         this._logger = loggerFactory.CreateLogger<ClientPacketHandler>();
         this._connectServerSettings = connectServer.Settings;
+        this._preAuthIpGate = preAuthIpGate;
 
         // TODO: Is 0x05 correct? PatchCheckRequest has Code 0x02
-        this._packetHandlers.Add(0x05, new FtpRequestHandler(connectServer.Settings, loggerFactory.CreateLogger<FtpRequestHandler>()));
-        this._packetHandlers.Add(0xF4, new ServerListHandler(connectServer, loggerFactory));
+        this._packetHandlers.Add(0x05, new FtpRequestHandler(connectServer.Settings, loggerFactory.CreateLogger<FtpRequestHandler>(), preAuthIpGate));
+        this._packetHandlers.Add(0xF4, new ServerListHandler(connectServer, loggerFactory, preAuthIpGate));
     }
 
     /// <inheritdoc/>
@@ -64,18 +69,29 @@ internal class ClientPacketHandler : IPacketHandler<Client>
         {
             if (this._logger.IsEnabled(LogLevel.Debug))
             {
-                this._logger.LogDebug("SocketException occured in Client.ReceivePacket, Client Address: {0}:{1}, Packet: [{2}], Exception: {3}", client.Address, client.Port, packet.ToArray().ToHexString(), ex);
+                this._logger.LogDebug(ex, "SocketException occured in Client.ReceivePacket, Client Address: {Address}:{Port}, Packet: [{Metadata}]", client.Address, client.Port, FormatPacketMetadata(packet.Span));
             }
         }
         catch (Exception ex)
         {
-            this._logger.LogWarning("Exception occured in Client.ReceivePacket, Client Address: {0}:{1}, Packet: [{2}], Exception: {3}", client.Address, client.Port, packet.ToArray().ToHexString(), ex);
+            this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+            this._logger.LogWarning(ex, "Exception occured in Client.ReceivePacket, Client Address: {Address}:{Port}, Packet: [{Metadata}]", client.Address, client.Port, FormatPacketMetadata(packet.Span));
+            await client.Connection.DisconnectAsync().ConfigureAwait(false);
         }
+    }
+
+    private static string FormatPacketMetadata(ReadOnlySpan<byte> packet)
+    {
+        var header = packet.Length > 0 ? packet[0] : (byte)0;
+        var code = packet.Length > 2 ? packet[2] : (byte)0;
+        var subCode = packet.Length > 3 ? packet[3] : (byte)0;
+        return $"len={packet.Length}, header=0x{header:X2}, code=0x{code:X2}, sub=0x{subCode:X2}";
     }
 
     private async ValueTask DisconnectClientUnknownPacketAsync(Client client, Memory<byte> packet)
     {
-        this._logger.LogInformation("Client {0}:{1} will be disconnected because it sent an unknown packet: {2}", client.Address, client.Port, packet.ToArray().ToHexString());
+        this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+        this._logger.LogInformation("Client {Address}:{Port} will be disconnected because it sent an unknown packet ({Metadata}).", client.Address, client.Port, FormatPacketMetadata(packet.Span));
         await client.Connection.DisconnectAsync().ConfigureAwait(false);
     }
 }

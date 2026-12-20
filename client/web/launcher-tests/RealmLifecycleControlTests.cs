@@ -81,7 +81,7 @@ public sealed class RealmLifecycleControlTests
                 Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True);
 
                 var oldPid = currentPids[realm];
-                var newPid = await env.ReadCurrentPidAsync(realm).ConfigureAwait(false);
+                var newPid = await env.ReadNewPidAsync(realm, oldPid).ConfigureAwait(false);
                 Assert.That(newPid, Is.Not.EqualTo(oldPid), $"{realm} restart round {round} must spawn a new PID");
                 currentPids[realm] = newPid;
 
@@ -433,7 +433,8 @@ public sealed class RealmLifecycleControlTests
         GameLauncher.ControlSyncWaitTimeout = TimeSpan.FromSeconds(120);
         GameLauncher.EndpointWaitWindow = TimeSpan.FromSeconds(120);
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, realPostgresBinDir: pgBin).ConfigureAwait(false);
-        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var startAllOutcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(startAllOutcome.State, Is.EqualTo(RealmOperationState.Done), startAllOutcome.MessageEn);
 
         var postmasterBefore = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
         var pgPidBefore = postmasterBefore.Split('\n')[0].Trim();
@@ -442,8 +443,10 @@ public sealed class RealmLifecycleControlTests
         await env.RunRealPsqlAsync("hnmo", "CREATE TABLE IF NOT EXISTS i264_probe (id INT PRIMARY KEY, note TEXT); INSERT INTO i264_probe VALUES (1, 'survives') ON CONFLICT DO NOTHING;").ConfigureAwait(false);
 
         // Restart S6 then S9 cleanly while real PostgreSQL stays up continuously.
-        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
-        Assert.That((await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var restartS6Outcome = await env.Launcher.RestartRealmOutcomeAsync("s6").ConfigureAwait(false);
+        Assert.That(restartS6Outcome.State, Is.EqualTo(RealmOperationState.Done), restartS6Outcome.MessageEn);
+        var restartS9Outcome = await env.Launcher.RestartRealmOutcomeAsync("s9").ConfigureAwait(false);
+        Assert.That(restartS9Outcome.State, Is.EqualTo(RealmOperationState.Done), restartS9Outcome.MessageEn);
 
         var postmasterAfter = await File.ReadAllTextAsync(Path.Combine(env.SaveDir, "database", "postmaster.pid")).ConfigureAwait(false);
         Assert.That(postmasterAfter.Split('\n')[0].Trim(), Is.EqualTo(pgPidBefore), "Real PostgreSQL postmaster PID must stay unchanged across realm restarts");
@@ -452,11 +455,13 @@ public sealed class RealmLifecycleControlTests
         Assert.That(note, Is.EqualTo("survives"));
 
         // Stopping S6 alone keeps real PostgreSQL alive.
-        Assert.That((await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopS6Outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
+        Assert.That(stopS6Outcome.State, Is.EqualTo(RealmOperationState.Done), stopS6Outcome.MessageEn);
         Assert.That((await env.RunRealPsqlAsync("hnmo", "SELECT note FROM i264_probe WHERE id = 1;").ConfigureAwait(false)).Trim(), Is.EqualTo("survives"));
 
         // Stopping whole host exits pg_ctl cleanly (code 0).
-        Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        var stopAllOutcome = await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(stopAllOutcome.State, Is.EqualTo(RealmOperationState.Done), stopAllOutcome.MessageEn);
         Assert.That(File.Exists(Path.Combine(env.SaveDir, "database", "postmaster.pid")), Is.False, "Real PostgreSQL stopped cleanly on host stop");
     }
 
@@ -639,15 +644,84 @@ public sealed class RealmLifecycleControlTests
             }
         }
 
+        private static async Task<string?> TryReadAllTextSharedAsync(string path)
+        {
+            try
+            {
+                await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                return await reader.ReadToEndAsync().ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
+
+        private static async Task<List<string>> ReadAllLinesSharedAsync(string path)
+        {
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                if (!File.Exists(path))
+                {
+                    return [];
+                }
+
+                try
+                {
+                    await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    var lines = new List<string>();
+                    while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                    {
+                        lines.Add(line);
+                    }
+
+                    return lines;
+                }
+                catch (IOException) when (attempt < 19)
+                {
+                    await Task.Delay(25).ConfigureAwait(false);
+                }
+            }
+
+            return [];
+        }
+
+        public async Task<int> ReadNewPidAsync(string season, int previousPid)
+        {
+            var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (File.Exists(pidFile))
+                {
+                    var text = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (text is not null && int.TryParse(text.Trim(), out var pid) && pid > 0 && pid != previousPid)
+                    {
+                        return pid;
+                    }
+                }
+
+                await Task.Delay(30).ConfigureAwait(false);
+            }
+
+            throw new AssertionException($"Timed out waiting for {pidFile} to move off {previousPid}");
+        }
+
         public async Task<int> ReadCurrentPidAsync(string season)
         {
             var pidFile = Path.Combine(this.ServerDir, $"{season}.pid");
-            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
             while (DateTime.UtcNow < deadline)
             {
-                if (File.Exists(pidFile) && int.TryParse((await File.ReadAllTextAsync(pidFile).ConfigureAwait(false)).Trim(), out var pid))
+                if (File.Exists(pidFile))
                 {
-                    return pid;
+                    var text = await TryReadAllTextSharedAsync(pidFile).ConfigureAwait(false);
+                    if (text is not null && int.TryParse(text.Trim(), out var pid) && pid > 0)
+                    {
+                        return pid;
+                    }
                 }
 
                 await Task.Delay(30).ConfigureAwait(false);
@@ -840,7 +914,7 @@ public sealed class RealmLifecycleControlTests
 
                 try
                 {
-                    foreach (var line in await File.ReadAllLinesAsync(eventsFile).ConfigureAwait(false))
+                    foreach (var line in await ReadAllLinesSharedAsync(eventsFile).ConfigureAwait(false))
                     {
                         if (line.StartsWith("STARTED:", StringComparison.Ordinal)
                             && int.TryParse(line.Split(':')[1], out var pid))

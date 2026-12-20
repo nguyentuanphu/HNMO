@@ -2,6 +2,7 @@
 
 #include "doctest.h"
 
+#include "Core/Text/Utf8.h"
 #include "I18N/All.h"
 #include "Network/Server/ServerListManager.h"
 
@@ -579,3 +580,35 @@ TEST_CASE("ServerListManager: a rebuild names the servers last sent with the new
     CHECK(manager.GetServerButtonName(*groups[1], groups[1]->GetServerInfo(1)->m_iIndex) == "Asgard-2 (PvP)");
 }
 #endif
+
+TEST_CASE("ServerListManager: host-set world names override ServerList.json in EN/VI and fall back to World 1")
+{
+    I18N::SetLocale("en");
+    TestServerListManager manager;
+    manager.SetServerList(List({Group(0, "Valhalla")}));
+    manager.InsertServerGroup(ServerId(0, 1), LowLoad);
+
+    // Offline / pre-metadata preserves ServerList.json.
+    REQUIRE(GroupsInOrder(manager).size() == 1);
+    CHECK(std::wstring(GroupsInOrder(manager)[0]->m_szName) == L"Valhalla");
+
+    // Host override applied after InsertServerGroup (e.g. async /website/data* finish) updates group & channel names.
+    const std::string viLongName = "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)";
+    manager.SetHostWorldNames({{0, viLongName}});
+    CServerGroup* group = GroupsInOrder(manager)[0];
+    CHECK(std::wstring(group->m_szName) == Core::Text::FromUtf8(viLongName));
+    CHECK(manager.GetServerButtonName(*group, 1) == viLongName + "-1 (PvP)");
+    REQUIRE(group->GetServerInfo(0) != nullptr);
+    CHECK(manager.GetSharedServerButtonName(*group, *group->GetServerInfo(0)) == viLongName + "-1 (PvP) 10%");
+
+    // Host snapshot with empty world name uses neutral "World 1", never static "Valhalla".
+    manager.SetHostWorldNames({{0, ""}});
+    group = GroupsInOrder(manager)[0];
+    CHECK(std::wstring(group->m_szName) == L"World 1");
+    CHECK(manager.GetServerButtonName(*group, 1) == "World 1-1 (PvP)");
+    CHECK(manager.GetSharedServerButtonName(*group, *group->GetServerInfo(0)) == "World 1-1 (PvP) 10%");
+
+    // Clearing host names restores the configured list name cleanly.
+    manager.ClearHostWorldNames();
+    CHECK(std::wstring(GroupsInOrder(manager)[0]->m_szName) == L"Valhalla");
+}

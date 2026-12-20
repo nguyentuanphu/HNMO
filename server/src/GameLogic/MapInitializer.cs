@@ -395,7 +395,7 @@ public class MapInitializer : IMapInitializer
     /// <returns>The game map definition.</returns>
     protected virtual GameMapDefinition? GetMapDefinition(ushort mapNumber)
     {
-        return this._configuration.Maps.FirstOrDefault(m => m.Number == mapNumber && m.IsActive);
+        return this._configuration.Maps.FirstOrDefault(m => m.Number == mapNumber && m.IsActive && ClassicRules.IsMapAllowed(m.Number, m.Discriminator));
     }
 
     /// <summary>

@@ -5,6 +5,7 @@
 namespace HNMO.Discord.Host;
 
 using global::Dapr;
+using HNMO.Dapr.Common;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("events")]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class GameEventController : ControllerBase
 {
     private readonly IEnumerable<IGameEventListener> _listeners;

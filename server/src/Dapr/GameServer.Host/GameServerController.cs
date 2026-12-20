@@ -21,6 +21,7 @@ using Microsoft.Extensions.Hosting;
 /// </remarks>
 [ApiController]
 [Route("")]
+[ServiceFilter(typeof(DaprAppTokenAuthorizationFilter))]
 public class GameServerController : ControllerBase
 {
     private readonly IGameServer _gameServer;

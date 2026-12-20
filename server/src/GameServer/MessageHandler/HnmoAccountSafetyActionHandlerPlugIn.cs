@@ -38,6 +38,21 @@ internal class HnmoAccountSafetyActionHandlerPlugIn : ISubPacketHandlerPlugIn
 
         HnmoAccountSafetyAction message = packet;
         var pin = AccountSafetyEngine.PinOf(message.Pin);
+        var featureAllowed = HubFeatureGate.Default.IsFeatureAllowed("enterprise-security:account-safety");
+        if (!featureAllowed)
+        {
+            var canUnlockExistingPin = message.Action == HnmoAccountSafetyAction.HnmoAccountSafetyActionType.EnterPin
+                && AccountSafetyEngine.HasPin(player.Account?.VaultPassword);
+            if (!canUnlockExistingPin)
+            {
+                var vi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+                await player.ShowBlueMessageAsync(vi
+                    ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên máy chủ này."
+                    : "Account safety isn't enabled on this server.").ConfigureAwait(false);
+                return;
+            }
+        }
+
         switch (message.Action)
         {
             case HnmoAccountSafetyAction.HnmoAccountSafetyActionType.EnterPin:

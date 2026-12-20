@@ -32,7 +32,7 @@ public class SeasonPanelsSharedHostTests
             Assert.That(SeasonPanels.SharedHostUrl(classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8095/"));
             Assert.That(SeasonPanels.SharedHostSettingsUrl("classic", classicOnly, "http", "127.0.0.1", "website"), Is.EqualTo("http://127.0.0.1:8095/website"));
             Assert.That(SeasonPanels.SharedHostSettingsUrl("shared", classicOnly, "http", "127.0.0.1", "accounts"), Is.EqualTo("accounts"));
-            Assert.That(SeasonPanels.RealmAdminUrl("s6", classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8095/"));
+            Assert.That(SeasonPanels.RealmAdminUrl("s6", classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8099/"));
             Assert.That(SeasonPanels.RealmAdminUrl("s9", classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8096/"));
             Assert.That(SeasonPanels.RealmAdminUrl("arena", classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8097/"));
             Assert.That(SeasonPanels.RealmAdminUrl("classic", classicOnly, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8098/"));
@@ -85,16 +85,36 @@ public class SeasonPanelsSharedHostTests
 
         var direct = SeasonPanels.For("classic", settings, "http", "127.0.0.1");
         var web = SeasonPanels.ForWebsite("classic", settings, "https://example.test/admin/classic/");
+        var webFromS6 = SeasonPanels.ForWebsite("s6", settings, "https://example.test/admin/s6/");
+        var directFromSplitS6 = SeasonPanels.ForRequest("s6", settings, "http://192.168.1.10:8099/", "http://192.168.1.10:8099/");
+        var legacy = new HostSettings
+        {
+            StandaloneSharedHostMode = false,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+        };
 
         Assert.Multiple(() =>
         {
             Assert.That(direct[0].Season, Is.EqualTo("shared"));
             Assert.That(direct[0].Url, Is.EqualTo("http://127.0.0.1:8095/"));
+            Assert.That(direct.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://127.0.0.1:8099/"));
             Assert.That(SeasonPanels.SharedSettingsUrl(direct), Is.EqualTo("http://127.0.0.1:8095/accounts"));
+
             Assert.That(web[0].Season, Is.EqualTo("shared"));
             Assert.That(web[0].Url, Is.EqualTo("https://example.test/admin/"));
             Assert.That(web.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("https://example.test/admin/s6/"));
             Assert.That(SeasonPanels.SharedSettingsUrl(web), Is.EqualTo("https://example.test/admin/accounts"));
+
+            Assert.That(webFromS6[0].Url, Is.EqualTo("https://example.test/admin/"));
+            Assert.That(webFromS6.First(p => p.Season == HnmoSeasonInstance.SeasonSix), Is.EqualTo(new SeasonPanel("s6", "https://example.test/admin/s6/", true)));
+            Assert.That(webFromS6.First(p => p.Season == HnmoSeasonInstance.Classic).Url, Is.EqualTo("https://example.test/admin/classic/"));
+
+            Assert.That(directFromSplitS6[0].Url, Is.EqualTo("http://192.168.1.10:8095/"));
+            Assert.That(directFromSplitS6.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://192.168.1.10:8099/"));
+
+            Assert.That(SeasonPanels.RealmAdminUrl("s6", legacy, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8095/"));
+            Assert.That(SeasonPanels.ForWebsite("s6", legacy, "https://example.test/s6/")[0].Url, Is.EqualTo("https://example.test/s6/"));
         });
     }
 }

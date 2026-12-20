@@ -212,22 +212,31 @@ public class FeatureGateWebLayer2Tests
         };
 
         var vipEntry = AdminNavCatalog.FindByRoute("vip")!;
-        var usersEntry = AdminNavCatalog.FindByRoute("users")!;
+        var profileEntry = AdminNavCatalog.FindByRoute("host-profile")!;
         Assert.That(AdminNavAccess.IsVisible(vipEntry, allPolicies, true, HnmoSeasonInstance.SeasonSix, gate), Is.False);
-        Assert.That(AdminNavAccess.IsVisible(usersEntry, allPolicies, true, HnmoSeasonInstance.SeasonSix, gate), Is.True);
+        Assert.That(AdminNavAccess.IsVisible(profileEntry, allPolicies, true, HnmoSeasonInstance.SeasonSix, gate), Is.True);
         Assert.That(AdminNavAccess.CanOpenUrl("world-editor", allPolicies, gate), Is.False);
-        Assert.That(AdminNavAccess.CanOpenUrl("users", allPolicies, gate), Is.True);
+        Assert.That(AdminNavAccess.CanOpenUrl("host-profile", allPolicies, gate), Is.True);
 
         // NavMenu hides "vip" initially, then reveals it live when pauses are lifted.
         using (var navCtx = CreateNavMenuContext(gate))
         {
             var menu = navCtx.Render<NavMenu>();
             menu.WaitForState(() => menu.FindAll("#nav-group-players").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(15));
-            menu.Find("#nav-group-profile").Click();
-            menu.Find("#nav-group-world").Click();
+            if (menu.Find("#nav-group-profile").GetAttribute("aria-expanded") != "true")
+            {
+                menu.Find("#nav-group-profile").Click();
+            }
+
+            if (menu.Find("#nav-group-world").GetAttribute("aria-expanded") != "true")
+            {
+                menu.Find("#nav-group-world").Click();
+            }
+
+            menu.WaitForState(() => menu.FindAll("a[href='host-profile']").Count > 0, TimeSpan.FromSeconds(5));
             Assert.That(menu.FindAll("a[href='vip']"), Is.Empty);
             Assert.That(menu.FindAll("a[href='world-editor']"), Is.Empty);
-            Assert.That(menu.FindAll("a[href='users']"), Is.Not.Empty);
+            Assert.That(menu.FindAll("a[href='host-profile']"), Is.Not.Empty);
 
             gate.SetHostPausedFeatures([]);
             menu.WaitForState(() => menu.FindAll("a[href='vip']").Count > 0, TimeSpan.FromSeconds(15));
@@ -257,16 +266,16 @@ public class FeatureGateWebLayer2Tests
 
     /// <summary>
     /// Verifies <see cref="MainLayout"/> shows the EN/VI <c>#feature-gate-route-guard</c> linking to <c>server-plan</c>
-    /// for gated routes even under fail-closed tamper state, while never blocking core routes.
+    /// for gated routes when a verified kill-switch is retained, while never blocking core routes.
     /// </summary>
     [Test]
     public void MainLayout_ShowsRouteGuardOnDisabledRoutesAndNeverBlocksCoreRoutes()
     {
-        var failClosedGate = new HubFeatureGate(
+        var killedVipGate = new HubFeatureGate(
             _ => new EffectiveFeaturePolicyState(
                 FeaturePolicyStatus.InvalidSignature,
                 IsVerified: false,
-                EnforceFeatureGates: true,
+                EnforceFeatureGates: false,
                 GlobalDisable: ["payments-vip:vip"],
                 EnabledFeatures: [],
                 DisabledFeatures: [],
@@ -278,7 +287,7 @@ public class FeatureGateWebLayer2Tests
             () => [],
             subscribeToDeveloperHub: false);
 
-        using var context = CreateMainLayoutContext(failClosedGate);
+        using var context = CreateMainLayoutContext(killedVipGate);
         var nav = context.Services.GetRequiredService<NavigationManager>();
 
         RenderFragment body = builder => builder.AddMarkupContent(0, "<div id='page-content-marker'>AllowedBody</div>");
@@ -290,7 +299,7 @@ public class FeatureGateWebLayer2Tests
         Assert.That(blockedLayout.FindAll("#page-content-marker"), Is.Empty);
 
         // Switching to core routes renders the page body without blocking.
-        foreach (var safePath in new[] { string.Empty, "server-plan", "licence", "account/security", "users" })
+        foreach (var safePath in new[] { string.Empty, "server-plan", "licence", "account/security", "host-profile" })
         {
             nav.NavigateTo($"http://localhost/{safePath}");
             var safeLayout = context.Render<MainLayout>(p => p.Add(l => l.Body, body));

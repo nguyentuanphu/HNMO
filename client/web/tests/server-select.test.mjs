@@ -70,6 +70,7 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
   assert.deepEqual([...langs].sort(), ['en', 'vi']);
   assert.ok(hasHostOverride);
   assert.ok(hasUnsetFallback);
+  assert.ok(cases.some((c) => c.lang === 'vi' && c.groupName.length > 32), 'must exercise >32-char Vietnamese world name');
 
   // Negative controls: web main.ts uses formatSharedChannelLabel, DEFAULT_SERVER_GROUP_NAME,
   // uniform /website/data/{s9,arena,classic}, and never forces Arena world names blank to "World 1".

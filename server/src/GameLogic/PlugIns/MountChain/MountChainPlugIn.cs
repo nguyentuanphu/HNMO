@@ -72,7 +72,7 @@ public sealed class MountChainPlugIn :
     public MountChainEngine GetEngine()
     {
         var cfg = this.Configuration ?? new MountChainConfiguration();
-        var enabled = this.Configuration is not null && !IsArenaProgram;
+        var enabled = this.Configuration is not null && !IsArenaProgram && !ClassicRules.Active;
         if (this._engine is { } cached && ReferenceEquals(cached.Config, cfg) && cached.Enabled == enabled)
         {
             return cached.Engine;
@@ -86,7 +86,7 @@ public sealed class MountChainPlugIn :
     /// <inheritdoc />
     public async ValueTask PlayerStateChangedAsync(Player player, State previousState, State currentState)
     {
-        if (this.Configuration is null || currentState != PlayerState.EnteredWorld || IsArenaProgram)
+        if (this.Configuration is null || currentState != PlayerState.EnteredWorld || IsArenaProgram || ClassicRules.Active)
         {
             return;
         }
@@ -103,7 +103,8 @@ public sealed class MountChainPlugIn :
             || monster.Definition is not { } def
             || killer is not Player player
             || player.Account is not { } account
-            || IsArenaProgram)
+            || IsArenaProgram
+            || ClassicRules.Active)
         {
             return;
         }

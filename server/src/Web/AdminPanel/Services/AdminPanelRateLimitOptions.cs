@@ -18,6 +18,9 @@ public sealed class AdminPanelRateLimitOptions
     /// <summary>Gets or sets the maximum number of requests allowed per window to the Blazor Server circuit endpoint (<c>/_blazor</c>).</summary>
     public int InteractivePermitsPerWindow { get; set; } = 300;
 
+    /// <summary>Gets or sets the maximum number of requests allowed per window to general routes not covered by tighter limiters.</summary>
+    public int GeneralPermitsPerWindow { get; set; } = 240;
+
     /// <summary>Gets or sets the rate-limit window duration.</summary>
     public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(1);
 }

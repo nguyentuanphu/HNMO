@@ -19,6 +19,12 @@ public interface ISharedPersistenceContextProvider
     /// <summary>Gets the optional shared feature-row backend (<c>hnmo.player_feature_state</c> in shared DB).</summary>
     IHnmoPlayerStateRowBackend? RowBackend => null;
 
+    /// <summary>
+    /// Gets a value indicating whether this provider targets a separate database from the process's primary database.
+    /// Returns <see langword="false"/> when both point at the same database (e.g. standalone Shared Host on <c>hnmo</c>).
+    /// </summary>
+    bool IsSeparateDatabase => true;
+
     /// <summary>Creates a player context against the shared account database.</summary>
     /// <param name="gameConfiguration">The game configuration.</param>
     /// <returns>The player context.</returns>
@@ -269,7 +275,7 @@ public static class SharedPersistenceResolver
     {
         ArgumentNullException.ThrowIfNull(realmPersistence);
         ArgumentNullException.ThrowIfNull(sharedPersistence);
-        if (ReferenceEquals(realmPersistence, sharedPersistence))
+        if (ReferenceEquals(realmPersistence, sharedPersistence) || !sharedPersistence.IsSeparateDatabase)
         {
             return false;
         }

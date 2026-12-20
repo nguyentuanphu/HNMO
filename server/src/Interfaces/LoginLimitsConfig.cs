@@ -66,6 +66,12 @@ public static class LoginLimitsStore
     private static int _blockedToday;
     private static DateOnly _blockedDate = DateOnly.FromDateTime(DateTime.UtcNow);
 
+    /// <summary>
+    /// Optional runtime feature gate check for <c>enterprise-security:connection-limits</c>.
+    /// When set and returning <see langword="false"/>, <see cref="Evaluate"/> permits logins without limit enforcement.
+    /// </summary>
+    public static Func<bool>? IsConnectionLimitsFeatureEnabled { get; set; }
+
     /// <summary>Resolves the <c>save/login-limits.json</c> path from the application base directory.</summary>
     /// <param name="baseDirectory">Application base directory.</param>
     /// <returns>The resolved file path.</returns>
@@ -201,7 +207,31 @@ public static class LoginLimitsStore
         int otherSameIpCount,
         int otherSamePcCount = 0,
         bool isHostMachine = false)
+        => Evaluate(settings, rawIp, machineId, otherSameIpCount, otherSamePcCount, isHostMachine, IsConnectionLimitsFeatureEnabled);
+
+    /// <summary>Evaluates whether a new game window login is allowed under the unified login limits with an explicit feature check.</summary>
+    /// <param name="settings">Active login limit settings.</param>
+    /// <param name="rawIp">Client IP address.</param>
+    /// <param name="machineId">Optional desktop client machine identifier.</param>
+    /// <param name="otherSameIpCount">Existing active windows from the same IP.</param>
+    /// <param name="otherSamePcCount">Existing active windows from the same machine id.</param>
+    /// <param name="isHostMachine">Whether the caller is the host's own machine.</param>
+    /// <param name="featureEnabledCheck">Optional check indicating whether connection limits are feature-enabled.</param>
+    /// <returns>The <see cref="LoginLimitDecision"/>.</returns>
+    public static LoginLimitDecision Evaluate(
+        LoginLimitsSettings settings,
+        string? rawIp,
+        string? machineId,
+        int otherSameIpCount,
+        int otherSamePcCount,
+        bool isHostMachine,
+        Func<bool>? featureEnabledCheck)
     {
+        if (featureEnabledCheck is not null && !featureEnabledCheck())
+        {
+            return new LoginLimitDecision(true, false, false, 0, string.Empty, string.Empty);
+        }
+
         var ip = NormalizeIp(rawIp);
         if (settings.ExemptHostPc && (isHostMachine || IsLoopback(ip)))
         {

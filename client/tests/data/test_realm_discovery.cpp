@@ -261,7 +261,6 @@ TEST_CASE("ParseWebsiteDataJson rejects malformed schema, wrong types, duplicate
         R"({"worlds": [123], "servers": []})",
         R"({"worlds": [{"worldId": "", "season": "s9", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s12", "servers": []}], "servers": []})",
-        R"({"worlds": [{"worldId": "s9-1", "season": "arena", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": "bad"}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "isRunning": "yes", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "totalPlayers": -1, "servers": []}], "servers": []})",
@@ -554,4 +553,263 @@ TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine withou
     })");
     REQUIRE(bothDisabled.ok);
     CHECK_FALSE(PreferredDesktopRealm(bothDisabled).has_value());
+}
+
+TEST_CASE("ParseSeasonsJson parses optional active Classic 0.97d realm and includes Classic tab [data][season]")
+{
+    const auto res = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "classic": 44706, "arena": null }
+    })");
+    REQUIRE(res.ok);
+    CHECK(res.classic.state == RealmState::Active);
+    CHECK(res.classic.port == 44706);
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::Classic));
+    CHECK(CanDialRealm(res, RealmKey::Classic));
+    CHECK(RealmTabsToShow(res) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic});
+    CHECK(FindRealmOfConnectPort(res, 44706) == RealmKey::Classic);
+
+    const auto disabledClassic = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": false,
+        "connect": { "s6": 44406, "s9": 44506, "classic": 44706, "arena": null }
+    })");
+    REQUIRE(disabledClassic.ok);
+    CHECK(disabledClassic.classic.state == RealmState::Disabled);
+    CHECK_FALSE(CanDialRealm(disabledClassic, RealmKey::Classic));
+    CHECK(RealmTabsToShow(disabledClassic) == std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine});
+    CHECK_FALSE(FindRealmOfConnectPort(disabledClassic, 44706).has_value());
+
+    const auto dupClassic = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "classic": 44406, "arena": null }
+    })");
+    CHECK_FALSE(dupClassic.ok);
+    CHECK(dupClassic.errorKind == RealmFailureKind::DuplicatePort);
+}
+
+TEST_CASE("RefreshRealmMetadataWithFetcher fetches /website/data/classic and validates Classic worlds [data][season]")
+{
+    const char* classicSeasons = R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "classic": 44706, "arena": null }
+    })";
+    const char* classicWebsite = R"({
+        "updatedAt": "2026-12-16T00:00:00Z",
+        "worlds": [{
+            "worldId": "classic-1",
+            "season": "classic",
+            "seasonBadge": "0.97d",
+            "nameEn": "Classic Lorencia",
+            "nameVi": "Lorencia Co Dien",
+            "isRunning": true,
+            "isOpen": true,
+            "experienceMultiplier": 1.0,
+            "totalPlayers": 4,
+            "totalCapacity": 100,
+            "servers": [{ "id": 0, "isRunning": true }]
+        }],
+        "servers": [{
+            "id": 0,
+            "players": 4,
+            "capacity": 100,
+            "isRunning": true,
+            "experienceRate": 1,
+            "masterExperienceRate": 0,
+            "maximumLevel": 350,
+            "maximumMasterLevel": 0,
+            "maximumPartySize": 5,
+            "maximumCharactersPerAccount": 5
+        }]
+    })";
+
+    auto fetcher = [&](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, classicSeasons};
+        if (url.find("/website/data/classic") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, classicWebsite};
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Classic, fetcher));
+    CHECK(cache.CanDialConnectEndpoint(RealmKey::Classic));
+    CHECK(cache.CanDialGameServer(0));
+
+    // Classic must reject S6 worlds returned under /website/data/classic
+    auto wrongSeasonFetcher = [&](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+            return {true, 200, RealmFailureKind::None, classicSeasons};
+        return {true, 200, RealmFailureKind::None, kValidWebsiteS6};
+    };
+    RealmFailureKind errKind = RealmFailureKind::None;
+    std::string errPath;
+    CHECK_FALSE(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Classic, wrongSeasonFetcher, 0, &errKind, &errPath));
+    CHECK(errKind == RealmFailureKind::WrongTarget);
+    CHECK(errPath == "worlds.season");
+    cache.ClearAll();
+}
+
+TEST_CASE("SeasonNineClientState applies pure Classic 0.97d defaults and F5 59 feature overrides [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    cache.ClearAll();
+    cs.Reset();
+
+    CHECK_FALSE(cs.IsClassicRealm());
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK(cs.CashShopEnabled());
+    CHECK(cs.MuHelperEnabled());
+    CHECK(cs.MasterLevelEnabled());
+    CHECK(cs.SdShieldEnabled());
+    CHECK(cs.GensEnabled());
+    CHECK(cs.SocketsEnabled());
+
+    // Pre-F5 59 defaults when Classic realm is active
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(cs.IsClassicRealm());
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK_FALSE(cs.CashShopEnabled());
+    CHECK_FALSE(cs.MuHelperEnabled());
+    CHECK_FALSE(cs.MasterLevelEnabled());
+    CHECK_FALSE(cs.SdShieldEnabled());
+    CHECK_FALSE(cs.GensEnabled());
+    CHECK_FALSE(cs.SocketsEnabled());
+
+    // F5 59 with optional MU Helper enabled on Classic still keeps post-0.97d systems off
+    const std::string payload = R"({"v":2,"season":"classic","isClassic":true,"minimap":false,"cashShop":false,"muHelper":true,"masterLevel":false,"sdShield":false,"gens":false,"sockets":false})";
+    const std::size_t pktSize = 5 + payload.size();
+    std::vector<BYTE> pkt{0xC2, static_cast<BYTE>(pktSize >> 8), static_cast<BYTE>(pktSize & 0xFF), 0xF5, 0x59};
+    pkt.insert(pkt.end(), payload.begin(), payload.end());
+    CHECK(cs.HandlePacket(pkt.data(), static_cast<int32_t>(pkt.size())));
+    CHECK(cs.IsClassicRealm());
+    CHECK_FALSE(cs.IsSeasonNineRealm());
+    CHECK_FALSE(cs.MinimapMarkersEnabled());
+    CHECK_FALSE(cs.CashShopEnabled());
+    CHECK(cs.MuHelperEnabled());
+    CHECK_FALSE(cs.MasterLevelEnabled());
+    CHECK_FALSE(cs.SdShieldEnabled());
+    CHECK_FALSE(cs.GensEnabled());
+    CHECK_FALSE(cs.SocketsEnabled());
+
+    cache.ClearAll();
+    cs.Reset();
+}
+
+TEST_CASE("Classic-only discovery hides disabled S6 and S9 tabs and prefers Classic 44706 [data][season]")
+{
+    const auto classicOnly = ParseSeasonsJson(R"({
+        "s6": false,
+        "s9": false,
+        "classic": true,
+        "connect": { "s6": null, "s9": null, "arena": null, "classic": 44706 }
+    })");
+    REQUIRE(classicOnly.ok);
+    CHECK(classicOnly.s6.state == RealmState::Disabled);
+    CHECK(classicOnly.s9.state == RealmState::Disabled);
+    CHECK(classicOnly.classic.state == RealmState::Active);
+    CHECK(RealmTabsToShow(classicOnly) == std::vector<RealmKey>{RealmKey::Classic});
+    CHECK(PreferredDesktopRealm(classicOnly) == RealmKey::Classic);
+}
+
+TEST_CASE("CanToggleVipHotkey blocks Alt+U VIP hotkey in Classic realm and allows it on S6/S9 [data][season]")
+{
+    auto& cache = RealmSessionCache::Instance();
+    auto& cs = SeasonNineClientState::Instance();
+    cache.ClearAll();
+    cs.Reset();
+
+    CHECK(CanToggleVipHotkey(cs));
+
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(cs.IsClassicRealm());
+    CHECK_FALSE(CanToggleVipHotkey(cs));
+
+    cache.SwitchRealm(RealmKey::SeasonNine, 44506);
+    CHECK_FALSE(cs.IsClassicRealm());
+    CHECK(CanToggleVipHotkey(cs));
+
+    cache.ClearAll();
+    cs.Reset();
+}
+
+TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and VI [data][season]")
+{
+    const auto withClassic = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 }
+    })");
+    REQUIRE(withClassic.ok);
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::Classic));
+    CHECK(withClassic.classic.state == RealmState::Active);
+    CHECK(withClassic.classic.port == 44706);
+    CHECK(FindRealmOfConnectPort(withClassic, 44706) == RealmKey::Classic);
+    CHECK(RealmTabsToShow(withClassic) ==
+          std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic});
+
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    auto classicFetcher = [](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+        {
+            return {true, 200, RealmFailureKind::None,
+                    R"json({"s6":true,"s9":true,"classic":true,"connect":{"s6":44406,"s9":44506,"arena":null,"classic":44706}})json"};
+        }
+        if (url.find("/website/data/classic") != std::string::npos)
+        {
+            return {true, 200, RealmFailureKind::None,
+                    R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json"};
+        }
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Classic, classicFetcher));
+    const auto classicSnap = cache.GetWebsiteData(RealmKey::Classic);
+    REQUIRE(classicSnap.has_value());
+    CHECK(BuildHostWorldGroupNames(*classicSnap, "en", "classic")[0] == "Classic 0.97d");
+    CHECK(BuildHostWorldGroupNames(*classicSnap, "vi", "classic")[0] == "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)");
+
+    struct RealmCase
+    {
+        const char* season;
+        const char* nameEn;
+        const char* nameVi;
+    };
+    const RealmCase cases[] = {
+        {"s6", "Origin", "Khởi Nguyên (S6.3)"},
+        {"s9", "Aurora", "Phượng Hoàng (S9)"},
+        {"arena", "Champions Arena", "Đấu trường Quán quân"},
+        {"classic", "Classic 0.97d", "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)"},
+    };
+    for (const RealmCase& c : cases)
+    {
+        const std::string body = std::string(R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":")json")
+            + c.season + R"json(","nameEn":")json" + c.nameEn + R"json(","nameVi":")json" + c.nameVi
+            + R"json(","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json";
+        const WebsiteDataSnapshot snap = ParseWebsiteDataJson(body);
+        CAPTURE(std::string(c.season));
+        REQUIRE(snap.ok);
+        CHECK(FindWorldSeasonForServerId(snap, 0) == std::optional<std::string>(c.season));
+        CHECK(BuildHostWorldGroupNames(snap, "en", c.season)[0] == c.nameEn);
+        CHECK(BuildHostWorldGroupNames(snap, "vi", c.season)[0] == c.nameVi);
+    }
+
+    const WebsiteDataSnapshot unsetSnap = ParseWebsiteDataJson(
+        R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":"s6","nameEn":"","nameVi":"","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json");
+    REQUIRE(unsetSnap.ok);
+    const auto unsetNames = BuildHostWorldGroupNames(unsetSnap, "vi", "s6");
+    REQUIRE(unsetNames.contains(0));
+    CHECK(unsetNames.at(0).empty());
 }

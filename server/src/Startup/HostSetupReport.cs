@@ -38,24 +38,12 @@ internal static class HostSetupReport
         }
 
         var seasons = new JsonArray();
-        if (settings is null || settings.SeasonSixEnabled)
+        foreach (var descriptor in HnmoSeasonInstance.AllSeasons)
         {
-            seasons.Add(HnmoSeasonInstance.SeasonSix);
-        }
-
-        if (settings?.SeasonNineEnabled == true)
-        {
-            seasons.Add(HnmoSeasonInstance.SeasonNine);
-        }
-
-        if (settings?.ArenaEnabled == true)
-        {
-            seasons.Add(HnmoSeasonInstance.Arena);
-        }
-
-        if (settings?.ClassicEnabled == true)
-        {
-            seasons.Add(HnmoSeasonInstance.Classic);
+            if (HnmoSeasonInstance.IsEnabled(settings, descriptor.Key))
+            {
+                seasons.Add(descriptor.Key);
+            }
         }
 
         return new JsonObject

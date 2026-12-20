@@ -122,8 +122,8 @@ public class StandaloneSeasonFoundationTests
         var staleInfo = new ServerInfo(2, "Stale", 3, 100);
         var endpoint = new IPEndPoint(IPAddress.Parse("203.0.113.10"), 55901);
 
-        connectServer.RegisterGameServer(activeInfo, endpoint);
-        connectServer.RegisterGameServer(staleInfo, endpoint);
+        connectServer.Register(new ConnectServerRegisterRequest(activeInfo.Id, activeInfo.Description, activeInfo.CurrentConnections, activeInfo.MaximumConnections, endpoint.Address.ToString(), endpoint.Port));
+        connectServer.Register(new ConnectServerRegisterRequest(staleInfo.Id, staleInfo.Description, staleInfo.CurrentConnections, staleInfo.MaximumConnections, endpoint.Address.ToString(), endpoint.Port));
         var registeredAt = connectServer.GetLastSeenUtc(activeInfo.Id)!.Value;
 
         Assert.That(connectServer.ExpireStaleGameServers(TimeSpan.Zero, registeredAt.AddHours(1)), Is.EqualTo(0));
@@ -306,6 +306,32 @@ public class StandaloneSeasonFoundationTests
 
         var result = await ConnectionConfigurator.DetectPreparedTransactionsAsync(connectionString!, CancellationToken.None).ConfigureAwait(false);
         Assert.That(result, Is.Not.Null.And.GreaterThanOrEqualTo(0));
+    }
+
+    /// <summary>Verifies <see cref="HnmoSeasonInstance.SplitSeasonSixAdminPortOffset"/> and the 2-arg <see cref="HnmoSeasonInstance.AdminPortOffsetFor(string?, bool)"/> overload (AN-5).</summary>
+    [Test]
+    public void SplitSeasonSixAdminPortOffsetIsolatesStandaloneSharedHost()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset, Is.EqualTo(4));
+
+            // 1-arg overload remains backward-compatible for legacy AllInOne callers.
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6"), Is.EqualTo(0));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s9"), Is.EqualTo(1));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("arena"), Is.EqualTo(2));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("classic"), Is.EqualTo(3));
+
+            // 2-arg overload keeps legacy AllInOne at 0 and moves standalone split s6 to +4.
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6", standaloneSharedHost: false), Is.EqualTo(0));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s6", standaloneSharedHost: true), Is.EqualTo(4));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("s9", standaloneSharedHost: true), Is.EqualTo(1));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("arena", standaloneSharedHost: true), Is.EqualTo(2));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor("classic", standaloneSharedHost: true), Is.EqualTo(3));
+
+            Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.AdminPortOffsetFor("unknown", standaloneSharedHost: true));
+            Assert.Throws<ArgumentException>(() => HnmoSeasonInstance.AdminPortOffsetFor("unknown", standaloneSharedHost: false));
+        });
     }
 
     private static ConnectServer CreateConnectServer()

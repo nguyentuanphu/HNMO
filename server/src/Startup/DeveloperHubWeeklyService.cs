@@ -71,7 +71,7 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
             await Task.Delay(FirstWait, stoppingToken).ConfigureAwait(false);
             while (!stoppingToken.IsCancellationRequested)
             {
-                await this.RunOnceAsync().ConfigureAwait(false);
+                await this.RunOnceIfPrimaryAsync().ConfigureAwait(false);
                 await Task.Delay(Every, stoppingToken).ConfigureAwait(false);
             }
         }
@@ -79,6 +79,18 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
         {
             // stopping
         }
+    }
+
+    /// <summary>Evaluates folder-wide primary ownership for this tick and runs reports only when active primary.</summary>
+    internal async Task<bool> RunOnceIfPrimaryAsync()
+    {
+        if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
+        {
+            return false;
+        }
+
+        await this.RunOnceAsync().ConfigureAwait(false);
+        return true;
     }
 
     private static bool IsPrimaryHubInstance()

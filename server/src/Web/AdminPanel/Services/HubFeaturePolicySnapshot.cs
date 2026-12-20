@@ -46,24 +46,18 @@ internal sealed class HubFeaturePolicySnapshot
             return false;
         }
 
-        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
-        if (canonical is null)
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId) ?? featureId.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(canonical))
         {
             return false;
         }
 
-        var sep = canonical.IndexOf(':');
-        var parent = sep > 0 ? canonical[..sep] : null;
+        FeatureGateCatalog.TryGetGroupId(canonical, out var groupId);
         for (int i = 0; i < disabled.Count; i++)
         {
-            var entry = SecurityLicenseParser.NormalizeFeatureId(disabled[i]);
-            if (entry is null)
-            {
-                continue;
-            }
-
+            var entry = FeatureGateCatalog.NormalizeFeatureId(disabled[i]) ?? disabled[i].Trim().ToLowerInvariant();
             if (string.Equals(entry, canonical, StringComparison.Ordinal)
-                || (parent is not null && string.Equals(entry, parent, StringComparison.Ordinal)))
+                || (groupId.Length > 0 && string.Equals(entry, groupId, StringComparison.Ordinal)))
             {
                 return true;
             }
@@ -77,7 +71,7 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed; otherwise <see langword="false"/>.</returns>
     internal bool IsFeatureAllowed(string? featureId)
     {
-        var canonical = SecurityLicenseParser.NormalizeFeatureId(featureId);
+        var canonical = FeatureGateCatalog.NormalizeFeatureId(featureId);
         if (canonical is null)
         {
             return false;
@@ -112,7 +106,12 @@ internal sealed class HubFeaturePolicySnapshot
     /// <returns><see langword="true"/> if allowed by policy; otherwise <see langword="false"/>.</returns>
     internal bool ShouldShowAddon(HubLicencePackage package)
     {
-        if (!this.IsFeatureLinkedAddon(package) || package.IsFeatureDisabled)
+        if (package.IsFeatureDisabled)
+        {
+            return false;
+        }
+
+        if (!this.IsFeatureLinkedAddon(package))
         {
             return !package.IsFeatureDisabled;
         }
@@ -143,14 +142,27 @@ internal sealed class HubFeaturePolicySnapshot
     private IReadOnlyList<string> GetFeatureKeys(HubLicencePackage package)
     {
         var keys = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         void AddKey(string? raw)
         {
-            var trimmed = raw?.Trim();
-            if (!string.IsNullOrEmpty(trimmed) && seen.Add(trimmed))
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                keys.Add(trimmed);
+                return;
+            }
+
+            var canonical = FeatureGateCatalog.NormalizeFeatureId(raw) ?? raw.Trim().ToLowerInvariant();
+            if (canonical.Length > 0 && seen.Add(canonical))
+            {
+                keys.Add(canonical);
+            }
+        }
+
+        if (package.Features is not null)
+        {
+            foreach (var entry in package.Features)
+            {
+                AddKey(entry);
             }
         }
 
