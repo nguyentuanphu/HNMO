@@ -269,6 +269,13 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             <ul class="list-group list-group-flush small">
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-seasons" checked="@this._checklist.Seasons" @onchange='e => this.ToggleChecklistItem("seasons", e.Value is true)' />
+                        <span>@(isVi ? "Chọn các mùa giải đang chạy" : "Choose active seasons")</span>
+                    </label>
+                    <a href="seasons">@(isVi ? "Mở" : "Open")</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
                         <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
                         <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
                     </label>
@@ -283,24 +290,17 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-seasons" checked="@this._checklist.Seasons" @onchange='e => this.ToggleChecklistItem("seasons", e.Value is true)' />
-                        <span>@(isVi ? "Chọn các mùa giải đang chạy" : "Choose active seasons")</span>
-                    </label>
-                    <a href="seasons">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-payments" checked="@this._checklist.Payments" @onchange='e => this.ToggleChecklistItem("payments", e.Value is true)' />
-                        <span>@(isVi ? "Thiết lập thanh toán & nạp coin" : "Configure payments & top-ups")</span>
-                    </label>
-                    <a href="bank-topups">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
                         <input type="checkbox" class="form-check-input mt-0" id="chk-email" checked="@this._checklist.Email" @onchange='e => this.ToggleChecklistItem("email", e.Value is true)' />
                         <span>@(isVi ? "Thiết lập email gửi thông báo" : "Configure outbound email")</span>
                     </label>
                     <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
+                </li>
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                        <input type="checkbox" class="form-check-input mt-0" id="chk-safety" checked="@this._checklist.Safety" @onchange='e => this.ToggleChecklistItem("safety", e.Value is true)' />
+                        <span>@(isVi ? "Kiểm tra an toàn & sao lưu" : "Review safety & backups")</span>
+                    </label>
+                    <a href="server-control">@(isVi ? "Mở" : "Open")</a>
                 </li>
             </ul>
             <AuthorizeView Policy="@AdminPolicies.Administrator">
@@ -329,7 +329,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     @if (this._checklist.ShouldPromptWizard)
                     {
                         <span class="small text-body-secondary">
-                            @(isVi ? "Trình hướng dẫn thiết lập 3 bước đã sẵn sàng." : "Guided 3-step host setup is ready.")
+                            @(isVi ? "Trình hướng dẫn thiết lập 5 bước đã sẵn sàng." : "Guided 5-step host setup is ready.")
                         </span>
                         <div class="d-flex flex-wrap gap-2 ms-auto">
                             <a class="btn btn-sm btn-primary" id="finish-setup-launch" href="finish-setup">

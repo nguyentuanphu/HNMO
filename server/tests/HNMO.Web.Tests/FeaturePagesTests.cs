@@ -239,6 +239,36 @@ public sealed class FeaturePagesTests
         }
     }
 
+    /// <summary>The Payments overview shows the Beta disclaimer and explains host plans vs player packages in EN and VI.</summary>
+    /// <param name="culture">The UI language.</param>
+    /// <param name="expectedBadge">Expected Beta label text.</param>
+    /// <param name="expectedHostPlanWord">Expected host plan link text.</param>
+    [TestCase("en", "Beta: host checks and is responsible", "Server plan")]
+    [TestCase("vi", "Bản thử nghiệm (Beta): chủ server tự kiểm tra và chịu trách nhiệm", "Gói máy chủ")]
+    public void PaymentsOverviewShowsBetaDisclaimerAndHostVsPlayerPlanExplanation(string culture, string expectedBadge, string expectedHostPlanWord)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-payments-beta-{Guid.NewGuid():N}.json");
+        try
+        {
+            var store = BankTopUpPendingStore.Open(file);
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            var page = context.Render<PaymentsOverview>(p => p.Add(c => c.Store, store));
+
+            Assert.That(page.Find("#payments-beta-badge").TextContent, Is.EqualTo(expectedBadge));
+            var disclaimer = page.Find("#payments-beta-disclaimer");
+            Assert.That(disclaimer.TextContent, Does.Contain(expectedHostPlanWord));
+            Assert.That(disclaimer.QuerySelector("a[href='server-plan']"), Is.Not.Null);
+            Assert.That(disclaimer.QuerySelector("a[href='bank-topups']"), Is.Not.Null);
+        }
+        finally
+        {
+            File.Delete(file);
+            File.Delete(file + ".bak");
+        }
+    }
+
     private static BankTopUpPending TopUp(BankTopUpPendingStatus status, long vnd, int coins, DateTime? done, DateTime? expires = null) => new()
     {
         Id = Guid.NewGuid().ToString("N"),
