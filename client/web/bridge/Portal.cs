@@ -130,7 +130,16 @@ internal sealed class Portal(
         app.MapGet("/portal/session", (HttpContext context) =>
         {
             context.Response.Headers.CacheControl = "no-store";
-            return Results.Json(new { authenticated = portal._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out _) });
+            if (!portal._sessions.TryGet(context.Request.Cookies[WebsiteSessions.CookieName], out var activeSession))
+            {
+                return Results.Json(new { authenticated = false, authMethod = (string?)null });
+            }
+
+            return Results.Json(new
+            {
+                authenticated = true,
+                authMethod = activeSession.AuthMethod == WebsiteAuthMethod.Google ? "google" : "password",
+            });
         }).RequireRateLimiting("per-visitor");
         app.MapDelete("/portal/session", (HttpContext context) =>
         {
@@ -165,6 +174,7 @@ internal sealed class Portal(
         app.MapPost("/portal/desktop-ticket", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/desktop-ticket/redeem", (Func<HttpContext, Task<IResult>>)portal.DesktopTicketRedeemAsync).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/google", portal.GoogleAsync).RequireRateLimiting(authPolicy);
+        app.MapPost("/portal/google/session", (Func<HttpContext, Task<IResult>>)portal.GoogleSessionAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/google-ticket", (Func<HttpContext, Task<IResult>>)portal.GoogleTicketAsync).RequireRateLimiting(authPolicy);
         app.MapPost("/portal/gift-codes/characters", (Func<HttpContext, Task<IResult>>)(context => portal.GiftCodesAsync(context, "characters"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-codes/redeem", (Func<HttpContext, Task<IResult>>)(context => portal.GiftCodesAsync(context, "redeem"))).RequireRateLimiting("per-visitor");
@@ -917,6 +927,72 @@ internal sealed class Portal(
         {
             return Results.Json(new { error = "server" }, statusCode: 502);
         }
+    }
+
+    internal WebsiteSessions Sessions => this._sessions;
+
+    // Establishes a Google-authenticated HttpOnly website session cookie without forcing a password reset.
+    private async Task<IResult> GoogleSessionAsync(HttpContext context)
+    {
+        if (string.IsNullOrEmpty(this.ApiKey))
+        {
+            return Results.Json(new { error = "setup" }, statusCode: 503);
+        }
+
+        if (this.HasRejectedAdminAuthHeader(context))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        GoogleSignInRequest? body;
+        try
+        {
+            body = await context.Request.ReadFromJsonAsync<GoogleSignInRequest>(context.RequestAborted).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is JsonException or InvalidOperationException)
+        {
+            return Results.Json(new { error = "request" }, statusCode: 400);
+        }
+
+        if (body is not null && HostVsPlayerAuthGuard.IsRejectedForPlayerLogin(body.Credential, this.DeveloperHubStateFile, out _))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        var clientId = await this.GoogleClientIdAsync(context.RequestAborted).ConfigureAwait(false);
+        if (clientId is null)
+        {
+            return Results.Json(new { error = "google" }, statusCode: 503);
+        }
+
+        var email = body is not null ? await this.VerifyGoogleTokenAsync(body.Credential, clientId, context.RequestAborted).ConfigureAwait(false) : null;
+        if (email is null)
+        {
+            return Results.Json(new { error = "login" }, statusCode: 401);
+        }
+
+        using var found = await http.SendAsync(this.ApiRequest(HttpMethod.Get, $"api/accounts/by-email?email={Uri.EscapeDataString(email)}"), context.RequestAborted).ConfigureAwait(false);
+        if (!found.IsSuccessStatusCode)
+        {
+            return Results.Json(new { error = "login" }, statusCode: (int)found.StatusCode);
+        }
+
+        using var document = JsonDocument.Parse(await found.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false));
+        var loginName = document.RootElement.TryGetProperty("loginName", out var ln) ? ln.GetString() : null;
+        if (string.IsNullOrEmpty(loginName))
+        {
+            return Results.Json(new { error = "login" }, statusCode: 404);
+        }
+
+        var token = this._sessions.Create(loginName, string.Empty, WebsiteAuthMethod.Google, DateTimeOffset.UtcNow);
+        if (token is null)
+        {
+            return Results.Json(new { error = "capacity" }, statusCode: 503);
+        }
+
+        WebsiteSessions.SetCookie(context, token);
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new { authenticated = true, authMethod = "google", loginName });
     }
 
     // Issues a single-use login ticket for a Google-signed-in account after verifying its Google ID token.

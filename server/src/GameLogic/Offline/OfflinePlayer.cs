@@ -118,6 +118,17 @@ public class OfflinePlayer : Player
     public Point HuntingOrigin { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether item pickup is enabled for this offline session only.
+    /// Never persisted to <see cref="Character.MuHelperConfiguration"/>.
+    /// </summary>
+    public bool PickupEnabled { get; set; } = true;
+
+    /// <summary>
+    /// Gets the live character session tracker for stats, bounded loot history, and Zen runway estimates.
+    /// </summary>
+    public LiveCharacterSessionTracker LiveSessionTracker { get; } = new();
+
+    /// <summary>
     /// Gets a value indicating whether the player should keep playing after dying and respawning.
     /// A normal offline session ends on death; bots override this to keep running forever.
     /// </summary>
@@ -605,6 +616,84 @@ public class OfflinePlayer : Player
         await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.LoginScreen).ConfigureAwait(false);
         await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.Authenticated).ConfigureAwait(false);
         await this.PlayerState.TryAdvanceToAsync(GameLogic.PlayerState.CharacterSelection).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Executes a safe remote control command against a player target.
+    /// Controls apply strictly to <see cref="OfflinePlayer"/> sessions (<c>/offlevel</c> or <c>/offtrade</c>);
+    /// online real players are refused with <c>409 not_offlevel</c>.
+    /// </summary>
+    /// <param name="target">The player instance, or <see langword="null"/> if offline/not found.</param>
+    /// <param name="request">The control request.</param>
+    /// <param name="warpToSafezoneAsync">Optional safe-zone warp delegate for <c>return_to_town</c>.</param>
+    /// <param name="stopOfflineAsync">Optional stop delegate for <c>stop_offlevel</c> and <c>return_to_town</c>.</param>
+    /// <returns>The control outcome.</returns>
+    public static async Task<HNMO.Interfaces.LiveControlResult> ExecuteSafeControlAsync(
+        Player? target,
+        HNMO.Interfaces.LiveControlRequest request,
+        Func<OfflinePlayer, Task>? warpToSafezoneAsync = null,
+        Func<string, Task>? stopOfflineAsync = null)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (target is null)
+        {
+            return new(false, 404, HNMO.Interfaces.LiveErrorCodes.CharacterNotFound, false, false, "Character not found.");
+        }
+
+        if (target is not OfflinePlayer offline)
+        {
+            return new(false, 409, HNMO.Interfaces.LiveErrorCodes.NotOfflevel, false, false, "Controls only apply while the character is in /offlevel or /offtrade.");
+        }
+
+        var action = request.Action?.Trim().ToLowerInvariant() ?? string.Empty;
+        switch (action)
+        {
+            case "toggle_pickup":
+                offline.PickupEnabled = request.PickupEnabled ?? !offline.PickupEnabled;
+                return new(true, 200, null, offline.PickupEnabled, false, offline.PickupEnabled ? "Session pickup enabled." : "Session pickup paused.");
+
+            case "stop_offlevel":
+                if (!request.Confirm)
+                {
+                    return new(false, 400, HNMO.Interfaces.LiveErrorCodes.ConfirmRequired, offline.PickupEnabled, false, "Confirmation (confirm: true) is required.");
+                }
+
+                if (stopOfflineAsync is not null && offline.AccountLoginName is { Length: > 0 } stopLogin)
+                {
+                    await stopOfflineAsync(stopLogin).ConfigureAwait(false);
+                }
+                else if (offline.AccountLoginName is { Length: > 0 } mgrStopLogin)
+                {
+                    await offline.GameContext.OfflinePlayerManager.StopAsync(mgrStopLogin).ConfigureAwait(false);
+                }
+
+                return new(true, 200, null, offline.PickupEnabled, true, "Offline session stopped.");
+
+            case "return_to_town":
+                if (!request.Confirm)
+                {
+                    return new(false, 400, HNMO.Interfaces.LiveErrorCodes.ConfirmRequired, offline.PickupEnabled, false, "Confirmation (confirm: true) is required.");
+                }
+
+                if (warpToSafezoneAsync is not null)
+                {
+                    await warpToSafezoneAsync(offline).ConfigureAwait(false);
+                }
+
+                if (stopOfflineAsync is not null && offline.AccountLoginName is { Length: > 0 } townLogin)
+                {
+                    await stopOfflineAsync(townLogin).ConfigureAwait(false);
+                }
+                else if (offline.AccountLoginName is { Length: > 0 } mgrTownLogin)
+                {
+                    await offline.GameContext.OfflinePlayerManager.StopAsync(mgrTownLogin).ConfigureAwait(false);
+                }
+
+                return new(true, 200, null, offline.PickupEnabled, true, "Returned to town and stopped offline session.");
+
+            default:
+                return new(false, 400, HNMO.Interfaces.LiveErrorCodes.InvalidRequest, offline.PickupEnabled, false, $"Unknown control action '{request.Action}'.");
+        }
     }
 
     private async ValueTask SetupCharacterAsync(Character character)

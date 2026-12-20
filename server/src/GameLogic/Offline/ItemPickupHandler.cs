@@ -77,7 +77,7 @@ public sealed class ItemPickupHandler
     /// </remarks>
     public async ValueTask PickupItemsAsync()
     {
-        if (this._config is null || this._player.CurrentMap is not { } map)
+        if (!this._player.PickupEnabled || this._config is null || this._player.CurrentMap is not { } map)
         {
             return;
         }
@@ -104,10 +104,20 @@ public sealed class ItemPickupHandler
             var distance = this._player.GetDistanceTo(drop);
             if (distance <= PickupItemAction.MaximumPickupDistance)
             {
+                var moneyAmount = drop is DroppedMoney dm ? dm.Amount : 0;
+                var pickedItem = drop is DroppedItem di ? di.Item : null;
                 await PickupAction.PickupItemAsync(this._player, drop.Id).ConfigureAwait(false);
                 if (ReferenceEquals(map.GetDrop(drop.Id), drop))
                 {
                     this._ignoredDrops[drop.Id] = now + IgnoreDuration;
+                }
+                else if (moneyAmount > 0)
+                {
+                    this._player.LiveSessionTracker.RecordZenGained(moneyAmount, now);
+                }
+                else if (pickedItem is not null)
+                {
+                    this._player.LiveSessionTracker.RecordLoot(LiveItemSnapshotBuilder.FromItem(pickedItem, HNMO.Interfaces.HnmoSeasonInstance.Current, slot: -1), now);
                 }
             }
             else if (distance < nearestDistance)

@@ -1,0 +1,101 @@
+// <copyright file="SpectatorPacketAllowlist.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.GameServer;
+
+using System.Collections.Generic;
+
+/// <summary>
+/// Direction of a MU Online binary packet frame evaluated by <see cref="SpectatorPacketAllowlist"/>.
+/// </summary>
+public enum SpectatorPacketDirection
+{
+    /// <summary>Server-to-client frame (eligible if code is allowlisted).</summary>
+    ServerToClient,
+
+    /// <summary>Client-to-server frame (always blocked for read-only spectators).</summary>
+    ClientToServer,
+}
+
+/// <summary>
+/// Strict packet-code allowlist for the virtual <c>SpectatorWorldObserver</c> 3D watch-live stream.
+/// Allows only world/map/appearance/movement/animation/HP-MP/drop-view/effect ServerToClient frames;
+/// explicitly refuses inventory contents, warehouse, trade, shop, chat of other players, auth/login/token
+/// packets, and every ClientToServer packet.
+/// </summary>
+public static class SpectatorPacketAllowlist
+{
+    /// <summary>
+    /// Explicitly allowlisted ServerToClient primary packet codes (MU Online standard observer frames).
+    /// </summary>
+    private static readonly HashSet<byte> AllowedServerToClientCodes =
+    [
+        0x11, // ObjectHit / Damage animation & HP feedback
+        0x12, // AddCharactersToScope
+        0x13, // AddNpcsToScope / AddMonstersToScope
+        0x14, // MapObjectOutOfScope
+        0x15, // ObjectMoved / Walk / Run
+        0x16, // ObjectGotKilled
+        0x17, // ObjectDie / Animation
+        0x18, // ObjectAnimation
+        0x19, // MagicEffect / SkillAnimation
+        0x1C, // MapChanged / Teleport position
+        0x1E, // AreaSkillAnimation
+        0x1F, // AddSummonedMonsterToScope
+        0x20, // AddItemsToScope (ground drops visible in world)
+        0x21, // ItemOutOfScope (ground drop removed)
+        0x25, // ItemTransform / World effect
+        0x26, // UpdateCurrentHealth / MaxHealth (self-observed target only)
+        0x27, // UpdateCurrentMana / MaxMana (self-observed target only)
+        0x45, // AddTransformationsToScope
+        0xD4, // ObjectWalked (Season 6+)
+        0xD7, // ObjectHit / Position sync
+        0xD8, // Effect / Buff visual state
+    ];
+
+    /// <summary>
+    /// Explicitly blocked sensitive ServerToClient packet codes (defense-in-depth double guard).
+    /// </summary>
+    private static readonly HashSet<byte> ExplicitlyBlockedCodes =
+    [
+        0x00, // Public chat (may leak other players' messages)
+        0x02, // Whisper chat
+        0x0D, // Server/system/GM notices
+        0x30, // NPC dialogue
+        0x31, // NPC shop / Vault inventory contents
+        0x36, // Trade request
+        0x37, // Trade response / items
+        0x3F, // Personal shop contents
+        0x41, // Party chat
+        0x51, // Guild chat
+        0xF1, // Login / Auth / Disconnect / Token
+        0xF3, // Character list / Full inventory / Self-only private state
+        0xF4, // ConnectServer / Server list / Auth
+    ];
+
+    /// <summary>
+    /// Returns <see langword="true"/> only when the frame is a ServerToClient packet present in
+    /// <see cref="AllowedServerToClientCodes"/> and not in <see cref="ExplicitlyBlockedCodes"/>.
+    /// </summary>
+    /// <param name="direction">Packet direction.</param>
+    /// <param name="packetCode">Primary opcode byte (frame byte after header size/type).</param>
+    /// <returns><see langword="true"/> if safe to forward to a 3D spectator.</returns>
+    public static bool IsAllowed(SpectatorPacketDirection direction, byte packetCode)
+    {
+        if (direction != SpectatorPacketDirection.ServerToClient)
+        {
+            return false;
+        }
+
+        if (ExplicitlyBlockedCodes.Contains(packetCode))
+        {
+            return false;
+        }
+
+        return AllowedServerToClientCodes.Contains(packetCode);
+    }
+
+    /// <summary>Returns the read-only set of allowlisted ServerToClient packet codes.</summary>
+    public static IReadOnlyCollection<byte> AllowedCodes => AllowedServerToClientCodes;
+}

@@ -172,6 +172,7 @@ public sealed class OfflinePlayerMuHelper : AsyncDisposable
     {
         this._player.Logger.LogDebug("Offline player '{Name}' died. Killer: {KillerName}.", this._player.Name, e.KillerName);
         this._isDead = true;
+        this._player.LiveSessionTracker.RecordDeath();
 
         // Do not cancel the loop here: a bot needs to keep ticking so it can resume after respawning.
         // For a normal offline session the tick stops the session on respawn, which disposes (and cancels) this helper.
