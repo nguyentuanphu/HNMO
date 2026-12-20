@@ -25,7 +25,23 @@ public sealed class TraySettings
 
     public bool AlertUpdateReady { get; set; } = true;
 
+    public bool AlertSharedHostIssue { get; set; } = true;
+
+    public bool OpenAdminOnZeroSeasonStart { get; set; } = true;
+
+    public bool ShowSharedHostInOverview { get; set; } = true;
+
     public static string SettingsPath(string rootDir) => Path.Combine(rootDir, "save", "tray-settings.json");
+
+    public string ResolveAutoOpenAction(bool isZeroSeasonSharedHost)
+    {
+        if (isZeroSeasonSharedHost)
+        {
+            return this.OpenAdminOnZeroSeasonStart ? "admin-seasons" : "none";
+        }
+
+        return this.OpenGameOnStart ? "game" : "none";
+    }
 
     public static TraySettings Load(string rootDir)
     {
@@ -37,7 +53,18 @@ public sealed class TraySettings
 
         try
         {
-            return JsonSerializer.Deserialize<TraySettings>(File.ReadAllText(path)) ?? new TraySettings();
+            var loaded = JsonSerializer.Deserialize<TraySettings>(File.ReadAllText(path)) ?? new TraySettings();
+            if (!string.Equals(loaded.Language, "vi", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(loaded.Language, "en", StringComparison.OrdinalIgnoreCase))
+            {
+                loaded.Language = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
+            }
+            else
+            {
+                loaded.Language = loaded.Language.ToLowerInvariant();
+            }
+
+            return loaded;
         }
         catch
         {
@@ -49,6 +76,8 @@ public sealed class TraySettings
     {
         var path = SettingsPath(rootDir);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        File.WriteAllText(path, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, path, overwrite: true);
     }
 }

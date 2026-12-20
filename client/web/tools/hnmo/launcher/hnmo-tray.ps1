@@ -28,16 +28,68 @@ function Fail([string]$en, [string]$viText) {
 }
 
 function Get-Ports {
-  $wp = 8080; $ap = 8095
+  $wp = 8080; $ap = 8095; $cp = 44406; $dp = 55432
+  $sharedMode = ($env:HNMO_HOST_MODE -and $env:HNMO_HOST_MODE.Trim().ToLowerInvariant() -eq 'shared')
+  $s6On = $true; $s9On = $false; $arenaOn = $false; $classicOn = $false
   $sf = Join-Path $root 'save\hnmo-settings.json'
   if (Test-Path $sf) {
     try {
       $s = Get-Content $sf -Raw | ConvertFrom-Json
       if ($s.WebPort) { $wp = [int]$s.WebPort }
       if ($s.AdminPort) { $ap = [int]$s.AdminPort }
+      if ($s.ConnectServerPort) { $cp = [int]$s.ConnectServerPort }
+      if ($s.DatabasePort) { $dp = [int]$s.DatabasePort }
+      if ($null -ne $s.StandaloneSharedHostMode) { $sharedMode = [bool]$s.StandaloneSharedHostMode }
+      if ($null -ne $s.SeasonSixEnabled) { $s6On = [bool]$s.SeasonSixEnabled }
+      if ($null -ne $s.SeasonNineEnabled) { $s9On = [bool]$s.SeasonNineEnabled }
+      if ($null -ne $s.ArenaEnabled) { $arenaOn = [bool]$s.ArenaEnabled }
+      if ($null -ne $s.ClassicEnabled) { $classicOn = [bool]$s.ClassicEnabled }
     } catch { }
   }
-  return @{ Web = $wp; Admin = $ap }
+  $arenaActive = $arenaOn -and $s6On -and $s9On
+  $enabledRealms = New-Object System.Collections.Generic.List[string]
+  $realmAdminPorts = @{}
+  if ($s6On) {
+    $enabledRealms.Add('s6')
+    $realmAdminPorts['s6'] = if ($sharedMode) { $ap + 4 } else { $ap }
+  }
+  if ($s9On) {
+    $enabledRealms.Add('s9')
+    $realmAdminPorts['s9'] = $ap + 1
+  }
+  if ($arenaActive) {
+    $enabledRealms.Add('arena')
+    $realmAdminPorts['arena'] = $ap + 2
+  }
+  if ($classicOn) {
+    $enabledRealms.Add('classic')
+    $realmAdminPorts['classic'] = $ap + 3
+  }
+  $effectiveAdmin = $ap
+  $effectiveConnect = $cp
+  if (-not $sharedMode) {
+    if (-not $s6On -and $s9On) {
+      $effectiveAdmin = $ap + 1
+      $effectiveConnect = $cp + 100
+    } elseif (-not $s6On -and -not $s9On -and $classicOn) {
+      $effectiveAdmin = $ap + 3
+      $effectiveConnect = $cp + 300
+    }
+  }
+  $isZeroSeason = $sharedMode -and ($enabledRealms.Count -eq 0)
+  return @{
+    Web = $wp
+    Admin = $effectiveAdmin
+    BaseAdmin = $ap
+    Connect = $effectiveConnect
+    BaseConnect = $cp
+    Database = $dp
+    StandaloneSharedHostMode = $sharedMode
+    SplitS6 = ($sharedMode -or ($env:HNMO_SPLIT_S6_DB -eq '1'))
+    EnabledRealms = @($enabledRealms)
+    IsZeroSeasonSharedHost = $isZeroSeason
+    RealmAdminPorts = $realmAdminPorts
+  }
 }
 
 function Get-ProcessCommandStrings([int]$targetPid) {
@@ -97,9 +149,10 @@ function Test-AnyPostmasterAlive([string]$resolvedRoot) {
   return (Test-PostmasterAlive (Join-Path $resolvedRoot 'save\database') $resolvedRoot) -or (Test-PostmasterAlive (Join-Path $resolvedRoot 'save\db') $resolvedRoot)
 }
 
-function Get-HnmoRealmPidFiles([string]$resolvedRoot) {
+function Get-HnmoPlayableRealmPidFiles([string]$resolvedRoot) {
   $pidFiles = New-Object System.Collections.Generic.List[string]
-  foreach ($pidRel in @('save\server.pid', 'save\server-s6.pid', 'save\server-s9.pid', 'save\server-arena.pid', 'save\server-classic.pid')) {
+  # Stop Arena first (depends on S6 + S9), then Classic, S9, and split S6 before Shared Host.
+  foreach ($pidRel in @('save\server-arena.pid', 'save\server-classic.pid', 'save\server-s9.pid', 'save\server-s6.pid')) {
     $candidate = Join-Path $resolvedRoot $pidRel
     if ((Test-Path $candidate) -and -not $pidFiles.Contains($candidate)) {
       $pidFiles.Add($candidate)
@@ -108,10 +161,33 @@ function Get-HnmoRealmPidFiles([string]$resolvedRoot) {
   $saveRoot = Join-Path $resolvedRoot 'save'
   if (Test-Path $saveRoot) {
     foreach ($f in (Get-ChildItem -LiteralPath $saveRoot -Filter 'server-*.pid' -File -ErrorAction SilentlyContinue)) {
+      if ($f.Name -ieq 'server-shared.pid') { continue }
       if (-not $pidFiles.Contains($f.FullName)) {
         $pidFiles.Add($f.FullName)
       }
     }
+  }
+  return $pidFiles
+}
+
+function Get-HnmoSharedHostPidFiles([string]$resolvedRoot) {
+  $pidFiles = New-Object System.Collections.Generic.List[string]
+  foreach ($pidRel in @('save\server-shared.pid', 'save\server.pid')) {
+    $candidate = Join-Path $resolvedRoot $pidRel
+    if ((Test-Path $candidate) -and -not $pidFiles.Contains($candidate)) {
+      $pidFiles.Add($candidate)
+    }
+  }
+  return $pidFiles
+}
+
+function Get-HnmoRealmPidFiles([string]$resolvedRoot) {
+  $pidFiles = New-Object System.Collections.Generic.List[string]
+  foreach ($f in (Get-HnmoPlayableRealmPidFiles $resolvedRoot)) {
+    if (-not $pidFiles.Contains($f)) { $pidFiles.Add($f) }
+  }
+  foreach ($f in (Get-HnmoSharedHostPidFiles $resolvedRoot)) {
+    if (-not $pidFiles.Contains($f)) { $pidFiles.Add($f) }
   }
   return $pidFiles
 }
@@ -321,18 +397,10 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
     $errors.Add('Shutdown request timed out; explicit force cleanup ran.')
   }
 
-  if ($null -ne $proc -and -not $proc.HasExited) {
-    if (Test-HnmoOwnedProcess $proc.Id $resolvedRoot) {
-      try { & taskkill.exe /F /T /PID $proc.Id 2>$null | Out-Null } catch { }
-      try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
-    } else {
-      $errors.Add("Live launcher PID $($proc.Id) could not be verified under $resolvedRoot (unrelated or unreadable/elevated process); preserved without stopping it.")
-    }
-  }
-
-  # Clean up any child game server (Season 6.3, Season 9, Arena) or PostgreSQL instance left behind if explicitly force-stopped.
-  # Defensive server-classic.pid cleanup only until Classic (0.97d) PID/restore lifecycle wiring lands in Step 2 (i249).
-  foreach ($serverPidFile in $pidFiles) {
+  # Stop playable realms cleanly BEFORE stopping Shared Host / launcher / PostgreSQL.
+  $playablePidFiles = Get-HnmoPlayableRealmPidFiles $resolvedRoot
+  $sharedPidFiles = Get-HnmoSharedHostPidFiles $resolvedRoot
+  foreach ($serverPidFile in ($playablePidFiles + $sharedPidFiles)) {
     if (Test-Path $serverPidFile) {
       try {
         $parts = (Get-Content $serverPidFile -Raw).Trim() -split '\s+'
@@ -350,7 +418,7 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
                 $errors.Add("Process $targetPid ($serverPidFile) stayed running.")
               }
             } else {
-              # Must-Fix 1: Preserve live PID file whenever ownership cannot be positively verified (e.g., elevated or external process).
+              # Preserve live PID file whenever ownership cannot be positively verified (e.g., elevated or external process).
               $stillAlive = $true
               $errors.Add("Live PID $targetPid ($serverPidFile) could not be verified under $resolvedRoot (unrelated or unreadable/elevated process); preserved $serverPidFile without stopping it.")
             }
@@ -362,6 +430,15 @@ function Stop-HnmoTree([System.Diagnostics.Process]$proc, [int]$wp, [switch]$For
       } catch {
         $errors.Add("Failed reading $serverPidFile`: $($_.Exception.Message)")
       }
+    }
+  }
+
+  if ($null -ne $proc -and -not $proc.HasExited) {
+    if (Test-HnmoOwnedProcess $proc.Id $resolvedRoot) {
+      try { & taskkill.exe /F /T /PID $proc.Id 2>$null | Out-Null } catch { }
+      try { if (-not $proc.HasExited) { $proc.Kill() } } catch { }
+    } else {
+      $errors.Add("Live launcher PID $($proc.Id) could not be verified under $resolvedRoot (unrelated or unreadable/elevated process); preserved without stopping it.")
     }
   }
 
@@ -468,7 +545,7 @@ $null = $process.Handle
 
 $icon = New-Object System.Windows.Forms.NotifyIcon
 try { $icon.Icon = [System.Drawing.Icon]::ExtractAssociatedIcon($(if (Test-Path $exe) { $exe } else { $dotnet })) } catch { $icon.Icon = [System.Drawing.SystemIcons]::Application }
-$icon.Text = 'HNMO'
+$icon.Text = if ($ports.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
 $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $script:stopping = $false
 $script:stopMenuItem = $null
@@ -508,7 +585,8 @@ function Start-TrayStopWorker([bool]$useForce, [int]$portArg) {
       }
       $script:stopping = $false
       if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
-      $icon.Text = 'HNMO'
+      $curPorts = Get-Ports
+      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
       return
     }
 
@@ -519,29 +597,52 @@ function Start-TrayStopWorker([bool]$useForce, [int]$portArg) {
     if ($stopOutcome -and $stopOutcome.Aborted) {
       $script:stopping = $false
       if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $true }
-      $icon.Text = 'HNMO'
+      $curPorts = Get-Ports
+      $icon.Text = if ($curPorts.IsZeroSeasonSharedHost) { T 'HNMO Shared Host (0 playable seasons)' 'HNMO Shared Host (0 season khả dụng)' } else { 'HNMO' }
     }
   }.GetNewClosure())
   $stopTimer.Start()
 }
-[void]$menu.Items.Add((T 'Open the game' 'Mở game'), $null, { $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
-[void]$menu.Items.Add((T 'Open the admin panel' 'Mở admin panel'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/" })
-[void]$menu.Items.Add((T 'Show the log' 'Xem nhật ký'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/server-log" })
+if ($ports.IsZeroSeasonSharedHost) {
+  [void]$menu.Items.Add((T 'Open Shared Host Admin Panel' 'Mở trang quản trị Shared Host'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/" })
+  [void]$menu.Items.Add((T 'Configure seasons (Admin Panel)' 'Cấu hình các Season (Admin Panel)'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/seasons" })
+  [void]$menu.Items.Add((T 'Open web portal' 'Mở cổng web'), $null, { $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
+  [void]$menu.Items.Add((T 'Show the log' 'Xem nhật ký'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/server-log" })
+} else {
+  [void]$menu.Items.Add((T 'Open the game' 'Mở game'), $null, { $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
+  [void]$menu.Items.Add((T 'Open the admin panel' 'Mở admin panel'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/" })
+  [void]$menu.Items.Add((T 'Show the log' 'Xem nhật ký'), $null, { $p = (Get-Ports).Admin; Open-Url "http://localhost:$p/server-log" })
+}
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
-$script:stopMenuItem = $menu.Items.Add((T 'Stop HNMO' 'Tắt HNMO'), $null, {
+$stopLabel = if ($ports.IsZeroSeasonSharedHost) { T 'Stop Shared Host' 'Tắt Shared Host' } else { T 'Stop HNMO' 'Tắt HNMO' }
+$script:stopMenuItem = $menu.Items.Add($stopLabel, $null, {
   if ($script:stopping) { return }
-  $answer = [System.Windows.Forms.MessageBox]::Show((T 'Stop the game for everyone?' 'Tắt game cho mọi người?'), 'HNMO', 'YesNo', 'Question')
+  $cur = Get-Ports
+  $confirmText = if ($cur.IsZeroSeasonSharedHost) { T 'Stop the HNMO Shared Host?' 'Tắt HNMO Shared Host?' } else { T 'Stop the game for everyone?' 'Tắt game cho mọi người?' }
+  $answer = [System.Windows.Forms.MessageBox]::Show($confirmText, 'HNMO', 'YesNo', 'Question')
   if ($answer -ne 'Yes') { return }
   $script:stopping = $true
   if ($script:stopMenuItem) { $script:stopMenuItem.Enabled = $false }
-  $icon.Text = (T 'HNMO is stopping...' 'HNMO đang tắt...')
-  $p = (Get-Ports).Web
+  $icon.Text = if ($cur.IsZeroSeasonSharedHost) { T 'Shared Host is stopping...' 'Shared Host đang tắt...' } else { T 'HNMO is stopping...' 'HNMO đang tắt...' }
+  $p = $cur.Web
   Start-TrayStopWorker $false $p
 })
 $icon.ContextMenuStrip = $menu
-$icon.add_DoubleClick({ $p = (Get-Ports).Web; Open-Url "http://localhost:$p/" })
+$icon.add_DoubleClick({
+  $p = Get-Ports
+  if ($p.IsZeroSeasonSharedHost) {
+    Open-Url "http://localhost:$($p.Admin)/"
+  } else {
+    Open-Url "http://localhost:$($p.Web)/"
+  }
+})
 $icon.Visible = $true
-$icon.ShowBalloonTip(5000, 'HNMO', (T 'HNMO is starting. The game opens in your browser; right-click this icon for the admin panel, the log or to stop.' 'HNMO đang khởi động. Game sẽ mở trong trình duyệt; bấm chuột phải vào biểu tượng này để mở admin, xem nhật ký hoặc tắt.'), 'Info')
+$startBalloon = if ($ports.IsZeroSeasonSharedHost) {
+  T 'HNMO Shared Host is starting (0 playable seasons). Right-click this icon to open the Shared Host Admin Panel and enable seasons.' 'HNMO Shared Host đang khởi động (0 season khả dụng). Bấm chuột phải vào biểu tượng này để mở trang quản trị Shared Host và bật season.'
+} else {
+  T 'HNMO is starting. The game opens in your browser; right-click this icon for the admin panel, the log or to stop.' 'HNMO đang khởi động. Game sẽ mở trong trình duyệt; bấm chuột phải vào biểu tượng này để mở admin, xem nhật ký hoặc tắt.'
+}
+$icon.ShowBalloonTip(5000, 'HNMO', $startBalloon, 'Info')
 
 # Watches the launcher: when it ends, the icon goes; an unexpected end is reported.
 $timer = New-Object System.Windows.Forms.Timer

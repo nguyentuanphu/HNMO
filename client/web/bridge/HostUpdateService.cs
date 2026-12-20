@@ -64,7 +64,9 @@ internal sealed record HostUpdateView(
     int MaxAttempts,
     string? LastError,
     DateTime? LastCheckUtc,
-    string? LastCheckProblem);
+    string? LastCheckProblem,
+    bool StandaloneSharedHostMode = false,
+    bool IsZeroSeasonSharedHost = false);
 
 /// <summary>Runs the host update flow in the launcher.</summary>
 internal sealed class HostUpdateService
@@ -78,6 +80,7 @@ internal sealed class HostUpdateService
     private readonly Func<(TimeOnly Quiet, TimeZoneInfo Zone)> _settings;
     private readonly TimeProvider _time;
     private readonly ILogger _logger;
+    private readonly Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? _topology;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private int _started;
 
@@ -88,13 +91,15 @@ internal sealed class HostUpdateService
     /// <param name="settings">The host's quiet time and timezone, read at each step (the host may change them).</param>
     /// <param name="time">The clock.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="topology">Optional resolver for Shared Host mode and whether any playable realm is enabled.</param>
     public HostUpdateService(
         string saveDir,
         IHostUpdateActions actions,
         Func<CancellationToken, Task<(LatestRelease? Release, string? Problem)>> readLatest,
         Func<(TimeOnly Quiet, TimeZoneInfo Zone)> settings,
         TimeProvider time,
-        ILogger logger)
+        ILogger logger,
+        Func<(bool StandaloneSharedHostMode, bool HasPlayableRealms)>? topology = null)
     {
         this._saveDir = saveDir;
         this._actions = actions;
@@ -102,6 +107,7 @@ internal sealed class HostUpdateService
         this._settings = settings;
         this._time = time;
         this._logger = logger;
+        this._topology = topology;
     }
 
     /// <summary>Gets the state file's path.</summary>
@@ -163,6 +169,7 @@ internal sealed class HostUpdateService
         }
 
         var (quiet, zone) = this._settings();
+        var (sharedMode, hasPlayableRealms) = this.ResolveTopology();
         var current = this._actions.CurrentVersion;
         string? Local(DateTime? utc) => utc is { } value ? HostUpdatePlanner.FormatLocal(value, zone) : null;
         return new HostUpdateView(
@@ -183,8 +190,13 @@ internal sealed class HostUpdateService
             HostUpdatePlanner.MaxAttempts,
             state.LastError,
             state.LastCheckUtc,
-            state.LastCheckProblem);
+            state.LastCheckProblem,
+            sharedMode,
+            sharedMode && !hasPlayableRealms);
     }
+
+    private (bool StandaloneSharedHostMode, bool HasPlayableRealms) ResolveTopology()
+        => this._topology?.Invoke() ?? (false, true);
 
     /// <summary>Notes that the admin panel showed its one-time popup for a version.</summary>
     /// <param name="version">The version shown.</param>
@@ -294,11 +306,12 @@ internal sealed class HostUpdateService
         }
 
         string? run = null;
+        var (_, hasPlayableRealms) = this.ResolveTopology();
         await this.MutateAsync(
             (s, now, quiet, zone, actions) =>
             {
                 var lastResult = s.Phase is HostUpdatePhases.Installing or HostUpdatePhases.Done ? this._actions.LastInstallProblem() : null;
-                var next = HostUpdatePlanner.Step(s, now, this._actions.CurrentVersion, quiet, zone, atStart, lastResult, this._actions.UpdaterBusy, actions);
+                var next = HostUpdatePlanner.Step(s, now, this._actions.CurrentVersion, quiet, zone, atStart, lastResult, this._actions.UpdaterBusy, actions, hasPlayableRealms);
                 run = actions.FirstOrDefault(a => a.Kind is HostUpdateAction.Install or HostUpdateAction.Prepare)?.Kind;
                 return next;
             },
@@ -377,17 +390,31 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     private readonly Func<(bool Ok, string Message)> _startUpdate;
     private readonly Func<TimeZoneInfo> _zone;
     private readonly ILogger _logger;
+    private readonly Func<IReadOnlyList<string>>? _realmNoticeUrls;
+    private readonly Func<string?>? _primaryLogUrl;
 
     /// <summary>Initializes a new instance of the <see cref="LauncherHostUpdateActions"/> class.</summary>
     /// <param name="updater">The updater.</param>
     /// <param name="saveDir">The save folder.</param>
-    /// <param name="adminUrls">The admin panels of the game server programs (Season 6.3 first).</param>
+    /// <param name="adminUrls">The admin panels of the host stack (Shared Host or primary first).</param>
     /// <param name="hostToken">The host secret the admin panels check.</param>
     /// <param name="http">An HTTP client.</param>
     /// <param name="startUpdate">Starts the updater (the same as the Update button).</param>
     /// <param name="zone">The host's timezone (the update log's stamps).</param>
     /// <param name="logger">The logger.</param>
-    public LauncherHostUpdateActions(HnmoUpdater updater, string saveDir, Func<IReadOnlyList<string>> adminUrls, string hostToken, HttpClient http, Func<(bool Ok, string Message)> startUpdate, Func<TimeZoneInfo> zone, ILogger logger)
+    /// <param name="realmNoticeUrls">Optional resolver returning only playable realm admin URLs in notice/save order.</param>
+    /// <param name="primaryLogUrl">Optional resolver returning the primary/Shared Host admin URL for activity logging.</param>
+    public LauncherHostUpdateActions(
+        HnmoUpdater updater,
+        string saveDir,
+        Func<IReadOnlyList<string>> adminUrls,
+        string hostToken,
+        HttpClient http,
+        Func<(bool Ok, string Message)> startUpdate,
+        Func<TimeZoneInfo> zone,
+        ILogger logger,
+        Func<IReadOnlyList<string>>? realmNoticeUrls = null,
+        Func<string?>? primaryLogUrl = null)
     {
         this._updater = updater;
         this._saveDir = saveDir;
@@ -397,6 +424,8 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
         this._startUpdate = startUpdate;
         this._zone = zone;
         this._logger = logger;
+        this._realmNoticeUrls = realmNoticeUrls;
+        this._primaryLogUrl = primaryLogUrl;
     }
 
     /// <inheritdoc />
@@ -431,7 +460,8 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
     /// <inheritdoc />
     public async Task NoticeAsync(int minutesLeft, bool savePlayers, CancellationToken cancellationToken)
     {
-        foreach (var url in this._adminUrls())
+        var targets = this._realmNoticeUrls?.Invoke() ?? this._adminUrls();
+        foreach (var url in targets)
         {
             var (players, saved) = await this.PostAsync(url, new { minutesLeft, savePlayers }, cancellationToken).ConfigureAwait(false);
             if (players is not null)
@@ -456,8 +486,9 @@ internal sealed class LauncherHostUpdateActions : IHostUpdateActions
             this._logger.LogWarning(ex, "Host update: could not write the update log.");
         }
 
-        // The activity log of the Season 6.3 admin panel (the host's main one); not reachable: the update log has it.
-        if (this._adminUrls().FirstOrDefault() is { } primary)
+        // The activity log of the pinned Shared Host (or primary) admin panel; not reachable: the update log has it.
+        var primary = this._primaryLogUrl?.Invoke() ?? this._adminUrls().FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(primary))
         {
             await this.PostAsync(primary, new { log = text }, cancellationToken).ConfigureAwait(false);
         }
