@@ -276,6 +276,65 @@ public class SharedCoinCoordinatorTests
         spyLocal.Verify(c => c.AcceptChangesOfCommittedOperation(), Times.Once);
     }
 
+    /// <summary>
+    /// Verifies that canceling the caller token during local commit still verifies the receipt and rolls back
+    /// the prepared canonical transaction using an uncanceled token so row locks are never stranded.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task CanceledLocalSaveVerifiesReceiptAndRollsBackWithoutCallerTokenAsync()
+    {
+        var canonical = new Mock<ICoordinatedSharedCoinStore>();
+        using var cts = new CancellationTokenSource();
+        var lockObj = Mock.Of<IAsyncDisposable>();
+        var rollbackSawUncanceled = false;
+        var verifySawUncanceled = false;
+
+        canonical.Setup(s => s.BeginPreparedCoinChangeAsync("cancel-user", It.IsAny<CoinBalances>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, CoinBalances _, string gid, long _, CancellationToken _) =>
+                new PreparedCoinTransaction(gid, new CoinBalances(100, 0, 0), new CoinBalances(60, 0, 0), lockObj));
+        canonical.Setup(s => s.RollbackPreparedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback((string _, CancellationToken ct) => rollbackSawUncanceled = !ct.IsCancellationRequested)
+            .Returns(ValueTask.CompletedTask);
+
+        using var backing = this._provider.CreateNewPlayerContext(this._configuration);
+        var account = CreateLocalAccount(backing, "cancel-user", 100);
+        var local = new Mock<IPlayerContext>();
+        local.Setup(c => c.SaveChangesWithAssetOperationAsync(It.IsAny<AssetOperationRequest>(), It.IsAny<CancellationToken>()))
+            .Returns<AssetOperationRequest, CancellationToken>((_, _) =>
+            {
+                cts.Cancel();
+                throw new OperationCanceledException(cts.Token);
+            });
+
+        var verify = new Mock<IPlayerContext>();
+        verify.Setup(c => c.GetAssetOperationAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, CancellationToken ct) => verifySawUncanceled = !ct.IsCancellationRequested)
+            .ReturnsAsync((AssetOperation?)null);
+
+        var result = await SharedCoinCoordinator.ExecuteAsync(
+            canonical.Object,
+            local.Object,
+            () => verify.Object,
+            account,
+            Guid.NewGuid(),
+            new CoinBalances(-40, 0, 0),
+            "market-buy",
+            "website",
+            "hash-cancel",
+            "s9",
+            cancellationToken: cts.Token).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.Outcome, Is.EqualTo(SharedCoinCommitOutcome.Refused));
+            Assert.That(account.WCoinC, Is.EqualTo(100));
+            Assert.That(verifySawUncanceled, Is.True);
+            Assert.That(rollbackSawUncanceled, Is.True);
+        });
+        canonical.Verify(s => s.RollbackPreparedAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static Account CreateLocalAccount(IPlayerContext context, string login, int wCoinC)
     {
         var acc = context.CreateNew<Account>();

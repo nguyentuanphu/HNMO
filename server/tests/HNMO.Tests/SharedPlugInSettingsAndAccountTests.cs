@@ -190,6 +190,42 @@ public class SharedPlugInSettingsAndAccountTests
         Assert.That(banned["state"]?.GetValue<string>(), Is.EqualTo(nameof(AccountState.Banned)));
     }
 
+    /// <summary>Verifies <see cref="AccountWriteOperations"/> and <see cref="CashShopCoinService"/> fall back to shared context when world config throws <see cref="OwnerNotFoundException"/>.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AccountWriteAndCoinServiceFallBackOnOwnerNotFoundAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var shared = new TestSharedProvider(persistence);
+        var missingConfig = new Mock<IDataSource<HNMO.DataModel.Configuration.GameConfiguration>>();
+        missingConfig.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OwnerNotFoundException(typeof(HNMO.DataModel.Configuration.GameConfiguration), Guid.Empty));
+
+        var login = new Mock<ILoginServer>();
+        login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        var caller = new Mock<IAdminOperationContext>();
+        caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => ValueTask.FromResult(new AdminActor("test-admin-id", "tester", "panel", [AdminRoles.Administrator])));
+        var executor = new AdminOperationExecutor(
+            caller.Object,
+            Mock.Of<IAdminAuditRepository>(),
+            new AdminWriteSettings { ReadOnly = false },
+            NullLogger<AdminOperationExecutor>.Instance,
+            new AdminAuditSettings());
+
+        var ops = new AccountWriteOperations(null, missingConfig.Object, login.Object, executor, shared);
+        var created = await ops.CreateAsync("dave99", "Pass1234", "dave@example.com", CancellationToken.None).ConfigureAwait(false);
+        Assert.That(created["status"]?.GetValue<string>(), Is.EqualTo("created"));
+
+        var coins = new CashShopCoinService(null, missingConfig.Object, shared);
+        var (status, grant) = await coins.GrantAsync("dave99", HNMO.DataModel.Configuration.CashShopCoinType.WCoinC, 250, "world-free fallback", "ref-owner-missing", "admin", CancellationToken.None).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(CashShopCoinGrantStatus.Created));
+            Assert.That(grant?.Amount, Is.EqualTo(250));
+        });
+    }
+
     /// <summary>Verifies <see cref="PostgresSharedPlugInSettingsStore"/> schema creation and upsert/get/delete idempotency against real PostgreSQL.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]

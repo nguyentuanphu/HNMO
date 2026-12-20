@@ -38,15 +38,46 @@ public class WebsiteMarketCoordinatedDebitTests
         var listing = new MarketListing { Id = "lst-100", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 300 };
 
         using var context = persistence.CreateNewPlayerContext(config);
+        var attemptId = Guid.NewGuid();
         var first = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
-            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None, attemptId).ConfigureAwait(false);
         var second = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
-            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None, attemptId).ConfigureAwait(false);
 
         Assert.Multiple(() =>
         {
             Assert.That(first, Is.EqualTo(SharedCoinCommitOutcome.Committed));
             Assert.That(second, Is.EqualTo(SharedCoinCommitOutcome.AlreadyCommitted));
+            Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(700));
+            Assert.That(account.WCoinC, Is.EqualTo(700));
+            Assert.That(store.PendingPreparedCount, Is.EqualTo(0));
+        });
+    }
+
+    /// <summary>Verifies a new purchase attempt after a refund generates a fresh operation ID and debits again instead of returning AlreadyCommitted.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task CoordinatedDebitWithNewAttemptDebitsAgainAfterRefundAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var config = new GameConfiguration();
+        var account = await SeedBuyerAsync(persistence, config, "buyer5", wCoinC: 1000).ConfigureAwait(false);
+        var store = new FakeCoordinatedStore(new SharedAccount("buyer5", "h", string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(1000, 0, 0)));
+        var listing = new MarketListing { Id = "lst-500", SellerLogin = "seller1", Currency = MarketCurrency.WCoinC, Price = 300 };
+
+        using var context = persistence.CreateNewPlayerContext(config);
+        var first = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+        // Simulate refund + restored listing retry (default attemptId generates a fresh GUID).
+        store.Account = store.Account with { Coins = new CoinBalances(1000, 0, 0) };
+        account.WCoinC = 1000;
+        var retry = await WebsiteMarketController.ExecuteCoordinatedBuyerDebitAsync(
+            store, persistence, config, context, account, listing, CashShopCoinType.WCoinC, null, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first, Is.EqualTo(SharedCoinCommitOutcome.Committed));
+            Assert.That(retry, Is.EqualTo(SharedCoinCommitOutcome.Committed));
             Assert.That(store.Account.Coins.WCoinC, Is.EqualTo(700));
             Assert.That(account.WCoinC, Is.EqualTo(700));
             Assert.That(store.PendingPreparedCount, Is.EqualTo(0));

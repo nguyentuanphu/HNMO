@@ -49,7 +49,15 @@ public sealed class AccountWriteOperations(
         GameConfiguration? config = null;
         if (configurations is not null)
         {
-            config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            try
+            {
+                config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (OwnerNotFoundException) when (sharedPersistence is not null)
+            {
+                // Standalone Shared Host mode runs without a seeded world GameConfiguration.
+                config = null;
+            }
         }
 
         return (config, shared, shared.CreateSharedPlayerContext(config));

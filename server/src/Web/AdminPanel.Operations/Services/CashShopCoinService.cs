@@ -241,7 +241,17 @@ public class CashShopCoinService
             return this._sharedPersistence.CreateSharedPlayerContext(null);
         }
 
-        var gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        GameConfiguration? gameConfiguration;
+        try
+        {
+            gameConfiguration = await this._gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OwnerNotFoundException) when (this._sharedPersistence is not null)
+        {
+            // Standalone Shared Host mode runs without a seeded world GameConfiguration.
+            return this._sharedPersistence.CreateSharedPlayerContext(null);
+        }
+
         if (this._persistenceContextProvider is null)
         {
             if (this._sharedPersistence is null)

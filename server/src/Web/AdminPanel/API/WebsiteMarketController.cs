@@ -212,8 +212,14 @@ public sealed class WebsiteMarketController(
             var now = DateTime.UtcNow;
             var shared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
             var useSharedCoins = SharedPersistenceResolver.IsSeparateProvider(persistence, shared);
+            if (useSharedCoins)
+            {
+                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, configuration, account, now, cancellationToken).ConfigureAwait(false);
+            }
+
             if (useSharedCoins && SharedAccountStore.Current is ICoordinatedSharedCoinStore coordinatedStore)
             {
+                var attemptId = Guid.NewGuid();
                 var coordinatedResult = await ExecuteCoordinatedBuyerDebitAsync(
                     coordinatedStore,
                     persistence,
@@ -223,7 +229,8 @@ public sealed class WebsiteMarketController(
                     listing,
                     coinType,
                     logger,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    attemptId).ConfigureAwait(false);
                 if (coordinatedResult is not SharedCoinCommitOutcome.Committed
                     and not SharedCoinCommitOutcome.AlreadyCommitted
                     and not SharedCoinCommitOutcome.CanonicalCommitDeferred)
@@ -256,21 +263,55 @@ public sealed class WebsiteMarketController(
 
                     if (!sellerPaid)
                     {
-                        await this._coinService.GrantAsync(
-                            account.LoginName,
-                            coinType,
-                            listing.Price,
-                            CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase),
-                            $"market-refund:{listing.Id}",
-                            "HNMO Item Market",
-                            CancellationToken.None).ConfigureAwait(false);
+                        var refundReference = $"market-refund:{listing.Id}:{attemptId:N}";
+                        var refunded = false;
+                        try
+                        {
+                            var (refundStatus, _) = await this._coinService.GrantAsync(
+                                account.LoginName,
+                                coinType,
+                                listing.Price,
+                                CashShopBalanceReceipt.Describe(CashShopBalanceReason.MarketPurchase),
+                                refundReference,
+                                "HNMO Item Market",
+                                CancellationToken.None).ConfigureAwait(false);
+                            refunded = refundStatus is CashShopCoinGrantStatus.Created or CashShopCoinGrantStatus.AlreadyGranted;
+                            if (!refunded)
+                            {
+                                logger.LogCritical(
+                                    "RECONCILIATION REQUIRED — Item Market (website): buyer refund returned {RefundStatus} for {Buyer}, listing {ListingId}, attempt {AttemptId}, amount {Amount} {Coin} (ref {RefundRef}).",
+                                    refundStatus,
+                                    account.LoginName,
+                                    listing.Id,
+                                    attemptId,
+                                    listing.Price,
+                                    coinType,
+                                    refundReference);
+                            }
+                        }
+                        catch (Exception refundEx)
+                        {
+                            logger.LogCritical(
+                                refundEx,
+                                "RECONCILIATION REQUIRED — Item Market (website): buyer refund FAILED for {Buyer}, listing {ListingId}, attempt {AttemptId}, amount {Amount} {Coin} (ref {RefundRef}).",
+                                account.LoginName,
+                                listing.Id,
+                                attemptId,
+                                listing.Price,
+                                coinType,
+                                refundReference);
+                        }
+
+                        var (refundEn, refundVi) = refunded
+                            ? ("Could not pay seller; purchase refunded.", "Không thể trả coin cho người bán; đã hoàn coin cho người mua.")
+                            : ("Could not pay seller; refund requires admin reconciliation.", "Không thể trả coin cho người bán; hoàn coin cần quản trị viên kiểm tra.");
                         return await this.ActionResponseAsync(
                             engine,
                             context,
                             account,
                             "PaymentFailed",
-                            "Could not pay seller; purchase refunded.",
-                            "Không thể trả coin cho người bán; đã hoàn coin cho người mua.",
+                            refundEn,
+                            refundVi,
                             cancellationToken).ConfigureAwait(false);
                     }
                 }
@@ -294,11 +335,6 @@ public sealed class WebsiteMarketController(
                     $"Bought {listing.Item.NameEn}! Claim it in-game via Market (F6).",
                     $"Đã mua {listing.Item.NameVi}! Vào game bấm Chợ (F6) để nhận.",
                     cancellationToken).ConfigureAwait(false);
-            }
-
-            if (useSharedCoins)
-            {
-                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, configuration, account, now, cancellationToken).ConfigureAwait(false);
             }
 
             IPlayerContext coinContext = context;
@@ -520,8 +556,9 @@ public sealed class WebsiteMarketController(
     }
 
     /// <summary>
-    /// Debits the buyer through <see cref="SharedCoinCoordinator.ExecuteAsync"/> with a deterministic operation ID
-    /// and durable <see cref="AssetOperation"/> receipt so split-DB crashes never leave partial debits.
+    /// Debits the buyer through <see cref="SharedCoinCoordinator.ExecuteAsync"/> with a unique per-attempt operation ID
+    /// and durable <see cref="AssetOperation"/> receipt so split-DB crashes never leave partial debits and retries after
+    /// a refund never reuse a previously committed receipt.
     /// </summary>
     /// <param name="coordinatedStore">The coordinated canonical shared coin store.</param>
     /// <param name="realmPersistence">The realm persistence provider used for verification contexts.</param>
@@ -532,6 +569,7 @@ public sealed class WebsiteMarketController(
     /// <param name="coinType">The coin currency.</param>
     /// <param name="opLogger">Optional logger.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
+    /// <param name="attemptId">Optional unique per-attempt identifier (defaults to a fresh <see cref="Guid"/>).</param>
     /// <returns>The coordinator commit outcome.</returns>
     internal static async ValueTask<SharedCoinCommitOutcome> ExecuteCoordinatedBuyerDebitAsync(
         ICoordinatedSharedCoinStore coordinatedStore,
@@ -542,7 +580,8 @@ public sealed class WebsiteMarketController(
         MarketListing listing,
         CashShopCoinType coinType,
         ILogger? opLogger,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? attemptId = null)
     {
         var realm = SharedCoinRealm.Current;
         var debitDelta = coinType switch
@@ -551,9 +590,9 @@ public sealed class WebsiteMarketController(
             CashShopCoinType.WCoinP => new CoinBalances(0, -listing.Price, 0),
             _ => new CoinBalances(0, 0, -listing.Price),
         };
-        var payload = $"{realm}|market-buy|{listing.Id}|{account.LoginName}|{debitDelta.WCoinC},{debitDelta.WCoinP},{debitDelta.GoblinPoints}";
+        var operationId = attemptId is { } id && id != Guid.Empty ? id : Guid.NewGuid();
+        var payload = $"{realm}|market-buy|{listing.Id}|{account.LoginName}|{debitDelta.WCoinC},{debitDelta.WCoinP},{debitDelta.GoblinPoints}|{operationId:N}";
         var hashBytes = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload));
-        var operationId = new Guid(hashBytes.AsSpan(0, 16));
         var payloadHash = Convert.ToHexStringLower(hashBytes);
 
         try

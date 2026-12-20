@@ -183,32 +183,33 @@ public static class SharedCoinCoordinator
         {
             localStatus = await localContext.SaveChangesWithAssetOperationAsync(request, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
-            logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): local commit failed or lost its answer; verifying receipt.", operationId, gid);
+            logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): local commit failed or canceled; verifying receipt without caller token.", operationId, gid);
             AssetOperation? existing;
             try
             {
+                using var verifyCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
                 using var check = createVerificationContext();
-                existing = await check.GetAssetOperationAsync(operationId, cancellationToken).ConfigureAwait(false);
+                existing = await check.GetAssetOperationAsync(operationId, verifyCts.Token).ConfigureAwait(false);
             }
-            catch (Exception verifyEx) when (verifyEx is not OperationCanceledException)
+            catch (Exception verifyEx)
             {
-                logger?.LogError(verifyEx, "Shared coin {Operation} ({Gid}): verification read failed after lost local commit answer; preserving in-memory state and deferring to recovery.", operationId, gid);
+                logger?.LogError(verifyEx, "Shared coin {Operation} ({Gid}): verification read failed after lost/canceled local commit; preserving in-memory state and deferring to recovery.", operationId, gid);
                 return new SharedCoinCommitResult(SharedCoinCommitOutcome.Uncertain, prepared.Before, preLocalCoins, gid);
             }
 
             if (existing is null)
             {
                 preLocalCoins.ApplyTo(account);
-                await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+                await TryRollbackPreparedAsync(canonicalStore, gid, operationId, logger).ConfigureAwait(false);
                 return new SharedCoinCommitResult(SharedCoinCommitOutcome.Refused, prepared.Before, preLocalCoins, gid);
             }
 
             if (!string.Equals(existing.PayloadHash, payloadHash, StringComparison.Ordinal))
             {
                 preLocalCoins.ApplyTo(account);
-                await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+                await TryRollbackPreparedAsync(canonicalStore, gid, operationId, logger).ConfigureAwait(false);
                 return new SharedCoinCommitResult(SharedCoinCommitOutcome.Conflict, prepared.Before, preLocalCoins, gid);
             }
 
@@ -220,14 +221,14 @@ public static class SharedCoinCoordinator
         {
             localContext.AcceptChangesOfCommittedOperation();
             preLocalCoins.ApplyTo(account);
-            await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+            await TryRollbackPreparedAsync(canonicalStore, gid, operationId, logger).ConfigureAwait(false);
             return new SharedCoinCommitResult(SharedCoinCommitOutcome.AlreadyCommitted, prepared.Before, preLocalCoins, gid);
         }
 
         if (localStatus is AssetCommitStatus.Refused or AssetCommitStatus.Conflict)
         {
             preLocalCoins.ApplyTo(account);
-            await canonicalStore.RollbackPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
+            await TryRollbackPreparedAsync(canonicalStore, gid, operationId, logger).ConfigureAwait(false);
             var mapped = localStatus == AssetCommitStatus.Conflict
                 ? SharedCoinCommitOutcome.Conflict
                 : SharedCoinCommitOutcome.Refused;
@@ -238,7 +239,7 @@ public static class SharedCoinCoordinator
         {
             await canonicalStore.CommitPreparedAsync(gid, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
             logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): local receipt committed, canonical COMMIT PREPARED deferred to recovery.", operationId, gid);
             return new SharedCoinCommitResult(SharedCoinCommitOutcome.CanonicalCommitDeferred, prepared.Before, prepared.After, gid);
@@ -248,6 +249,23 @@ public static class SharedCoinCoordinator
             ? SharedCoinCommitOutcome.AlreadyCommitted
             : SharedCoinCommitOutcome.Committed;
         return new SharedCoinCommitResult(outcome, prepared.Before, prepared.After, gid);
+    }
+
+    private static async ValueTask TryRollbackPreparedAsync(
+        ICoordinatedSharedCoinStore canonicalStore,
+        string gid,
+        Guid operationId,
+        ILogger? logger)
+    {
+        try
+        {
+            using var rollbackCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await canonicalStore.RollbackPreparedAsync(gid, rollbackCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogWarning(ex, "Shared coin {Operation} ({Gid}): ROLLBACK PREPARED failed; leaving prepared transaction for recovery sweep.", operationId, gid);
+        }
     }
 
     /// <summary>
