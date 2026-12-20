@@ -248,9 +248,9 @@ internal static class HostAccountEndpoints
     private const int MaxBodyBytes = 8 * 1024;
 
     /// <summary>
-    /// K1: written once the host account exists, so /control still shows the Control tools when the admin panel is down.
-    /// It must never be <c>setup-complete.json</c>: that file makes /control serve the recovery page and turns off the
-    /// launcher's first-run, and a packaged install never writes it.
+    /// Written once the host account exists. Used by <c>/control</c> (redirects to admin <c>/server-control</c> when the
+    /// admin panel is up, serves <c>control-recovery.html</c> when it is down) and by the launcher's first-run check.
+    /// Kept separate from <c>setup-complete.json</c> (fallback game-name marker), which a packaged install never writes.
     /// </summary>
     public const string HostAccountReadyFileName = "host-account-ready.json";
 
