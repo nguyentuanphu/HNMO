@@ -46,5 +46,8 @@
   - **Season 9 (`s9`, `+100`, `--include-s9` / `-IncludeSeasonNinePorts`):** Connect `44506`, Game `46001-46006`, Chat `46080`
   - **Arena (`arena`, `+200`, `--include-arena` / `-IncludeArenaPorts`):** Connect `44606`, Game `46101-46106`, Chat `46180`
   - **Classic 0.97d (`classic`, `+300`, `--include-classic` / `-IncludeClassicPorts`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+  - **Optional / Tùy chọn (External Classic Windows client):**
+    - Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
+    - Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 - **Internal Loopback-Only Listeners (`127.0.0.1`) / Cổng nội bộ chỉ nghe loopback:**
   - Internal admin panels, web-bridge listeners, and the PostgreSQL instance bind to `127.0.0.1` only (`8080` also stays `127.0.0.1`-only when behind a TLS proxy on `443`); never open or forward them in any firewall. / Các trang quản trị nội bộ, web-bridge và PostgreSQL chỉ nghe trên `127.0.0.1` (`8080` cũng chỉ nghe `127.0.0.1` sau TLS proxy `443`); tuyệt đối không mở trên tường lửa.

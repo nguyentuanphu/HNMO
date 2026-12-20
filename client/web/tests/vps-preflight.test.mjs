@@ -596,11 +596,14 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   assert.equal(baseWebPort, 8080);
   assert.equal(baseConnectPort, 44406);
 
+  const connectBaseMatch = dataInitCs.match(/private async ValueTask CreateConnectServerDefinitionAsync\([\s\S]*?var port = (\d+);/);
   const gameBaseMatch = dataInitCs.match(/private async ValueTask CreateGameServerDefinitionsAsync\([\s\S]*?var port = (\d+);/);
   const chatPortMatch = dataInitCs.match(/private async ValueTask CreateChatServerDefinitionAsync\([\s\S]*?endPoint\.NetworkPort = (\d+);/);
-  assert.ok(gameBaseMatch && chatPortMatch, 'DataInitializationBase.cs must define base game and chat server ports');
+  assert.ok(connectBaseMatch && gameBaseMatch && chatPortMatch, 'DataInitializationBase.cs must define base connect, game, and chat server ports');
+  const baseLegacyConnectPort = Number(connectBaseMatch[1]);
   const baseGamePort = Number(gameBaseMatch[1]);
   const baseChatPort = Number(chatPortMatch[1]);
+  assert.equal(baseLegacyConnectPort, 44405);
   assert.equal(baseGamePort, 45901);
   assert.equal(baseChatPort, 45980);
 
@@ -613,12 +616,15 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   assert.deepEqual([...offsets.entries()], [['s6', 0], ['s9', 100], ['arena', 200], ['classic', 300]]);
 
   const requiredPublicTokens = [String(baseWebPort), '443'];
+  const optionalClassicClientPorts = [];
   const allPublicGamePorts = [];
   for (const [, offset] of offsets) {
+    const legacyConnect = baseLegacyConnectPort + offset;
     const connect = baseConnectPort + offset;
     const gameStart = baseGamePort + offset;
     const gameEnd = gameStart + 5;
     const chat = baseChatPort + offset;
+    optionalClassicClientPorts.push(String(legacyConnect));
     requiredPublicTokens.push(String(connect), `${gameStart}-${gameEnd}`, String(chat));
     allPublicGamePorts.push(connect, chat);
     for (let p = gameStart; p <= gameEnd; p++) {
@@ -627,13 +633,16 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   }
 
   const forbiddenGuidancePorts = [
-    '8090', '44405', '44505', '44605', '44705',
+    '8090',
     '8095', '8096', '8097', '8098', '55432',
     '54405', '54406', '55901', '55980',
     '54506', '56001', '56080',
     '54606', '56101', '56180',
     '54706', '56201', '56280',
   ];
+
+  const expectedOptionalEn = `Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP ${optionalClassicClientPorts[0]} (+100 S9 ${optionalClassicClientPorts[1]} / +200 Arena ${optionalClassicClientPorts[2]} / +300 Classic ${optionalClassicClientPorts[3]}).`;
+  const expectedOptionalVi = `Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP ${optionalClassicClientPorts[0]} (+100 S9 ${optionalClassicClientPorts[1]} / +200 Arena ${optionalClassicClientPorts[2]} / +300 Classic ${optionalClassicClientPorts[3]}).`;
 
   const readmeMd = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
   const friendsReadmeMd = fs.readFileSync(path.join(REPO_ROOT, 'friends/README.md'), 'utf8');
@@ -653,9 +662,15 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
     for (const token of requiredPublicTokens) {
       assert.ok(text.includes(token), `${label} missing canonical public port token '${token}'`);
     }
+    for (const optPort of optionalClassicClientPorts) {
+      assert.ok(text.includes(optPort), `${label} missing optional external Classic Windows client port '${optPort}'`);
+    }
     for (const offsetToken of ['+100', '+200', '+300']) {
       assert.ok(text.includes(offsetToken), `${label} missing realm offset '${offsetToken}'`);
     }
+    const normalized = text.replace(/`/g, '').replace(/\s+/g, ' ');
+    assert.ok(normalized.includes(expectedOptionalEn), `${label} missing optional external Classic Windows client EN line`);
+    assert.ok(normalized.includes(expectedOptionalVi), `${label} missing optional external Classic Windows client VI line`);
     assert.match(text, /Tiếng Việt|\[VI\]|Cổng/i, `${label} must include Vietnamese (VI) port guidance`);
   }
 
@@ -672,13 +687,14 @@ test('canonical host port guidance across README, vps.md, README.txt, checklist,
   const readmeTxtRhelMatch = readmeTxt.match(/RHEL \/ Oracle Linux \/ Fedora:[\s\S]*?restorecon -Rv \/opt\/hnmo[\s\S]*?\)/);
   const readmeTxtVpsMatch = readmeTxt.match(/VPS \/ public server[\s\S]*?LICENSES/);
   assert.ok(readmeTxtRhelMatch && readmeTxtVpsMatch, 'README.txt must contain RHEL firewalld and VPS sections');
-  for (const bad of ['8090', '44405', '55901', '54406', '55432']) {
+  for (const bad of ['8090', '55901', '54406', '55432']) {
     assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxt), `README.txt must not contain stale/bridge/DB port '${bad}'`);
   }
   for (const bad of forbiddenGuidancePorts) {
     assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxtRhelMatch[0]), `README.txt RHEL section must not contain '${bad}'`);
     assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxtVpsMatch[0]), `README.txt VPS section must not contain '${bad}'`);
   }
+  assert.ok(!/\b44405\b/.test(readmeTxtRhelMatch[0]), 'README.txt RHEL firewalld section must stay focused on canonical required ports');
 
   const expectedFirewalldCmd = 'sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp';
   assert.ok(readmeTxt.includes(expectedFirewalldCmd), 'README.txt must contain fixed RHEL firewall-cmd line');

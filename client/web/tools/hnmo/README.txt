@@ -169,12 +169,14 @@ PLAY WITH FRIENDS
       - Desktop S9 (+100, if enabled): 44506, 46001-46006, 46080
       - Desktop Arena (+200, if enabled): 44606, 46101-46106, 46180
       - Desktop Classic 0.97d (+300, if enabled): 44706, 46201-46206, 46280
+      - Optional: Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).
     (Tiếng Việt — Máy chủ VPS / IP công khai: Bạn bè truy cập thẳng địa chỉ
     web công khai và không cần Tailscale. Chỉ mở các cổng TCP công khai gồm
     Web: 8080 hoặc 443 kèm 80->443 sau reverse proxy/tunnel; Desktop S6.3:
     44406, 45901-45906, 45980; S9 +100: 44506, 46001-46006, 46080; Arena +200:
     44606, 46101-46106, 46180; Classic 0.97d +300: 44706, 46201-46206, 46280
-    cho mỗi cụm đang bật; không bao giờ mở các cổng nội bộ chỉ chạy loopback.)
+    cho mỗi cụm đang bật; không bao giờ mở các cổng nội bộ chỉ chạy loopback.
+    Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).)
 
 LICENSES
   HNMO: licenses/LICENSE.txt. Parts made by others: licenses/THIRD-PARTY-NOTICES.txt.

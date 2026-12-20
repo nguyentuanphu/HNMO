@@ -36,6 +36,7 @@ When hosting for friends over the internet (VPS or router port-forwarding), open
   - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
   - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
   - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 
 **Cổng máy chủ (Tiếng Việt):** Khi mở máy chủ cho bạn bè qua internet (VPS hoặc mở cổng router), chỉ mở các cổng TCP công khai dưới đây (xem [`docs/deploy/vps.md`](docs/deploy/vps.md) để cấu hình reverse proxy và NAT; tuyệt đối không mở các cổng nội bộ chỉ chạy loopback như admin, bridge hay cơ sở dữ liệu):
 
@@ -45,6 +46,7 @@ When hosting for friends over the internet (VPS or router port-forwarding), open
   - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
   - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
   - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Tùy chọn:** Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 
 ## Build
 

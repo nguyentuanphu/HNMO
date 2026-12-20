@@ -27,15 +27,17 @@ Why it matters: the connect server sends each player the game server's address (
 
 Season 9 (`s9`) adds **100**, Arena (`arena`) adds **200**, and Classic 0.97d (`classic`) adds **300** (`ClassicPortOffset` when enabled) to the connect, game and chat ports (`HnmoSeasonInstance.SeasonNinePortOffset/ArenaPortOffset/ClassicPortOffset`). `Startup/Program.cs` `MoveSeasonNinePortsAsync` shifts `ConnectServerDefinition`, `GameServerEndpoint` and `ChatServerEndpoint`.
 
-Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm (`45901-45906` base), connect server `44406`, and chat server `45980`.
+Default ports of a new database (`DataInitializationBase.cs`): 3 game servers × 2 client definitions = 6 game ports per Realm (`45901-45906` base), connect server `44406` (plus optional `44405` for an external Classic Windows client definition), and chat server `45980`.
 
 | Role | S6.3 (`s6`, base) | S9 (`s9`, +100) | Arena (`arena`, +200) | Classic 0.97d (`classic`, +300) | Open to the internet? |
 |---|---|---|---|---|---|
 | Web game & metadata (`WebUrls`) | 8080 (direct) or 443 (with 80 → 443) behind reverse proxy/tunnel | | | | **yes** (8080 direct, or 443/80 via proxy) |
 | Connect server (HNMO desktop & web) | 44406 | 44506 | 44606 | 44706 | **yes** |
+| Connect server (external Classic Windows client) | 44405 | 44505 | 44605 | 44705 | **optional** (only if you use an external Classic Windows client) |
 | Game servers | 45901-45906 | 46001-46006 | 46101-46106 | 46201-46206 | **yes** |
 | Chat server | 45980 | 46080 | 46180 | 46280 | **yes** |
 
+- **Optional:** Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 - Internal admin panels, web-bridge listeners (`+10000`), and the PostgreSQL instance bind to loopback (`127.0.0.1`) only and **must never be opened or forwarded** in any firewall.
 - If you created more game servers, open their ports too. The admin panel lists every endpoint.
 
@@ -46,6 +48,7 @@ Default ports of a new database (`DataInitializationBase.cs`): 3 game servers ×
   - **Season 9 (`s9`, `+100`):** Connect `44506`, Game `46001-46006`, Chat `46080`
   - **Arena (`arena`, `+200`):** Connect `44606`, Game `46101-46106`, Chat `46180`
   - **Classic 0.97d (`classic`, `+300`):** Connect `44706`, Game `46201-46206`, Chat `46280`
+- **Tùy chọn:** Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP `44405` (`+100` S9 `44505` / `+200` Arena `44605` / `+300` Classic `44705`).
 - Tuyệt đối không mở các cổng nội bộ chỉ nghe loopback (`127.0.0.1`) như trang quản trị (admin), web-bridge hay cơ sở dữ liệu.
 
 **Firewall (inbound TCP), generic:**

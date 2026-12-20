@@ -24,7 +24,7 @@ public class VpsHostPortDocsSyncTests
 {
     private static readonly string[] ForbiddenGuidancePorts =
     [
-        "8090", "44405", "44505", "44605", "44705",
+        "8090",
         "8095", "8096", "8097", "8098", "55432",
         "54405", "54406", "55901", "55980",
         "54506", "56001", "56080",
@@ -34,8 +34,8 @@ public class VpsHostPortDocsSyncTests
 
     /// <summary>
     /// Verifies that all host port guidance docs and preflight scripts agree with the real realm/endpoint table
-    /// (Web 8080 or 443, Desktop S6.3 44406 / 45901-45906 / 45980 +100/+200/+300, fixed RHEL firewalld lines,
-    /// EN + VI copy, and zero loopback/admin/stale ports in port guidance).
+    /// (Web 8080 or 443, Desktop S6.3 44406 / 45901-45906 / 45980 +100/+200/+300, optional external Classic Windows
+    /// client 44405 +100/+200/+300, fixed RHEL firewalld lines, EN + VI copy, and zero loopback/admin/stale ports).
     /// </summary>
     [Test]
     public void HostPortGuidanceDocsAndPreflightMatchRealEndpointTable()
@@ -46,23 +46,30 @@ public class VpsHostPortDocsSyncTests
         Assert.That(defaults.ConnectServerPort, Is.EqualTo(44406));
 
         var dataInitText = File.ReadAllText(Path.Combine(repoRoot, "server", "src", "Persistence", "Initialization", "DataInitializationBase.cs"));
+        var connectBaseMatch = Regex.Match(dataInitText, @"private async ValueTask CreateConnectServerDefinitionAsync\([\s\S]*?var port = (\d+);");
         var gameBaseMatch = Regex.Match(dataInitText, @"private async ValueTask CreateGameServerDefinitionsAsync\([\s\S]*?var port = (\d+);");
         var chatMatch = Regex.Match(dataInitText, @"private async ValueTask CreateChatServerDefinitionAsync\([\s\S]*?endPoint\.NetworkPort = (\d+);");
+        Assert.That(connectBaseMatch.Success, Is.True);
         Assert.That(gameBaseMatch.Success, Is.True);
         Assert.That(chatMatch.Success, Is.True);
+        var baseLegacyConnectPort = int.Parse(connectBaseMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var baseGamePort = int.Parse(gameBaseMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         var baseChatPort = int.Parse(chatMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.That(baseLegacyConnectPort, Is.EqualTo(44405));
         Assert.That(baseGamePort, Is.EqualTo(45901));
         Assert.That(baseChatPort, Is.EqualTo(45980));
 
         var requiredTokens = new List<string> { defaults.WebPort.ToString(System.Globalization.CultureInfo.InvariantCulture), "443" };
+        var optionalClassicClientPorts = new List<string>();
         var allPublicGamePorts = new List<int>();
         foreach (var season in HnmoSeasonInstance.AllSeasons)
         {
+            var legacyConnect = baseLegacyConnectPort + season.PortOffset;
             var connect = defaults.ConnectServerPort + season.PortOffset;
             var gameStart = baseGamePort + season.PortOffset;
             var gameEnd = gameStart + 5;
             var chat = baseChatPort + season.PortOffset;
+            optionalClassicClientPorts.Add(legacyConnect.ToString(System.Globalization.CultureInfo.InvariantCulture));
             requiredTokens.Add(connect.ToString(System.Globalization.CultureInfo.InvariantCulture));
             requiredTokens.Add($"{gameStart}-{gameEnd}");
             requiredTokens.Add(chat.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -73,6 +80,9 @@ public class VpsHostPortDocsSyncTests
                 allPublicGamePorts.Add(p);
             }
         }
+
+        var expectedOptionalEn = $"Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP {optionalClassicClientPorts[0]} (+100 S9 {optionalClassicClientPorts[1]} / +200 Arena {optionalClassicClientPorts[2]} / +300 Classic {optionalClassicClientPorts[3]}).";
+        var expectedOptionalVi = $"Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP {optionalClassicClientPorts[0]} (+100 S9 {optionalClassicClientPorts[1]} / +200 Arena {optionalClassicClientPorts[2]} / +300 Classic {optionalClassicClientPorts[3]}).";
 
         var docPaths = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -91,11 +101,19 @@ public class VpsHostPortDocsSyncTests
                 Assert.That(text, Does.Contain(token), $"{name} missing canonical public port token '{token}'");
             }
 
+            foreach (var optPort in optionalClassicClientPorts)
+            {
+                Assert.That(text, Does.Contain(optPort), $"{name} missing optional external Classic Windows client port '{optPort}'");
+            }
+
             foreach (var offsetToken in new[] { "+100", "+200", "+300" })
             {
                 Assert.That(text, Does.Contain(offsetToken), $"{name} missing realm offset '{offsetToken}'");
             }
 
+            var normalized = Regex.Replace(text.Replace("`", string.Empty, StringComparison.Ordinal), @"\s+", " ");
+            Assert.That(normalized, Does.Contain(expectedOptionalEn), $"{name} missing optional external Classic Windows client EN line");
+            Assert.That(normalized, Does.Contain(expectedOptionalVi), $"{name} missing optional external Classic Windows client VI line");
             Assert.That(Regex.IsMatch(text, @"Tiếng Việt|\[VI\]|Cổng", RegexOptions.IgnoreCase), Is.True, $"{name} missing VI guidance");
         }
 
@@ -118,6 +136,8 @@ public class VpsHostPortDocsSyncTests
             Assert.That(Regex.IsMatch(rhelMatch.Value, $@"\b{Regex.Escape(bad)}\b"), Is.False, $"README.txt RHEL section must not list '{bad}'");
             Assert.That(Regex.IsMatch(vpsSectionMatch.Value, $@"\b{Regex.Escape(bad)}\b"), Is.False, $"README.txt VPS section must not list '{bad}'");
         }
+
+        Assert.That(Regex.IsMatch(rhelMatch.Value, @"\b44405\b"), Is.False, "README.txt RHEL firewalld section must stay focused on canonical required ports");
 
         const string expectedFirewalld = "sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp";
         Assert.That(readmeTxt, Does.Contain(expectedFirewalld));
