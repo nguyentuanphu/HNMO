@@ -1,0 +1,408 @@
+// <copyright file="I301Al4ConnectServerRegistryTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Api;
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Net;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.GameLogic;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.AccountSafety;
+using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.PlugIns.Community;
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.EventAlerts;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.GameLogic.PlugIns.News;
+using HNMO.GameLogic.PlugIns.TopUpMilestones;
+using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Auth;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Moq;
+
+/// <summary>
+/// Full-split registry security/lifecycle tests for <see cref="InternalConnectServerController"/> across
+/// <c>s6</c>/<c>s9</c>/<c>arena</c>/<c>classic</c> and shared-vs-realm plug-in ownership isolation tests for <see cref="PlugInSettings"/>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public class I301Al4ConnectServerRegistryTests
+{
+    private const string ValidToken = "al4-connect-host-token";
+
+    private string? _previousToken;
+
+    /// <summary>Saves the host setup token and installs a deterministic test token.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._previousToken = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, ValidToken);
+    }
+
+    /// <summary>Restores the host setup token environment variable.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, this._previousToken);
+    }
+
+    /// <summary>Verifies IPv4 and IPv6 loopback callers are accepted while non-loopback and missing IPs return 403 Forbidden across all endpoints.</summary>
+    [Test]
+    public void AuthorizeCaller_EnforcesLoopbackAcrossAllRegistryEndpoints()
+    {
+        var registry = new TrackingRegistry();
+        var ipv4Controller = CreateController(registry, IPAddress.Loopback, ValidToken);
+        Assert.That(ipv4Controller.Register(new ConnectServerRegisterRequest(1, "S6", 0, 100, "203.0.113.10", 55901)), Is.InstanceOf<OkObjectResult>());
+
+        var ipv6Controller = CreateController(registry, IPAddress.IPv6Loopback, ValidToken);
+        Assert.That(ipv6Controller.Heartbeat(new ConnectServerHeartbeatRequest(1, 3)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(ipv6Controller.Unregister(new ConnectServerUnregisterRequest(1)), Is.InstanceOf<OkObjectResult>());
+
+        foreach (var badIp in new IPAddress?[] { IPAddress.Parse("203.0.113.50"), IPAddress.Parse("10.0.0.5"), null })
+        {
+            var rejected = CreateController(registry, badIp, ValidToken);
+            AssertAllEndpointsStatus(rejected, StatusCodes.Status403Forbidden);
+        }
+    }
+
+    /// <summary>Verifies browser/proxy headers (<c>Origin</c>, <c>Sec-Fetch-Site</c>, <c>X-Forwarded-For</c>) and website prefixes are refused with 403 Forbidden.</summary>
+    /// <param name="headerName">Forbidden header name.</param>
+    /// <param name="headerValue">Forbidden header value.</param>
+    [TestCase("Origin", "http://127.0.0.1:8080")]
+    [TestCase("Sec-Fetch-Site", "same-origin")]
+    [TestCase("Sec-Fetch-Site", "cross-site")]
+    [TestCase("X-Forwarded-For", "127.0.0.1")]
+    public void AuthorizeCaller_RefusesBrowserAndForwardedHeadersWith403(string headerName, string headerValue)
+    {
+        var controller = CreateController(new TrackingRegistry(), IPAddress.Loopback, ValidToken);
+        controller.HttpContext.Request.Headers[headerName] = headerValue;
+
+        AssertAllEndpointsStatus(controller, StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Verifies unset <c>HNMO_HOST_SETUP_TOKEN</c> fails closed with 403 Forbidden across all endpoints even on loopback.</summary>
+    /// <param name="serverToken">Server environment token value.</param>
+    [TestCase(null)]
+    [TestCase("")]
+    public void AuthorizeCaller_UnsetHostTokenFailsClosedWith403(string? serverToken)
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, serverToken);
+        var controller = CreateController(new TrackingRegistry(), IPAddress.Loopback, ValidToken);
+
+        AssertAllEndpointsStatus(controller, StatusCodes.Status403Forbidden);
+    }
+
+    /// <summary>Verifies missing, empty, or mismatched <c>X-HNMO-Host-Token</c> returns 401 Unauthorized across all endpoints.</summary>
+    /// <param name="clientToken">Caller header token value.</param>
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("   ")]
+    [TestCase("al4-connect-host-tokeN")]
+    [TestCase("completely-wrong")]
+    public void AuthorizeCaller_MismatchOrMissingTokenReturns401(string? clientToken)
+    {
+        var controller = CreateController(new TrackingRegistry(), IPAddress.Loopback, clientToken);
+
+        AssertAllEndpointsStatus(controller, StatusCodes.Status401Unauthorized);
+    }
+
+    /// <summary>
+    /// Verifies register, heartbeat, and unregister lifecycle across all four standalone realms
+    /// (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>) on both <see cref="IRemoteConnectServerRegistry"/>
+    /// and the <see cref="IConnectServer"/> fallback adapter.
+    /// </summary>
+    [Test]
+    public void RegisterHeartbeatUnregisterLifecycle_SupportsAllFourRealmsIndependently()
+    {
+        var registry = new TrackingRegistry();
+        var controller = CreateController(registry, IPAddress.Loopback, ValidToken);
+
+        var realms = new (ushort ServerId, string Desc, int Port)[]
+        {
+            (0, "Season 6.3 Main", 55901),
+            (100, "Season 9 Main", 56001),
+            (200, "Arena Main", 56101),
+            (300, "Classic 0.97d Main", 56201),
+        };
+
+        foreach (var (serverId, desc, port) in realms)
+        {
+            var regResult = controller.Register(new ConnectServerRegisterRequest(serverId, desc, 2, 100, "203.0.113.10", port));
+            Assert.That(regResult, Is.InstanceOf<OkObjectResult>());
+            var payload = (ConnectServerRegisterResponse)((OkObjectResult)regResult).Value!;
+            Assert.Multiple(() =>
+            {
+                Assert.That(payload.Accepted, Is.True);
+                Assert.That(payload.ServerId, Is.EqualTo(serverId));
+                Assert.That(payload.LeaseTtlSeconds, Is.EqualTo((int)InternalConnectServerController.DefaultLeaseTtl.TotalSeconds));
+                Assert.That(controller.Response.Headers.CacheControl.ToString(), Is.EqualTo("no-store"));
+            });
+        }
+
+        Assert.That(registry.Count, Is.EqualTo(4));
+
+        // Heartbeat updates connections & max capacity for s9 without affecting s6/arena/classic.
+        Assert.That(controller.Heartbeat(new ConnectServerHeartbeatRequest(100, 42, 250)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(registry.Get(100), Is.EqualTo((42, (int?)250)));
+        Assert.That(registry.Get(0), Is.EqualTo((2, (int?)100)));
+
+        // Unregister arena removes only arena; subsequent heartbeat/unregister for arena returns 404.
+        Assert.That(controller.Unregister(new ConnectServerUnregisterRequest(200)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(controller.Heartbeat(new ConnectServerHeartbeatRequest(200, 1)), Is.InstanceOf<NotFoundObjectResult>());
+        Assert.That(controller.Unregister(new ConnectServerUnregisterRequest(200)), Is.InstanceOf<NotFoundObjectResult>());
+
+        // Remaining three realms stay registered and accept heartbeats until explicitly unregistered.
+        foreach (var remainingId in new ushort[] { 0, 100, 300 })
+        {
+            Assert.That(controller.Heartbeat(new ConnectServerHeartbeatRequest(remainingId, 11)), Is.InstanceOf<OkObjectResult>());
+            Assert.That(controller.Unregister(new ConnectServerUnregisterRequest(remainingId)), Is.InstanceOf<OkObjectResult>());
+        }
+
+        Assert.That(registry.Count, Is.EqualTo(0));
+
+        // Verify IConnectServer fallback adapter propagates registration, connection updates, max capacity, and unregister.
+        var mockConnectServer = new Mock<IConnectServer>();
+        var registeredServers = new Dictionary<ushort, ServerInfo>();
+        mockConnectServer
+            .Setup(c => c.RegisterGameServer(It.IsAny<ServerInfo>(), It.IsAny<IPEndPoint>()))
+            .Callback<ServerInfo, IPEndPoint>((info, _) => registeredServers[info.Id] = info);
+        mockConnectServer
+            .Setup(c => c.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
+            .Callback<ushort, int>((id, count) =>
+            {
+                if (registeredServers.TryGetValue(id, out var existing))
+                {
+                    registeredServers[id] = new ServerInfo(existing.Id, existing.Description, count, existing.MaximumConnections);
+                }
+            });
+        mockConnectServer
+            .Setup(c => c.UnregisterGameServer(It.IsAny<ushort>()))
+            .Callback<ushort>(id => registeredServers.Remove(id));
+
+        var adapterController = CreateAdapterController(mockConnectServer.Object, IPAddress.Loopback, ValidToken);
+        foreach (var (serverId, desc, port) in realms)
+        {
+            Assert.That(adapterController.Register(new ConnectServerRegisterRequest(serverId, desc, 1, 100, "203.0.113.10", port)), Is.InstanceOf<OkObjectResult>());
+        }
+
+        Assert.That(registeredServers, Has.Count.EqualTo(4));
+        Assert.That(adapterController.Heartbeat(new ConnectServerHeartbeatRequest(300, 19)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(registeredServers[300].CurrentConnections, Is.EqualTo(19));
+        Assert.That(adapterController.Heartbeat(new ConnectServerHeartbeatRequest(300, 21, 300)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(registeredServers[300].MaximumConnections, Is.EqualTo(300));
+        Assert.That(adapterController.Unregister(new ConnectServerUnregisterRequest(300)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(registeredServers.ContainsKey(300), Is.False);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PlugInSettings"/> enforces shared-vs-realm ownership across all 11 shared plug-in GUIDs
+    /// and isolates per-realm gameplay plug-ins (<c>MarketPlugIn</c>, <c>EscrowContractsPlugIn</c>,
+    /// <c>JewelBankPlugIn</c>, <c>CashShopFeaturePlugIn</c>) per realm context.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlugInSettings_SharedVsRealmOwnershipIsolatesAcrossContextsAsync()
+    {
+        var sharedTypes = new[]
+        {
+            typeof(GameNamePlugIn),
+            typeof(WebsitePlugIn),
+            typeof(NewsPlugIn),
+            typeof(BankTopUpPlugIn),
+            typeof(TopUpMilestonesPlugIn),
+            typeof(VipPlugIn),
+            typeof(ActivityLogPlugIn),
+            typeof(CommunityPlugIn),
+            typeof(AccountSafetyPlugIn),
+            typeof(GiftCodesPlugIn),
+            typeof(EventAlertsPlugIn),
+        };
+
+        var realmTypes = new[]
+        {
+            typeof(MarketPlugIn),
+            typeof(EscrowContractsPlugIn),
+            typeof(JewelBankPlugIn),
+            typeof(CashShopFeaturePlugIn),
+        };
+
+        var s6Persistence = new InMemoryPersistenceContextProvider();
+        var s9Persistence = new InMemoryPersistenceContextProvider();
+        var sharedStore = new InMemorySharedPlugInSettingsStore();
+        var gate = Mock.Of<IHubFeatureGate>(g => g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()) == true);
+
+        foreach (var sharedType in sharedTypes)
+        {
+            await SaveLocalAsync(s6Persistence, sharedType.GUID, isActive: false, "{\"scope\":\"s6-local\",\"enabled\":false}").ConfigureAwait(false);
+            await SaveLocalAsync(s9Persistence, sharedType.GUID, isActive: true, "{\"scope\":\"s9-local\",\"enabled\":true}").ConfigureAwait(false);
+            await sharedStore.UpsertAsync(new SharedPlugInSettingRecord(sharedType.GUID, true, "{\"scope\":\"shared\",\"enabled\":true}", DateTime.UtcNow)).ConfigureAwait(false);
+        }
+
+        // Disable one shared plug-in in sharedStore to confirm inactive shared row overrides active local s9 row.
+        await sharedStore.UpsertAsync(new SharedPlugInSettingRecord(typeof(NewsPlugIn).GUID, false, "{\"scope\":\"shared-off\",\"enabled\":false}", DateTime.UtcNow)).ConfigureAwait(false);
+
+        foreach (var realmType in realmTypes)
+        {
+            await SaveLocalAsync(s6Persistence, realmType.GUID, isActive: true, "{\"scope\":\"s6-only\",\"enabled\":true}").ConfigureAwait(false);
+            await SaveLocalAsync(s9Persistence, realmType.GUID, isActive: false, "{\"scope\":\"s9-only\",\"enabled\":false}").ConfigureAwait(false);
+
+            // Bogus shared rows for per-realm GUIDs must always be ignored.
+            await sharedStore.UpsertAsync(new SharedPlugInSettingRecord(realmType.GUID, true, "{\"scope\":\"bogus-shared\",\"enabled\":true}", DateTime.UtcNow)).ConfigureAwait(false);
+        }
+
+        foreach (var sharedType in sharedTypes)
+        {
+            var s6Active = await PlugInSettings.ReadActiveAsync<TestPlugInConfig>(s6Persistence, sharedType, () => new TestPlugInConfig(), gate, sharedStore, CancellationToken.None).ConfigureAwait(false);
+            var s9Active = await PlugInSettings.ReadActiveAsync<TestPlugInConfig>(s9Persistence, sharedType, () => new TestPlugInConfig(), gate, sharedStore, CancellationToken.None).ConfigureAwait(false);
+
+            if (sharedType == typeof(NewsPlugIn))
+            {
+                Assert.That(s6Active, Is.Null);
+                Assert.That(s9Active, Is.Null, "Inactive shared row must override active local realm row.");
+            }
+            else
+            {
+                Assert.That(s6Active?.Scope, Is.EqualTo("shared"), sharedType.Name);
+                Assert.That(s9Active?.Scope, Is.EqualTo("shared"), sharedType.Name);
+            }
+        }
+
+        foreach (var realmType in realmTypes)
+        {
+            var s6Stored = await PlugInSettings.ReadStoredAsync<TestPlugInConfig>(s6Persistence, realmType, sharedStore, CancellationToken.None).ConfigureAwait(false);
+            var s9Stored = await PlugInSettings.ReadStoredAsync<TestPlugInConfig>(s9Persistence, realmType, sharedStore, CancellationToken.None).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(s6Stored.IsActive, Is.True, realmType.Name);
+                Assert.That(s6Stored.Settings?.Scope, Is.EqualTo("s6-only"), realmType.Name);
+                Assert.That(s9Stored.IsActive, Is.False, realmType.Name);
+                Assert.That(s9Stored.Settings?.Scope, Is.EqualTo("s9-only"), realmType.Name);
+            });
+        }
+    }
+
+    private static void AssertAllEndpointsStatus(InternalConnectServerController controller, int expectedStatusCode)
+    {
+        Assert.Multiple(() =>
+        {
+            AssertStatusCode(controller.Register(new ConnectServerRegisterRequest(1, "S6", 0, 100, "203.0.113.10", 55901)), expectedStatusCode);
+            AssertStatusCode(controller.Heartbeat(new ConnectServerHeartbeatRequest(1, 0)), expectedStatusCode);
+            AssertStatusCode(controller.Unregister(new ConnectServerUnregisterRequest(1)), expectedStatusCode);
+        });
+    }
+
+    private static void AssertStatusCode(IActionResult result, int expectedStatusCode)
+    {
+        var actual = result switch
+        {
+            StatusCodeResult sc => sc.StatusCode,
+            ObjectResult obj => obj.StatusCode,
+            _ => null,
+        };
+        Assert.That(actual, Is.EqualTo(expectedStatusCode));
+    }
+
+    private static InternalConnectServerController CreateController(
+        IRemoteConnectServerRegistry? registry,
+        IPAddress? remoteIp,
+        string? headerToken)
+    {
+        var httpContext = BuildHttpContext(remoteIp, headerToken);
+        return new InternalConnectServerController(registry)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+    }
+
+    private static InternalConnectServerController CreateAdapterController(
+        IConnectServer connectServer,
+        IPAddress? remoteIp,
+        string? headerToken)
+    {
+        var httpContext = BuildHttpContext(remoteIp, headerToken);
+        return new InternalConnectServerController(registry: null, connectServer: connectServer)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+    }
+
+    private static DefaultHttpContext BuildHttpContext(IPAddress? remoteIp, string? headerToken)
+    {
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = remoteIp;
+        httpContext.Request.Host = new HostString("127.0.0.1", 8095);
+        if (headerToken is not null)
+        {
+            httpContext.Request.Headers[HostSetupEndpoints.TokenHeaderName] = headerToken;
+        }
+
+        return httpContext;
+    }
+
+    private static async Task SaveLocalAsync(InMemoryPersistenceContextProvider persistence, Guid typeId, bool isActive, string json)
+    {
+        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var row = context.CreateNew<PlugInConfiguration>();
+        row.TypeId = typeId;
+        row.IsActive = isActive;
+        row.CustomConfiguration = json;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+
+    private sealed class TestPlugInConfig
+    {
+        public string? Scope { get; set; }
+
+        public bool Enabled { get; set; }
+    }
+
+    private sealed class TrackingRegistry : IRemoteConnectServerRegistry
+    {
+        private readonly ConcurrentDictionary<ushort, (int Connections, int? MaxConnections)> _entries = new();
+
+        public int Count => this._entries.Count;
+
+        public (int Connections, int? MaxConnections) Get(ushort serverId) => this._entries[serverId];
+
+        public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
+        {
+            this._entries[request.ServerId] = (request.CurrentConnections, request.MaximumConnections);
+            return new ConnectServerRegisterResponse(
+                true,
+                request.ServerId,
+                DateTime.UtcNow,
+                (int)InternalConnectServerController.DefaultLeaseTtl.TotalSeconds);
+        }
+
+        public bool Heartbeat(ConnectServerHeartbeatRequest request)
+        {
+            if (!this._entries.TryGetValue(request.ServerId, out var existing))
+            {
+                return false;
+            }
+
+            this._entries[request.ServerId] = (
+                request.CurrentConnections,
+                request.MaximumConnections ?? existing.MaxConnections);
+            return true;
+        }
+
+        public bool Unregister(ConnectServerUnregisterRequest request)
+            => this._entries.TryRemove(request.ServerId, out _);
+    }
+}
