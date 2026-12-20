@@ -1575,11 +1575,145 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
     }
 
+    internal const int DatabaseCheckMaxAttempts = 5;
+
+    internal static readonly TimeSpan[] DatabaseCheckRetryDelays =
+    [
+        TimeSpan.FromSeconds(1),
+        TimeSpan.FromSeconds(2),
+        TimeSpan.FromSeconds(4),
+        TimeSpan.FromSeconds(8),
+    ];
+
+    internal sealed record DatabaseInitializationDecision(
+        bool DatabaseExists,
+        bool ConfigurationExists,
+        bool ShouldInitialize,
+        bool DropDatabase);
+
+    internal static string? TryGetDatabaseName(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return null;
+        }
+
+        try
+        {
+            var database = new Npgsql.NpgsqlConnectionStringBuilder(connectionString).Database;
+            return string.IsNullOrWhiteSpace(database) ? null : database;
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    internal static string FormatDatabaseCheckFailureMessage(string season, string? databaseName, int maxAttempts, string? sqlState = null)
+    {
+        var dbPartEn = string.IsNullOrWhiteSpace(databaseName) ? string.Empty : $" (database '{databaseName}')";
+        var dbPartVi = string.IsNullOrWhiteSpace(databaseName) ? string.Empty : $" (cơ sở dữ liệu '{databaseName}')";
+        var codePart = string.IsNullOrWhiteSpace(sqlState) ? string.Empty : $" [SQLSTATE {sqlState}]";
+        return $"Database check failed after {maxAttempts} attempts for realm '{season}'{dbPartEn}{codePart}. Startup aborted without dropping or seeding the database. / "
+            + $"Kiểm tra cơ sở dữ liệu thất bại sau {maxAttempts} lần thử cho máy chủ '{season}'{dbPartVi}{codePart}. Đã dừng khởi động mà không xóa hay khởi tạo lại cơ sở dữ liệu.";
+    }
+
+    internal static async Task<DatabaseInitializationDecision> ResolveDatabaseInitializationDecisionAsync(
+        Func<CancellationToken, Task<bool>> databaseExistsAsync,
+        Func<CancellationToken, Task<bool>> configurationExistsAsync,
+        Func<bool, bool, CancellationToken, Task<bool>> shouldDropDatabaseAsync,
+        bool reinit,
+        bool assumeExternallyProvisioned,
+        string season,
+        string? databaseName,
+        Action<int, int, TimeSpan?, DatabaseCheckFailedException>? onAttemptFailed = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        int maxAttempts = DatabaseCheckMaxAttempts,
+        IReadOnlyList<TimeSpan>? retryDelays = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxAttempts, 1);
+        var delays = retryDelays ?? DatabaseCheckRetryDelays;
+        var waitAsync = delayAsync ?? Task.Delay;
+
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                var databaseExists = await databaseExistsAsync(cancellationToken).ConfigureAwait(false);
+                var configurationExists = databaseExists && await configurationExistsAsync(cancellationToken).ConfigureAwait(false);
+                var shouldInitialize = reinit || !databaseExists || !configurationExists;
+                var dropDatabase = shouldInitialize
+                    && await shouldDropDatabaseAsync(reinit, assumeExternallyProvisioned, cancellationToken).ConfigureAwait(false);
+                return new DatabaseInitializationDecision(databaseExists, configurationExists, shouldInitialize, dropDatabase);
+            }
+            catch (DatabaseCheckFailedException ex)
+            {
+                var isFinalAttempt = attempt >= maxAttempts;
+                TimeSpan? delay = isFinalAttempt || delays.Count == 0
+                    ? null
+                    : delays[Math.Min(attempt - 1, delays.Count - 1)];
+                onAttemptFailed?.Invoke(attempt, maxAttempts, delay, ex);
+                if (isFinalAttempt)
+                {
+                    throw new StartupCancelledException(
+                        FormatDatabaseCheckFailureMessage(season, databaseName, maxAttempts, ex.SqlState));
+                }
+
+                await waitAsync(delay ?? TimeSpan.Zero, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        throw new StartupCancelledException(FormatDatabaseCheckFailureMessage(season, databaseName, maxAttempts));
+    }
+
+    internal static async Task<DatabaseInitializationDecision> PrepareDatabaseInitializationAsync(
+        Func<CancellationToken, Task<bool>> databaseExistsAsync,
+        Func<CancellationToken, Task<bool>> configurationExistsAsync,
+        Func<bool, bool, CancellationToken, Task<bool>> shouldDropDatabaseAsync,
+        Func<bool, Task<IDisposable>> reCreateDatabaseAsync,
+        Func<Task> initializeDataAsync,
+        bool reinit,
+        bool assumeExternallyProvisioned,
+        string season,
+        string? databaseName,
+        Action<DatabaseInitializationDecision>? onBeforeInitialize = null,
+        Action<int, int, TimeSpan?, DatabaseCheckFailedException>? onAttemptFailed = null,
+        Func<TimeSpan, CancellationToken, Task>? delayAsync = null,
+        int maxAttempts = DatabaseCheckMaxAttempts,
+        IReadOnlyList<TimeSpan>? retryDelays = null,
+        CancellationToken cancellationToken = default)
+    {
+        var decision = await ResolveDatabaseInitializationDecisionAsync(
+            databaseExistsAsync,
+            configurationExistsAsync,
+            shouldDropDatabaseAsync,
+            reinit,
+            assumeExternallyProvisioned,
+            season,
+            databaseName,
+            onAttemptFailed,
+            delayAsync,
+            maxAttempts,
+            retryDelays,
+            cancellationToken).ConfigureAwait(false);
+
+        if (decision.ShouldInitialize)
+        {
+            onBeforeInitialize?.Invoke(decision);
+            using var update = await reCreateDatabaseAsync(decision.DropDatabase).ConfigureAwait(false);
+            await initializeDataAsync().ConfigureAwait(false);
+        }
+
+        return decision;
+    }
+
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
         contextProvider.EnableHnmoRowPersistence();
-        if (PersistenceContextProvider.ResolveConnectionString() is { } dbConn && !string.IsNullOrWhiteSpace(dbConn))
+        var resolvedConnectionString = PersistenceContextProvider.ResolveConnectionString();
+        if (resolvedConnectionString is { } dbConn && !string.IsNullOrWhiteSpace(dbConn))
         {
             PostgresDbLogRetentionStore.RegisterExporter(dbConn);
             HNMO.Interfaces.ItemTraceScan.Configure(new PostgresItemTraceScanner(dbConn));
@@ -1599,34 +1733,70 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
-        var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
-        var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
-        if (reinit || !databaseExists || !configurationExists)
-        {
-            // The database can be provisioned externally (e.g. by a Kubernetes operator,
-            // infrastructure-as-code, or a managed cloud database), where the connecting role is
-            // typically not permitted to create or drop databases. Enabling
-            // Database:AssumeExternallyProvisioned keeps the existing database and only builds its
-            // schema via migrations, instead of dropping and recreating it. The default (false)
-            // preserves the original drop-and-recreate behaviour; an explicit -reinit always recreates.
-            var assumeExternallyProvisioned = !reinit
-                && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
-
-            // The packaged folder's launcher creates the database empty before the server starts: it is kept and
-            // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
-            // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
-            var dropDatabase = await contextProvider.ShouldDropDatabaseForInitializationAsync(reinit, assumeExternallyProvisioned).ConfigureAwait(false);
-
-            this._logger.Information(assumeExternallyProvisioned
+        // The database can be provisioned externally (e.g. by a Kubernetes operator,
+        // infrastructure-as-code, or a managed cloud database), where the connecting role is
+        // typically not permitted to create or drop databases. Enabling
+        // Database:AssumeExternallyProvisioned keeps the existing database and only builds its
+        // schema via migrations, instead of dropping and recreating it. The default (false)
+        // preserves the original drop-and-recreate behaviour; an explicit -reinit always recreates.
+        //
+        // The packaged folder's launcher creates the database empty before the server starts: it is kept and
+        // filled, not dropped. Similarly, a shared hnmo DB initialized only by Season 9 / Arena (migrations
+        // & accounts exist, GameConfiguration does not) must be populated without dropping existing accounts.
+        // Check failures are retried with bounded backoff and abort startup without dropping or seeding.
+        var assumeExternallyProvisioned = !reinit
+            && this._configuration.GetValue<bool>("Database:AssumeExternallyProvisioned");
+        var databaseName = TryGetDatabaseName(resolvedConnectionString);
+        var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
+        var decision = await PrepareDatabaseInitializationAsync(
+            contextProvider.DatabaseExistsAsync,
+            contextProvider.ConfigurationExistsAsync,
+            contextProvider.ShouldDropDatabaseForInitializationAsync,
+            contextProvider.ReCreateDatabaseAsync,
+            () => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts),
+            reinit,
+            assumeExternallyProvisioned,
+            HnmoSeasonInstance.Current,
+            databaseName,
+            onBeforeInitialize: initDecision => this._logger.Information(assumeExternallyProvisioned
                 ? "Building the schema on the externally-provisioned database (no drop/create)..."
-                : dropDatabase
+                : initDecision.DropDatabase
                     ? "The database is getting (re-)initialized..."
-                    : databaseExists
+                    : initDecision.DatabaseExists
                         ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
-                        : "Building the schema on the empty existing database (no drop/create)...");
-            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
-            var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
-            await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
+                        : "Building the schema on the empty existing database (no drop/create)..."),
+            onAttemptFailed: (attempt, maxAttempts, delay, ex) =>
+            {
+                var sqlState = ex.SqlState ?? "none";
+                var failureType = ex.InnerException?.GetType().Name ?? ex.GetType().Name;
+                if (delay is { } retryDelay)
+                {
+                    this._logger.Warning(
+                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Retrying in {DelaySeconds:0.#}s.",
+                        attempt,
+                        maxAttempts,
+                        HnmoSeasonInstance.Current,
+                        databaseName ?? "unknown",
+                        sqlState,
+                        failureType,
+                        ex.Message,
+                        retryDelay.TotalSeconds);
+                }
+                else
+                {
+                    this._logger.Error(
+                        "Database initialization check failed (attempt {Attempt}/{MaxAttempts}) for realm {Realm} (database {Database}, SQLSTATE {SqlState}, error {ErrorType}): {Message} Aborting startup without dropping or seeding.",
+                        attempt,
+                        maxAttempts,
+                        HnmoSeasonInstance.Current,
+                        databaseName ?? "unknown",
+                        sqlState,
+                        failureType,
+                        ex.Message);
+                }
+            }).ConfigureAwait(false);
+        if (decision.ShouldInitialize)
+        {
             if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);

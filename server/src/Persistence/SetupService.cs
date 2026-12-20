@@ -71,8 +71,15 @@ public class SetupService
     {
         get
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            return this._contextProvider.DatabaseExistsAsync(cts.Token).WaitAndUnwrapException();
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                return this._contextProvider.DatabaseExistsAsync(cts.Token).WaitAndUnwrapException();
+            }
+            catch (DatabaseCheckFailedException)
+            {
+                return false;
+            }
         }
     }
 
