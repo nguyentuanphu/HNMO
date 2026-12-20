@@ -160,24 +160,29 @@ test('touch: fight, more windows, home screen manifest, turn hint', async ({ pag
   await expect(page.locator('#touchFight .fight')).toBeVisible();
   await expect(page.locator('#touchFight button')).toHaveCount(10);
   await page.screenshot({ path: 'test-results/touch-phone.png' });
+  const exitFullscreen = async () => {
+    await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
+    await page.waitForFunction(() => !document.fullscreenElement);
+    // Chromium headless can lag transitioning OS windowState out of fullscreen/maximized before setViewportSize.
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      const { windowId } = await cdp.send('Browser.getWindowForTarget');
+      await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'normal' } });
+    } catch {
+      // Ignore if target/browser does not expose Browser.setWindowBounds.
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+  };
+  await exitFullscreen();
   // Upright: the landscape blocker shows and cannot be dismissed until rotated to landscape.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeVisible();
   await page.locator('#touchRotate button').tap();
   await expect(page.locator('#touchRotate')).toBeVisible();
-  const exitFullscreen = async () => {
-    await page.evaluate(async () => { if (document.fullscreenElement) await document.exitFullscreen(); });
-    await page.waitForFunction(() => !document.fullscreenElement);
-  };
   await exitFullscreen();
-  try {
-    await page.setViewportSize({ width: 844, height: 390 });
-  } catch (error) {
-    if (!String(error).includes('Browser.setWindowBounds')) throw error;
-    await exitFullscreen();
-    await page.setViewportSize({ width: 844, height: 390 });
-  }
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await expect(page.locator('#touchRotate')).toBeHidden();
   await expectNoPageErrors(errors);
