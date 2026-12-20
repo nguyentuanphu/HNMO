@@ -56,16 +56,21 @@ std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableD
 std::filesystem::path ResolveUserConfigPath();
 
 // Resolves the player config.ini path with precedence:
-// 1. `hnmoOverridePath` (HNMO_CONFIG_PATH), when non-empty
-// 2. `muOverridePath` (MU_CONFIG_PATH), when non-empty
+// 1. `hnmoOverridePath` (HNMO_CONFIG_PATH), when absolute, control-char-free, and ending in `.ini`
+// 2. `muOverridePath` (MU_CONFIG_PATH), when absolute, control-char-free, and ending in `.ini`
 // 3. `userConfigPath`, when non-empty
 // 4. `executableDirectory / "config.ini"` fallback
+std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
+                                              const std::filesystem::path& hnmoOverridePath,
+                                              const std::filesystem::path& muOverridePath,
+                                              const std::filesystem::path& userConfigPath);
 std::filesystem::path ResolvePlayerConfigPath(const std::filesystem::path& executableDirectory,
                                               const char* hnmoOverridePath, const char* muOverridePath,
                                               const std::filesystem::path& userConfigPath);
 
 // Copies legacy `<dir>/config.ini` to `userPath` once when `userPath` does not yet exist.
-// Creates parent directories for `userPath` safely and never overwrites an existing file.
+// Refuses symlinks/reparse points and files larger than 256 KiB, writes to a unique sibling
+// temp file, and publishes atomically without overwriting an existing file or link.
 // Returns true if the legacy file was copied.
 bool MigrateLegacyConfigIfNeeded(const std::filesystem::path& legacyPath, const std::filesystem::path& userPath);
 }

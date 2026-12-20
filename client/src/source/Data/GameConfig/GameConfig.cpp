@@ -12,6 +12,7 @@
 
 #include "GameConfigConstants.h"
 #include "GameConfigValidation.h"
+#include "Core/Text/Utf8Path.h"
 #include "Data/SeasonData/SeasonDataRoot.h"
 #include "Core/Platform/WinCompat.h"
 #include "Core/Platform/WinIni.h"  // private-profile (.ini) API
@@ -20,12 +21,31 @@
 
 namespace
 {
-std::string ReadEnvString(const char* name)
+std::filesystem::path ReadEnvPath(const char* name)
 {
+    if (name == nullptr)
+    {
+        return {};
+    }
+#ifdef _WIN32
+    // Env var names in GameConfigConstants are ASCII; widen directly and read UTF-16
+    // via _wgetenv so non-ASCII Windows user paths are never corrupted by ANSI std::getenv.
+    std::wstring wideName;
+    for (const char* p = name; *p != '\0'; ++p)
+    {
+        wideName.push_back(static_cast<wchar_t>(static_cast<unsigned char>(*p)));
+    }
+    const wchar_t* value = _wgetenv(wideName.c_str());
+    return value != nullptr ? std::filesystem::path(value) : std::filesystem::path();
+#else
     const char* value = std::getenv(name);
-    return value != nullptr ? std::string(value) : std::string();
+    return value != nullptr ? Core::Text::PathFromUtf8(value) : std::filesystem::path();
+#endif
 }
 
+// Lexical comparison only: does not resolve Windows 8.3 short names or symlinks/junctions.
+// Acceptable here because GameConfig only compares m_configPath against the exact userConfigPath
+// returned by ResolvePlayerConfigPath().
 bool PathsEqualNormalized(const std::filesystem::path& left, const std::filesystem::path& right)
 {
     const std::filesystem::path normLeft = left.lexically_normal();
@@ -81,17 +101,17 @@ GameConfig::GameConfig()
         *(lastSlash + 1) = L'\0';  // Keep the trailing separator
     }
 
-    const std::string hnmoOverridePath = ReadEnvString(CfgFiles::CfgEnvHnmoConfigPath);
+    const std::filesystem::path hnmoOverridePath = ReadEnvPath(CfgFiles::CfgEnvHnmoConfigPath);
 #ifdef MU_ENABLE_CONTROL_SOCKET
-    const std::string overridePath = ReadEnvString(CfgFiles::CfgEnvConfigPath);
+    const std::filesystem::path overridePath = ReadEnvPath(CfgFiles::CfgEnvConfigPath);
 #else
-    const std::string overridePath;
+    const std::filesystem::path overridePath;
 #endif
     const std::filesystem::path resolvedDirectory =
         Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
     const std::filesystem::path userConfigPath = GameConfigValidation::ResolveUserConfigPath();
     m_configPath = GameConfigValidation::ResolvePlayerConfigPath(
-        resolvedDirectory, hnmoOverridePath.c_str(), overridePath.c_str(), userConfigPath);
+        resolvedDirectory, hnmoOverridePath, overridePath, userConfigPath);
     if (!userConfigPath.empty() && PathsEqualNormalized(m_configPath, userConfigPath))
     {
         GameConfigValidation::MigrateLegacyConfigIfNeeded(resolvedDirectory / CfgFiles::CfgFileName, m_configPath);

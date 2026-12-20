@@ -11,6 +11,7 @@
 
 #include "doctest.h"
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -213,15 +214,36 @@ TEST_CASE("ResolveUserConfigPath targets HNMO/config.ini and constants are wired
 
 TEST_CASE("ResolvePlayerConfigPath honors HNMO_CONFIG_PATH then MU_CONFIG_PATH then user path then legacy [network][server-config]")
 {
+    const auto tempRoot = std::filesystem::temp_directory_path() / "hnmo_cfg_resolve_test";
     const std::filesystem::path exeDir = std::filesystem::path("game") / "client";
-    const std::filesystem::path userPath = std::filesystem::path("user") / "HNMO" / "config.ini";
+    const std::filesystem::path userPath = tempRoot / "user" / "HNMO" / "config.ini";
+    const std::filesystem::path hnmoOverride = tempRoot / "override" / "hnmo.ini";
+    const std::filesystem::path muOverride = tempRoot / "override" / "mu.ini";
 
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "override/hnmo.ini", "override/mu.ini", userPath) ==
-          std::filesystem::path("override/hnmo.ini"));
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "   ", "override/mu.ini", userPath) ==
-          std::filesystem::path("override/mu.ini"));
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, "", nullptr, userPath) == userPath);
-    CHECK(GameConfigValidation::ResolvePlayerConfigPath(exeDir, nullptr, "", {}) == exeDir / "config.ini");
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, hnmoOverride, muOverride, userPath) == hnmoOverride);
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, std::filesystem::path("   "), muOverride, userPath) == muOverride);
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, std::filesystem::path(), std::filesystem::path(), userPath) == userPath);
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, nullptr, "", {}) == exeDir / "config.ini");
+
+    // Relative, non-.ini, and control-character overrides are rejected in favor of lower-precedence paths.
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, "override/hnmo.ini", "override/mu.ini", userPath) == userPath);
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, tempRoot / "override" / "not-ini.txt", muOverride, userPath) == muOverride);
+    std::filesystem::path badPath = tempRoot / "override" / "bad.ini";
+    badPath += std::filesystem::path::value_type('\n');
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, badPath, muOverride, userPath) == muOverride);
+
+#ifdef _WIN32
+    const std::filesystem::path unicodeOverride = tempRoot / L"ng\u01b0\u1eddi_d\u00f9ng" / L"config.INI";
+    CHECK(GameConfigValidation::ResolvePlayerConfigPath(
+              exeDir, unicodeOverride, muOverride, userPath) == unicodeOverride);
+#endif
 }
 
 TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an existing user config [network][server-config]")
@@ -243,6 +265,12 @@ TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an exist
     CHECK(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, userFile));
     CHECK(std::filesystem::is_regular_file(userFile));
 
+    // No sibling temp files should remain after atomic publish.
+    for (const auto& entry : std::filesystem::directory_iterator(userFile.parent_path()))
+    {
+        CHECK(entry.path().extension() != ".tmp");
+    }
+
     // Mutate user config and verify a second migration attempt does NOT overwrite it.
     {
         std::ofstream out(userFile, std::ios::trunc);
@@ -261,6 +289,42 @@ TEST_CASE("MigrateLegacyConfigIfNeeded copies once and never overwrites an exist
     const std::filesystem::path absentUser = tempRoot / "absent" / "HNMO" / "config.ini";
     CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(tempRoot / "missing.ini", absentUser));
     CHECK_FALSE(std::filesystem::exists(absentUser));
+
+    // Oversized legacy file (> 256 KiB) is refused.
+    const std::filesystem::path hugeLegacy = tempRoot / "legacy" / "huge.ini";
+    {
+        std::ofstream out(hugeLegacy, std::ios::binary | std::ios::trunc);
+        const std::string chunk(1024, 'x');
+        for (int i = 0; i < 257; ++i)
+        {
+            out.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        }
+    }
+    const std::filesystem::path hugeTarget = tempRoot / "huge_user" / "HNMO" / "config.ini";
+    CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(hugeLegacy, hugeTarget));
+    CHECK_FALSE(std::filesystem::exists(hugeTarget));
+
+    // Symlink source is refused (when the OS permits creating symlinks without elevation).
+    const std::filesystem::path symlinkLegacy = tempRoot / "legacy" / "link.ini";
+    std::error_code linkEc;
+    std::filesystem::create_symlink(legacyFile, symlinkLegacy, linkEc);
+    if (!linkEc)
+    {
+        const std::filesystem::path symlinkTarget = tempRoot / "link_user" / "HNMO" / "config.ini";
+        CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(symlinkLegacy, symlinkTarget));
+        CHECK_FALSE(std::filesystem::exists(symlinkTarget));
+    }
+
+    // Dangling symlink destination is refused and never followed/overwritten.
+    const std::filesystem::path danglingDest = tempRoot / "dangling" / "HNMO" / "config.ini";
+    std::filesystem::create_directories(danglingDest.parent_path(), ec);
+    std::error_code destLinkEc;
+    std::filesystem::create_symlink(tempRoot / "does_not_exist.ini", danglingDest, destLinkEc);
+    if (!destLinkEc)
+    {
+        CHECK_FALSE(GameConfigValidation::MigrateLegacyConfigIfNeeded(legacyFile, danglingDest));
+        CHECK_FALSE(std::filesystem::exists(tempRoot / "does_not_exist.ini"));
+    }
 
     std::filesystem::remove_all(tempRoot, ec);
 }
