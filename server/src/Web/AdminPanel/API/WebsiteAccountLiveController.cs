@@ -92,11 +92,16 @@ public sealed class WebsiteAccountLiveController(
 
     private static readonly ConcurrentDictionary<string, ControlRateState> ControlRates = new(StringComparer.OrdinalIgnoreCase);
 
-    private LiveViewConfigStore Configs => configStore ?? LiveViewConfigStore.ForRealm(HnmoSeasonInstance.Current);
+    /// <summary>Gets or sets an optional season key override for deterministic multi-realm unit tests.</summary>
+    internal static Func<string>? CurrentSeasonOverrideForTests { get; set; }
 
-    private LiveAlertSubscriptionStore Alerts => alertStore ?? LiveAlertSubscriptionStore.ForRealm(HnmoSeasonInstance.Current);
+    private static string CurrentSeason => CurrentSeasonOverrideForTests?.Invoke() ?? HnmoSeasonInstance.Current;
 
-    private LiveDailyHistoryStore History => historyStore ?? LiveDailyHistoryStore.ForRealm(HnmoSeasonInstance.Current);
+    private LiveViewConfigStore Configs => configStore ?? LiveViewConfigStore.ForRealm(CurrentSeason);
+
+    private LiveAlertSubscriptionStore Alerts => alertStore ?? LiveAlertSubscriptionStore.ForRealm(CurrentSeason);
+
+    private LiveDailyHistoryStore History => historyStore ?? LiveDailyHistoryStore.ForRealm(CurrentSeason);
 
     /// <summary>Clears in-memory control rate limits (for deterministic unit tests).</summary>
     internal static void ResetRateLimitsForTests() => ControlRates.Clear();
@@ -231,7 +236,7 @@ public sealed class WebsiteAccountLiveController(
         }
 
         var days = this.History.Get(request.LoginName!, request.CharacterName!);
-        return this.Ok(new { realm = HnmoSeasonInstance.Current, characterName = request.CharacterName, days });
+        return this.Ok(new { realm = CurrentSeason, characterName = request.CharacterName, days });
     }
 
     /// <summary>Executes a safe offline control (<c>stop_offlevel</c>, <c>return_to_town</c>, or <c>toggle_pickup</c>).</summary>
@@ -292,7 +297,7 @@ public sealed class WebsiteAccountLiveController(
             controlReq.Action,
             request.LoginName,
             request.CharacterName,
-            HnmoSeasonInstance.Current);
+            CurrentSeason);
 
         return this.Ok(new
         {
@@ -344,7 +349,7 @@ public sealed class WebsiteAccountLiveController(
 
         var sub = new LiveAlertSubscription(
             request.LoginName!,
-            HnmoSeasonInstance.Current,
+            CurrentSeason,
             request.CharacterName!,
             request.Endpoint ?? string.Empty,
             request.P256dh ?? string.Empty,
@@ -449,7 +454,7 @@ public sealed class WebsiteAccountLiveController(
     {
         foreach (var server in this.LiveServers())
         {
-            var reply = await server.GetLiveCharacterStateAsync(loginName, characterName, HnmoSeasonInstance.Current, cancellationToken).ConfigureAwait(false);
+            var reply = await server.GetLiveCharacterStateAsync(loginName, characterName, CurrentSeason, cancellationToken).ConfigureAwait(false);
             if (reply is not null)
             {
                 return (reply, null);

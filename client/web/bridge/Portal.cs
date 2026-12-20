@@ -173,6 +173,7 @@ internal sealed class Portal(
         app.MapPost("/portal/account/live/alerts/subscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/subscribe", "Live alerts subscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/live/alerts/unsubscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/unsubscribe", "Live alerts unsubscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/account/live/spectate", (Func<HttpContext, Task>)(context => portal.LiveSpectateAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -939,6 +940,191 @@ internal sealed class Portal(
     }
 
     internal WebsiteSessions Sessions => this._sessions;
+
+    private readonly LiveSpectatorLeaseRegistry _spectatorLeases = new();
+
+    internal LiveSpectatorLeaseRegistry SpectatorLeases => this._spectatorLeases;
+
+    // Read-only 3D watch-live WebSocket endpoint enforcing same-origin, Google session, concurrency caps, and 1008 close on client gameplay packets.
+    internal async Task LiveSpectateAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (!HNMO.Web.TailscaleHelper.IsRelayOriginAllowed(context))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+
+        var token = context.Request.Cookies[WebsiteSessions.CookieName];
+        if (!this._sessions.TryGet(token, out var session))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (session.AuthMethod != WebsiteAuthMethod.Google)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "google_signin_required" }, context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        var characterName = context.Request.Query["character"].ToString();
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out _, out var resolvedSeason, out _))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        var realmKey = string.IsNullOrWhiteSpace(resolvedSeason) ? "s6" : resolvedSeason;
+        if (!this._spectatorLeases.TryAcquire(realmKey, characterName, out var lease))
+        {
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.Response.WriteAsJsonAsync(new { error = "spectator_limit_reached" }, context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        using (lease)
+        using (var socket = await context.WebSockets.AcceptWebSocketAsync().ConfigureAwait(false))
+        using (var durationCts = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted))
+        {
+            durationCts.CancelAfter(LiveSpectatorLeaseRegistry.MaxDuration);
+            var buffer = new byte[1024];
+            try
+            {
+                while (socket.State == System.Net.WebSockets.WebSocketState.Open && !durationCts.Token.IsCancellationRequested)
+                {
+                    if (!this._sessions.IsStillCurrent(token, session))
+                    {
+                        await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "session_expired", CancellationToken.None).ConfigureAwait(false);
+                        break;
+                    }
+
+                    var result = await socket.ReceiveAsync(buffer, durationCts.Token).ConfigureAwait(false);
+                    if (result.MessageType == System.Net.WebSockets.WebSocketMessageType.Close)
+                    {
+                        await socket.CloseOutputAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "closed", CancellationToken.None).ConfigureAwait(false);
+                        break;
+                    }
+
+                    if (!IsAllowedSpectatorClientMessage(result.MessageType, buffer.AsSpan(0, result.Count)))
+                    {
+                        await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.PolicyViolation, "read_only_spectator", CancellationToken.None).ConfigureAwait(false);
+                        break;
+                    }
+
+                    var pong = System.Text.Encoding.UTF8.GetBytes("""{"type":"pong"}""");
+                    await socket.SendAsync(pong, System.Net.WebSockets.WebSocketMessageType.Text, endOfMessage: true, durationCts.Token).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (durationCts.IsCancellationRequested && !context.RequestAborted.IsCancellationRequested)
+            {
+                if (socket.State == System.Net.WebSockets.WebSocketState.Open)
+                {
+                    await socket.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "duration_limit", CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Client disconnected.
+            }
+            catch (System.Net.WebSockets.WebSocketException)
+            {
+                // Client dropped connection.
+            }
+        }
+    }
+
+    internal static bool IsAllowedSpectatorClientMessage(System.Net.WebSockets.WebSocketMessageType messageType, ReadOnlySpan<byte> payload)
+    {
+        if (messageType != System.Net.WebSockets.WebSocketMessageType.Text)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(payload.ToArray());
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("type", out var typeProp)
+                && string.Equals(typeProp.GetString(), "ping", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
+        }
+    }
+
+    internal sealed class LiveSpectatorLeaseRegistry(int maxPerCharacter = 2, int maxPerRealm = 50)
+    {
+        internal static readonly TimeSpan MaxDuration = TimeSpan.FromMinutes(10);
+        private readonly object _gate = new();
+        private readonly Dictionary<string, int> _byRealm = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, int> _byCharacter = new(StringComparer.OrdinalIgnoreCase);
+
+        internal bool TryAcquire(string realmKey, string characterName, out IDisposable? lease)
+        {
+            var charKey = $"{realmKey}:{characterName}";
+            lock (this._gate)
+            {
+                var realmCount = this._byRealm.GetValueOrDefault(realmKey);
+                var charCount = this._byCharacter.GetValueOrDefault(charKey);
+                if (realmCount >= maxPerRealm || charCount >= maxPerCharacter)
+                {
+                    lease = null;
+                    return false;
+                }
+
+                this._byRealm[realmKey] = realmCount + 1;
+                this._byCharacter[charKey] = charCount + 1;
+                lease = new Lease(this, realmKey, charKey);
+                return true;
+            }
+        }
+
+        private void Release(string realmKey, string charKey)
+        {
+            lock (this._gate)
+            {
+                if (this._byRealm.TryGetValue(realmKey, out var rc))
+                {
+                    if (rc <= 1) this._byRealm.Remove(realmKey);
+                    else this._byRealm[realmKey] = rc - 1;
+                }
+
+                if (this._byCharacter.TryGetValue(charKey, out var cc))
+                {
+                    if (cc <= 1) this._byCharacter.Remove(charKey);
+                    else this._byCharacter[charKey] = cc - 1;
+                }
+            }
+        }
+
+        private sealed class Lease(LiveSpectatorLeaseRegistry owner, string realmKey, string charKey) : IDisposable
+        {
+            private int _disposed;
+
+            public void Dispose()
+            {
+                if (Interlocked.Exchange(ref this._disposed, 1) == 0)
+                {
+                    owner.Release(realmKey, charKey);
+                }
+            }
+        }
+    }
 
     // Server-Sent Events stream emitting keepalives every 15s and live character state updates for Google-authenticated sessions.
     private async Task LiveStreamAsync(HttpContext context)
