@@ -372,7 +372,11 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
         server.ServerId = 0;
         server.Description = "Chat Server";
 
-        var client = (await this.Context!.GetAsync<GameClientDefinition>().ConfigureAwait(false)).First();
+        var clients = (await this.Context!.GetAsync<GameClientDefinition>().ConfigureAwait(false)).ToList();
+        var client = clients.FirstOrDefault(c => c.Season == 6 && c.Episode == 3)
+                     ?? clients.FirstOrDefault(c => c.Season == 106 && c.Episode == 3)
+                     ?? clients.FirstOrDefault(c => c.Season >= 6)
+                     ?? clients.First();
         var endPoint = this.Context.CreateNew<ChatServerEndpoint>();
         server.SetGuid(0);
         endPoint.Client = client;
