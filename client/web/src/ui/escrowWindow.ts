@@ -167,6 +167,7 @@ export interface EscrowStatePayload {
   openContracts: EscrowContractDto[];
   historyContracts: EscrowContractDto[];
   owedDeliveries: EscrowOwedDto[];
+  openWindow?: boolean;
   noticeEn?: string | null;
   noticeVi?: string | null;
   isError?: boolean;
@@ -348,7 +349,7 @@ export class EscrowWindow {
       if (msg) {
         this.options.message(msg);
       }
-      if (!this.panel.isOpen() && msg) {
+      if (!this.panel.isOpen() && (next.openWindow || msg)) {
         this.panel.open();
       }
       if (this.panel.isOpen()) {
