@@ -202,18 +202,27 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
         try
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var balance = account.GetCashShopCoins(cfg.UnlockCoinType);
-            if (balance < kind.UnlockPrice)
+            if (!account.TrySubtractCashShopCoins(cfg.UnlockCoinType, kind.UnlockPrice))
             {
                 return (false, vi ? $"Cần {kind.UnlockPrice:N0} {cfg.UnlockCoinType} để mở khoá {name}." : $"Unlocking {name} needs {kind.UnlockPrice:N0} {cfg.UnlockCoinType}.");
             }
 
-            account.SetCashShopCoins(cfg.UnlockCoinType, balance - kind.UnlockPrice);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, cfg.UnlockCoinType, -kind.UnlockPrice, CashShopBalanceReason.StackUnlock);
             if (!await player.SaveProgressAsync().ConfigureAwait(false))
             {
                 // Nothing is bought when the payment couldn't be saved: the coins go back.
-                account.SetCashShopCoins(cfg.UnlockCoinType, account.GetCashShopCoins(cfg.UnlockCoinType) + kind.UnlockPrice);
+                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                        player.PersistenceContext,
+                        account,
+                        cfg.UnlockCoinType,
+                        kind.UnlockPrice,
+                        CashShopBalanceReason.StackUnlock,
+                        "Item stacks",
+                        "itemstack-refund"))
+                {
+                    player.Logger.LogError("Item stacks: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", kind.UnlockPrice, cfg.UnlockCoinType, login);
+                }
+
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 return (false, vi ? "Không lưu được giao dịch, chưa trừ xu. Vui lòng thử lại." : "The purchase couldn't be saved; no coins were taken. Please try again.");
             }

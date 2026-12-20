@@ -493,7 +493,23 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         created.AppliedAt = nowUtc;
         var completed = new VipWalletReceipt(ReceiptKind, intent, grantIds);
         created.Reason = JsonSerializer.Serialize(completed);
-        account.SetCashShopCoins(intent.Plan.CoinType, balance - intent.Plan.Price);
+        if (!account.TrySubtractCashShopCoins(intent.Plan.CoinType, intent.Plan.Price))
+        {
+            foreach (var (grant, previousUntil) in previousGrants)
+            {
+                grant.ValidUntil = previousUntil;
+            }
+
+            foreach (var grant in createdGrants)
+            {
+                account.AttributeGrants.Remove(grant);
+                await context.DeleteAsync(grant).ConfigureAwait(false);
+            }
+
+            await context.DeleteAsync(created).ConfigureAwait(false);
+            return this.RefuseIntent(operationId, VipRuleResult.InsufficientCoins);
+        }
+
         tracked.Add(operationId, created);
         var debitDelta = CreateCoinDelta(intent.Plan.CoinType, -intent.Plan.Price);
         var saveOutcome = await this.TrySaveCoordinatedAsync(save, debitDelta, operationId).ConfigureAwait(false);
@@ -733,9 +749,17 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         Guid operationId)
     {
         tracked.Remove(operationId);
-        if (proof.Intent.Plan.Price > 0)
+        if (proof.Intent.Plan.Price > 0 && !account.TryAddCashShopCoins(proof.Intent.Plan.CoinType, proof.Intent.Plan.Price))
         {
-            account.SetCashShopCoins(proof.Intent.Plan.CoinType, checked(account.GetCashShopCoins(proof.Intent.Plan.CoinType) + proof.Intent.Plan.Price));
+            var overflowGrant = context.CreateNew<CashShopCoinGrant>();
+            overflowGrant.AccountId = account.GetId();
+            overflowGrant.CoinType = proof.Intent.Plan.CoinType;
+            overflowGrant.Amount = proof.Intent.Plan.Price;
+            overflowGrant.CreatedAt = DateTime.UtcNow;
+            overflowGrant.AppliedAt = null;
+            overflowGrant.GrantedBy = "VIP wallet";
+            overflowGrant.Reference = $"vip-refund:{operationId:N}";
+            overflowGrant.Reason = $"VIP refund ({operationId:N})";
         }
 
         var createdIds = proof.GrantIds.ToHashSet();

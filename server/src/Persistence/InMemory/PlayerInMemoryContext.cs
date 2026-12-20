@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.InMemory;
 
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -17,6 +18,7 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
 {
     // All contexts of one in-memory database share this lock.
     private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock> LinkLocks = new();
+    private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, ConcurrentDictionary<Guid, AsyncLock>> AccountCoinLocks = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerInMemoryContext"/> class.
@@ -658,6 +660,46 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .Where(character => character.Name == characterName)
             .Select(character => ToSummary(character, levelAttributeId, masterLevelAttributeId, resetsAttributeId))
             .FirstOrDefault();
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        var locks = AccountCoinLocks.GetValue(this.Provider, static _ => new ConcurrentDictionary<Guid, AsyncLock>());
+        var gate = locks.GetOrAdd(accountId, static _ => new AsyncLock());
+        using var l = await gate.LockAsync(cancellationToken).ConfigureAwait(false);
+        var account = await this.Provider.GetRepository<Account>().GetByIdAsync(accountId, cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return null;
+        }
+
+        var nextC = (long)account.WCoinC + deltaC;
+        var nextP = (long)account.WCoinP + deltaP;
+        var nextG = (long)account.GoblinPoints + deltaG;
+        if (nextC is < 0 or > int.MaxValue || nextP is < 0 or > int.MaxValue || nextG is < 0 or > int.MaxValue)
+        {
+            return null;
+        }
+
+        if (deltaC != 0 || deltaP != 0 || deltaG != 0)
+        {
+            account.WCoinC = (int)nextC;
+            account.WCoinP = (int)nextP;
+            account.GoblinPoints = (int)nextG;
+        }
+
+        return new CoinBalances(account.WCoinC, account.WCoinP, account.GoblinPoints);
     }
 
     /// <inheritdoc />

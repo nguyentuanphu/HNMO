@@ -720,18 +720,28 @@ public sealed class MarketPlugIn :
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
             var balance = account.GetCashShopCoins(cfg.AccessFeeCoinType);
-            if (balance < fee)
+            if (!account.TrySubtractCashShopCoins(cfg.AccessFeeCoinType, fee))
             {
                 await this.NotifyAsync(player, "AccessNotEnough", $"This costs {fee:N0} {cfg.AccessFeeCoinType}; you have {balance:N0}.", $"Cần {fee:N0} {cfg.AccessFeeCoinType}; bạn có {balance:N0}.").ConfigureAwait(false);
                 return;
             }
 
-            account.SetCashShopCoins(cfg.AccessFeeCoinType, balance - fee);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, cfg.AccessFeeCoinType, -fee, CashShopBalanceReason.MarketAccess);
             if (!await player.SaveProgressAsync().ConfigureAwait(false))
             {
                 // Nothing is bought when the payment couldn't be saved: the coins go back.
-                account.SetCashShopCoins(cfg.AccessFeeCoinType, account.GetCashShopCoins(cfg.AccessFeeCoinType) + fee);
+                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                        player.PersistenceContext,
+                        account,
+                        cfg.AccessFeeCoinType,
+                        fee,
+                        CashShopBalanceReason.MarketAccess,
+                        "HNMO Item Market",
+                        "market-access-refund"))
+                {
+                    player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", fee, cfg.AccessFeeCoinType, login);
+                }
+
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 await this.NotifyAsync(player, "AccessFailed", "The payment couldn't be saved; no coins were taken. Please try again.", "Không lưu được giao dịch, chưa trừ xu. Vui lòng thử lại.").ConfigureAwait(false);
                 return;
@@ -851,17 +861,26 @@ public sealed class MarketPlugIn :
             MarketCurrency.WCoinP => CashShopCoinType.WCoinP,
             _ => CashShopCoinType.GoblinPoints,
         };
-        var balance = account.GetCashShopCoins(coinType);
-        if (balance < price)
+        if (!account.TrySubtractCashShopCoins(coinType, price))
         {
             return false;
         }
 
-        account.SetCashShopCoins(coinType, balance - price);
         var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, coinType, -price, CashShopBalanceReason.MarketPurchase);
         if (!await player.SaveProgressAsync().ConfigureAwait(false))
         {
-            account.SetCashShopCoins(coinType, balance);
+            if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                    player.PersistenceContext,
+                    account,
+                    coinType,
+                    price,
+                    CashShopBalanceReason.MarketPurchase,
+                    "HNMO Item Market",
+                    "market-purchase-refund"))
+            {
+                player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Player}; queued as a pending grant.", price, coinType, player);
+            }
+
             await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
             return false;
         }

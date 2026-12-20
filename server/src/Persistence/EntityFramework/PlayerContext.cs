@@ -4,6 +4,7 @@
 
 namespace HNMO.Persistence.EntityFramework;
 
+using System.Data;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Persistence.EntityFramework.Model;
@@ -874,6 +875,135 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             var classNames = await this.GetCharacterClassNamesAsync(cancellationToken).ConfigureAwait(false);
             return new CharacterSummary(entry.Name, ClassNameOf(classNames, entry.ClassId), (int)entry.Level, (int)entry.MasterLevel, (int)entry.Resets);
         }
+    }
+
+    /// <summary>
+    /// Parameterized relative SQL update for <see cref="TryAdjustAccountCoinsAsync"/>. Uses <c>bigint</c>
+    /// arithmetic and enforces <c>0..2147483647</c> to avoid <c>int4</c> wraparound and lost updates.
+    /// </summary>
+    internal const string AdjustAccountCoinsSql = """
+        UPDATE data."Account"
+        SET "WCoinC" = ("WCoinC"::bigint + @c)::int,
+            "WCoinP" = ("WCoinP"::bigint + @p)::int,
+            "GoblinPoints" = ("GoblinPoints"::bigint + @g)::int
+        WHERE "Id" = @id
+          AND ("WCoinC"::bigint + @c) BETWEEN 0 AND 2147483647
+          AND ("WCoinP"::bigint + @p) BETWEEN 0 AND 2147483647
+          AND ("GoblinPoints"::bigint + @g) BETWEEN 0 AND 2147483647
+        RETURNING "WCoinC", "WCoinP", "GoblinPoints";
+        """;
+
+    /// <summary>
+    /// Parameterized balance query used by <see cref="TryAdjustAccountCoinsAsync"/> when all deltas are zero.
+    /// </summary>
+    internal const string SelectAccountCoinsSql = """
+        SELECT "WCoinC", "WCoinP", "GoblinPoints"
+        FROM data."Account"
+        WHERE "Id" = @id
+          AND "WCoinC" BETWEEN 0 AND 2147483647
+          AND "WCoinP" BETWEEN 0 AND 2147483647
+          AND "GoblinPoints" BETWEEN 0 AND 2147483647;
+        """;
+
+    /// <inheritdoc />
+    public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return null;
+        }
+
+        using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        var isNoOp = deltaC == 0 && deltaP == 0 && deltaG == 0;
+        var connection = this.Context.Database.GetDbConnection();
+        var opened = connection.State != ConnectionState.Open;
+        if (opened)
+        {
+            await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await using var cmd = connection.CreateCommand();
+            cmd.Transaction = this.Context.Database.CurrentTransaction?.GetDbTransaction();
+            cmd.CommandText = isNoOp ? SelectAccountCoinsSql : AdjustAccountCoinsSql;
+
+            var pId = cmd.CreateParameter();
+            pId.ParameterName = "@id";
+            pId.DbType = DbType.Guid;
+            pId.Value = accountId;
+            cmd.Parameters.Add(pId);
+
+            if (!isNoOp)
+            {
+                AddInt32Parameter(cmd, "@c", deltaC);
+                AddInt32Parameter(cmd, "@p", deltaP);
+                AddInt32Parameter(cmd, "@g", deltaG);
+            }
+
+            CoinBalances? updated;
+            await using (var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+            {
+                updated = await reader.ReadAsync(cancellationToken).ConfigureAwait(false)
+                    ? new CoinBalances(reader.GetInt32(0), reader.GetInt32(1), reader.GetInt32(2))
+                    : null;
+            }
+
+            if (updated is { } balances && !isNoOp)
+            {
+                this.SyncTrackedAccountCoins(accountId, balances);
+            }
+
+            return updated;
+        }
+        finally
+        {
+            if (opened)
+            {
+                await this.Context.Database.CloseConnectionAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static void AddInt32Parameter(IDbCommand command, string name, int value)
+    {
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.DbType = DbType.Int32;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
+    }
+
+    private void SyncTrackedAccountCoins(Guid accountId, CoinBalances balances)
+    {
+        var entry = this.Context.ChangeTracker.Entries<Account>()
+            .FirstOrDefault(e => e.Entity.Id == accountId && e.State is not EntityState.Detached and not EntityState.Added and not EntityState.Deleted);
+        if (entry is null)
+        {
+            return;
+        }
+
+        // Keep both current and original values aligned with the committed DB row so a later unrelated
+        // SaveChangesAsync() does not overwrite concurrent coin changes back to stale values.
+        var cProp = entry.Property(a => a.WCoinC);
+        cProp.CurrentValue = balances.WCoinC;
+        cProp.OriginalValue = balances.WCoinC;
+        cProp.IsModified = false;
+
+        var pProp = entry.Property(a => a.WCoinP);
+        pProp.CurrentValue = balances.WCoinP;
+        pProp.OriginalValue = balances.WCoinP;
+        pProp.IsModified = false;
+
+        var gProp = entry.Property(a => a.GoblinPoints);
+        gProp.CurrentValue = balances.GoblinPoints;
+        gProp.OriginalValue = balances.GoblinPoints;
+        gProp.IsModified = false;
     }
 
     /// <inheritdoc />

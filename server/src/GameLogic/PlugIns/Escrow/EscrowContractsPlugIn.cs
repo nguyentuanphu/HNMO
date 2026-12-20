@@ -631,7 +631,7 @@ public sealed class EscrowContractsPlugIn :
         await player.InvokeViewPlugInAsync<IHnmoEscrowViewPlugIn>(p => p.ShowEscrowAsync(json, requested)).ConfigureAwait(false);
     }
 
-    private static bool TryDebitAccountCoins(
+    internal static bool TryDebitAccountCoins(
         Player player,
         CashShopCoinType coinType,
         int amount,
@@ -644,25 +644,9 @@ public sealed class EscrowContractsPlugIn :
             return amount == 0;
         }
 
-        var available = account.GetCashShopCoins(coinType);
-        if (available < amount)
+        if (!account.TrySubtractCashShopCoins(coinType, amount))
         {
             return false;
-        }
-
-        switch (coinType)
-        {
-            case CashShopCoinType.WCoinC:
-                account.WCoinC -= amount;
-                break;
-            case CashShopCoinType.WCoinP:
-                account.WCoinP -= amount;
-                break;
-            case CashShopCoinType.GoblinPoints:
-                account.GoblinPoints -= amount;
-                break;
-            default:
-                return false;
         }
 
         if (player.PersistenceContext is not null)
@@ -679,7 +663,7 @@ public sealed class EscrowContractsPlugIn :
         return true;
     }
 
-    private static async ValueTask RefundAccountCoinsAsync(
+    internal static async ValueTask RefundAccountCoinsAsync(
         Player player,
         CashShopCoinType coinType,
         int amount,
@@ -687,17 +671,20 @@ public sealed class EscrowContractsPlugIn :
     {
         if (player.Account is { } account && amount > 0)
         {
-            switch (coinType)
+            if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                    player.PersistenceContext,
+                    account,
+                    coinType,
+                    amount,
+                    CashShopBalanceReason.Escrow,
+                    GrantedBy,
+                    "escrow-refund"))
             {
-                case CashShopCoinType.WCoinC:
-                    account.WCoinC += amount;
-                    break;
-                case CashShopCoinType.WCoinP:
-                    account.WCoinP += amount;
-                    break;
-                case CashShopCoinType.GoblinPoints:
-                    account.GoblinPoints += amount;
-                    break;
+                player.Logger.LogError(
+                    "Escrow: could not restore {Amount} {CoinType} directly to {Player} without exceeding int.MaxValue; queued as a pending coin grant.",
+                    amount,
+                    coinType,
+                    player);
             }
         }
 

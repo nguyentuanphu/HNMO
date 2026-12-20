@@ -52,6 +52,123 @@ public static class CashShopCoinExtensions
         }
     }
 
+    /// <summary>
+    /// Adds <paramref name="amount"/> coins to <paramref name="account"/> using checked <see cref="long"/> bounds
+    /// (<c>0..int.MaxValue</c>). Returns <c>false</c> without modifying the account when <paramref name="amount"/> is
+    /// negative, <paramref name="coinType"/> is undefined, or the resulting balance would fall outside <c>0..int.MaxValue</c>.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <param name="coinType">The coin type.</param>
+    /// <param name="amount">The non-negative amount to add.</param>
+    /// <returns><c>true</c> if the balance was updated; otherwise <c>false</c>.</returns>
+    public static bool TryAddCashShopCoins(this Account account, CashShopCoinType coinType, int amount)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (amount < 0 || !Enum.IsDefined(coinType))
+        {
+            return false;
+        }
+
+        var next = (long)account.GetCashShopCoins(coinType) + amount;
+        if (next is < 0 or > int.MaxValue)
+        {
+            return false;
+        }
+
+        account.SetCashShopCoins(coinType, (int)next);
+        return true;
+    }
+
+    /// <summary>
+    /// Subtracts <paramref name="amount"/> coins from <paramref name="account"/> using checked <see cref="long"/> bounds
+    /// (<c>0..int.MaxValue</c>). Returns <c>false</c> without modifying the account when <paramref name="amount"/> is
+    /// negative, <paramref name="coinType"/> is undefined, or the account does not hold enough coins.
+    /// </summary>
+    /// <param name="account">The account.</param>
+    /// <param name="coinType">The coin type.</param>
+    /// <param name="amount">The non-negative amount to subtract.</param>
+    /// <returns><c>true</c> if the balance was updated; otherwise <c>false</c>.</returns>
+    public static bool TrySubtractCashShopCoins(this Account account, CashShopCoinType coinType, int amount)
+    {
+        ArgumentNullException.ThrowIfNull(account);
+        if (amount < 0 || !Enum.IsDefined(coinType))
+        {
+            return false;
+        }
+
+        var next = (long)account.GetCashShopCoins(coinType) - amount;
+        if (next is < 0 or > int.MaxValue)
+        {
+            return false;
+        }
+
+        account.SetCashShopCoins(coinType, (int)next);
+        return true;
+    }
+
+    /// <summary>
+    /// Creates a pending (unapplied) ledger <see cref="CashShopCoinGrant"/> for <paramref name="accountId"/>
+    /// without mutating any account entity directly.
+    /// </summary>
+    internal static CashShopCoinGrant CreatePendingCoinGrant(
+        IContext context,
+        Guid accountId,
+        CashShopCoinType coinType,
+        int amount,
+        CashShopBalanceReason reason,
+        string grantedBy,
+        string referencePrefix,
+        string? otherCharacter = null)
+    {
+        if (!Enum.IsDefined(coinType) || !Enum.IsDefined(reason) || amount <= 0)
+        {
+            throw new ArgumentException("Invalid pending coin grant currency, reason, or amount.");
+        }
+
+        var grant = context.CreateNew<CashShopCoinGrant>();
+        grant.AccountId = accountId;
+        grant.CoinType = coinType;
+        grant.Amount = amount;
+        grant.CreatedAt = DateTime.UtcNow;
+        grant.AppliedAt = null;
+        grant.GrantedBy = grantedBy;
+        grant.Reference = $"{referencePrefix}:{Guid.NewGuid():N}";
+        grant.Reason = CashShopBalanceReceipt.Describe(reason, otherCharacter);
+        return grant;
+    }
+
+    /// <summary>
+    /// Restores <paramref name="amount"/> coins to <paramref name="account"/> when it fits within <c>0..int.MaxValue</c>;
+    /// otherwise records a pending ledger <see cref="CashShopCoinGrant"/> so the refund is never wrapped or dropped.
+    /// </summary>
+    internal static bool TryRestoreOrQueueCashShopCoins(
+        IContext? context,
+        Account account,
+        CashShopCoinType coinType,
+        int amount,
+        CashShopBalanceReason reason,
+        string grantedBy,
+        string referencePrefix,
+        string? otherCharacter = null)
+    {
+        if (amount <= 0)
+        {
+            return amount == 0;
+        }
+
+        if (account.TryAddCashShopCoins(coinType, amount))
+        {
+            return true;
+        }
+
+        if (context is not null)
+        {
+            CreatePendingCoinGrant(context, account.GetId(), coinType, amount, reason, grantedBy, referencePrefix, otherCharacter);
+        }
+
+        return false;
+    }
+
     /// <summary>Applies one owned grant once in a tracked context, including a retry after an uncertain save.</summary>
     /// <param name="account">The owning account.</param>
     /// <param name="grant">The grant returned by persistence, which may already be marked in its change tracker.</param>

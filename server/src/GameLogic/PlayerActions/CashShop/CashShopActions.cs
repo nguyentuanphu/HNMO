@@ -372,12 +372,11 @@ public class CashShopActions
 
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
             var coins = account.GetCashShopCoins(package.CoinType);
-            if (coins < price)
+            if (!account.TrySubtractCashShopCoins(package.CoinType, price))
             {
                 return PurchaseResult.NotEnoughCoins;
             }
 
-            account.SetCashShopCoins(package.CoinType, coins - price);
             var storageItems = new List<CashShopStorageItem>(products.Count);
             foreach (var product in products)
             {

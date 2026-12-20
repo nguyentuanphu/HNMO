@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -16,8 +17,9 @@ using HNMO.PlugIns;
 /// </summary>
 /// <remarks>
 /// A player gets the points each time it played for the configured interval since it entered
-/// the game or got the points the last time. The game server owns the balance, so it's changed
-/// directly instead of by a coin grant.
+/// the game or got the points the last time. Rewards are persisted immediately via an atomic
+/// relative coin update (with a balance receipt) or a pending <see cref="CashShopCoinGrant"/>
+/// ledger entry instead of leaving an unsaved in-memory balance change.
 /// </remarks>
 [PlugIn]
 [Display(Name = nameof(PlugInResources.GoblinPointsForPlayTimePlugIn_Name), Description = nameof(PlugInResources.GoblinPointsForPlayTimePlugIn_Description), ResourceType = typeof(PlugInResources))]
@@ -91,6 +93,8 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                && (player.Attributes?[Stats.Level] ?? 0) >= configuration.MinimumLevel;
     }
 
+    private const string GrantedBy = "Play time";
+
     private async ValueTask GivePointsAsync(Player player, int points)
     {
         if (points <= 0 || player.Account is not { IsBot: false } account)
@@ -100,14 +104,52 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
 
         try
         {
-            await player.RunPersistenceExclusiveAsync(() =>
+            var credit = 0;
+            var credited = await player.RunPersistenceExclusiveAsync(async () =>
             {
-                var previous = account.GoblinPoints;
-                account.GoblinPoints = (int)Math.Min((long)account.GoblinPoints + points, int.MaxValue);
-                CashShopBalanceReceipt.Record(player.PersistenceContext, account, CashShopCoinType.GoblinPoints, account.GoblinPoints - previous, CashShopBalanceReason.PlayTime);
-                return ValueTask.CompletedTask;
+                credit = (int)Math.Min(points, Math.Max(0L, (long)int.MaxValue - account.GoblinPoints));
+                if (credit <= 0)
+                {
+                    return false;
+                }
+
+                var accountId = account.GetId();
+                if (SharedAccountStore.Current is null && accountId != Guid.Empty)
+                {
+                    var updated = await player.PersistenceContext
+                        .TryAdjustAccountCoinsAsync(accountId, 0, 0, credit)
+                        .ConfigureAwait(false);
+                    if (updated is { } balances)
+                    {
+                        account.GoblinPoints = balances.GoblinPoints;
+                        CashShopBalanceReceipt.Record(player.PersistenceContext, account, CashShopCoinType.GoblinPoints, credit, CashShopBalanceReason.PlayTime);
+                        await player.SaveProgressAsync().ConfigureAwait(false);
+                        return true;
+                    }
+                }
+
+                var grant = CashShopCoinExtensions.CreatePendingCoinGrant(
+                    player.PersistenceContext,
+                    accountId,
+                    CashShopCoinType.GoblinPoints,
+                    credit,
+                    CashShopBalanceReason.PlayTime,
+                    GrantedBy,
+                    "playtime");
+                if (!await player.SaveProgressAsync().ConfigureAwait(false))
+                {
+                    await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, grant).ConfigureAwait(false);
+                    return false;
+                }
+
+                await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+                return true;
             }).ConfigureAwait(false);
-            await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GoblinPointsForPlayTime), points).ConfigureAwait(false);
+
+            if (credited)
+            {
+                await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.GoblinPointsForPlayTime), credit).ConfigureAwait(false);
+            }
         }
         catch (Exception ex)
         {

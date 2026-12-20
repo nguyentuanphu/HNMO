@@ -536,6 +536,25 @@ public interface IPlayerContext : IContext
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Atomically applies relative coin deltas to an account row within <c>0..int.MaxValue</c>.
+    /// </summary>
+    /// <param name="accountId">The persistent account identifier.</param>
+    /// <param name="deltaC">The signed WCoin (C) delta.</param>
+    /// <param name="deltaP">The signed WCoin (P) delta.</param>
+    /// <param name="deltaG">The signed Goblin Points delta.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>
+    /// The resulting balances when the account exists and every updated balance stays within <c>0..int.MaxValue</c>;
+    /// otherwise <c>null</c> without modifying the row.
+    /// </returns>
+    ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
+        Guid accountId,
+        int deltaC,
+        int deltaP,
+        int deltaG,
+        CancellationToken cancellationToken = default) => ValueTask.FromResult<CoinBalances?>(null);
+
+    /// <summary>
     /// Gets the summary of a character.
     /// </summary>
     /// <param name="characterName">The name of the character.</param>
