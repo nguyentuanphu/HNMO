@@ -40,6 +40,12 @@ public static partial class DeveloperHub
     /// <summary>The days more players than allowed may play once the limit was first passed (owner, 2026-11-20).</summary>
     public const int GraceDays = 7;
 
+    /// <summary>
+    /// The days the hub may stay unreachable (or switched off) before hub-dependent paid features fall back
+    /// to the free limits (owner H1, 2026-12-20: 14 days). Free features are never affected.
+    /// </summary>
+    public const int HubOfflineGraceDays = 14;
+
     /// <summary>The hub's error when the automatic error credential doesn't match this computer.</summary>
     private const string AutomaticCredentialRefused = "automatic report credential";
 
@@ -246,10 +252,10 @@ public static partial class DeveloperHub
 
     /// <summary>
     /// Gets a value indicating whether the HNMO developer's hub has been unreachable without any response
-    /// (or disabled via <c>HNMO_DEVELOPER_HUB=off</c>) for at least <see cref="GraceDays"/>.
+    /// (or disabled via <c>HNMO_DEVELOPER_HUB=off</c>) for at least <see cref="HubOfflineGraceDays"/>.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
-    /// <returns><c>true</c> if unreachability has persisted past <see cref="GraceDays"/>.</returns>
+    /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
     {
         var state = ReadState();
@@ -262,10 +268,10 @@ public static partial class DeveloperHub
                 return false;
             }
 
-            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(GraceDays);
+            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
         }
 
-        return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+        return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
     }
 
     /// <summary>
