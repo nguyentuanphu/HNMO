@@ -2066,6 +2066,19 @@ internal static class ControlEndpoints
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
 
+        const int DefaultChatServerPortBase = 45980;
+        int? ResolveChatPort(string realm, bool enabled)
+        {
+            if (!enabled)
+            {
+                return null;
+            }
+
+            return readiness?.GetChatServerPort(realm) is { } livePort and > 0
+                ? livePort
+                : DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+        }
+
         return new
         {
             s6 = s6Enabled,
@@ -2078,6 +2091,13 @@ internal static class ControlEndpoints
                 s9 = s9Ready ? s9Port : (int?)null,
                 arena = arenaReady ? arenaPort : (int?)null,
                 classic = classicReady ? classicPort : (int?)null,
+            },
+            chat = new
+            {
+                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Enabled),
+                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Enabled),
+                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaEnabled),
+                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicEnabled),
             },
             realms = new
             {

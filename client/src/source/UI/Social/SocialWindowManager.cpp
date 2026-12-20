@@ -17,6 +17,7 @@
 #include "UI/Core/UIManager.h"
 #include "Character/CSParts.h"
 #include "GameLogic/Skills/SummonSystem.h"
+#include "GameLogic/SeasonNine/RealmDiscovery.h"
 #include "World/MapInfra/MapManager.h"
 #include "Character/CharacterManager.h"
 #include "Audio/DSPlaySound.h"
@@ -998,7 +999,8 @@ void CUIChatWindow::ConnectToChatServer(const wchar_t* pszIP, DWORD dwRoomNumber
 {
     m_dwRoomNumber = dwRoomNumber;
 
-    _connection = new Connection(MU_C16(pszIP), 55980, true, &HandlePacketS);
+    const uint16_t chatPort = GameLogic::SeasonNine::RealmSessionCache::Instance().ActiveChatPort();
+    _connection = new Connection(MU_C16(pszIP), static_cast<int32_t>(chatPort), true, &HandlePacketS);
 
     // Only a connect that couldn't start fails here; the authentication below waits until the connection opens.
     if (_connection->State() == Network::ConnectionState::Closed)
