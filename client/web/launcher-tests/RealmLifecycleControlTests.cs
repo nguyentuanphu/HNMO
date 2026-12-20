@@ -641,6 +641,186 @@ public sealed class RealmLifecycleControlTests
         }
     }
 
+    [Test]
+    public async Task RealmExitedBeforeStop_ReturnsGracefulSaveCommittedFalseAndCountsAsNotSavedAsync()
+    {
+        // Part 1: Direct StopProcessGracefullyAsync check on a non-null handle that already exited (even with exit code 0).
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var directEnv = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            var startInfo = OperatingSystem.IsWindows()
+                ? new ProcessStartInfo("cmd.exe", ["/c", "exit 0"]) { UseShellExecute = false, CreateNoWindow = true }
+                : new ProcessStartInfo("/bin/sh", ["-c", "exit 0"]) { UseShellExecute = false, CreateNoWindow = true };
+            using var alreadyExited = Process.Start(startInfo)!;
+            await alreadyExited.WaitForExitAsync().ConfigureAwait(false);
+            Assert.That(alreadyExited.HasExited, Is.True);
+            Assert.That(alreadyExited.ExitCode, Is.EqualTo(0));
+
+            var outcome = await InvokeStopProcessGracefullyAsync(
+                directEnv.Launcher,
+                alreadyExited,
+                "Season 9",
+                $"http://127.0.0.1:{directEnv.AdminPortFor("s9")}",
+                "unused-token").ConfigureAwait(false);
+
+            Assert.That(outcome.ProcessExited, Is.True);
+            Assert.That(outcome.AlreadyExited, Is.True);
+            Assert.That(outcome.GracefulSaveCommitted, Is.False);
+            Assert.That(outcome.WasForceKilled, Is.False);
+            Assert.That(outcome.FailureReason, Does.Contain("Season 9").And.Contain("already exited").And.Contain("exit code 0"));
+        }
+
+        // Part 2: Full shutdown with S6 running and S9 crashed before stop (non-null handle with HasExited == true).
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = false,
+                MaxCrashRestartsPerHour = 1,
+                CrashRestartDelaySeconds = 60,
+            });
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            using (var s9Proc = Process.GetProcessById(s9Pid))
+            {
+                s9Proc.Kill(entireProcessTree: true);
+                await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            // Let HandleUnexpectedSecondaryExitAsync finish recording the crash while leaving the exited handle attached.
+            await Task.Delay(250).ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False, body);
+            Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("failed"), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.False, body);
+            Assert.That(doc.RootElement.GetProperty("allRealmsExited").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("databaseStopped").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("forceKilledRealms").GetArrayLength(), Is.EqualTo(0), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(1), body);
+            Assert.That(doc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), body);
+            var unconfirmed = doc.RootElement.GetProperty("unconfirmedRealms").EnumerateArray().Select(e => e.GetString()).ToArray();
+            Assert.That(unconfirmed, Is.EqualTo(new[] { "Season 9" }), body);
+            Assert.That(body, Does.Contain("Season 9").And.Contain("already exited"));
+
+            var lastShutdown = GameLauncher.TryReadLastShutdown(env.SaveDir);
+            Assert.That(lastShutdown, Is.Not.Null);
+            Assert.That(lastShutdown!.Ok, Is.False);
+            Assert.That(lastShutdown.RealmsSaved, Is.False);
+            Assert.That(lastShutdown.AllRealmsExited, Is.True);
+            Assert.That(lastShutdown.RealmsSavedCount, Is.EqualTo(1));
+            Assert.That(lastShutdown.RealmsExitedCount, Is.EqualTo(2));
+            Assert.That(lastShutdown.UnconfirmedRealms, Is.EqualTo(new[] { "Season 9" }));
+            Assert.That(lastShutdown.ForceKilledRealms, Is.Empty);
+
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+            Assert.That(s9Events, Does.Not.Contain($"SAVED:{s9Pid}"));
+            Assert.That(logger.Warnings, Has.Some.Contains("Season 9").And.Contains("already exited"));
+            Assert.That(logger.Warnings, Has.Some.Contains("saved=1, exited=2, unconfirmed=1 (Season 9)"));
+        }
+    }
+
+    [Test]
+    public async Task RealmWithConfirmedGracefulSave_ReturnsGracefulSaveCommittedTrueAndCountsAsSavedAsync()
+    {
+        // Part 1: Direct StopProcessGracefullyAsync check on a live running realm with valid shutdown token.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var directEnv = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await directEnv.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var s6Pid = await directEnv.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var intentionalStopField = typeof(GameLauncher).GetField("_primaryIntentionalStop", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var procField = typeof(GameLauncher).GetField("_server", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            var tokenField = typeof(GameLauncher).GetField("_serverShutdownToken", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+            intentionalStopField.SetValue(directEnv.Launcher, true);
+            var proc = (Process)procField.GetValue(directEnv.Launcher)!;
+            var token = (string)tokenField.GetValue(directEnv.Launcher)!;
+
+            var outcome = await InvokeStopProcessGracefullyAsync(
+                directEnv.Launcher,
+                proc,
+                "Season 6.3",
+                $"http://127.0.0.1:{directEnv.AdminPortFor("s6")}",
+                token).ConfigureAwait(false);
+
+            Assert.That(outcome.ProcessExited, Is.True);
+            Assert.That(outcome.AlreadyExited, Is.False);
+            Assert.That(outcome.GracefulSaveCommitted, Is.True);
+            Assert.That(outcome.WasForceKilled, Is.False);
+            Assert.That(outcome.FailureReason, Is.Null);
+            var events = await directEnv.ReadEventsAsync("s6").ConfigureAwait(false);
+            Assert.That(events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+            Assert.That(logger.Warnings, Is.Empty);
+        }
+
+        // Part 2: Full shutdown with S6 + S9 both confirming graceful save counts both in RealmsSavedCount.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("state").GetString(), Is.EqualTo("done"), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("allRealmsExited").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("databaseStopped").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("forceKilledRealms").GetArrayLength(), Is.EqualTo(0), body);
+            Assert.That(doc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(2), body);
+            Assert.That(doc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), body);
+            Assert.That(doc.RootElement.GetProperty("unconfirmedRealms").GetArrayLength(), Is.EqualTo(0), body);
+
+            var lastShutdown = GameLauncher.TryReadLastShutdown(env.SaveDir);
+            Assert.That(lastShutdown, Is.Not.Null);
+            Assert.That(lastShutdown!.Ok, Is.True);
+            Assert.That(lastShutdown.RealmsSaved, Is.True);
+            Assert.That(lastShutdown.AllRealmsExited, Is.True);
+            Assert.That(lastShutdown.RealmsSavedCount, Is.EqualTo(2));
+            Assert.That(lastShutdown.RealmsExitedCount, Is.EqualTo(2));
+            Assert.That(lastShutdown.UnconfirmedRealms, Is.Empty);
+            Assert.That(lastShutdown.ForceKilledRealms, Is.Empty);
+
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+            Assert.That(s9Events, Does.Contain($"SAVED:{s9Pid}").And.Contain($"EXITED:{s9Pid}:0"));
+            Assert.That(logger.Warnings, Is.Empty);
+        }
+    }
+
+    private static Task<StopOutcome> InvokeStopProcessGracefullyAsync(
+        GameLauncher launcher,
+        Process? process,
+        string name,
+        string adminUrl,
+        string? shutdownToken)
+    {
+        var method = typeof(GameLauncher).GetMethod(
+            "StopProcessGracefullyAsync",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        return (Task<StopOutcome>)method.Invoke(
+            launcher,
+            [process, name, adminUrl, shutdownToken, (Action)(() => { }), CancellationToken.None])!;
+    }
+
     private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
     {
         private readonly object _gate = new();
