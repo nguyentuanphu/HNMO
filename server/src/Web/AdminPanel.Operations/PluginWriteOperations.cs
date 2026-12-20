@@ -9,6 +9,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.GameLogic;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.AdminAuth;
 using HNMO.PlugIns;
@@ -120,6 +122,8 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             throw new AdminOperationException("The graphical configuration editor requires an authenticated panel circuit.", AdminOperationErrorKind.Forbidden);
         }
 
+        SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, settings.HostMode);
+
         using var gate = apply ? await confirmations.Gate.LockAsync(cancellationToken).ConfigureAwait(false) : null;
         var pluginType = plugins.KnownPlugInTypes.FirstOrDefault(t => t.GUID == pluginId)
             ?? throw new AdminOperationException("Plugin not found in the installed plugin catalog.", AdminOperationErrorKind.InvalidInput);
@@ -129,124 +133,203 @@ public sealed class PluginWriteOperations(IPersistenceContextProvider persistenc
             // or a delegate only, on every path (dedicated page, plug-in editor, MCP patch); the change is audited below.
             await executor.Gifts.RequireHostOrDelegateAsync(actor, $"change the reward settings of {pluginType.Name}").ConfigureAwait(false);
         }
-        var configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
-        using var context = persistence.CreateNewContext();
-        if (apply && context is IConfigurationEditContext editContext)
-        {
-            await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
-        }
 
-        var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false)
-            ?? throw new AdminOperationException("The active configuration could not be loaded.");
-        var matches = config.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
-        if (matches.Length != 1)
-        {
-            throw new AdminOperationException("Expected one installed plugin configuration. Initialize the plugin in the panel first.");
-        }
+        var isShared = SharedPlugInSettingsCatalog.IsShared(pluginId);
+        var effectiveStore = isShared ? SharedPlugInSettingsRegistry.Current : null;
+        var allowMissingLocalRow = isShared && settings.HostMode == HnmoHostMode.Shared && effectiveStore is not null;
 
-        var item = matches[0];
-        string? newJson = panelConfiguration;
-        var before = new JsonObject { ["active"] = item.IsActive };
-        var after = new JsonObject { ["active"] = active ?? item.IsActive };
-        var stringChange = false;
-        if (patch is not null)
+        IContext? context = null;
+        PlugInConfiguration? item = null;
+        var hasGameConfig = false;
+        try
         {
-            var type = pluginType.GetCustomConfigurationType()
-                ?? throw new AdminOperationException("This plugin has no custom configuration.", AdminOperationErrorKind.InvalidInput);
-            var requested = ConfigurationPatch.Parse(patch);
-            if (requested.Any(p => ConfigurationPatch.Fields(type, pluginSettings: true).All(f => f.Name != p.Key || !ConfigurationPatch.IsScalar(f.PropertyType))))
-            {
-                throw new AdminOperationException("Only non-secret scalar plugin settings are supported. Use the panel for nested or sensitive configuration.", AdminOperationErrorKind.InvalidInput);
-            }
-
-            JsonObject current;
-            object customConfiguration;
+            Guid configId;
             try
             {
-                customConfiguration = item.GetConfiguration(type, plugins.CustomConfigReferenceHandler) ?? Activator.CreateInstance(type)!;
-                current = item.CustomConfiguration is null ? JsonSerializer.SerializeToNode(customConfiguration, type, ConfigurationPatch.Options) as JsonObject ?? new JsonObject()
-                    : JsonNode.Parse(item.CustomConfiguration) as JsonObject ?? throw new JsonException();
+                configId = (await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false)).GetId();
+                hasGameConfig = true;
             }
-            catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
+            catch (OwnerNotFoundException) when (allowMissingLocalRow)
             {
-                throw new AdminOperationException("The existing custom configuration is invalid. Repair it in the panel first.");
+                configId = Guid.Empty;
             }
 
-            var values = await ConfigurationPatch.ConvertAsync(type, requested, context, cancellationToken, pluginSettings: true).ConfigureAwait(false);
-            var changedBefore = new JsonObject();
-            var changedAfter = new JsonObject();
-            foreach (var (property, value) in values)
+            if (hasGameConfig)
             {
-                if (property.PropertyType == typeof(string))
+                context = persistence.CreateNewContext();
+                if (apply && context is IConfigurationEditContext editContext)
                 {
-                    // Even unmarked third-party strings may contain credentials. Never expose or retain their values.
-                    stringChange = true;
-                    changedBefore[property.Name] = new JsonObject { ["hidden"] = true };
-                    changedAfter[property.Name] = new JsonObject { ["changed"] = true };
+                    await editContext.BeginConfigurationEditAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                var config = await context.GetByIdAsync<GameConfiguration>(configId, cancellationToken).ConfigureAwait(false);
+                if (config is null)
+                {
+                    if (!allowMissingLocalRow)
+                    {
+                        throw new AdminOperationException("The active configuration could not be loaded.");
+                    }
+
+                    hasGameConfig = false;
                 }
                 else
                 {
-                    changedBefore[property.Name] = current.ContainsKey(property.Name) ? current[property.Name]?.DeepClone()
-                        : JsonSerializer.SerializeToNode(property.GetValue(customConfiguration), property.PropertyType, ConfigurationPatch.Options);
-                    changedAfter[property.Name] = JsonSerializer.SerializeToNode(value, property.PropertyType, ConfigurationPatch.Options);
+                    var matches = config.PlugInConfigurations.Where(p => p.TypeId == pluginId).ToArray();
+                    if (matches.Length > 1 || (matches.Length == 0 && !allowMissingLocalRow))
+                    {
+                        throw new AdminOperationException("Expected one installed plugin configuration. Initialize the plugin in the panel first.");
+                    }
+
+                    item = matches.Length == 1 ? matches[0] : null;
                 }
-
-                current[property.Name] = JsonSerializer.SerializeToNode(value, property.PropertyType, ConfigurationPatch.Options);
             }
 
-            try
+            var currentIsActive = !typeof(IDisabledByDefault).IsAssignableFrom(pluginType);
+            string? currentConfiguration = null;
+            if (effectiveStore is not null)
             {
-                var proposed = new PlugInConfiguration { CustomConfiguration = current.ToJsonString() };
-                ConfigurationPatch.Validate(proposed.GetConfiguration(type, plugins.CustomConfigReferenceHandler) ?? throw new JsonException());
-            }
-            catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
-            {
-                throw new AdminOperationException("The proposed custom configuration does not match the plugin's configuration type.", AdminOperationErrorKind.InvalidInput);
-            }
-
-            before["settings"] = changedBefore;
-            after["settings"] = changedAfter;
-            newJson = current.ToJsonString();
-        }
-
-        // Bind all existing custom settings without exposing possibly secret values in a preview or audit.
-        var fingerprint = Fingerprint(item.IsActive, item.CustomConfiguration);
-        if (expectedFingerprint is not null && expectedFingerprint != fingerprint)
-        {
-            throw new AdminOperationException("The plugin changed after the audited operation. Revert refused.");
-        }
-
-        var change = new JsonObject
-        {
-            ["kind"] = panelConfiguration is null ? "plugin" : "pluginPanel",
-            ["revertAvailable"] = panelConfiguration is null && !stringChange, ["pluginId"] = pluginId.ToString(), ["before"] = before, ["after"] = after,
-            ["stateFingerprint"] = fingerprint, ["afterStateFingerprint"] = Fingerprint(active ?? item.IsActive, patch is null && panelConfiguration is null ? item.CustomConfiguration : newJson),
-        };
-        return await AdminChangeExecution.RunAsync(
-            executor,
-            confirmations,
-            actor,
-            AdminRoles.Administrator,
-            operationOverride ?? (patch is null && panelConfiguration is null ? "plugins_set_active" : "plugins_update_configuration"),
-            new { pluginId, active, patchFingerprint = patch is null ? null : Fingerprint(false, patch), revertedAuditId },
-            change,
-            apply,
-            token,
-            async () =>
-            {
-                if (active is { } requestedActive)
+                var sharedRow = await effectiveStore.GetAsync(pluginId, cancellationToken).ConfigureAwait(false);
+                if (sharedRow is not null)
                 {
-                    item.IsActive = requestedActive;
+                    currentIsActive = sharedRow.IsActive;
+                    currentConfiguration = sharedRow.CustomConfiguration;
                 }
-                else
+                else if (item is not null)
                 {
-                    item.CustomConfiguration = newJson;
+                    currentIsActive = item.IsActive;
+                    currentConfiguration = item.CustomConfiguration;
+                }
+            }
+            else if (item is not null)
+            {
+                currentIsActive = item.IsActive;
+                currentConfiguration = item.CustomConfiguration;
+            }
+
+            string? newJson = panelConfiguration;
+            var before = new JsonObject { ["active"] = currentIsActive };
+            var after = new JsonObject { ["active"] = active ?? currentIsActive };
+            var stringChange = false;
+            if (patch is not null)
+            {
+                var type = pluginType.GetCustomConfigurationType()
+                    ?? throw new AdminOperationException("This plugin has no custom configuration.", AdminOperationErrorKind.InvalidInput);
+                var requested = ConfigurationPatch.Parse(patch);
+                if (requested.Any(p => ConfigurationPatch.Fields(type, pluginSettings: true).All(f => f.Name != p.Key || !ConfigurationPatch.IsScalar(f.PropertyType))))
+                {
+                    throw new AdminOperationException("Only non-secret scalar plugin settings are supported. Use the panel for nested or sensitive configuration.", AdminOperationErrorKind.InvalidInput);
                 }
 
-                await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
-                await configurations.InvalidateAsync().ConfigureAwait(false);
-                PlugInConfigurationChanged?.Invoke(pluginId);
-            },
-            cancellationToken).ConfigureAwait(false);
+                JsonObject current;
+                object customConfiguration;
+                try
+                {
+                    var currentHolder = new PlugInConfiguration
+                    {
+                        TypeId = pluginId,
+                        IsActive = currentIsActive,
+                        CustomConfiguration = currentConfiguration,
+                    };
+                    customConfiguration = currentHolder.GetConfiguration(type, plugins.CustomConfigReferenceHandler) ?? Activator.CreateInstance(type)!;
+                    current = currentConfiguration is null ? JsonSerializer.SerializeToNode(customConfiguration, type, ConfigurationPatch.Options) as JsonObject ?? new JsonObject()
+                        : JsonNode.Parse(currentConfiguration) as JsonObject ?? throw new JsonException();
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
+                {
+                    throw new AdminOperationException("The existing custom configuration is invalid. Repair it in the panel first.");
+                }
+
+                var values = await ConfigurationPatch.ConvertAsync(type, requested, context, cancellationToken, pluginSettings: true).ConfigureAwait(false);
+                var changedBefore = new JsonObject();
+                var changedAfter = new JsonObject();
+                foreach (var (property, value) in values)
+                {
+                    if (property.PropertyType == typeof(string))
+                    {
+                        // Even unmarked third-party strings may contain credentials. Never expose or retain their values.
+                        stringChange = true;
+                        changedBefore[property.Name] = new JsonObject { ["hidden"] = true };
+                        changedAfter[property.Name] = new JsonObject { ["changed"] = true };
+                    }
+                    else
+                    {
+                        changedBefore[property.Name] = current.ContainsKey(property.Name) ? current[property.Name]?.DeepClone()
+                            : JsonSerializer.SerializeToNode(property.GetValue(customConfiguration), property.PropertyType, ConfigurationPatch.Options);
+                        changedAfter[property.Name] = JsonSerializer.SerializeToNode(value, property.PropertyType, ConfigurationPatch.Options);
+                    }
+
+                    current[property.Name] = JsonSerializer.SerializeToNode(value, property.PropertyType, ConfigurationPatch.Options);
+                }
+
+                try
+                {
+                    var proposed = new PlugInConfiguration { CustomConfiguration = current.ToJsonString() };
+                    ConfigurationPatch.Validate(proposed.GetConfiguration(type, plugins.CustomConfigReferenceHandler) ?? throw new JsonException());
+                }
+                catch (Exception ex) when (ex is JsonException or FormatException or KeyNotFoundException)
+                {
+                    throw new AdminOperationException("The proposed custom configuration does not match the plugin's configuration type.", AdminOperationErrorKind.InvalidInput);
+                }
+
+                before["settings"] = changedBefore;
+                after["settings"] = changedAfter;
+                newJson = current.ToJsonString();
+            }
+
+            // Bind all existing custom settings without exposing possibly secret values in a preview or audit.
+            var fingerprint = Fingerprint(currentIsActive, currentConfiguration);
+            if (expectedFingerprint is not null && expectedFingerprint != fingerprint)
+            {
+                throw new AdminOperationException("The plugin changed after the audited operation. Revert refused.");
+            }
+
+            var nextActive = active ?? currentIsActive;
+            var nextConfiguration = patch is null && panelConfiguration is null ? currentConfiguration : newJson;
+            var change = new JsonObject
+            {
+                ["kind"] = panelConfiguration is null ? "plugin" : "pluginPanel",
+                ["revertAvailable"] = panelConfiguration is null && !stringChange, ["pluginId"] = pluginId.ToString(), ["before"] = before, ["after"] = after,
+                ["stateFingerprint"] = fingerprint, ["afterStateFingerprint"] = Fingerprint(nextActive, nextConfiguration),
+            };
+            return await AdminChangeExecution.RunAsync(
+                executor,
+                confirmations,
+                actor,
+                AdminRoles.Administrator,
+                operationOverride ?? (patch is null && panelConfiguration is null ? "plugins_set_active" : "plugins_update_configuration"),
+                new { pluginId, active, patchFingerprint = patch is null ? null : Fingerprint(false, patch), revertedAuditId },
+                change,
+                apply,
+                token,
+                async () =>
+                {
+                    await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, nextActive, nextConfiguration, effectiveStore, cancellationToken).ConfigureAwait(false);
+                    if (item is not null && context is not null)
+                    {
+                        if (active is { } requestedActive)
+                        {
+                            item.IsActive = requestedActive;
+                        }
+                        else
+                        {
+                            item.CustomConfiguration = newJson;
+                        }
+
+                        await AdminChangeExecution.SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                        await configurations.InvalidateAsync().ConfigureAwait(false);
+                    }
+                    else if (hasGameConfig)
+                    {
+                        await configurations.InvalidateAsync().ConfigureAwait(false);
+                    }
+
+                    PlugInConfigurationChanged?.Invoke(pluginId);
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            context?.Dispose();
+        }
     }
 }

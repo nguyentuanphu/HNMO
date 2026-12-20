@@ -5,27 +5,21 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Text.Json;
-using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using System.Threading;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.Operations;
 
-/// <summary>
-/// Reads a plug-in's saved configuration straight from the database (or the shared plug-in settings store
-/// for host/website plug-ins in <see cref="SharedPlugInSettingsCatalog"/>), so that a change in the admin
-/// panel counts at once for the public endpoints.
-/// </summary>
-internal static class PlugInSettings
-{
-    private static readonly JsonSerializerOptions Options = new()
+    /// <summary>
+    /// Reads a plug-in's saved configuration straight from the database (or the shared plug-in settings store
+    /// for host/website plug-ins in <see cref="SharedPlugInSettingsCatalog"/>), so that a change in the admin
+    /// panel counts at once for the public endpoints.
+    /// </summary>
+    internal static class PlugInSettings
     {
-        PropertyNameCaseInsensitive = true,
-        Converters = { new JsonStringEnumConverter(), new HNMO.Interfaces.LocalizedStringJsonConverter() },
-    };
 
     /// <summary>
     /// Gets the saved configuration of a plug-in; <c>null</c> when it's deactivated or has none.
@@ -97,46 +91,21 @@ internal static class PlugInSettings
                 return null;
             }
 
-            var effectiveStore = sharedStore ?? SharedPlugInSettingsRegistry.Current;
-            if (effectiveStore is not null && SharedPlugInSettingsCatalog.IsShared(plugInType.GUID))
-            {
-                var sharedRow = await effectiveStore.GetAsync(plugInType.GUID, cancellationToken).ConfigureAwait(false);
-                if (sharedRow is not null)
-                {
-                    if (!sharedRow.IsActive)
-                    {
-                        return null;
-                    }
-
-                    if (string.IsNullOrWhiteSpace(sharedRow.CustomConfiguration))
-                    {
-                        return defaults?.Invoke();
-                    }
-
-                    return Deserialize<T>(sharedRow.CustomConfiguration);
-                }
-            }
-
-            using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-            var configurations = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-            var configuration = configurations.FirstOrDefault(c => c.TypeId == plugInType.GUID);
-            if (configuration is null)
+            var (exists, isActive, settings) = await SharedPlugInSettingsAccess
+                .ReadStoredAsync<T>(contextProvider, plugInType, sharedStore, cancellationToken)
+                .ConfigureAwait(false);
+            if (!exists)
             {
                 // A plug-in without a saved row is active (plug-ins are active when registered).
                 return defaults?.Invoke();
             }
 
-            if (!configuration.IsActive)
+            if (!isActive)
             {
                 return null;
             }
 
-            if (string.IsNullOrWhiteSpace(configuration.CustomConfiguration))
-            {
-                return defaults?.Invoke();
-            }
-
-            return Deserialize<T>(configuration.CustomConfiguration);
+            return settings ?? defaults?.Invoke();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or NotSupportedException)
         {
@@ -168,77 +137,11 @@ internal static class PlugInSettings
     /// <param name="sharedStore">Optional shared plug-in settings store override.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>Whether the row exists, whether it's active, and its settings (null when none were saved).</returns>
-    public static async Task<(bool Exists, bool IsActive, T? Settings)> ReadStoredAsync<T>(
+    public static Task<(bool Exists, bool IsActive, T? Settings)> ReadStoredAsync<T>(
         IPersistenceContextProvider contextProvider,
         Type plugInType,
         ISharedPlugInSettingsStore? sharedStore,
         CancellationToken cancellationToken)
         where T : class
-    {
-        var effectiveStore = sharedStore ?? SharedPlugInSettingsRegistry.Current;
-        if (effectiveStore is not null && SharedPlugInSettingsCatalog.IsShared(plugInType.GUID))
-        {
-            var sharedRow = await effectiveStore.GetAsync(plugInType.GUID, cancellationToken).ConfigureAwait(false);
-            if (sharedRow is not null)
-            {
-                var sharedSettings = string.IsNullOrWhiteSpace(sharedRow.CustomConfiguration)
-                    ? null
-                    : Deserialize<T>(sharedRow.CustomConfiguration);
-                return (true, sharedRow.IsActive, sharedSettings);
-            }
-        }
-
-        using var context = contextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
-        var configurations = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-        var configuration = configurations.FirstOrDefault(c => c.TypeId == plugInType.GUID);
-        if (configuration is null)
-        {
-            return (false, false, null);
-        }
-
-        var settings = string.IsNullOrWhiteSpace(configuration.CustomConfiguration)
-            ? null
-            : Deserialize<T>(configuration.CustomConfiguration);
-        return (true, configuration.IsActive, settings);
-    }
-
-    private static T? Deserialize<T>(string json)
-        where T : class
-        => JsonSerializer.Deserialize<T>(WithoutReferences(JsonNode.Parse(json)), Options);
-
-    /// <summary>
-    /// Drops the reference markers the admin panel's editor saves ("$id", "$ref", and lists as "$values"),
-    /// so the plain settings can be read.
-    /// </summary>
-    private static JsonNode? WithoutReferences(JsonNode? node)
-    {
-        switch (node)
-        {
-            case JsonObject obj when obj["$values"] is JsonArray values:
-                return WithoutReferences(values.DeepClone());
-            case JsonObject obj:
-                var result = new JsonObject();
-                foreach (var (key, value) in obj)
-                {
-                    if (key is "$id" or "$ref")
-                    {
-                        continue;
-                    }
-
-                    result[key] = WithoutReferences(value?.DeepClone());
-                }
-
-                return result;
-            case JsonArray array:
-                var list = new JsonArray();
-                foreach (var item in array)
-                {
-                    list.Add(WithoutReferences(item?.DeepClone()));
-                }
-
-                return list;
-            default:
-                return node;
-        }
-    }
+        => SharedPlugInSettingsAccess.ReadStoredAsync<T>(contextProvider, plugInType, sharedStore, cancellationToken);
 }

@@ -5,10 +5,12 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System;
-using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
@@ -181,7 +183,8 @@ public class InternalConnectServerController : ControllerBase
     private sealed class ConnectServerObserverAdapter : IRemoteConnectServerRegistry
     {
         private readonly IConnectServer _connectServer;
-        private readonly ConcurrentDictionary<ushort, (ServerInfo Info, IPEndPoint EndPoint)> _registered = new();
+        private readonly Lock _sync = new();
+        private readonly Dictionary<ConnectServerEntryKey, (ushort EffectiveServerId, ServerInfo Info, IPEndPoint EndPoint)> _registered = new();
 
         public ConnectServerObserverAdapter(IConnectServer connectServer)
         {
@@ -195,10 +198,20 @@ public class InternalConnectServerController : ControllerBase
                 throw new ArgumentException(error ?? "Invalid registration request.", nameof(request));
             }
 
-            var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
-            this._connectServer.RegisterGameServer(serverInfo, endPoint);
-            this._registered[request.ServerId] = (serverInfo, endPoint);
-            return new ConnectServerRegisterResponse(true, request.ServerId, DateTime.UtcNow, (int)DefaultLeaseTtl.TotalSeconds);
+            var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
+            ushort effectiveServerId;
+            ServerInfo serverInfo;
+            lock (this._sync)
+            {
+                effectiveServerId = this._registered.TryGetValue(key, out var existing)
+                    ? existing.EffectiveServerId
+                    : this.AllocateEffectiveServerIdUnlocked(key);
+                serverInfo = new ServerInfo(effectiveServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+                this._connectServer.RegisterGameServer(serverInfo, endPoint);
+                this._registered[key] = (effectiveServerId, serverInfo, endPoint);
+            }
+
+            return new ConnectServerRegisterResponse(true, effectiveServerId, DateTime.UtcNow, (int)DefaultLeaseTtl.TotalSeconds);
         }
 
         public bool Heartbeat(ConnectServerHeartbeatRequest request)
@@ -208,23 +221,27 @@ public class InternalConnectServerController : ControllerBase
                 throw new ArgumentException(error ?? "Invalid heartbeat request.", nameof(request));
             }
 
-            if (!this._registered.TryGetValue(request.ServerId, out var entry))
+            var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
+            lock (this._sync)
             {
-                return false;
-            }
+                if (!this._registered.TryGetValue(key, out var entry))
+                {
+                    return false;
+                }
 
-            if (request.MaximumConnections is > 0 && request.MaximumConnections.Value != entry.Info.MaximumConnections)
-            {
-                var updated = new ServerInfo(entry.Info.Id, entry.Info.Description, request.CurrentConnections, request.MaximumConnections.Value);
-                this._connectServer.RegisterGameServer(updated, entry.EndPoint);
-                this._registered[request.ServerId] = (updated, entry.EndPoint);
-            }
-            else
-            {
-                this._connectServer.CurrentConnectionsChanged(request.ServerId, request.CurrentConnections);
-            }
+                if (request.MaximumConnections is > 0 && request.MaximumConnections.Value != entry.Info.MaximumConnections)
+                {
+                    var updated = new ServerInfo(entry.EffectiveServerId, entry.Info.Description, request.CurrentConnections, request.MaximumConnections.Value);
+                    this._connectServer.RegisterGameServer(updated, entry.EndPoint);
+                    this._registered[key] = (entry.EffectiveServerId, updated, entry.EndPoint);
+                }
+                else
+                {
+                    this._connectServer.CurrentConnectionsChanged(entry.EffectiveServerId, request.CurrentConnections);
+                }
 
-            return true;
+                return true;
+            }
         }
 
         public bool Unregister(ConnectServerUnregisterRequest request)
@@ -234,13 +251,37 @@ public class InternalConnectServerController : ControllerBase
                 throw new ArgumentException(error ?? "Invalid unregister request.", nameof(request));
             }
 
-            if (!this._registered.TryRemove(request.ServerId, out _))
+            var key = ConnectServerEntryKey.Create(request.Realm, request.ClientKey, request.ServerId);
+            lock (this._sync)
             {
-                return false;
+                if (!this._registered.Remove(key, out var entry))
+                {
+                    return false;
+                }
+
+                this._connectServer.UnregisterGameServer(entry.EffectiveServerId);
+                return true;
+            }
+        }
+
+        private ushort AllocateEffectiveServerIdUnlocked(ConnectServerEntryKey key)
+        {
+            var occupied = new HashSet<ushort>(this._registered.Values.Select(v => v.EffectiveServerId));
+            if (!occupied.Contains(key.ServerId))
+            {
+                return key.ServerId;
             }
 
-            this._connectServer.UnregisterGameServer(request.ServerId);
-            return true;
+            for (int candidate = 1; candidate < ushort.MaxValue; candidate++)
+            {
+                var id = (ushort)candidate;
+                if (!occupied.Contains(id))
+                {
+                    return id;
+                }
+            }
+
+            throw new InvalidOperationException($"No free ConnectServer slot is available for realm '{key.Realm}' client '{key.ClientKey}' server {key.ServerId}.");
         }
     }
 }

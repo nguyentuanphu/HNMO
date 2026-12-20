@@ -48,6 +48,8 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
 
     private readonly HttpClient _httpClient;
     private readonly string _hostToken;
+    private readonly string? _realm;
+    private readonly string? _clientKey;
     private readonly ILogger _logger;
     private readonly TimeSpan _requestTimeout;
     private readonly TimeSpan _heartbeatInterval;
@@ -67,6 +69,8 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     /// <param name="httpMessageHandler">Optional HTTP message handler (primarily for testing).</param>
     /// <param name="requestTimeout">Optional bounded per-request timeout (defaults to 5 seconds, capped at 30 seconds).</param>
     /// <param name="heartbeatInterval">Optional heartbeat interval (defaults to 10 seconds).</param>
+    /// <param name="realm">Optional originating realm key sent with register, heartbeat, and unregister payloads.</param>
+    /// <param name="clientKey">Optional normalized client definition key sent with register, heartbeat, and unregister payloads.</param>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="sharedHostBaseUri"/> is null.</exception>
     /// <exception cref="ArgumentException">Thrown when <paramref name="sharedHostBaseUri"/> is not a loopback HTTP(S) URI, <paramref name="hostToken"/> is empty, or intervals are out of range.</exception>
     public RemoteConnectServerStateObserver(
@@ -75,7 +79,9 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         ILogger<RemoteConnectServerStateObserver>? logger = null,
         HttpMessageHandler? httpMessageHandler = null,
         TimeSpan? requestTimeout = null,
-        TimeSpan? heartbeatInterval = null)
+        TimeSpan? heartbeatInterval = null,
+        string? realm = null,
+        string? clientKey = null)
     {
         ArgumentNullException.ThrowIfNull(sharedHostBaseUri);
         if (!sharedHostBaseUri.IsAbsoluteUri
@@ -103,6 +109,8 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         }
 
         this._hostToken = hostToken;
+        this._realm = string.IsNullOrWhiteSpace(realm) ? null : ConnectServerClientKeys.Normalize(realm);
+        this._clientKey = string.IsNullOrWhiteSpace(clientKey) ? null : ConnectServerClientKeys.Normalize(clientKey);
         this._logger = logger ?? NullLogger<RemoteConnectServerStateObserver>.Instance;
         this._requestTimeout = timeout;
         this._heartbeatInterval = interval;
@@ -137,7 +145,9 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             gameServer.CurrentConnections,
             gameServer.MaximumConnections,
             publicEndPoint.Address.ToString(),
-            publicEndPoint.Port);
+            publicEndPoint.Port,
+            this._realm,
+            this._clientKey);
         this._servers[gameServer.Id] = new RegisteredServerState(
             gameServer.Id,
             gameServer.CurrentConnections,
@@ -156,7 +166,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         }
 
         this._servers.TryRemove(gameServerId, out _);
-        this._commands.Writer.TryWrite(ObserverCommand.ForUnregister(new ConnectServerUnregisterRequest(gameServerId)));
+        this._commands.Writer.TryWrite(ObserverCommand.ForUnregister(new ConnectServerUnregisterRequest(gameServerId, this._realm, this._clientKey)));
     }
 
     /// <inheritdoc />
@@ -174,7 +184,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
 
         var updated = existing with { CurrentConnections = currentConnections };
         this._servers[serverId] = updated;
-        this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections)));
+        this._commands.Writer.TryWrite(ObserverCommand.ForHeartbeat(new ConnectServerHeartbeatRequest(serverId, currentConnections, updated.MaximumConnections, this._realm, this._clientKey)));
     }
 
     /// <summary>
@@ -197,7 +207,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             }
 
             await this.SendHeartbeatAsync(
-                new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections),
+                new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections, this._realm, this._clientKey),
                 cancellationToken).ConfigureAwait(false);
         }
     }
@@ -238,7 +248,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         this._servers.Clear();
         foreach (var serverId in remainingIds)
         {
-            await this.PostJsonAsync(UnregisterPath, new ConnectServerUnregisterRequest(serverId), cancellationToken).ConfigureAwait(false);
+            await this.PostJsonAsync(UnregisterPath, new ConnectServerUnregisterRequest(serverId, this._realm, this._clientKey), cancellationToken).ConfigureAwait(false);
         }
 
         this._httpClient.Dispose();

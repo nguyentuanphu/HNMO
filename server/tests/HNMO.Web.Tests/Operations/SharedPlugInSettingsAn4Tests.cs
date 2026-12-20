@@ -1,0 +1,426 @@
+// <copyright file="SharedPlugInSettingsAn4Tests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Web.Tests.Operations;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.ActivityLog;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.News;
+using HNMO.GameLogic.PlugIns.Vip;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
+using HNMO.Web.AdminPanel.Operations;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
+using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+/// <summary>
+/// Unit tests for AN-4: shared plug-in settings writes (including world-free Shared Host and Realm Forbidden checks)
+/// and shared-first reads across <see cref="GameNameController"/>, <see cref="NewsAdminOperations"/>,
+/// <see cref="VipAdminOperations"/>, <see cref="AdminHostBranding"/>, and <see cref="PlugInController"/>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+public sealed class SharedPlugInSettingsAn4Tests
+{
+    /// <summary>
+    /// Verifies <see cref="PluginWriteOperations"/> writes shared plug-in changes to
+    /// <see cref="ISharedPlugInSettingsStore"/> and local <see cref="PlugInConfiguration"/> when a local row exists,
+    /// reading current state from the shared store first so divergent local state does not clobber shared settings.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PluginWriteOperationsReadsSharedFirstAndUpdatesSharedAndLocalAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        PlugInConfiguration localRow;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            localRow = setup.CreateNew<PlugInConfiguration>();
+            localRow.TypeId = typeof(GameNamePlugIn).GUID;
+            localRow.IsActive = true;
+            localRow.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Local MU" });
+            gameConfig.PlugInConfigurations.Add(localRow);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var sharedInitial = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared MU" });
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(typeof(GameNamePlugIn).GUID, true, sharedInitial, DateTime.UtcNow)).ConfigureAwait(false);
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Shared);
+
+        // Toggle active off: must keep Shared MU config (not overwrite with stale Local MU).
+        var togglePreview = await writes.SetActiveAsync(typeof(GameNamePlugIn).GUID, false, false, null, default).ConfigureAwait(false);
+        await writes.SetActiveAsync(typeof(GameNamePlugIn).GUID, false, true, togglePreview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+
+        var afterToggle = await shared.GetAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterToggle, Is.Not.Null);
+            Assert.That(afterToggle!.IsActive, Is.False);
+            Assert.That(afterToggle.CustomConfiguration, Does.Contain("Shared MU"));
+            Assert.That(localRow.IsActive, Is.False);
+        });
+
+        // Replace configuration from panel: must keep shared IsActive=false and update both stores.
+        var updated = new GameNameConfiguration { Name = "Nova MU" };
+        var holder = new PlugInConfiguration();
+        holder.SetConfiguration(updated, null);
+        var json = holder.CustomConfiguration ?? "{}";
+        var replacePreview = await writes.ReplaceFromPanelAsync(typeof(GameNamePlugIn).GUID, updated, json, false, null, default).ConfigureAwait(false);
+        await writes.ReplaceFromPanelAsync(typeof(GameNamePlugIn).GUID, updated, json, true, replacePreview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+
+        var afterReplace = await shared.GetAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterReplace, Is.Not.Null);
+            Assert.That(afterReplace!.IsActive, Is.False);
+            Assert.That(afterReplace.CustomConfiguration, Does.Contain("Nova MU"));
+            Assert.That(localRow.CustomConfiguration, Does.Contain("Nova MU"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PluginWriteOperations"/> succeeds in world-free <see cref="HnmoHostMode.Shared"/> mode
+    /// both when <see cref="GameConfiguration"/> has zero <see cref="PlugInConfiguration"/> rows and when
+    /// <see cref="IDataSource{GameConfiguration}.GetOwnerAsync"/> throws <see cref="OwnerNotFoundException"/>.
+    /// </summary>
+    /// <param name="throwOwnerNotFound">Whether to simulate a missing world <see cref="GameConfiguration"/> owner.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task PluginWriteOperationsWritesSharedPlugInInWorldFreeSharedModeAsync(bool throwOwnerNotFound)
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        if (throwOwnerNotFound)
+        {
+            dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new OwnerNotFoundException(typeof(GameConfiguration), Guid.Empty));
+        }
+        else
+        {
+            using var setup = persistence.CreateNewContext();
+            var emptyConfig = setup.CreateNew<GameConfiguration>();
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+            dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(emptyConfig);
+        }
+
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Shared);
+        var updated = new GameNameConfiguration { Name = "WorldFree MU" };
+        var holder = new PlugInConfiguration();
+        holder.SetConfiguration(updated, null);
+        var json = holder.CustomConfiguration ?? "{}";
+
+        var preview = await writes.ReplaceFromPanelAsync(typeof(GameNamePlugIn).GUID, updated, json, false, null, default).ConfigureAwait(false);
+        await writes.ReplaceFromPanelAsync(typeof(GameNamePlugIn).GUID, updated, json, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+
+        var stored = await shared.GetAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(stored, Is.Not.Null);
+            Assert.That(stored!.IsActive, Is.True);
+            Assert.That(stored.CustomConfiguration, Does.Contain("WorldFree MU"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PluginWriteOperations"/> rejects shared plug-in writes in <see cref="HnmoHostMode.Realm"/>
+    /// with <see cref="AdminOperationErrorKind.Forbidden"/> while still allowing per-realm plug-in writes.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PluginWriteOperationsRejectsSharedWritesInRealmModeAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        PlugInConfiguration sharedLocalRow;
+        PlugInConfiguration realmLocalRow;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            sharedLocalRow = setup.CreateNew<PlugInConfiguration>();
+            sharedLocalRow.TypeId = typeof(GameNamePlugIn).GUID;
+            sharedLocalRow.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(sharedLocalRow);
+
+            realmLocalRow = setup.CreateNew<PlugInConfiguration>();
+            realmLocalRow.TypeId = typeof(MarketPlugIn).GUID;
+            realmLocalRow.IsActive = false;
+            gameConfig.PlugInConfigurations.Add(realmLocalRow);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Realm);
+
+        var ex = Assert.ThrowsAsync<AdminOperationException>(async () =>
+            await writes.SetActiveAsync(typeof(GameNamePlugIn).GUID, false, false, null, default).ConfigureAwait(false));
+        Assert.Multiple(() =>
+        {
+            Assert.That(ex!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+            Assert.That(sharedLocalRow.IsActive, Is.True);
+        });
+        Assert.That(await shared.GetAsync(typeof(GameNamePlugIn).GUID).ConfigureAwait(false), Is.Null);
+
+        var realmPreview = await writes.SetActiveAsync(typeof(MarketPlugIn).GUID, true, false, null, default).ConfigureAwait(false);
+        await writes.SetActiveAsync(typeof(MarketPlugIn).GUID, true, true, realmPreview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+        Assert.That(realmLocalRow.IsActive, Is.True);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="GameNameController"/> reads from <see cref="ISharedPlugInSettingsStore"/> before local rows.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task GameNameControllerPrefersSharedStoreAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        await SaveLocalAsync(persistence, typeof(GameNamePlugIn).GUID, true, JsonSerializer.Serialize(new GameNameConfiguration { Name = "Local Name" })).ConfigureAwait(false);
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(GameNamePlugIn).GUID,
+            true,
+            JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared Name", DiscordLink = "https://discord.gg/shared" }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+
+        var controller = new GameNameController(persistence)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var result = await controller.GetGameNameAsync().ConfigureAwait(false) as JsonResult;
+        var payload = JsonSerializer.SerializeToElement(result!.Value);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("name").GetString(), Is.EqualTo("Shared Name"));
+            Assert.That(payload.GetProperty("links").GetProperty("discord").GetString(), Is.EqualTo("https://discord.gg/shared"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="NewsAdminOperations.LoadAsync"/> reads from <see cref="ISharedPlugInSettingsStore"/> before local rows.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task NewsAdminOperationsPrefersSharedStoreAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        await SaveLocalAsync(persistence, typeof(NewsPlugIn).GUID, true, JsonSerializer.Serialize(new NewsConfiguration { MaxVisiblePosts = 5 })).ConfigureAwait(false);
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(NewsPlugIn).GUID,
+            false,
+            JsonSerializer.Serialize(new NewsConfiguration { MaxVisiblePosts = 42 }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+
+        var servers = new Mock<IServerProvider>();
+        servers.SetupGet(s => s.Servers).Returns([]);
+        var operations = new NewsAdminOperations(persistence, servers.Object, AdminOperationTestServices.CreateExecutor());
+
+        var loaded = await operations.LoadAsync(default).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.IsActive, Is.False);
+            Assert.That(loaded.Configuration.MaxVisiblePosts, Is.EqualTo(42));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="VipAdminOperations"/> reads <see cref="VipPlugIn"/> and <see cref="ActivityLogPlugIn"/>
+    /// from <see cref="ISharedPlugInSettingsStore"/> before local rows.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task VipAdminOperationsAndActivityLogPreferSharedStoreAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            var vipRow = setup.CreateNew<PlugInConfiguration>();
+            vipRow.TypeId = typeof(VipPlugIn).GUID;
+            vipRow.IsActive = true;
+            vipRow.CustomConfiguration = JsonSerializer.Serialize(new VipConfiguration { Enabled = false });
+            var logRow = setup.CreateNew<PlugInConfiguration>();
+            logRow.TypeId = typeof(ActivityLogPlugIn).GUID;
+            logRow.IsActive = true;
+            logRow.CustomConfiguration = JsonSerializer.Serialize(new ActivityLogConfiguration { RetentionDays = 7 });
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(VipPlugIn).GUID,
+            false,
+            JsonSerializer.Serialize(new VipConfiguration { Enabled = true }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(ActivityLogPlugIn).GUID,
+            true,
+            JsonSerializer.Serialize(new ActivityLogConfiguration { RetentionDays = 90 }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+
+        var configurations = new Mock<IDataSource<GameConfiguration>>();
+        configurations.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var vipOps = new VipAdminOperations(
+            persistence,
+            configurations.Object,
+            Mock.Of<ILoginServer>(),
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false },
+            NullLogger<VipAdminOperations>.Instance,
+            TimeProvider.System,
+            VipStateStore.CreateInMemory(),
+            _ => { });
+
+        var snapshot = await vipOps.ReadAsync(null, default).ConfigureAwait(false);
+        var activityStored = await SharedPlugInSettingsAccess.ReadStoredAsync<ActivityLogConfiguration>(persistence, typeof(ActivityLogPlugIn), null, default).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(snapshot.IsActive, Is.False);
+            Assert.That(snapshot.Configuration.Enabled, Is.True);
+            Assert.That(activityStored.Exists, Is.True);
+            Assert.That(activityStored.Settings!.RetentionDays, Is.EqualTo(90));
+        });
+    }
+
+    /// <summary>
+    /// Verifies <see cref="AdminHostBranding.ResolveHostNameAsync"/> skips its local-context pre-probe when
+    /// <see cref="SharedPlugInSettingsRegistry.Current"/> is set and reads the shared store first.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AdminHostBrandingSkipsLocalPreProbeAndPrefersSharedStoreAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+        AdminHostBranding.Invalidate();
+
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(
+            typeof(GameNamePlugIn).GUID,
+            true,
+            JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared Brand MU" }),
+            DateTime.UtcNow)).ConfigureAwait(false);
+
+        var persistence = new Mock<IPersistenceContextProvider>();
+        persistence.Setup(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>()))
+            .Returns((IContext)null!);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(persistence.Object);
+        using var provider = services.BuildServiceProvider();
+
+        var resolved = await AdminHostBranding.ResolveHostNameAsync(provider).ConfigureAwait(false);
+        Assert.That(resolved, Is.EqualTo("Shared Brand MU"));
+        persistence.Verify(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>()), Times.Never);
+    }
+
+    /// <summary>
+    /// Verifies <see cref="PlugInController"/> reflects shared active state without mutating the tracked local entity.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task PlugInControllerPrefersSharedStoreWithoutMutatingLocalEntityAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        PlugInConfiguration localRow;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            localRow = setup.CreateNew<PlugInConfiguration>();
+            localRow.TypeId = typeof(GameNamePlugIn).GUID;
+            localRow.IsActive = true;
+            gameConfig.PlugInConfigurations.Add(localRow);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await shared.UpsertAsync(new SharedPlugInSettingRecord(typeof(GameNamePlugIn).GUID, false, null, DateTime.UtcNow)).ConfigureAwait(false);
+
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var writes = CreateWriteOperations(persistence, dataSource.Object, HnmoHostMode.Shared);
+        var controller = new PlugInController(dataSource.Object, Mock.Of<IModalService>(), persistence, writes, Mock.Of<IToastService>());
+
+        var list = await controller.GetAsync(0, 50).ConfigureAwait(false);
+        var item = await controller.GetByIdAsync(localRow.GetId()).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(list.Single(x => x.TypeId == typeof(GameNamePlugIn).GUID).IsActive, Is.False);
+            Assert.That(item, Is.Not.Null);
+            Assert.That(item!.IsActive, Is.False);
+            Assert.That(localRow.IsActive, Is.True);
+        });
+    }
+
+    private static PluginWriteOperations CreateWriteOperations(
+        IPersistenceContextProvider persistence,
+        IDataSource<GameConfiguration> dataSource,
+        HnmoHostMode hostMode)
+    {
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        return new PluginWriteOperations(
+            persistence,
+            dataSource,
+            manager,
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false, HostMode = hostMode });
+    }
+
+    private static async Task SaveLocalAsync(InMemoryPersistenceContextProvider persistence, Guid typeId, bool isActive, string json)
+    {
+        using var context = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var row = context.CreateNew<PlugInConfiguration>();
+        row.TypeId = typeId;
+        row.IsActive = isActive;
+        row.CustomConfiguration = json;
+        await context.SaveChangesAsync().ConfigureAwait(false);
+    }
+}
