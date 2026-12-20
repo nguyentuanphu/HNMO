@@ -4,14 +4,20 @@
 
 namespace HNMO.Launcher.Tests;
 
+using System.Net;
+using System.Text;
 using System.Text.Json;
 using HNMO.Interfaces;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
+using Yarp.ReverseProxy.Forwarder;
 
 /// <summary>
-/// Full-split launcher and port/environment matrix tests for i301 Slice AL-4:
-/// pinned <c>Shared</c> host resolution, split <c>s6</c> (<c>AdminPort + 0</c>, <c>GameServer + 0</c>,
-/// <c>hnmo_s6</c>), and <c>s9</c>/<c>arena</c>/<c>classic</c> port/environment/database resolution.
+/// Full-split launcher and port/environment/gateway matrix tests for i301 Slice AL-4:
+/// pinned <c>Shared</c> host resolution, split <c>s6</c> (<c>AdminPort + 4</c>, <c>GameServer + 0</c>,
+/// <c>hnmo_s6</c>, and <c>/s6</c> strip/forwarding), and <c>s9</c>/<c>arena</c>/<c>classic</c> port/environment/database resolution.
 /// </summary>
 [TestFixture]
 public class I301Al4LauncherSplitTests
@@ -70,11 +76,11 @@ public class I301Al4LauncherSplitTests
     }
 
     /// <summary>
-    /// Verifies split <c>s6</c> (<c>AdminPort + 0</c>, <c>GameServer + 0</c>) and <c>s9</c>/<c>arena</c>/<c>classic</c>
-    /// secondary port offsets on <see cref="LauncherOptions"/> and <see cref="HnmoSeasonInstance"/>.
+    /// Verifies AN-5 split <c>s6</c> (<c>AdminPort + 4</c>, <c>GameServer + 0</c>) and <c>s9</c>/<c>arena</c>/<c>classic</c>
+    /// secondary port offsets on <see cref="LauncherOptions"/>, <see cref="HnmoSeasonInstance"/>, and <see cref="AdminGateway.ResolveSeasonSixAdminUrl"/>.
     /// </summary>
     [Test]
-    public void SplitRealms_ResolveExpectedAdminAndConnectOffsets()
+    public void SplitRealms_ResolveExpectedAdminAndConnectOffsetsIncludingSplitS6PlusFour()
     {
         var options = new LauncherOptions
         {
@@ -87,28 +93,106 @@ public class I301Al4LauncherSplitTests
             ClassicEnabled = true,
         };
 
+        var splitLive = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 18095,
+            ConnectServerPort = 45406,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        };
+
+        var legacyLive = new HostSettings
+        {
+            StandaloneSharedHostMode = false,
+            AdminPort = 18095,
+            ConnectServerPort = 45406,
+            SeasonSixEnabled = true,
+        };
+
         Assert.Multiple(() =>
         {
+            Assert.That(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset, Is.EqualTo(4));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true), Is.EqualTo(4));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: false), Is.EqualTo(0));
             Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix), Is.EqualTo(0));
             Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonSix), Is.EqualTo(0));
             Assert.That(options.PrimaryAdminUrl, Is.EqualTo("http://127.0.0.1:18095"));
             Assert.That(options.PrimaryConnectServerPort, Is.EqualTo(45406));
+            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(splitLive, options.AdminUrl), Is.EqualTo("http://127.0.0.1:18099"));
+            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(legacyLive, options.AdminUrl), Is.EqualTo("http://127.0.0.1:18095"));
 
-            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine), Is.EqualTo(1));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, standaloneSharedHost: true), Is.EqualTo(1));
             Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonNine), Is.EqualTo(100));
             Assert.That(options.SeasonNineAdminUrl, Is.EqualTo("http://127.0.0.1:18096"));
             Assert.That(options.SeasonNineConnectServerPort, Is.EqualTo(45506));
 
-            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena), Is.EqualTo(2));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena, standaloneSharedHost: true), Is.EqualTo(2));
             Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Arena), Is.EqualTo(200));
             Assert.That(options.ArenaAdminUrl, Is.EqualTo("http://127.0.0.1:18097"));
             Assert.That(options.ArenaConnectServerPort, Is.EqualTo(45606));
 
-            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(3));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic, standaloneSharedHost: true), Is.EqualTo(3));
             Assert.That(HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Classic), Is.EqualTo(300));
             Assert.That(options.ClassicAdminUrl, Is.EqualTo("http://127.0.0.1:18098"));
             Assert.That(options.ClassicConnectServerPort, Is.EqualTo(45706));
         });
+    }
+
+    /// <summary>
+    /// Verifies AN-5 <c>/s6</c> prefix strip, forwarding to <c>AdminPort + 4</c>, shared-route refusal, and 503 fail-closed
+    /// behavior in <see cref="AdminGateway"/>.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task AdminGateway_StripsAndForwardsSplitSeasonSixPrefixToOffsetFourAsync()
+    {
+        var forwarder = new RecordingForwarder();
+        var splitSettings = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+        };
+
+        var app = WebApplication.CreateBuilder().Build();
+        var gateway = new AdminGateway(
+            new PortalOptions { ApiBaseUrl = "http://127.0.0.1:8095" },
+            forwarder,
+            new StubHttpClientFactory(),
+            NullLogger<AdminGateway>.Instance,
+            seasonNineUrl: () => "http://127.0.0.1:8096",
+            arenaUrl: () => "http://127.0.0.1:8097",
+            classicUrl: () => "http://127.0.0.1:8098",
+            mainUrl: () => "http://127.0.0.1:8095",
+            seasonSixUrl: () => AdminGateway.ResolveSeasonSixAdminUrl(splitSettings, "http://127.0.0.1:8095"));
+        AdminGateway.Use(app, gateway);
+        var pipeline = ((IApplicationBuilder)app).Build();
+
+        var redirectCtx = CreateHttpContext("/adminpanel/s6", "?page=2");
+        await pipeline(redirectCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(redirectCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status302Found));
+            Assert.That(redirectCtx.Response.Headers.Location.ToString(), Is.EqualTo("/adminpanel/s6/?page=2"));
+        });
+
+        var strippedCtx = CreateHttpContext("/adminpanel/s6/jewel-bank");
+        strippedCtx.Request.Headers[AdminGateway.PrefixHeader] = "/spoofed";
+        await pipeline(strippedCtx).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(forwarder.Calls, Has.Count.EqualTo(1));
+            Assert.That(forwarder.Calls[0].DestinationPrefix, Is.EqualTo("http://127.0.0.1:8099"));
+            Assert.That(forwarder.Calls[0].ForwardedPath, Is.EqualTo("/jewel-bank"));
+            Assert.That(forwarder.Calls[0].PrefixHeader, Is.EqualTo("/adminpanel/s6"));
+        });
+
+        var blockedSharedCtx = CreateHttpContext("/adminpanel/s6/api/website/settings/host");
+        await pipeline(blockedSharedCtx).ConfigureAwait(false);
+        Assert.That(blockedSharedCtx.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
     }
 
     /// <summary>
@@ -168,7 +252,7 @@ public class I301Al4LauncherSplitTests
             DatabaseName = "hnmo",
             SeasonSixEnabled = false,
             SeasonNineEnabled = true,
-            ArenaEnabled = true, // Must be gated off without s6
+            ArenaEnabled = true,
             ClassicEnabled = false,
         };
 
@@ -206,8 +290,8 @@ public class I301Al4LauncherSplitTests
             Assert.That(connect.GetProperty("classic").GetInt32(), Is.EqualTo(44706));
         });
 
-        // Disabling S6 gates Arena off in /data/seasons.json while keeping S9 and Classic on their split offsets.
-        var noS6Options = new LauncherOptions
+        // With S6 off and Classic on, Arena stays active via HasArenaDependencies (Classic || (S6 && S9)).
+        var noS6WithClassic = new LauncherOptions
         {
             StandaloneSharedHostMode = true,
             ConnectServerPort = 44406,
@@ -216,15 +300,84 @@ public class I301Al4LauncherSplitTests
             ArenaEnabled = true,
             ClassicEnabled = true,
         };
-        using var noS6Doc = JsonDocument.Parse(JsonSerializer.Serialize(
-            ControlEndpoints.BuildSeasonsPayload(noS6Options, launcher: null, readiness: null, seasonNineDataAvailable: true)));
-        var noS6Connect = noS6Doc.RootElement.GetProperty("connect");
+        using var noS6ClassicDoc = JsonDocument.Parse(JsonSerializer.Serialize(
+            ControlEndpoints.BuildSeasonsPayload(noS6WithClassic, launcher: null, readiness: null, seasonNineDataAvailable: true)));
+        var noS6ClassicConnect = noS6ClassicDoc.RootElement.GetProperty("connect");
         Assert.Multiple(() =>
         {
-            Assert.That(noS6Connect.GetProperty("s6").ValueKind, Is.EqualTo(JsonValueKind.Null));
-            Assert.That(noS6Connect.GetProperty("s9").GetInt32(), Is.EqualTo(44506));
-            Assert.That(noS6Connect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
-            Assert.That(noS6Connect.GetProperty("classic").GetInt32(), Is.EqualTo(44706));
+            Assert.That(noS6ClassicConnect.GetProperty("s6").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(noS6ClassicConnect.GetProperty("s9").GetInt32(), Is.EqualTo(44506));
+            Assert.That(noS6ClassicConnect.GetProperty("arena").GetInt32(), Is.EqualTo(44606));
+            Assert.That(noS6ClassicConnect.GetProperty("classic").GetInt32(), Is.EqualTo(44706));
         });
+
+        // With both S6 and Classic off, Arena is gated off while S9 keeps its split offset.
+        var s9OnlyOptions = new LauncherOptions
+        {
+            StandaloneSharedHostMode = true,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+        using var s9OnlyDoc = JsonDocument.Parse(JsonSerializer.Serialize(
+            ControlEndpoints.BuildSeasonsPayload(s9OnlyOptions, launcher: null, readiness: null, seasonNineDataAvailable: true)));
+        var s9OnlyConnect = s9OnlyDoc.RootElement.GetProperty("connect");
+        Assert.Multiple(() =>
+        {
+            Assert.That(s9OnlyConnect.GetProperty("s6").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(s9OnlyConnect.GetProperty("s9").GetInt32(), Is.EqualTo(44506));
+            Assert.That(s9OnlyConnect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(s9OnlyConnect.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
+        });
+    }
+
+    private static DefaultHttpContext CreateHttpContext(string path, string query = "")
+    {
+        var context = new DefaultHttpContext();
+        context.Request.Path = path;
+        context.Request.QueryString = new QueryString(query);
+        context.Response.Body = new MemoryStream();
+        return context;
+    }
+
+    private sealed record ForwardCall(string DestinationPrefix, string ForwardedPath, string PrefixHeader);
+
+    private sealed class RecordingForwarder(ForwarderError result = ForwarderError.None) : IHttpForwarder
+    {
+        public List<ForwardCall> Calls { get; } = [];
+
+        public ValueTask<ForwarderError> SendAsync(HttpContext context, string destinationPrefix, HttpMessageInvoker httpClient)
+            => this.SendAsync(context, destinationPrefix, httpClient, ForwarderRequestConfig.Empty, HttpTransformer.Default);
+
+        public ValueTask<ForwarderError> SendAsync(HttpContext context, string destinationPrefix, HttpMessageInvoker httpClient, ForwarderRequestConfig requestConfig)
+            => this.SendAsync(context, destinationPrefix, httpClient, requestConfig, HttpTransformer.Default);
+
+        public ValueTask<ForwarderError> SendAsync(HttpContext context, string destinationPrefix, HttpMessageInvoker httpClient, ForwarderRequestConfig requestConfig, HttpTransformer transformer)
+        {
+            this.Calls.Add(new ForwardCall(
+                destinationPrefix,
+                context.Request.Path.Value ?? string.Empty,
+                context.Request.Headers[AdminGateway.PrefixHeader].ToString()));
+            return ValueTask.FromResult(result);
+        }
+
+        public ValueTask<ForwarderError> SendAsync(HttpContext context, string destinationPrefix, HttpMessageInvoker httpClient, ForwarderRequestConfig requestConfig, HttpTransformer transformer, CancellationToken cancellationToken)
+            => this.SendAsync(context, destinationPrefix, httpClient, requestConfig, transformer);
+    }
+
+    private sealed class StubHttpClientFactory : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(new AdminPathHandler());
+    }
+
+    private sealed class AdminPathHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"adminPath":"adminpanel"}""", Encoding.UTF8, "application/json"),
+            });
     }
 }

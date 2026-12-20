@@ -25,10 +25,12 @@ using HNMO.GameLogic.PlugIns.News;
 using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Moq;
@@ -243,7 +245,11 @@ public class I301Al4ConnectServerRegistryTests
         var s6Persistence = new InMemoryPersistenceContextProvider();
         var s9Persistence = new InMemoryPersistenceContextProvider();
         var sharedStore = new InMemorySharedPlugInSettingsStore();
-        var gate = Mock.Of<IHubFeatureGate>(g => g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>()) == true);
+        var gateMock = new Mock<IHubFeatureGate>();
+        gateMock.Setup(g => g.IsFeatureAllowed(It.IsAny<string?>())).Returns(true);
+        gateMock.Setup(g => g.IsFeatureAllowed(It.IsAny<string?>(), It.IsAny<DateTime?>())).Returns(true);
+        gateMock.Setup(g => g.IsFeatureAllowedForRealm(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>())).Returns(true);
+        var gate = gateMock.Object;
 
         foreach (var sharedType in sharedTypes)
         {
@@ -294,6 +300,67 @@ public class I301Al4ConnectServerRegistryTests
                 Assert.That(s9Stored.Settings?.Scope, Is.EqualTo("s9-only"), realmType.Name);
             });
         }
+    }
+
+    /// <summary>
+    /// Verifies AN-5 <see cref="SeasonPanels"/> maps split <c>s6</c> to <c>AdminPort + 4</c>, recognizes <c>+4</c>
+    /// as a direct admin port in <see cref="SeasonPanels.ForRequest"/>, and strips <c>/s6/</c> in <see cref="SeasonPanels.ForWebsite"/>.
+    /// </summary>
+    [Test]
+    public void SeasonPanels_FullSplitMapsSeasonSixToPlusFourAndStripsS6Prefix()
+    {
+        var splitSettings = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        };
+
+        var direct = SeasonPanels.For("shared", splitSettings, "http", "127.0.0.1");
+        var webFromS6 = SeasonPanels.ForWebsite("s6", splitSettings, "https://example.test/admin/s6/");
+        var directFromPlus4 = SeasonPanels.ForRequest("s6", splitSettings, "http://192.168.1.10:8099/", "http://192.168.1.10:8099/");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SeasonPanels.RealmAdminUrl("s6", splitSettings, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8099/"));
+            Assert.That(SeasonPanels.RealmAdminUrl("s9", splitSettings, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8096/"));
+            Assert.That(SeasonPanels.RealmAdminUrl("arena", splitSettings, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8097/"));
+            Assert.That(SeasonPanels.RealmAdminUrl("classic", splitSettings, "http", "127.0.0.1"), Is.EqualTo("http://127.0.0.1:8098/"));
+
+            Assert.That(direct.First(p => p.Season == "shared").Url, Is.EqualTo("http://127.0.0.1:8095/"));
+            Assert.That(direct.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://127.0.0.1:8099/"));
+
+            Assert.That(webFromS6.First(p => p.Season == "shared").Url, Is.EqualTo("https://example.test/admin/"));
+            Assert.That(webFromS6.First(p => p.Season == HnmoSeasonInstance.SeasonSix), Is.EqualTo(new SeasonPanel("s6", "https://example.test/admin/s6/", true)));
+            Assert.That(webFromS6.First(p => p.Season == HnmoSeasonInstance.Classic).Url, Is.EqualTo("https://example.test/admin/classic/"));
+
+            Assert.That(directFromPlus4.First(p => p.Season == "shared").Url, Is.EqualTo("http://192.168.1.10:8095/"));
+            Assert.That(directFromPlus4.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("http://192.168.1.10:8099/"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies AN-2 <see cref="SharedPersistenceResolver.IsSeparateProvider"/> returns <see langword="false"/>
+    /// when <see cref="ISharedPersistenceContextProvider.IsSeparateDatabase"/> is <see langword="false"/> (same-DB Shared Host skipping 2PC).
+    /// </summary>
+    [Test]
+    public void SameDatabaseSharedProvider_SkipsTwoPhaseSeparation()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var sameDb = new Mock<ISharedPersistenceContextProvider>();
+        sameDb.SetupGet(s => s.IsSeparateDatabase).Returns(false);
+
+        var separateDb = new Mock<ISharedPersistenceContextProvider>();
+        separateDb.SetupGet(s => s.IsSeparateDatabase).Returns(true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SharedPersistenceResolver.IsSeparateProvider(persistence, sameDb.Object), Is.False);
+            Assert.That(SharedPersistenceResolver.IsSeparateProvider(persistence, separateDb.Object), Is.True);
+        });
     }
 
     private static void AssertAllEndpointsStatus(InternalConnectServerController controller, int expectedStatusCode)

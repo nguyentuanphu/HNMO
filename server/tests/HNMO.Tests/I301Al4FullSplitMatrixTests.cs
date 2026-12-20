@@ -195,8 +195,11 @@ public class I301Al4FullSplitMatrixTests
         var sharedHosted = sharedServices.Where(s => s.ServiceType == typeof(IHostedService)).ToList();
 
         var realmServices = new ServiceCollection();
-        Program.RegisterHostedServerContainers(realmServices, HnmoHostMode.Realm, "http://127.0.0.1:8095");
+        Program.RegisterHostedServerContainers(realmServices, HnmoHostMode.Realm, "http://127.0.0.1:8095", TestHostToken);
         var realmHosted = realmServices.Where(s => s.ServiceType == typeof(IHostedService)).ToList();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            Program.RegisterHostedServerContainers(new ServiceCollection(), HnmoHostMode.Realm, "http://127.0.0.1:8095", null));
 
         Assert.Multiple(() =>
         {
@@ -257,7 +260,7 @@ public class I301Al4FullSplitMatrixTests
                 var roundTrippedShared = new NpgsqlConnectionStringBuilder(
                     ConnectionConfigurator.SharedDatabaseConnectionString(mappedConn, hostSetsPoolSize: false)).Database;
                 Assert.That(roundTrippedShared, Is.EqualTo("hnmo"));
-                Assert.That(ConnectionConfigurator.RequiresPreparedTransactionsPreflight(season, splitSeasonSix: true), Is.True);
+                Assert.That(ConnectionConfigurator.RequiresPreparedTransactionsPreflight(season, splitSeasonSix: true, standaloneSharedHost: true), Is.True);
             }
         });
 
@@ -304,6 +307,127 @@ public class I301Al4FullSplitMatrixTests
         };
         applySeason!.Invoke(null, [adminSetting, typeof(AdminPanelContext)]);
         Assert.That(new NpgsqlConnectionStringBuilder(adminSetting.ConnectionString).Database, Is.EqualTo("hnmo"));
+    }
+
+    /// <summary>
+    /// Verifies AN-2 <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/> vs
+    /// <see cref="ConnectionConfigurator.RequiresPreparedTransactionsPreflight"/> matrix across
+    /// all four seasons, split-S6, and standalone Shared Host flags.
+    /// </summary>
+    /// <param name="season">Season key.</param>
+    /// <param name="splitS6">Whether split Season 6.3 DB is enabled.</param>
+    /// <param name="standaloneSharedHost">Whether standalone Shared Host mode is enabled.</param>
+    /// <param name="expectedSeparate">Expected <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/> result.</param>
+    /// <param name="expectedPreflight">Expected <see cref="ConnectionConfigurator.RequiresPreparedTransactionsPreflight"/> result.</param>
+    [TestCase("s6", false, false, false, false)]
+    [TestCase("s6", true, false, true, true)]
+    [TestCase("s6", false, true, false, false)]
+    [TestCase("s6", true, true, true, true)]
+    [TestCase("s9", false, false, true, false)]
+    [TestCase("s9", false, true, true, true)]
+    [TestCase("arena", false, false, true, false)]
+    [TestCase("arena", false, true, true, true)]
+    [TestCase("classic", false, false, true, false)]
+    [TestCase("classic", false, true, true, true)]
+    public void UsesSeparateSharedDatabaseAndPreflight_MatchesAn2Matrix(
+        string season,
+        bool splitS6,
+        bool standaloneSharedHost,
+        bool expectedSeparate,
+        bool expectedPreflight)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitS6), Is.EqualTo(expectedSeparate));
+            Assert.That(ConnectionConfigurator.RequiresPreparedTransactionsPreflight(season, splitS6, standaloneSharedHost), Is.EqualTo(expectedPreflight));
+        });
+    }
+
+    /// <summary>
+    /// Verifies AN-2 <see cref="SharedCoinRealm.SharedHostRealmId"/> (<c>"shared"</c>), same-DB
+    /// <see cref="SharedPersistenceResolver.IsSeparateProvider"/> skipping 2PC, and topology-aware purge gating.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SharedHostRealmIdAndSameDatabaseSkipTwoPhaseSeparationAndGatePurgeAsync()
+    {
+        var previousOverride = SharedCoinRealm.DefaultRealmOverride;
+        var previousRealmEnv = Environment.GetEnvironmentVariable(SharedCoinRealm.EnvironmentVariableName);
+        var previousHostMode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        var previousSeason = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
+        var previousSplit = Environment.GetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar);
+        try
+        {
+            Environment.SetEnvironmentVariable(SharedCoinRealm.EnvironmentVariableName, null);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, HnmoSeasonInstance.SeasonSix);
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            SharedCoinRealm.DefaultRealmOverride = null;
+            var resolvedFromEnv = SharedCoinRealm.Current;
+
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "allinone");
+            SharedCoinRealm.DefaultRealmOverride = SharedCoinRealm.SharedHostRealmId;
+            var resolvedFromOverride = SharedCoinRealm.Current;
+
+            SharedCoinRealm.DefaultRealmOverride = null;
+            var resolvedS6 = SharedCoinRealm.Current;
+
+            var realmPersistence = new InMemoryPersistenceContextProvider();
+            var sameDbStore = new PostgresSharedAccountStore(
+                "Host=127.0.0.1;Port=5432;Database=hnmo;Username=postgres;Password=admin",
+                NullLoggerFactory.Instance,
+                isSeparateDatabase: false);
+            var separateDbStore = new PostgresSharedAccountStore(
+                "Host=127.0.0.1;Port=5432;Database=hnmo;Username=postgres;Password=admin",
+                NullLoggerFactory.Instance,
+                isSeparateDatabase: true);
+
+            var login = new Mock<ILoginServer>();
+            login.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+            var caller = new Mock<IAdminOperationContext>();
+            caller.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+                .Returns(() => ValueTask.FromResult(new AdminActor("al4-admin", "al4-tester", "panel", [AdminRoles.Administrator])));
+            var executor = new AdminOperationExecutor(
+                caller.Object,
+                Mock.Of<IAdminAuditRepository>(),
+                new AdminWriteSettings { ReadOnly = false },
+                NullLogger<AdminOperationExecutor>.Instance,
+                new AdminAuditSettings());
+            var ops = new AccountWriteOperations(realmPersistence, null, login.Object, executor, null);
+
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, "1");
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "realm");
+            var splitPurgeEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+                await ops.PermanentlyDeleteAccountAsync("alice", CancellationToken.None).ConfigureAwait(false));
+
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, "0");
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            var sharedPurgeEx = Assert.ThrowsAsync<AdminOperationException>(async () =>
+                await ops.PurgeExpiredDeletedAccountsAsync(CancellationToken.None).ConfigureAwait(false));
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(SharedCoinRealm.SharedHostRealmId, Is.EqualTo("shared"));
+                Assert.That(resolvedFromEnv, Is.EqualTo("shared"));
+                Assert.That(resolvedFromOverride, Is.EqualTo("shared"));
+                Assert.That(resolvedS6, Is.EqualTo("s6"));
+
+                Assert.That(sameDbStore.IsSeparateDatabase, Is.False);
+                Assert.That(SharedPersistenceResolver.IsSeparateProvider(realmPersistence, sameDbStore), Is.False, "Same-DB provider must skip 2PC separation.");
+                Assert.That(separateDbStore.IsSeparateDatabase, Is.True);
+                Assert.That(SharedPersistenceResolver.IsSeparateProvider(realmPersistence, separateDbStore), Is.True);
+
+                Assert.That(splitPurgeEx!.Message, Does.Contain("split Season 6.3 database"));
+                Assert.That(sharedPurgeEx!.Message, Does.Contain("standalone Shared Host"));
+            });
+        }
+        finally
+        {
+            SharedCoinRealm.DefaultRealmOverride = previousOverride;
+            Environment.SetEnvironmentVariable(SharedCoinRealm.EnvironmentVariableName, previousRealmEnv);
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, previousHostMode);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, previousSeason);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.SplitSeasonSixDatabaseEnvVar, previousSplit);
+        }
     }
 
     /// <summary>
