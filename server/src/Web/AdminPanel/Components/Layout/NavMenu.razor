@@ -154,6 +154,29 @@
                 }
             }
         </ul>
+        @if (this.IsStandaloneRealmPanel)
+        {
+            <div class="mx-3 my-2 p-2 rounded border border-info bg-dark text-light small" id="nav-shared-host-hint" role="note">
+                @if (this.CurrentSharedHostRedirectHref is { } redirectHref)
+                {
+                    <div class="mb-1 fw-semibold" id="nav-shared-host-route-redirect">
+                        @L("This shared setting is managed on the Shared Host panel.", "Cài đặt dùng chung này được quản lý trên trang Shared Host (Máy chủ dùng chung).")
+                    </div>
+                    <a class="btn btn-sm btn-info w-100" id="nav-shared-host-redirect-link" href="@redirectHref" target="_top">
+                        @L("Open on Shared Host", "Mở trên Shared Host")
+                    </a>
+                }
+                else
+                {
+                    <div class="mb-1">
+                        @L("Shared website & host settings live on the Shared Host panel.", "Cài đặt website & máy chủ dùng chung nằm ở trang Shared Host (Máy chủ dùng chung).")
+                    </div>
+                    <a class="link-info text-decoration-underline" id="nav-shared-host-link" href="@this.SharedHostSettingsHref" target="_top">
+                        @L("Open Shared Host settings", "Mở cài đặt Shared Host")
+                    </a>
+                }
+            </div>
+        }
         @if (!this.IsLimitedMenu)
         {
             <ul class="hn-scope-legend" id="nav-scope-legend" aria-label="@L("What the coloured dots mean", "Ý nghĩa các chấm màu")">

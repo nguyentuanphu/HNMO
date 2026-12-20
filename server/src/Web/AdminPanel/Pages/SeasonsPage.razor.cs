@@ -40,6 +40,8 @@ public partial class SeasonsPage : IDisposable
     private bool _confirmRestart;
     private bool _arenaAutoDisabledNotice;
     private CancellationTokenSource? _pollCts;
+    private string _currentPanel = HnmoSeasonInstance.Current;
+    private HnmoHostMode _hostMode = HnmoHostMode.AllInOne;
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
     [Inject]
@@ -61,6 +63,27 @@ public partial class SeasonsPage : IDisposable
 
     private bool SeasonNineDataAvailable { get; set; } = true;
 
+    private bool IsSharedHostPanel => this._hostMode == HnmoHostMode.Shared;
+
+    private bool IsStandaloneRealmPanel => this._hostMode == HnmoHostMode.Realm;
+
+    private string SharedHostSeasonsUrl
+    {
+        get
+        {
+            var settings = this._settings ?? new HostSettings();
+            var effectiveSettings = settings.StandaloneSharedHostMode
+                ? settings
+                : new HostSettings
+                {
+                    AdminPort = settings.AdminPort,
+                    StandaloneSharedHostMode = true,
+                };
+            var (scheme, host) = this.ResolveSchemeAndHost();
+            return SeasonPanels.SharedHostSettingsUrl(this._currentPanel, effectiveSettings, scheme, host, "seasons");
+        }
+    }
+
     /// <inheritdoc />
     protected override async Task OnInitializedAsync()
     {
@@ -79,6 +102,7 @@ public partial class SeasonsPage : IDisposable
         this._arenaAutoDisabledNotice = this._settings.ArenaAutoDisabledOnLoad
             || HostSettingsStore.HasPendingArenaAutoDisableNotice(this.SettingsService.SettingsFilePath);
         this._initialSettingsSnapshot = CloneSeasonSettingsSnapshot(this._settings);
+        this.ResolveCurrentPanelAndMode();
         this.RefreshPanels();
         if (this.IsHostComputer)
         {
@@ -202,8 +226,81 @@ public partial class SeasonsPage : IDisposable
             return;
         }
 
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._panels = SeasonPanels.ForRequest(this._currentPanel, this._settings, this.Navigation.BaseUri, this.Navigation.Uri);
     }
+
+    private string RealmDatabaseLabel(string season)
+    {
+        var baseDb = string.IsNullOrWhiteSpace(this._settings?.DatabaseName) ? "hnmo" : this._settings.DatabaseName;
+        return HnmoSeasonInstance.ResolveRealmDatabaseName(season, baseDb, standaloneSharedHost: this._settings?.StandaloneSharedHostMode == true);
+    }
+
+    private (string Scheme, string Host) ResolveSchemeAndHost()
+    {
+        if (Uri.TryCreate(this.Navigation.Uri, UriKind.Absolute, out var uri))
+        {
+            return (uri.Scheme, uri.Host);
+        }
+
+        return ("http", "127.0.0.1");
+    }
+
+    private void ResolveCurrentPanelAndMode()
+    {
+        var explicitSeason = this.ServiceProvider.GetService<AdminPanelSeason>()?.Season;
+        var cliOrEnvMode = SafeResolveHostMode();
+        var standalone = this._settings?.StandaloneSharedHostMode == true;
+
+        if (!string.IsNullOrWhiteSpace(explicitSeason))
+        {
+            if (string.Equals(explicitSeason, "shared", StringComparison.OrdinalIgnoreCase))
+            {
+                this._currentPanel = "shared";
+                this._hostMode = HnmoHostMode.Shared;
+                return;
+            }
+
+            this._currentPanel = explicitSeason;
+            this._hostMode = cliOrEnvMode == HnmoHostMode.Realm || standalone
+                ? HnmoHostMode.Realm
+                : HnmoHostMode.AllInOne;
+            return;
+        }
+
+        if (cliOrEnvMode == HnmoHostMode.Shared)
+        {
+            this._currentPanel = "shared";
+            this._hostMode = HnmoHostMode.Shared;
+            return;
+        }
+
+        this._currentPanel = HnmoSeasonInstance.Current;
+        this._hostMode = cliOrEnvMode == HnmoHostMode.Realm || standalone
+            ? HnmoHostMode.Realm
+            : HnmoHostMode.AllInOne;
+    }
+
+    private static HnmoHostMode SafeResolveHostMode()
+    {
+        try
+        {
+            return HnmoHostModeParser.Resolve(Environment.GetCommandLineArgs());
+        }
+        catch (ArgumentException)
+        {
+            return HnmoHostMode.AllInOne;
+        }
+    }
+
+    private static string FormatRealmDisplayName(string season) => season.Trim().ToLowerInvariant() switch
+    {
+        "shared" => L("Shared Host", "Máy chủ dùng chung"),
+        HnmoSeasonInstance.SeasonSix => "Season 6.3",
+        HnmoSeasonInstance.SeasonNine => "Season 9",
+        HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic 0.97d",
+        _ => season.ToUpperInvariant(),
+    };
 
     private async Task SaveAsync()
     {
@@ -312,6 +409,11 @@ public partial class SeasonsPage : IDisposable
 
     private async Task RestartRealmAsync(string season)
     {
+        if (string.Equals(season, "shared", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         if (!this.IsHostComputer
             || !int.TryParse(Environment.GetEnvironmentVariable(HostSettingsStore.LauncherWebPortVariableName), out var launcherPort)
             || launcherPort is < 1 or > 65535)
@@ -350,35 +452,37 @@ public partial class SeasonsPage : IDisposable
                 }
             }
 
+            var displayName = FormatRealmDisplayName(season);
             if (!resp.IsSuccessStatusCode || string.Equals(opState, "failed", StringComparison.OrdinalIgnoreCase))
             {
                 this._statusMessage = null;
-                this._errors.Add(TryExtractLauncherError(text) ?? opError ?? (isVi ? $"Khởi động lại {season.ToUpperInvariant()} thất bại." : $"Failed restarting {season.ToUpperInvariant()}."));
+                this._errors.Add(TryExtractLauncherError(text) ?? opError ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Failed restarting {displayName}."));
             }
             else if ((resp.StatusCode == System.Net.HttpStatusCode.Accepted || string.Equals(opState, "accepted", StringComparison.OrdinalIgnoreCase))
                 && !string.IsNullOrEmpty(opId))
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đang khởi động lại {season.ToUpperInvariant()} (các realm khác vẫn chạy bình thường)."
-                    : $"Restarting {season.ToUpperInvariant()} (other running realms stay up).";
+                    ? $"Đang khởi động lại {displayName} (các realm khác vẫn chạy bình thường)."
+                    : $"Restarting {displayName} (other running realms stay up).";
                 _ = this.PollRealmOperationAsync(launcherPort, season, opId, isVi);
             }
             else
             {
                 this._errors.Clear();
                 this._statusMessage = isVi
-                    ? $"Đã khởi động lại {season.ToUpperInvariant()}."
-                    : $"{season.ToUpperInvariant()} restarted.";
+                    ? $"Đã khởi động lại {displayName}."
+                    : $"{displayName} restarted.";
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
             var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            var displayName = FormatRealmDisplayName(season);
             this._statusMessage = null;
             this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()} ({ex.Message})."
-                : $"Could not reach launcher to restart {season.ToUpperInvariant()} ({ex.Message}).");
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName} ({ex.Message})."
+                : $"Could not reach launcher to restart {displayName} ({ex.Message}).");
         }
 
         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
@@ -410,11 +514,12 @@ public partial class SeasonsPage : IDisposable
                 using var doc = JsonDocument.Parse(opText);
                 var st = (doc.RootElement.TryGetProperty("state", out var stEl) ? stEl.GetString() : null)
                     ?? (doc.RootElement.TryGetProperty("status", out var statusEl) ? statusEl.GetString() : null);
+                var displayName = FormatRealmDisplayName(season);
                 if (string.Equals(st, "done", StringComparison.OrdinalIgnoreCase))
                 {
                     await this.InvokeAsync(async () =>
                     {
-                        this._statusMessage = isVi ? $"Đã khởi động lại {season.ToUpperInvariant()}." : $"{season.ToUpperInvariant()} restarted.";
+                        this._statusMessage = isVi ? $"Đã khởi động lại {displayName}." : $"{displayName} restarted.";
                         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                         this.StateHasChanged();
                     }).ConfigureAwait(false);
@@ -428,7 +533,7 @@ public partial class SeasonsPage : IDisposable
                     await this.InvokeAsync(async () =>
                     {
                         this._statusMessage = null;
-                        this._errors.Add(err ?? (isVi ? $"Khởi động lại {season.ToUpperInvariant()} thất bại." : $"Failed restarting {season.ToUpperInvariant()}."));
+                        this._errors.Add(err ?? (isVi ? $"Khởi động lại {displayName} thất bại." : $"Failed restarting {displayName}."));
                         await this.FetchRealmStatusesAsync().ConfigureAwait(true);
                         this.StateHasChanged();
                     }).ConfigureAwait(false);
@@ -438,10 +543,11 @@ public partial class SeasonsPage : IDisposable
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
+            var displayName = FormatRealmDisplayName(season);
             this._statusMessage = null;
             this._errors.Add(isVi
-                ? $"Không kết nối được trình khởi chạy để khởi động lại {season.ToUpperInvariant()}."
-                : $"Could not reach launcher to restart {season.ToUpperInvariant()}.");
+                ? $"Không kết nối được trình khởi chạy để khởi động lại {displayName}."
+                : $"Could not reach launcher to restart {displayName}.");
         }
     }
 
@@ -517,7 +623,7 @@ public partial class SeasonsPage : IDisposable
             {
                 var season = item.TryGetProperty("season", out var sEl) ? sEl.GetString() : null;
                 var state = item.TryGetProperty("state", out var stEl) ? stEl.GetString() : null;
-                if (string.IsNullOrEmpty(season) || string.IsNullOrEmpty(state))
+                if (string.IsNullOrEmpty(season) || string.IsNullOrEmpty(state) || string.Equals(season, "shared", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }

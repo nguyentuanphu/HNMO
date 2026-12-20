@@ -79,24 +79,62 @@
     <div class="alert alert-warning" id="seasons-host-only" role="alert">@Resources.SeasonsHostOnly</div>
 }
 
+@if (this.IsStandaloneRealmPanel)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" id="seasons-shared-host-hint" role="note">
+        <span>@L("Realm panel — host & shared settings are managed on the Shared Host panel.", "Trang quản trị cụm — cài đặt máy chủ và dùng chung được quản lý trên trang Shared Host (Máy chủ dùng chung).")</span>
+        <a class="btn btn-sm btn-outline-primary" id="seasons-shared-host-link" href="@this.SharedHostSeasonsUrl" target="_top">
+            @L("Open Shared Host", "Mở Shared Host")
+        </a>
+    </div>
+}
+
 @if (this._settings is { } settings)
 {
+    var sharedPanel = this._panels.FirstOrDefault(p => string.Equals(p.Season, "shared", StringComparison.OrdinalIgnoreCase));
     var s6Panel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonSix);
     var s9Panel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonNine);
     var arenaPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Arena);
     var classicPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Classic);
+
+    @if (sharedPanel is not null)
+    {
+        var sharedDb = string.IsNullOrWhiteSpace(settings.SharedHostDatabaseName) ? settings.DatabaseName : settings.SharedHostDatabaseName;
+        <section class="card border-info mb-3" id="season-card-shared">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <strong>@L("Shared Host", "Máy chủ dùng chung")</strong>
+                <span class="badge @(sharedPanel.IsCurrent ? "text-bg-primary" : "text-bg-success")" id="season-shared-status">
+                    @(sharedPanel.IsCurrent ? Resources.SeasonYouAreHere : L("Active", "Đang chạy"))
+                </span>
+            </div>
+            <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <p class="mb-1">@L("0-season Shared Host: owns ConnectServer, shared accounts, coins, website, and host settings across all realms.", "Máy chủ dùng chung 0 mùa: vận hành ConnectServer, tài khoản dùng chung, xu, website và cài đặt máy chủ cho mọi cụm.")</p>
+                    <p class="small font-monospace text-muted mb-0" id="season-shared-db">@this.FormatPorts(settings.ConnectServerPort, settings.GetPrimaryAdminPort()) · DB: @sharedDb</p>
+                </div>
+                @if (sharedPanel.Url is { } sharedUrl)
+                {
+                    <a class="btn btn-sm btn-outline-primary" id="season-shared-open" href="@(sharedPanel.IsCurrent ? "#season-card-shared" : sharedUrl)" target="_top">@Resources.SeasonsOpenPanel</a>
+                }
+            </div>
+        </section>
+    }
 
     <div class="row g-3 mb-4">
         <div class="col-12 col-md-6 col-xl-3">
             <section class="card h-100 @(settings.SeasonSixEnabled ? "border-primary" : string.Empty)" id="season-card-s6">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.SeasonSixButton</strong>
-                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s6-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOff)</span>
+                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s6-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? (settings.StandaloneSharedHostMode ? Resources.SeasonsStatusOn : Resources.SeasonsPrimaryBadge) : Resources.SeasonsStatusOff)</span>
                 </div>
                 <div class="card-body d-flex flex-column gap-2">
                     <p class="mb-1">@Resources.SeasonSixButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.SeasonSixRealmRule</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort, settings.AdminPort)</p>
+                    @if (settings.StandaloneSharedHostMode)
+                    {
+                        <p class="small text-muted font-monospace mb-1" id="season-s6-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonSix)</p>
+                    }
                     <div class="form-check form-switch mb-2">
                         <input id="season-six-enabled"
                                type="checkbox"
@@ -138,6 +176,10 @@
                     <p class="mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.SeasonNineButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 100, settings.AdminPort + 1)</p>
+                    @if (settings.StandaloneSharedHostMode)
+                    {
+                        <p class="small text-muted font-monospace mb-1" id="season-s9-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.SeasonNine)</p>
+                    }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9ErrLive) && !string.IsNullOrWhiteSpace(s9ErrLive.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-s9-error">@s9ErrLive.LastError</div>
@@ -198,6 +240,10 @@
                     <p class="mb-1">@Resources.ArenaButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.ArenaEnabledHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + 200, settings.AdminPort + 2)</p>
+                    @if (settings.StandaloneSharedHostMode)
+                    {
+                        <p class="small text-muted font-monospace mb-1" id="season-arena-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.Arena)</p>
+                    }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaErrLive) && !string.IsNullOrWhiteSpace(arenaErrLive.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-arena-error">@arenaErrLive.LastError</div>
@@ -243,6 +289,10 @@
                     <p class="mb-1">@Resources.ClassicButtonHint</p>
                     <p class="small text-muted mb-1">@Resources.ClassicButtonHint</p>
                     <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset, settings.AdminPort + 3)</p>
+                    @if (settings.StandaloneSharedHostMode)
+                    {
+                        <p class="small text-muted font-monospace mb-1" id="season-classic-db">DB: @this.RealmDatabaseLabel(HnmoSeasonInstance.Classic)</p>
+                    }
                     @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicErrLive) && !string.IsNullOrWhiteSpace(classicErrLive.LastError))
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-classic-error">@classicErrLive.LastError</div>

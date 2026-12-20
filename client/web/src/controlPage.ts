@@ -10,6 +10,8 @@ interface ControlStatus {
   gameServerDownReason?: string;
   webGame?: boolean;
   adminPanel?: boolean;
+  standaloneSharedHostMode?: boolean;
+  hostMode?: string;
   realmStatuses?: RealmStatusEntry[];
   gameUrl?: string;
   adminUrl?: string;
@@ -457,6 +459,7 @@ const dynamicCopy: Record<string, [string, string]> = {
   cfgSetupGameAddressRefresh: ['Address refresh (sec, optional)', 'Chu kỳ tra lại địa chỉ (giây, tùy chọn)'],
   haInvalidGameAddress: ['Game address must be empty, "public", a DNS name, or an IPv4 address.', 'Địa chỉ game phải để trống, "public", tên miền hoặc IPv4.'],
   haInvalidGameAddressRefresh: ['Address refresh interval must be 0 or between 30 and 86400 seconds.', 'Chu kỳ tra lại địa chỉ phải là 0 hoặc từ 30 đến 86400 giây.'],
+  sharedHost: ['Shared Host', 'Máy chủ dùng chung'],
 };
 
 const locales: Locale[] = ['en', 'vi'];
@@ -600,12 +603,41 @@ class ApiError extends Error {
   }
 }
 
+function isSharedHostId(season: string | null | undefined): boolean {
+  return String(season ?? '').trim().toLowerCase() === 'shared';
+}
+
+function realmDisplayName(season: string, explicitName?: string): string {
+  const key = String(season ?? '').trim().toLowerCase();
+  if (key === 'shared') return copy('sharedHost');
+  if (explicitName && explicitName.trim().toLowerCase() !== key) return explicitName;
+  const labels: Record<string, string> = {
+    s6: 'Season 6.3',
+    s9: 'Season 9',
+    arena: 'Arena',
+    classic: 'Classic 0.97d',
+  };
+  return labels[key] ?? explicitName ?? season;
+}
+
 /** The realms a backup holds, in the host's words (i273). */
 function backupRealmsText(databases: string[] | null | undefined): string {
   if (databases == null) return copy('backupRealmsUnknown');
   if (databases.length === 0) return copy('backupRealmsNone');
-  const names: Record<string, string> = { hnmo: 'Season 6.3', hnmo_s9: 'Season 9', hnmo_arena: 'Arena', hnmo_classic: 'Classic 0.97d', classic: 'Classic 0.97d' };
-  return copy('backupRealms', { list: databases.map((db) => names[db] ?? db).join(', ') });
+  const hasSplitS6 = databases.some((db) => db.trim().toLowerCase() === 'hnmo_s6');
+  const hostMode = (currentStatus?.hostMode || '').trim().toLowerCase();
+  const isSplitMode = hasSplitS6 || Boolean(currentStatus?.standaloneSharedHostMode) || hostMode === 'shared' || hostMode === 'realm';
+  const mapDb = (rawDb: string): string => {
+    const key = rawDb.trim().toLowerCase();
+    if (key === 'shared' || key === 'hnmo_shared') return copy('sharedHost');
+    if (key === 'hnmo') return isSplitMode ? copy('sharedHost') : 'Season 6.3';
+    if (key === 'hnmo_s6' || key === 's6') return 'Season 6.3';
+    if (key === 'hnmo_s9' || key === 's9') return 'Season 9';
+    if (key === 'hnmo_arena' || key === 'arena') return 'Arena';
+    if (key === 'hnmo_classic' || key === 'classic') return 'Classic 0.97d';
+    return rawDb;
+  };
+  return copy('backupRealms', { list: databases.map(mapDb).join(', ') });
 }
 
 async function pollOperationAndReport(
@@ -710,7 +742,8 @@ function renderRealms(realms: RealmStatusEntry[]): void {
     dot.style.marginRight = '8px';
     left.appendChild(dot);
     const title = document.createElement('strong');
-    title.textContent = r.name || r.season;
+    const displayName = realmDisplayName(r.season, r.name);
+    title.textContent = displayName;
     left.appendChild(title);
     const stateText = document.createElement('span');
     stateText.className = 'muted';
@@ -728,13 +761,13 @@ function renderRealms(realms: RealmStatusEntry[]): void {
     left.appendChild(stateText);
     row.appendChild(left);
 
-    if (r.enabled) {
+    if (r.enabled && !isSharedHostId(r.season)) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = restartLabel;
       btn.onclick = async () => {
         btn.disabled = true;
-        const realmName = r.name || r.season;
+        const realmName = displayName;
         try {
           const res = await api<ControlOperationResult>(`/api/control/realms/${encodeURIComponent(r.season)}/restart`, 'POST');
           await pollOperationAndReport(

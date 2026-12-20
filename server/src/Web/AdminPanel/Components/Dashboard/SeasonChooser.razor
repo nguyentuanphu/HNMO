@@ -1,4 +1,5 @@
-@* The home page's big buttons (seasons plan, step 2): Season 6.3 and Season 9 side by side, plus the shared settings. *@
+@* The home page's big buttons (seasons plan, step 2): Shared Host (when split), Season 6.3, Season 9, Arena, and Classic. *@
+@using System.Globalization
 @using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Services
@@ -13,9 +14,9 @@
     <div class="season-chooser-grid">
         @foreach (var panel in this._panels)
         {
-            var title = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton, HnmoSeasonInstance.Arena => Resources.ArenaButton, HnmoSeasonInstance.Classic => Resources.ClassicButton, _ => Resources.SeasonSixButton };
-            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => Resources.ClassicButtonHint, _ => Resources.SeasonSixButtonHint };
-            var offHint = panel.Season switch { HnmoSeasonInstance.Arena => Resources.ArenaOff, HnmoSeasonInstance.Classic => Resources.ClassicOff, _ => Resources.SeasonNineOff };
+            var title = TitleOf(panel.Season);
+            var hint = HintOf(panel.Season);
+            var offHint = OffHint(panel.Season);
             if (panel.Url is null)
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">
@@ -35,29 +36,78 @@
                 </a>
             }
         }
-        <a class="season-button season-shared" id="season-button-shared" href="@SeasonPanels.SharedSettingsUrl(this._panels)">
-            <span class="season-button-name">@Resources.SharedSettingsButton</span>
-            <span class="season-button-hint">@Resources.SharedSettingsButtonHint</span>
-        </a>
+        @if (!this._hasSharedPanel)
+        {
+            <a class="season-button season-shared" id="season-button-shared" href="@SeasonPanels.SharedSettingsUrl(this._panels)">
+                <span class="season-button-name">@Resources.SharedSettingsButton</span>
+                <span class="season-button-hint">@Resources.SharedSettingsButtonHint</span>
+            </a>
+        }
     </div>
 </section>
 
 @code {
     private IReadOnlyList<SeasonPanel> _panels = [];
+    private bool _hasSharedPanel;
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+
+    private static string TitleOf(string season) => season switch
+    {
+        "shared" => L("Shared Host", "Máy chủ dùng chung"),
+        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+        HnmoSeasonInstance.Arena => Resources.ArenaButton,
+        HnmoSeasonInstance.Classic => Resources.ClassicButton,
+        _ => Resources.SeasonSixButton,
+    };
+
+    private static string HintOf(string season) => season switch
+    {
+        "shared" => L(
+            "Shared services across all realms: accounts, coins, website, news, bans, admin users and host settings.",
+            "Dịch vụ dùng chung cho mọi cụm: tài khoản, xu, website, tin tức, khóa/cấm, quản trị viên và cài đặt máy chủ."),
+        HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint,
+        HnmoSeasonInstance.Arena => Resources.ArenaButtonHint,
+        HnmoSeasonInstance.Classic => Resources.ClassicButtonHint,
+        _ => Resources.SeasonSixButtonHint,
+    };
 
     private static string OffHint(string season) => season switch
     {
         HnmoSeasonInstance.Arena => Resources.ArenaOff,
-        HnmoSeasonInstance.SeasonSix => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-            ? "Đang tắt. Bật trong Các Season & Thế giới."
-            : "Off. Switch it on in Seasons settings.",
+        HnmoSeasonInstance.Classic => Resources.ClassicOff,
+        HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
         _ => Resources.SeasonNineOff,
     };
+
+    private static string ResolveCurrentPanel(IServiceProvider services)
+    {
+        if (services.GetService(typeof(AdminPanelSeason)) is AdminPanelSeason explicitSeason
+            && !string.IsNullOrWhiteSpace(explicitSeason.Season))
+        {
+            return string.Equals(explicitSeason.Season, "shared", StringComparison.OrdinalIgnoreCase)
+                ? "shared"
+                : explicitSeason.Season;
+        }
+
+        try
+        {
+            if (HnmoHostModeParser.Resolve(Environment.GetCommandLineArgs()) == HnmoHostMode.Shared)
+            {
+                return "shared";
+            }
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        return HnmoSeasonInstance.Current;
+    }
 
     /// <inheritdoc />
     protected override void OnInitialized()
     {
-        var uri = new Uri(this.Navigation.Uri);
         // Host settings may be missing (a panel without the host's settings service, e.g. in tests): the defaults then.
         HostSettings settings;
         try
@@ -70,6 +120,8 @@
         }
 
         // Through the website's admin path or a reverse-proxied domain, the panels stay under the domain; on the host computer, on their ports.
-        this._panels = SeasonPanels.ForRequest(HnmoSeasonInstance.Current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        var current = ResolveCurrentPanel(this.Services);
+        this._panels = SeasonPanels.ForRequest(current, settings, this.Navigation.BaseUri, this.Navigation.Uri);
+        this._hasSharedPanel = this._panels.Any(p => string.Equals(p.Season, "shared", StringComparison.OrdinalIgnoreCase));
     }
 }

@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Components.Layout;
 using System.Globalization;
 using System.Threading;
 using HNMO.GameLogic;
+using HNMO.Interfaces;
 using HNMO.Network.Analyzer;
 using HNMO.Persistence;
 using HNMO.Persistence.Initialization.Updates;
@@ -41,6 +42,10 @@ public partial class NavMenu : IDisposable
 
     private AdminNavigationPreferences? _prefs;
 
+    private HostSettings _hostSettings = new();
+
+    private HnmoHostMode _hostMode = HnmoHostMode.AllInOne;
+
     private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
 
     private string _brandInitial = "H";
@@ -50,6 +55,37 @@ public partial class NavMenu : IDisposable
     private const string SystemGroupId = "system";
 
     private const string DashboardGroupId = "dashboard";
+
+    private static readonly HashSet<string> SharedHostAllowedGroups = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "dashboard",
+        "profile",
+        "shared",
+        "system",
+        "help",
+    };
+
+    private static readonly HashSet<string> SharedHostHiddenDashboardRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "logged-in",
+        "economy-dashboard",
+    };
+
+    private static readonly HashSet<string> SharedHostHiddenSystemRoutes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "maintenance-tools",
+        "state-retention",
+        "connection-limits",
+        "login-limits",
+        "test-tools",
+        "import-server",
+        "plugins",
+        "setup",
+        "network-analyzer",
+        "config-captions",
+        "create-game-server",
+        "create-connect-server",
+    };
 
     /// <summary>
     /// The pages which work before the game configuration is loaded or set up (no database yet).
@@ -95,10 +131,22 @@ public partial class NavMenu : IDisposable
     }
 
     /// <summary>Gets a value indicating whether only the Setup link and the pages without a database are shown.</summary>
-    private bool IsLimitedMenu => this._isLoadingConfig || this._onlyShowSetup;
+    private bool IsLimitedMenu => !this.IsSharedHostMode && (this._isLoadingConfig || this._onlyShowSetup);
+
+    private bool IsSharedHostMode => this._hostMode == HnmoHostMode.Shared;
+
+    private bool IsStandaloneRealmPanel => this._hostMode == HnmoHostMode.Realm;
+
+    private string SharedHostSettingsHref => this.BuildSharedHostSettingsUrl("accounts");
+
+    private string? CurrentSharedHostRedirectHref =>
+        this.IsStandaloneRealmPanel && SeasonPanels.IsSharedHostSettingsRoute(this.CurrentPath)
+            ? this.BuildSharedHostSettingsUrl(this.CurrentPath)
+            : null;
 
     /// <summary>Gets a value indicating whether the generic data editors are linked (Administrator, configuration loaded).</summary>
-    private bool ShowsRawEditors => !this.IsLimitedMenu
+    private bool ShowsRawEditors => !this.IsSharedHostMode
+        && !this.IsLimitedMenu
         && this.GameConfigurationId is not null
         && this._allowedPolicies.Contains(AdminPolicies.Administrator);
 
@@ -143,6 +191,33 @@ public partial class NavMenu : IDisposable
     private bool IsVisible(AdminNavEntry entry)
     {
         if (!AdminNavAccess.IsVisible(entry, this._allowedPolicies, this.IsNetworkAnalyzerAvailable, this.Season, this._featureGate))
+        {
+            return false;
+        }
+
+        if (this.IsSharedHostMode)
+        {
+            if (!SharedHostAllowedGroups.Contains(entry.GroupId))
+            {
+                return false;
+            }
+
+            if (string.Equals(entry.GroupId, DashboardGroupId, StringComparison.OrdinalIgnoreCase)
+                && SharedHostHiddenDashboardRoutes.Contains(entry.Route))
+            {
+                return false;
+            }
+
+            if (string.Equals(entry.GroupId, SystemGroupId, StringComparison.OrdinalIgnoreCase)
+                && SharedHostHiddenSystemRoutes.Contains(entry.Route))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        if (this.IsStandaloneRealmPanel && SeasonPanels.IsSharedHostSettingsRoute(entry.Route))
         {
             return false;
         }
@@ -193,10 +268,12 @@ public partial class NavMenu : IDisposable
 
     /// <summary>Gets the legend under the menu: shared, this season, and the one-season badges of the shown pages.</summary>
     private IReadOnlyList<AdminNavScopeBadge> LegendBadges =>
-        new[] { AdminNavScopeBadge.Shared, AdminNavScopeBadge.ThisSeason }
-            .Concat(AdminNavCatalog.Entries.Where(this.IsVisible).Select(AdminNavScopeBadge.For))
-            .DistinctBy(b => b.Kind)
-            .ToList();
+        this.IsSharedHostMode
+            ? [AdminNavScopeBadge.Shared]
+            : new[] { AdminNavScopeBadge.Shared, AdminNavScopeBadge.ThisSeason }
+                .Concat(AdminNavCatalog.Entries.Where(this.IsVisible).Select(AdminNavScopeBadge.For))
+                .DistinctBy(b => b.Kind)
+                .ToList();
 
     /// <summary>Gets the season of this panel; pages for other seasons only are left out or marked.</summary>
     private string Season { get; set; } = HNMO.Interfaces.HnmoSeasonInstance.Current;
@@ -230,21 +307,31 @@ public partial class NavMenu : IDisposable
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this._featureGate = this.ServiceProvider.GetService<IHubFeatureGate>() ?? HubFeatureGate.Default;
-        this.Season = AdminPanelSeason.Of(this.ServiceProvider);
+        this._hostSettings = this.LoadHostSettingsSafe();
+        this.ResolveSeasonAndHostMode();
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
         this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.ServiceProvider).ConfigureAwait(false);
         this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
+
+        if (this.IsSharedHostMode)
+        {
+            this._onlyShowSetup = false;
+            this._isLoadingConfig = false;
+        }
 
         await base.OnInitializedAsync().ConfigureAwait(false);
         this._featureGate.FeatureAvailabilityChanged += this.OnFeatureAvailabilityChanged;
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled += this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged += this.OnLocationChanged;
-        _ = Task.Run(async () =>
+        if (!this.IsSharedHostMode)
         {
-            await this.LoadGameConfigurationAsync().ConfigureAwait(false);
-            await this.CheckForUpdatesAsync().ConfigureAwait(false);
-        });
+            _ = Task.Run(async () =>
+            {
+                await this.LoadGameConfigurationAsync().ConfigureAwait(false);
+                await this.CheckForUpdatesAsync().ConfigureAwait(false);
+            });
+        }
     }
 
     /// <summary>
@@ -280,6 +367,17 @@ public partial class NavMenu : IDisposable
 
     private async Task LoadGameConfigurationAsync()
     {
+        if (this.IsSharedHostMode)
+        {
+            await this.RenderIfAliveAsync(() =>
+            {
+                this.GameConfigurationId = null;
+                this._onlyShowSetup = false;
+                this._isLoadingConfig = false;
+            }).ConfigureAwait(false);
+            return;
+        }
+
         if (this.GameConfigurationId is not null
             || this._isDisposed
             || Interlocked.CompareExchange(ref this._isLoadingConfigInProgress, 1, 0) != 0)
@@ -406,5 +504,83 @@ public partial class NavMenu : IDisposable
         {
             _ = this.InvokeAsync(this.StateHasChanged);
         }
+    }
+
+    private HostSettings LoadHostSettingsSafe()
+    {
+        try
+        {
+            return (this.ServiceProvider.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load() ?? new HostSettings();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return new HostSettings();
+        }
+    }
+
+    private static HnmoHostMode SafeResolveHostMode()
+    {
+        try
+        {
+            return HnmoHostModeParser.Resolve(Environment.GetCommandLineArgs());
+        }
+        catch (ArgumentException)
+        {
+            return HnmoHostMode.AllInOne;
+        }
+    }
+
+    private void ResolveSeasonAndHostMode()
+    {
+        var explicitSeason = this.ServiceProvider.GetService<AdminPanelSeason>()?.Season;
+        var cliOrEnvMode = SafeResolveHostMode();
+        if (!string.IsNullOrWhiteSpace(explicitSeason))
+        {
+            if (string.Equals(explicitSeason, "shared", StringComparison.OrdinalIgnoreCase))
+            {
+                this.Season = "shared";
+                this._hostMode = HnmoHostMode.Shared;
+                return;
+            }
+
+            this.Season = explicitSeason;
+            this._hostMode = cliOrEnvMode == HnmoHostMode.Realm || this._hostSettings.StandaloneSharedHostMode
+                ? HnmoHostMode.Realm
+                : HnmoHostMode.AllInOne;
+            return;
+        }
+
+        if (cliOrEnvMode == HnmoHostMode.Shared)
+        {
+            this.Season = "shared";
+            this._hostMode = HnmoHostMode.Shared;
+            return;
+        }
+
+        this.Season = HnmoSeasonInstance.Current;
+        this._hostMode = cliOrEnvMode == HnmoHostMode.Realm || this._hostSettings.StandaloneSharedHostMode
+            ? HnmoHostMode.Realm
+            : HnmoHostMode.AllInOne;
+    }
+
+    private string BuildSharedHostSettingsUrl(string relativeRoute)
+    {
+        var scheme = "http";
+        var host = "127.0.0.1";
+        if (Uri.TryCreate(this.NavigationManager.Uri, UriKind.Absolute, out var uri))
+        {
+            scheme = uri.Scheme;
+            host = uri.Host;
+        }
+
+        var settings = this._hostSettings.StandaloneSharedHostMode
+            ? this._hostSettings
+            : new HostSettings
+            {
+                AdminPort = this._hostSettings.AdminPort,
+                StandaloneSharedHostMode = true,
+            };
+
+        return SeasonPanels.SharedHostSettingsUrl(this.Season, settings, scheme, host, relativeRoute);
     }
 }

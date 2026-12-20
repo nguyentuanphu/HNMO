@@ -2,8 +2,10 @@
 @page "/login"
 @layout HNMO.Web.AdminPanel.Components.Layout.LoginLayout
 @attribute [AllowAnonymous]
+@using HNMO.Interfaces
 @using HNMO.Web.AdminPanel.Properties
 @using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Services
 
 <AdminPageTitle>@Resources.Login</AdminPageTitle>
 <PageHelp Text="@HelpResources.PageHelpTextLogin" />
@@ -38,8 +40,25 @@
         else if (this._step == LoginStep.Password)
         {
             var isVi = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+            var (isSharedHost, isRealmPanel, isLegacySecondary, realmLabel) = this.ResolveLoginPanelContext();
             <h2 class="h5 card-title mb-3">@Resources.Login</h2>
-            @if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            @if (isSharedHost)
+            {
+                <div class="alert alert-info py-2 small" id="shared-host-login-note">
+                    @(isVi
+                        ? "Trang quản trị Máy chủ dùng chung (Shared Host) — quản lý tài khoản dùng chung, website và cài đặt máy chủ cho mọi cụm."
+                        : "Shared Host admin panel — manages shared accounts, website, and host settings across all realms.")
+                </div>
+            }
+            else if (isRealmPanel)
+            {
+                <div class="alert alert-info py-2 small" id="secondary-login-note">
+                    @(isVi
+                        ? $"Trang quản trị cụm ({realmLabel}) — đăng nhập bằng chính tài khoản Máy chủ dùng chung (Shared Host)."
+                        : $"Realm admin panel ({realmLabel}) — sign in with your Shared Host account.")
+                </div>
+            }
+            else if (isLegacySecondary)
             {
                 <div class="alert alert-info py-2 small" id="secondary-login-note">
                     @(isVi
@@ -113,3 +132,47 @@
         }
     </div>
 </div>
+
+@code {
+    private (bool IsSharedHost, bool IsRealmPanel, bool IsLegacySecondary, string RealmLabel) ResolveLoginPanelContext()
+    {
+        var explicitSeason = this.ServiceProvider?.GetService(typeof(AdminPanelSeason)) as AdminPanelSeason;
+        HostSettings? settings = null;
+        try
+        {
+            settings = (this.ServiceProvider?.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
+
+        var cliOrEnvMode = HnmoHostMode.AllInOne;
+        try
+        {
+            cliOrEnvMode = HnmoHostModeParser.Resolve(Environment.GetCommandLineArgs());
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        var isSharedHost = string.Equals(explicitSeason?.Season, "shared", StringComparison.OrdinalIgnoreCase)
+            || (explicitSeason is null && cliOrEnvMode == HnmoHostMode.Shared);
+        var currentSeason = !string.IsNullOrWhiteSpace(explicitSeason?.Season) && !isSharedHost
+            ? explicitSeason.Season
+            : HnmoSeasonInstance.Current;
+        var isRealmPanel = !isSharedHost && (cliOrEnvMode == HnmoHostMode.Realm || settings?.StandaloneSharedHostMode == true);
+        var isLegacySecondary = !isSharedHost
+            && !isRealmPanel
+            && !string.Equals(currentSeason, HnmoSeasonInstance.SeasonSix, StringComparison.OrdinalIgnoreCase);
+
+        var realmLabel = currentSeason.Trim().ToLowerInvariant() switch
+        {
+            HnmoSeasonInstance.SeasonNine => "Season 9",
+            HnmoSeasonInstance.Arena => "Arena",
+            HnmoSeasonInstance.Classic => "Classic 0.97d",
+            _ => "Season 6.3",
+        };
+
+        return (isSharedHost, isRealmPanel, isLegacySecondary, realmLabel);
+    }
+}

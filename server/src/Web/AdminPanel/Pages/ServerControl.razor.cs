@@ -138,6 +138,11 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private bool IsRealmStartDisabledByHubLimit(RealmStatusDto realm)
     {
+        if (IsSharedHostId(realm.Season))
+        {
+            return true;
+        }
+
         if (this.IsHubLinked())
         {
             return false;
@@ -154,7 +159,8 @@ public partial class ServerControl : ComponentBase, IDisposable
         }
 
         var activeCount = this.GetRealms().Count(r =>
-            r.Running || r.State is "ready" or "starting" or "restarting");
+            !IsSharedHostId(r.Season)
+            && (r.Running || r.State is "ready" or "starting" or "restarting"));
         return activeCount >= SeasonAdmissionRules.UnlinkedMaxSeasons;
     }
 
@@ -167,18 +173,35 @@ public partial class ServerControl : ComponentBase, IDisposable
     {
         if (this._status?.RealmStatuses is { Count: > 0 } realms)
         {
-            return realms;
+            return realms.Where(r => !IsSharedHostId(r.Season)).ToList();
         }
 
+        HostSettings? hostSettings = null;
+        try
+        {
+            hostSettings = (this.Services?.GetService(typeof(IHostSettingsService)) as IHostSettingsService)?.Load();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+        }
+
+        var s6Enabled = hostSettings?.SeasonSixEnabled ?? true;
+        var s6Running = this._status?.GameServer ?? false;
+        var s6State = !s6Enabled ? "off" : (s6Running ? "ready" : "stopped");
         var fallback = new List<RealmStatusDto>
         {
-            new("s6", "Season 6.3", true, this._status?.GameServer ?? false, this._status?.WebGame ?? false,
-                (this._status?.GameServer ?? false) ? "ready" : "stopped", null, false, this._status?.GameServerDownReason, this._status?.WebGameReason, null),
+            new("s6", "Season 6.3", s6Enabled, s6Enabled && s6Running, s6Enabled && (this._status?.WebGame ?? false),
+                s6State, null, false, this._status?.GameServerDownReason, this._status?.WebGameReason, null),
         };
         if (this._status?.SecondaryServers is { Count: > 0 } secondaries)
         {
             foreach (var sec in secondaries)
             {
+                if (IsSharedHostId(sec.Season))
+                {
+                    continue;
+                }
+
                 var state = !sec.Enabled ? "off" : (sec.Running ? "ready" : "stopped");
                 fallback.Add(new(sec.Season, sec.Name, sec.Enabled, sec.Running, sec.Running, state, null, false, sec.DownReason, null, null));
             }
@@ -246,17 +269,23 @@ public partial class ServerControl : ComponentBase, IDisposable
 
     private async Task RealmActionAsync(string season, string action)
     {
+        if (IsSharedHostId(season))
+        {
+            return;
+        }
+
+        var displayName = RealmDisplayName(season);
         var label = action switch
         {
-            "start" => L($"Starting {season}…", $"Đang bật {season}…"),
-            "stop" => L($"Stopping {season}…", $"Đang tắt {season}…"),
-            _ => L($"Restarting {season}…", $"Đang khởi động lại {season}…"),
+            "start" => L($"Starting {displayName}…", $"Đang bật {displayName}…"),
+            "stop" => L($"Stopping {displayName}…", $"Đang tắt {displayName}…"),
+            _ => L($"Restarting {displayName}…", $"Đang khởi động lại {displayName}…"),
         };
         var doneLabel = action switch
         {
-            "start" => L($"{season.ToUpperInvariant()} started.", $"Đã bật {season.ToUpperInvariant()}."),
-            "stop" => L($"{season.ToUpperInvariant()} stopped.", $"Đã tắt {season.ToUpperInvariant()}."),
-            _ => L($"{season.ToUpperInvariant()} restarted.", $"Đã khởi động lại {season.ToUpperInvariant()}."),
+            "start" => L($"{displayName} started.", $"Đã bật {displayName}."),
+            "stop" => L($"{displayName} stopped.", $"Đã tắt {displayName}."),
+            _ => L($"{displayName} restarted.", $"Đã khởi động lại {displayName}."),
         };
         await this.PostActionAsync($"/api/control/realms/{season}/{action}", label, doneMessage: doneLabel).ConfigureAwait(true);
     }
@@ -423,6 +452,31 @@ public partial class ServerControl : ComponentBase, IDisposable
         await this.PostActionAsync("/api/control/restore", L($"Restored {file}.", $"Đã khôi phục {file}."), new { fileName = file, allowMissingRealms = true }).ConfigureAwait(true);
     }
 
+    private static bool IsSharedHostId(string? season) =>
+        string.Equals(season?.Trim(), "shared", StringComparison.OrdinalIgnoreCase);
+
+    private static string RealmDisplayName(string season) => season.Trim().ToLowerInvariant() switch
+    {
+        "shared" => L("Shared Host", "Máy chủ dùng chung"),
+        HnmoSeasonInstance.SeasonSix => "Season 6.3",
+        HnmoSeasonInstance.SeasonNine => "Season 9",
+        HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic 0.97d",
+        _ => season.ToUpperInvariant(),
+    };
+
+    private static HnmoHostMode SafeResolveHostMode()
+    {
+        try
+        {
+            return HnmoHostModeParser.Resolve(Environment.GetCommandLineArgs());
+        }
+        catch (ArgumentException)
+        {
+            return HnmoHostMode.AllInOne;
+        }
+    }
+
     /// <summary>The realms a backup holds, in the host's words (i273).</summary>
     /// <param name="databases">The databases the launcher listed, or null for a backup made before they were recorded.</param>
     /// <returns>The realm names, or what is known of them.</returns>
@@ -438,13 +492,21 @@ public partial class ServerControl : ComponentBase, IDisposable
             return L("Save files only", "Chỉ file lưu");
         }
 
-        return string.Join(", ", databases.Select(db => db switch
+        var hasSplitS6 = databases.Any(db => string.Equals(db?.Trim(), "hnmo_s6", StringComparison.OrdinalIgnoreCase));
+        var isSplitHost = hasSplitS6 || SafeResolveHostMode() is HnmoHostMode.Shared or HnmoHostMode.Realm;
+        return string.Join(", ", databases.Select(db =>
         {
-            "hnmo" => "Season 6.3",
-            "hnmo_s9" => "Season 9",
-            "hnmo_arena" => "Arena",
-            "hnmo_classic" or "classic" => "Classic 0.97d",
-            _ => db,
+            var key = db?.Trim().ToLowerInvariant() ?? string.Empty;
+            return key switch
+            {
+                "shared" or "hnmo_shared" => L("Shared Host", "Máy chủ dùng chung"),
+                "hnmo" => isSplitHost ? L("Shared Host", "Máy chủ dùng chung") : "Season 6.3",
+                "hnmo_s6" or "s6" => "Season 6.3",
+                "hnmo_s9" or "s9" => "Season 9",
+                "hnmo_arena" or "arena" => "Arena",
+                "hnmo_classic" or "classic" => "Classic 0.97d",
+                _ => db ?? string.Empty,
+            };
         }));
     }
 
