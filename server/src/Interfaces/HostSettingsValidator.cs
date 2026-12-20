@@ -102,6 +102,25 @@ public static class HostSettingsValidator
             errors.Add(T("RelayAllowedHosts must contain at least one valid host.", $"{Vi(nameof(HostSettings.RelayAllowedHosts))} phải có ít nhất một máy hợp lệ."));
         }
 
+        if (!HostLeaseRules.TryParseNodeRole(settings.NodeRole, out _))
+        {
+            errors.Add(T("NodeRole must be empty, active, standby, or draining.", $"{Vi(nameof(HostSettings.NodeRole))} phải để trống, active, standby hoặc draining."));
+        }
+
+        if (settings.FailoverUrls is { Count: > 0 })
+        {
+            foreach (var rawUrl in settings.FailoverUrls)
+            {
+                if (string.IsNullOrWhiteSpace(rawUrl)
+                    || !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var failoverUri)
+                    || (failoverUri.Scheme != Uri.UriSchemeHttp && failoverUri.Scheme != Uri.UriSchemeHttps))
+                {
+                    errors.Add(T("Each FailoverUrls entry must be a valid HTTP or HTTPS URL.", $"Mỗi mục trong {Vi(nameof(HostSettings.FailoverUrls))} phải là một URL HTTP hoặc HTTPS hợp lệ."));
+                    break;
+                }
+            }
+        }
+
         if (!IsValidDatabaseMode(settings.DatabaseMode))
         {
             errors.Add(T("DatabaseMode must be empty, \"local\", or \"external\".", $"{Vi(nameof(HostSettings.DatabaseMode))} phải để trống, \"local\" hoặc \"external\"."));
@@ -483,6 +502,8 @@ public static class HostSettingsValidator
         [nameof(HostSettings.DatabaseUser)] = "Người dùng cơ sở dữ liệu",
         [nameof(HostSettings.DatabaseSslMode)] = "Chế độ SSL cơ sở dữ liệu",
         [nameof(HostSettings.DatabaseRootCertPath)] = "Đường dẫn chứng chỉ gốc SSL cơ sở dữ liệu",
+        [nameof(HostSettings.NodeRole)] = "Vai trò nút máy chủ",
+        [nameof(HostSettings.FailoverUrls)] = "Danh sách URL dự phòng",
         [nameof(HostSettings.DataPath)] = "Thư mục dữ liệu",
         [nameof(HostSettings.VendorPath)] = "Thư mục thư viện ngoài",
         [nameof(HostSettings.PostgresPath)] = "Thư mục PostgreSQL",

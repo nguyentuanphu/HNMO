@@ -42,6 +42,12 @@ internal sealed class LauncherOptions
 
     public string SharedHostDatabaseName { get; set; } = "hnmo";
 
+    public string NodeId { get; set; } = string.Empty;
+
+    public string NodeRole { get; set; } = "active";
+
+    public List<string> FailoverUrls { get; set; } = [];
+
     public string ServerPath { get; set; } = "../server";
 
     public string ServerProgram { get; set; } = "HNMO.Startup";
@@ -263,6 +269,22 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal static bool IsExternalDatabase(LauncherOptions options) =>
         string.Equals(options.DatabaseMode?.Trim(), "external", StringComparison.OrdinalIgnoreCase);
+
+    internal static HnmoNodeRole ResolveNodeRole(LauncherOptions options, HostSettings? live = null)
+    {
+        var raw = live?.NodeRole ?? options.NodeRole;
+        return HostLeaseRules.TryParseNodeRole(raw, out var role) ? role : HnmoNodeRole.Active;
+    }
+
+    internal static string ResolveNodeId(LauncherOptions options, HostSettings? live = null)
+        => !string.IsNullOrWhiteSpace(live?.NodeId)
+            ? live.NodeId.Trim()
+            : !string.IsNullOrWhiteSpace(options.NodeId)
+                ? options.NodeId.Trim()
+                : Environment.MachineName;
+
+    internal static bool CanStartGameListeners(LauncherOptions options, HostSettings? live = null)
+        => HostLeaseRules.CanStartGameListeners(ResolveNodeRole(options, live));
 
     internal static string ResolveDatabaseHost(LauncherOptions options) =>
         !string.IsNullOrWhiteSpace(options.DatabaseHost) ? options.DatabaseHost.Trim() : "127.0.0.1";

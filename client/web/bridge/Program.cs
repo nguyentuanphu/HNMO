@@ -255,6 +255,9 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     launcherOptions.DatabaseSslMode = hostSettings.DatabaseSslMode;
     launcherOptions.DatabaseRootCertPath = hostSettings.DatabaseRootCertPath;
     launcherOptions.SharedHostDatabaseName = hostSettings.ResolveSharedHostDatabaseName();
+    launcherOptions.NodeId = hostSettings.ResolveNodeId();
+    launcherOptions.NodeRole = hostSettings.NodeRole;
+    launcherOptions.FailoverUrls = hostSettings.FailoverUrls is { Count: > 0 } ? [.. hostSettings.FailoverUrls] : [];
     launcherOptions.ServerPath = hostSettings.ServerPath;
     launcherOptions.ServerProgram = hostSettings.ServerProgram;
     launcherOptions.AdminUrl = $"http://127.0.0.1:{hostSettings.AdminPort}";
@@ -1122,6 +1125,15 @@ app.Logger.LogInformation(
 
 app.Map("/relay", async context =>
 {
+    var relayRole = GameLauncher.ResolveNodeRole(launcherOptions, LoadLiveSettings());
+    if (!HostLeaseRules.CanStartGameListeners(relayRole))
+    {
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        context.Response.Headers.CacheControl = "no-store";
+        await context.Response.WriteAsync(relayRole == HnmoNodeRole.Draining ? "draining" : "standby").ConfigureAwait(false);
+        return;
+    }
+
     if (!context.WebSockets.IsWebSocketRequest)
     {
         context.Response.StatusCode = StatusCodes.Status400BadRequest;

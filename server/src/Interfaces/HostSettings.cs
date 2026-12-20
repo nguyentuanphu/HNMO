@@ -244,6 +244,26 @@ public sealed class HostSettings
     /// <summary>Gets or sets the shared host database name (default <c>hnmo</c>).</summary>
     public string SharedHostDatabaseName { get; set; } = "hnmo";
 
+    /// <summary>Gets or sets an optional stable identifier for this host node in active/standby leasing.</summary>
+    public string NodeId { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets this node's active/standby role (<c>active</c> default, <c>standby</c>, or <c>draining</c>).</summary>
+    public string NodeRole { get; set; } = "active";
+
+    /// <summary>Gets or sets optional failover website URLs advertised to launchers for multi-node fallback.</summary>
+    public List<string> FailoverUrls { get; set; } = [];
+
+    /// <summary>Gets the parsed <see cref="HnmoNodeRole"/> (defaults to <see cref="HnmoNodeRole.Active"/>).</summary>
+    [JsonIgnore]
+    public HnmoNodeRole ParsedNodeRole => HostLeaseRules.TryParseNodeRole(this.NodeRole, out var parsed) ? parsed : HnmoNodeRole.Active;
+
+    /// <summary>Resolves a stable non-empty node identifier (configured <see cref="NodeId"/> or sanitized machine name).</summary>
+    /// <returns>The node identifier.</returns>
+    public string ResolveNodeId()
+        => !string.IsNullOrWhiteSpace(this.NodeId)
+            ? this.NodeId.Trim()
+            : Environment.MachineName;
+
     /// <summary>
     /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.
     /// When <c>false</c> (S9-only or Classic-only host), S6.3 game ports are closed and hidden.

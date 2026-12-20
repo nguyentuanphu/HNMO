@@ -2015,6 +2015,104 @@ internal static class ControlEndpoints
             return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
         });
 
+        app.MapGet("/api/control/ha/status", (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            ctx.Response.Headers.CacheControl = "no-store";
+            var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+            var role = GameLauncher.ResolveNodeRole(options, live);
+            return Results.Ok(new
+            {
+                nodeId = GameLauncher.ResolveNodeId(options, live),
+                role = role.ToString().ToLowerInvariant(),
+                canStartListeners = HostLeaseRules.CanStartGameListeners(role),
+                databaseMode = live?.DatabaseMode ?? options.DatabaseMode,
+                failoverUrls = live?.FailoverUrls ?? options.FailoverUrls,
+            });
+        });
+
+        app.MapPost("/api/control/ha/promote", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            HaActionRequest? req;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                req = null;
+            }
+
+            if (req?.Confirm is not true)
+            {
+                return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to promote this node.", messageKey = "haConfirmRequired" });
+            }
+
+            var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+            if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
+            {
+                live.NodeRole = "active";
+                HostSettingsStore.Save(options.SettingsFilePath, live);
+            }
+
+            options.NodeRole = "active";
+            return Results.Ok(new
+            {
+                ok = true,
+                nodeId = GameLauncher.ResolveNodeId(options, live),
+                role = "active",
+                canStartListeners = true,
+            });
+        });
+
+        app.MapPost("/api/control/ha/demote", async (HttpContext ctx) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            HaActionRequest? req;
+            try
+            {
+                req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
+            }
+            catch (JsonException)
+            {
+                req = null;
+            }
+
+            if (req?.Confirm is not true)
+            {
+                return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to demote this node.", messageKey = "haConfirmRequired" });
+            }
+
+            var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+            if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
+            {
+                live.NodeRole = "standby";
+                HostSettingsStore.Save(options.SettingsFilePath, live);
+            }
+
+            options.NodeRole = "standby";
+            return Results.Ok(new
+            {
+                ok = true,
+                nodeId = GameLauncher.ResolveNodeId(options, live),
+                role = "standby",
+                canStartListeners = false,
+            });
+        });
+
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {
             if (ctx.Request.ContentLength is > 512)
@@ -2686,4 +2784,6 @@ internal static class ControlEndpoints
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? output : err);
         }
     }
+
+    private sealed record HaActionRequest(bool Confirm);
 }
