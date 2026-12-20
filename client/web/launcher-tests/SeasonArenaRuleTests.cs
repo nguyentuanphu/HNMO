@@ -1475,6 +1475,7 @@ public sealed class SeasonArenaRuleTests
             CreateNoWindow = true,
         };
         psi.Environment[HostSettingsStore.EnvironmentVariableName] = settingsPath;
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
 
         using var bridge = Process.Start(psi)!;
         var stdoutTask = bridge.StandardOutput.ReadToEndAsync();

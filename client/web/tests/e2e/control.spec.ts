@@ -40,7 +40,10 @@ test.describe('/control page logs, retention, backups, and disk usage', () => {
         '--Launcher:Enabled=false',
         `--Launcher:WebPort=${port}`,
       ],
-      { cwd: BRIDGE_DIR },
+      {
+        cwd: BRIDGE_DIR,
+        env: { ...process.env, HNMO_DEVELOPER_HUB: 'off' },
+      },
     );
 
     try {

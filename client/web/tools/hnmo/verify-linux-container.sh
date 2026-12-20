@@ -139,7 +139,7 @@ run_as_hnmo() {
 }
 
 trap 'run_as_hnmo "./stop-hnmo.sh || true"' EXIT
-run_as_hnmo "HNMO_NO_BROWSER=1 ./start-hnmo.sh"
+run_as_hnmo "HNMO_DEVELOPER_HUB=off HNMO_NO_BROWSER=1 ./start-hnmo.sh"
 
 deadline=$((SECONDS + VERIFY_TIMEOUT))
 until curl --max-time 3 -fsS http://127.0.0.1:8080/index.html -o /dev/null \

@@ -223,7 +223,7 @@ async function runCommand(cmd, args, cwd, extraEnv) {
   return await new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd,
-      env: { ...process.env, ...extraEnv },
+      env: { ...process.env, HNMO_DEVELOPER_HUB: 'off', ...extraEnv },
       stdio: 'inherit',
       shell: process.platform === 'win32',
     });
