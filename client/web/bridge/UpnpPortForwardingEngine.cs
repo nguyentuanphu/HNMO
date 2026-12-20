@@ -26,15 +26,18 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     private readonly Func<int> _webPortProvider;
     private readonly Func<IReadOnlyList<RealmEndpointSnapshot>> _snapshotsProvider;
     private readonly IUpnpGatewayTransport _transport;
+    private readonly bool _ownsTransport;
     private readonly ILogger _logger;
     private readonly TimeProvider _timeProvider;
     private readonly Func<int?> _actorPortProvider;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly Dictionary<(int ExternalPort, string Protocol), OwnedMapping> _ownedMappings = new();
+    private readonly CancellationTokenSource _disposeCts = new();
     private readonly object _stateGate = new();
+    private CancellationToken _shutdownToken = CancellationToken.None;
     private Timer? _renewalTimer;
     private UpnpStatusSnapshot _snapshot;
-    private bool _disposed;
+    private int _disposed;
 
     private sealed record OwnedMapping(
         UpnpDiscoveredGateway Gateway,
@@ -49,18 +52,28 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         IUpnpGatewayTransport transport,
         ILogger logger,
         TimeProvider? timeProvider = null,
-        Func<int?>? actorPortProvider = null)
+        Func<int?>? actorPortProvider = null,
+        bool ownsTransport = false)
     {
         this._loadSettings = loadSettings ?? throw new ArgumentNullException(nameof(loadSettings));
         this._saveSettings = saveSettings ?? throw new ArgumentNullException(nameof(saveSettings));
         this._webPortProvider = webPortProvider ?? throw new ArgumentNullException(nameof(webPortProvider));
         this._snapshotsProvider = snapshotsProvider ?? throw new ArgumentNullException(nameof(snapshotsProvider));
         this._transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        this._ownsTransport = ownsTransport;
         this._logger = logger ?? throw new ArgumentNullException(nameof(logger));
         this._timeProvider = timeProvider ?? TimeProvider.System;
         this._actorPortProvider = actorPortProvider ?? UpnpPortAllowlist.ReadActorPortFromEnvironment;
 
         this._snapshot = CreateDisabledSnapshot(lastSyncUtc: null);
+    }
+
+    internal void SetShutdownToken(CancellationToken cancellationToken)
+    {
+        lock (this._stateGate)
+        {
+            this._shutdownToken = cancellationToken;
+        }
     }
 
     /// <summary>Returns whether <see cref="HostSettings.UpnpEnabled"/> is currently true.</summary>
@@ -96,11 +109,12 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
     public async Task<UpnpStatusSnapshot> ApplyAsync(UpnpApplyOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        ObjectDisposedException.ThrowIf(this._disposed, this);
+        this.ThrowIfDisposed();
 
         await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            this.ThrowIfDisposed();
             if (options.Enabled && !options.AcknowledgeIpExposure)
             {
                 var current = this.GetSnapshotCopy();
@@ -129,8 +143,22 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
             if (!options.Enabled)
             {
                 this.StopRenewalTimer();
-                await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
-                var disabled = CreateDisabledSnapshot(this._timeProvider.GetUtcNow());
+                var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
+                var now = this._timeProvider.GetUtcNow();
+                var disabled = failures.Count == 0
+                    ? CreateDisabledSnapshot(now)
+                    : new UpnpStatusSnapshot(
+                        Enabled: false,
+                        State: removedCount > 0 ? UpnpServiceState.Partial : UpnpServiceState.Error,
+                        ActiveProtocol: this.GetSnapshotCopy().ActiveProtocol,
+                        GatewayAddress: this.GetSnapshotCopy().GatewayAddress,
+                        ExternalIpAddress: this.GetSnapshotCopy().ExternalIpAddress,
+                        IsCgnatOrDoubleNat: false,
+                        LastSyncUtc: now,
+                        ErrorCode: removedCount > 0 ? UpnpErrorCodes.PartialMapping : (failures[0].ErrorCode ?? UpnpErrorCodes.UnknownError),
+                        MessageEn: $"UPnP disabled; removed {removedCount} mapping(s), but {failures.Count} could not be removed from the gateway.",
+                        MessageVi: $"Đã tắt UPnP; đã xóa {removedCount} ánh xạ nhưng còn {failures.Count} ánh xạ không xóa được khỏi router.",
+                        Mappings: failures);
                 this.SetSnapshot(disabled);
                 return disabled;
             }
@@ -145,11 +173,12 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
     public async Task<UpnpStatusSnapshot> RefreshAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(this._disposed, this);
+        this.ThrowIfDisposed();
 
         await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            this.ThrowIfDisposed();
             var settings = this._loadSettings();
             if (!settings.UpnpEnabled)
             {
@@ -169,26 +198,46 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
     public async Task<UpnpStatusSnapshot> ClearMappingsAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(this._disposed, this);
+        this.ThrowIfDisposed();
 
         await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            this.ThrowIfDisposed();
             this.StopRenewalTimer();
-            await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
+            var (removedCount, failures) = await this.ClearOwnedMappingsInternalAsync(cancellationToken).ConfigureAwait(false);
             var enabled = this._loadSettings().UpnpEnabled;
-            var snapshot = new UpnpStatusSnapshot(
-                Enabled: enabled,
-                State: UpnpServiceState.Disabled,
-                ActiveProtocol: UpnpProtocolKind.None,
-                GatewayAddress: null,
-                ExternalIpAddress: null,
-                IsCgnatOrDoubleNat: false,
-                LastSyncUtc: this._timeProvider.GetUtcNow(),
-                ErrorCode: enabled ? null : UpnpErrorCodes.Disabled,
-                MessageEn: "All HNMO-owned port mappings have been cleared.",
-                MessageVi: "Đã xóa toàn bộ ánh xạ cổng do HNMO tạo.",
-                Mappings: []);
+            var current = this.GetSnapshotCopy();
+            var now = this._timeProvider.GetUtcNow();
+            var snapshot = failures.Count == 0
+                ? new UpnpStatusSnapshot(
+                    Enabled: enabled,
+                    State: UpnpServiceState.Disabled,
+                    ActiveProtocol: UpnpProtocolKind.None,
+                    GatewayAddress: null,
+                    ExternalIpAddress: null,
+                    IsCgnatOrDoubleNat: false,
+                    LastSyncUtc: now,
+                    ErrorCode: enabled ? null : UpnpErrorCodes.Disabled,
+                    MessageEn: enabled
+                        ? "All HNMO-owned port mappings have been cleared; forwarding is paused until you refresh or re-apply."
+                        : "All HNMO-owned port mappings have been cleared.",
+                    MessageVi: enabled
+                        ? "Đã xóa toàn bộ ánh xạ cổng do HNMO tạo; tự động mở cổng đang tạm dừng cho đến khi làm mới hoặc áp dụng lại."
+                        : "Đã xóa toàn bộ ánh xạ cổng do HNMO tạo.",
+                    Mappings: [])
+                : new UpnpStatusSnapshot(
+                    Enabled: enabled,
+                    State: removedCount > 0 ? UpnpServiceState.Partial : UpnpServiceState.Error,
+                    ActiveProtocol: current.ActiveProtocol,
+                    GatewayAddress: current.GatewayAddress,
+                    ExternalIpAddress: current.ExternalIpAddress,
+                    IsCgnatOrDoubleNat: false,
+                    LastSyncUtc: now,
+                    ErrorCode: removedCount > 0 ? UpnpErrorCodes.PartialMapping : (failures[0].ErrorCode ?? UpnpErrorCodes.UnknownError),
+                    MessageEn: $"Removed {removedCount} mapping(s); {failures.Count} mapping(s) could not be removed from the gateway.",
+                    MessageVi: $"Đã xóa {removedCount} ánh xạ; không thể xóa {failures.Count} ánh xạ khỏi router.",
+                    Mappings: failures);
             this.SetSnapshot(snapshot);
             return snapshot;
         }
@@ -409,7 +458,17 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
                     }
                 }
 
-                var grantedLease = mapResult.GrantedLeaseSeconds > 0 ? mapResult.GrantedLeaseSeconds : leaseSeconds;
+                if (mapResult.GrantedLeaseSeconds <= 0)
+                {
+                    firstFailureCode ??= UpnpErrorCodes.UnknownError;
+                    firstFailureDetail ??= "Gateway returned a zero lease duration; treating port as unmapped.";
+                    mappingStatuses.Add(new UpnpPortMappingStatus(
+                        req.InternalPort, req.ExternalPort, req.Protocol, req.Role, req.RealmKey,
+                        false, 0, null, UpnpErrorCodes.UnknownError, "Gateway returned a zero lease duration."));
+                    continue;
+                }
+
+                var grantedLease = Math.Min(mapResult.GrantedLeaseSeconds, UpnpErrorCodes.MaxLeaseDurationSeconds);
                 minGrantedLease = Math.Min(minGrantedLease, grantedLease);
                 var expiresAt = this._timeProvider.GetUtcNow().AddSeconds(grantedLease);
                 lock (this._stateGate)
@@ -521,17 +580,24 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
                 .Where(kv => !desiredKeys.Contains(kv.Key))
                 .Select(kv => kv.Value)
                 .ToList();
-            foreach (var item in toRemove)
-            {
-                this._ownedMappings.Remove((item.Request.ExternalPort, item.Request.Protocol));
-            }
         }
 
         foreach (var item in toRemove)
         {
             try
             {
-                await this._transport.DeletePortMappingAsync(item.Gateway, item.Request, cancellationToken).ConfigureAwait(false);
+                var unmapResult = await this._transport.DeletePortMappingAsync(item.Gateway, item.Request, cancellationToken).ConfigureAwait(false);
+                if (unmapResult.Ok)
+                {
+                    lock (this._stateGate)
+                    {
+                        this._ownedMappings.Remove((item.Request.ExternalPort, item.Request.Protocol));
+                    }
+                }
+                else
+                {
+                    this._logger.LogDebug("Stale UPnP unmap failed for port {Port}: {ErrorCode} {Message}", item.Request.ExternalPort, unmapResult.ErrorCode, unmapResult.ErrorDetail);
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -540,26 +606,64 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         }
     }
 
-    private async Task ClearOwnedMappingsInternalAsync(CancellationToken cancellationToken)
+    private async Task<(int RemovedCount, List<UpnpPortMappingStatus> Failures)> ClearOwnedMappingsInternalAsync(CancellationToken cancellationToken)
     {
         List<OwnedMapping> owned;
         lock (this._stateGate)
         {
             owned = [.. this._ownedMappings.Values];
-            this._ownedMappings.Clear();
         }
 
+        var removedCount = 0;
+        var failures = new List<UpnpPortMappingStatus>();
         foreach (var item in owned)
         {
             try
             {
-                await this._transport.DeletePortMappingAsync(item.Gateway, item.Request, cancellationToken).ConfigureAwait(false);
+                var unmapResult = await this._transport.DeletePortMappingAsync(item.Gateway, item.Request, cancellationToken).ConfigureAwait(false);
+                if (unmapResult.Ok)
+                {
+                    lock (this._stateGate)
+                    {
+                        this._ownedMappings.Remove((item.Request.ExternalPort, item.Request.Protocol));
+                    }
+
+                    removedCount++;
+                }
+                else
+                {
+                    this._logger.LogDebug("UPnP unmap failed for port {Port}: {ErrorCode} {Message}", item.Request.ExternalPort, unmapResult.ErrorCode, unmapResult.ErrorDetail);
+                    failures.Add(new UpnpPortMappingStatus(
+                        item.Request.InternalPort,
+                        item.Request.ExternalPort,
+                        item.Request.Protocol,
+                        item.Request.Role,
+                        item.Request.RealmKey,
+                        Mapped: true,
+                        LeaseDurationSeconds: 0,
+                        ExpiresAtUtc: item.ExpiresAtUtc,
+                        ErrorCode: unmapResult.ErrorCode ?? UpnpErrorCodes.UnknownError,
+                        ErrorDetail: unmapResult.ErrorDetail ?? "Gateway did not confirm mapping removal."));
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 this._logger.LogDebug("Best-effort UPnP unmap failed for port {Port}: {Message}", item.Request.ExternalPort, ex.Message);
+                failures.Add(new UpnpPortMappingStatus(
+                    item.Request.InternalPort,
+                    item.Request.ExternalPort,
+                    item.Request.Protocol,
+                    item.Request.Role,
+                    item.Request.RealmKey,
+                    Mapped: true,
+                    LeaseDurationSeconds: 0,
+                    ExpiresAtUtc: item.ExpiresAtUtc,
+                    ErrorCode: UpnpErrorCodes.UnknownError,
+                    ErrorDetail: ex.Message));
             }
         }
+
+        return (removedCount, failures);
     }
 
     private void ScheduleRenewalTimer(int shortestGrantedLeaseSeconds)
@@ -568,32 +672,59 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
         var interval = TimeSpan.FromSeconds(renewAfterSeconds);
         lock (this._stateGate)
         {
-            if (this._disposed)
+            if (Volatile.Read(ref this._disposed) != 0 || this._shutdownToken.IsCancellationRequested)
             {
                 return;
             }
 
             this._renewalTimer?.Dispose();
-            this._renewalTimer = new Timer(_ => _ = this.RenewSafeAsync(), null, interval, interval);
+            // One-shot timer re-armed only after renewal sync completes so overlapping ticks cannot pile up.
+            this._renewalTimer = new Timer(_ => _ = this.RenewSafeAsync(), null, interval, Timeout.InfiniteTimeSpan);
         }
     }
 
     private async Task RenewSafeAsync()
     {
-        if (this._disposed)
+        CancellationToken shutdownToken;
+        CancellationToken disposeToken;
+        lock (this._stateGate)
+        {
+            if (Volatile.Read(ref this._disposed) != 0)
+            {
+                return;
+            }
+
+            shutdownToken = this._shutdownToken;
+            try
+            {
+                disposeToken = this._disposeCts.Token;
+            }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
+        }
+
+        if (shutdownToken.IsCancellationRequested || disposeToken.IsCancellationRequested)
         {
             return;
         }
 
         try
         {
-            await this.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(shutdownToken, disposeToken);
+            await this.RefreshAsync(linkedCts.Token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
         }
         catch (Exception ex)
         {
             this._logger.LogDebug("Scheduled UPnP lease renewal failed: {Message}", ex.Message);
         }
     }
+
+    private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref this._disposed) != 0, this);
 
     private UpnpStatusSnapshot GetSnapshotCopy()
     {
@@ -613,14 +744,31 @@ internal sealed class UpnpPortForwardingEngine : IUpnpPortForwardingService, IDi
 
     public void Dispose()
     {
-        if (this._disposed)
+        if (Interlocked.Exchange(ref this._disposed, 1) != 0)
         {
             return;
         }
 
-        this._disposed = true;
-        this.StopRenewalTimer();
+        lock (this._stateGate)
+        {
+            this._renewalTimer?.Dispose();
+            this._renewalTimer = null;
+        }
+
+        try
+        {
+            this._disposeCts.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         this._gate.Dispose();
+        this._disposeCts.Dispose();
+        if (this._ownsTransport && this._transport is IDisposable disposableTransport)
+        {
+            disposableTransport.Dispose();
+        }
     }
 }
 
@@ -646,6 +794,7 @@ internal sealed class UpnpPortForwardingHostedService : IHostedService, IDisposa
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
+        this._engine.SetShutdownToken(this._cts.Token);
         if (!this._engine.IsEnabledInSettings())
         {
             return Task.CompletedTask;

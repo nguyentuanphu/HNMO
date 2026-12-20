@@ -361,6 +361,10 @@ internal static class ControlEndpoints
             () => [],
             new DisabledUpnpGatewayTransport(),
             logger);
+        if (upnpService is null)
+        {
+            app.Lifetime.ApplicationStopped.Register(activeUpnp.Dispose);
+        }
 
         static IEnumerable<string> ActiveAdminTargets(LauncherOptions opts)
         {
@@ -1986,11 +1990,25 @@ internal static class ControlEndpoints
                 Mappings: []),
             statusCode: StatusCodes.Status403Forbidden);
 
+        static IResult UpnpInvalidBodyResult() => Results.BadRequest(
+            new UpnpStatusSnapshot(
+                Enabled: false,
+                State: UpnpServiceState.Error,
+                ActiveProtocol: UpnpProtocolKind.None,
+                GatewayAddress: null,
+                ExternalIpAddress: null,
+                IsCgnatOrDoubleNat: false,
+                LastSyncUtc: null,
+                ErrorCode: UpnpErrorCodes.UnknownError,
+                MessageEn: "Invalid request body.",
+                MessageVi: "Dữ liệu yêu cầu không hợp lệ.",
+                Mappings: []));
+
         app.MapGet("/api/control/upnp/status", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
-                return Forbidden();
+                return UpnpHostOnlyResult();
             }
 
             return Results.Ok(await activeUpnp.GetStatusAsync(ctx.RequestAborted).ConfigureAwait(false));
@@ -2000,7 +2018,7 @@ internal static class ControlEndpoints
         {
             if (!HasHostToken(ctx))
             {
-                return Forbidden();
+                return UpnpHostOnlyResult();
             }
 
             return Results.Ok(await activeUpnp.ResolveEligiblePortsAsync(ctx.RequestAborted).ConfigureAwait(false));
@@ -2008,14 +2026,9 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/upnp/apply", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
             {
                 return UpnpHostOnlyResult();
-            }
-
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
             }
 
             UpnpApplyOptions? body;
@@ -2025,45 +2038,42 @@ internal static class ControlEndpoints
             }
             catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
-                return Results.BadRequest(new { errorCode = UpnpErrorCodes.UnknownError, messageEn = "Invalid request body.", messageVi = "Dữ liệu yêu cầu không hợp lệ." });
+                return UpnpInvalidBodyResult();
             }
 
             if (body is null)
             {
-                return Results.BadRequest(new { errorCode = UpnpErrorCodes.UnknownError, messageEn = "Invalid request body.", messageVi = "Dữ liệu yêu cầu không hợp lệ." });
+                return UpnpInvalidBodyResult();
             }
 
-            return Results.Ok(await activeUpnp.ApplyAsync(body, ctx.RequestAborted).ConfigureAwait(false));
+            // Decouple gateway mutation from client disconnect so half-finished mapping loops do not leave inconsistent state.
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ApplyAsync(body, opCts.Token).ConfigureAwait(false));
         });
 
         app.MapPost("/api/control/upnp/refresh", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
             {
                 return UpnpHostOnlyResult();
             }
 
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(await activeUpnp.RefreshAsync(ctx.RequestAborted).ConfigureAwait(false));
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.RefreshAsync(opCts.Token).ConfigureAwait(false));
         });
 
         app.MapPost("/api/control/upnp/clear", async (HttpContext ctx) =>
         {
-            if (!IsLoopback(ctx))
+            if (!IsLoopback(ctx) || !HasHostToken(ctx))
             {
                 return UpnpHostOnlyResult();
             }
 
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(await activeUpnp.ClearMappingsAsync(ctx.RequestAborted).ConfigureAwait(false));
+            using var opCts = CancellationTokenSource.CreateLinkedTokenSource(hostStopping);
+            opCts.CancelAfter(TimeSpan.FromSeconds(30));
+            return Results.Ok(await activeUpnp.ClearMappingsAsync(opCts.Token).ConfigureAwait(false));
         });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>

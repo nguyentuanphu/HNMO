@@ -439,10 +439,10 @@ builder.Services.AddSingleton(services =>
     var upnpLogger = services.GetRequiredService<ILoggerFactory>().CreateLogger("UpnpPortForwarding");
     var transport = new DefaultUpnpGatewayTransport(upnpLogger);
     return new UpnpPortForwardingEngine(
-        () => LoadLiveSettings() ?? hostSettings ?? new HostSettings(),
+        () => HostSettingsStore.LoadOrCreateStrict(settingsPath),
         updated =>
         {
-            var latest = LoadLiveSettings() ?? new HostSettings();
+            var latest = HostSettingsStore.LoadOrCreateStrict(settingsPath);
             latest.UpnpEnabled = updated.UpnpEnabled;
             latest.UpnpIncludeWebPort = updated.UpnpIncludeWebPort;
             latest.UpnpIncludeGamePorts = updated.UpnpIncludeGamePorts;
@@ -453,7 +453,8 @@ builder.Services.AddSingleton(services =>
         () => launcherOptions.WebPort,
         () => realmCatalog.CurrentSnapshots(),
         transport,
-        upnpLogger);
+        upnpLogger,
+        ownsTransport: true);
 });
 builder.Services.AddHostedService(services => new UpnpPortForwardingHostedService(
     services.GetRequiredService<UpnpPortForwardingEngine>(),

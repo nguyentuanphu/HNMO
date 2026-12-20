@@ -7,6 +7,7 @@ namespace HNMO.Launcher.Tests;
 using System.Buffers.Binary;
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -385,6 +386,9 @@ public sealed class UpnpPortForwardingTests
                     resp[1] = 0x81;
                     BinaryPrimitives.WriteUInt32BigEndian(resp.AsSpan(4, 4), lifetime);
                     req.AsSpan(24, 12).CopyTo(resp.AsSpan(24, 12)); // echo nonce
+                    resp[36] = 6; // TCP protocol
+                    req.AsSpan(40, 2).CopyTo(resp.AsSpan(40, 2)); // echo internal port
+                    req.AsSpan(42, 2).CopyTo(resp.AsSpan(42, 2)); // echo assigned external port
                     PublicWanIp.MapToIPv6().TryWriteBytes(resp.AsSpan(44, 16), out _);
                     return Task.FromResult<byte[]?>(resp);
                 }
@@ -434,9 +438,16 @@ public sealed class UpnpPortForwardingTests
             var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
             using var client = new HttpClient { BaseAddress = new Uri(baseUrl) };
 
-            // Missing host token -> 403 Forbidden.
+            // Missing host token -> 403 Forbidden with consistent UpnpStatusSnapshot JSON.
             var unauth = await client.GetAsync("/api/control/upnp/status");
             Assert.That(unauth.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            var unauthSnap = await unauth.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions);
+            Assert.That(unauthSnap!.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
+
+            var unauthPorts = await client.GetAsync("/api/control/upnp/ports");
+            Assert.That(unauthPorts.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            var unauthPortsSnap = await unauthPorts.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions);
+            Assert.That(unauthPortsSnap!.ErrorCode, Is.EqualTo(UpnpErrorCodes.HostOnly));
 
             // Forwarded request with valid token -> 403 upnpHostOnly on apply.
             using var forwardedReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/upnp/apply")
@@ -461,10 +472,19 @@ public sealed class UpnpPortForwardingTests
             Assert.That(applied!.State, Is.EqualTo(UpnpServiceState.Active));
             Assert.That(applied.Mappings, Has.Count.EqualTo(4));
 
+            // Invalid JSON -> 400 BadRequest with consistent UpnpStatusSnapshot JSON.
+            using var badJsonContent = new StringContent("{not-json", Encoding.UTF8, "application/json");
+            var badJsonResp = await client.PostAsync("/api/control/upnp/apply", badJsonContent);
+            Assert.That(badJsonResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            var badJsonSnap = await badJsonResp.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions);
+            Assert.That(badJsonSnap!.ErrorCode, Is.EqualTo(UpnpErrorCodes.UnknownError));
+            Assert.That(badJsonSnap.State, Is.EqualTo(UpnpServiceState.Error));
+
             var clearResp = await client.PostAsync("/api/control/upnp/clear", null);
             Assert.That(clearResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             var cleared = await clearResp.Content.ReadFromJsonAsync<UpnpStatusSnapshot>(JsonOptions);
             Assert.That(cleared!.Mappings, Is.Empty);
+            Assert.That(cleared.State, Is.EqualTo(UpnpServiceState.Disabled));
         }
         finally
         {
@@ -478,6 +498,258 @@ public sealed class UpnpPortForwardingTests
             catch
             {
             }
+        }
+    }
+
+    /// <summary>Verifies UDP source IP+port validation helper and connected loopback ExchangeUdpAsync.</summary>
+    [Test]
+    public async Task UdpSourceVerificationRejectsSpoofedSourceAsync()
+    {
+        var expected = new IPEndPoint(GatewayIp, UpnpWireProtocol.NatPmpPcpPort);
+        Assert.That(DefaultUpnpGatewayTransport.IsExpectedUdpSource(new IPEndPoint(GatewayIp, UpnpWireProtocol.NatPmpPcpPort), expected), Is.True);
+        Assert.That(DefaultUpnpGatewayTransport.IsExpectedUdpSource(new IPEndPoint(GatewayIp.MapToIPv6(), UpnpWireProtocol.NatPmpPcpPort), expected), Is.True);
+        Assert.That(DefaultUpnpGatewayTransport.IsExpectedUdpSource(new IPEndPoint(IPAddress.Parse("192.168.1.99"), UpnpWireProtocol.NatPmpPcpPort), expected), Is.False);
+        Assert.That(DefaultUpnpGatewayTransport.IsExpectedUdpSource(new IPEndPoint(GatewayIp, 5352), expected), Is.False);
+
+        using var targetServer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        using var spoofer = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var targetEndpoint = (IPEndPoint)targetServer.Client.LocalEndPoint!;
+        byte[] validReply = [0x01, 0x02, 0x03];
+        byte[] spoofReply = [0xDE, 0xAD, 0xBE];
+
+        var serverTask = Task.Run(async () =>
+        {
+            var received = await targetServer.ReceiveAsync();
+            // Send spoofed packet from wrong port first, then real reply from target endpoint.
+            await spoofer.SendAsync(spoofReply, spoofReply.Length, received.RemoteEndPoint);
+            await Task.Delay(50);
+            await targetServer.SendAsync(validReply, validReply.Length, received.RemoteEndPoint);
+        });
+
+        using var transport = new DefaultUpnpGatewayTransport(NullLogger.Instance);
+        var reply = await transport.ExchangeUdpAsync(targetEndpoint, [0xAA], CancellationToken.None);
+        await serverTask;
+
+        Assert.That(reply, Is.EqualTo(validReply));
+    }
+
+    /// <summary>DiscoverSsdpAsync fails closed when defaultGateway is null or non-private without falling back to host NIC.</summary>
+    [Test]
+    public async Task DiscoverSsdpFailsClosedWhenDefaultGatewayMissingOrPublicAsync()
+    {
+        using var nullGwTransport = new DefaultUpnpGatewayTransport(NullLogger.Instance, defaultGatewayOverride: () => null);
+        Assert.That(await nullGwTransport.DiscoverSsdpAsync(CancellationToken.None), Is.Null);
+        Assert.That(await nullGwTransport.DiscoverGatewayAsync(CancellationToken.None), Is.Null);
+
+        using var publicGwTransport = new DefaultUpnpGatewayTransport(NullLogger.Instance, defaultGatewayOverride: () => PublicWanIp);
+        Assert.That(await publicGwTransport.DiscoverSsdpAsync(CancellationToken.None), Is.Null);
+        Assert.That(await publicGwTransport.DiscoverGatewayAsync(CancellationToken.None), Is.Null);
+    }
+
+    /// <summary>Empty or wrong-length PCP nonces throw ArgumentException; port/protocol mismatches fail closed and unmap unexpected ports.</summary>
+    [Test]
+    public async Task PcpAndNatPmpValidateNonceProtocolAndAssignedPortsAsync()
+    {
+        var validPcp = new byte[60];
+        validPcp[0] = 2;
+        validPcp[1] = 0x81;
+        validPcp[36] = 6;
+        Assert.Throws<ArgumentException>(() => UpnpWireProtocol.ParsePcpMapResponse(validPcp, ReadOnlySpan<byte>.Empty));
+        Assert.Throws<ArgumentException>(() => UpnpWireProtocol.ParsePcpMapResponse(validPcp, new byte[11]));
+        Assert.Throws<ArgumentException>(() => UpnpWireProtocol.ParsePcpMapResponse(validPcp, new byte[13]));
+
+        // NAT-PMP internal port mismatch & external port mismatch with best-effort unmap.
+        var natPmpBadInternal = new byte[16];
+        natPmpBadInternal[0] = 0;
+        natPmpBadInternal[1] = 130;
+        BinaryPrimitives.WriteUInt16BigEndian(natPmpBadInternal.AsSpan(8, 2), 9999);
+        BinaryPrimitives.WriteUInt16BigEndian(natPmpBadInternal.AsSpan(10, 2), 8080);
+        BinaryPrimitives.WriteUInt32BigEndian(natPmpBadInternal.AsSpan(12, 4), 3600);
+        Assert.That(UpnpWireProtocol.ParseNatPmpMapResponse(natPmpBadInternal, 8080, 8080).ErrorCode, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+
+        var natPmpUnmaps = new List<(int ExtPort, uint Lifetime)>();
+        using var natPmpTransport = new DefaultUpnpGatewayTransport(
+            NullLogger.Instance,
+            udpExchangeOverride: (_, req, _) =>
+            {
+                var lifetime = BinaryPrimitives.ReadUInt32BigEndian(req.AsSpan(8, 4));
+                var extPort = BinaryPrimitives.ReadUInt16BigEndian(req.AsSpan(6, 2));
+                if (lifetime == 0)
+                {
+                    natPmpUnmaps.Add((extPort, lifetime));
+                    return Task.FromResult<byte[]?>(null);
+                }
+
+                var resp = new byte[16];
+                resp[0] = 0;
+                resp[1] = 130;
+                BinaryPrimitives.WriteUInt16BigEndian(resp.AsSpan(8, 2), 8080);
+                BinaryPrimitives.WriteUInt16BigEndian(resp.AsSpan(10, 2), 12345); // unexpected external port
+                BinaryPrimitives.WriteUInt32BigEndian(resp.AsSpan(12, 4), 3600);
+                return Task.FromResult<byte[]?>(resp);
+            },
+            defaultGatewayOverride: () => GatewayIp);
+
+        var natGw = new UpnpDiscoveredGateway(UpnpProtocolKind.NatPmp, GatewayIp, null, null);
+        var req = new UpnpPortMappingRequest(8080, 8080, "TCP", "Web", null, "HNMO Web");
+        var natMismatch = await natPmpTransport.AddPortMappingAsync(natGw, req, LocalLanIp, 3600, CancellationToken.None);
+        Assert.That(natMismatch.Ok, Is.False);
+        Assert.That(natMismatch.ErrorCode, Is.EqualTo(UpnpErrorCodes.PortConflict));
+        Assert.That(natPmpUnmaps, Is.EqualTo(new[] { (12345, 0u) }));
+
+        // PCP protocol mismatch, internal port mismatch, and external port mismatch with best-effort unmap.
+        var nonce = Enumerable.Repeat((byte)0x42, 12).ToArray();
+        var pcpBadProto = new byte[60];
+        pcpBadProto[0] = 2;
+        pcpBadProto[1] = 0x81;
+        nonce.CopyTo(pcpBadProto.AsSpan(24, 12));
+        pcpBadProto[36] = 17; // UDP instead of TCP
+        Assert.That(UpnpWireProtocol.ParsePcpMapResponse(pcpBadProto, nonce, 8080, 8080).ErrorCode, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+
+        var pcpBadInternal = (byte[])pcpBadProto.Clone();
+        pcpBadInternal[36] = 6;
+        BinaryPrimitives.WriteUInt16BigEndian(pcpBadInternal.AsSpan(40, 2), 9999);
+        BinaryPrimitives.WriteUInt16BigEndian(pcpBadInternal.AsSpan(42, 2), 8080);
+        Assert.That(UpnpWireProtocol.ParsePcpMapResponse(pcpBadInternal, nonce, 8080, 8080).ErrorCode, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+
+        var pcpUnmaps = new List<(int ExtPort, uint Lifetime)>();
+        using var pcpTransport = new DefaultUpnpGatewayTransport(
+            NullLogger.Instance,
+            udpExchangeOverride: (_, pkt, _) =>
+            {
+                var lifetime = BinaryPrimitives.ReadUInt32BigEndian(pkt.AsSpan(4, 4));
+                var extPort = BinaryPrimitives.ReadUInt16BigEndian(pkt.AsSpan(42, 2));
+                if (lifetime == 0)
+                {
+                    pcpUnmaps.Add((extPort, lifetime));
+                    return Task.FromResult<byte[]?>(null);
+                }
+
+                var resp = new byte[60];
+                resp[0] = 2;
+                resp[1] = 0x81;
+                BinaryPrimitives.WriteUInt32BigEndian(resp.AsSpan(4, 4), 1800);
+                pkt.AsSpan(24, 12).CopyTo(resp.AsSpan(24, 12));
+                resp[36] = 6;
+                BinaryPrimitives.WriteUInt16BigEndian(resp.AsSpan(40, 2), 8080);
+                BinaryPrimitives.WriteUInt16BigEndian(resp.AsSpan(42, 2), 23456); // unexpected external port
+                PublicWanIp.MapToIPv6().TryWriteBytes(resp.AsSpan(44, 16), out _);
+                return Task.FromResult<byte[]?>(resp);
+            },
+            defaultGatewayOverride: () => GatewayIp);
+
+        var pcpGw = new UpnpDiscoveredGateway(UpnpProtocolKind.Pcp, GatewayIp, null, null);
+        var pcpMismatch = await pcpTransport.AddPortMappingAsync(pcpGw, req, LocalLanIp, 1800, CancellationToken.None);
+        Assert.That(pcpMismatch.Ok, Is.False);
+        Assert.That(pcpMismatch.ErrorCode, Is.EqualTo(UpnpErrorCodes.PortConflict));
+        Assert.That(pcpUnmaps, Is.EqualTo(new[] { (23456, 0u) }));
+    }
+
+    /// <summary>Verifies L1-L10 hardening: URL fragment/IPv4-mapped IPv6, bounds, SSDP status/cap, SOAP sanitization, IP classifier, engine lease/cleanup, allowlist, and HostOnly X-Original-*.</summary>
+    [Test]
+    public async Task AdditionalSecurityHardeningChecksPassAsync()
+    {
+        // L1: fragment and IPv4-mapped IPv6 literal rejected.
+        Assert.That(UpnpSsrfGuard.ValidateDeviceUrl(new Uri("http://192.168.1.1:5000/ctl#frag"), GatewayIp, out _), Is.False);
+        Assert.That(UpnpSsrfGuard.ValidateDeviceUrl(new Uri("http://[::ffff:192.168.1.1]:5000/ctl"), GatewayIp, out _), Is.False);
+
+        // L2: port and lifetime bounds enforced in wire builders and AddPortMappingAsync.
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpnpWireProtocol.BuildNatPmpMapTcpRequest(0, 8080, 60));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpnpWireProtocol.BuildNatPmpMapTcpRequest(8080, 65536, 60));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpnpWireProtocol.BuildNatPmpMapTcpRequest(8080, 8080, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpnpWireProtocol.BuildPcpMapTcpRequest(LocalLanIp, 0, 8080, 60, new byte[12]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UpnpWireProtocol.BuildPcpMapTcpRequest(LocalLanIp, 8080, 8080, -1, new byte[12]));
+        using var gwTransport = new DefaultUpnpGatewayTransport(NullLogger.Instance);
+        var udpReq = new UpnpPortMappingRequest(8080, 8080, "UDP", "Web", null, "HNMO");
+        var gw = new UpnpDiscoveredGateway(UpnpProtocolKind.NatPmp, GatewayIp, null, null);
+        Assert.That((await gwTransport.AddPortMappingAsync(gw, udpReq, LocalLanIp, 300, CancellationToken.None)).ErrorCode, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+        var tcpReq = new UpnpPortMappingRequest(8080, 8080, "TCP", "Web", null, "HNMO");
+        Assert.That((await gwTransport.AddPortMappingAsync(gw, tcpReq, LocalLanIp, -5, CancellationToken.None)).ErrorCode, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+
+        // L4: SSDP status line validation and 8 KiB cap.
+        Assert.That(UpnpWireProtocol.ParseSsdpLocation("HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:5000/root.xml\r\n\r\n"), Is.Not.Null);
+        Assert.That(UpnpWireProtocol.ParseSsdpLocation("NOTIFY * HTTP/1.1\r\nLOCATION: http://192.168.1.1:5000/root.xml\r\n\r\n"), Is.Null);
+        Assert.That(UpnpWireProtocol.ParseSsdpLocation("HTTP/1.1 200 OK\r\nLOCATION: http://192.168.1.1:5000/" + new string('a', UpnpWireProtocol.MaxSsdpPacketBytes) + "\r\n\r\n"), Is.Null);
+
+        // L5: SOAP fault truncates to 200 chars and strips control/bidi characters.
+        var dirtyDesc = "bad\r\n\u202E" + new string('X', 300);
+        var dirtyFault = $"<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><detail><UPnPError><errorCode>718</errorCode><errorDescription>{dirtyDesc}</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>";
+        var (_, sanitizedDetail) = UpnpWireProtocol.ParseSoapFault(dirtyFault, HttpStatusCode.InternalServerError);
+        Assert.That(sanitizedDetail.Contains('\r'), Is.False);
+        Assert.That(sanitizedDetail.Contains('\n'), Is.False);
+        Assert.That(sanitizedDetail.Contains('\u202E'), Is.False);
+        Assert.That(sanitizedDetail.Length, Is.LessThanOrEqualTo(220));
+
+        // L6: additional non-public IPv4/IPv6 ranges detected, test public IP stays public.
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(new IPAddress([192, 0, 0, 1])), Is.True);
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(new IPAddress([198, 18, 0, 1])), Is.True);
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(IPAddress.Parse("::192.0.2.1")), Is.True);
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(IPAddress.Parse("64:ff9b::192.0.2.1")), Is.True);
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(IPAddress.Parse("64:ff9b:1::1")), Is.True);
+        Assert.That(UpnpIpClassifier.IsCgnatOrPrivateOrNonPublic(PublicWanIp), Is.False);
+
+        // L7: zero granted lease treated as unmapped; huge lease clamped; failed delete retains owned mapping.
+        var settings = new HostSettings { WebPort = 8080 };
+        var fakeTransport = new FakeGatewayTransport(UpnpProtocolKind.UpnpIgdV2, GatewayIp, PublicWanIp, LocalLanIp)
+        {
+            OverrideGrantedLease = 0,
+        };
+        using (var zeroLeaseEngine = CreateEngine(settings, _ => { }, () => 8080, () => [], fakeTransport))
+        {
+            var res = await zeroLeaseEngine.ApplyAsync(new UpnpApplyOptions(true, true, false, 3600, AcknowledgeIpExposure: true));
+            Assert.That(res.State, Is.EqualTo(UpnpServiceState.Error));
+            Assert.That(res.Mappings[0].Mapped, Is.False);
+            Assert.That(zeroLeaseEngine.OwnedMappingCount, Is.EqualTo(0));
+        }
+
+        fakeTransport.OverrideGrantedLease = int.MaxValue;
+        fakeTransport.FailDeletes = true;
+        using (var engine = CreateEngine(settings, _ => { }, () => 8080, () => [], fakeTransport))
+        {
+            var res = await engine.ApplyAsync(new UpnpApplyOptions(true, true, false, 3600, AcknowledgeIpExposure: true));
+            Assert.That(res.Mappings[0].LeaseDurationSeconds, Is.EqualTo(UpnpErrorCodes.MaxLeaseDurationSeconds));
+            Assert.That(engine.OwnedMappingCount, Is.EqualTo(1));
+
+            var clearFail = await engine.ClearMappingsAsync();
+            Assert.That(clearFail.State, Is.EqualTo(UpnpServiceState.Error));
+            Assert.That(clearFail.Mappings, Has.Count.EqualTo(1));
+            Assert.That(engine.OwnedMappingCount, Is.EqualTo(1));
+
+            fakeTransport.FailDeletes = false;
+            var clearOk = await engine.ClearMappingsAsync();
+            Assert.That(clearOk.State, Is.EqualTo(UpnpServiceState.Disabled));
+            Assert.That(clearOk.Mappings, Is.Empty);
+            Assert.That(engine.OwnedMappingCount, Is.EqualTo(0));
+        }
+
+        // L10: allowlist guards null endpoints, AdvertisedPort < 0, non-Listening state, corrupted AdminPort fallback, Ordinal TCP.
+        var badAdminSettings = new HostSettings { AdminPort = -1, SeasonSixEnabled = true };
+        var mixedSnapshot = new RealmEndpointSnapshot(
+            "s6",
+            1,
+            DateTime.UtcNow,
+            1000,
+            null,
+            [
+                null!,
+                new RealmEndpointInfo("ConnectServer", null, null, "0.0.0.0", 44406, "Stopped", null, 44406, "127.0.0.1", 45406, "Listening", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("GameServer", 0, "s6", "0.0.0.0", 55901, "Listening", null, -5, "127.0.0.1", 56901, "Listening", null, 1, DateTime.UtcNow),
+                new RealmEndpointInfo("ChatServer", null, null, "0.0.0.0", 55980, "Listening", null, 55980, "127.0.0.1", 56980, "Listening", null, 1, DateTime.UtcNow),
+            ]);
+        var allowCtx = new UpnpAllowlistContext(badAdminSettings, WebPort: 8095, [null!, mixedSnapshot], IncludeWebPort: true, IncludeGamePorts: true);
+        var filtered = UpnpPortAllowlist.ResolveEligible(allowCtx);
+        Assert.That(filtered.Select(p => p.ExternalPort), Is.EqualTo(new[] { 55980 })); // 8095 refused by fallback, Stopped and AdvertisedPort<0 excluded
+        Assert.That(UpnpPortAllowlist.TryValidate(new UpnpPortMappingRequest(55980, 55980, "tcp", "ChatServer", "s6", "x"), allowCtx, out var protoErr, out _), Is.False);
+        Assert.That(protoErr, Is.EqualTo(UpnpErrorCodes.InvalidPortRefused));
+
+        // M6: HostOnly rejects X-Original-For, X-Original-Host, X-Original-Proto.
+        foreach (var header in new[] { "X-Original-For", "X-Original-Host", "X-Original-Proto" })
+        {
+            var httpCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+            httpCtx.Connection.RemoteIpAddress = IPAddress.Loopback;
+            httpCtx.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8080);
+            httpCtx.Request.Headers[header] = "203.0.113.55";
+            Assert.That(HostOnly.IsHostRequest(httpCtx), Is.False, header);
         }
     }
 
@@ -539,6 +811,10 @@ public sealed class UpnpPortForwardingTests
 
         public Dictionary<int, (string ErrorCode, string Detail)> MapErrors { get; } = [];
 
+        public int? OverrideGrantedLease { get; set; }
+
+        public bool FailDeletes { get; set; }
+
         public Task<UpnpDiscoveredGateway?> DiscoverGatewayAsync(CancellationToken cancellationToken)
         {
             this.DiscoverCalls++;
@@ -565,7 +841,7 @@ public sealed class UpnpPortForwardingTests
                 return Task.FromResult(new UpnpGatewayMapResult(false, 0, err.ErrorCode, err.Detail));
             }
 
-            return Task.FromResult(new UpnpGatewayMapResult(true, leaseDurationSeconds, null, null, this._externalIp));
+            return Task.FromResult(new UpnpGatewayMapResult(true, this.OverrideGrantedLease ?? leaseDurationSeconds, null, null, this._externalIp, request.ExternalPort));
         }
 
         public Task<UpnpGatewayUnmapResult> DeletePortMappingAsync(
@@ -574,7 +850,9 @@ public sealed class UpnpPortForwardingTests
             CancellationToken cancellationToken)
         {
             this.DeleteCalls.Add(request);
-            return Task.FromResult(new UpnpGatewayUnmapResult(true, null, null));
+            return this.FailDeletes
+                ? Task.FromResult(new UpnpGatewayUnmapResult(false, UpnpErrorCodes.PermissionDenied, "Refused by gateway"))
+                : Task.FromResult(new UpnpGatewayUnmapResult(true, null, null));
         }
 
         public Task<IPAddress?> GetLocalAddressForGatewayAsync(IPAddress gatewayAddress, CancellationToken cancellationToken)

@@ -34,7 +34,8 @@ internal sealed record UpnpGatewayMapResult(
     int GrantedLeaseSeconds,
     string? ErrorCode,
     string? ErrorDetail,
-    IPAddress? AssignedExternalIp = null);
+    IPAddress? AssignedExternalIp = null,
+    int? AssignedExternalPort = null);
 
 /// <summary>Result of removing a port mapping from the gateway.</summary>
 internal sealed record UpnpGatewayUnmapResult(
@@ -118,9 +119,19 @@ internal static class UpnpIpClassifier
                 return true; // 172.16.0.0/12
             }
 
+            if (b[0] == 192 && b[1] == 0 && b[2] == 0)
+            {
+                return true; // IETF protocol assignments (includes DS-Lite /29 and /24)
+            }
+
             if (b[0] == 192 && b[1] == 168)
             {
-                return true; // 192.168.0.0/16
+                return true; // private LAN /16
+            }
+
+            if (b[0] == 198 && (b[1] & 0xFE) == 18)
+            {
+                return true; // benchmarking range /15
             }
 
             if (b[0] >= 224)
@@ -143,7 +154,52 @@ internal static class UpnpIpClassifier
             }
 
             Span<byte> b6 = stackalloc byte[16];
-            return address.TryWriteBytes(b6, out _) && (b6[0] & 0xFE) == 0xFC; // fc00::/7 ULA
+            if (!address.TryWriteBytes(b6, out _))
+            {
+                return true;
+            }
+
+            if ((b6[0] & 0xFE) == 0xFC)
+            {
+                return true; // IPv6 ULA fc00::/7
+            }
+
+            // Deprecated IPv4-compatible IPv6 (first 12 bytes zero).
+            var first12Zero = true;
+            for (var i = 0; i < 12; i++)
+            {
+                if (b6[i] != 0)
+                {
+                    first12Zero = false;
+                    break;
+                }
+            }
+
+            if (first12Zero)
+            {
+                return true;
+            }
+
+            // NAT64 well-known prefix 64:ff9b::/96 and local-use prefix 64:ff9b:1::/48.
+            if (b6[0] == 0x00 && b6[1] == 0x64 && b6[2] == 0xFF && b6[3] == 0x9B)
+            {
+                var bytes4To11Zero = true;
+                for (var i = 4; i < 12; i++)
+                {
+                    if (b6[i] != 0)
+                    {
+                        bytes4To11Zero = false;
+                        break;
+                    }
+                }
+
+                if (bytes4To11Zero || (b6[4] == 0x00 && b6[5] == 0x01))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         return true;
@@ -210,21 +266,38 @@ internal static class UpnpSsrfGuard
             return false;
         }
 
+        if (!string.IsNullOrEmpty(candidate.Fragment))
+        {
+            reason = "Gateway URL must not contain a fragment.";
+            return false;
+        }
+
+        if (expectedGatewayIp is null)
+        {
+            reason = "Discovered gateway address is missing.";
+            return false;
+        }
+
         var normalizedGateway = UpnpIpClassifier.Normalize(expectedGatewayIp);
-        if (!UpnpIpClassifier.IsPrivateLanGateway(normalizedGateway))
+        if (normalizedGateway.AddressFamily != AddressFamily.InterNetwork
+            || normalizedGateway.IsIPv4MappedToIPv6
+            || !UpnpIpClassifier.IsPrivateLanGateway(normalizedGateway))
         {
             reason = "Discovered gateway address is not a private LAN IPv4 address.";
             return false;
         }
 
-        if (!IPAddress.TryParse(candidate.Host.Trim('[', ']'), out var urlHostIp))
+        if (!IPAddress.TryParse(candidate.Host, out var urlHostIp)
+            || urlHostIp.AddressFamily != AddressFamily.InterNetwork
+            || urlHostIp.IsIPv4MappedToIPv6)
         {
-            reason = "Gateway URL host must be a literal IP address matching the discovered gateway.";
+            reason = "Gateway URL host must be a literal IPv4 address matching the discovered gateway.";
             return false;
         }
 
-        var normalizedHost = UpnpIpClassifier.Normalize(urlHostIp);
-        if (!UpnpIpClassifier.IsPrivateLanGateway(normalizedHost) || !normalizedHost.Equals(normalizedGateway))
+        if (!string.Equals(candidate.Host, normalizedGateway.ToString(), StringComparison.Ordinal)
+            || !UpnpIpClassifier.IsPrivateLanGateway(urlHostIp)
+            || !urlHostIp.Equals(normalizedGateway))
         {
             reason = "Gateway URL host does not match the discovered LAN gateway IP.";
             return false;
@@ -298,6 +371,8 @@ internal static class UpnpWireProtocol
 {
     public const int SsdpPort = 1900;
     public const int NatPmpPcpPort = 5351;
+    public const int MaxSsdpPacketBytes = 8 * 1024;
+    public const int MaxSsdpPacketsPerTarget = 16;
 
     public const string IgdDeviceTypeV2 = "urn:schemas-upnp-org:device:InternetGatewayDevice:2";
     public const string IgdDeviceTypeV1 = "urn:schemas-upnp-org:device:InternetGatewayDevice:1";
@@ -333,13 +408,37 @@ internal static class UpnpWireProtocol
     /// <summary>Extracts the <c>LOCATION</c> header URI from an SSDP HTTP-like UDP response.</summary>
     public static Uri? ParseSsdpLocation(string responseText)
     {
-        if (string.IsNullOrWhiteSpace(responseText))
+        if (string.IsNullOrWhiteSpace(responseText) || responseText.Length > MaxSsdpPacketBytes)
         {
             return null;
         }
 
-        foreach (var rawLine in responseText.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
+        var lines = responseText.Split(["\r\n", "\n"], StringSplitOptions.None);
+        if (lines.Length == 0)
         {
+            return null;
+        }
+
+        var statusLine = lines[0].TrimEnd();
+        if (!statusLine.Equals("HTTP/1.1 200 OK", StringComparison.OrdinalIgnoreCase)
+            && !statusLine.StartsWith("HTTP/1.1 200 OK ", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        for (var i = 1; i < lines.Length; i++)
+        {
+            var rawLine = lines[i];
+            if (rawLine.Length == 0)
+            {
+                break;
+            }
+
+            if (rawLine.Length > MaxSsdpPacketBytes)
+            {
+                return null;
+            }
+
             var colon = rawLine.IndexOf(':');
             if (colon <= 0)
             {
@@ -468,12 +567,16 @@ internal static class UpnpWireProtocol
         try
         {
             var doc = UpnpSsrfGuard.ParseXmlSecurely(xml);
-            var upnpCode = doc.Descendants()
-                .FirstOrDefault(e => string.Equals(e.Name.LocalName, "errorCode", StringComparison.OrdinalIgnoreCase))
-                ?.Value.Trim();
-            var upnpDesc = doc.Descendants()
-                .FirstOrDefault(e => string.Equals(e.Name.LocalName, "errorDescription", StringComparison.OrdinalIgnoreCase))
-                ?.Value.Trim();
+            var upnpCode = SanitizeGatewayText(
+                doc.Descendants()
+                    .FirstOrDefault(e => string.Equals(e.Name.LocalName, "errorCode", StringComparison.OrdinalIgnoreCase))
+                    ?.Value,
+                maxLength: 200);
+            var upnpDesc = SanitizeGatewayText(
+                doc.Descendants()
+                    .FirstOrDefault(e => string.Equals(e.Name.LocalName, "errorDescription", StringComparison.OrdinalIgnoreCase))
+                    ?.Value,
+                maxLength: 200);
 
             var mapped = upnpCode switch
             {
@@ -483,7 +586,7 @@ internal static class UpnpWireProtocol
                 _ => UpnpErrorCodes.UnknownError,
             };
             var detail = !string.IsNullOrWhiteSpace(upnpCode)
-                ? $"UPnP error {upnpCode}: {upnpDesc ?? "gateway fault"}"
+                ? $"UPnP error {upnpCode}: {(string.IsNullOrWhiteSpace(upnpDesc) ? "gateway fault" : upnpDesc)}"
                 : $"Gateway returned HTTP {(int)httpStatus}.";
             return (mapped, detail);
         }
@@ -523,18 +626,37 @@ internal static class UpnpWireProtocol
     /// <summary>Builds a 12-byte NAT-PMP TCP mapping request (RFC 6886 §3.3). Lifetime 0 removes the mapping.</summary>
     public static byte[] BuildNatPmpMapTcpRequest(int internalPort, int externalPort, int lifetimeSeconds)
     {
+        if (!UpnpPortAllowlist.IsValidPort(internalPort))
+        {
+            throw new ArgumentOutOfRangeException(nameof(internalPort), internalPort, "Port must be between 1 and 65535.");
+        }
+
+        if (!UpnpPortAllowlist.IsValidPort(externalPort))
+        {
+            throw new ArgumentOutOfRangeException(nameof(externalPort), externalPort, "Port must be between 1 and 65535.");
+        }
+
+        if (lifetimeSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lifetimeSeconds), lifetimeSeconds, "Lifetime seconds must be non-negative.");
+        }
+
         var buffer = new byte[12];
         buffer[0] = NatPmpVersion;
         buffer[1] = NatPmpOpcodeMapTcp;
         BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(2, 2), 0);
         BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(4, 2), (ushort)internalPort);
         BinaryPrimitives.WriteUInt16BigEndian(buffer.AsSpan(6, 2), (ushort)externalPort);
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(8, 4), (uint)Math.Max(0, lifetimeSeconds));
+        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(8, 4), (uint)lifetimeSeconds);
         return buffer;
     }
 
-    /// <summary>Parses a 16-byte NAT-PMP TCP mapping response (RFC 6886 §3.3).</summary>
-    public static UpnpGatewayMapResult ParseNatPmpMapResponse(ReadOnlySpan<byte> response)
+    /// <summary>Parses a 16-byte NAT-PMP TCP mapping response (RFC 6886 §3.3) and validates echoed ports.</summary>
+    public static UpnpGatewayMapResult ParseNatPmpMapResponse(
+        ReadOnlySpan<byte> response,
+        int expectedInternalPort = 0,
+        int expectedExternalPort = 0,
+        bool isUnmap = false)
     {
         if (response.Length < 16)
         {
@@ -553,8 +675,45 @@ internal static class UpnpWireProtocol
             return new UpnpGatewayMapResult(false, 0, code, detail);
         }
 
+        var assignedInternalPort = BinaryPrimitives.ReadUInt16BigEndian(response.Slice(8, 2));
+        var assignedExternalPort = BinaryPrimitives.ReadUInt16BigEndian(response.Slice(10, 2));
+        if (expectedInternalPort > 0 && assignedInternalPort != expectedInternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.InvalidPortRefused,
+                $"NAT-PMP internal port mismatch (expected {expectedInternalPort}, got {assignedInternalPort}).",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
+        if (!isUnmap && expectedExternalPort > 0 && assignedExternalPort != expectedExternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.PortConflict,
+                $"NAT-PMP gateway assigned external port {assignedExternalPort} instead of {expectedExternalPort}.",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
+        if (isUnmap && expectedExternalPort > 0 && assignedExternalPort != 0 && assignedExternalPort != expectedExternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.PortConflict,
+                $"NAT-PMP unmap echoed external port {assignedExternalPort} instead of {expectedExternalPort}.",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
         var lifetime = BinaryPrimitives.ReadUInt32BigEndian(response.Slice(12, 4));
-        return new UpnpGatewayMapResult(true, (int)Math.Min(lifetime, int.MaxValue), null, null);
+        return new UpnpGatewayMapResult(
+            true,
+            (int)Math.Min(lifetime, int.MaxValue),
+            null,
+            null,
+            AssignedExternalPort: assignedExternalPort);
     }
 
     /// <summary>Builds a 24-byte PCP v2 ANNOUNCE request (RFC 6887 §14.1).</summary>
@@ -582,6 +741,22 @@ internal static class UpnpWireProtocol
         int lifetimeSeconds,
         ReadOnlySpan<byte> nonce)
     {
+        ArgumentNullException.ThrowIfNull(clientAddress);
+        if (!UpnpPortAllowlist.IsValidPort(internalPort))
+        {
+            throw new ArgumentOutOfRangeException(nameof(internalPort), internalPort, "Port must be between 1 and 65535.");
+        }
+
+        if (!UpnpPortAllowlist.IsValidPort(suggestedExternalPort))
+        {
+            throw new ArgumentOutOfRangeException(nameof(suggestedExternalPort), suggestedExternalPort, "Port must be between 1 and 65535.");
+        }
+
+        if (lifetimeSeconds < 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(lifetimeSeconds), lifetimeSeconds, "Lifetime seconds must be non-negative.");
+        }
+
         if (nonce.Length != 12)
         {
             throw new ArgumentException("PCP mapping nonce must be 12 bytes.", nameof(nonce));
@@ -590,7 +765,7 @@ internal static class UpnpWireProtocol
         var buffer = new byte[60];
         buffer[0] = PcpVersion;
         buffer[1] = PcpOpcodeMap;
-        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(4, 4), (uint)Math.Max(0, lifetimeSeconds));
+        BinaryPrimitives.WriteUInt32BigEndian(buffer.AsSpan(4, 4), (uint)lifetimeSeconds);
         WriteIpv4MappedOrIpv6(clientAddress, buffer.AsSpan(8, 16));
 
         nonce.CopyTo(buffer.AsSpan(24, 12));
@@ -601,9 +776,19 @@ internal static class UpnpWireProtocol
         return buffer;
     }
 
-    /// <summary>Parses a 60-byte PCP v2 MAP response and verifies the 12-byte mapping nonce.</summary>
-    public static UpnpGatewayMapResult ParsePcpMapResponse(ReadOnlySpan<byte> response, ReadOnlySpan<byte> expectedNonce)
+    /// <summary>Parses a 60-byte PCP v2 MAP response and verifies the 12-byte mapping nonce, protocol, and ports.</summary>
+    public static UpnpGatewayMapResult ParsePcpMapResponse(
+        ReadOnlySpan<byte> response,
+        ReadOnlySpan<byte> expectedNonce,
+        int expectedInternalPort = 0,
+        int expectedExternalPort = 0,
+        bool isUnmap = false)
     {
+        if (expectedNonce.Length != 12)
+        {
+            throw new ArgumentException("PCP mapping nonce must be 12 bytes.", nameof(expectedNonce));
+        }
+
         if (response.Length < 60)
         {
             return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.UnknownError, "PCP map response too short.");
@@ -614,7 +799,7 @@ internal static class UpnpWireProtocol
             return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.UnknownError, "Unexpected PCP map header.");
         }
 
-        if (expectedNonce.Length == 12 && !response.Slice(24, 12).SequenceEqual(expectedNonce))
+        if (!response.Slice(24, 12).SequenceEqual(expectedNonce))
         {
             return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.UnknownError, "PCP response nonce mismatch.");
         }
@@ -626,9 +811,56 @@ internal static class UpnpWireProtocol
             return new UpnpGatewayMapResult(false, 0, code, detail);
         }
 
+        if (response[36] != PcpProtocolTcp)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.InvalidPortRefused,
+                $"PCP response protocol mismatch (expected {PcpProtocolTcp}, got {response[36]}).");
+        }
+
+        var assignedInternalPort = BinaryPrimitives.ReadUInt16BigEndian(response.Slice(40, 2));
+        var assignedExternalPort = BinaryPrimitives.ReadUInt16BigEndian(response.Slice(42, 2));
+        if (expectedInternalPort > 0 && assignedInternalPort != expectedInternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.InvalidPortRefused,
+                $"PCP internal port mismatch (expected {expectedInternalPort}, got {assignedInternalPort}).",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
+        if (!isUnmap && expectedExternalPort > 0 && assignedExternalPort != expectedExternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.PortConflict,
+                $"PCP gateway assigned external port {assignedExternalPort} instead of {expectedExternalPort}.",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
+        if (isUnmap && expectedExternalPort > 0 && assignedExternalPort != 0 && assignedExternalPort != expectedExternalPort)
+        {
+            return new UpnpGatewayMapResult(
+                false,
+                0,
+                UpnpErrorCodes.PortConflict,
+                $"PCP unmap echoed external port {assignedExternalPort} instead of {expectedExternalPort}.",
+                AssignedExternalPort: assignedExternalPort);
+        }
+
         var lifetime = BinaryPrimitives.ReadUInt32BigEndian(response.Slice(4, 4));
         var assignedIp = UpnpIpClassifier.Normalize(new IPAddress(response.Slice(44, 16)));
-        return new UpnpGatewayMapResult(true, (int)Math.Min(lifetime, int.MaxValue), null, null, assignedIp);
+        return new UpnpGatewayMapResult(
+            true,
+            (int)Math.Min(lifetime, int.MaxValue),
+            null,
+            null,
+            assignedIp,
+            assignedExternalPort);
     }
 
     private static (string Code, string Detail) MapNatPmpResultCode(ushort code) => code switch
@@ -670,6 +902,32 @@ internal static class UpnpWireProtocol
     {
         var raw = string.IsNullOrWhiteSpace(description) ? "HNMO" : description.Trim();
         return raw.Length > 60 ? raw[..60] : raw;
+    }
+
+    private static string SanitizeGatewayText(string? value, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(value) || maxLength <= 0)
+        {
+            return string.Empty;
+        }
+
+        var builder = new StringBuilder(Math.Min(value.Length, maxLength));
+        foreach (var c in value)
+        {
+            if (char.IsControl(c)
+                || c is '\u061C' or >= '\u200E' and <= '\u200F' or >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069')
+            {
+                continue;
+            }
+
+            builder.Append(c);
+            if (builder.Length >= maxLength)
+            {
+                break;
+            }
+        }
+
+        return builder.ToString().Trim();
     }
 }
 
@@ -729,7 +987,7 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
         }
 
         // 2. Fallback to PCP (RFC 6887) then NAT-PMP (RFC 6886) against the default private LAN gateway.
-        var defaultGateway = this._defaultGatewayOverride?.Invoke() ?? FindDefaultIpv4Gateway();
+        var defaultGateway = this.ResolveDefaultGateway();
         if (defaultGateway is null || !UpnpIpClassifier.IsPrivateLanGateway(defaultGateway))
         {
             return null;
@@ -826,6 +1084,21 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(localAddress);
 
+        if (!string.Equals(request.Protocol, UpnpPortAllowlist.TcpProtocol, StringComparison.Ordinal))
+        {
+            return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.InvalidPortRefused, "Only TCP port mappings are allowed.");
+        }
+
+        if (leaseDurationSeconds < 0)
+        {
+            return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.InvalidPortRefused, "Lease duration must be non-negative.");
+        }
+
+        if (!UpnpPortAllowlist.IsValidPort(request.InternalPort) || !UpnpPortAllowlist.IsValidPort(request.ExternalPort))
+        {
+            return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.InvalidPortRefused, "Port must be between 1 and 65535.");
+        }
+
         if (gateway.Protocol is UpnpProtocolKind.UpnpIgdV1 or UpnpProtocolKind.UpnpIgdV2)
         {
             if (!UpnpSsrfGuard.ValidateDeviceUrl(gateway.ControlUrl, gateway.GatewayAddress, out var ssrfError)
@@ -842,7 +1115,7 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
                 envelope,
                 cancellationToken).ConfigureAwait(false);
             return ok
-                ? new UpnpGatewayMapResult(true, leaseDurationSeconds, null, null)
+                ? new UpnpGatewayMapResult(true, leaseDurationSeconds, null, null, AssignedExternalPort: request.ExternalPort)
                 : new UpnpGatewayMapResult(false, 0, errorCode, errorDetail);
         }
 
@@ -851,9 +1124,23 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
             var endpoint = new IPEndPoint(gateway.GatewayAddress, UpnpWireProtocol.NatPmpPcpPort);
             var packet = UpnpWireProtocol.BuildNatPmpMapTcpRequest(request.InternalPort, request.ExternalPort, leaseDurationSeconds);
             var resp = await this.ExchangeUdpAsync(endpoint, packet, cancellationToken).ConfigureAwait(false);
-            return resp is null
-                ? new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.Timeout, "NAT-PMP map request timed out.")
-                : UpnpWireProtocol.ParseNatPmpMapResponse(resp);
+            if (resp is null)
+            {
+                return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.Timeout, "NAT-PMP map request timed out.");
+            }
+
+            var parsed = UpnpWireProtocol.ParseNatPmpMapResponse(resp, request.InternalPort, request.ExternalPort, isUnmap: false);
+            if (!parsed.Ok
+                && parsed.ErrorCode == UpnpErrorCodes.PortConflict
+                && parsed.AssignedExternalPort is { } unexpectedNatPmpPort
+                && UpnpPortAllowlist.IsValidPort(unexpectedNatPmpPort)
+                && unexpectedNatPmpPort != request.ExternalPort)
+            {
+                var unmapPacket = UpnpWireProtocol.BuildNatPmpMapTcpRequest(request.InternalPort, unexpectedNatPmpPort, 0);
+                _ = await this.ExchangeUdpAsync(endpoint, unmapPacket, cancellationToken).ConfigureAwait(false);
+            }
+
+            return parsed;
         }
 
         if (gateway.Protocol == UpnpProtocolKind.Pcp)
@@ -862,9 +1149,23 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
             var nonce = this.GetOrCreatePcpNonce(gateway.GatewayAddress, request.InternalPort, request.ExternalPort);
             var packet = UpnpWireProtocol.BuildPcpMapTcpRequest(localAddress, request.InternalPort, request.ExternalPort, leaseDurationSeconds, nonce);
             var resp = await this.ExchangeUdpAsync(endpoint, packet, cancellationToken).ConfigureAwait(false);
-            return resp is null
-                ? new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.Timeout, "PCP map request timed out.")
-                : UpnpWireProtocol.ParsePcpMapResponse(resp, nonce);
+            if (resp is null)
+            {
+                return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.Timeout, "PCP map request timed out.");
+            }
+
+            var parsed = UpnpWireProtocol.ParsePcpMapResponse(resp, nonce, request.InternalPort, request.ExternalPort, isUnmap: false);
+            if (!parsed.Ok
+                && parsed.ErrorCode == UpnpErrorCodes.PortConflict
+                && parsed.AssignedExternalPort is { } unexpectedPcpPort
+                && UpnpPortAllowlist.IsValidPort(unexpectedPcpPort)
+                && unexpectedPcpPort != request.ExternalPort)
+            {
+                var unmapPacket = UpnpWireProtocol.BuildPcpMapTcpRequest(localAddress, request.InternalPort, unexpectedPcpPort, 0, nonce);
+                _ = await this.ExchangeUdpAsync(endpoint, unmapPacket, cancellationToken).ConfigureAwait(false);
+            }
+
+            return parsed;
         }
 
         return new UpnpGatewayMapResult(false, 0, UpnpErrorCodes.NoGateway, "No active gateway protocol.");
@@ -877,6 +1178,16 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
     {
         ArgumentNullException.ThrowIfNull(gateway);
         ArgumentNullException.ThrowIfNull(request);
+
+        if (!string.Equals(request.Protocol, UpnpPortAllowlist.TcpProtocol, StringComparison.Ordinal))
+        {
+            return new UpnpGatewayUnmapResult(false, UpnpErrorCodes.InvalidPortRefused, "Only TCP port mappings are allowed.");
+        }
+
+        if (!UpnpPortAllowlist.IsValidPort(request.InternalPort) || !UpnpPortAllowlist.IsValidPort(request.ExternalPort))
+        {
+            return new UpnpGatewayUnmapResult(false, UpnpErrorCodes.InvalidPortRefused, "Port must be between 1 and 65535.");
+        }
 
         if (gateway.Protocol is UpnpProtocolKind.UpnpIgdV1 or UpnpProtocolKind.UpnpIgdV2)
         {
@@ -906,7 +1217,7 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
                 return new UpnpGatewayUnmapResult(false, UpnpErrorCodes.Timeout, "NAT-PMP unmap request timed out.");
             }
 
-            var parsed = UpnpWireProtocol.ParseNatPmpMapResponse(resp);
+            var parsed = UpnpWireProtocol.ParseNatPmpMapResponse(resp, request.InternalPort, request.ExternalPort, isUnmap: true);
             return new UpnpGatewayUnmapResult(parsed.Ok, parsed.ErrorCode, parsed.ErrorDetail);
         }
 
@@ -927,7 +1238,7 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
                 return new UpnpGatewayUnmapResult(false, UpnpErrorCodes.Timeout, "PCP unmap request timed out.");
             }
 
-            var parsed = UpnpWireProtocol.ParsePcpMapResponse(resp, nonce);
+            var parsed = UpnpWireProtocol.ParsePcpMapResponse(resp, nonce, request.InternalPort, request.ExternalPort, isUnmap: true);
             return new UpnpGatewayUnmapResult(parsed.Ok, parsed.ErrorCode, parsed.ErrorDetail);
         }
 
@@ -1001,11 +1312,17 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
         }
     }
 
-    private async Task<UpnpDiscoveredGateway?> DiscoverSsdpAsync(CancellationToken cancellationToken)
+    internal async Task<UpnpDiscoveredGateway?> DiscoverSsdpAsync(CancellationToken cancellationToken)
     {
+        var defaultGateway = this.ResolveDefaultGateway();
+        if (defaultGateway is null || !UpnpIpClassifier.IsPrivateLanGateway(defaultGateway))
+        {
+            return null;
+        }
+
+        var normalizedGateway = UpnpIpClassifier.Normalize(defaultGateway);
         string[] searchTargets = [UpnpWireProtocol.IgdDeviceTypeV2, UpnpWireProtocol.IgdDeviceTypeV1];
         var multicast = new IPEndPoint(UpnpWireProtocol.SsdpMulticastAddress, UpnpWireProtocol.SsdpPort);
-        var defaultGateway = this._defaultGatewayOverride?.Invoke() ?? FindDefaultIpv4Gateway();
 
         foreach (var target in searchTargets)
         {
@@ -1019,16 +1336,19 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
 
                 using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 timeoutCts.CancelAfter(TimeSpan.FromSeconds(2));
-                while (!timeoutCts.IsCancellationRequested)
+                var packetsProcessed = 0;
+                while (!timeoutCts.IsCancellationRequested && packetsProcessed < UpnpWireProtocol.MaxSsdpPacketsPerTarget)
                 {
                     var result = await udp.ReceiveAsync(timeoutCts.Token).ConfigureAwait(false);
-                    var responderIp = UpnpIpClassifier.Normalize(result.RemoteEndPoint.Address);
-                    if (!UpnpIpClassifier.IsPrivateLanGateway(responderIp))
+                    packetsProcessed++;
+
+                    if (result.Buffer.Length > UpnpWireProtocol.MaxSsdpPacketBytes)
                     {
                         continue;
                     }
 
-                    if (defaultGateway is not null && !responderIp.Equals(UpnpIpClassifier.Normalize(defaultGateway)))
+                    var responderIp = UpnpIpClassifier.Normalize(result.RemoteEndPoint.Address);
+                    if (!UpnpIpClassifier.IsPrivateLanGateway(responderIp) || !responderIp.Equals(normalizedGateway))
                     {
                         continue;
                     }
@@ -1097,27 +1417,61 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
         }
     }
 
-    private async Task<byte[]?> ExchangeUdpAsync(IPEndPoint target, byte[] request, CancellationToken cancellationToken)
+    internal static bool IsExpectedUdpSource(IPEndPoint remoteEndPoint, IPEndPoint expectedTarget)
     {
+        ArgumentNullException.ThrowIfNull(remoteEndPoint);
+        ArgumentNullException.ThrowIfNull(expectedTarget);
+
+        return UpnpIpClassifier.Normalize(remoteEndPoint.Address).Equals(UpnpIpClassifier.Normalize(expectedTarget.Address))
+            && remoteEndPoint.Port == expectedTarget.Port;
+    }
+
+    internal async Task<byte[]?> ExchangeUdpAsync(IPEndPoint target, byte[] request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(request);
+
         if (this._udpExchangeOverride is not null)
         {
             return await this._udpExchangeOverride(target, request, cancellationToken).ConfigureAwait(false);
         }
 
+        var normalizedTarget = new IPEndPoint(UpnpIpClassifier.Normalize(target.Address), target.Port);
+        if (normalizedTarget.Address.AddressFamily != AddressFamily.InterNetwork)
+        {
+            return null;
+        }
+
         try
         {
             using var udp = new UdpClient(AddressFamily.InterNetwork);
-            await udp.SendAsync(request, request.Length, target).ConfigureAwait(false);
+            udp.Connect(normalizedTarget);
+            await udp.SendAsync(request.AsMemory(), cancellationToken).ConfigureAwait(false);
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
-            var received = await udp.ReceiveAsync(timeoutCts.Token).ConfigureAwait(false);
-            return received.Buffer;
+            while (!timeoutCts.IsCancellationRequested)
+            {
+                var received = await udp.ReceiveAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (!IsExpectedUdpSource(received.RemoteEndPoint, normalizedTarget))
+                {
+                    continue;
+                }
+
+                return received.Buffer;
+            }
+
+            return null;
         }
         catch (Exception ex) when (ex is OperationCanceledException or SocketException)
         {
             return null;
         }
     }
+
+    private IPAddress? ResolveDefaultGateway() =>
+        this._defaultGatewayOverride is not null
+            ? this._defaultGatewayOverride()
+            : FindDefaultIpv4Gateway();
 
     private byte[] GetOrCreatePcpNonce(IPAddress gateway, int internalPort, int externalPort)
     {
@@ -1136,6 +1490,7 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
 
     private static IPAddress? FindDefaultIpv4Gateway()
     {
+        IPAddress? virtualFallback = null;
         try
         {
             foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
@@ -1146,14 +1501,22 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
                     continue;
                 }
 
+                var isVirtual = IsLikelyVirtualAdapter(nic.Name, nic.Description);
                 var props = nic.GetIPProperties();
                 foreach (var gw in props.GatewayAddresses)
                 {
                     var normalized = UpnpIpClassifier.Normalize(gw.Address);
-                    if (UpnpIpClassifier.IsPrivateLanGateway(normalized))
+                    if (!UpnpIpClassifier.IsPrivateLanGateway(normalized))
+                    {
+                        continue;
+                    }
+
+                    if (!isVirtual)
                     {
                         return normalized;
                     }
+
+                    virtualFallback ??= normalized;
                 }
             }
         }
@@ -1161,7 +1524,43 @@ internal sealed class DefaultUpnpGatewayTransport : IUpnpGatewayTransport, IDisp
         {
         }
 
-        return null;
+        return virtualFallback;
+    }
+
+    private static bool IsLikelyVirtualAdapter(string? name, string? description)
+    {
+        static bool Matches(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
+            string[] tokens = ["vethernet", "wsl", "hyper-v", "docker", "vmware", "virtualbox", "vbox", "tailscale", "zerotier", "wireguard", "npcap", "loopback"];
+            foreach (var token in tokens)
+            {
+                if (value.Contains(token, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            foreach (var part in value.Split([' ', '-', '_', '.', '(', ')', '/'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                if (part.Equals("tun", StringComparison.OrdinalIgnoreCase)
+                    || part.Equals("tap", StringComparison.OrdinalIgnoreCase)
+                    || part.StartsWith("utun", StringComparison.OrdinalIgnoreCase)
+                    || (part.StartsWith("tun", StringComparison.OrdinalIgnoreCase) && part.Length > 3 && char.IsDigit(part[3]))
+                    || (part.StartsWith("tap", StringComparison.OrdinalIgnoreCase) && part.Length > 3 && char.IsDigit(part[3])))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return Matches(name) || Matches(description);
     }
 
     public void Dispose()
