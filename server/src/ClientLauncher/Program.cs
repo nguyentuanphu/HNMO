@@ -25,6 +25,7 @@ internal static class Program
     [STAThread]
     internal static void Main(string[] args)
     {
+        Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
