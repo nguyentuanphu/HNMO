@@ -463,6 +463,28 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             return result;
         }
 
+        if (const auto chatIt = parsed.find("chat"); chatIt != parsed.end() && chatIt->is_object())
+        {
+            const json& chat = *chatIt;
+            auto parseChatPort = [&](const char* key, RealmObservation& obs) {
+                const auto it = chat.find(key);
+                if (it == chat.end())
+                {
+                    return;
+                }
+                RealmFailureKind chatPortErr = RealmFailureKind::None;
+                const auto chatPort = ParseValidPort(*it, chatPortErr);
+                if (chatPortErr == RealmFailureKind::None && chatPort.has_value())
+                {
+                    obs.chatPort = *chatPort;
+                }
+            };
+            parseChatPort("s6", result.s6);
+            parseChatPort("s9", result.s9);
+            parseChatPort("classic", result.classic);
+            parseChatPort("arena", result.arena);
+        }
+
         result.ok = true;
         return result;
     }
@@ -782,6 +804,24 @@ std::string_view SeasonKeyForRealm(RealmKey realm)
     default:
         return "s6";
     }
+}
+
+uint16_t DefaultChatPortForRealm(std::string_view realmKey)
+{
+    constexpr uint16_t kDefaultChatServerPortBase = 45980;
+    if (realmKey == "s9")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 100);
+    }
+    if (realmKey == "arena")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 200);
+    }
+    if (realmKey == "classic")
+    {
+        return static_cast<uint16_t>(kDefaultChatServerPortBase + 300);
+    }
+    return kDefaultChatServerPortBase;
 }
 
 std::string_view WebsiteDataPathForRealm(RealmKey realm)
@@ -1186,6 +1226,17 @@ uint16_t RealmSessionCache::ActiveConnectPort() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_activeConnectPort;
+}
+
+uint16_t RealmSessionCache::ActiveChatPort() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const auto& obs = m_discovery.For(m_activeRealm);
+    if (obs.chatPort > 0)
+    {
+        return obs.chatPort;
+    }
+    return DefaultChatPortForRealm(SeasonKeyForRealm(m_activeRealm));
 }
 
 uint64_t RealmSessionCache::Generation() const

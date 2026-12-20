@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using HNMO.Integrity;
 using HNMO.Interfaces;
@@ -157,6 +158,76 @@ public class I312GrandfatherProtectionTests
             Assert.That(Pre108RealmDatabaseProbe.IsPre108MigrationId(Pre108RealmDatabaseProbe.First108MigrationId), Is.False);
             Assert.That(Pre108RealmDatabaseProbe.IsPre108MigrationId(Pre108RealmDatabaseProbe.First108DataMigrationId), Is.False);
             Assert.That(Pre108RealmDatabaseProbe.IsPre108MigrationId("20261228000000_FutureMigration"), Is.False);
+        });
+    }
+
+    /// <summary>Verifies pre-1.0.8 s6 + s9 + arena databases include arena and admit both s9 and arena after load.</summary>
+    [Test]
+    public void Pre108S6S9ArenaIncludesArenaAndAdmitsS9AndArena()
+    {
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo", "hnmo_s9", "hnmo_arena" };
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", pre108Dbs.Contains);
+        Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena }));
+
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(settingsPath, """{ "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": true }""");
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(_ => detected);
+
+        var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.GrandfatheredMultiSeason, Is.True);
+            Assert.That(HostSettingsStore.IsGrandfatheredAllowedFor(loaded, HnmoSeasonInstance.SeasonNine), Is.True);
+            Assert.That(HostSettingsStore.IsGrandfatheredAllowedFor(loaded, HnmoSeasonInstance.Arena), Is.True);
+        });
+    }
+
+    /// <summary>Verifies pre-1.0.8 s6 + arena (only 1 playable season) never probes or grants arena.</summary>
+    [Test]
+    public void Pre108S6AndArenaOnlyDoesNotProbeOrGrantArena()
+    {
+        var probed = new System.Collections.Generic.List<string>();
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo", "hnmo_arena" };
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
+        {
+            probed.Add(db);
+            return pre108Dbs.Contains(db);
+        });
+
+        var sealedViaDirectList = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+            this._saveDir,
+            _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.Arena]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(probed, Does.Not.Contain("hnmo_arena"));
+            Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix }));
+            Assert.That(sealedViaDirectList, Is.Empty);
+        });
+    }
+
+    /// <summary>Verifies pre-1.0.8 s6 + s9 without a pre-1.0.8 arena database does not grant arena.</summary>
+    [Test]
+    public void Pre108S6AndS9WithoutArenaDoesNotGrantArena()
+    {
+        var probed = new System.Collections.Generic.List<string>();
+        var pre108Dbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hnmo", "hnmo_s9" };
+        var detected = Pre108RealmDatabaseProbe.DetectWithProbe("hnmo", db =>
+        {
+            probed.Add(db);
+            return pre108Dbs.Contains(db);
+        });
+
+        var settingsPath = Path.Combine(this._saveDir, HostSettingsStore.FileName);
+        File.WriteAllText(settingsPath, """{ "seasonSixEnabled": true, "seasonNineEnabled": true, "arenaEnabled": true }""");
+        GrandfatherSealStore.RegisterPre108DatabaseProbe(_ => detected);
+        var loaded = HostSettingsStore.LoadOrMigrate(settingsPath, null, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(probed, Does.Contain("hnmo_arena"));
+            Assert.That(detected, Is.EquivalentTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine }));
+            Assert.That(HostSettingsStore.IsGrandfatheredAllowedFor(loaded, HnmoSeasonInstance.Arena), Is.False);
         });
     }
 

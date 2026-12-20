@@ -39,7 +39,13 @@
     private string CurrentRouteKey =>
         AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
 
-    private AdminNavEntry? CurrentNavEntry => AdminNavCatalog.FindByRoute(this.CurrentRouteKey);
+    private bool IsNetworkAnalyzerAvailable =>
+        this.ServiceProvider.GetService(typeof(HNMO.Network.Analyzer.IPacketCaptureService)) is not null;
+
+    private AdminNavEntry? CurrentNavEntry =>
+        AdminNavAccess.IsTestToolRouteAvailable(this.CurrentRouteKey)
+            ? AdminNavCatalog.FindByRoute(this.CurrentRouteKey)
+            : null;
 
     private bool IsDarkTheme => string.Equals(
         this.HttpContext?.Request.Cookies[ThemeController.CookieName],
@@ -256,7 +262,9 @@
                     <span class="small fw-semibold text-body-secondary">@L("Related pages:", "Trang liên quan:")</span>
                     @foreach (var rel in currentEntry.RelatedRoutes)
                     {
-                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry && this.FeatureGate.IsRouteAllowed(relEntry.Route))
+                        if (AdminNavCatalog.FindByRoute(rel) is { } relEntry
+                            && this.FeatureGate.IsRouteAllowed(relEntry.Route)
+                            && AdminNavAccess.ExistsHere(relEntry.Route, this.IsNetworkAnalyzerAvailable))
                         {
                             <a class="btn btn-sm btn-outline-secondary"
                                href="@(string.IsNullOrEmpty(relEntry.Route) ? "" : relEntry.Route)"
