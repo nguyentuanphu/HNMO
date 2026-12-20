@@ -658,9 +658,16 @@ public class SeasonsPageTests
     {
         var previous = CultureInfo.CurrentUICulture;
         var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "hnmo-web-gf-" + System.Guid.NewGuid().ToString("N"));
+        var sealDir = System.IO.Path.Combine(tempDir, "seal");
         System.IO.Directory.CreateDirectory(tempDir);
+        var prevSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevMachine = GrandfatherSealStore.MachineEntropyOverrideForTests;
+        var prevProbe = GrandfatherSealStore.Pre108RealmsProbeOverrideForTests;
         try
         {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-WEB-SEASONS-MACHINE";
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => ["s6", "s9"];
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
             var settingsPath = System.IO.Path.Combine(tempDir, HostSettingsStore.FileName);
             System.IO.File.WriteAllText(settingsPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
@@ -698,6 +705,9 @@ public class SeasonsPageTests
         }
         finally
         {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevSealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = prevMachine;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = prevProbe;
             CultureInfo.CurrentUICulture = previous;
             try { System.IO.Directory.Delete(tempDir, true); } catch (System.IO.IOException) { }
         }

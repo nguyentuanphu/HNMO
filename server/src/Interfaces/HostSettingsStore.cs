@@ -502,6 +502,7 @@ public static class HostSettingsStore
 
     private static void ApplyGrandfatherAdmissionState(HostSettings loaded, string settingsPath, JsonElement root)
     {
+        _ = root;
         var dir = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
         if (string.IsNullOrWhiteSpace(dir))
         {
@@ -509,68 +510,14 @@ public static class HostSettingsStore
             return;
         }
 
-        var sealExists = TryReadVerifiedSeal(dir, out var sealedSeasons);
-        if (sealExists)
+        var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(dir);
+        if (verifiedSeasons.Length > 1)
         {
-            if (sealedSeasons is null || sealedSeasons.Length <= 1)
-            {
-                ClearGrandfather(loaded);
-                return;
-            }
-
-            var key = LoadOrCreateSealKey(dir, createIfMissing: false);
-            if (key is null)
-            {
-                ClearGrandfather(loaded);
-                return;
-            }
-
-            var hasAnyGrandfatherProp = HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
-                || HasPropertyIgnoreCase(root, "grandfatheredVersion")
-                || HasPropertyIgnoreCase(root, "grandfatheredSeasons")
-                || HasPropertyIgnoreCase(root, "grandfatheredSignature");
-            if (!hasAnyGrandfatherProp
-                && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
-                && !HasPropertyIgnoreCase(root, "classicEnabled"))
-            {
-                StampInMemory(loaded, key, sealedSeasons);
-                return;
-            }
-
-            if (VerifyEmbeddedSignature(loaded, key, sealedSeasons))
-            {
-                loaded.GrandfatheredMultiSeason = true;
-                loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
-                loaded.GrandfatheredSeasons = sealedSeasons;
-                loaded.VerifiedGrandfatheredSeasons = new HashSet<string>(sealedSeasons, StringComparer.OrdinalIgnoreCase);
-                return;
-            }
-
-            ClearGrandfather(loaded);
+            loaded.GrandfatheredMultiSeason = true;
+            loaded.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+            loaded.GrandfatheredSeasons = verifiedSeasons;
+            loaded.VerifiedGrandfatheredSeasons = new HashSet<string>(verifiedSeasons, StringComparer.OrdinalIgnoreCase);
             return;
-        }
-
-        var genuinePre108Shape = root.ValueKind == JsonValueKind.Object
-            && !HasPropertyIgnoreCase(root, "grandfatheredMultiSeason")
-            && !HasPropertyIgnoreCase(root, "grandfatheredVersion")
-            && !HasPropertyIgnoreCase(root, "grandfatheredSeasons")
-            && !HasPropertyIgnoreCase(root, "grandfatheredSignature")
-            && !HasPropertyIgnoreCase(root, "seasonSixEnabled")
-            && !HasPropertyIgnoreCase(root, "classicEnabled");
-        var candidate = NormalizeCanonicalSeasons(HnmoSeasonInstance.EnabledPlayableSeasons(loaded));
-        if (genuinePre108Shape
-            && candidate.Length > 1
-            && candidate.All(static s => s is HnmoSeasonInstance.SeasonSix or HnmoSeasonInstance.SeasonNine or HnmoSeasonInstance.Arena))
-        {
-            if (TryWriteVerifiedSeal(dir, candidate, out var key))
-            {
-                StampInMemory(loaded, key, candidate);
-                return;
-            }
-        }
-        else
-        {
-            _ = TryWriteVerifiedSeal(dir, [], out _);
         }
 
         ClearGrandfather(loaded);
@@ -584,42 +531,17 @@ public static class HostSettingsStore
             return;
         }
 
-        var sealExists = TryReadVerifiedSeal(directory, out var sealedSeasons);
-        if (!sealExists)
-        {
-            _ = TryWriteVerifiedSeal(directory, [], out _);
-            ClearGrandfather(settings);
-            return;
-        }
-
-        if (sealedSeasons is null || sealedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
+        var verifiedSeasons = GrandfatherSealStore.EvaluateOrRecordFirstStart(directory);
+        if (verifiedSeasons.Length <= 1 || !settings.GrandfatheredMultiSeason)
         {
             ClearGrandfather(settings);
             return;
         }
 
-        var key = LoadOrCreateSealKey(directory, createIfMissing: false);
-        if (key is null)
-        {
-            ClearGrandfather(settings);
-            return;
-        }
-
-        if (settings.VerifiedGrandfatheredSeasons is { Count: > 1 } verified
-            && verified.All(sealedSeasons.Contains)
-            && sealedSeasons.All(verified.Contains))
-        {
-            StampInMemory(settings, key, sealedSeasons);
-            return;
-        }
-
-        if (VerifyEmbeddedSignature(settings, key, sealedSeasons))
-        {
-            StampInMemory(settings, key, sealedSeasons);
-            return;
-        }
-
-        ClearGrandfather(settings);
+        settings.GrandfatheredMultiSeason = true;
+        settings.GrandfatheredVersion = CurrentGrandfatherSchemaVersion;
+        settings.GrandfatheredSeasons = verifiedSeasons;
+        settings.VerifiedGrandfatheredSeasons = new HashSet<string>(verifiedSeasons, StringComparer.OrdinalIgnoreCase);
     }
 
     private static void ClearGrandfather(HostSettings settings)

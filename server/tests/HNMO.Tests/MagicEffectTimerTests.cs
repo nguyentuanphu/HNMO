@@ -157,6 +157,57 @@ public class MagicEffectTimerTests
         }
     }
 
+    /// <summary>
+    /// Shortening effects skips disposed, disposing, and already expired entries without throwing.
+    /// </summary>
+    [Test]
+    public async Task ShortenEffectsProducingSpecificStatSkipsDisposedAndExpiredEffectsAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var player = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(gameContext).ConfigureAwait(false);
+        var effects = player.MagicEffectList;
+
+        try
+        {
+            var expired = new MagicEffect(
+                TimeSpan.FromMilliseconds(10),
+                new MagicEffectDefinition { Number = 1 },
+                new MagicEffect.ElementWithTarget(new SimpleElement(1, AggregateType.AddRaw), Stats.IsFrozen));
+            await Task.Delay(40).ConfigureAwait(false);
+            Assert.That(expired.TryDecreaseTimer(1), Is.False);
+            await expired.DisposeAsync().ConfigureAwait(false);
+            Assert.That(expired.TryDecreaseTimer(1), Is.False);
+            Assert.That(expired.TryResetTimer(), Is.False);
+            Assert.Throws<ObjectDisposedException>(() => expired.DecreaseTimer(1));
+            Assert.Throws<ObjectDisposedException>(() => expired.ResetTimer());
+
+            // Hammer concurrent add / shorten / dispose to catch any timer disposal TOCTOU race.
+            var writer = Task.Run(async () =>
+            {
+                for (int i = 0; i < 200; i++)
+                {
+                    var fx = CreateEffect((short)(1 + (i % 4)), Stats.IsFrozen);
+                    await effects.AddEffectAsync(fx).ConfigureAwait(false);
+                    await fx.DisposeAsync().ConfigureAwait(false);
+                }
+            });
+
+            var shortener = Task.Run(async () =>
+            {
+                for (int i = 0; i < 400; i++)
+                {
+                    await effects.ShortenEffectsProducingSpecificStatAsync(Stats.IsFrozen, 1).ConfigureAwait(false);
+                }
+            });
+
+            await Task.WhenAll(writer, shortener).ConfigureAwait(false);
+        }
+        finally
+        {
+            await effects.ClearAllEffectsAsync().ConfigureAwait(false);
+        }
+    }
+
     private static MagicEffect CreateEffect(short id, AttributeDefinition target)
     {
         return new MagicEffect(

@@ -24,6 +24,10 @@ public static class FolderSeat
     private static Timer? _timer;
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
+    private static FileStream? _fallbackSlotLock;
+
+    /// <summary>Optional fallback lock directory override (tests only).</summary>
+    internal static string? FallbackDirectoryOverrideForTests { get; set; }
 
     /// <summary>Gets the folder limit as this program saw it at its last heartbeat.</summary>
     public static FolderSeatStatus Status => Volatile.Read(ref _status);
@@ -76,6 +80,7 @@ public static class FolderSeat
                 if (previous.Enforced)
                 {
                     _seats?.Release();
+                    ReleaseFallbackLock();
                     _logger?.LogInformation("HNMO licence: the HNMO developer switched the folder limit off; this folder runs freely.");
                 }
 
@@ -88,19 +93,29 @@ public static class FolderSeat
             try
             {
                 var result = seats.Refresh(allowed);
+                ReleaseFallbackLock();
                 status = new FolderSeatStatus(true, result.HasSeat, result.Allowed, seats.MachineId, result.OtherHolders);
                 _directoryFailed = false;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // Never lock wrongly: a seats directory which can't be written doesn't stop the folder.
+                // When the primary seats directory cannot be written, enforce exclusive fallback slot locks:
+                // the first folder acquires a slot and starts cleanly; additional folders fail closed.
+                var hasFallbackSeat = TryAcquireOrKeepFallbackSlot(seats.MachineId, allowed);
                 if (!_directoryFailed)
                 {
-                    _logger?.LogWarning(ex, "HNMO licence: the folder seats in {Directory} can't be written; this folder runs without a seat.", seats.Directory);
+                    if (hasFallbackSeat)
+                    {
+                        _logger?.LogWarning(ex, "HNMO licence: the folder seats in {Directory} can't be written; this folder acquired a local fallback seat.", seats.Directory);
+                    }
+                    else
+                    {
+                        _logger?.LogWarning(ex, "HNMO licence: the folder seats in {Directory} can't be written and no fallback seat is available; blocking logins (fail closed).", seats.Directory);
+                    }
                 }
 
                 _directoryFailed = true;
-                status = new FolderSeatStatus(true, true, allowed, seats.MachineId, []);
+                status = new FolderSeatStatus(true, hasFallbackSeat, allowed, seats.MachineId, hasFallbackSeat ? [] : ["seat directory unavailable"]);
             }
 
             Volatile.Write(ref _status, status);
@@ -117,8 +132,50 @@ public static class FolderSeat
             _seats = null;
             _logger = null;
             _directoryFailed = false;
+            ReleaseFallbackLock();
             Volatile.Write(ref _status, FolderSeatStatus.Off);
         }
+    }
+
+    private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
+    {
+        if (_fallbackSlotLock is not null)
+        {
+            return true;
+        }
+
+        var dir = FallbackDirectoryOverrideForTests ?? Path.Combine(Path.GetTempPath(), "hnmo-seats-fallback");
+        try
+        {
+            Directory.CreateDirectory(dir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        var slots = Math.Max(1, allowed);
+        for (var i = 0; i < slots; i++)
+        {
+            var path = Path.Combine(dir, $"{machineId}.slot-{i}.lock");
+            try
+            {
+                _fallbackSlotLock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Slot already held by another folder (or inaccessible); try next slot up to allowed.
+            }
+        }
+
+        return false;
+    }
+
+    private static void ReleaseFallbackLock()
+    {
+        _fallbackSlotLock?.Dispose();
+        _fallbackSlotLock = null;
     }
 
     private static void Report(FolderSeatStatus previous, FolderSeatStatus now, FolderSeats seats)

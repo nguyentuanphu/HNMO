@@ -373,6 +373,17 @@ public static class FeaturePolicyVerifier
             return false;
         }
 
+        bool? folderLimitEnforced = null;
+        if (root.TryGetProperty("folderLimitEnforced", out var folderLimitEl) && folderLimitEl.ValueKind != JsonValueKind.Null)
+        {
+            if (folderLimitEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                return false;
+            }
+
+            folderLimitEnforced = folderLimitEl.GetBoolean();
+        }
+
         claims = new FeaturePolicyClaims(
             version,
             machine.Trim(),
@@ -382,7 +393,8 @@ public static class FeaturePolicyVerifier
             disabledFeatures,
             revision,
             issuedAt,
-            expiresAt);
+            expiresAt,
+            folderLimitEnforced);
         return true;
     }
 
