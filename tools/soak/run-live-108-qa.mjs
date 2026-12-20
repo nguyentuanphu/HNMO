@@ -19,6 +19,7 @@ import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_REALMS,
   evaluateMemoryGrowth,
+  resolveAdminUrls,
   scanLogForErrors,
 } from './run-4realm-soak.mjs';
 
@@ -120,8 +121,10 @@ export function parseLiveQaArgs(argv, env = process.env) {
     realms: [...DEFAULT_REALMS],
     phases: null,
     durationMs: Number(env.BOT_SOAK_DURATION_MS ?? 30 * 60 * 1000),
-    baseUrl: env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8090',
-    adminUrl: env.PLAYWRIGHT_ADMIN_URL ?? 'http://127.0.0.1:8095',
+    baseUrl: (env.BASE_URL ?? env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:8081').trim().replace(/\/+$/, ''),
+    adminUrl: (env.ADMIN_URL ?? env.PLAYWRIGHT_ADMIN_URL ?? 'http://127.0.0.1:8095').trim().replace(/\/+$/, ''),
+    adminUrlsExplicit: '',
+    adminUrls: {},
     withDotnet: false,
     logDir: env.HNMO_LOG_DIR ?? '',
     summaryOut: env.HNMO_QA_SUMMARY_OUT ?? '',
@@ -130,6 +133,11 @@ export function parseLiveQaArgs(argv, env = process.env) {
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
+    if (arg === '--admin-user' || arg.startsWith('--admin-user=')
+      || arg === '--admin-password' || arg.startsWith('--admin-password=')
+      || arg === '--admin-pass' || arg.startsWith('--admin-pass=')) {
+      throw new Error('ADMIN_USER and ADMIN_PASSWORD must be provided via environment variables only, never CLI arguments.');
+    }
     if (arg === '--dry-run') {
       opts.dryRun = true;
     } else if (arg === '--with-dotnet') {
@@ -155,9 +163,11 @@ export function parseLiveQaArgs(argv, env = process.env) {
       if (!Number.isFinite(ms) || ms <= 0) throw new Error('Invalid --duration-ms value');
       opts.durationMs = ms;
     } else if (arg.startsWith('--base-url=')) {
-      opts.baseUrl = arg.slice('--base-url='.length).trim();
+      opts.baseUrl = arg.slice('--base-url='.length).trim().replace(/\/+$/, '');
     } else if (arg.startsWith('--admin-url=')) {
-      opts.adminUrl = arg.slice('--admin-url='.length).trim();
+      opts.adminUrl = arg.slice('--admin-url='.length).trim().replace(/\/+$/, '');
+    } else if (arg.startsWith('--admin-urls=')) {
+      opts.adminUrlsExplicit = arg.slice('--admin-urls='.length).trim();
     } else if (arg.startsWith('--log-dir=')) {
       opts.logDir = arg.slice('--log-dir='.length).trim();
     } else if (arg === '--summary-out') {
@@ -177,15 +187,21 @@ export function parseLiveQaArgs(argv, env = process.env) {
     else opts.phases = [...STANDARD_PHASES];
   }
 
+  opts.adminUrls = resolveAdminUrls(opts.adminUrl, opts.realms, opts.adminUrlsExplicit, env);
   return opts;
 }
 
 export function buildLiveQaPlan(opts) {
-  const baseEnv = {
-    PLAYWRIGHT_BASE_URL: opts.baseUrl,
-    PLAYWRIGHT_ADMIN_URL: opts.adminUrl,
-    HNMO_ISOLATED_DEMO: '1',
-  };
+  const adminUrls = opts.adminUrls && Object.keys(opts.adminUrls).length
+    ? opts.adminUrls
+    : resolveAdminUrls(opts.adminUrl, opts.realms, opts.adminUrlsExplicit ?? '', {});
+  const envForRealm = (realm) => ({
+    BASE_URL: opts.baseUrl,
+    ADMIN_URL: adminUrls[realm] ?? opts.adminUrl,
+    HNMO_E2E_ISOLATED_DEMO: '1',
+    HNMO_DEVELOPER_HUB: 'off',
+    HNMO_SEASON_COLUMN: realm,
+  });
 
   const plan = [];
 
@@ -220,16 +236,13 @@ export function buildLiveQaPlan(opts) {
       id: 'themes:website-all-6',
       phase: 'themes',
       realm: 'all',
-      env: { PLAYWRIGHT_BASE_URL: opts.baseUrl },
+      env: { BASE_URL: opts.baseUrl, HNMO_DEVELOPER_HUB: 'off' },
       command: 'npx --prefix client/web playwright test tests/e2e/website-all-themes-datapoints.spec.ts --reporter=list',
     });
   }
 
   for (const realm of opts.realms) {
-    const realmEnv = {
-      ...baseEnv,
-      HNMO_SEASON_COLUMN: realm,
-    };
+    const realmEnv = envForRealm(realm);
 
     if (opts.phases.includes('gameplay') && realm !== 'arena') {
       plan.push({
@@ -263,37 +276,41 @@ export function buildLiveQaPlan(opts) {
   }
 
   if (opts.phases.includes('parity')) {
+    const firstRealm = opts.realms[0] ?? 's6';
     if (opts.realms.includes('s6')) {
       plan.push({
         id: 'autoplay:window1-s6',
         phase: 'parity',
         realm: 's6',
-        env: { ...baseEnv, HNMO_SEASON_COLUMN: 's6' },
+        env: envForRealm('s6'),
         command: 'npx --prefix client/web playwright test tests/e2e/one-auto-play-window.spec.ts --reporter=list',
       });
     }
     plan.push({
       id: 'parity:108-system',
       phase: 'parity',
-      realm: opts.realms[0] ?? 's6',
-      env: { ...baseEnv, HNMO_SEASON_COLUMN: opts.realms[0] ?? 's6' },
+      realm: firstRealm,
+      env: envForRealm(firstRealm),
       command: 'npx --prefix client/web playwright test tests/e2e/live-108-system-parity.spec.ts --reporter=list',
     });
   }
 
   if (opts.phases.includes('soak')) {
     const realmArg = opts.realms.join(',');
+    const adminUrlsArg = opts.realms.map((r) => `${r}=${adminUrls[r] ?? opts.adminUrl}`).join(',');
     const logArg = opts.logDir ? ` --log-dir=${opts.logDir}` : '';
+    const firstRealm = opts.realms[0] ?? 's6';
     plan.push({
       id: 'soak:4realm',
       phase: 'soak',
       realm: realmArg,
       env: {
-        ...baseEnv,
+        ...envForRealm(firstRealm),
+        HNMO_RUN_LIVE_EVENTS: '1',
         BOT_SOAK_DURATION_MS: String(opts.durationMs),
         SOAK_DURATION_MS: String(opts.durationMs),
       },
-      command: `node tools/soak/run-4realm-soak.mjs --realms=${realmArg} --duration-ms=${opts.durationMs} --with-bot-soak --no-killall${logArg}`,
+      command: `node tools/soak/run-4realm-soak.mjs --realms=${realmArg} --duration-ms=${opts.durationMs} --base-url=${opts.baseUrl} --admin-url=${opts.adminUrl} --admin-urls=${adminUrlsArg} --with-bot-soak --no-killall${logArg}`,
     });
   }
 

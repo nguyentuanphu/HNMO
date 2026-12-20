@@ -201,6 +201,80 @@ test('master 1.0.8 QA orchestrator builds phase plans for quick, standard, and s
   assert.throws(() => parseLiveQaArgs(['--summary-out'], {}));
 });
 
+test('master 1.0.8 QA orchestrator sets BASE_URL/ADMIN_URL, isolated-demo, hub=off, per-realm admin map, forwards soak args, and never exposes env credentials', () => {
+  const secretEnv = {
+    BASE_URL: 'http://127.0.0.1:8081',
+    ADMIN_URL: 'http://127.0.0.1:8095',
+    ADMIN_USER: 'env-only-operator',
+    ADMIN_PASSWORD: 'env-only-secret-value',
+  };
+  const opts = parseLiveQaArgs(
+    [
+      '--dry-run',
+      '--mode=soak',
+      '--realms=s6,s9,classic,arena',
+      '--duration-ms=120000',
+      '--base-url=http://127.0.0.1:18081',
+      '--admin-url=http://127.0.0.1:18095',
+      '--admin-urls=s6=http://127.0.0.1:18095,s9=http://127.0.0.1:18096,arena=http://127.0.0.1:18097,classic=http://127.0.0.1:18098',
+      '--log-dir=./rc-logs',
+    ],
+    secretEnv,
+  );
+  const plan = buildLiveQaPlan(opts);
+
+  const themes = plan.find((s) => s.id === 'themes:website-all-6');
+  assert.equal(themes.env.BASE_URL, 'http://127.0.0.1:18081');
+  assert.equal(themes.env.HNMO_DEVELOPER_HUB, 'off');
+
+  const expectedAdmin = {
+    s6: 'http://127.0.0.1:18095',
+    s9: 'http://127.0.0.1:18096',
+    arena: 'http://127.0.0.1:18097',
+    classic: 'http://127.0.0.1:18098',
+  };
+  for (const realm of ['s6', 's9', 'classic', 'arena']) {
+    const mobile = plan.find((s) => s.id === `mobile:${realm}`);
+    assert.equal(mobile.env.BASE_URL, 'http://127.0.0.1:18081');
+    assert.equal(mobile.env.ADMIN_URL, expectedAdmin[realm]);
+    assert.equal(mobile.env.HNMO_E2E_ISOLATED_DEMO, '1');
+    assert.equal(mobile.env.HNMO_DEVELOPER_HUB, 'off');
+    assert.equal(mobile.env.HNMO_SEASON_COLUMN, realm);
+  }
+  assert.equal(plan.find((s) => s.id === 'gameplay:s9').env.ADMIN_URL, 'http://127.0.0.1:18096');
+  assert.equal(plan.find((s) => s.id === 'events:classic').env.HNMO_RUN_LIVE_EVENTS, '1');
+
+  // Default offset derivation (+0/+1/+2/+3) when --admin-urls is omitted on multi-realm runs:
+  const derivedOpts = parseLiveQaArgs(['--dry-run', '--mode=standard', '--realms=s6,s9,arena,classic', '--admin-url=http://127.0.0.1:8095'], {});
+  const derivedPlan = buildLiveQaPlan(derivedOpts);
+  assert.equal(derivedPlan.find((s) => s.id === 'mobile:s6').env.ADMIN_URL, 'http://127.0.0.1:8095');
+  assert.equal(derivedPlan.find((s) => s.id === 'mobile:s9').env.ADMIN_URL, 'http://127.0.0.1:8096');
+  assert.equal(derivedPlan.find((s) => s.id === 'mobile:arena').env.ADMIN_URL, 'http://127.0.0.1:8097');
+  assert.equal(derivedPlan.find((s) => s.id === 'mobile:classic').env.ADMIN_URL, 'http://127.0.0.1:8098');
+
+  // Soak command forwards URLs + admin-urls + log-dir and works with run-4realm-soak parser:
+  const soakStep = plan.find((s) => s.id === 'soak:4realm');
+  assert.ok(soakStep.command.includes('--base-url=http://127.0.0.1:18081'));
+  assert.ok(soakStep.command.includes('--admin-url=http://127.0.0.1:18095'));
+  assert.ok(soakStep.command.includes('--admin-urls=s6=http://127.0.0.1:18095,s9=http://127.0.0.1:18096,classic=http://127.0.0.1:18098,arena=http://127.0.0.1:18097'));
+  assert.ok(soakStep.command.includes('--log-dir=./rc-logs'));
+  const forwardedArgs = soakStep.command.split(/\s+/).slice(2);
+  const soakParsed = parseSoakArgs(forwardedArgs, secretEnv);
+  const soakSubPlan = buildRealmSoakPlan(soakParsed);
+  assert.equal(soakSubPlan.find((s) => s.realm === 's9').env.ADMIN_URL, 'http://127.0.0.1:18096');
+  assert.equal(soakSubPlan.find((s) => s.realm === 'classic').env.BASE_URL, 'http://127.0.0.1:18081');
+
+  // CLI credential flags are forbidden, and env credentials never leak into plan/opts JSON:
+  assert.throws(() => parseLiveQaArgs(['--admin-user=bad'], {}), /environment variables only/);
+  assert.throws(() => parseLiveQaArgs(['--admin-password=bad'], {}), /environment variables only/);
+  assert.throws(() => parseSoakArgs(['--admin-password=bad'], {}), /environment variables only/);
+  const serialized = JSON.stringify({ opts, plan, soakParsed, soakSubPlan });
+  assert.equal(serialized.includes('env-only-operator'), false);
+  assert.equal(serialized.includes('env-only-secret-value'), false);
+  assert.equal(serialized.includes('ADMIN_USER'), false);
+  assert.equal(serialized.includes('ADMIN_PASSWORD'), false);
+});
+
 test('QA summary sanitizer redacts local paths, worktrees, handles, GitHub URLs, secrets, and external IPs for qa-logs', () => {
   const ghHost = ['github', 'com'].join('.');
   const wsWord = ['Work', 'Space'].join('');
