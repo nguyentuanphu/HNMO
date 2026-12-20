@@ -605,6 +605,340 @@ public sealed class ActivityLogTests
         });
     }
 
+    /// <summary>Verifies queryable (PostgreSQL-mode) backends bypass the in-memory entry cache across writes, queries, and archival.</summary>
+    [Test]
+    public void QueryBackendDoesNotCacheEntriesAcrossWritesQueriesAndArchival()
+    {
+        const int totalEntries = 10_000;
+        const int expiredCount = 5;
+        const int serialCount = 10;
+        const int pvpCount = 10;
+
+        var path = HnmoStateStore.ResolveStateFilePath(this._file)!;
+        var stub = new StubQueryRowBackend();
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(path, stub);
+        var store = ActivityLogStore.Open(this._file);
+
+        var baseUtc = new DateTime(2026, 12, 20, 1, 0, 0, DateTimeKind.Utc);
+        var trackedSerial = Guid.NewGuid();
+        var serialToken = trackedSerial.ToString("N");
+        var queued = 0;
+
+        for (var i = 0; i < totalEntries - 1; i++)
+        {
+            var isExpired = i < expiredCount;
+            var hasSerial = i >= expiredCount && i < expiredCount + serialCount;
+            var isPvp = i >= expiredCount + serialCount && i < expiredCount + serialCount + pvpCount;
+            var entry = new ActivityLogEntry
+            {
+                Id = $"pg-{i:D5}",
+                TimestampUtc = isExpired ? baseUtc.AddDays(-10).AddSeconds(i) : baseUtc.AddSeconds(i),
+                Kind = isPvp ? ActivityKind.PvpKill : ActivityKind.Loot,
+                PvpMode = isPvp ? ActivityPvpMode.Arena : null,
+                Account = hasSerial ? "pg_serial_acc" : $"acc_{i}",
+                Character = $"Hero{i}",
+                ItemSerials = hasSerial ? serialToken : string.Empty,
+            };
+
+            Assert.That(store.Enqueue(entry, retentionDays: isExpired ? 1 : 30), Is.True);
+            if (++queued == ActivityLogStore.QueueCapacity)
+            {
+                Assert.That(store.FlushPending(), Is.EqualTo(queued));
+                queued = 0;
+            }
+        }
+
+        if (queued > 0)
+        {
+            Assert.That(store.FlushPending(), Is.EqualTo(queued));
+        }
+
+        store.Append(
+            new ActivityLogEntry
+            {
+                Id = $"pg-{totalEntries - 1:D5}",
+                TimestampUtc = baseUtc.AddSeconds(totalEntries - 1),
+                Kind = ActivityKind.Loot,
+                Account = "acc_last",
+                Character = "HeroLast",
+            },
+            retentionDays: 30);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.CachedEntryCount, Is.Zero);
+            Assert.That(stub.LoadAllCalls, Is.Zero, "Writes on a query backend must not call LoadAll.");
+            Assert.That(stub.CountRows(ActivityLogStore.FeatureKey), Is.EqualTo(totalEntries));
+        });
+
+        var fromUtc = baseUtc.AddHours(-1);
+        var recent = store.QueryRecent(fromUtc, 5);
+        var itemHistory = store.QueryItemHistory(trackedSerial, fromUtc, 10);
+        var pvpKills = store.QueryPvpKills(ActivityPvpMode.Arena, fromUtc, 10);
+        Assert.Multiple(() =>
+        {
+            Assert.That(recent.Select(e => e.Id).ToArray(), Is.EqualTo(new[] { "pg-09999", "pg-09998", "pg-09997", "pg-09996", "pg-09995" }));
+            Assert.That(itemHistory, Has.Count.EqualTo(serialCount));
+            Assert.That(pvpKills, Has.Count.EqualTo(pvpCount));
+            Assert.That(store.CachedEntryCount, Is.Zero);
+            Assert.That(stub.LoadAllCalls, Is.Zero);
+        });
+
+        var queried = store.Query(new ActivityLogQuery { Account = "pg_serial_acc", MaxResults = 50 });
+        Assert.Multiple(() =>
+        {
+            Assert.That(queried, Has.Count.EqualTo(serialCount));
+            Assert.That(store.CachedEntryCount, Is.Zero);
+            Assert.That(stub.LoadAllCalls, Is.EqualTo(1));
+        });
+
+        stub.ReturnNullForIndexedPages = true;
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.QueryRecent(fromUtc, 3, excludeBots: true).Select(e => e.Id).ToArray(), Is.EqualTo(new[] { "pg-09999", "pg-09998", "pg-09997" }));
+            Assert.That(store.QueryItemHistory(trackedSerial, fromUtc, 10), Has.Count.EqualTo(serialCount));
+            Assert.That(store.QueryPvpKills(ActivityPvpMode.Arena, fromUtc, 10), Has.Count.EqualTo(pvpCount));
+            Assert.That(store.CachedEntryCount, Is.Zero);
+        });
+
+        var loadAllBeforeArchive = stub.LoadAllCalls;
+        var archived = store.ArchiveExpired(baseUtc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(archived, Is.EqualTo(expiredCount));
+            Assert.That(store.CachedEntryCount, Is.Zero);
+            Assert.That(stub.LoadAllCalls, Is.EqualTo(loadAllBeforeArchive));
+        });
+    }
+
+    /// <summary>Verifies non-query backends prune expired entries from the in-memory cache during ArchiveExpired.</summary>
+    [Test]
+    public void InMemoryBackendArchiveExpiredPrunesCachedEntries()
+    {
+        var store = ActivityLogStore.Open(this._file);
+        var now = new DateTime(2026, 12, 20, 6, 0, 0, DateTimeKind.Utc);
+        var path = HnmoStateStore.ResolveStateFilePath(this._file)!;
+        var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(path);
+
+        store.Append(new ActivityLogEntry { Id = "expired-1", TimestampUtc = now.AddDays(-10), Kind = ActivityKind.Drop }, retentionDays: 2);
+        store.Append(new ActivityLogEntry { Id = "expired-2", TimestampUtc = now.AddDays(-5), Kind = ActivityKind.Pickup }, retentionDays: 5);
+        store.Append(new ActivityLogEntry { Id = "fresh-1", TimestampUtc = now.AddDays(-2), Kind = ActivityKind.Trade }, retentionDays: 30);
+        store.Append(new ActivityLogEntry { Id = "fresh-2", TimestampUtc = now, Kind = ActivityKind.Loot }, retentionDays: 30);
+        Assert.That(store.CachedEntryCount, Is.EqualTo(4));
+
+        var archived = store.ArchiveExpired(now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(archived, Is.EqualTo(2));
+            Assert.That(store.CachedEntryCount, Is.EqualTo(2));
+            Assert.That(store.GetCachedEntryIds(), Is.EquivalentTo(new[] { "fresh-1", "fresh-2" }));
+            Assert.That(store.Query().Select(e => e.Id).ToArray(), Is.EqualTo(new[] { "fresh-2", "fresh-1" }));
+        });
+
+        var seededExpired = new ActivityLogEntry { Id = "seeded-expired", TimestampUtc = now.AddDays(-15), Kind = ActivityKind.Grant };
+        backend.UpsertBatch(
+            [new HnmoFeatureRow(ActivityLogStore.FeatureKey, seededExpired.Id, JsonSerializer.Serialize(seededExpired, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }), seededExpired.TimestampUtc, now.AddMinutes(-1))],
+            []);
+        Assert.That(store.Query().Select(e => e.Id), Does.Contain("seeded-expired"));
+        Assert.That(store.CachedEntryCount, Is.EqualTo(3));
+
+        var archivedSeeded = store.ArchiveExpired(now);
+        Assert.Multiple(() =>
+        {
+            Assert.That(archivedSeeded, Is.EqualTo(1));
+            Assert.That(store.CachedEntryCount, Is.EqualTo(2));
+            Assert.That(store.GetCachedEntryIds(), Is.EquivalentTo(new[] { "fresh-1", "fresh-2" }));
+        });
+    }
+
+    /// <summary>Verifies non-query backends cap the in-memory cache at the newest MaxCachedEntries rows.</summary>
+    [Test]
+    public void InMemoryBackendCapsCachedEntriesAtNewestFiftyThousand()
+    {
+        var store = ActivityLogStore.Open(this._file);
+        var baseUtc = new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc);
+        const int total = ActivityLogStore.MaxCachedEntries + 5;
+        var queued = 0;
+
+        for (var i = 0; i < total; i++)
+        {
+            var entry = new ActivityLogEntry
+            {
+                Id = $"cap-{i:D5}",
+                TimestampUtc = baseUtc.AddSeconds(i),
+                Kind = ActivityKind.Loot,
+            };
+
+            Assert.That(store.Enqueue(entry, retentionDays: 30), Is.True);
+            if (++queued == ActivityLogStore.QueueCapacity)
+            {
+                Assert.That(store.FlushPending(), Is.EqualTo(queued));
+                queued = 0;
+            }
+        }
+
+        if (queued > 0)
+        {
+            Assert.That(store.FlushPending(), Is.EqualTo(queued));
+        }
+
+        store.Append(
+            new ActivityLogEntry
+            {
+                Id = "cap-too-old",
+                TimestampUtc = baseUtc.AddSeconds(-10),
+                Kind = ActivityKind.Loot,
+            },
+            retentionDays: 30);
+
+        var cachedIds = store.GetCachedEntryIds().ToHashSet(StringComparer.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ActivityLogStore.MaxCachedEntries, Is.EqualTo(50_000));
+            Assert.That(store.CachedEntryCount, Is.EqualTo(ActivityLogStore.MaxCachedEntries));
+            Assert.That(cachedIds, Does.Not.Contain("cap-too-old"));
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(cachedIds, Does.Not.Contain($"cap-{i:D5}"));
+            }
+
+            Assert.That(cachedIds, Does.Contain("cap-00005"));
+            Assert.That(cachedIds, Does.Contain($"cap-{total - 1:D5}"));
+        });
+
+        ActivityLogStore.ResetForTests();
+        var reloaded = ActivityLogStore.Open(this._file);
+        Assert.That(reloaded.Query(new ActivityLogQuery { MaxResults = 1 }).Single().Id, Is.EqualTo($"cap-{total - 1:D5}"));
+        var reloadedIds = reloaded.GetCachedEntryIds().ToHashSet(StringComparer.Ordinal);
+        Assert.Multiple(() =>
+        {
+            Assert.That(reloaded.CachedEntryCount, Is.EqualTo(ActivityLogStore.MaxCachedEntries));
+            Assert.That(reloadedIds, Does.Not.Contain("cap-too-old"));
+            Assert.That(reloadedIds, Does.Not.Contain("cap-00004"));
+            Assert.That(reloadedIds, Does.Contain("cap-00005"));
+            Assert.That(reloadedIds, Does.Contain($"cap-{total - 1:D5}"));
+        });
+    }
+
+    private sealed class StubQueryRowBackend : IHnmoPlayerStateRowQueryBackend
+    {
+        private static readonly JsonSerializerOptions CamelCaseJson = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+
+        private readonly InMemoryHnmoPlayerStateRowBackend _inner = new();
+
+        public int LoadAllCalls { get; private set; }
+
+        public bool ReturnNullForIndexedPages { get; set; }
+
+        public void EnsureSchema() => this._inner.EnsureSchema();
+
+        public IReadOnlyList<HnmoFeatureRow> LoadAll(string feature)
+        {
+            this.LoadAllCalls++;
+            return this._inner.LoadAll(feature);
+        }
+
+        public void UpsertBatch(IReadOnlyList<HnmoFeatureRow> upserts, IReadOnlyList<(string Feature, string ScopeId)> deletes)
+            => this._inner.UpsertBatch(upserts, deletes);
+
+        public int ArchiveExpired(DateTime cutoffUtc, string? feature = null)
+            => this._inner.ArchiveExpired(cutoffUtc, feature);
+
+        public int CountRows(string? feature = null) => this._inner.CountRows(feature);
+
+        public int CountArchivedRows(string? feature = null) => this._inner.CountArchivedRows(feature);
+
+        public HnmoFeatureRow? FindRow(string feature, string scopeId)
+            => this._inner.LoadScopeRows(feature, scopeId).FirstOrDefault(r => string.Equals(r.ScopeId, scopeId, StringComparison.Ordinal));
+
+        public IReadOnlyList<HnmoFeatureRow> LoadScopePage(string feature, string scopePrefix, int offset, int limit)
+            => this._inner.LoadScopeRows(feature, scopePrefix)
+                .OrderByDescending(r => r.UpdatedAtUtc)
+                .ThenByDescending(r => r.ScopeId, StringComparer.Ordinal)
+                .Skip(offset)
+                .Take(limit)
+                .ToList();
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys = null,
+            IReadOnlyCollection<int>? allowedKinds = null)
+            => this.LoadActivityRecentPage(fromUtc, limit, excludeBots, excludedKeys, allowedKinds, requireAccount: false);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityRecentPage(
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys,
+            IReadOnlyCollection<int>? allowedKinds,
+            bool requireAccount)
+            => this.ReturnNullForIndexedPages
+                ? null
+                : this.FilterActivityRows(fromUtc, limit, entry => !excludeBots || !entry.IsBot);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(Guid serial, DateTime fromUtc, int limit)
+            => this.LoadActivityItemPage(serial, fromUtc, limit, false, null, null, false);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(
+            Guid serial,
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys = null)
+            => this.LoadActivityItemPage(serial, fromUtc, limit, excludeBots, excludedKeys, null, false);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityItemPage(
+            Guid serial,
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys,
+            IReadOnlyCollection<int>? allowedKinds,
+            bool requireAccount = false)
+        {
+            if (this.ReturnNullForIndexedPages)
+            {
+                return null;
+            }
+
+            var token = serial.ToString("N");
+            return this.FilterActivityRows(
+                fromUtc,
+                limit,
+                entry => entry.ItemSerials.Split(',').Contains(token, StringComparer.Ordinal));
+        }
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityCombatPage(int kind, int mode, DateTime fromUtc, int limit)
+            => this.LoadActivityCombatPage(kind, mode, fromUtc, limit, false, null);
+
+        public IReadOnlyList<HnmoFeatureRow>? LoadActivityCombatPage(
+            int kind,
+            int mode,
+            DateTime fromUtc,
+            int limit,
+            bool excludeBots,
+            IReadOnlyCollection<string>? excludedKeys = null)
+            => this.ReturnNullForIndexedPages
+                ? null
+                : this.FilterActivityRows(fromUtc, limit, entry => (int)entry.Kind == kind && entry.PvpMode is { } entryMode && (int)entryMode == mode);
+
+        private IReadOnlyList<HnmoFeatureRow> FilterActivityRows(DateTime fromUtc, int limit, Func<ActivityLogEntry, bool> predicate)
+            => this._inner.LoadAll(ActivityLogStore.FeatureKey)
+                .Where(row => row.UpdatedAtUtc >= fromUtc)
+                .Select(row => (Row: row, Entry: JsonSerializer.Deserialize<ActivityLogEntry>(row.PayloadJson, CamelCaseJson)))
+                .Where(x => x.Entry is not null && predicate(x.Entry))
+                .OrderByDescending(x => x.Row.UpdatedAtUtc)
+                .ThenByDescending(x => x.Row.ScopeId, StringComparer.Ordinal)
+                .Take(limit)
+                .Select(x => x.Row)
+                .ToList();
+    }
+
     private static async ValueTask<Player> CreatePlayerAsync(IGameContext context, string login)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
