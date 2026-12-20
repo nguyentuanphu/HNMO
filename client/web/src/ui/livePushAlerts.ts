@@ -3,14 +3,50 @@
 
 import type { LiveLanguage } from './liveItemArt.js';
 
-export type LiveAlertKind = 'dead' | 'zen_low' | 'rare_drop' | 'disconnect';
+export type LiveAlertKind =
+  | 'Died'
+  | 'PkKilled'
+  | 'BagFull'
+  | 'RareDrop'
+  | 'Disconnected'
+  | 'OfflineTimeEnding'
+  | 'LevelUp'
+  | 'Stopped';
 
 export const LIVE_ALERT_LABELS: Readonly<Record<LiveAlertKind, { en: string; vi: string }>> = {
-  dead: { en: 'Character died', vi: 'Nhân vật tử vong' },
-  zen_low: { en: 'Low Zen runway (< 30 min)', vi: 'Sắp hết Zen (dưới 30 phút)' },
-  rare_drop: { en: 'Rare / Excellent / Jewel drop', vi: 'Nhặt đồ Hiếm / Hoàn Hảo / Ngọc' },
-  disconnect: { en: 'OffLevel session stopped / disconnected', vi: 'Phiên OffLevel dừng / mất kết nối' },
+  Died: { en: 'Character died', vi: 'Nhân vật tử vong' },
+  PkKilled: { en: 'Killed by player (PK)', vi: 'Bị người chơi hạ gục (PK)' },
+  BagFull: { en: 'Inventory bag full', vi: 'Túi đồ đã đầy' },
+  RareDrop: { en: 'Rare / Excellent / Ancient / Jewel drop', vi: 'Nhặt đồ Hiếm / Hoàn Hảo / Thần / Ngọc' },
+  Disconnected: { en: 'OffLevel session disconnected', vi: 'Mất kết nối phiên OffLevel' },
+  OfflineTimeEnding: { en: 'Low Zen runway (< 30 min)', vi: 'Sắp hết Zen (dưới 30 phút)' },
+  LevelUp: { en: 'Character leveled up', vi: 'Nhân vật lên cấp' },
+  Stopped: { en: 'OffLevel stopped (out of Zen / error)', vi: 'Phiên OffLevel đã dừng (hết Zen / lỗi)' },
 };
+
+const DEFAULT_ALERT_EVENTS: readonly LiveAlertKind[] = [
+  'Died',
+  'PkKilled',
+  'BagFull',
+  'RareDrop',
+  'Disconnected',
+  'OfflineTimeEnding',
+  'Stopped',
+];
+
+export function normalizeLiveAlertEvents(events: readonly string[] | null | undefined): LiveAlertKind[] {
+  if (!events || !events.length) return [];
+  const byLower = new Map<string, LiveAlertKind>();
+  for (const key of Object.keys(LIVE_ALERT_LABELS) as LiveAlertKind[]) {
+    byLower.set(key.toLowerCase(), key);
+  }
+  const out: LiveAlertKind[] = [];
+  for (const raw of events) {
+    const match = byLower.get(String(raw ?? '').trim().toLowerCase());
+    if (match && !out.includes(match)) out.push(match);
+  }
+  return out;
+}
 
 export interface PushCapabilityReport {
   supported: boolean;
@@ -72,17 +108,27 @@ export interface LivePushMountOptions {
     p256dh: string;
     auth: string;
     language: LiveLanguage;
-    kinds: LiveAlertKind[];
+    events: LiveAlertKind[];
   }) => Promise<void>;
   unsubscribe: (endpoint: string) => Promise<void>;
 }
 
 /** Mounts compact phone-first EN/VI Web Push opt-in controls for live character alerts. */
-export function mountLivePushAlertsControl(container: HTMLElement, options: LivePushMountOptions): { render: () => void } {
-  const selected = new Set<LiveAlertKind>(['dead', 'zen_low', 'rare_drop', 'disconnect']);
+export function mountLivePushAlertsControl(container: HTMLElement, options: LivePushMountOptions): {
+  render: () => void;
+  setSelectedEvents: (events: readonly string[]) => void;
+} {
+  const selected = new Set<LiveAlertKind>(DEFAULT_ALERT_EVENTS);
   let statusText = '';
   let statusIsError = false;
   let busy = false;
+
+  const setSelectedEvents = (events: readonly string[]) => {
+    const normalized = normalizeLiveAlertEvents(events);
+    if (!normalized.length) return;
+    selected.clear();
+    for (const ev of normalized) selected.add(ev);
+  };
 
   const render = () => {
     const lang = options.getLanguage();
@@ -153,15 +199,30 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
           throw new Error(tx('Notification permission was declined.', 'Bạn chưa cấp quyền thông báo cho trình duyệt.'));
         }
         const reg = await navigator.serviceWorker.register('/sw-alerts.js', { scope: '/sw-alerts/' });
+        if (!reg.active) {
+          const worker = reg.installing ?? reg.waiting;
+          if (worker && worker.state !== 'activated') {
+            await new Promise<void>((resolve) => {
+              const onState = () => {
+                if (worker.state === 'activated' || worker.state === 'redundant') {
+                  worker.removeEventListener('statechange', onState);
+                  resolve();
+                }
+              };
+              worker.addEventListener('statechange', onState);
+            });
+          }
+        }
         const appKey = urlBase64ToUint8Array(vapidKey);
         const keyBuffer = appKey.buffer.slice(appKey.byteOffset, appKey.byteOffset + appKey.byteLength) as ArrayBuffer;
         const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBuffer });
+        const chosenEvents: LiveAlertKind[] = selected.size ? [...selected] : [...DEFAULT_ALERT_EVENTS];
         await options.subscribe({
           endpoint: sub.endpoint,
           p256dh: arrayBufferToBase64Url(sub.getKey('p256dh')),
           auth: arrayBufferToBase64Url(sub.getKey('auth')),
           language: lang,
-          kinds: [...selected],
+          events: chosenEvents,
         });
         statusIsError = false;
         statusText = tx('Subscribed to live character alerts on this device.', 'Đã bật nhận thông báo nhân vật trực tiếp trên thiết bị này.');
@@ -216,5 +277,5 @@ export function mountLivePushAlertsControl(container: HTMLElement, options: Live
   };
 
   render();
-  return { render };
+  return { render, setSelectedEvents };
 }

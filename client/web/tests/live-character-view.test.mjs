@@ -2,6 +2,7 @@
 // and confirmation-gated safe OffLevel controls (i311).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -338,7 +339,7 @@ test('mountLiveCharacterView renders Beta badge, 200-loot cap display, WebGL->2D
     await new Promise(r => setTimeout(r, 10));
     assert.equal(sent.length, 0);
 
-    // Confirm accepted -> sends return_to_town with confirmed: true
+    // Confirm accepted -> sends return_to_town with confirm: true
     allowConfirm = true;
     townBtn.click();
     await new Promise(r => setTimeout(r, 10));
@@ -348,7 +349,7 @@ test('mountLiveCharacterView renders Beta badge, 200-loot cap display, WebGL->2D
       characterName: 'DarkLord01',
       action: 'return_to_town',
       pickupEnabled: undefined,
-      confirmed: true,
+      confirm: true,
     });
 
     // Pickup toggle needs no confirmation
@@ -367,5 +368,168 @@ test('mountLiveCharacterView renders Beta badge, 200-loot cap display, WebGL->2D
     handle.dispose();
   } finally {
     restore();
+  }
+});
+
+test('buildLivePortalUrl, normalizeLivePortalState, and formatLiveErrorMessage align with Portal.cs and LiveCharacterViewContracts.cs', async () => {
+  const { view, push } = await loadModules();
+
+  assert.equal(view.buildLivePortalUrl('state', { season: 's9' }), '/portal/account/live/state?season=s9');
+  assert.equal(view.buildLivePortalUrl('control', { season: 's6' }), '/portal/account/live/control?season=s6');
+  assert.equal(view.buildLivePortalUrl('minimap', { season: 'arena' }), '/portal/account/live/minimap?season=arena');
+  assert.equal(view.buildLivePortalUrl('loot', { season: 'classic' }), '/portal/account/live/loot?season=classic');
+  assert.equal(view.buildLivePortalUrl('history', { season: 's6' }), '/portal/account/live/history?season=s6');
+  assert.equal(view.buildLivePortalUrl('alerts/state', { season: 's6' }), '/portal/account/live/alerts/state?season=s6');
+  assert.equal(view.buildLivePortalUrl('alerts/subscribe', { season: 's6' }), '/portal/account/live/alerts/subscribe?season=s6');
+  assert.equal(view.buildLivePortalUrl('alerts/unsubscribe', { season: 's6' }), '/portal/account/live/alerts/unsubscribe?season=s6');
+  assert.equal(
+    view.buildLivePortalUrl('stream', { season: 's9', characterName: 'Elf01' }),
+    '/portal/account/live/stream?season=s9&character=Elf01',
+  );
+  assert.equal(
+    view.buildLivePortalUrl('spectate', { season: 's6', characterName: 'DK99' }),
+    '/portal/account/live/spectate?season=s6&character=DK99',
+  );
+
+  const normalized = view.normalizeLivePortalState({
+    state: {
+      realm: 's9',
+      character: {
+        characterName: 'Sum01',
+        realm: 's9',
+        mode: 'offlevel',
+        level: 400,
+        masterLevel: 90,
+        mapId: 6,
+        mapName: 'Arena',
+        x: 50,
+        y: 60,
+        currentHealth: 3200,
+        maxHealth: 4000,
+        currentMana: 1500,
+        maxMana: 2000,
+        currentZen: 12000000,
+        pickupEnabled: false,
+        expGained: 500000,
+        expPerHour: 2400000,
+        zenGained: 200000,
+        zenSpent: 40000,
+        kills: 88,
+        deaths: 1,
+        timeRemainingSeconds: 1500,
+        timeRemainingSource: 'zen_runway',
+        offlineTimeEnding: true,
+      },
+      bag: {
+        cols: 8,
+        rows: 8,
+        usedSlots: 2,
+        totalSlots: 64,
+        full: false,
+        items: [
+          {
+            slot: 0,
+            group: 5,
+            index: 18,
+            level: 13,
+            optionLevel: 4,
+            excellentFlags: 2,
+            hasLuck: true,
+            rarity: 'excellent',
+            nameEn: 'Mystery Stick',
+            nameVi: 'Gậy Huyền Bí',
+            options: ['+Excellent Damage +10%'],
+            socketOptions: [],
+            harmonyOption: 'Critical Damage +12',
+          },
+          {
+            slot: 14,
+            group: 14,
+            index: 14,
+            level: 0,
+            rarity: 'jewel',
+            nameEn: 'Jewel of Soul',
+            nameVi: 'Ngọc Tâm Linh',
+          },
+        ],
+      },
+      isAlive: true,
+      vipLevel: 2,
+      offline: { pickupEnabled: false },
+    },
+    minimap: {
+      mapId: 6,
+      mapName: 'Arena',
+      centerX: 52,
+      centerY: 64,
+      markers: [
+        { kind: 'monster', x: 55, y: 66, label: 'Queen Rainier' },
+        { kind: 'drop', x: 53, y: 62, label: 'Jewel of Bless' },
+      ],
+    },
+    loot: {
+      filter: 'all',
+      items: [
+        {
+          timestampUtc: '2026-12-20T03:00:00Z',
+          filterTags: ['jewels'],
+          item: { slot: -1, group: 14, index: 13, nameEn: 'Jewel of Bless', nameVi: 'Ngọc Ước Nguyện' },
+        },
+      ],
+    },
+    history: {
+      realm: 's9',
+      characterName: 'Sum01',
+      days: [
+        { dateSydney: '2026-12-20', expGained: 999999, zenGained: 150000, zenSpent: 30000, kills: 120, deaths: 0, rareDrops: 2, activeSeconds: 3600 },
+      ],
+    },
+    resets: 5,
+    vapidPublicKey: 'BElDummyVapidKey',
+  });
+
+  assert.equal(normalized.season, 's9');
+  assert.equal(normalized.isOffLevel, true);
+  assert.equal(normalized.pickupEnabled, false);
+  assert.equal(normalized.offlineTimeEnding, true);
+  assert.equal(normalized.resets, 5);
+  assert.equal(normalized.equipped.length, 1);
+  assert.equal(normalized.equipped[0].number, 18);
+  assert.equal(normalized.equipped[0].additionalLevel, 16);
+  assert.equal(normalized.equipped[0].isExcellent, true);
+  assert.equal(normalized.equipped[0].harmonyEn, 'Critical Damage +12');
+  assert.equal(normalized.inventory.length, 1);
+  assert.equal(normalized.inventory[0].number, 14);
+  assert.equal(normalized.frame.heroX, 52);
+  assert.equal(normalized.frame.entities.length, 2);
+  assert.equal(normalized.lootRing.length, 1);
+  assert.equal(normalized.lootRing[0].atIso, '2026-12-20T03:00:00Z');
+  assert.equal(normalized.history30d[0].durationMinutes, 60);
+  assert.equal(normalized.history30d[0].dateSydney, '2026-12-20');
+
+  assert.match(view.formatLiveErrorMessage('google_auth_required', 'en'), /Google/);
+  assert.match(view.formatLiveErrorMessage('vip_tier_required', 'vi', { requiredVipLevel: 2, currentVipLevel: 0 }), /VIP 2/);
+  assert.match(view.formatLiveErrorMessage('rate_limited', 'en', { retryAfterSeconds: 5 }), /5s/);
+  assert.match(view.formatLiveErrorMessage('spectator_stream_unavailable', 'vi'), /3D/);
+
+  const canonicalEvents = Object.keys(push.LIVE_ALERT_LABELS);
+  assert.deepEqual(canonicalEvents, [
+    'Died',
+    'PkKilled',
+    'BagFull',
+    'RareDrop',
+    'Disconnected',
+    'OfflineTimeEnding',
+    'LevelUp',
+    'Stopped',
+  ]);
+  assert.deepEqual(push.normalizeLiveAlertEvents(['died', 'RareDrop', 'unknown', 'STOPPED']), ['Died', 'RareDrop', 'Stopped']);
+});
+
+test('accountPage.ts uses aligned /portal/account/live/* Portal.cs routes without legacy /portal/live-view/', async () => {
+  const accountPageSrc = await fs.readFile(path.resolve(__dirname, '../src/accountPage.ts'), 'utf8');
+  assert.equal(accountPageSrc.includes('/portal/live-view/'), false);
+  for (const endpoint of ['state', 'control', 'minimap', 'loot', 'history', 'alerts/state', 'alerts/subscribe', 'alerts/unsubscribe', 'stream', 'spectate']) {
+    assert.ok(accountPageSrc.includes(`'${endpoint}'`), `Expected accountPage.ts to wire live endpoint '${endpoint}'`);
   }
 });

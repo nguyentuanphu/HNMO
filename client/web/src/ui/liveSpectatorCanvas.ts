@@ -40,12 +40,16 @@ export interface LiveSpectatorController {
   updateFrame: (frame: SpectatorFrameState) => void;
   setMode: (mode: SpectatorRenderMode) => SpectatorRenderMode;
   setLanguage: (lang: LiveLanguage) => void;
+  setNote: (note: string | null) => void;
   getActiveMode: () => SpectatorRenderMode;
   dispose: () => void;
 }
 
 /** Creates a phone-first read-only spectator viewport supporting both 2D Minimap and WebGL scene mode. */
-export function createLiveSpectatorViewport(initialLang: LiveLanguage = 'en'): LiveSpectatorController {
+export function createLiveSpectatorViewport(
+  initialLang: LiveLanguage = 'en',
+  options: { onModeChange?: (mode: SpectatorRenderMode) => void } = {},
+): LiveSpectatorController {
   let lang = initialLang;
   let mode: SpectatorRenderMode = '2d';
   let webglAvailable = false;
@@ -278,6 +282,7 @@ export function createLiveSpectatorViewport(initialLang: LiveLanguage = 'en'): L
       else render2d(lastFrame);
     }
     syncLabels();
+    options.onModeChange?.(mode);
     return mode;
   };
 
@@ -297,6 +302,15 @@ export function createLiveSpectatorViewport(initialLang: LiveLanguage = 'en'): L
     setLanguage(nextLang: LiveLanguage) {
       lang = nextLang;
       syncLabels();
+    },
+    setNote(note: string | null) {
+      if (note) {
+        modeNote.hidden = false;
+        modeNote.textContent = note;
+      } else {
+        modeNote.hidden = true;
+        modeNote.textContent = '';
+      }
     },
     getActiveMode: () => mode,
     dispose() {

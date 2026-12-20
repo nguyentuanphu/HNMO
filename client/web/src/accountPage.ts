@@ -15,7 +15,18 @@ import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
 import { AccountTransactionHistory } from './accountHistory.js';
-import { mountLiveCharacterView, type LiveCharacterStateSnapshot } from './ui/liveCharacterView.js';
+import {
+  buildLivePortalUrl,
+  formatLiveErrorMessage,
+  mountLiveCharacterView,
+  normalizeLiveLootEntries,
+  normalizeLivePortalState,
+  type LiveApiHistoryResponse,
+  type LiveApiLootResponse,
+  type LiveApiMinimapResponse,
+  type LiveApiStateResponse,
+  type LiveCharacterStateSnapshot,
+} from './ui/liveCharacterView.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -141,6 +152,67 @@ function panel(id: string, label: AccountTextKey, note?: AccountTextKey): HTMLEl
   element('accountPanels').append(result);
   registerAccountSection({ id, element: result, label: { en: accountPageTexts[label][0], vi: accountPageTexts[label][1] } });
   return result;
+}
+
+type LiveRequestResult<T> =
+  | { ok: true; data: T }
+  | {
+    ok: false;
+    status: number;
+    errorCode?: string;
+    requiredVipLevel?: number;
+    currentVipLevel?: number;
+    retryAfterSeconds?: number;
+    fallbackMessage?: string;
+  };
+
+async function requestLiveJson<T>(path: string, body: Readonly<Record<string, unknown>> = {}): Promise<LiveRequestResult<T>> {
+  if (!credentials) return { ok: false, status: 401, errorCode: 'login' };
+  if (!path.startsWith('/portal/account/live/') || path.includes('..') || path.includes('\\')) {
+    throw new Error('Live View must use a same-origin /portal/account/live/ endpoint.');
+  }
+  const response = await fetch(path, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, ...credentials }),
+  });
+  const parsed = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!response.ok) {
+    return {
+      ok: false,
+      status: response.status,
+      errorCode: typeof parsed?.error === 'string'
+        ? parsed.error
+        : response.status === 401
+          ? 'login'
+          : response.status === 429
+            ? 'rate_limited'
+            : response.status === 503
+              ? 'temporary'
+              : 'server',
+      requiredVipLevel: typeof parsed?.requiredVipLevel === 'number' ? parsed.requiredVipLevel : undefined,
+      currentVipLevel: typeof parsed?.currentVipLevel === 'number' ? parsed.currentVipLevel : undefined,
+      retryAfterSeconds: typeof parsed?.retryAfterSeconds === 'number' ? parsed.retryAfterSeconds : undefined,
+      fallbackMessage: typeof parsed?.message === 'string' ? parsed.message : undefined,
+    };
+  }
+  return { ok: true, data: parsed as T };
+}
+
+async function fetchLiveVapidKey(season?: string): Promise<string | null> {
+  try {
+    const url = season ? `/website/event-alerts?season=${encodeURIComponent(season)}` : '/website/event-alerts';
+    const resp = await fetch(url, { cache: 'no-store' });
+    if (!resp.ok) return null;
+    const data = await resp.json() as { vapidPublicKey?: unknown } | null;
+    return typeof data?.vapidPublicKey === 'string' && data.vapidPublicKey.trim()
+      ? data.vapidPublicKey.trim()
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 class AccountRequestError extends Error {
@@ -452,7 +524,8 @@ async function openSection(id: string): Promise<void> {
     if (id === 'rewards') await giftBox.open();
     if (id === 'escrow') await escrow?.refresh();
     if (id === 'history') await txHistory.open();
-    if (id === 'live-view') await liveView?.refresh(getWebsitePortalSeason() ?? undefined, snapshot.characters[0]?.name);
+    if (id !== 'live-view') liveView?.stopStream();
+    if (id === 'live-view') await liveView?.refresh(getWebsitePortalSeason() ?? undefined);
   }
   const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
@@ -536,30 +609,226 @@ function mount(): void {
   liveSection.append(liveHost);
   liveView = mountLiveCharacterView(liveHost, {
     getLanguage: () => language,
+    getCharacters: () => (snapshot?.characters ?? []).map(c => c.name),
     fetchState: async (season, characterName) => {
       if (!credentials) return null;
-      try {
-        return await request<LiveCharacterStateSnapshot>('/portal/live-view/state', {
-          season: season ?? getWebsitePortalSeason() ?? undefined,
-          characterName: characterName ?? snapshot?.characters[0]?.name ?? '',
-        });
-      } catch {
-        return null;
+      const effectiveSeason = season ?? getWebsitePortalSeason() ?? undefined;
+      const effectiveChar = (characterName ?? snapshot?.characters[0]?.name ?? '').trim();
+      if (!effectiveChar) {
+        return {
+          enabled: false,
+          season: effectiveSeason ?? 's6',
+          characterName: '',
+          isOffLevel: false,
+          pickupEnabled: false,
+          level: 0,
+          hp: 0,
+          maxHp: 1,
+          mp: 0,
+          maxMp: 1,
+          sd: 0,
+          maxSd: 0,
+          ag: 0,
+          maxAg: 0,
+          expPerHour: 0,
+          zen: 0,
+          zenRunwaySeconds: null,
+          frame: { mapNumber: 0, heroX: 0, heroY: 0, entities: [] },
+          equipped: [],
+          inventory: [],
+          lootRing: [],
+          history30d: [],
+          disabledReasonEn: 'Create a character in the game first to use Live Character View.',
+          disabledReasonVi: 'Hãy tạo nhân vật trong game trước khi dùng Xem trực tiếp.',
+        };
       }
+
+      const stateRes = await requestLiveJson<LiveApiStateResponse>(
+        buildLivePortalUrl('state', { season: effectiveSeason }),
+        { characterName: effectiveChar },
+      );
+      if (!stateRes.ok) {
+        return {
+          enabled: false,
+          season: effectiveSeason ?? 's6',
+          characterName: effectiveChar,
+          isOffLevel: false,
+          pickupEnabled: false,
+          level: 0,
+          hp: 0,
+          maxHp: 1,
+          mp: 0,
+          maxMp: 1,
+          sd: 0,
+          maxSd: 0,
+          ag: 0,
+          maxAg: 0,
+          expPerHour: 0,
+          zen: 0,
+          zenRunwaySeconds: null,
+          frame: { mapNumber: 0, heroX: 0, heroY: 0, entities: [] },
+          equipped: [],
+          inventory: [],
+          lootRing: [],
+          history30d: [],
+          disabledReasonEn: formatLiveErrorMessage(stateRes.errorCode, 'en', stateRes),
+          disabledReasonVi: formatLiveErrorMessage(stateRes.errorCode, 'vi', stateRes),
+        };
+      }
+
+      const [minimapRes, lootRes, historyRes, alertsRes, vapidPublicKey] = await Promise.all([
+        requestLiveJson<LiveApiMinimapResponse>(
+          buildLivePortalUrl('minimap', { season: effectiveSeason }),
+          { characterName: effectiveChar },
+        ),
+        requestLiveJson<LiveApiLootResponse>(
+          buildLivePortalUrl('loot', { season: effectiveSeason }),
+          { characterName: effectiveChar, filter: 'all', limit: 200 },
+        ),
+        requestLiveJson<LiveApiHistoryResponse>(
+          buildLivePortalUrl('history', { season: effectiveSeason }),
+          { characterName: effectiveChar },
+        ),
+        requestLiveJson<{ subscriptions?: readonly { characterName?: string; events?: readonly string[] }[] }>(
+          buildLivePortalUrl('alerts/state', { season: effectiveSeason }),
+          { characterName: effectiveChar },
+        ),
+        fetchLiveVapidKey(effectiveSeason),
+      ]);
+
+      const canSpectate = minimapRes.ok || minimapRes.status !== 403;
+      const canPush = alertsRes.ok || alertsRes.status !== 403;
+      const matchedSub = alertsRes.ok
+        ? (alertsRes.data.subscriptions ?? []).find(
+          s => (s.characterName ?? '').toLowerCase() === effectiveChar.toLowerCase(),
+        ) ?? alertsRes.data.subscriptions?.[0]
+        : undefined;
+      const resets = snapshot?.characters.find(
+        c => c.name.toLowerCase() === effectiveChar.toLowerCase(),
+      )?.resets;
+
+      return normalizeLivePortalState({
+        state: stateRes.data,
+        minimap: minimapRes.ok ? minimapRes.data : null,
+        loot: lootRes.ok ? lootRes.data : null,
+        history: historyRes.ok ? historyRes.data : null,
+        seasonFallback: effectiveSeason ?? 's6',
+        resets,
+        vapidPublicKey,
+        canSpectate,
+        canPush,
+        initialAlertEvents: matchedSub?.events,
+      });
+    },
+    fetchLoot: async (season, characterName, filter) => {
+      const res = await requestLiveJson<LiveApiLootResponse>(
+        buildLivePortalUrl('loot', { season }),
+        { characterName, filter, limit: 200 },
+      );
+      return res.ok ? normalizeLiveLootEntries(res.data) : [];
     },
     sendSafeControl: async (payload) => {
       try {
-        return await request<{ ok: boolean; errorCode?: string; messageEn?: string; messageVi?: string }>('/portal/live-view/control', payload);
-      } catch (error) {
-        const key = error instanceof AccountRequestError ? error.key : 'serverError';
-        return { ok: false, errorCode: key, messageEn: accountPageTexts[key][0], messageVi: accountPageTexts[key][1] };
+        const res = await requestLiveJson<{ ok?: boolean; pickupEnabled?: boolean; stopped?: boolean; message?: string }>(
+          buildLivePortalUrl('control', { season: payload.season }),
+          {
+            characterName: payload.characterName,
+            action: payload.action,
+            confirm: Boolean(payload.confirm),
+            ...(payload.pickupEnabled !== undefined ? { pickupEnabled: payload.pickupEnabled } : {}),
+          },
+        );
+        if (res.ok) return { ok: true };
+        return {
+          ok: false,
+          errorCode: res.errorCode,
+          messageEn: formatLiveErrorMessage(res.errorCode, 'en', res),
+          messageVi: formatLiveErrorMessage(res.errorCode, 'vi', res),
+        };
+      } catch {
+        return {
+          ok: false,
+          errorCode: 'server',
+          messageEn: accountPageTexts.serverError[0],
+          messageVi: accountPageTexts.serverError[1],
+        };
       }
     },
     subscribePush: async (payload) => {
-      await request('/portal/live-view/push-subscribe', payload);
+      const res = await requestLiveJson<{ ok?: boolean }>(
+        buildLivePortalUrl('alerts/subscribe', { season: payload.season }),
+        {
+          characterName: payload.characterName,
+          endpoint: payload.endpoint,
+          p256dh: payload.p256dh,
+          auth: payload.auth,
+          language: payload.language,
+          events: payload.events,
+        },
+      );
+      if (!res.ok) {
+        throw new Error(formatLiveErrorMessage(res.errorCode, language, res));
+      }
     },
-    unsubscribePush: async (endpoint) => {
-      await request('/portal/live-view/push-unsubscribe', { endpoint });
+    unsubscribePush: async (endpoint, characterName, season) => {
+      const res = await requestLiveJson<{ ok?: boolean; removed?: number }>(
+        buildLivePortalUrl('alerts/unsubscribe', { season: season ?? getWebsitePortalSeason() ?? undefined }),
+        {
+          ...(characterName ? { characterName } : {}),
+          endpoint,
+        },
+      );
+      if (!res.ok) {
+        throw new Error(formatLiveErrorMessage(res.errorCode, language, res));
+      }
+    },
+    subscribeStream: (season, characterName, onState, onError) => {
+      if (typeof EventSource !== 'function') return () => {};
+      const es = new EventSource(buildLivePortalUrl('stream', { season, characterName }), { withCredentials: true });
+      es.addEventListener('state', (event) => {
+        try {
+          const parsed = JSON.parse((event as MessageEvent<string>).data) as LiveApiStateResponse;
+          if (parsed && parsed.character) onState(parsed);
+        } catch { /* ignore malformed SSE payload */ }
+      });
+      es.addEventListener('error', (event) => {
+        const rawData = (event as MessageEvent<string>).data;
+        if (typeof rawData === 'string' && rawData) {
+          try {
+            const parsed = JSON.parse(rawData) as { error?: string };
+            onError?.(parsed.error);
+          } catch {
+            onError?.('server');
+          }
+          es.close();
+          return;
+        }
+        if (es.readyState === EventSource.CLOSED) onError?.('server');
+      });
+      return () => { es.close(); };
+    },
+    openSpectate: (season, characterName, onUnavailable) => {
+      if (typeof WebSocket !== 'function') return () => {};
+      const wsUrl = new URL(buildLivePortalUrl('spectate', { season, characterName }), location.href);
+      wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(wsUrl.toString());
+      let opened = false;
+      ws.addEventListener('open', () => {
+        opened = true;
+        try { ws.send(JSON.stringify({ type: 'ping' })); } catch { /* ignore */ }
+      });
+      const notifyUnavailable = () => {
+        if (opened) return;
+        onUnavailable(
+          formatLiveErrorMessage('spectator_stream_unavailable', 'en'),
+          formatLiveErrorMessage('spectator_stream_unavailable', 'vi'),
+        );
+      };
+      ws.addEventListener('error', notifyUnavailable);
+      ws.addEventListener('close', notifyUnavailable);
+      return () => {
+        try { ws.close(); } catch { /* ignore */ }
+      };
     },
   });
   onAccountSectionsChanged(() => { renderNavigation(); });
@@ -664,6 +933,7 @@ function logOut(): void {
   vip.reset();
   giftBox.reset();
   escrow?.reset();
+  liveView?.stopStream();
   txHistory.reset();
   credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
@@ -678,15 +948,15 @@ function passwordChanged(): void {
 
 mount();
 window.addEventListener('hnmo-account-ready', () => { void restoreSession().catch(() => showMessage('serverError')); });
-window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); txHistory.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
+window.addEventListener('hnmo-session-expired', () => { escrow?.reset(); liveView?.stopStream(); txHistory.reset(); credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false; showMessage('loginError'); });
 window.addEventListener('hnmo-website-session-changed', () => {
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true;
   location.reload();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;
-  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
+  authEpoch++; generation++; snapshot = null; credentials = null; escrow?.reset(); liveView?.stopStream(); txHistory.reset(); renderStoredItems(); trackerPrivacy.reset(); loadedLegacy.clear();
   element('accountDashboard').hidden = true; element('accountPanels').hidden = true; element('accountLoginPanel').hidden = false;
   void restoreSession().catch(() => showMessage('serverError'));
 });
