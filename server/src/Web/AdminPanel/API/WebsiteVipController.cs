@@ -188,7 +188,7 @@ public sealed class WebsiteVipController(
             var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
             var isSeparateRealm = SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
                 || sharedStore is not null
-                || HnmoSeasonInstance.IsSecondary;
+                || HnmoSeasonInstance.UsesSeparateSharedDatabase();
             if (action == "purchase")
             {
                 await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);

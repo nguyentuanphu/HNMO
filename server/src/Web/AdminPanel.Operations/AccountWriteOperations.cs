@@ -458,14 +458,25 @@ public sealed class AccountWriteOperations(
             },
             cancellationToken);
 
-    private static void EnsurePurgeAllowedInCurrentTopology()
+    /// <summary>Validates that permanent account purge is allowed in the current hosting topology.</summary>
+    /// <param name="hostOverride">Optional host settings override (defaults to disk settings).</param>
+    /// <param name="usesSeparateSharedDbOverride">Optional override for <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/>.</param>
+    /// <param name="rawHostModeOverride">Optional override for <see cref="HnmoHostModeParser.EnvironmentVariableName"/>.</param>
+    internal static void EnsurePurgeAllowedInCurrentTopology(
+        HNMO.Interfaces.HostSettings? hostOverride = null,
+        bool? usesSeparateSharedDbOverride = null,
+        string? rawHostModeOverride = null)
     {
-        var path = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
-        var host = HNMO.Interfaces.HostSettingsStore.TryLoad(path);
-        if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
+        var host = hostOverride ?? HNMO.Interfaces.HostSettingsStore.TryLoad(HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+        var usesSeparateSharedDb = usesSeparateSharedDbOverride ?? HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        var standaloneSharedHost = HNMO.Interfaces.HnmoSeasonInstance.IsStandaloneSharedHostEnabled(host, rawHostModeOverride);
+        if (usesSeparateSharedDb
+            || standaloneSharedHost
             || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled || host.ClassicEnabled)))
         {
-            throw new AdminOperationException("Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d) is enabled.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException(
+                "Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d), split Season 6.3 database, or standalone Shared Host mode is enabled.",
+                AdminOperationErrorKind.InvalidInput);
         }
     }
 
