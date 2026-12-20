@@ -379,8 +379,9 @@ public sealed class EscrowContractsPlugIn :
     /// <param name="action">Command action byte.</param>
     /// <param name="payloadJson">JSON parameters.</param>
     /// <param name="targetPrefill">Optional target character pre-fill for open request.</param>
+    /// <param name="openWindow">True when an explicit chat command should open the window on arrival.</param>
     /// <returns>A task representing command handling.</returns>
-    public async ValueTask HandlePacketAsync(Player player, byte action, string? payloadJson, string? targetPrefill = null)
+    public async ValueTask HandlePacketAsync(Player player, byte action, string? payloadJson, string? targetPrefill = null, bool openWindow = false)
     {
         if (this.Configuration is not { Enabled: true })
         {
@@ -421,7 +422,7 @@ public sealed class EscrowContractsPlugIn :
                     this.GetEngine().ExpireDueContracts(DateTime.UtcNow);
                     this.GetDirectEngine().ProcessTimeouts(DateTime.UtcNow);
                     this.GetHostEngine().ProcessHostTimeouts(DateTime.UtcNow);
-                    await this.SendStateAsync(player, requested: true, prefillTarget: targetPrefill).ConfigureAwait(false);
+                    await this.SendStateAsync(player, requested: true, prefillTarget: targetPrefill, openWindow: openWindow).ConfigureAwait(false);
                     break;
                 case 1: // CreateContract
                     await this.CreateContractFromPlayerAsync(player, root).ConfigureAwait(false);
@@ -489,7 +490,8 @@ public sealed class EscrowContractsPlugIn :
         string? noticeEn = null,
         string? noticeVi = null,
         bool isError = false,
-        string? prefillTarget = null)
+        string? prefillTarget = null,
+        bool openWindow = false)
     {
         var login = player.Account?.LoginName ?? string.Empty;
         var charName = player.SelectedCharacter?.Name ?? string.Empty;
@@ -619,6 +621,7 @@ public sealed class EscrowContractsPlugIn :
                 .OrderByDescending(r => r.CreatedAtUtc)
                 .Take(25)
                 .ToList(),
+            openWindow,
             noticeEn,
             noticeVi,
             isError,
