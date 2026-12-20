@@ -6,8 +6,10 @@ namespace HNMO.Persistence.EntityFramework;
 
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading;
+using HNMO.Interfaces;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -17,9 +19,9 @@ using Npgsql;
 /// <summary>
 /// Implementation of the <see cref="IDatabaseSnapshotService"/> which uses the COPY command of postgres.
 /// Each table is written into its own entry of a zip archive, in the binary format of postgres.
-/// The archive also contains a manifest with the applied database migrations, so that a snapshot of
-/// an older server can be restored: its schema is created first, and the migrations which came
-/// afterwards are applied to the restored data.
+/// Format version 3 records per-table SHA-256 checksums verified before restore, supports external-key
+/// AES-256-GCM encryption via <see cref="BackupCrypto"/>, and restores into a temporary database before
+/// swapping it into place (never dropping the live database first).
 /// </summary>
 public class DatabaseSnapshotService : IDatabaseSnapshotService
 {
@@ -28,12 +30,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     /// </summary>
     private const string ManifestEntryName = "manifest.json";
 
+    /// <summary>Legacy snapshot format without SHA-256 checksums (still accepted for backward compatibility).</summary>
+    private const int LegacyFormatVersion = 2;
+
     /// <summary>
-    /// The version of the snapshot format. It's increased when the layout of the archive changes.
+    /// The current version of the snapshot format (includes per-table SHA-256 checksums).
     /// </summary>
-    private const int CurrentFormatVersion = 2;
+    private const int CurrentFormatVersion = 3;
 
     private const string TableEntryExtension = ".bin";
+    private const string MaintenanceDatabase = "postgres";
 
     private static readonly string[] IncludedSchemas =
     [
@@ -45,52 +51,76 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     ];
 
     /// <inheritdoc />
-    public async Task CreateSnapshotAsync(Stream outputStream, CancellationToken cancellationToken = default)
+    public Task CreateSnapshotAsync(Stream outputStream, CancellationToken cancellationToken = default) =>
+        this.CreateSnapshotAsync(outputStream, encryptionKey: null, cancellationToken);
+
+    /// <summary>
+    /// Creates a database snapshot with format 3 per-table SHA-256 checksums and optional AES-256-GCM encryption
+    /// using <paramref name="encryptionKey"/> (or the external key configured via <see cref="BackupCrypto"/>).
+    /// </summary>
+    /// <param name="outputStream">Target output stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte key (never stored inside the archive).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public async Task CreateSnapshotAsync(Stream outputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
     {
-        await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
-        using var archive = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
-
-        var tables = await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false);
-        var manifest = new SnapshotManifest(
-            CurrentFormatVersion,
-            DateTime.UtcNow,
-            await GetAppliedMigrationsAsync<EntityDataContext>(cancellationToken).ConfigureAwait(false),
-            await GetAppliedMigrationsAsync<AdminPanelContext>(cancellationToken).ConfigureAwait(false),
-            tables.Select(table => table.ToString()).ToArray());
-
-        var manifestEntry = archive.CreateEntry(ManifestEntryName);
-        await using (var manifestStream = manifestEntry.Open())
+        var effectiveKey = encryptionKey is not null ? (byte[])encryptionKey.Clone() : BackupCrypto.TryResolveKey();
+        try
         {
-            await JsonSerializer.SerializeAsync(manifestStream, manifest, cancellationToken: cancellationToken).ConfigureAwait(false);
+            if (effectiveKey is not null)
+            {
+                using var memory = new MemoryStream();
+                await this.WriteSnapshotArchiveAsync(memory, cancellationToken).ConfigureAwait(false);
+                var encrypted = BackupCrypto.Encrypt(memory.ToArray(), effectiveKey, BackupCrypto.DatabaseSnapshotContext);
+                await outputStream.WriteAsync(encrypted, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await this.WriteSnapshotArchiveAsync(outputStream, cancellationToken).ConfigureAwait(false);
+            }
         }
-
-        foreach (var table in tables)
+        finally
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var entry = archive.CreateEntry($"{table}{TableEntryExtension}");
-            await using var entryStream = entry.Open();
-            await using var copyStream = await connection
-                .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} TO STDOUT (FORMAT BINARY)", cancellationToken)
-                .ConfigureAwait(false);
-            await copyStream.CopyToAsync(entryStream, cancellationToken).ConfigureAwait(false);
+            if (effectiveKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(effectiveKey);
+            }
         }
     }
 
     /// <inheritdoc />
-    public async ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, CancellationToken cancellationToken = default)
+    public ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, CancellationToken cancellationToken = default) =>
+        this.GetRestoreBlockingReasonAsync(inputStream, encryptionKey: null, cancellationToken);
+
+    /// <summary>Checks whether a snapshot stream can be restored, decrypting with an optional explicit external key.</summary>
+    /// <param name="inputStream">Seekable snapshot stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte key.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A blocking reason, or <see langword="null"/> if valid and compatible.</returns>
+    public async ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
     {
         var previousPosition = inputStream.Position;
         try
         {
-            using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
+            using var archive = OpenSnapshotArchive(inputStream, encryptionKey, out var openError);
+            if (archive is null)
+            {
+                return openError ?? "The selected file is no zip archive.";
+            }
+
             if (await ReadManifestAsync(archive, cancellationToken).ConfigureAwait(false) is not { } manifest)
             {
                 return "The selected file is no database snapshot.";
             }
 
-            if (manifest.FormatVersion != CurrentFormatVersion)
+            if (manifest.FormatVersion is not (CurrentFormatVersion or LegacyFormatVersion))
             {
-                return $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion}.";
+                return $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion} (or legacy {LegacyFormatVersion}).";
+            }
+
+            if (await VerifyTableChecksumsAsync(archive, manifest, cancellationToken).ConfigureAwait(false) is { } checksumError)
+            {
+                return checksumError;
             }
 
             return GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
@@ -107,11 +137,35 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     }
 
     /// <inheritdoc />
-    public async Task RestoreSnapshotAsync(Stream inputStream, CancellationToken cancellationToken = default)
+    public Task RestoreSnapshotAsync(Stream inputStream, CancellationToken cancellationToken = default) =>
+        this.RestoreSnapshotAsync(inputStream, encryptionKey: null, cancellationToken);
+
+    /// <summary>
+    /// Restores a snapshot (format 3 or legacy format 2, optionally AES-256-GCM encrypted) into a temporary
+    /// database, verifies checksums, schema, and data, and atomically swaps it into place without dropping
+    /// the live database first.
+    /// </summary>
+    /// <param name="inputStream">Snapshot input stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte external key.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public async Task RestoreSnapshotAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
     {
-        using var archive = new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
+        using var archive = OpenSnapshotArchive(inputStream, encryptionKey, out var openError)
+            ?? throw new InvalidOperationException(openError ?? "The snapshot archive could not be opened.");
         var manifest = await ReadManifestAsync(archive, cancellationToken).ConfigureAwait(false)
                        ?? throw new ArgumentException($"The archive doesn't contain a {ManifestEntryName}, so it's no database snapshot.", nameof(inputStream));
+
+        if (manifest.FormatVersion is not (CurrentFormatVersion or LegacyFormatVersion))
+        {
+            throw new InvalidOperationException(
+                $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion} (or legacy {LegacyFormatVersion}).");
+        }
+
+        if (await VerifyTableChecksumsAsync(archive, manifest, cancellationToken).ConfigureAwait(false) is { } checksumError)
+        {
+            throw new InvalidDataException(checksumError);
+        }
 
         if ((GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
              ?? GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database")) is { } incompatibility)
@@ -119,50 +173,250 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             throw new InvalidOperationException(incompatibility);
         }
 
-        // The data of the snapshot fits to the database schema of the moment when it was created,
-        // so we build exactly that schema first. Afterwards, the migrations which came later are
-        // applied to the restored data, like it would happen for a running server.
-        await DeleteDatabaseAsync(cancellationToken).ConfigureAwait(false);
-        await MigrateToSnapshotStateAsync<EntityDataContext>(manifest.Migrations, cancellationToken).ConfigureAwait(false);
-        await MigrateToSnapshotStateAsync<AdminPanelContext>(manifest.AdminPanelMigrations, cancellationToken).ConfigureAwait(false);
-
-        await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var existingTables = (await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false))
-            .Select(table => table.ToString())
-            .ToHashSet(StringComparer.Ordinal);
-        if (manifest.Tables.FirstOrDefault(table => !existingTables.Contains(table)) is { } missingTable)
+        string liveConnectionString;
+        await using (var context = new EntityDataContext())
         {
-            throw new InvalidOperationException($"The table '{missingTable}' of the snapshot doesn't exist in the created database. The snapshot can't be restored.");
+            liveConnectionString = context.Database.GetConnectionString()
+                ?? throw new InvalidOperationException("No database connection string is configured.");
         }
 
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var liveBuilder = new NpgsqlConnectionStringBuilder(liveConnectionString);
+        var liveDatabase = DatabaseSnapshotSwapPlan.ValidateDatabaseName(
+            liveBuilder.Database ?? throw new InvalidOperationException("Configured connection string names no database."));
+        var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(liveConnectionString)
+        {
+            Database = MaintenanceDatabase,
+            Pooling = false,
+        }.ConnectionString;
 
-        // The tables reference each other in circles, so we can't insert them in a dependency order.
-        // Like pg_restore, we disable the foreign key checks for this transaction instead.
-        await DisableForeignKeyChecksAsync(connection, cancellationToken).ConfigureAwait(false);
+        var runId = Guid.NewGuid().ToString("N")[..12];
+        var executor = new NpgsqlSnapshotSwapExecutor(maintenanceConnectionString);
+
+        await DatabaseSnapshotSwapPlan.ExecuteSwapAsync(
+            executor,
+            liveDatabase,
+            runId,
+            async (tempDatabase, ct) =>
+            {
+                var tempConnectionString = new NpgsqlConnectionStringBuilder(liveConnectionString)
+                {
+                    Database = tempDatabase,
+                    Pooling = false,
+                }.ConnectionString;
+
+                // Build the snapshot's schema inside the isolated temp database; live remains untouched.
+                await MigrateToSnapshotStateAsync<EntityDataContext>(manifest.Migrations, tempConnectionString, ct).ConfigureAwait(false);
+                await MigrateToSnapshotStateAsync<AdminPanelContext>(manifest.AdminPanelMigrations, tempConnectionString, ct).ConfigureAwait(false);
+
+                await using (var connection = new NpgsqlConnection(tempConnectionString))
+                {
+                    await connection.OpenAsync(ct).ConfigureAwait(false);
+                    var existingTables = (await GetTableNamesAsync(connection, ct).ConfigureAwait(false))
+                        .Select(table => table.ToString())
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (manifest.Tables.FirstOrDefault(table => !existingTables.Contains(table)) is { } missingTable)
+                    {
+                        throw new InvalidOperationException($"The table '{missingTable}' of the snapshot doesn't exist in the restored temporary database. The live database was not modified.");
+                    }
+
+                    await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+                    // The tables reference each other in circles, so disable foreign key checks for this transaction.
+                    await DisableForeignKeyChecksAsync(connection, ct).ConfigureAwait(false);
+
+                    foreach (var tableName in manifest.Tables)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        if (archive.GetEntry($"{tableName}{TableEntryExtension}") is not { } entry)
+                        {
+                            throw new InvalidOperationException($"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.");
+                        }
+
+                        var table = TableName.Parse(tableName);
+                        await using var entryStream = entry.Open();
+                        await using var copyStream = await connection
+                            .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} FROM STDIN (FORMAT BINARY)", ct)
+                            .ConfigureAwait(false);
+                        await entryStream.CopyToAsync(copyStream, ct).ConfigureAwait(false);
+                    }
+
+                    await transaction.CommitAsync(ct).ConfigureAwait(false);
+                }
+
+                // Bring the restored temp database forward to the current server schema and verify tables still exist.
+                await MigrateToAsync<EntityDataContext>(null, tempConnectionString, ct).ConfigureAwait(false);
+                await MigrateToAsync<AdminPanelContext>(null, tempConnectionString, ct).ConfigureAwait(false);
+
+                await using (var verifyConn = new NpgsqlConnection(tempConnectionString))
+                {
+                    await verifyConn.OpenAsync(ct).ConfigureAwait(false);
+                    var finalTables = (await GetTableNamesAsync(verifyConn, ct).ConfigureAwait(false))
+                        .Select(table => table.ToString())
+                        .ToHashSet(StringComparer.Ordinal);
+                    if (manifest.Tables.FirstOrDefault(table => !finalTables.Contains(table)) is { } missingAfterMigrate)
+                    {
+                        throw new InvalidOperationException($"The table '{missingAfterMigrate}' is missing after migrating the temporary database. The live database was not modified.");
+                    }
+                }
+            },
+            (swapAction, ct) => DatabaseMigrationLockKey.WithLockAsync(
+                liveConnectionString,
+                DatabaseMigrationLockKey.MigrationPurpose,
+                _ => swapAction(),
+                ct,
+                lockConnectionString: maintenanceConnectionString),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task WriteSnapshotArchiveAsync(Stream outputStream, CancellationToken cancellationToken)
+    {
+        await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
+        using var archive = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
+
+        var tables = await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false);
+        var checksums = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var table in tables)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var entryName = $"{table}{TableEntryExtension}";
+            var entry = archive.CreateEntry(entryName);
+            await using var entryStream = entry.Open();
+            await using var copyStream = await connection
+                .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} TO STDOUT (FORMAT BINARY)", cancellationToken)
+                .ConfigureAwait(false);
+            checksums[entryName] = await CopyAndHashSha256Async(copyStream, entryStream, cancellationToken).ConfigureAwait(false);
+        }
+
+        var manifest = new SnapshotManifest(
+            CurrentFormatVersion,
+            DateTime.UtcNow,
+            await GetAppliedMigrationsAsync<EntityDataContext>(cancellationToken).ConfigureAwait(false),
+            await GetAppliedMigrationsAsync<AdminPanelContext>(cancellationToken).ConfigureAwait(false),
+            tables.Select(table => table.ToString()).ToArray(),
+            checksums);
+
+        var manifestEntry = archive.CreateEntry(ManifestEntryName);
+        await using var manifestStream = manifestEntry.Open();
+        await JsonSerializer.SerializeAsync(manifestStream, manifest, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static ZipArchive? OpenSnapshotArchive(Stream inputStream, byte[]? encryptionKey, out string? error)
+    {
+        error = null;
+        if (!inputStream.CanSeek || !BackupCrypto.IsEncryptedStream(inputStream))
+        {
+            return new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
+        }
+
+        byte[]? effectiveKey;
+        try
+        {
+            effectiveKey = encryptionKey is not null ? (byte[])encryptionKey.Clone() : BackupCrypto.TryResolveKey();
+        }
+        catch (InvalidOperationException ex)
+        {
+            error = ex.Message;
+            return null;
+        }
+
+        if (effectiveKey is null)
+        {
+            error = $"The snapshot is encrypted, but no external backup key is configured ({BackupCrypto.KeyEnvironmentVariableName} or machine key file).";
+            return null;
+        }
+
+        try
+        {
+            using var buffer = new MemoryStream();
+            inputStream.CopyTo(buffer);
+            var decrypted = BackupCrypto.Decrypt(buffer.ToArray(), effectiveKey, BackupCrypto.DatabaseSnapshotContext);
+            return new ZipArchive(new MemoryStream(decrypted, writable: false), ZipArchiveMode.Read, leaveOpen: false);
+        }
+        catch (Exception ex) when (ex is CryptographicException or InvalidDataException)
+        {
+            error = "The encrypted snapshot could not be decrypted or failed authentication.";
+            return null;
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(effectiveKey);
+        }
+    }
+
+    private static async ValueTask<string?> VerifyTableChecksumsAsync(ZipArchive archive, SnapshotManifest manifest, CancellationToken cancellationToken)
+    {
+        if (manifest.FormatVersion == LegacyFormatVersion && manifest.TableSha256 is null)
+        {
+            // Legacy format 2 snapshot without SHA-256 checksums: allowed for backward compatibility.
+            return null;
+        }
+
+        if (manifest.TableSha256 is null)
+        {
+            return $"The snapshot manifest (format {manifest.FormatVersion}) is missing required SHA-256 checksums.";
+        }
 
         foreach (var tableName in manifest.Tables)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (archive.GetEntry($"{tableName}{TableEntryExtension}") is not { } entry)
+            var entryName = $"{tableName}{TableEntryExtension}";
+            if (!manifest.TableSha256.TryGetValue(entryName, out var expectedHex) || string.IsNullOrWhiteSpace(expectedHex))
             {
-                throw new InvalidOperationException($"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.");
+                return $"The snapshot manifest is missing a SHA-256 checksum for table '{tableName}'.";
             }
 
-            var table = TableName.Parse(tableName);
+            if (archive.GetEntry(entryName) is not { } entry)
+            {
+                return $"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.";
+            }
+
+            byte[] expectedBytes;
+            try
+            {
+                expectedBytes = Convert.FromHexString(expectedHex.Trim());
+            }
+            catch (FormatException)
+            {
+                return $"The snapshot checksum for table '{tableName}' is invalid.";
+            }
+
             await using var entryStream = entry.Open();
-            await using var copyStream = await connection
-                .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} FROM STDIN (FORMAT BINARY)", cancellationToken)
-                .ConfigureAwait(false);
-            await entryStream.CopyToAsync(copyStream, cancellationToken).ConfigureAwait(false);
+            var actualHex = await ComputeSha256HexAsync(entryStream, cancellationToken).ConfigureAwait(false);
+            var actualBytes = Convert.FromHexString(actualHex);
+            if (expectedBytes.Length != 32 || !CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
+            {
+                return $"Snapshot integrity check failed: SHA-256 mismatch for table '{tableName}'.";
+            }
         }
 
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        await connection.CloseAsync().ConfigureAwait(false);
+        return null;
+    }
 
-        // Bring the restored data to the current state of this server.
-        await MigrateToAsync<EntityDataContext>(null, cancellationToken).ConfigureAwait(false);
-        await MigrateToAsync<AdminPanelContext>(null, cancellationToken).ConfigureAwait(false);
+    private static async Task<string> CopyAndHashSha256Async(Stream source, Stream destination, CancellationToken cancellationToken)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            hasher.AppendData(buffer, 0, read);
+            await destination.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        return Convert.ToHexStringLower(hasher.GetHashAndReset());
+    }
+
+    private static async Task<string> ComputeSha256HexAsync(Stream source, CancellationToken cancellationToken)
+    {
+        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            hasher.AppendData(buffer, 0, read);
+        }
+
+        return Convert.ToHexStringLower(hasher.GetHashAndReset());
     }
 
     /// <summary>
@@ -191,41 +445,36 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     }
 
     /// <summary>
-    /// Creates the database schema of the moment when the snapshot was created.
+    /// Creates the database schema of the moment when the snapshot was created inside <paramref name="targetConnectionString"/>.
     /// </summary>
     /// <typeparam name="TContext">The type of the database context.</typeparam>
     /// <param name="snapshotMigrations">The migrations which were applied when the snapshot was created.</param>
+    /// <param name="targetConnectionString">Connection string pointing to the temporary restore database.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    private static async Task MigrateToSnapshotStateAsync<TContext>(string[] snapshotMigrations, CancellationToken cancellationToken)
+    private static async Task MigrateToSnapshotStateAsync<TContext>(string[] snapshotMigrations, string targetConnectionString, CancellationToken cancellationToken)
         where TContext : DbContext, new()
     {
         if (snapshotMigrations.Length == 0)
         {
-            // This database didn't exist when the snapshot was created; it's created below, when
-            // the remaining migrations are applied.
             return;
         }
 
-        await using var context = new TContext();
-
-        // The migrations are applied in the order of their identifier. When a migration was added
-        // later with an earlier identifier - which happens when branches are merged - it's applied
-        // here, too. That's not a problem as long as it doesn't change a table of the snapshot;
-        // otherwise the copy of that table fails, and the restore is rolled back.
+        await using var context = CreateContextForConnection<TContext>(targetConnectionString);
         var target = context.Database.GetMigrations().Last(snapshotMigrations.Contains);
-        await MigrateToAsync<TContext>(target, cancellationToken).ConfigureAwait(false);
+        await MigrateToAsync<TContext>(target, targetConnectionString, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Migrates the schema of the given context to the given migration.
+    /// Migrates the schema of the given context on <paramref name="targetConnectionString"/> to the given migration.
     /// </summary>
     /// <typeparam name="TContext">The type of the database context.</typeparam>
     /// <param name="targetMigration">The migration which should be the last applied one; <c>null</c>, to apply all of them.</param>
+    /// <param name="targetConnectionString">Connection string pointing to the temporary restore database.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    private static async Task MigrateToAsync<TContext>(string? targetMigration, CancellationToken cancellationToken)
+    private static async Task MigrateToAsync<TContext>(string? targetMigration, string targetConnectionString, CancellationToken cancellationToken)
         where TContext : DbContext, new()
     {
-        await using var context = new TContext();
+        await using var context = CreateContextForConnection<TContext>(targetConnectionString);
         if (targetMigration is null && !context.Database.GetMigrations().Any())
         {
             return;
@@ -236,16 +485,72 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             .ConfigureAwait(false);
     }
 
-    private static async Task DeleteDatabaseAsync(CancellationToken cancellationToken)
+    private static TContext CreateContextForConnection<TContext>(string connectionString)
+        where TContext : DbContext, new()
     {
-        try
+        var context = new TContext();
+        switch (context)
         {
-            await using var context = new EntityDataContext();
-            await context.Database.EnsureDeletedAsync(cancellationToken).ConfigureAwait(false);
+            case EntityDataContext entity:
+                entity.ConnectionStringOverride = connectionString;
+                break;
+            case AdminPanelContext admin:
+                admin.ConnectionStringOverride = connectionString;
+                break;
+            default:
+                throw new NotSupportedException($"Unsupported migration context type '{typeof(TContext).Name}'.");
         }
-        catch (NpgsqlException)
+
+        return context;
+    }
+
+    private sealed class NpgsqlSnapshotSwapExecutor(string maintenanceConnectionString) : ISnapshotSwapExecutor
+    {
+        public async Task<bool> DatabaseExistsAsync(string databaseName, CancellationToken cancellationToken)
         {
-            // That's expected when there is no database yet.
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = "SELECT EXISTS (SELECT 1 FROM pg_database WHERE datname = @db);";
+            cmd.Parameters.AddWithValue("db", databaseName);
+            return await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is true;
+        }
+
+        public async Task CreateDatabaseAsync(string databaseName, CancellationToken cancellationToken)
+        {
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = DatabaseSnapshotSwapPlan.BuildCreateDatabaseSql(databaseName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken)
+        {
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = DatabaseSnapshotSwapPlan.BuildTerminateConnectionsSql();
+            cmd.Parameters.AddWithValue("db", databaseName);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task RenameDatabaseAsync(string fromDatabase, string toDatabase, CancellationToken cancellationToken)
+        {
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = DatabaseSnapshotSwapPlan.BuildRenameDatabaseSql(fromDatabase, toDatabase);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        public async Task DropTempDatabaseIfExistsAsync(string tempDatabase, string liveDatabase, CancellationToken cancellationToken)
+        {
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = DatabaseSnapshotSwapPlan.BuildDropTempDatabaseSql(tempDatabase, liveDatabase);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -337,7 +642,14 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     /// <param name="Migrations">The migrations of the game database which were applied when the snapshot was created.</param>
     /// <param name="AdminPanelMigrations">The migrations of the admin panel database which were applied when the snapshot was created.</param>
     /// <param name="Tables">The names of the tables which are contained in the snapshot.</param>
-    private sealed record SnapshotManifest(int FormatVersion, DateTime CreatedAt, string[] Migrations, string[] AdminPanelMigrations, string[] Tables);
+    /// <param name="TableSha256">Optional lowercase hex SHA-256 checksums keyed by table entry name (format 3).</param>
+    private sealed record SnapshotManifest(
+        int FormatVersion,
+        DateTime CreatedAt,
+        string[] Migrations,
+        string[] AdminPanelMigrations,
+        string[] Tables,
+        Dictionary<string, string>? TableSha256 = null);
 
     /// <summary>
     /// The name of a table of the database.

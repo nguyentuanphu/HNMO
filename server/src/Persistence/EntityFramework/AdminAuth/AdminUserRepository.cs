@@ -97,8 +97,9 @@ public sealed class AdminUserRepository : IAdminUserRepository, IDisposable
                 var connString = PersistenceContextProvider.ResolveConnectionString();
                 if (!string.IsNullOrWhiteSpace(connString))
                 {
-                    await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                    await DatabaseMigrationLockKey.WithLockAsync(
                         connString,
+                        DatabaseMigrationLockKey.MigrationPurpose,
                         async _ =>
                         {
                             await context.Database.MigrateAsync(migrationCts.Token).ConfigureAwait(false);

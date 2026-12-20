@@ -1,0 +1,443 @@
+// <copyright file="BackupCrypto.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Interfaces;
+
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+
+/// <summary>
+/// Authenticated AES-256-GCM encryption for backup archives and database snapshots using an external key
+/// that is never stored inside the backup archive itself.
+/// </summary>
+/// <remarks>
+/// Key resolution order:
+/// <list type="number">
+///   <item><description><c>HNMO_BACKUP_KEY</c> environment variable (base64-encoded 32 bytes; invalid values fail closed).</description></item>
+///   <item><description>Machine-wide external key file outside <c>save/</c> (Windows: <c>%ProgramData%\HNMO\backup-key</c> protected with DPAPI <c>LocalMachine</c>; Unix: <c>/var/lib/hnmo/backup-key</c> mode <c>0600</c>, falling back to <c>$XDG_STATE_HOME/hnmo/backup-key</c> or <c>~/.local/state/hnmo/backup-key</c>).</description></item>
+/// </list>
+/// Key bytes are never logged.
+/// </remarks>
+public static class BackupCrypto
+{
+    /// <summary>Environment variable carrying a base64-encoded 32-byte AES-256 backup key.</summary>
+    public const string KeyEnvironmentVariableName = "HNMO_BACKUP_KEY";
+
+    /// <summary>Expected key length in bytes (AES-256).</summary>
+    public const int KeySizeBytes = 32;
+
+    /// <summary>Current binary envelope format version.</summary>
+    public const byte CurrentVersion = 1;
+
+    /// <summary>AAD context identifier for <c>ControlOperations</c> backup archives.</summary>
+    public const string BackupZipContext = "backup-zip";
+
+    /// <summary>AAD context identifier for <c>DatabaseSnapshotService</c> snapshot archives.</summary>
+    public const string DatabaseSnapshotContext = "db-snapshot";
+
+    private const int NonceSizeBytes = 12;
+    private const int TagSizeBytes = 16;
+    private const int HeaderSizeBytes = 9; // 8-byte magic + 1-byte version
+
+    private static readonly byte[] Magic = "HNMOBK01"u8.ToArray();
+    private static readonly byte[] DpapiEntropy = SHA256.HashData("HNMO-BACKUP-KEY-V1"u8);
+    private static readonly object KeyFileLock = new();
+
+    /// <summary>Gets or sets an isolated key-file path override for unit tests.</summary>
+    internal static string? KeyFilePathOverrideForTests { get; set; }
+
+    /// <summary>Gets or sets an environment-variable value override for unit tests (when non-null, overrides <c>HNMO_BACKUP_KEY</c>).</summary>
+    internal static string? EnvKeyOverrideForTests { get; set; }
+
+    /// <summary>Returns whether the given bytes start with the encrypted backup envelope header.</summary>
+    /// <param name="data">Leading bytes of the archive.</param>
+    /// <returns><see langword="true"/> when the header matches <c>HNMOBK01</c>.</returns>
+    public static bool IsEncrypted(ReadOnlySpan<byte> data)
+    {
+        return data.Length >= Magic.Length && data[..Magic.Length].SequenceEqual(Magic);
+    }
+
+    /// <summary>Checks whether a file on disk starts with the encrypted backup envelope header without reading the whole file.</summary>
+    /// <param name="filePath">Path to the file.</param>
+    /// <returns><see langword="true"/> when the file exists and starts with the envelope magic.</returns>
+    public static bool IsEncryptedFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            Span<byte> header = stackalloc byte[Magic.Length];
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            var read = fs.Read(header);
+            return read == Magic.Length && IsEncrypted(header);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Checks whether a seekable stream starts with the encrypted backup envelope header and restores its position.</summary>
+    /// <param name="stream">Seekable stream to inspect.</param>
+    /// <returns><see langword="true"/> when the stream starts with the envelope magic.</returns>
+    public static bool IsEncryptedStream(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanSeek)
+        {
+            throw new ArgumentException("Stream must be seekable to detect backup encryption.", nameof(stream));
+        }
+
+        var originalPosition = stream.Position;
+        try
+        {
+            Span<byte> header = stackalloc byte[Magic.Length];
+            var totalRead = 0;
+            while (totalRead < header.Length)
+            {
+                var read = stream.Read(header[totalRead..]);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                totalRead += read;
+            }
+
+            return totalRead == Magic.Length && IsEncrypted(header);
+        }
+        finally
+        {
+            stream.Position = originalPosition;
+        }
+    }
+
+    /// <summary>
+    /// Attempts to resolve an already-configured external 32-byte key from <c>HNMO_BACKUP_KEY</c> or an existing
+    /// machine-wide key file outside <c>save/</c>. Returns <see langword="null"/> when none is configured yet.
+    /// </summary>
+    /// <returns>The 32-byte key, or <see langword="null"/> if not configured.</returns>
+    /// <exception cref="InvalidOperationException"><c>HNMO_BACKUP_KEY</c> is set to an invalid or wrong-length value.</exception>
+    public static byte[]? TryResolveKey()
+    {
+        var envValue = EnvKeyOverrideForTests ?? Environment.GetEnvironmentVariable(KeyEnvironmentVariableName);
+        if (!string.IsNullOrWhiteSpace(envValue))
+        {
+            return ParseBase64Key(envValue, KeyEnvironmentVariableName);
+        }
+
+        var keyPath = ResolveKeyFilePath(createParentDirectory: false);
+        if (keyPath is null || !File.Exists(keyPath))
+        {
+            return null;
+        }
+
+        return ReadKeyFile(keyPath);
+    }
+
+    /// <summary>
+    /// Resolves the external 32-byte backup key, generating and persisting a new machine-wide key file outside
+    /// <c>save/</c> when neither <c>HNMO_BACKUP_KEY</c> nor the key file exists yet.
+    /// </summary>
+    /// <returns>The 32-byte key.</returns>
+    /// <exception cref="InvalidOperationException">No valid key could be resolved or persisted.</exception>
+    public static byte[] ResolveOrCreateKey()
+    {
+        if (TryResolveKey() is { } existing)
+        {
+            return existing;
+        }
+
+        lock (KeyFileLock)
+        {
+            if (TryResolveKey() is { } raced)
+            {
+                return raced;
+            }
+
+            var keyPath = ResolveKeyFilePath(createParentDirectory: true)
+                ?? throw new InvalidOperationException("Could not resolve a machine-wide path for the backup encryption key.");
+            var newKey = RandomNumberGenerator.GetBytes(KeySizeBytes);
+            try
+            {
+                if (!TryWriteKeyFileOnce(keyPath, newKey))
+                {
+                    if (File.Exists(keyPath))
+                    {
+                        return ReadKeyFile(keyPath);
+                    }
+
+                    throw new InvalidOperationException("Could not persist the external backup encryption key file.");
+                }
+
+                return (byte[])newKey.Clone();
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(newKey);
+            }
+        }
+    }
+
+    /// <summary>Encrypts <paramref name="plaintext"/> using AES-256-GCM with a unique CSPRNG nonce and versioned AAD.</summary>
+    /// <param name="plaintext">Plaintext archive bytes.</param>
+    /// <param name="key">32-byte external encryption key.</param>
+    /// <param name="context">Domain context bound into AAD (e.g. <see cref="BackupZipContext"/>).</param>
+    /// <returns>Versioned encrypted envelope bytes.</returns>
+    public static byte[] Encrypt(ReadOnlySpan<byte> plaintext, ReadOnlySpan<byte> key, string context)
+    {
+        ValidateKey(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(context);
+
+        var output = new byte[HeaderSizeBytes + NonceSizeBytes + TagSizeBytes + plaintext.Length];
+        Magic.CopyTo(output);
+        output[Magic.Length] = CurrentVersion;
+
+        var nonce = output.AsSpan(HeaderSizeBytes, NonceSizeBytes);
+        RandomNumberGenerator.Fill(nonce);
+
+        var tag = output.AsSpan(HeaderSizeBytes + NonceSizeBytes, TagSizeBytes);
+        var ciphertext = output.AsSpan(HeaderSizeBytes + NonceSizeBytes + TagSizeBytes);
+        var aad = BuildAad(output.AsSpan(0, HeaderSizeBytes), context);
+
+        using var aes = new AesGcm(key, TagSizeBytes);
+        aes.Encrypt(nonce, plaintext, ciphertext, tag, aad);
+        return output;
+    }
+
+    /// <summary>Decrypts and authenticates an encrypted backup envelope created by <see cref="Encrypt"/>.</summary>
+    /// <param name="envelope">Encrypted envelope bytes.</param>
+    /// <param name="key">32-byte external encryption key.</param>
+    /// <param name="context">Expected domain context bound into AAD.</param>
+    /// <returns>Verified plaintext bytes.</returns>
+    /// <exception cref="InvalidDataException">The envelope header or version is invalid or truncated.</exception>
+    /// <exception cref="CryptographicException">Authentication failed (wrong key, tampered ciphertext, or wrong context).</exception>
+    public static byte[] Decrypt(ReadOnlySpan<byte> envelope, ReadOnlySpan<byte> key, string context)
+    {
+        ValidateKey(key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(context);
+
+        if (!IsEncrypted(envelope))
+        {
+            throw new InvalidDataException("The backup archive does not have a valid encrypted header.");
+        }
+
+        if (envelope.Length < HeaderSizeBytes + NonceSizeBytes + TagSizeBytes)
+        {
+            throw new InvalidDataException("The encrypted backup archive is truncated.");
+        }
+
+        var version = envelope[Magic.Length];
+        if (version != CurrentVersion)
+        {
+            throw new InvalidDataException($"Unsupported encrypted backup envelope version {version}.");
+        }
+
+        var nonce = envelope.Slice(HeaderSizeBytes, NonceSizeBytes);
+        var tag = envelope.Slice(HeaderSizeBytes + NonceSizeBytes, TagSizeBytes);
+        var ciphertext = envelope[(HeaderSizeBytes + NonceSizeBytes + TagSizeBytes)..];
+        var plaintext = new byte[ciphertext.Length];
+        var aad = BuildAad(envelope[..HeaderSizeBytes], context);
+
+        try
+        {
+            using var aes = new AesGcm(key, TagSizeBytes);
+            aes.Decrypt(nonce, ciphertext, tag, plaintext, aad);
+            return plaintext;
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(plaintext);
+            throw;
+        }
+    }
+
+    /// <summary>Validates that a base64 string decodes to a 32-byte AES-256 key.</summary>
+    /// <param name="base64Key">Base64-encoded key text.</param>
+    /// <param name="sourceName">Diagnostic source name (never includes the key material).</param>
+    /// <returns>Decoded 32-byte key.</returns>
+    public static byte[] ParseBase64Key(string base64Key, string sourceName)
+    {
+        byte[] decoded;
+        try
+        {
+            decoded = Convert.FromBase64String(base64Key.Trim());
+        }
+        catch (FormatException ex)
+        {
+            throw new InvalidOperationException($"The backup key in {sourceName} is not valid base64.", ex);
+        }
+
+        if (decoded.Length != KeySizeBytes)
+        {
+            CryptographicOperations.ZeroMemory(decoded);
+            throw new InvalidOperationException($"The backup key in {sourceName} must decode to exactly {KeySizeBytes} bytes.");
+        }
+
+        return decoded;
+    }
+
+    private static byte[] BuildAad(ReadOnlySpan<byte> header, string context)
+    {
+        var suffix = Encoding.UTF8.GetBytes($"|HNMO-BACKUP-AES256GCM-V1|{context}");
+        var aad = new byte[header.Length + suffix.Length];
+        header.CopyTo(aad);
+        suffix.CopyTo(aad.AsSpan(header.Length));
+        return aad;
+    }
+
+    private static void ValidateKey(ReadOnlySpan<byte> key)
+    {
+        if (key.Length != KeySizeBytes)
+        {
+            throw new ArgumentException($"Backup encryption key must be exactly {KeySizeBytes} bytes.", nameof(key));
+        }
+    }
+
+    private static string? ResolveKeyFilePath(bool createParentDirectory)
+    {
+        if (!string.IsNullOrWhiteSpace(KeyFilePathOverrideForTests))
+        {
+            var overridePath = Path.GetFullPath(KeyFilePathOverrideForTests);
+            var parent = Path.GetDirectoryName(overridePath);
+            if (createParentDirectory && !string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            return overridePath;
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO");
+            if (createParentDirectory)
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            return Path.Combine(dir, "backup-key");
+        }
+
+        const string systemPath = "/var/lib/hnmo/backup-key";
+        if (!createParentDirectory)
+        {
+            if (File.Exists(systemPath))
+            {
+                return systemPath;
+            }
+
+            var fallbackRead = ResolveUnixUserFallbackPath();
+            return File.Exists(fallbackRead) ? fallbackRead : systemPath;
+        }
+
+        try
+        {
+            Directory.CreateDirectory("/var/lib/hnmo");
+            return systemPath;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var fallbackPath = ResolveUnixUserFallbackPath();
+            var fallbackDir = Path.GetDirectoryName(fallbackPath);
+            if (!string.IsNullOrEmpty(fallbackDir))
+            {
+                Directory.CreateDirectory(fallbackDir);
+            }
+
+            return fallbackPath;
+        }
+    }
+
+    private static string ResolveUnixUserFallbackPath()
+    {
+        var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
+        var baseDir = !string.IsNullOrWhiteSpace(xdg)
+            ? xdg
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
+        return Path.Combine(baseDir, "hnmo", "backup-key");
+    }
+
+    private static byte[] ReadKeyFile(string keyPath)
+    {
+        var raw = File.ReadAllBytes(keyPath);
+        if (OperatingSystem.IsWindows())
+        {
+            var unprotected = ProtectedData.Unprotect(raw, DpapiEntropy, DataProtectionScope.LocalMachine);
+            if (unprotected.Length != KeySizeBytes)
+            {
+                CryptographicOperations.ZeroMemory(unprotected);
+                throw new InvalidOperationException("The stored backup encryption key file has an invalid length.");
+            }
+
+            return unprotected;
+        }
+
+        if (raw.Length == KeySizeBytes)
+        {
+            return raw;
+        }
+
+        var text = Encoding.UTF8.GetString(raw).Trim();
+        return ParseBase64Key(text, keyPath);
+    }
+
+    private static bool TryWriteKeyFileOnce(string keyPath, ReadOnlySpan<byte> key)
+    {
+        var tmpPath = $"{keyPath}.{Guid.NewGuid():N}.tmp";
+        var moved = false;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var protectedBytes = ProtectedData.Protect(key.ToArray(), DpapiEntropy, DataProtectionScope.LocalMachine);
+                using var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                fs.Write(protectedBytes);
+                fs.Flush(flushToDisk: true);
+            }
+            else
+            {
+                var opts = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                };
+                using var fs = new FileStream(tmpPath, opts);
+                fs.Write(key);
+                fs.Flush(flushToDisk: true);
+            }
+
+            File.Move(tmpPath, keyPath, overwrite: false);
+            moved = true;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
+        {
+            return false;
+        }
+        finally
+        {
+            if (!moved)
+            {
+                try
+                {
+                    if (File.Exists(tmpPath))
+                    {
+                        File.Delete(tmpPath);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+    }
+}
