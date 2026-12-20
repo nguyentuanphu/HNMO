@@ -48,28 +48,50 @@ public sealed class ControlAccessPolicyTests
             var operatorToken = store.RedeemPairing(store.StartPairing("Operator").Code, "Ops", "100.64.0.3").Device!.Token;
             var adminToken = store.RedeemPairing(store.StartPairing("Administrator").Code, "Admin", "100.64.0.4").Device!.Token;
 
-            // Unauthenticated Tailscale peer is rejected.
+            // Unauthenticated Tailscale peer is rejected with Unauthorized.
             var unauthTs = MakeContext("100.64.0.20", "hnmo.my-tailnet.ts.net:8080");
-            Assert.That(ControlAccessPolicy.Authorize(unauthTs, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.False);
+            var unauthRes = ControlAccessPolicy.Authorize(unauthTs, HostToken, store, null, ControlDeviceRole.Viewer);
+            Assert.That(unauthRes.Allowed, Is.False);
+            Assert.That(unauthRes.DenyReason, Is.EqualTo(ControlAccessDenyReason.Unauthorized));
 
-            // Tailscale peer + valid Viewer token: allowed Viewer, denied Operator/Administrator.
+            // Invalid bearer token on a private peer is rejected with Unauthorized.
+            var badTokenTs = MakeContext("100.64.0.20", "hnmo.my-tailnet.ts.net:8080", bearer: "hnmop_invalid_token_value");
+            var badTokenRes = ControlAccessPolicy.Authorize(badTokenTs, HostToken, store, null, ControlDeviceRole.Viewer);
+            Assert.That(badTokenRes.Allowed, Is.False);
+            Assert.That(badTokenRes.DenyReason, Is.EqualTo(ControlAccessDenyReason.Unauthorized));
+
+            // Tailscale peer + valid Viewer token: allowed Viewer, denied Operator/Administrator with InsufficientRole.
             var tsViewer = MakeContext("100.64.0.20", "hnmo.my-tailnet.ts.net:8080", bearer: viewerToken);
-            Assert.That(ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.True);
-            Assert.That(ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Operator).Allowed, Is.False);
-            Assert.That(ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Administrator).Allowed, Is.False);
+            var viewerOk = ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Viewer);
+            Assert.That(viewerOk.Allowed, Is.True);
+            Assert.That(viewerOk.DenyReason, Is.EqualTo(ControlAccessDenyReason.None));
+            var viewerOpDenied = ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Operator);
+            Assert.That(viewerOpDenied.Allowed, Is.False);
+            Assert.That(viewerOpDenied.DenyReason, Is.EqualTo(ControlAccessDenyReason.InsufficientRole));
+            Assert.That(viewerOpDenied.Role, Is.EqualTo(ControlDeviceRole.Viewer));
+            var viewerAdminDenied = ControlAccessPolicy.Authorize(tsViewer, HostToken, store, null, ControlDeviceRole.Administrator);
+            Assert.That(viewerAdminDenied.Allowed, Is.False);
+            Assert.That(viewerAdminDenied.DenyReason, Is.EqualTo(ControlAccessDenyReason.InsufficientRole));
 
             // Operator passes Operator, fails Administrator.
             var tsOp = MakeContext("100.64.0.21", "100.64.0.10:8080", bearer: operatorToken);
             Assert.That(ControlAccessPolicy.Authorize(tsOp, HostToken, store, null, ControlDeviceRole.Operator).Allowed, Is.True);
-            Assert.That(ControlAccessPolicy.Authorize(tsOp, HostToken, store, null, ControlDeviceRole.Administrator).Allowed, Is.False);
+            var opAdminDenied = ControlAccessPolicy.Authorize(tsOp, HostToken, store, null, ControlDeviceRole.Administrator);
+            Assert.That(opAdminDenied.Allowed, Is.False);
+            Assert.That(opAdminDenied.DenyReason, Is.EqualTo(ControlAccessDenyReason.InsufficientRole));
+            Assert.That(opAdminDenied.Role, Is.EqualTo(ControlDeviceRole.Operator));
 
-            // Public IP rejected even with valid Administrator token.
+            // Public IP rejected even with valid Administrator token (ForbiddenPeer).
             var publicIp = MakeContext("203.0.113.50", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken);
-            Assert.That(ControlAccessPolicy.Authorize(publicIp, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.False);
+            var publicRes = ControlAccessPolicy.Authorize(publicIp, HostToken, store, null, ControlDeviceRole.Viewer);
+            Assert.That(publicRes.Allowed, Is.False);
+            Assert.That(publicRes.DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
 
-            // Spoofed X-Forwarded-For from untrusted Tailscale peer is rejected.
+            // Spoofed X-Forwarded-For from untrusted Tailscale peer is rejected (ForbiddenPeer).
             var spoofedTs = MakeContext("100.64.0.22", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken, forwardedFor: "127.0.0.1");
-            Assert.That(ControlAccessPolicy.Authorize(spoofedTs, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.False);
+            var spoofedRes = ControlAccessPolicy.Authorize(spoofedTs, HostToken, store, null, ControlDeviceRole.Viewer);
+            Assert.That(spoofedRes.Allowed, Is.False);
+            Assert.That(spoofedRes.DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
 
             // Explicitly configured trusted private proxy CIDR allows forwarding headers ONLY with valid device token.
             string[] trusted = ["100.64.0.55/32", "0.0.0.0/0", "203.0.113.0/24"];

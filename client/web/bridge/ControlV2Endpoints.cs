@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
-using System.Diagnostics;
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -10,6 +9,33 @@ using HNMO.Interfaces;
 using Microsoft.AspNetCore.Http;
 
 namespace HNMO.Web;
+
+/// <summary>Canonical error envelope returned by all non-2xx <c>/api/control/v2/*</c> responses.</summary>
+internal sealed record ControlV2ErrorResponse(
+    string ApiVersion,
+    bool Ok,
+    string Error,
+    string Message,
+    string MessageVi,
+    IReadOnlyDictionary<string, object?> Details);
+
+/// <summary>Versioned operation payload returned by v2 lifecycle start/stop/restart and operation polling endpoints.</summary>
+internal sealed record ControlV2OperationResponse(
+    string ApiVersion,
+    string OperationId,
+    string Action,
+    string? Season,
+    string State,
+    string Status,
+    bool Accepted,
+    bool Ok,
+    string? Error,
+    string? Message,
+    DateTimeOffset StartedUtc,
+    DateTimeOffset? CompletedUtc,
+    string? MessageKey,
+    string? MessageEn,
+    string? MessageVi);
 
 /// <summary>Per-realm status row exposed by <c>GET /api/control/v2/status</c>.</summary>
 internal sealed record ControlV2RealmStatus(
@@ -92,6 +118,9 @@ internal sealed record ControlV2EmergencyLockRequest(bool Confirm = false, strin
 /// <summary>Request body for <c>POST /api/control/v2/update</c>.</summary>
 internal sealed record ControlV2UpdateRequest(bool Confirm = false);
 
+/// <summary>Request body for <c>POST /api/control/v2/restart</c>.</summary>
+internal sealed record ControlV2RestartRequest(bool Confirm = false, string? ConfirmText = null);
+
 /// <summary>Request body for <c>POST /api/control/v2/restore</c>.</summary>
 internal sealed record ControlV2RestoreRequest(
     string? FileName = null,
@@ -106,7 +135,46 @@ internal sealed record ControlV2RestoreRequest(
 internal static class ControlV2Endpoints
 {
     public const string ApiVersion = "v2";
+    private const int MaxJsonBodyBytes = 16 * 1024;
     private static readonly DateTimeOffset ProcessStartUtc = DateTimeOffset.UtcNow;
+    private static readonly IReadOnlyDictionary<string, object?> EmptyDetails = new Dictionary<string, object?>();
+    private static readonly JsonSerializerOptions CaseInsensitiveJson = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public static ControlV2ErrorResponse BuildErrorResponse(
+        string error,
+        string message,
+        string messageVi,
+        IReadOnlyDictionary<string, object?>? details = null)
+        => new(ApiVersion, false, error, message, messageVi, details ?? EmptyDetails);
+
+    public static IResult BuildErrorResult(
+        int statusCode,
+        string error,
+        string message,
+        string messageVi,
+        IReadOnlyDictionary<string, object?>? details = null)
+        => Results.Json(BuildErrorResponse(error, message, messageVi, details), statusCode: statusCode);
+
+    public static ControlV2OperationResponse BuildOperationResponse(ControlOperationResult op)
+        => new(
+            ApiVersion,
+            op.OperationId,
+            op.Action,
+            op.Season,
+            op.State,
+            op.Status,
+            op.Accepted,
+            op.Ok,
+            op.Error,
+            op.Message,
+            op.StartedUtc,
+            op.CompletedUtc,
+            op.MessageKey,
+            op.MessageEn,
+            op.MessageVi);
 
     public static bool TryNormalizeRealmFilter(string? raw, out string normalized)
     {
@@ -183,44 +251,83 @@ internal static class ControlV2Endpoints
             && fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsEmergencyLockConfirmed(ControlV2EmergencyLockRequest? request, string? hostLabel)
+    public static string? ResolveHostLabel(HostSettings? settings)
     {
-        if (request is null)
+        var label = settings?.PublicAddress?.Trim();
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return null;
+        }
+
+        if (string.Equals(label, "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(label, "127.0.0.1", StringComparison.Ordinal)
+            || string.Equals(label, "::1", StringComparison.Ordinal)
+            || string.Equals(label, "0.0.0.0", StringComparison.Ordinal)
+            || string.Equals(label, "HNMO", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return label;
+    }
+
+    public static bool MatchesMachineOrHostLabel(string? confirmText, string? hostLabel, string? machineName = null)
+    {
+        var text = confirmText?.Trim();
+        if (string.IsNullOrEmpty(text))
         {
             return false;
         }
 
-        if (request.Confirm)
+        var effectiveMachine = (machineName ?? Environment.MachineName)?.Trim();
+        if (!string.IsNullOrEmpty(effectiveMachine) && string.Equals(text, effectiveMachine, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        var text = request.ConfirmText?.Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        return string.Equals(text, "LOCK", StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrWhiteSpace(hostLabel) && string.Equals(text, hostLabel.Trim(), StringComparison.OrdinalIgnoreCase));
+        return !string.IsNullOrWhiteSpace(hostLabel)
+            && string.Equals(text, hostLabel.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
-    public static bool IsRestoreConfirmed(ControlV2RestoreRequest? request, string fileName, string? hostLabel)
+    public static bool IsEmergencyLockConfirmed(ControlV2EmergencyLockRequest? request, string? hostLabel, string? machineName = null)
+        => request is not null && MatchesMachineOrHostLabel(request.ConfirmText, hostLabel, machineName);
+
+    public static bool IsRestoreConfirmed(ControlV2RestoreRequest? request, string fileName, string? hostLabel, string? machineName = null)
     {
-        if (request is null)
+        _ = fileName;
+        return request is not null && MatchesMachineOrHostLabel(request.ConfirmText, hostLabel, machineName);
+    }
+
+    public static bool IsRestartConfirmed(ControlV2RestartRequest? request, string? hostLabel, string? machineName = null)
+        => request is not null && (request.Confirm || MatchesMachineOrHostLabel(request.ConfirmText, hostLabel, machineName));
+
+    public static (string? NotesEn, string? NotesVi) ResolveUpdateNotes(
+        string? updaterNotes,
+        string? targetVersion,
+        string? stateLatestVersion,
+        string? stateNotesEn,
+        string? stateNotesVi)
+    {
+        var versionMatches = string.IsNullOrWhiteSpace(targetVersion)
+            || string.IsNullOrWhiteSpace(stateLatestVersion)
+            || string.Equals(targetVersion.Trim(), stateLatestVersion.Trim(), StringComparison.OrdinalIgnoreCase);
+
+        var notesEn = !string.IsNullOrWhiteSpace(updaterNotes)
+            ? updaterNotes.Trim()
+            : (versionMatches && !string.IsNullOrWhiteSpace(stateNotesEn) ? stateNotesEn.Trim() : null);
+
+        var notesVi = versionMatches && !string.IsNullOrWhiteSpace(stateNotesVi)
+            ? stateNotesVi.Trim()
+            : null;
+
+        if (notesVi is null && notesEn is not null)
         {
-            return false;
+            notesVi = !string.IsNullOrWhiteSpace(targetVersion)
+                ? $"Đã có bản cập nhật HNMO {targetVersion.Trim()}. Chưa có ghi chú tiếng Việt riêng; vui lòng xem ghi chú tiếng Anh trước khi cài đặt."
+                : "Đã có bản cập nhật HNMO mới. Chưa có ghi chú tiếng Việt riêng; vui lòng xem ghi chú tiếng Anh trước khi cài đặt.";
         }
 
-        var text = request.ConfirmText?.Trim();
-        if (string.IsNullOrEmpty(text))
-        {
-            return false;
-        }
-
-        return string.Equals(text, fileName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(text, "RESTORE", StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrWhiteSpace(hostLabel) && string.Equals(text, hostLabel.Trim(), StringComparison.OrdinalIgnoreCase));
+        return (notesEn, notesVi);
     }
 
     public static ControlV2BackupsResponse BuildBackupsResponse(string saveDir)
@@ -281,16 +388,116 @@ internal static class ControlV2Endpoints
         PairedDeviceStore pairedDevices,
         Func<IReadOnlyCollection<string>?> getTrustedProxies,
         ILogger logger,
-        PortalOptions? portalOptions = null)
+        PortalOptions? portalOptions = null,
+        CancellationToken hostStopping = default,
+        HostUpdateService? hostUpdate = null)
     {
         IResult? RequireRole(HttpContext ctx, ControlDeviceRole minimumRole)
         {
             var access = ControlAccessPolicy.Authorize(ctx, options.HostSetupToken, pairedDevices, getTrustedProxies(), minimumRole);
-            return access.Allowed ? null : Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (access.Allowed)
+            {
+                return null;
+            }
+
+            return access.DenyReason switch
+            {
+                ControlAccessDenyReason.Unauthorized => BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "unauthorized",
+                    "Authentication is required.",
+                    "Cần xác thực thiết bị để truy cập."),
+                ControlAccessDenyReason.InsufficientRole => BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "insufficient_role",
+                    $"This action requires the {minimumRole} role.",
+                    $"Thao tác này yêu cầu quyền {minimumRole}.",
+                    new Dictionary<string, object?>
+                    {
+                        ["requiredRole"] = minimumRole.ToString(),
+                        ["actualRole"] = access.Role?.ToString() ?? string.Empty,
+                    }),
+                _ => BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "forbidden_peer",
+                    "Requests must originate from loopback, a verified Tailscale peer, or a trusted private proxy.",
+                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+            };
         }
 
-        string ResolveHostLabel(HostSettings? settings)
-            => !string.IsNullOrWhiteSpace(settings?.PublicAddress) ? settings.PublicAddress.Trim() : "HNMO";
+        HostSettings? LoadHostSettings()
+            => !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
+                : null;
+
+        async Task<IResult> FanOutHostWindowToggleAsync(
+            HttpContext ctx,
+            string endpointSuffix,
+            string enabledEvent,
+            string disabledEvent)
+        {
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
+            using (doc)
+            {
+                if (doc is null
+                    || !doc.RootElement.TryGetProperty("enabled", out var enabledEl)
+                    || enabledEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    return InvalidJsonResult();
+                }
+
+                var enabled = enabledEl.GetBoolean();
+                var hostSettings = LoadHostSettings();
+                var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher);
+                var succeeded = new List<string>();
+                var errors = new List<string>();
+                foreach (var (realm, baseUrl) in targets)
+                {
+                    try
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/{endpointSuffix}")
+                        {
+                            Content = JsonContent.Create(new { enabled }),
+                        };
+                        if (options.HostSetupToken.Length > 0)
+                        {
+                            req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                        }
+
+                        using var callCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        using var resp = await http.SendAsync(req, callCts.Token).ConfigureAwait(false);
+                        if (resp.IsSuccessStatusCode)
+                        {
+                            succeeded.Add(realm);
+                        }
+                        else
+                        {
+                            errors.Add($"{realm}: HTTP {(int)resp.StatusCode}");
+                        }
+                    }
+                    catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+                    {
+                        logger.LogWarning(ex, "v2 host-window {Endpoint} failed for realm {Realm}.", endpointSuffix, realm);
+                        errors.Add($"{realm}: request failed");
+                    }
+                }
+
+                HostRecentEvents.Record(enabled ? enabledEvent : disabledEvent, options.SettingsFilePath);
+                return Results.Ok(new
+                {
+                    apiVersion = ApiVersion,
+                    ok = errors.Count == 0,
+                    enabled,
+                    realms = succeeded,
+                    errors,
+                });
+            }
+        }
 
         app.MapGet("/api/control/v2/status", async (HttpContext ctx) =>
         {
@@ -299,9 +506,7 @@ internal static class ControlV2Endpoints
                 return denied;
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettings = LoadHostSettings();
             var maint = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, maint.LowDiskWarningMb);
             var incidents = CrashWatchStore.ListIncidents(saveDir);
@@ -338,12 +543,10 @@ internal static class ControlV2Endpoints
 
             if (!TryNormalizeRealmFilter(ctx.Request.Query["realm"].ToString(), out var filter))
             {
-                return Results.BadRequest(new { error = "invalid_realm" });
+                return InvalidRealmResult();
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettings = LoadHostSettings();
             var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher)
                 .Where(t => filter == "all" || string.Equals(t.Realm, filter, StringComparison.OrdinalIgnoreCase))
                 .ToList();
@@ -399,7 +602,7 @@ internal static class ControlV2Endpoints
 
             if (!TryNormalizeRealmFilter(ctx.Request.Query["realm"].ToString(), out var realm))
             {
-                return Results.BadRequest(new { error = "invalid_realm" });
+                return InvalidRealmResult();
             }
 
             var logDir = Path.Combine(saveDir, "logs");
@@ -416,7 +619,11 @@ internal static class ControlV2Endpoints
                 var trimmedFile = file.Trim();
                 if (!IsSafeLogFileName(trimmedFile))
                 {
-                    return Results.BadRequest(new { error = "invalid_log_file" });
+                    return BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_log_file",
+                        "Invalid log file name.",
+                        "Tên tệp nhật ký không hợp lệ.");
                 }
 
                 targetFile = trimmedFile;
@@ -439,19 +646,281 @@ internal static class ControlV2Endpoints
             return Results.Ok(BuildLogsResponse(realm, filteredFiles, lines));
         });
 
-        app.MapPost("/api/control/v2/emergency-lock", async (HttpContext ctx, ControlV2EmergencyLockRequest? body) =>
+        app.MapPost("/api/control/v2/realms/{realm}/start", async (HttpContext ctx, string realm) =>
         {
             if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
             {
                 return denied;
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(realm, out var normalized))
+            {
+                return InvalidRealmResult();
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("start", normalized, ct => launcher.StartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            if (op.State is "done" or "accepted")
+            {
+                HostRecentEvents.Record($"Starting {normalized.ToUpperInvariant()} realm via v2 API.", options.SettingsFilePath);
+            }
+
+            return ToOperationV2Result(op);
+        });
+
+        app.MapPost("/api/control/v2/realms/{realm}/stop", async (HttpContext ctx, string realm) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(realm, out var normalized))
+            {
+                return InvalidRealmResult();
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("stop", normalized, ct => launcher.StopRealmCoreAsync(normalized, enforceStopRules: true, ct), waitToken: CancellationToken.None, operationToken: CancellationToken.None).ConfigureAwait(false);
+            if (op.State is "done" or "accepted")
+            {
+                HostRecentEvents.Record($"Stopped {normalized.ToUpperInvariant()} realm via v2 API.", options.SettingsFilePath);
+            }
+
+            return ToOperationV2Result(op);
+        });
+
+        app.MapPost("/api/control/v2/realms/{realm}/restart", async (HttpContext ctx, string realm) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            if (!HnmoSeasonInstance.TryParse(realm, out var normalized))
+            {
+                return InvalidRealmResult();
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", normalized, ct => launcher.RestartRealmCoreAsync(normalized, ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
+            if (op.State is "done" or "accepted")
+            {
+                HostRecentEvents.Record($"Restarting {normalized.ToUpperInvariant()} realm via v2 API.", options.SettingsFilePath);
+            }
+
+            return ToOperationV2Result(op);
+        });
+
+        app.MapPost("/api/control/v2/restart", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Administrator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (body, readError) = await TryDeserializeBodyAsync<ControlV2RestartRequest>(ctx, allowEmpty: true).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
+            var hostSettings = LoadHostSettings();
+            if (!IsRestartConfirmed(body, ResolveHostLabel(hostSettings)))
+            {
+                return ConfirmationRequiredResult("Confirm restart by setting confirm=true or typing the machine name.", "Xác nhận khởi động lại bằng confirm=true hoặc nhập tên máy chủ.");
+            }
+
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            var op = await launcher.BeginControlOperationRichAsync("restart", null, ct => launcher.RestartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping, startOnThreadPool: true).ConfigureAwait(false);
+            if (op.State is "done" or "accepted")
+            {
+                HostRecentEvents.Record("Restarting HNMO via v2 API.", options.SettingsFilePath);
+            }
+
+            return ToOperationV2Result(op);
+        });
+
+        app.MapGet("/api/control/v2/operations/{operationId}", (HttpContext ctx, string operationId) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Viewer) is { } denied)
+            {
+                return denied;
+            }
+
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            return launcher.TryGetOperation(operationId) is { } op
+                ? Results.Ok(BuildOperationResponse(op))
+                : BuildErrorResult(
+                    StatusCodes.Status404NotFound,
+                    "operation_not_found",
+                    "Operation not found.",
+                    "Không tìm thấy thao tác.");
+        });
+
+        app.MapPost("/api/control/v2/host-window/maintenance", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            return await FanOutHostWindowToggleAsync(ctx, "maintenance", "Maintenance mode enabled.", "Maintenance mode disabled.").ConfigureAwait(false);
+        });
+
+        app.MapPost("/api/control/v2/host-window/weekend-boost", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            return await FanOutHostWindowToggleAsync(ctx, "weekend-boost", "Weekend 2x EXP boost enabled.", "Weekend 2x EXP boost disabled.").ConfigureAwait(false);
+        });
+
+        app.MapPost("/api/control/v2/host-window/restart-countdown", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
+            int minutes;
+            using (doc)
+            {
+                if (doc is null
+                    || !doc.RootElement.TryGetProperty("minutes", out var minutesEl)
+                    || minutesEl.ValueKind != JsonValueKind.Number
+                    || !minutesEl.TryGetInt32(out minutes)
+                    || minutes is not (5 or 10 or 30))
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_minutes",
+                        "minutes must be 5, 10, or 30.",
+                        "Số phút phải là 5, 10 hoặc 30.",
+                        new Dictionary<string, object?> { ["allowedMinutes"] = new[] { 5, 10, 30 } });
+                }
+            }
+
+            if (launcher is null)
+            {
+                return LauncherDisabledResult();
+            }
+
+            HostRestartCountdown.Start(
+                minutes,
+                async (minLeft, token) =>
+                {
+                    var text = minLeft == 0
+                        ? "Server restarting now! / Máy chủ đang khởi động lại ngay!"
+                        : $"Server restarting in {minLeft} min. / Máy chủ sẽ khởi động lại sau {minLeft} phút.";
+                    var liveSettings = LoadHostSettings();
+                    foreach (var (realm, baseUrl) in ResolveAdminTargetsByRealm(options, liveSettings, launcher))
+                    {
+                        try
+                        {
+                            using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/message")
+                            {
+                                Content = JsonContent.Create(new { message = text }),
+                            };
+                            if (options.HostSetupToken.Length > 0)
+                            {
+                                req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+                            }
+
+                            using var callCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                            callCts.CancelAfter(TimeSpan.FromSeconds(10));
+                            using var resp = await http.SendAsync(req, callCts.Token).ConfigureAwait(false);
+                            if (!resp.IsSuccessStatusCode)
+                            {
+                                logger.LogWarning("v2 restart-countdown notice returned HTTP {StatusCode} for realm {Realm}.", (int)resp.StatusCode, realm);
+                            }
+                        }
+                        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
+                        {
+                            if (!token.IsCancellationRequested)
+                            {
+                                logger.LogWarning(ex, "v2 restart-countdown notice failed for realm {Realm}.", realm);
+                            }
+                        }
+                    }
+                },
+                token => launcher.RestartGameAsync(token));
+
+            HostRecentEvents.Record($"Scheduled restart in {minutes} min via v2 API.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                apiVersion = ApiVersion,
+                ok = true,
+                minutes,
+                scheduledRestart = HostRestartCountdown.Status(),
+            });
+        });
+
+        app.MapPost("/api/control/v2/host-window/restart-countdown/cancel", (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            HostRestartCountdown.Cancel();
+            HostRecentEvents.Record("Scheduled restart cancelled via v2 API.", options.SettingsFilePath);
+            return Results.Ok(new
+            {
+                apiVersion = ApiVersion,
+                ok = true,
+                scheduledRestart = HostRestartCountdown.Status(),
+            });
+        });
+
+        app.MapPost("/api/control/v2/emergency-lock", async (HttpContext ctx) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
+            {
+                return denied;
+            }
+
+            var (body, readError) = await TryDeserializeBodyAsync<ControlV2EmergencyLockRequest>(ctx, allowEmpty: true).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
+            var hostSettings = LoadHostSettings();
             if (!IsEmergencyLockConfirmed(body, ResolveHostLabel(hostSettings)))
             {
-                return Results.BadRequest(new { error = "confirmation_required" });
+                return ConfirmationRequiredResult(
+                    "Type the machine name to confirm emergency lock.",
+                    "Nhập tên máy chủ để xác nhận khóa khẩn cấp.",
+                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name" });
             }
 
             var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher);
@@ -484,7 +953,8 @@ internal static class ControlV2Endpoints
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
                 {
-                    stopErrors.Add($"{realm}: maintenance failed ({ex.Message})");
+                    logger.LogWarning(ex, "v2 emergency-lock maintenance call failed for realm {Realm}.", realm);
+                    stopErrors.Add($"{realm}: maintenance request failed");
                 }
             }
 
@@ -501,7 +971,8 @@ internal static class ControlV2Endpoints
                     }
                     else if (!string.IsNullOrWhiteSpace(err))
                     {
-                        stopErrors.Add($"{season.Key}: {err}");
+                        logger.LogWarning("v2 emergency-lock stop failed for realm {Realm}: {Reason}", season.Key, err);
+                        stopErrors.Add($"{season.Key}: stop failed");
                     }
                 }
             }
@@ -527,14 +998,35 @@ internal static class ControlV2Endpoints
 
             var check = ctx.Request.Query.ContainsKey("check");
             var status = await updater.StatusAsync(check, ctx.RequestAborted).ConfigureAwait(false);
+
+            string? stateLatest = null;
+            string? stateNotesEn = null;
+            string? stateNotesVi = null;
+            if (hostUpdate is not null)
+            {
+                var view = hostUpdate.View();
+                stateLatest = view.Latest;
+                stateNotesEn = view.NotesEn;
+                stateNotesVi = view.NotesVi;
+            }
+            else
+            {
+                var statePath = Path.Combine(saveDir, "updates", HostUpdateService.StateFileName);
+                var state = HostUpdateService.Load(statePath);
+                stateLatest = state.LatestVersion;
+                stateNotesEn = state.NotesEn;
+                stateNotesVi = state.NotesVi;
+            }
+
+            var (notesEn, notesVi) = ResolveUpdateNotes(status.Notes, status.Latest, stateLatest, stateNotesEn, stateNotesVi);
             return Results.Ok(new
             {
                 apiVersion = ApiVersion,
                 available = status.Available,
                 currentVersion = status.Current,
                 targetVersion = status.Latest,
-                notesEn = status.Notes,
-                notesVi = status.Notes,
+                notesEn,
+                notesVi,
                 state = status.State,
                 percent = status.Percent,
                 message = status.Message,
@@ -542,16 +1034,22 @@ internal static class ControlV2Endpoints
             });
         });
 
-        app.MapPost("/api/control/v2/update", (HttpContext ctx, ControlV2UpdateRequest? body) =>
+        app.MapPost("/api/control/v2/update", async (HttpContext ctx) =>
         {
             if (RequireRole(ctx, ControlDeviceRole.Administrator) is { } denied)
             {
                 return denied;
             }
 
+            var (body, readError) = await TryDeserializeBodyAsync<ControlV2UpdateRequest>(ctx, allowEmpty: true).ConfigureAwait(false);
+            if (readError is not null)
+            {
+                return readError;
+            }
+
             if (body?.Confirm != true)
             {
-                return Results.BadRequest(new { error = "confirmation_required" });
+                return ConfirmationRequiredResult("Set confirm=true to start the update.", "Đặt confirm=true để bắt đầu cập nhật.");
             }
 
             var (ok, message) = updater.Start(() =>
@@ -563,9 +1061,30 @@ internal static class ControlV2Endpoints
             if (!ok)
             {
                 var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
-                return restoreBlocked
-                    ? Results.Conflict(new { apiVersion = ApiVersion, ok = false, message })
-                    : Results.BadRequest(new { apiVersion = ApiVersion, ok = false, message });
+                if (restoreBlocked)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "restore_in_progress",
+                        "Cannot start an update while a backup restore is in progress.",
+                        "Không thể bắt đầu cập nhật trong khi đang khôi phục bản sao lưu.");
+                }
+
+                if (updater.IsBusy)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "update_in_progress",
+                        "An update is already running.",
+                        "Một bản cập nhật đang được chạy.");
+                }
+
+                logger.LogWarning("v2 update could not start: {Reason}", message);
+                return BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "update_failed",
+                    "Could not start the update.",
+                    "Không thể bắt đầu cập nhật.");
             }
 
             return Results.Ok(new { apiVersion = ApiVersion, ok = true, message });
@@ -581,23 +1100,91 @@ internal static class ControlV2Endpoints
             return Results.Ok(BuildBackupsResponse(saveDir));
         });
 
-        app.MapGet("/api/control/v2/backups/{fileName}", (HttpContext ctx, string fileName) =>
+        app.MapPost("/api/control/v2/backups", async (HttpContext ctx) =>
         {
             if (RequireRole(ctx, ControlDeviceRole.Operator) is { } denied)
             {
                 return denied;
             }
 
+            if (updater.IsBusy)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "update_in_progress",
+                    "Cannot create a backup while an update is in progress.",
+                    "Không thể tạo bản sao lưu trong khi đang cập nhật.");
+            }
+
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "restore_in_progress",
+                    "Cannot create a backup while a restore is in progress.",
+                    "Không thể tạo bản sao lưu trong khi đang khôi phục.");
+            }
+
+            Directory.CreateDirectory(saveDir);
+            var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
+            try
+            {
+                var dumped = false;
+                if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                {
+                    dumped = await ControlEndpoints.DumpDatabaseAsync(
+                        dumpPath,
+                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                        logger).ConfigureAwait(false);
+                }
+                else
+                {
+                    ControlEndpoints.TryDeleteFile(dumpPath);
+                }
+
+                var cfg = MaintenanceSettings.Load(saveDir);
+                var databaseDump = dumped && File.Exists(dumpPath);
+                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                HostRecentEvents.Record(
+                    databaseDump
+                        ? $"Manual backup completed via v2 API ({backup.FileName}, DB dump included)."
+                        : $"Manual backup completed via v2 API ({backup.FileName}, config only).",
+                    options.SettingsFilePath);
+                return Results.Ok(new { apiVersion = ApiVersion, ok = true, backup, summary, databaseDump });
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "v2 backup failed.");
+                return BuildErrorResult(
+                    StatusCodes.Status500InternalServerError,
+                    "backup_failed",
+                    "Backup failed.",
+                    "Sao lưu thất bại.");
+            }
+            finally
+            {
+                ControlEndpoints.TryDeleteFile(dumpPath);
+            }
+        });
+
+        app.MapGet("/api/control/v2/backups/{fileName}", (HttpContext ctx, string fileName) =>
+        {
+            if (RequireRole(ctx, ControlDeviceRole.Administrator) is { } denied)
+            {
+                return denied;
+            }
+
             if (!IsSafeBackupFileName(fileName))
             {
-                return Results.BadRequest(new { error = "invalid_backup_filename" });
+                return InvalidBackupFileNameResult();
             }
 
             var listed = ControlOperations.ListBackups(saveDir)
                 .FirstOrDefault(b => string.Equals(b.FileName, fileName, StringComparison.OrdinalIgnoreCase));
             if (listed is null)
             {
-                return Results.NotFound(new { error = "backup_not_found" });
+                return BackupNotFoundResult();
             }
 
             var backupsDir = Path.GetFullPath(Path.Combine(saveDir, "backups"));
@@ -605,57 +1192,91 @@ internal static class ControlV2Endpoints
             if (!zipPath.StartsWith(backupsDir + Path.DirectorySeparatorChar, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
                 || !File.Exists(zipPath))
             {
-                return Results.NotFound(new { error = "backup_not_found" });
+                return BackupNotFoundResult();
             }
 
             return Results.File(zipPath, "application/zip", listed.FileName, enableRangeProcessing: true);
         });
 
-        app.MapPost("/api/control/v2/restore", async (HttpContext ctx, ControlV2RestoreRequest? body) =>
+        app.MapPost("/api/control/v2/restore", async (HttpContext ctx) =>
         {
             if (RequireRole(ctx, ControlDeviceRole.Administrator) is { } denied)
             {
                 return denied;
             }
 
-            if (body is null || !IsSafeBackupFileName(body.FileName))
+            var (body, readError) = await TryDeserializeBodyAsync<ControlV2RestoreRequest>(ctx, allowEmpty: false).ConfigureAwait(false);
+            if (readError is not null)
             {
-                return Results.BadRequest(new { error = "invalid_backup_filename" });
+                return readError;
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            if (body is null || !IsSafeBackupFileName(body.FileName))
+            {
+                return InvalidBackupFileNameResult();
+            }
+
+            var hostSettings = LoadHostSettings();
             if (!IsRestoreConfirmed(body, body.FileName!, ResolveHostLabel(hostSettings)))
             {
-                return Results.BadRequest(new { error = "confirmation_required" });
+                return ConfirmationRequiredResult(
+                    "Type the machine name to confirm restore.",
+                    "Nhập tên máy chủ để xác nhận khôi phục.",
+                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name" });
             }
 
             if (updater.IsBusy)
             {
-                return Results.Conflict(new { apiVersion = ApiVersion, ok = false, error = "update_in_progress" });
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "update_in_progress",
+                    "Cannot restore a backup while an update is in progress.",
+                    "Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
+            }
+
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "restore_in_progress",
+                    "Another backup restore is already in progress.",
+                    "Đang có một tiến trình khôi phục bản sao lưu khác.");
+            }
+
+            InstallIdChoice choice;
+            switch (body.InstallId)
+            {
+                case null or "":
+                    choice = InstallIdChoice.NotGiven;
+                    break;
+                case "takeBackup":
+                    choice = InstallIdChoice.TakeBackup;
+                    break;
+                case "keepThisFolder":
+                    choice = InstallIdChoice.KeepThisFolder;
+                    break;
+                default:
+                    return InvalidJsonResult();
             }
 
             var listed = ControlOperations.ListBackups(saveDir)
                 .FirstOrDefault(b => string.Equals(b.FileName, body.FileName, StringComparison.OrdinalIgnoreCase));
             if (listed is null)
             {
-                return Results.NotFound(new { error = "backup_not_found" });
+                return BackupNotFoundResult();
             }
-
-            var choice = body.InstallId switch
-            {
-                "takeBackup" => InstallIdChoice.TakeBackup,
-                "keepThisFolder" => InstallIdChoice.KeepThisFolder,
-                _ => InstallIdChoice.NotGiven,
-            };
 
             try
             {
                 var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, listed.FileName).FromOtherFolder;
                 if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
                 {
-                    return Results.Conflict(new { apiVersion = ApiVersion, error = "install_id_choice_required", fromOtherFolder = true });
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "install_id_choice_required",
+                        "Choose whether to take the backup's install ID or keep this folder's install ID.",
+                        "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.",
+                        new Dictionary<string, object?> { ["fromOtherFolder"] = true });
                 }
 
                 bool dbRestored;
@@ -670,7 +1291,30 @@ internal static class ControlV2Endpoints
                         allowMissingRealms: body.AllowMissingRealms).ConfigureAwait(false);
                     if (!outcome.Ok)
                     {
-                        return Results.Json(new { apiVersion = ApiVersion, ok = false, error = outcome.Error }, statusCode: outcome.StatusCode);
+                        var code = outcome.ErrorKey switch
+                        {
+                            "restoreBlockedByUpdate" or "updateInProgress" => "update_in_progress",
+                            "restoreInProgress" => "restore_in_progress",
+                            "installIdChoiceRequired" => "install_id_choice_required",
+                            "restoreMissingRealms" => "restore_missing_realms",
+                            _ => "restore_failed",
+                        };
+                        var statusCode = outcome.StatusCode is >= 400 and <= 599
+                            ? outcome.StatusCode
+                            : StatusCodes.Status409Conflict;
+                        var (msgEn, msgVi) = code switch
+                        {
+                            "update_in_progress" => ("Cannot restore a backup while an update is in progress.", "Không thể khôi phục bản sao lưu trong khi đang cập nhật."),
+                            "restore_in_progress" => ("Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác."),
+                            "install_id_choice_required" => ("Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại."),
+                            "restore_missing_realms" => ("The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật."),
+                            _ => ("Backup restore failed.", "Khôi phục bản sao lưu thất bại."),
+                        };
+                        var details = code == "install_id_choice_required"
+                            ? new Dictionary<string, object?> { ["fromOtherFolder"] = true }
+                            : null;
+                        logger.LogWarning("v2 restore rejected for {FileName} with key {ErrorKey}.", listed.FileName, outcome.ErrorKey);
+                        return BuildErrorResult(statusCode, code, msgEn, msgVi, details);
                     }
 
                     dbRestored = outcome.DbRestored;
@@ -688,12 +1332,173 @@ internal static class ControlV2Endpoints
                 HostRecentEvents.Record($"Restored {listed.FileName} via /api/control/v2/restore.", options.SettingsFilePath);
                 return Results.Ok(new { apiVersion = ApiVersion, ok = true, fileName = listed.FileName, dbRestored });
             }
+            catch (InstallIdChoiceRequiredException)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "install_id_choice_required",
+                    "Choose whether to take the backup's install ID or keep this folder's install ID.",
+                    "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.",
+                    new Dictionary<string, object?> { ["fromOtherFolder"] = true });
+            }
+            catch (RestoreMissingRealmsException missing)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "restore_missing_realms",
+                    "The backup is missing one or more enabled realm databases.",
+                    "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật.",
+                    new Dictionary<string, object?> { ["missingDatabases"] = missing.Databases });
+            }
             catch (Exception ex)
             {
                 logger.LogError(ex, "v2 restore failed for {FileName}.", listed.FileName);
-                return Results.BadRequest(new { apiVersion = ApiVersion, ok = false, error = ex.Message });
+                return BuildErrorResult(
+                    StatusCodes.Status500InternalServerError,
+                    "restore_failed",
+                    "Backup restore failed.",
+                    "Khôi phục bản sao lưu thất bại.");
             }
         });
+    }
+
+    private static IResult InvalidRealmResult()
+        => BuildErrorResult(
+            StatusCodes.Status400BadRequest,
+            "invalid_realm",
+            "Unknown realm key. Expected s6, s9, arena, classic, or all.",
+            "Mã máy chủ không hợp lệ. Chỉ chấp nhận s6, s9, arena, classic hoặc all.");
+
+    private static IResult InvalidBackupFileNameResult()
+        => BuildErrorResult(
+            StatusCodes.Status400BadRequest,
+            "invalid_backup_filename",
+            "Invalid backup file name.",
+            "Tên tệp sao lưu không hợp lệ.");
+
+    private static IResult BackupNotFoundResult()
+        => BuildErrorResult(
+            StatusCodes.Status404NotFound,
+            "backup_not_found",
+            "Backup file not found.",
+            "Không tìm thấy tệp sao lưu.");
+
+    private static IResult InvalidJsonResult()
+        => BuildErrorResult(
+            StatusCodes.Status400BadRequest,
+            "invalid_json",
+            "Request body must be a valid JSON object.",
+            "Nội dung yêu cầu phải là JSON hợp lệ.");
+
+    private static IResult LauncherDisabledResult()
+        => BuildErrorResult(
+            StatusCodes.Status400BadRequest,
+            "launcher_disabled",
+            "Launcher is disabled.",
+            "Trình khởi chạy đang bị tắt.");
+
+    private static IResult ConfirmationRequiredResult(
+        string message,
+        string messageVi,
+        IReadOnlyDictionary<string, object?>? details = null)
+        => BuildErrorResult(StatusCodes.Status400BadRequest, "confirmation_required", message, messageVi, details);
+
+    private static IResult ToOperationV2Result(ControlOperationResult op)
+    {
+        if (string.Equals(op.State, "done", StringComparison.Ordinal))
+        {
+            return Results.Ok(BuildOperationResponse(op));
+        }
+
+        if (string.Equals(op.State, "accepted", StringComparison.Ordinal))
+        {
+            return Results.Accepted($"/api/control/v2/operations/{op.OperationId}", BuildOperationResponse(op));
+        }
+
+        var errorCode = op.MessageKey switch
+        {
+            "launcherDisabled" => "launcher_disabled",
+            "unknownRealm" => "invalid_realm",
+            "operationNotFound" => "operation_not_found",
+            "updateInProgress" or "restoreBlockedByUpdate" => "update_in_progress",
+            "restoreInProgress" => "restore_in_progress",
+            "installIdChoiceRequired" => "install_id_choice_required",
+            "restoreMissingRealms" => "restore_missing_realms",
+            _ => "operation_failed",
+        };
+        var statusCode = op.HttpStatusCode is >= 400 and <= 599
+            ? op.HttpStatusCode
+            : StatusCodes.Status409Conflict;
+        return BuildErrorResult(
+            statusCode,
+            errorCode,
+            op.MessageEn ?? "The operation could not be completed.",
+            op.MessageVi ?? "Không thể hoàn tất thao tác.",
+            new Dictionary<string, object?>
+            {
+                ["operationId"] = op.OperationId,
+                ["action"] = op.Action,
+                ["season"] = op.Season,
+                ["state"] = op.State,
+            });
+    }
+
+    private static async Task<(JsonDocument? Doc, IResult? Error)> TryReadJsonObjectAsync(HttpContext ctx, bool allowEmpty)
+    {
+        var (tooLarge, bodyBytes) = await ControlEndpoints.ReadBoundedRequestBodyAsync(ctx.Request, MaxJsonBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
+        if (tooLarge)
+        {
+            return (null, BuildErrorResult(
+                StatusCodes.Status413PayloadTooLarge,
+                "payload_too_large",
+                "Request body exceeds the maximum allowed size.",
+                "Nội dung yêu cầu vượt quá kích thước cho phép.",
+                new Dictionary<string, object?> { ["maxBytes"] = MaxJsonBodyBytes }));
+        }
+
+        if (bodyBytes.Length == 0 || bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
+        {
+            return allowEmpty ? (null, null) : (null, InvalidJsonResult());
+        }
+
+        try
+        {
+            var doc = JsonDocument.Parse(bodyBytes);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                doc.Dispose();
+                return (null, InvalidJsonResult());
+            }
+
+            return (doc, null);
+        }
+        catch (JsonException)
+        {
+            return (null, InvalidJsonResult());
+        }
+    }
+
+    private static async Task<(T? Value, IResult? Error)> TryDeserializeBodyAsync<T>(HttpContext ctx, bool allowEmpty)
+        where T : class
+    {
+        var (doc, readError) = await TryReadJsonObjectAsync(ctx, allowEmpty).ConfigureAwait(false);
+        if (readError is not null || doc is null)
+        {
+            return (null, readError);
+        }
+
+        using (doc)
+        {
+            try
+            {
+                var value = doc.RootElement.Deserialize<T>(CaseInsensitiveJson);
+                return value is null ? (null, InvalidJsonResult()) : (value, null);
+            }
+            catch (JsonException)
+            {
+                return (null, InvalidJsonResult());
+            }
+        }
     }
 
     private static List<(string Realm, string BaseUrl)> ResolveAdminTargetsByRealm(

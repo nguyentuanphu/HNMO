@@ -9,12 +9,22 @@ using Microsoft.AspNetCore.Http;
 
 namespace HNMO.Web;
 
+/// <summary>Structured reason returned when <see cref="ControlAccessPolicy.Authorize"/> denies a request.</summary>
+internal enum ControlAccessDenyReason
+{
+    None = 0,
+    ForbiddenPeer,
+    Unauthorized,
+    InsufficientRole,
+}
+
 /// <summary>Result of evaluating access to a Bridge control API endpoint.</summary>
 internal sealed record ControlAccessResult(
     bool Allowed,
     ControlDeviceRole? Role,
     bool ViaHostToken,
-    AuthenticatedControlDevice? Device);
+    AuthenticatedControlDevice? Device,
+    ControlAccessDenyReason DenyReason = ControlAccessDenyReason.None);
 
 /// <summary>
 /// Private-network control access policy (i262 Slice 2):
@@ -48,29 +58,29 @@ internal static class ControlAccessPolicy
         // Local loopback host-setup.token remains strictly reserved for local IPC (Tray, AdminPanel, CLI, Updater).
         if (HostOnly.HasHostToken(context, expectedHostToken))
         {
-            return new ControlAccessResult(true, ControlDeviceRole.Administrator, ViaHostToken: true, Device: null);
+            return new ControlAccessResult(true, ControlDeviceRole.Administrator, ViaHostToken: true, Device: null, ControlAccessDenyReason.None);
         }
 
         if (deviceStore is null || !IsPrivateNetworkPeer(context, trustedProxies))
         {
-            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null);
+            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.ForbiddenPeer);
         }
 
         var bearer = ReadBearerToken(context);
         if (bearer is null)
         {
-            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null);
+            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.Unauthorized);
         }
 
         var device = deviceStore.Authenticate(bearer);
         if (device is null)
         {
-            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null);
+            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.Unauthorized);
         }
 
         return device.ParsedRole >= minimumRole
-            ? new ControlAccessResult(true, device.ParsedRole, ViaHostToken: false, Device: device)
-            : new ControlAccessResult(false, device.ParsedRole, ViaHostToken: false, Device: device);
+            ? new ControlAccessResult(true, device.ParsedRole, ViaHostToken: false, Device: device, ControlAccessDenyReason.None)
+            : new ControlAccessResult(false, device.ParsedRole, ViaHostToken: false, Device: device, ControlAccessDenyReason.InsufficientRole);
     }
 
     public static bool IsPrivateNetworkPeer(HttpContext context, IReadOnlyCollection<string>? trustedProxies)

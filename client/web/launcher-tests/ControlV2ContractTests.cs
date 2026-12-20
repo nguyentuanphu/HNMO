@@ -122,6 +122,45 @@ public sealed class ControlV2ContractTests
         {
             backupsDir.Delete(recursive: true);
         }
+
+        // 5. All Batch 1 schemas and fixtures are valid JSON and pass schema validation.
+        string[] extraContracts =
+        [
+            "error",
+            "operation",
+            "backup-create",
+            "update",
+            "emergency-lock",
+            "restore",
+            "host-window",
+        ];
+        foreach (var name in extraContracts)
+        {
+            var schema = ReadJson(Path.Combine(contractsDir, $"{name}.schema.json"));
+            var fixture = ReadJson(Path.Combine(contractsDir, $"{name}.fixture.json"));
+            AssertMatchesSchema(schema, fixture, $"{name}.fixture");
+        }
+
+        var errorSchema = ReadJson(Path.Combine(contractsDir, "error.schema.json"));
+        var errorDto = ControlV2Endpoints.BuildErrorResponse(
+            "insufficient_role",
+            "This action requires the Administrator role.",
+            "Thao tác này yêu cầu quyền Administrator.",
+            new Dictionary<string, object?> { ["requiredRole"] = "Administrator", ["actualRole"] = "Operator" });
+        AssertMatchesSchema(errorSchema, JsonSerializer.SerializeToElement(errorDto, CamelJson), "error.dto");
+
+        var operationSchema = ReadJson(Path.Combine(contractsDir, "operation.schema.json"));
+        var operationDto = ControlV2Endpoints.BuildOperationResponse(
+            new ControlOperationResult(
+                "op-test-1",
+                "restart",
+                "s6",
+                "accepted",
+                true,
+                null,
+                new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
+                null));
+        AssertMatchesSchema(operationSchema, JsonSerializer.SerializeToElement(operationDto, CamelJson), "operation.dto");
     }
 
     /// <summary>Verifies realm filter normalization, backup traversal guards, confirmation guards, and role hierarchy.</summary>
@@ -143,16 +182,45 @@ public sealed class ControlV2ContractTests
         Assert.That(ControlV2Endpoints.IsSafeBackupFileName("sub/backup.zip"), Is.False);
         Assert.That(ControlV2Endpoints.IsSafeBackupFileName("backup.sql"), Is.False);
 
-        // Confirmation guards
-        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(null, "play.example"), Is.False);
-        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, null), "play.example"), Is.False);
-        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(true, null), "play.example"), Is.True);
-        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, "play.example"), "play.example"), Is.True);
+        // Confirmation guards: machine name or non-default configured host label only (no fixed words, no confirm:true alone, no fileName).
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "localhost" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "HNMO" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "play.example" }), Is.EqualTo("play.example"));
 
-        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(null, "a.zip", "play.example"), Is.False);
-        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "wrong"), "a.zip", "play.example"), Is.False);
-        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "a.zip"), "a.zip", "play.example"), Is.True);
-        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "RESTORE"), "a.zip", "play.example"), Is.True);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(null, "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, null), "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(true, null), "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, "LOCK"), "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, "  host-box  "), "play.example", "HOST-BOX"), Is.True);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, "play.example"), "play.example", "HOST-BOX"), Is.True);
+        Assert.That(ControlV2Endpoints.IsEmergencyLockConfirmed(new ControlV2EmergencyLockRequest(false, Environment.MachineName), null), Is.True);
+
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(null, "a.zip", "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "wrong"), "a.zip", "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "a.zip"), "a.zip", "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "RESTORE"), "a.zip", "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "HOST-BOX"), "a.zip", "play.example", "HOST-BOX"), Is.True);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", "play.example"), "a.zip", "play.example", "HOST-BOX"), Is.True);
+        Assert.That(ControlV2Endpoints.IsRestoreConfirmed(new ControlV2RestoreRequest("a.zip", Environment.MachineName), "a.zip", null), Is.True);
+
+        Assert.That(ControlV2Endpoints.IsRestartConfirmed(null, "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestartConfirmed(new ControlV2RestartRequest(false, "wrong"), "play.example", "HOST-BOX"), Is.False);
+        Assert.That(ControlV2Endpoints.IsRestartConfirmed(new ControlV2RestartRequest(true, null), "play.example", "HOST-BOX"), Is.True);
+        Assert.That(ControlV2Endpoints.IsRestartConfirmed(new ControlV2RestartRequest(false, "host-box"), "play.example", "HOST-BOX"), Is.True);
+
+        // Update notes localization fallback (never copies English-only notes into notesVi).
+        var (enWithVi, viWithVi) = ControlV2Endpoints.ResolveUpdateNotes("English notes", "1.0.9", "1.0.9", "State EN", "Ghi chú tiếng Việt");
+        Assert.That(enWithVi, Is.EqualTo("English notes"));
+        Assert.That(viWithVi, Is.EqualTo("Ghi chú tiếng Việt"));
+
+        var (enNoVi, viFallback) = ControlV2Endpoints.ResolveUpdateNotes("English only release note", "1.0.9", null, null, null);
+        Assert.That(enNoVi, Is.EqualTo("English only release note"));
+        Assert.That(viFallback, Is.Not.Null.And.Not.EqualTo("English only release note"));
+        Assert.That(viFallback, Does.Contain("1.0.9"));
+
+        var (emptyEn, emptyVi) = ControlV2Endpoints.ResolveUpdateNotes(null, null, null, null, null);
+        Assert.That(emptyEn, Is.Null);
+        Assert.That(emptyVi, Is.Null);
 
         // Role enforcement via ControlAccessPolicy
         var dir = Directory.CreateTempSubdirectory("hnmo-v2-roles-");
@@ -319,11 +387,25 @@ public sealed class ControlV2ContractTests
                 using var statusDoc = JsonDocument.Parse(await statusResp.Content.ReadAsStringAsync());
                 Assert.That(statusDoc.RootElement.GetProperty("adminUrl").GetString(), Is.EqualTo(options.PrimaryAdminUrl));
 
-                using var lockResp = await client.PostAsync(
+                using var unconfirmedLockResp = await client.PostAsync(
                     "/api/control/v2/emergency-lock",
                     new StringContent("{\"confirm\":true}", Encoding.UTF8, "application/json"));
+                Assert.That((int)unconfirmedLockResp.StatusCode, Is.EqualTo(400));
+                await AssertErrorEnvelopeAsync(unconfirmedLockResp, "confirmation_required");
+
+                using var fixedWordLockResp = await client.PostAsync(
+                    "/api/control/v2/emergency-lock",
+                    new StringContent("{\"confirmText\":\"LOCK\"}", Encoding.UTF8, "application/json"));
+                Assert.That((int)fixedWordLockResp.StatusCode, Is.EqualTo(400));
+                await AssertErrorEnvelopeAsync(fixedWordLockResp, "confirmation_required");
+
+                var lockConfirm = JsonSerializer.Serialize(new { confirmText = Environment.MachineName });
+                using var lockResp = await client.PostAsync(
+                    "/api/control/v2/emergency-lock",
+                    new StringContent(lockConfirm, Encoding.UTF8, "application/json"));
                 Assert.That((int)lockResp.StatusCode, Is.EqualTo(200));
                 using var lockDoc = JsonDocument.Parse(await lockResp.Content.ReadAsStringAsync());
+                AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "emergency-lock.schema.json")), lockDoc.RootElement, "emergency-lock.http");
                 Assert.That(lockDoc.RootElement.GetProperty("maintenanceRealms").GetArrayLength(), Is.EqualTo(0));
                 Assert.That(
                     lockDoc.RootElement.GetProperty("errors").EnumerateArray().Select(e => e.GetString()).ToArray(),
@@ -364,6 +446,472 @@ public sealed class ControlV2ContractTests
         declaredBig.Request.Body = new MemoryStream(smallJson);
         var (declaredTooLarge, _) = await ControlEndpoints.ReadBoundedRequestBodyAsync(declaredBig.Request, 4096, CancellationToken.None);
         Assert.That(declaredTooLarge, Is.True);
+    }
+
+    /// <summary>Verifies Batch 1 error envelopes, role enforcement (incl. C3 backup download), all 10 new v2 routes, notesVi, and no raw exception leaks.</summary>
+    [Test]
+    public async Task V2Routes_EnforceCanonicalErrorEnvelopesRolesAndContractsAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-v2-batch1-");
+        try
+        {
+            HostRecentEvents.ClearForTests();
+            var hostToken = "test-v2-batch1-token";
+            var options = new LauncherOptions
+            {
+                HostSetupToken = hostToken,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+                ClassicEnabled = false,
+                AdminUrl = "http://127.0.0.1:18095",
+                DatabasePort = 1,
+            };
+
+            // Seed real Vietnamese update notes in save/updates/host-update.json.
+            var updatesDir = Path.Combine(dir.FullName, "updates");
+            Directory.CreateDirectory(updatesDir);
+            File.WriteAllText(
+                Path.Combine(updatesDir, HostUpdateService.StateFileName),
+                JsonSerializer.Serialize(new HostUpdateState
+                {
+                    LatestVersion = "1.0.9",
+                    NotesEn = "Faster startup.",
+                    NotesVi = "Khởi động nhanh hơn.",
+                }));
+
+            // Seed a real valid backup and a corrupt backup (to verify restore_failed never leaks raw exception text).
+            var backupsDir = Path.Combine(dir.FullName, "backups");
+            Directory.CreateDirectory(backupsDir);
+            var validBackup = ControlOperations.CreateBackupZip(dir.FullName);
+
+            var devices = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            var viewerToken = devices.RedeemPairing(devices.StartPairing("Viewer").Code, "ViewerDev", "100.64.0.2").Device!.Token;
+            var opToken = devices.RedeemPairing(devices.StartPairing("Operator").Code, "OpDev", "100.64.0.3").Device!.Token;
+            var adminToken = devices.RedeemPairing(devices.StartPairing("Administrator").Code, "AdminDev", "100.64.0.4").Device!.Token;
+
+            using var http = new HttpClient(new StubHandler(req =>
+            {
+                if (req.RequestUri!.AbsoluteUri.Contains(":18096/", StringComparison.Ordinal))
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                };
+            }));
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            var updater = new HnmoUpdater(dir.FullName, dir.FullName, 8080, 18095, app.Services.GetRequiredService<IHttpClientFactory>(), NullLogger.Instance);
+            ControlV2Endpoints.Map(app, launcher: null, options, dir.FullName, http, updater, readiness: null, devices, () => null, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+                HttpRequestMessage MakeReq(HttpMethod method, string path, string? bearer = null, string? body = null, bool spoofXff = false)
+                {
+                    var req = new HttpRequestMessage(method, path);
+                    if (bearer is not null)
+                    {
+                        req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", bearer);
+                    }
+
+                    if (spoofXff)
+                    {
+                        req.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.9");
+                    }
+
+                    if (body is not null)
+                    {
+                        req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+                    }
+
+                    return req;
+                }
+
+                // 401 unauthorized (never empty body)
+                using (var resp = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/status")))
+                {
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(401));
+                    await AssertErrorEnvelopeAsync(resp, "unauthorized");
+                }
+
+                // 403 forbidden_peer (spoofed forwarding header from untrusted loopback)
+                using (var resp = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/status", adminToken, spoofXff: true)))
+                {
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(403));
+                    await AssertErrorEnvelopeAsync(resp, "forbidden_peer");
+                }
+
+                // 403 insufficient_role with requiredRole & actualRole details across Viewer -> Operator routes
+                (HttpMethod Method, string Path)[] opRoutes =
+                [
+                    (HttpMethod.Post, "/api/control/v2/realms/s6/start"),
+                    (HttpMethod.Post, "/api/control/v2/realms/s6/stop"),
+                    (HttpMethod.Post, "/api/control/v2/realms/s6/restart"),
+                    (HttpMethod.Post, "/api/control/v2/backups"),
+                    (HttpMethod.Post, "/api/control/v2/host-window/maintenance"),
+                    (HttpMethod.Post, "/api/control/v2/host-window/weekend-boost"),
+                    (HttpMethod.Post, "/api/control/v2/host-window/restart-countdown"),
+                    (HttpMethod.Post, "/api/control/v2/host-window/restart-countdown/cancel"),
+                ];
+                foreach (var (method, path) in opRoutes)
+                {
+                    using var resp = await client.SendAsync(MakeReq(method, path, viewerToken, "{}"));
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(403), $"{method} {path} must reject Viewer");
+                    var err = await AssertErrorEnvelopeAsync(resp, "insufficient_role");
+                    Assert.That(err.GetProperty("details").GetProperty("requiredRole").GetString(), Is.EqualTo("Operator"));
+                    Assert.That(err.GetProperty("details").GetProperty("actualRole").GetString(), Is.EqualTo("Viewer"));
+                }
+
+                // C3: GET /api/control/v2/backups/{fileName} and admin routes reject Operator with 403 insufficient_role.
+                (HttpMethod Method, string Path)[] adminRoutes =
+                [
+                    (HttpMethod.Get, $"/api/control/v2/backups/{validBackup.FileName}"),
+                    (HttpMethod.Post, "/api/control/v2/restart"),
+                    (HttpMethod.Post, "/api/control/v2/update"),
+                    (HttpMethod.Post, "/api/control/v2/restore"),
+                ];
+                foreach (var (method, path) in adminRoutes)
+                {
+                    using var resp = await client.SendAsync(MakeReq(method, path, opToken, method == HttpMethod.Post ? "{}" : null));
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(403), $"{method} {path} must reject Operator");
+                    var err = await AssertErrorEnvelopeAsync(resp, "insufficient_role");
+                    Assert.That(err.GetProperty("details").GetProperty("requiredRole").GetString(), Is.EqualTo("Administrator"));
+                    Assert.That(err.GetProperty("details").GetProperty("actualRole").GetString(), Is.EqualTo("Operator"));
+                }
+
+                // Administrator can download valid backup zip and gets structured errors for bad/missing filenames.
+                using (var dlResp = await client.SendAsync(MakeReq(HttpMethod.Get, $"/api/control/v2/backups/{validBackup.FileName}", adminToken)))
+                {
+                    Assert.That((int)dlResp.StatusCode, Is.EqualTo(200));
+                    Assert.That(dlResp.Content.Headers.ContentType?.MediaType, Is.EqualTo("application/zip"));
+                }
+
+                using (var badBak = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/backups/not-a-zip.sql", adminToken)))
+                {
+                    Assert.That((int)badBak.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(badBak, "invalid_backup_filename");
+                }
+
+                using (var missingBak = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/backups/missing-20261220.zip", adminToken)))
+                {
+                    Assert.That((int)missingBak.StatusCode, Is.EqualTo(404));
+                    await AssertErrorEnvelopeAsync(missingBak, "backup_not_found");
+                }
+
+                // Domain error envelopes on GET endpoints.
+                using (var badRealm = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/players?realm=invalid", viewerToken)))
+                {
+                    Assert.That((int)badRealm.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(badRealm, "invalid_realm");
+                }
+
+                using (var badLog = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/logs?file=../secret.log", viewerToken)))
+                {
+                    Assert.That((int)badLog.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(badLog, "invalid_log_file");
+                }
+
+                // GET /api/control/v2/update serves real Vietnamese notes from host-update.json.
+                using (var updResp = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/update", viewerToken)))
+                {
+                    Assert.That((int)updResp.StatusCode, Is.EqualTo(200));
+                    using var updDoc = JsonDocument.Parse(await updResp.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "update.schema.json")), updDoc.RootElement, "update.http");
+                    Assert.That(updDoc.RootElement.GetProperty("notesEn").GetString(), Is.EqualTo("Faster startup."));
+                    Assert.That(updDoc.RootElement.GetProperty("notesVi").GetString(), Is.EqualTo("Khởi động nhanh hơn."));
+                }
+
+                // Launcher-disabled envelopes on realm start/stop/restart, host restart, and operations GET.
+                foreach (var path in new[] { "/api/control/v2/realms/s6/start", "/api/control/v2/realms/s6/stop", "/api/control/v2/realms/s6/restart" })
+                {
+                    using var resp = await client.SendAsync(MakeReq(HttpMethod.Post, path, opToken));
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(resp, "launcher_disabled");
+                }
+
+                using (var opGetResp = await client.SendAsync(MakeReq(HttpMethod.Get, "/api/control/v2/operations/op-missing", viewerToken)))
+                {
+                    Assert.That((int)opGetResp.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(opGetResp, "launcher_disabled");
+                }
+
+                using (var unconfRestart = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/restart", adminToken, "{}")))
+                {
+                    Assert.That((int)unconfRestart.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(unconfRestart, "confirmation_required");
+                }
+
+                using (var confRestart = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/restart", adminToken, "{\"confirm\":true}")))
+                {
+                    Assert.That((int)confRestart.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(confRestart, "launcher_disabled");
+                }
+
+                // POST /api/control/v2/backups creates backup matching schema and leaves no .sql.tmp behind.
+                using (var bakResp = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/backups", opToken)))
+                {
+                    Assert.That((int)bakResp.StatusCode, Is.EqualTo(200));
+                    using var bakDoc = JsonDocument.Parse(await bakResp.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "backup-create.schema.json")), bakDoc.RootElement, "backup-create.http");
+                    Assert.That(Directory.GetFiles(dir.FullName, "*.sql.tmp"), Is.Empty);
+                }
+
+                // POST /api/control/v2/host-window/maintenance & weekend-boost check status codes, reject invalid JSON, and log distinct messages.
+                using (var badMaint = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/maintenance", opToken, "{not-json")))
+                {
+                    Assert.That((int)badMaint.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(badMaint, "invalid_json");
+                }
+
+                using (var maintResp = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/maintenance", opToken, "{\"enabled\":true}")))
+                {
+                    Assert.That((int)maintResp.StatusCode, Is.EqualTo(200));
+                    using var maintDoc = JsonDocument.Parse(await maintResp.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "host-window.schema.json")), maintDoc.RootElement, "maintenance.http");
+                    Assert.That(maintDoc.RootElement.GetProperty("ok").GetBoolean(), Is.False);
+                    Assert.That(maintDoc.RootElement.GetProperty("realms").EnumerateArray().Select(r => r.GetString()), Is.EqualTo(new[] { "s6" }));
+                    Assert.That(maintDoc.RootElement.GetProperty("errors").EnumerateArray().Select(e => e.GetString()), Has.Some.Contains("HTTP 500"));
+                }
+
+                HostRecentEvents.ClearForTests();
+                using (var boostResp = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/weekend-boost", opToken, "{\"enabled\":true}")))
+                {
+                    Assert.That((int)boostResp.StatusCode, Is.EqualTo(200));
+                    using var boostDoc = JsonDocument.Parse(await boostResp.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "host-window.schema.json")), boostDoc.RootElement, "weekend-boost.http");
+                    var eventsJson = JsonSerializer.Serialize(HostRecentEvents.Snapshot(dir.FullName, 4));
+                    Assert.That(eventsJson, Does.Contain("Weekend 2x EXP boost enabled."));
+                    Assert.That(eventsJson, Does.Not.Contain("Maintenance mode enabled."));
+                }
+
+                // restart-countdown strict validation + cancel
+                foreach (var badBody in new[] { "{}", "{\"minutes\":15}", "{\"minutes\":\"5\"}", "{\"minutes\":0}" })
+                {
+                    using var badMin = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/restart-countdown", opToken, badBody));
+                    Assert.That((int)badMin.StatusCode, Is.EqualTo(400), $"Body {badBody} must return 400 invalid_minutes");
+                    await AssertErrorEnvelopeAsync(badMin, "invalid_minutes");
+                }
+
+                using (var validMin = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/restart-countdown", opToken, "{\"minutes\":5}")))
+                {
+                    Assert.That((int)validMin.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(validMin, "launcher_disabled");
+                }
+
+                using (var cancelResp = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/host-window/restart-countdown/cancel", opToken)))
+                {
+                    Assert.That((int)cancelResp.StatusCode, Is.EqualTo(200));
+                    using var cancelDoc = JsonDocument.Parse(await cancelResp.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "host-window.schema.json")), cancelDoc.RootElement, "restart-countdown-cancel.http");
+                }
+
+                // POST /api/control/v2/restore rejects fixed word RESTORE and fileName, accepts machine name, and never leaks raw ex.Message.
+                using (var restoreWord = await client.SendAsync(MakeReq(
+                    HttpMethod.Post,
+                    "/api/control/v2/restore",
+                    adminToken,
+                    JsonSerializer.Serialize(new { fileName = validBackup.FileName, confirmText = "RESTORE" }))))
+                {
+                    Assert.That((int)restoreWord.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(restoreWord, "confirmation_required");
+                }
+
+                using (var restoreName = await client.SendAsync(MakeReq(
+                    HttpMethod.Post,
+                    "/api/control/v2/restore",
+                    adminToken,
+                    JsonSerializer.Serialize(new { fileName = validBackup.FileName, confirmText = validBackup.FileName }))))
+                {
+                    Assert.That((int)restoreName.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(restoreName, "confirmation_required");
+                }
+
+                // Write corrupt zip after POST /api/control/v2/backups so retention does not prune it before the restore test.
+                File.WriteAllText(Path.Combine(backupsDir, "corrupt-20261220.zip"), "not-a-valid-zip-file");
+                using (var corruptRestore = await client.SendAsync(MakeReq(
+                    HttpMethod.Post,
+                    "/api/control/v2/restore",
+                    adminToken,
+                    JsonSerializer.Serialize(new { fileName = "corrupt-20261220.zip", confirmText = Environment.MachineName }))))
+                {
+                    Assert.That((int)corruptRestore.StatusCode, Is.EqualTo(500));
+                    var err = await AssertErrorEnvelopeAsync(corruptRestore, "restore_failed");
+                    Assert.That(err.GetProperty("message").GetString(), Is.EqualTo("Backup restore failed."));
+                    Assert.That(err.GetProperty("message").GetString(), Does.Not.Contain("End of Central Directory"));
+                }
+
+                using (var restoreOk = await client.SendAsync(MakeReq(
+                    HttpMethod.Post,
+                    "/api/control/v2/restore",
+                    adminToken,
+                    JsonSerializer.Serialize(new { fileName = validBackup.FileName, confirmText = Environment.MachineName }))))
+                {
+                    Assert.That((int)restoreOk.StatusCode, Is.EqualTo(200));
+                    using var restoreDoc = JsonDocument.Parse(await restoreOk.Content.ReadAsStringAsync());
+                    AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "restore.schema.json")), restoreDoc.RootElement, "restore.http");
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            HostRecentEvents.ClearForTests();
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies pairing redeem keys rate limiting on <see cref="ControlAccessPolicy.RawRemoteIpItemKey"/>, enforces the global cap, and caps bodies at 4 KB.</summary>
+    [Test]
+    public async Task PairingRedeem_UsesRawRemoteIpEnforcesGlobalCapAndBodyLimitAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-pair-rl-");
+        try
+        {
+            var settingsPath = Path.Combine(dir.FullName, "hnmo-settings.json");
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(new HostSettings { TrustedControlProxies = ["100.64.0.55/32"] }));
+            var options = new LauncherOptions
+            {
+                HostSetupToken = "test-pair-token",
+                SettingsFilePath = settingsPath,
+                SavePath = ".",
+                WebPort = 8080,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            app.Use((ctx, next) =>
+            {
+                if (ctx.Request.Headers.TryGetValue("X-Test-Raw-Ip", out var raw) && IPAddress.TryParse(raw.ToString(), out var rawIp))
+                {
+                    ctx.Items[ControlAccessPolicy.RawRemoteIpItemKey] = rawIp;
+                }
+
+                if (ctx.Request.Headers.TryGetValue("X-Test-Rewritten-Ip", out var rewritten) && IPAddress.TryParse(rewritten.ToString(), out var rewrittenIp))
+                {
+                    ctx.Connection.RemoteIpAddress = rewrittenIp;
+                }
+
+                return next();
+            });
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, launcher: null, maintenance: null, options, dir.FullName, dir.FullName, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+                HttpRequestMessage MakeRedeem(string rawIp, string rewrittenIp, string body)
+                {
+                    var req = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/redeem")
+                    {
+                        Content = new StringContent(body, Encoding.UTF8, "application/json"),
+                    };
+                    req.Headers.TryAddWithoutValidation("X-Test-Raw-Ip", rawIp);
+                    req.Headers.TryAddWithoutValidation("X-Test-Rewritten-Ip", rewrittenIp);
+                    req.Headers.TryAddWithoutValidation("X-Forwarded-For", rewrittenIp);
+                    return req;
+                }
+
+                // 1. Oversized body (> 4 KB) returns 413 JSON envelope.
+                var oversized = "{\"code\":\"AAAA-BBBB\",\"name\":\"" + new string('x', 4100) + "\"}";
+                using (var resp = await client.SendAsync(MakeRedeem("100.64.0.55", "100.64.0.10", oversized)))
+                {
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(413));
+                    await AssertErrorEnvelopeAsync(resp, "payload_too_large");
+                }
+
+                // 2. Spoofed X-Forwarded-For / rewritten RemoteIpAddress cannot bypass per-peer limit keyed on RawRemoteIpItemKey.
+                for (var i = 1; i <= PairedDeviceStore.MaxRedeemAttemptsPerWindow; i++)
+                {
+                    using var resp = await client.SendAsync(MakeRedeem("100.64.0.55", $"10.0.0.{i}", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}"));
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(401), $"Attempt {i} from same RawRemoteIp should be 401 invalid_pairing_code");
+                }
+
+                using (var limitedResp = await client.SendAsync(MakeRedeem("100.64.0.55", "10.0.0.99", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}")))
+                {
+                    Assert.That((int)limitedResp.StatusCode, Is.EqualTo(429));
+                    await AssertErrorEnvelopeAsync(limitedResp, "rate_limited");
+                }
+
+                // 3. Global cap (20/min) triggers across distinct RawRemoteIp peers (11 already consumed above).
+                File.WriteAllText(
+                    settingsPath,
+                    JsonSerializer.Serialize(new HostSettings { TrustedControlProxies = ["100.64.0.0/10"] }));
+                var consumed = PairedDeviceStore.MaxRedeemAttemptsPerWindow + 1;
+                var peerIdx = 60;
+                while (consumed < 20)
+                {
+                    using var resp = await client.SendAsync(MakeRedeem($"100.64.0.{peerIdx++}", "10.0.1.1", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}"));
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(401), $"Global attempt {consumed + 1} should still be under cap");
+                    consumed++;
+                }
+
+                using (var globalCapResp = await client.SendAsync(MakeRedeem("100.64.0.200", "10.0.2.1", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}")))
+                {
+                    Assert.That((int)globalCapResp.StatusCode, Is.EqualTo(429));
+                    await AssertErrorEnvelopeAsync(globalCapResp, "rate_limited");
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            // HostUpdateService started by ControlEndpoints.Map may still be finishing its initial write.
+            for (var attempt = 0; attempt < 20 && dir.Exists; attempt++)
+            {
+                try
+                {
+                    dir.Delete(recursive: true);
+                    break;
+                }
+                catch (IOException) when (attempt < 19)
+                {
+                    await Task.Delay(50);
+                }
+                catch (UnauthorizedAccessException) when (attempt < 19)
+                {
+                    await Task.Delay(50);
+                }
+            }
+        }
+    }
+
+    private static async Task<JsonElement> AssertErrorEnvelopeAsync(HttpResponseMessage response, string expectedCode)
+    {
+        var raw = await response.Content.ReadAsStringAsync();
+        Assert.That(raw, Is.Not.Empty, $"Expected JSON error envelope for '{expectedCode}', got empty body");
+        using var doc = JsonDocument.Parse(raw);
+        var root = doc.RootElement.Clone();
+        var errorSchema = ReadJson(Path.Combine(FindContractsDir(), "error.schema.json"));
+        AssertMatchesSchema(errorSchema, root, $"error.{expectedCode}");
+        Assert.That(root.GetProperty("error").GetString(), Is.EqualTo(expectedCode));
+        Assert.That(root.GetProperty("ok").GetBoolean(), Is.False);
+        Assert.That(root.GetProperty("message").GetString(), Is.Not.Null.And.Not.Empty);
+        Assert.That(root.GetProperty("messageVi").GetString(), Is.Not.Null.And.Not.Empty);
+        return root;
     }
 
     private static string FindContractsDir()

@@ -1318,18 +1318,86 @@ internal static class ControlEndpoints
             });
         });
 
+        const int MaxPairingRedeemBodyBytes = 4 * 1024;
+        const int MaxGlobalPairingRedeemAttemptsPerWindow = 20;
+        var globalRedeemGate = new object();
+        var globalRedeemAttempts = new Queue<DateTimeOffset>();
+
+        bool TryConsumeGlobalRedeemAttempt()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var cutoff = now - PairedDeviceStore.RedeemRateLimitWindow;
+            lock (globalRedeemGate)
+            {
+                while (globalRedeemAttempts.Count > 0 && globalRedeemAttempts.Peek() <= cutoff)
+                {
+                    globalRedeemAttempts.Dequeue();
+                }
+
+                if (globalRedeemAttempts.Count >= MaxGlobalPairingRedeemAttemptsPerWindow)
+                {
+                    return false;
+                }
+
+                globalRedeemAttempts.Enqueue(now);
+                return true;
+            }
+        }
+
         app.MapPost("/api/control/pairing/redeem", async (HttpContext ctx) =>
         {
             if (!ControlAccessPolicy.IsPrivateNetworkPeer(ctx, LoadTrustedProxies()))
             {
-                return Forbidden();
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "forbidden_peer",
+                    "This peer is not permitted to redeem pairing codes.",
+                    "Thiết bị này không được phép sử dụng mã ghép nối.");
+            }
+
+            var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingRedeemBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
+            if (bodyTooLarge)
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body exceeds the 4 KB limit.",
+                    "Nội dung yêu cầu vượt quá giới hạn 4 KB.",
+                    new Dictionary<string, object?> { ["maxBytes"] = MaxPairingRedeemBodyBytes });
+            }
+
+            if (!TryConsumeGlobalRedeemAttempt())
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối. Vui lòng chờ rồi thử lại.");
             }
 
             string? code = null;
             string? name = null;
             try
             {
-                using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                if (bodyBytes.Length == 0)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a valid JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+
+                using var doc = JsonDocument.Parse(bodyBytes);
+                if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                {
+                    return ControlV2Endpoints.BuildErrorResult(
+                        StatusCodes.Status400BadRequest,
+                        "invalid_json",
+                        "Request body must be a valid JSON object.",
+                        "Nội dung yêu cầu phải là JSON hợp lệ.");
+                }
+
                 if (doc.RootElement.TryGetProperty("code", out var codeEl) && codeEl.ValueKind == JsonValueKind.String)
                 {
                     code = codeEl.GetString();
@@ -1342,10 +1410,14 @@ internal static class ControlEndpoints
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "invalid_json" });
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_json",
+                    "Request body must be a valid JSON object.",
+                    "Nội dung yêu cầu phải là JSON hợp lệ.");
             }
 
-            var rateKey = ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var rateKey = ResolvePairingRedeemRateKey(ctx);
             var redeemed = pairedDevices.RedeemPairing(code, name, rateKey);
             return redeemed.Status switch
             {
@@ -1357,7 +1429,11 @@ internal static class ControlEndpoints
                     token = d.Token,
                     createdUtc = d.CreatedUtc,
                 }),
-                PairingRedeemStatus.RateLimited => Results.StatusCode(StatusCodes.Status429TooManyRequests),
+                PairingRedeemStatus.RateLimited => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts from this peer. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối từ thiết bị này. Vui lòng chờ rồi thử lại."),
                 PairingRedeemStatus.InvalidName => Results.BadRequest(new { error = "invalid_name" }),
                 PairingRedeemStatus.Expired => Results.Json(new { error = "pairing_expired" }, statusCode: StatusCodes.Status401Unauthorized),
                 _ => Results.Json(new { error = "invalid_pairing_code" }, statusCode: StatusCodes.Status401Unauthorized),
@@ -1397,7 +1473,9 @@ internal static class ControlEndpoints
             pairedDevices,
             LoadTrustedProxies,
             logger,
-            portalOptions);
+            portalOptions,
+            hostStopping,
+            hostUpdate);
 
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {
@@ -2321,7 +2399,21 @@ internal static class ControlEndpoints
         return "HNMO";
     }
 
-    private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
+    internal static string ResolvePairingRedeemRateKey(HttpContext context)
+    {
+        var remoteIp = context.Items.TryGetValue(ControlAccessPolicy.RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
+            ? rawIp
+            : context.Connection.RemoteIpAddress;
+        if (remoteIp is null)
+        {
+            return "unknown";
+        }
+
+        var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        return normalized.ToString();
+    }
+
+    internal static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
     {
         try
         {
