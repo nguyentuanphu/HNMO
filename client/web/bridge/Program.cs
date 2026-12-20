@@ -323,7 +323,8 @@ portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 
 var headlessNoBrowser = GameLauncher.ShouldSuppressBrowserHeadless(args, Environment.GetEnvironmentVariable("HNMO_NO_BROWSER"));
 var noBrowser = args.Any(arg => string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase));
-var hostAccountReady = File.Exists(Path.Combine(Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath)), HostAccountEndpoints.HostAccountReadyFileName));
+var resolvedSaveDir = Path.GetFullPath(Path.Combine(bridgeRoot, launcherOptions.SavePath));
+var hostAccountReady = File.Exists(Path.Combine(resolvedSaveDir, HostAccountEndpoints.HostAccountReadyFileName));
 launcherOptions.HeadlessNoBrowser = headlessNoBrowser;
 launcherOptions.NoBrowser = noBrowser;
 if (headlessNoBrowser || noBrowser)
@@ -335,13 +336,33 @@ if (headlessNoBrowser || noBrowser)
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
 {
-    var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
+    var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}{(hostAccountReady ? "/server-control" : "/create-host-account")}";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
         Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
         if (!headlessNoBrowser && (!noBrowser || !hostAccountReady))
         {
-            GameLauncher.OpenBrowser(adminControl);
+            var openUrl = adminControl;
+            if (!hostAccountReady)
+            {
+                try
+                {
+                    var tokenPath = Path.Combine(resolvedSaveDir, HostSetupSecret.FileName);
+                    if (File.Exists(tokenPath))
+                    {
+                        var token = File.ReadAllText(tokenPath).Trim();
+                        if (token.Length > 0)
+                        {
+                            openUrl = $"{adminControl}#host={token}";
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            GameLauncher.OpenBrowser(openUrl);
         }
 
         Console.WriteLine($"Open {adminControl}");
