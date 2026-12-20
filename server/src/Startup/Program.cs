@@ -272,17 +272,25 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
         };
 
-        await using var program = new Program();
         try
         {
-            await program.InitializeAsync(args, exitCts).ConfigureAwait(false);
+            args = StartupDevPreset.NormalizeArgs(args);
+            HostMode = HnmoHostModeParser.Resolve(args);
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride =
+                HostMode == HnmoHostMode.Shared ? HNMO.Persistence.SharedCoinRealm.SharedHostRealmId : null;
         }
-        catch (ArgumentException ex) when (ex.ParamName is null || ex.Message.Contains("host mode", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("HNMO_HOST_MODE", StringComparison.OrdinalIgnoreCase))
+        catch (ArgumentException ex)
         {
             await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
             Environment.ExitCode = 1;
             await exitCts.CancelAsync().ConfigureAwait(false);
             return;
+        }
+
+        await using var program = new Program();
+        try
+        {
+            await program.InitializeAsync(args, exitCts).ConfigureAwait(false);
         }
         catch (Exception ex) when (FindStartupCancellation(ex) is { } cancellation)
         {
@@ -314,6 +322,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         args = StartupDevPreset.NormalizeArgs(args);
         HostMode = HnmoHostModeParser.Resolve(args);
+        HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride =
+            HostMode == HnmoHostMode.Shared ? HNMO.Persistence.SharedCoinRealm.SharedHostRealmId : null;
+        try
+        {
+            ValidateRealmSharedHostConfiguration(
+                HostMode,
+                Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar),
+                Environment.GetEnvironmentVariable(GameServerContainer.HostSetupTokenEnvVar));
+        }
+        catch (InvalidOperationException ex)
+        {
+            this._logger.Error(ex, "{Message}", ex.Message);
+            throw new StartupCancelledException(ex.Message);
+        }
         this._exitCts = exitCts;
         JsonConverterRegistry.RegisterConverter(new LocalizedStringJsonConverter());
         JsonConverterRegistry.RegisterConverter(new BinaryAsHexJsonConverter());
@@ -1508,7 +1530,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
 
-        if (HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        var isSeparateDatabase = HostMode != HnmoHostMode.Shared && HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        if (HostMode != HnmoHostMode.Shared && ConnectionConfigurator.RequiresPreparedTransactionsPreflight())
         {
             await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
                 builder.ToString(),
@@ -1517,7 +1540,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 cancellationToken).ConfigureAwait(false);
         }
 
-        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
+        var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory, isSeparateDatabase);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
@@ -1525,7 +1548,9 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private async Task RecoverSharedCoinsAsync(IPersistenceContextProvider contextProvider)
     {
-        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase() || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
+        if (HostMode == HnmoHostMode.Shared
+            || !HnmoSeasonInstance.UsesSeparateSharedDatabase()
+            || SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinated)
         {
             return;
         }
@@ -1891,25 +1916,63 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="services">The service collection.</param>
     /// <returns>The updated service collection.</returns>
     internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
-        => RegisterHostedServerContainers(services, HostMode, Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar));
+        => RegisterHostedServerContainers(
+            services,
+            HostMode,
+            Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar),
+            Environment.GetEnvironmentVariable(GameServerContainer.HostSetupTokenEnvVar));
+
+    /// <summary>
+    /// Validates that when <paramref name="mode"/> is <see cref="HnmoHostMode.Realm"/> and <paramref name="sharedHostUrl"/>
+    /// is configured, both the URL (absolute HTTP/HTTPS URI) and <c>HNMO_HOST_SETUP_TOKEN</c> are present and valid.
+    /// Fails closed so a realm never drops its own ConnectServer while failing to register with the Shared Host.
+    /// </summary>
+    /// <param name="mode">The active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="hostSetupToken">Optional host setup token (<c>HNMO_HOST_SETUP_TOKEN</c>).</param>
+    internal static void ValidateRealmSharedHostConfiguration(HnmoHostMode mode, string? sharedHostUrl, string? hostSetupToken)
+    {
+        if (mode != HnmoHostMode.Realm || string.IsNullOrWhiteSpace(sharedHostUrl))
+        {
+            return;
+        }
+
+        var trimmedUrl = sharedHostUrl.Trim();
+        if (!Uri.TryCreate(trimmedUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException(
+                $"Invalid {GameServerContainer.SharedHostUrlEnvVar}='{trimmedUrl}' in Realm mode. Expected an absolute http:// or https:// URL.");
+        }
+
+        if (string.IsNullOrWhiteSpace(hostSetupToken) || hostSetupToken.Any(char.IsControl))
+        {
+            throw new InvalidOperationException(
+                $"{GameServerContainer.SharedHostUrlEnvVar} is set in Realm mode, but {GameServerContainer.HostSetupTokenEnvVar} is missing, empty, or invalid. Refusing to start without a valid Shared Host token.");
+        }
+    }
 
     /// <summary>
     /// Registers the container hosted services for the specified <paramref name="mode"/>.
     /// In <see cref="HnmoHostMode.Shared"/> mode, only <see cref="ConnectServerContainer"/> is registered.
-    /// In <see cref="HnmoHostMode.Realm"/> mode with <paramref name="sharedHostUrl"/> configured, <see cref="ConnectServerContainer"/>
-    /// is omitted so the realm does not collide with the Shared Host's ConnectServer listener port.
+    /// In <see cref="HnmoHostMode.Realm"/> mode with <paramref name="sharedHostUrl"/> configured, validates
+    /// <paramref name="hostSetupToken"/> and omits <see cref="ConnectServerContainer"/> so the realm does not collide
+    /// with the Shared Host's ConnectServer listener port.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="mode">The active host mode.</param>
     /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="hostSetupToken">Optional host setup token (<c>HNMO_HOST_SETUP_TOKEN</c>).</param>
     /// <returns>The updated service collection.</returns>
-    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode, string? sharedHostUrl = null)
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode, string? sharedHostUrl = null, string? hostSetupToken = null)
     {
         if (mode == HnmoHostMode.Shared)
         {
             return services
                 .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
         }
+
+        ValidateRealmSharedHostConfiguration(mode, sharedHostUrl, hostSetupToken);
 
         services
             .AddHostedService<ChatServerContainer>()

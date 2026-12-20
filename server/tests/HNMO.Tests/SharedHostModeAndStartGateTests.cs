@@ -133,16 +133,83 @@ public class SharedHostModeAndStartGateTests
         });
     }
 
-    /// <summary>Verifies Realm mode with HNMO_SHARED_HOST_URL omits ConnectServerContainer so it does not collide with the Shared Host listener port.</summary>
+    /// <summary>Verifies Realm mode with HNMO_SHARED_HOST_URL and a valid token omits ConnectServerContainer so it does not collide with the Shared Host listener port.</summary>
     [Test]
     public void RegisterHostedServerContainersOmitsConnectServerInRealmModeWithSharedHostUrl()
     {
         var realmServices = new ServiceCollection();
-        Program.RegisterHostedServerContainers(realmServices, HnmoHostMode.Realm, "http://127.0.0.1:8095");
+        Program.RegisterHostedServerContainers(realmServices, HnmoHostMode.Realm, "http://127.0.0.1:8095", "valid-test-token");
         var hosted = realmServices.Where(s => s.ServiceType == typeof(IHostedService)).ToList();
 
         Assert.That(hosted, Has.Count.EqualTo(2));
         Assert.That(hosted.Any(s => s.ImplementationType == typeof(ChatServerContainer)), Is.True);
+    }
+
+    /// <summary>Verifies Realm mode with HNMO_SHARED_HOST_URL fails closed when the host setup token or URL is missing/invalid.</summary>
+    /// <param name="url">Configured shared host URL.</param>
+    /// <param name="token">Configured host setup token.</param>
+    [TestCase("http://127.0.0.1:8095", null)]
+    [TestCase("http://127.0.0.1:8095", "")]
+    [TestCase("http://127.0.0.1:8095", "   ")]
+    [TestCase("http://127.0.0.1:8095", "bad\r\ntoken")]
+    [TestCase("not-a-url", "valid-test-token")]
+    [TestCase("ftp://127.0.0.1:8095", "valid-test-token")]
+    public void RegisterHostedServerContainersRejectsInvalidSharedHostConfigInRealmMode(string url, string? token)
+    {
+        var services = new ServiceCollection();
+        Assert.Throws<InvalidOperationException>(() =>
+            Program.RegisterHostedServerContainers(services, HnmoHostMode.Realm, url, token));
+    }
+
+    /// <summary>Verifies Shared Host resolves to realm id <c>shared</c> (distinct from <c>s6</c>) and same-DB providers skip 2PC separation.</summary>
+    [Test]
+    public void SharedHostUsesDistinctRealmIdAndSameDatabaseSkipsSeparation()
+    {
+        var previousOverride = HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride;
+        var previousRealmEnv = Environment.GetEnvironmentVariable(HNMO.Persistence.SharedCoinRealm.EnvironmentVariableName);
+        var previousHostMode = Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName);
+        var previousSeason = Environment.GetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName);
+        try
+        {
+            Environment.SetEnvironmentVariable(HNMO.Persistence.SharedCoinRealm.EnvironmentVariableName, null);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, HnmoSeasonInstance.SeasonSix);
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "shared");
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride = null;
+            var sharedFromEnv = HNMO.Persistence.SharedCoinRealm.Current;
+
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, "allinone");
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride = HNMO.Persistence.SharedCoinRealm.SharedHostRealmId;
+            var sharedFromOverride = HNMO.Persistence.SharedCoinRealm.Current;
+
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride = null;
+            var realmS6 = HNMO.Persistence.SharedCoinRealm.Current;
+
+            var localPersistence = new InMemoryPersistenceContextProvider();
+            var sameDbStore = new HNMO.Persistence.EntityFramework.PostgresSharedAccountStore(
+                "Host=127.0.0.1;Port=5432;Database=hnmo;Username=postgres;Password=pass",
+                NullLoggerFactory.Instance,
+                isSeparateDatabase: false);
+            var separateDbStore = new HNMO.Persistence.EntityFramework.PostgresSharedAccountStore(
+                "Host=127.0.0.1;Port=5432;Database=hnmo;Username=postgres;Password=pass",
+                NullLoggerFactory.Instance,
+                isSeparateDatabase: true);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(sharedFromEnv, Is.EqualTo("shared"));
+                Assert.That(sharedFromOverride, Is.EqualTo("shared"));
+                Assert.That(realmS6, Is.EqualTo("s6"));
+                Assert.That(HNMO.Persistence.SharedPersistenceResolver.IsSeparateProvider(localPersistence, sameDbStore), Is.False);
+                Assert.That(HNMO.Persistence.SharedPersistenceResolver.IsSeparateProvider(localPersistence, separateDbStore), Is.True);
+            });
+        }
+        finally
+        {
+            HNMO.Persistence.SharedCoinRealm.DefaultRealmOverride = previousOverride;
+            Environment.SetEnvironmentVariable(HNMO.Persistence.SharedCoinRealm.EnvironmentVariableName, previousRealmEnv);
+            Environment.SetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName, previousHostMode);
+            Environment.SetEnvironmentVariable(HnmoSeasonInstance.EnvironmentVariableName, previousSeason);
+        }
     }
 
     /// <summary>Verifies <see cref="ConnectServer.ExpireStaleGameServers"/> never expires local AllInOne game servers.</summary>

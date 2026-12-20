@@ -360,12 +360,27 @@ public static class ConnectionConfigurator
 
     /// <summary>
     /// Returns whether PostgreSQL <c>max_prepared_transactions &gt;= 1</c> preflight is required for the given season configuration.
+    /// Limited to split Season 6.3 or standalone Shared Host deployments so existing all-in-one external PostgreSQL upgrades
+    /// with <c>max_prepared_transactions = 0</c> do not regress.
     /// </summary>
     /// <param name="season">Optional season key; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
     /// <param name="splitSeasonSix">Optional override for <see cref="HnmoSeasonInstance.IsSplitSeasonSixEnabled()"/>.</param>
-    /// <returns><see langword="true"/> when the realm database is separate from the shared database.</returns>
-    public static bool RequiresPreparedTransactionsPreflight(string? season = null, bool? splitSeasonSix = null)
-        => HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitSeasonSix);
+    /// <param name="standaloneSharedHost">Optional override for <see cref="HnmoSeasonInstance.IsStandaloneSharedHostEnabled(HostSettings?, string?)"/>.</param>
+    /// <returns><see langword="true"/> when running split/standalone mode with a separate shared database.</returns>
+    public static bool RequiresPreparedTransactionsPreflight(
+        string? season = null,
+        bool? splitSeasonSix = null,
+        bool? standaloneSharedHost = null)
+    {
+        var splitEnabled = splitSeasonSix ?? HnmoSeasonInstance.IsSplitSeasonSixEnabled();
+        var standaloneEnabled = standaloneSharedHost ?? HnmoSeasonInstance.IsStandaloneSharedHostEnabled();
+        if (!splitEnabled && !standaloneEnabled)
+        {
+            return false;
+        }
+
+        return HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitEnabled);
+    }
 
     /// <summary>
     /// Verifies that PostgreSQL supports prepared transactions (<c>max_prepared_transactions &gt;= 1</c>).

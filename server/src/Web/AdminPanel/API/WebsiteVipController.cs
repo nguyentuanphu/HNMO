@@ -186,13 +186,18 @@ public sealed class WebsiteVipController(
 
             var nowUtc = VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime);
             var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
-            var isSeparateRealm = SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                || sharedStore is not null
-                || HnmoSeasonInstance.UsesSeparateSharedDatabase();
+            var isSeparateRealm = resolvedShared.IsSeparateDatabase
+                && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
+                    || sharedStore is not null
+                    || HnmoSeasonInstance.UsesSeparateSharedDatabase());
             if (action == "purchase")
             {
-                await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);
-                if (!await this.ApplyPendingCoinsAsync(sharedStore, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false))
+                if (isSeparateRealm)
+                {
+                    await WebsiteSharedAccountAuth.ApplyPendingSharedCoinsToRealmAsync(persistence, sharedPersistence, game, current, nowUtc, cancellationToken, owned).ConfigureAwait(false);
+                }
+
+                if (!await this.ApplyPendingCoinsAsync(isSeparateRealm ? sharedStore : null, game, owned, current, nowUtc, cancellationToken).ConfigureAwait(false))
                 {
                     return await this.ReplyAsync(configuration, wallet, owned, current, request.OperationId, "Pending").ConfigureAwait(false);
                 }

@@ -6,7 +6,9 @@ namespace HNMO.Web.Tests.Api;
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
@@ -16,7 +18,11 @@ using HNMO.GameLogic.Seasons;
 using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
@@ -159,6 +165,116 @@ public class WebsiteMarketCoordinatedDebitTests
             Assert.That(outcome, Is.EqualTo(SharedCoinCommitOutcome.Uncertain));
             Assert.That(account.WCoinC, Is.EqualTo(800));
         });
+    }
+
+    /// <summary>Verifies <see cref="WebsiteMarketController.BuyAsync"/> keeps a listing reserved (never returning it to sale) when coordinated debit returns <see cref="SharedCoinCommitOutcome.Uncertain"/>.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task BuyKeepsListingReservedWhenCoordinatedDebitIsUncertainAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-mkt-uncertain-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var previousStore = SharedAccountStore.Current;
+        try
+        {
+            var persistence = new InMemoryPersistenceContextProvider();
+            var gameConfig = new GameConfiguration();
+            var configSource = new Mock<IDataSource<GameConfiguration>>();
+            configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+            var serverProvider = new Mock<IServerProvider>();
+            serverProvider.Setup(s => s.Servers).Returns([]);
+
+            var marketCfg = new MarketConfiguration
+            {
+                FileName = Path.Combine(tempDir, "hnmo-state.json"),
+                FeePercent = 10,
+                AllowWebsite = true,
+                AllowWCoinC = true,
+            };
+            using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+            {
+                var row = plugCtx.CreateNew<PlugInConfiguration>();
+                row.TypeId = typeof(MarketPlugIn).GUID;
+                row.IsActive = true;
+                row.SetConfiguration(marketCfg, null);
+                await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var sharedPersistence = new InMemoryPersistenceContextProvider();
+            var passwordHash = BCrypt.Net.BCrypt.HashPassword("pass123");
+            using (var sharedCtx = sharedPersistence.CreateNewPlayerContext(gameConfig))
+            {
+                var sharedBuyer = sharedCtx.CreateNew<Account>();
+                sharedBuyer.LoginName = "buyeru";
+                sharedBuyer.PasswordHash = passwordHash;
+                sharedBuyer.State = AccountState.Normal;
+                sharedBuyer.WCoinC = 1000;
+                await sharedCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+            {
+                var seller = acctCtx.CreateNew<Account>();
+                seller.LoginName = "selleru";
+                seller.PasswordHash = passwordHash;
+
+                var buyer = acctCtx.CreateNew<Account>();
+                buyer.LoginName = "buyeru";
+                buyer.PasswordHash = passwordHash;
+                buyer.State = AccountState.Normal;
+                buyer.WCoinC = 1000;
+                await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+            }
+
+            var marketStore = MarketStore.Open(marketCfg.FileName);
+            var engine = new MarketEngine(marketCfg, marketStore, enabled: true);
+            engine.CreateListing("selleru", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Jewel of Bless", NameVi = "Ngoc Uoc Nguyen" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+            engine.GrantAccess("buyeru", seller: false);
+
+            var uncertainStore = new Mock<ICoordinatedSharedCoinStore>();
+            var uncertainSharedProvider = uncertainStore.As<ISharedPersistenceContextProvider>();
+            uncertainSharedProvider.SetupGet(s => s.IsSeparateDatabase).Returns(true);
+            uncertainSharedProvider.Setup(s => s.CreateNewPlayerContext(It.IsAny<GameConfiguration>()))
+                .Returns((GameConfiguration cfg) => sharedPersistence.CreateNewPlayerContext(cfg));
+            uncertainStore
+                .Setup(s => s.FindAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((string login, CancellationToken _) => string.Equals(login, "buyeru", StringComparison.OrdinalIgnoreCase)
+                    ? new SharedAccount("buyeru", passwordHash, string.Empty, string.Empty, AccountState.Normal, null, null, new CoinBalances(1000, 0, 0))
+                    : null);
+            uncertainStore
+                .Setup(s => s.ApplyPendingGrantsAsync(It.IsAny<string>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new SharedCoinGrantApplyResult(new CoinBalances(1000, 0, 0), default, 0));
+            uncertainStore
+                .Setup(s => s.BeginPreparedCoinChangeAsync(It.IsAny<string>(), It.IsAny<CoinBalances>(), It.IsAny<string>(), It.IsAny<long>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("canonical DB connection lost"));
+            SharedAccountStore.Current = uncertainStore.Object;
+
+            var controller = new WebsiteMarketController(persistence, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance)
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+            };
+
+            var actionResult = await controller.BuyAsync(new MarketActionRequest("buyeru", "pass123", listing!.Id)).ConfigureAwait(false);
+            var content = (ContentResult)actionResult;
+            using var doc = JsonDocument.Parse(content.Content!);
+            using var checkCtx = persistence.CreateNewPlayerContext(gameConfig);
+            var buyerAfter = await checkCtx.GetAccountByLoginNameAsync("buyeru").ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo("PaymentPending"));
+                Assert.That(marketStore.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.False);
+                Assert.That(buyerAfter!.WCoinC, Is.EqualTo(1000));
+            });
+        }
+        finally
+        {
+            SharedAccountStore.Current = previousStore;
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 
     private static async Task<Account> SeedBuyerAsync(InMemoryPersistenceContextProvider persistence, GameConfiguration config, string login, int wCoinC)

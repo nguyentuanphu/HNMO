@@ -29,6 +29,11 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     /// </summary>
     public const string SharedHostUrlEnvVar = "HNMO_SHARED_HOST_URL";
 
+    /// <summary>
+    /// Environment variable providing the shared host authentication token when registering with a standalone shared host.
+    /// </summary>
+    public const string HostSetupTokenEnvVar = "HNMO_HOST_SETUP_TOKEN";
+
     private readonly ILoggerFactory _loggerFactory;
     private readonly IList<IManageableServer> _servers;
     private readonly IPersistenceContextProvider _persistenceContextProvider;
@@ -283,13 +288,15 @@ public sealed class GameServerContainer : ServerContainerBase, IGameServerInstan
     private IGameServerStateObserver ResolveStateObserver(GameClientDefinition client)
     {
         if (Program.HostMode == HnmoHostMode.Realm
-            && Environment.GetEnvironmentVariable(SharedHostUrlEnvVar) is { Length: > 0 } rawUrl
-            && Environment.GetEnvironmentVariable("HNMO_HOST_SETUP_TOKEN") is { Length: > 0 } token
-            && Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var sharedUri))
+            && Environment.GetEnvironmentVariable(SharedHostUrlEnvVar) is { } rawUrl
+            && !string.IsNullOrWhiteSpace(rawUrl))
         {
+            var token = Environment.GetEnvironmentVariable(HostSetupTokenEnvVar);
+            Program.ValidateRealmSharedHostConfiguration(Program.HostMode, rawUrl, token);
+            var sharedUri = new Uri(rawUrl.Trim(), UriKind.Absolute);
             this._remoteObserver ??= new RemoteConnectServerStateObserver(
                 sharedUri,
-                token,
+                token!.Trim(),
                 this._loggerFactory.CreateLogger<RemoteConnectServerStateObserver>());
             return this._remoteObserver;
         }
