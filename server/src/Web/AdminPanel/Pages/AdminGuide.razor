@@ -2,7 +2,9 @@
 @attribute [Authorize(Policy = AdminPolicies.Administrator)]
 
 @using System.Globalization
+@using HNMO.Network.Analyzer
 @using HNMO.Web.AdminPanel.Services
+@inject IServiceProvider Services
 
 <AdminPageTitle>@L("Admin guide & recipes", "Cẩm nang quản trị & công thức")</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@L("Admin guide", "Cẩm nang quản trị")" />
@@ -66,6 +68,11 @@
                         <div class="mt-auto d-flex flex-wrap gap-1">
                             @foreach (var route in article.RelatedRoutes)
                             {
+                                if (!AdminNavAccess.ExistsHere(route, this.Services.GetService(typeof(IPacketCaptureService)) is not null))
+                                {
+                                    continue;
+                                }
+
                                 var entry = AdminNavCatalog.FindByRoute(route);
                                 <a class="btn btn-sm btn-outline-primary" href="@route">
                                     @(entry?.LocalizedTitle ?? route)

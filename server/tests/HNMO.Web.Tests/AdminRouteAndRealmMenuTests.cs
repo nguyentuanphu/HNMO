@@ -185,6 +185,7 @@ public sealed class AdminRouteAndRealmMenuTests
     ];
 
     private CultureInfo _previousCulture = null!;
+    private bool _previousTestTools;
 
     /// <summary>Runs tests in English for predictable captions.</summary>
     [SetUp]
@@ -192,6 +193,8 @@ public sealed class AdminRouteAndRealmMenuTests
     {
         this._previousCulture = CultureInfo.CurrentUICulture;
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        this._previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        AdminPanelEnvironment.AreTestToolsAvailable = false;
     }
 
     /// <summary>Restores the previous UI culture.</summary>
@@ -199,6 +202,7 @@ public sealed class AdminRouteAndRealmMenuTests
     public void TearDown()
     {
         CultureInfo.CurrentUICulture = this._previousCulture;
+        AdminPanelEnvironment.AreTestToolsAvailable = this._previousTestTools;
     }
 
     /// <summary>
@@ -252,8 +256,19 @@ public sealed class AdminRouteAndRealmMenuTests
             {
                 Assert.That(routeTemplates, Does.Contain(route), $"1.0.7 route '/{route}' missing from Razor @page attributes");
                 Assert.That(endpointPatterns, Does.Contain(route), $"1.0.7 route '/{route}' missing from ASP.NET Core EndpointDataSource");
-                Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.True, $"1.0.7 route '/{route}' failed AdminNavAccess.CanOpenUrl");
+                if (route is "stripe" or "test-tools")
+                {
+                    Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.False, $"1.0.7 test route '/{route}' must be blocked when AreTestToolsAvailable is false");
+                }
+                else
+                {
+                    Assert.That(AdminNavAccess.CanOpenUrl(route, allPolicySet), Is.True, $"1.0.7 route '/{route}' failed AdminNavAccess.CanOpenUrl");
+                }
             }
+
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            Assert.That(AdminNavAccess.CanOpenUrl("stripe", allPolicySet), Is.True, "1.0.7 route '/stripe' opens in test mode");
+            Assert.That(AdminNavAccess.CanOpenUrl("test-tools", allPolicySet), Is.True, "1.0.7 route '/test-tools' opens in test mode");
         }
         finally
         {
@@ -276,19 +291,19 @@ public sealed class AdminRouteAndRealmMenuTests
     [TestCase(
         HnmoSeasonInstance.SeasonSix,
         new[] { "host-profile", "accounts", "bots", "s6-events", "s9-events", "gremory-case", "mounts", "autoplay" },
-        new[] { "arena", "s9-systems" })]
+        new[] { "arena", "s9-systems", "stripe", "test-tools" })]
     [TestCase(
         HnmoSeasonInstance.SeasonNine,
         new[] { "host-profile", "accounts", "bots", "s9-systems", "s9-events", "gremory-case", "mounts", "autoplay" },
-        new[] { "arena" })]
+        new[] { "arena", "stripe", "test-tools" })]
     [TestCase(
         HnmoSeasonInstance.Arena,
         new[] { "host-profile", "accounts", "bots", "arena", "s9-events", "autoplay" },
-        new[] { "s9-systems", "mounts" })]
+        new[] { "s9-systems", "mounts", "stripe", "test-tools" })]
     [TestCase(
         "classic",
         new[] { "host-profile", "accounts", "bots", "s9-events", "autoplay", "cash-shop-catalog", "worlds" },
-        new[] { "arena", "s9-systems", "mounts" })]
+        new[] { "arena", "s9-systems", "mounts", "stripe", "test-tools" })]
     public void NavMenuShowsExpectedEntriesPerRealmAcrossS6S9AndArena(
         string season,
         string[] expectedVisibleRoutes,
