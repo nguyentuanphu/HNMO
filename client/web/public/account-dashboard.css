@@ -219,6 +219,7 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
 .hnmo-live-bar-fill { height: 100%; border-radius: 999px; transition: width .2s ease; }
 .hnmo-live-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .hnmo-live-controls { margin: 4px 0; }
+.hnmo-live-controls button, .hnmo-live-spectator-bar button, .hnmo-live-push button, .gift-head button { min-height: 40px; padding: 8px 12px; }
 .hnmo-live-spectator { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #0c101a; }
 .hnmo-live-spectator-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--gold); }
 .hnmo-live-canvas { width: 100%; max-width: 480px; height: auto; aspect-ratio: 1 / 1; border-radius: 6px; border: 1px solid rgba(255,255,255,.1); background: #090d16; justify-self: center; }
