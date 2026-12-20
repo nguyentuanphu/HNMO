@@ -1,0 +1,192 @@
+@page "/management-devices"
+@using HNMO.Interfaces
+@using HNMO.Web.AdminPanel.Auth
+@attribute [Authorize(Policy = AdminPolicies.Administrator)]
+
+<AdminPageTitle>@L("Management devices", "Thiết bị quản lý")</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption='@L("Management devices", "Thiết bị quản lý")' />
+<h1>@L("Management devices", "Thiết bị quản lý")</h1>
+<PageHelp Text='@L("Pair remote management devices over your private network with scoped roles, review active sessions, and revoke access at any time.", "Ghép nối thiết bị quản lý từ xa qua mạng riêng với quyền hạn rõ ràng, xem các phiên đang hoạt động và thu hồi quyền bất cứ lúc nào.")' />
+
+@if (this._accessDenied)
+{
+    <div class="alert alert-danger" role="alert" id="management-devices-forbidden">
+        @L("Administrator permission is required to manage paired devices.", "Cần quyền Quản trị viên để quản lý thiết bị ghép nối.")
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(this._error))
+    {
+        <div class="alert alert-warning" role="alert" id="management-devices-error">@this._error</div>
+    }
+
+    @if (!string.IsNullOrEmpty(this._message))
+    {
+        <div class="alert alert-info" role="status" id="management-devices-message">@this._message</div>
+    }
+
+    @if (this._launcherUnreachable && this._devices.Count == 0)
+    {
+        <section class="card mb-3 border-warning" id="management-devices-launcher-unavailable" role="status">
+            <div class="card-header">
+                <h2 class="h5 mb-0">@L("Launcher controls unavailable", "Không thể kết nối trình khởi chạy")</h2>
+            </div>
+            <div class="card-body">
+                <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy chủ này.")</p>
+                <p class="small text-muted mb-0">
+                    @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
+                    <code>@HostSettingsStore.LauncherWebPortVariableName</code>
+                </p>
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="card mb-3" id="management-devices-pair">
+            <div class="card-header">
+                <h2 class="h5 mb-0">@L("Start pairing", "Bắt đầu ghép nối")</h2>
+            </div>
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-auto">
+                        <label class="form-label mb-1" for="pairing-role">@L("Role", "Vai trò")</label>
+                        <select class="form-select form-select-sm" id="pairing-role"
+                                disabled="@this._busy"
+                                @bind="this._selectedRole">
+                            <option value="Viewer">@RoleLabel("Viewer")</option>
+                            <option value="Operator">@RoleLabel("Operator")</option>
+                            <option value="Administrator">@RoleLabel("Administrator")</option>
+                        </select>
+                    </div>
+                    <div class="col-auto">
+                        <button type="button" class="btn btn-sm btn-primary" id="btn-start-pairing"
+                                disabled="@this._busy"
+                                @onclick="this.StartPairingAsync">
+                            @L("Generate pairing code", "Tạo mã ghép nối")
+                        </button>
+                    </div>
+                </div>
+
+                @if (this._activePairing is { } pairing)
+                {
+                    <div class="border rounded p-3 mt-3" id="pairing-result" role="status">
+                        <div class="d-flex flex-wrap gap-4 align-items-center">
+                            @if (!string.IsNullOrEmpty(this._activePairingQrSvg))
+                            {
+                                <div class="bg-white border rounded p-2" id="pairing-qr" aria-label='@L("Pairing QR code", "Mã QR ghép nối")'>
+                                    @((MarkupString)this._activePairingQrSvg)
+                                </div>
+                            }
+                            <div>
+                                <div class="small text-muted">@L("One-time pairing code", "Mã ghép nối dùng một lần")</div>
+                                <div class="fs-3 fw-bold font-monospace" id="pairing-code">@pairing.Code</div>
+                                <div class="small mt-1">
+                                    <span>@L("Role", "Vai trò"):</span>
+                                    <span class="badge bg-secondary ms-1" id="pairing-result-role">@RoleLabel(pairing.Role)</span>
+                                </div>
+                                <div class="small text-muted mt-1" id="pairing-expires">
+                                    @L($"Expires (UTC): {FormatUtc(pairing.ExpiresUtc)}", $"Hết hạn (UTC): {FormatUtc(pairing.ExpiresUtc)}")
+                                </div>
+                                <p class="small text-muted mt-2 mb-2">
+                                    @L("Enter or scan this code on your management device before it expires. It can only be redeemed once.", "Nhập hoặc quét mã này trên thiết bị quản lý trước khi hết hạn. Mã chỉ dùng được một lần.")
+                                </p>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-clear-pairing"
+                                        @onclick="this.ClearActivePairing">
+                                    @L("Hide code", "Ẩn mã")
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="card mb-3" id="management-devices-list">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h2 class="h5 mb-0">@L("Paired devices", "Thiết bị đã ghép nối")</h2>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-refresh-devices"
+                        disabled="@this._busy"
+                        @onclick="() => this.RefreshDevicesAsync(clearMessages: true)">
+                    @L("Refresh", "Làm mới")
+                </button>
+            </div>
+            <div class="card-body">
+                @if (this._confirmRevokeDevice is { } target)
+                {
+                    <div class="alert alert-warning d-flex flex-wrap gap-2 align-items-center" id="management-devices-revoke-confirm" role="alert">
+                        <span>@L($"Revoke access for '{target.Name}'? This device will immediately lose control access.", $"Thu hồi quyền của '{target.Name}'? Thiết bị này sẽ mất quyền điều khiển ngay lập tức.")</span>
+                        <button type="button" class="btn btn-sm btn-danger" id="btn-revoke-confirm"
+                                disabled="@this._busy"
+                                @onclick="this.ConfirmRevokeAsync">
+                            @L("Yes, revoke", "Có, thu hồi")
+                        </button>
+                        <button type="button" class="btn btn-sm btn-secondary" id="btn-revoke-cancel"
+                                disabled="@this._busy"
+                                @onclick="() => this._confirmRevokeDevice = null">
+                            @L("Cancel", "Hủy")
+                        </button>
+                    </div>
+                }
+
+                @if (this._devices.Count == 0)
+                {
+                    <p class="text-muted small mb-0" id="management-devices-empty">
+                        @L("No paired devices yet.", "Chưa có thiết bị nào được ghép nối.")
+                    </p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0" id="management-devices-table">
+                            <thead>
+                                <tr>
+                                    <th>@L("Name", "Tên thiết bị")</th>
+                                    <th>@L("Role", "Vai trò")</th>
+                                    <th>@L("Created (UTC)", "Ngày tạo (UTC)")</th>
+                                    <th>@L("Last used (UTC)", "Lần dùng cuối (UTC)")</th>
+                                    <th>@L("Status", "Trạng thái")</th>
+                                    <th class="text-end">@L("Actions", "Thao tác")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var device in this._devices)
+                                {
+                                    var isRevoked = device.RevokedUtc is not null;
+                                    <tr data-device-id="@device.DeviceId">
+                                        <td>@device.Name</td>
+                                        <td><span class="badge bg-secondary">@RoleLabel(device.Role)</span></td>
+                                        <td class="small">@FormatUtc(device.CreatedUtc)</td>
+                                        <td class="small">@(device.LastUsedUtc is { } used ? FormatUtc(used) : L("Never", "Chưa dùng"))</td>
+                                        <td>
+                                            @if (isRevoked)
+                                            {
+                                                <span class="badge bg-danger">@L("Revoked", "Đã thu hồi")</span>
+                                                <div class="small text-muted">@FormatUtc(device.RevokedUtc!.Value)</div>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-success">@L("Active", "Đang hoạt động")</span>
+                                            }
+                                        </td>
+                                        <td class="text-end">
+                                            @if (!isRevoked)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-outline-danger"
+                                                        id="btn-revoke-@device.DeviceId"
+                                                        disabled="@this._busy"
+                                                        @onclick="() => this._confirmRevokeDevice = device">
+                                                    @L("Revoke", "Thu hồi")
+                                                </button>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+}

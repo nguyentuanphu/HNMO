@@ -63,17 +63,32 @@ internal sealed record ControlV2DiskSummary(
     long SaveBytes,
     bool LowDiskWarning);
 
+/// <summary>Scheduled restart countdown summary inside <c>GET /api/control/v2/status</c>.</summary>
+internal sealed record ControlV2ScheduledRestartStatus(
+    bool Active,
+    int? Minutes,
+    DateTimeOffset? TargetUtc,
+    int? RemainingSeconds);
+
+/// <summary>Host-window state summary inside <c>GET /api/control/v2/status</c>.</summary>
+internal sealed record ControlV2HostWindowSummary(
+    bool Maintenance,
+    bool WeekendBoost,
+    ControlV2ScheduledRestartStatus ScheduledRestart);
+
 /// <summary>Top-level payload for <c>GET /api/control/v2/status</c>.</summary>
 internal sealed record ControlV2StatusResponse(
     string ApiVersion,
     string Version,
     string AdminUrl,
+    string WebsiteAdminPath,
     bool Healthy,
     long UptimeSeconds,
     ControlV2DiskSummary Disk,
     DateTimeOffset? LastBackupUtc,
     ControlV2CrashWatchSummary CrashWatch,
     bool UpdateAvailable,
+    ControlV2HostWindowSummary HostWindow,
     IReadOnlyList<ControlV2RealmStatus> Realms);
 
 /// <summary>Single online player entry inside <c>GET /api/control/v2/players</c>.</summary>
@@ -354,17 +369,125 @@ internal static class ControlV2Endpoints
         return new ControlV2BackupsResponse(ApiVersion, entries.Sum(e => e.SizeBytes), entries);
     }
 
+    public static string NormalizeWebsiteAdminPath(string? raw)
+        => string.IsNullOrWhiteSpace(raw) ? string.Empty : raw.Trim().Trim('/');
+
+    public static string ResolvePrivateAdminUrl(
+        HttpContext context,
+        HostSettings? hostSettings,
+        LauncherOptions options,
+        GameLauncher? launcher,
+        string? websiteAdminPath,
+        Func<string?>? detectTailscaleIp = null)
+    {
+        var normalizedPath = NormalizeWebsiteAdminPath(websiteAdminPath);
+
+        string AppendPath(string baseUrl)
+        {
+            var trimmed = baseUrl.TrimEnd('/');
+            return normalizedPath.Length == 0 ? $"{trimmed}/" : $"{trimmed}/{normalizedPath}/";
+        }
+
+        static bool IsLoopbackOrPlaceholder(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return true;
+            }
+
+            var v = value.Trim().Trim('[', ']');
+            if (v.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || v.Equals("HNMO", StringComparison.OrdinalIgnoreCase)
+                || v.Equals("0.0.0.0", StringComparison.Ordinal)
+                || v.Equals("::", StringComparison.Ordinal)
+                || v.Equals("::1", StringComparison.Ordinal)
+                || v.Equals("127.127.127.127", StringComparison.Ordinal)
+                || v.StartsWith("127.", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            return System.Net.IPAddress.TryParse(v, out var ip)
+                && (System.Net.IPAddress.IsLoopback(ip)
+                    || ip.Equals(System.Net.IPAddress.Any)
+                    || ip.Equals(System.Net.IPAddress.IPv6Any));
+        }
+
+        var reqScheme = string.Equals(context.Request.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            ? Uri.UriSchemeHttps
+            : Uri.UriSchemeHttp;
+        var reqHost = context.Request.Host.Host?.Trim().Trim('[', ']') ?? string.Empty;
+
+        // 1. Caller reached us over a Tailscale host (*.ts.net or 100.64.0.0/10): mirror that mesh address.
+        if (TailscaleHelper.IsTailscaleHost(reqHost))
+        {
+            var port = context.Request.Host.Port
+                ?? (string.Equals(reqScheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+                    ? -1
+                    : (options.WebPort is > 0 and not 80 ? options.WebPort : -1));
+            var baseUri = new UriBuilder(reqScheme, reqHost, port).Uri.GetLeftPart(UriPartial.Authority);
+            return AppendPath(baseUri);
+        }
+
+        // 2. Host has a local Tailscale IPv4 address: prefer it over loopback/localhost.
+        var tailscaleIp = (detectTailscaleIp ?? TailscaleHelper.DetectLocalTailscaleIpv4)?.Invoke()?.Trim();
+        if (!IsLoopbackOrPlaceholder(tailscaleIp))
+        {
+            var baseUri = new UriBuilder(Uri.UriSchemeHttp, tailscaleIp!, options.WebPort > 0 ? options.WebPort : 8080)
+                .Uri.GetLeftPart(UriPartial.Authority);
+            return AppendPath(baseUri);
+        }
+
+        // 3. Configured non-loopback PublicAddress.
+        var pubRaw = hostSettings?.PublicAddress?.Trim();
+        if (!string.IsNullOrWhiteSpace(pubRaw) && !IsLoopbackOrPlaceholder(pubRaw))
+        {
+            if (Uri.TryCreate(pubRaw, UriKind.Absolute, out var pubUri)
+                && (pubUri.Scheme == Uri.UriSchemeHttp || pubUri.Scheme == Uri.UriSchemeHttps)
+                && !IsLoopbackOrPlaceholder(pubUri.Host))
+            {
+                return AppendPath(pubUri.GetLeftPart(UriPartial.Authority));
+            }
+
+            if (Uri.TryCreate($"http://{pubRaw}", UriKind.Absolute, out var hostPortUri)
+                && !IsLoopbackOrPlaceholder(hostPortUri.Host))
+            {
+                var hasExplicitPort = pubRaw.Contains(':', StringComparison.Ordinal)
+                    && !System.Net.IPAddress.TryParse(pubRaw.Trim('[', ']'), out _);
+                var effectivePort = hasExplicitPort
+                    ? hostPortUri.Port
+                    : (options.WebPort > 0 ? options.WebPort : 8080);
+                var baseUri = new UriBuilder(Uri.UriSchemeHttp, hostPortUri.Host.Trim('[', ']'), effectivePort)
+                    .Uri.GetLeftPart(UriPartial.Authority);
+                return AppendPath(baseUri);
+            }
+        }
+
+        // 4. Non-loopback request host (e.g. private LAN / WireGuard / custom internal DNS).
+        if (!IsLoopbackOrPlaceholder(reqHost))
+        {
+            var port = context.Request.Host.Port ?? -1;
+            var baseUri = new UriBuilder(reqScheme, reqHost, port).Uri.GetLeftPart(UriPartial.Authority);
+            return AppendPath(baseUri);
+        }
+
+        // 5. Fallback only when no non-loopback host or Tailscale address is available.
+        return launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+    }
+
     public static ControlV2StatusResponse BuildStatusResponse(
         string version,
         string adminUrl,
+        string websiteAdminPath,
         bool healthy,
         long uptimeSeconds,
         ControlV2DiskSummary disk,
         DateTimeOffset? lastBackupUtc,
         ControlV2CrashWatchSummary crashWatch,
         bool updateAvailable,
+        ControlV2HostWindowSummary hostWindow,
         IReadOnlyList<ControlV2RealmStatus> realms)
-        => new(ApiVersion, version, adminUrl, healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, realms);
+        => new(ApiVersion, version, adminUrl, NormalizeWebsiteAdminPath(websiteAdminPath), healthy, uptimeSeconds, disk, lastBackupUtc, crashWatch, updateAvailable, hostWindow, realms);
 
     public static ControlV2PlayersResponse BuildPlayersResponse(
         IReadOnlyList<string> realms,
@@ -390,11 +513,22 @@ internal static class ControlV2Endpoints
         ILogger logger,
         PortalOptions? portalOptions = null,
         CancellationToken hostStopping = default,
-        HostUpdateService? hostUpdate = null)
+        HostUpdateService? hostUpdate = null,
+        Func<IReadOnlyCollection<string>?>? getManagementAllowedPeers = null,
+        Func<int>? getManagementPort = null,
+        Func<CancellationToken, Task<string?>>? getWebsiteAdminPath = null,
+        Func<string?>? detectTailscaleIp = null)
     {
         IResult? RequireRole(HttpContext ctx, ControlDeviceRole minimumRole)
         {
-            var access = ControlAccessPolicy.Authorize(ctx, options.HostSetupToken, pairedDevices, getTrustedProxies(), minimumRole);
+            var access = ControlAccessPolicy.Authorize(
+                ctx,
+                options.HostSetupToken,
+                pairedDevices,
+                getTrustedProxies(),
+                minimumRole,
+                getManagementAllowedPeers?.Invoke(),
+                getManagementPort?.Invoke());
             if (access.Allowed)
             {
                 return null;
@@ -420,8 +554,8 @@ internal static class ControlV2Endpoints
                 _ => BuildErrorResult(
                     StatusCodes.Status403Forbidden,
                     "forbidden_peer",
-                    "Requests must originate from loopback, a verified Tailscale peer, or a trusted private proxy.",
-                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+                    "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
+                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
             };
         }
 
@@ -511,15 +645,27 @@ internal static class ControlV2Endpoints
             var disk = ControlOperations.GetDiskUsage(saveDir, maint.LowDiskWarningMb);
             var incidents = CrashWatchStore.ListIncidents(saveDir);
             var backups = BuildBackupsResponse(saveDir);
-            var onlineByRealm = await FetchOnlineCountsAsync(http, options, hostSettings, launcher, ctx.RequestAborted).ConfigureAwait(false);
+            var (onlineByRealm, maintenanceActive, weekendBoostActive) = await FetchRealmSnapshotSummaryAsync(http, options, hostSettings, launcher, ctx.RequestAborted).ConfigureAwait(false);
             var realmRows = BuildFourRealmStatuses(options, hostSettings, launcher, readiness, onlineByRealm);
             var updateStatus = await updater.StatusAsync(check: false, ctx.RequestAborted).ConfigureAwait(false);
+            var rawAdminPath = getWebsiteAdminPath is not null
+                ? await getWebsiteAdminPath(ctx.RequestAborted).ConfigureAwait(false)
+                : AdminGateway.Current is { } gateway
+                    ? await gateway.PathAsync(ctx.RequestAborted).ConfigureAwait(false)
+                    : string.Empty;
+            var websiteAdminPath = NormalizeWebsiteAdminPath(rawAdminPath);
+            var adminUrl = ResolvePrivateAdminUrl(ctx, hostSettings, options, launcher, websiteAdminPath, detectTailscaleIp);
+            var hostWindow = new ControlV2HostWindowSummary(
+                maintenanceActive,
+                weekendBoostActive,
+                HostRestartCountdown.StatusSnapshot());
             var uptime = Math.Max(0, (long)(DateTimeOffset.UtcNow - ProcessStartUtc).TotalSeconds);
             var healthy = realmRows.Any(r => r.Enabled && r.Running) || !realmRows.Any(r => r.Enabled);
 
             var payload = BuildStatusResponse(
                 version: updateStatus.Current,
-                adminUrl: launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl,
+                adminUrl: adminUrl,
+                websiteAdminPath: websiteAdminPath,
                 healthy: healthy,
                 uptimeSeconds: uptime,
                 disk: new ControlV2DiskSummary(disk.FreeDriveBytes, disk.TotalDriveBytes, disk.SaveBytes, disk.IsLowDisk),
@@ -529,6 +675,7 @@ internal static class ControlV2Endpoints
                     incidents.Count(i => !i.Acknowledged),
                     incidents.Count),
                 updateAvailable: updateStatus.Available,
+                hostWindow: hostWindow,
                 realms: realmRows);
 
             return Results.Ok(payload);
@@ -1535,7 +1682,7 @@ internal static class ControlV2Endpoints
         return list;
     }
 
-    private static async Task<Dictionary<string, int>> FetchOnlineCountsAsync(
+    private static async Task<(Dictionary<string, int> OnlineByRealm, bool Maintenance, bool WeekendBoost)> FetchRealmSnapshotSummaryAsync(
         HttpClient http,
         LauncherOptions options,
         HostSettings? hostSettings,
@@ -1543,6 +1690,8 @@ internal static class ControlV2Endpoints
         CancellationToken cancellationToken)
     {
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var maintenance = false;
+        var weekendBoost = false;
         foreach (var (realm, baseUrl) in ResolveAdminTargetsByRealm(options, hostSettings, launcher))
         {
             try
@@ -1565,13 +1714,23 @@ internal static class ControlV2Endpoints
                 {
                     counts[realm] = oc;
                 }
+
+                if (doc.RootElement.TryGetProperty("maintenanceMode", out var mmEl) && mmEl.ValueKind == JsonValueKind.True)
+                {
+                    maintenance = true;
+                }
+
+                if (doc.RootElement.TryGetProperty("weekendBoost", out var wbEl) && wbEl.ValueKind == JsonValueKind.True)
+                {
+                    weekendBoost = true;
+                }
             }
             catch
             {
             }
         }
 
-        return counts;
+        return (counts, maintenance, weekendBoost);
     }
 
     private static List<ControlV2RealmStatus> BuildFourRealmStatuses(

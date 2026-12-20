@@ -280,6 +280,27 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 }
 
+var managementControlPort = HNMO.Web.ControlAccessPolicy.ResolveManagementControlPort(hostSettings);
+if (managementControlPort > 0 && managementControlPort != launcherOptions.WebPort)
+{
+    var hasRemoteMgmtAllowlist = (hostSettings?.ManagementAllowedPeers.Any(s => !string.IsNullOrWhiteSpace(s)) ?? false)
+        || (hostSettings?.TrustedControlProxies.Any(s => !string.IsNullOrWhiteSpace(s)) ?? false);
+    var mgmtBindHost = hasRemoteMgmtAllowlist ? "0.0.0.0" : "127.0.0.1";
+    var mgmtUrl = $"http://{mgmtBindHost}:{managementControlPort}";
+    var baseUrlsSource = builder.Configuration["Urls"]
+        ?? Environment.GetEnvironmentVariable("ASPNETCORE_URLS")
+        ?? hostSettings?.WebUrls
+        ?? $"http://127.0.0.1:{launcherOptions.WebPort}";
+    var combinedUrls = baseUrlsSource
+        .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToList();
+    if (!combinedUrls.Contains(mgmtUrl, StringComparer.OrdinalIgnoreCase))
+    {
+        combinedUrls.Add(mgmtUrl);
+        builder.WebHost.UseUrls(combinedUrls.ToArray());
+    }
+}
+
 portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
 HostSettings? LoadLiveSettings() => File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;

@@ -2,8 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root for full license information.
 // </copyright>
 
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -41,6 +43,9 @@ internal static class ControlAccessPolicy
     /// </summary>
     public const string RawRemoteIpItemKey = "HNMO.RawRemoteIpAddress";
 
+    /// <summary>Optional environment variable overriding <see cref="HostSettings.ManagementControlPort"/>.</summary>
+    public const string ManagementPortEnvironmentVariable = "HNMO_MANAGEMENT_PORT";
+
     private static readonly string[] ForwardingHeaders =
     [
         "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
@@ -48,12 +53,57 @@ internal static class ControlAccessPolicy
         "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
     ];
 
+    /// <summary>
+    /// Resolves the optional dedicated management listener port from <see cref="ManagementPortEnvironmentVariable"/>
+    /// or <paramref name="settings"/>. Returns <c>0</c> when disabled, or <c>-1</c> when misconfigured (fail closed).
+    /// </summary>
+    public static int ResolveManagementControlPort(HostSettings? settings, string? envOverride = null)
+    {
+        var rawEnv = envOverride ?? Environment.GetEnvironmentVariable(ManagementPortEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(rawEnv))
+        {
+            return int.TryParse(rawEnv.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                && parsed is >= 0 and <= 65535
+                    ? parsed
+                    : -1;
+        }
+
+        if (settings is not null)
+        {
+            return settings.ManagementControlPort is >= 0 and <= 65535 ? settings.ManagementControlPort : -1;
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// Enforces the optional dedicated management listener port check. Returns <see langword="true"/> when
+    /// disabled (<c>null</c> or <c>0</c>), <see langword="false"/> when misconfigured (<c>&lt; 0</c>), and
+    /// otherwise requires <c>context.Connection.LocalPort == managementPort</c>.
+    /// </summary>
+    public static bool IsManagementPortAllowed(HttpContext context, int? managementPort)
+    {
+        if (managementPort is null or 0)
+        {
+            return true;
+        }
+
+        if (managementPort < 0)
+        {
+            return false;
+        }
+
+        return context.Connection.LocalPort == managementPort.Value;
+    }
+
     public static ControlAccessResult Authorize(
         HttpContext context,
         string expectedHostToken,
         PairedDeviceStore? deviceStore,
         IReadOnlyCollection<string>? trustedProxies,
-        ControlDeviceRole minimumRole = ControlDeviceRole.Viewer)
+        ControlDeviceRole minimumRole = ControlDeviceRole.Viewer,
+        IReadOnlyCollection<string>? managementAllowedPeers = null,
+        int? managementPort = null)
     {
         // Local loopback host-setup.token remains strictly reserved for local IPC (Tray, AdminPanel, CLI, Updater).
         if (HostOnly.HasHostToken(context, expectedHostToken))
@@ -61,7 +111,12 @@ internal static class ControlAccessPolicy
             return new ControlAccessResult(true, ControlDeviceRole.Administrator, ViaHostToken: true, Device: null, ControlAccessDenyReason.None);
         }
 
-        if (deviceStore is null || !IsPrivateNetworkPeer(context, trustedProxies))
+        if (!IsManagementPortAllowed(context, managementPort))
+        {
+            return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.ForbiddenPeer);
+        }
+
+        if (deviceStore is null || !IsPrivateNetworkPeer(context, trustedProxies, managementAllowedPeers))
         {
             return new ControlAccessResult(false, null, ViaHostToken: false, Device: null, ControlAccessDenyReason.ForbiddenPeer);
         }
@@ -83,7 +138,10 @@ internal static class ControlAccessPolicy
             : new ControlAccessResult(false, device.ParsedRole, ViaHostToken: false, Device: device, ControlAccessDenyReason.InsufficientRole);
     }
 
-    public static bool IsPrivateNetworkPeer(HttpContext context, IReadOnlyCollection<string>? trustedProxies)
+    public static bool IsPrivateNetworkPeer(
+        HttpContext context,
+        IReadOnlyCollection<string>? trustedProxies,
+        IReadOnlyCollection<string>? managementAllowedPeers = null)
     {
         var remoteIp = context.Items.TryGetValue(RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
             ? rawIp
@@ -115,7 +173,21 @@ internal static class ControlAccessPolicy
             return true;
         }
 
-        // 3. Direct verified Tailscale peer (100.64.0.0/10) addressing a Tailscale host (*.ts.net or 100.64.0.0/10).
+        // 3. Explicit owner/management peer allowlist (no forwarding headers).
+        if (IsTrustedPrivateProxy(normalizedRemote, managementAllowedPeers))
+        {
+            return true;
+        }
+
+        // 4. When either explicit allowlist is configured, disable blanket Tailscale 100.64.0.0/10 access so
+        //    players sharing a private game network cannot reach management endpoints.
+        if (HasAnyConfiguredEntry(trustedProxies) || HasAnyConfiguredEntry(managementAllowedPeers))
+        {
+            return false;
+        }
+
+        // 5. Default (no explicit allowlist configured): direct verified Tailscale peer (100.64.0.0/10)
+        //    addressing a Tailscale host (*.ts.net or 100.64.0.0/10).
         if (TailscaleHelper.IsTailscaleIpv4(normalizedRemote) && TailscaleHelper.IsTailscaleHost(context.Request.Host.Host))
         {
             return true;
@@ -123,6 +195,9 @@ internal static class ControlAccessPolicy
 
         return false;
     }
+
+    private static bool HasAnyConfiguredEntry(IReadOnlyCollection<string>? entries)
+        => entries is not null && entries.Any(s => !string.IsNullOrWhiteSpace(s));
 
     public static bool IsTrustedPrivateProxy(IPAddress address, IReadOnlyCollection<string>? trustedProxies)
     {

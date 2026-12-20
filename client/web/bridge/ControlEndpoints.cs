@@ -106,20 +106,20 @@ internal static class HostRestartCountdown
     private static DateTimeOffset? _targetUtc;
     private static int? _totalMinutes;
 
-    public static object Status()
+    public static ControlV2ScheduledRestartStatus StatusSnapshot()
     {
         lock (Gate)
         {
             var active = _cts is not null && _targetUtc is not null;
-            return new
-            {
+            return new ControlV2ScheduledRestartStatus(
                 active,
-                minutes = active ? _totalMinutes : null,
-                targetUtc = _targetUtc,
-                remainingSeconds = _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : (int?)null,
-            };
+                active ? _totalMinutes : null,
+                _targetUtc,
+                _targetUtc is { } t ? Math.Max(0, (int)(t - DateTimeOffset.UtcNow).TotalSeconds) : null);
         }
     }
+
+    public static object Status() => StatusSnapshot();
 
     public static IReadOnlyList<int> NoticeMinutesFor(int totalMinutes) => totalMinutes switch
     {
@@ -394,13 +394,26 @@ internal static class ControlEndpoints
 
         var pairedDevices = new PairedDeviceStore(Path.Combine(saveDir, ControlOperations.PairedDevicesFileName));
 
-        IReadOnlyCollection<string>? LoadTrustedProxies() =>
+        HostSettings? LoadLiveHostSettings() =>
             !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)?.TrustedControlProxies
+                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
                 : null;
 
+        IReadOnlyCollection<string>? LoadTrustedProxies() => LoadLiveHostSettings()?.TrustedControlProxies;
+
+        IReadOnlyCollection<string>? LoadManagementAllowedPeers() => LoadLiveHostSettings()?.ManagementAllowedPeers;
+
+        int ResolveManagementPort() => ControlAccessPolicy.ResolveManagementControlPort(LoadLiveHostSettings());
+
         bool AuthorizeAdmin(HttpContext ctx) =>
-            ControlAccessPolicy.Authorize(ctx, options.HostSetupToken, pairedDevices, LoadTrustedProxies(), ControlDeviceRole.Administrator).Allowed;
+            ControlAccessPolicy.Authorize(
+                ctx,
+                options.HostSetupToken,
+                pairedDevices,
+                LoadTrustedProxies(),
+                ControlDeviceRole.Administrator,
+                LoadManagementAllowedPeers(),
+                ResolveManagementPort()).Allowed;
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -1346,7 +1359,8 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/pairing/redeem", async (HttpContext ctx) =>
         {
-            if (!ControlAccessPolicy.IsPrivateNetworkPeer(ctx, LoadTrustedProxies()))
+            if (!ControlAccessPolicy.IsManagementPortAllowed(ctx, ResolveManagementPort())
+                || !ControlAccessPolicy.IsPrivateNetworkPeer(ctx, LoadTrustedProxies(), LoadManagementAllowedPeers()))
             {
                 return ControlV2Endpoints.BuildErrorResult(
                     StatusCodes.Status403Forbidden,
@@ -1434,9 +1448,21 @@ internal static class ControlEndpoints
                     "rate_limited",
                     "Too many pairing attempts from this peer. Please wait and try again.",
                     "Quá nhiều lượt thử ghép nối từ thiết bị này. Vui lòng chờ rồi thử lại."),
-                PairingRedeemStatus.InvalidName => Results.BadRequest(new { error = "invalid_name" }),
-                PairingRedeemStatus.Expired => Results.Json(new { error = "pairing_expired" }, statusCode: StatusCodes.Status401Unauthorized),
-                _ => Results.Json(new { error = "invalid_pairing_code" }, statusCode: StatusCodes.Status401Unauthorized),
+                PairingRedeemStatus.InvalidName => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_name",
+                    "Device name is required and must be valid.",
+                    "Cần nhập tên thiết bị hợp lệ."),
+                PairingRedeemStatus.Expired => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "pairing_expired",
+                    "This pairing code has expired. Start a new pairing on the host.",
+                    "Mã ghép nối đã hết hạn. Vui lòng tạo mã mới trên máy chủ."),
+                _ => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "invalid_pairing_code",
+                    "Invalid pairing code.",
+                    "Mã ghép nối không hợp lệ."),
             };
         });
 
@@ -1475,7 +1501,9 @@ internal static class ControlEndpoints
             logger,
             portalOptions,
             hostStopping,
-            hostUpdate);
+            hostUpdate,
+            getManagementAllowedPeers: LoadManagementAllowedPeers,
+            getManagementPort: ResolveManagementPort);
 
         app.MapGet("/api/control/update", async (HttpContext ctx) =>
         {

@@ -249,6 +249,99 @@ public sealed class ControlAccessPolicyTests
         }
     }
 
+    /// <summary>Verifies configuring <c>ManagementAllowedPeers</c> or <c>TrustedControlProxies</c> disables blanket <c>100.64.0.0/10</c> access (A5).</summary>
+    [Test]
+    public void ManagementAllowedPeers_AndTrustedProxies_DisableBlanketTailscaleAccess()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-cap-a5-");
+        try
+        {
+            var store = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            var adminToken = store.RedeemPairing(store.StartPairing("Administrator").Code, "Owner", "100.64.0.10").Device!.Token;
+            var playerToken = store.RedeemPairing(store.StartPairing("Viewer").Code, "SharedNetPlayer", "100.64.0.77").Device!.Token;
+
+            string[] ownerOnly = ["100.64.0.10/32"];
+
+            // Allowlisted owner peer is permitted without forwarding headers.
+            var ownerCtx = MakeContext("100.64.0.10", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken);
+            Assert.That(ControlAccessPolicy.Authorize(ownerCtx, HostToken, store, trustedProxies: null, ControlDeviceRole.Administrator, ownerOnly).Allowed, Is.True);
+
+            // Non-allowlisted 100.64.x.x shared-network player is rejected with ForbiddenPeer.
+            var playerCtx = MakeContext("100.64.0.77", "hnmo.my-tailnet.ts.net:8080", bearer: playerToken);
+            var playerRes = ControlAccessPolicy.Authorize(playerCtx, HostToken, store, trustedProxies: null, ControlDeviceRole.Viewer, ownerOnly);
+            Assert.That(playerRes.Allowed, Is.False);
+            Assert.That(playerRes.DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+
+            // Allowlisted ManagementAllowedPeers entry cannot smuggle forwarding headers.
+            var ownerForwarded = MakeContext("100.64.0.10", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken, forwardedFor: "203.0.113.5");
+            Assert.That(ControlAccessPolicy.Authorize(ownerForwarded, HostToken, store, trustedProxies: null, ControlDeviceRole.Administrator, ownerOnly).DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+
+            // Direct loopback (with host token or owner bearer token) remains permitted.
+            var loopbackHost = MakeContext("127.0.0.1", "127.0.0.1:8080", hostToken: HostToken);
+            Assert.That(ControlAccessPolicy.Authorize(loopbackHost, HostToken, store, trustedProxies: null, ControlDeviceRole.Administrator, ownerOnly).Allowed, Is.True);
+            var loopbackBearer = MakeContext("127.0.0.1", "127.0.0.1:8080", bearer: adminToken);
+            Assert.That(ControlAccessPolicy.Authorize(loopbackBearer, HostToken, store, trustedProxies: null, ControlDeviceRole.Administrator, ownerOnly).Allowed, Is.True);
+
+            // TrustedControlProxies alone also disables blanket 100.64.0.0/10 access.
+            string[] proxyOnly = ["100.64.0.55/32"];
+            var viaProxy = MakeContext("100.64.0.55", "panel.internal.example", bearer: adminToken, forwardedFor: "100.64.0.10");
+            Assert.That(ControlAccessPolicy.Authorize(viaProxy, HostToken, store, proxyOnly, ControlDeviceRole.Administrator).Allowed, Is.True);
+            var directSharedNet = MakeContext("100.64.0.77", "hnmo.my-tailnet.ts.net:8080", bearer: playerToken);
+            Assert.That(ControlAccessPolicy.Authorize(directSharedNet, HostToken, store, proxyOnly, ControlDeviceRole.Viewer).DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+
+            // Invalid/public-only allowlist fails closed (never falls back to blanket Tailscale).
+            string[] invalidOnly = ["0.0.0.0/0", "203.0.113.0/24"];
+            var fallbackAttempt = MakeContext("100.64.0.20", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken);
+            Assert.That(ControlAccessPolicy.Authorize(fallbackAttempt, HostToken, store, trustedProxies: null, ControlDeviceRole.Viewer, invalidOnly).DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies <c>ManagementControlPort</c> / <c>HNMO_MANAGEMENT_PORT</c> resolution and local-port enforcement (A5).</summary>
+    [Test]
+    public void ManagementControlPort_RestrictsNonHostTokenRequestsToConfiguredPort()
+    {
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(null, envOverride: ""), Is.EqualTo(0));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: ""), Is.EqualTo(9090));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "9191"), Is.EqualTo(9191));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "0"), Is.EqualTo(0));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "not-a-port"), Is.EqualTo(-1));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 70000 }, envOverride: ""), Is.EqualTo(-1));
+
+        var dir = Directory.CreateTempSubdirectory("hnmo-cap-port-");
+        try
+        {
+            var store = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            var adminToken = store.RedeemPairing(store.StartPairing("Administrator").Code, "Owner", "100.64.0.10").Device!.Token;
+
+            var playerPortReq = MakeContext("100.64.0.10", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken);
+            playerPortReq.Connection.LocalPort = 8080;
+            Assert.That(ControlAccessPolicy.IsManagementPortAllowed(playerPortReq, 9090), Is.False);
+            Assert.That(ControlAccessPolicy.Authorize(playerPortReq, HostToken, store, null, ControlDeviceRole.Viewer, ["100.64.0.10/32"], 9090).DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+
+            var mgmtPortReq = MakeContext("100.64.0.10", "hnmo.my-tailnet.ts.net:9090", bearer: adminToken);
+            mgmtPortReq.Connection.LocalPort = 9090;
+            Assert.That(ControlAccessPolicy.IsManagementPortAllowed(mgmtPortReq, 9090), Is.True);
+            Assert.That(ControlAccessPolicy.Authorize(mgmtPortReq, HostToken, store, null, ControlDeviceRole.Administrator, ["100.64.0.10/32"], 9090).Allowed, Is.True);
+
+            // Misconfigured negative port fails closed for non-host-token callers.
+            Assert.That(ControlAccessPolicy.IsManagementPortAllowed(mgmtPortReq, -1), Is.False);
+            Assert.That(ControlAccessPolicy.Authorize(mgmtPortReq, HostToken, store, null, ControlDeviceRole.Viewer, null, -1).DenyReason, Is.EqualTo(ControlAccessDenyReason.ForbiddenPeer));
+
+            // Loopback host token IPC remains valid on the main port for Tray/AdminPanel.
+            var loopbackHost = MakeContext("127.0.0.1", "127.0.0.1:8080", hostToken: HostToken);
+            loopbackHost.Connection.LocalPort = 8080;
+            Assert.That(ControlAccessPolicy.Authorize(loopbackHost, HostToken, store, null, ControlDeviceRole.Administrator, ["100.64.0.10/32"], 9090).Allowed, Is.True);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     private static DefaultHttpContext MakeContext(
         string remoteIp,
         string host,

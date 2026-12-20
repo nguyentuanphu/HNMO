@@ -34,14 +34,22 @@ public static class HostSettingsValidator
         ValidatePort(settings.AdminPort, nameof(settings.AdminPort), errors);
         ValidatePort(settings.ConnectServerPort, nameof(settings.ConnectServerPort), errors);
         ValidatePort(settings.DatabasePort, nameof(settings.DatabasePort), errors);
-
-        var ports = new[]
+        if (settings.ManagementControlPort != 0)
         {
-            (Name: nameof(settings.WebPort), Port: settings.WebPort),
-            (Name: nameof(settings.AdminPort), Port: settings.AdminPort),
-            (Name: nameof(settings.ConnectServerPort), Port: settings.ConnectServerPort),
-            (Name: nameof(settings.DatabasePort), Port: settings.DatabasePort),
+            ValidatePort(settings.ManagementControlPort, nameof(settings.ManagementControlPort), errors);
+        }
+
+        var ports = new List<(string Name, int Port)>
+        {
+            (nameof(settings.WebPort), settings.WebPort),
+            (nameof(settings.AdminPort), settings.AdminPort),
+            (nameof(settings.ConnectServerPort), settings.ConnectServerPort),
+            (nameof(settings.DatabasePort), settings.DatabasePort),
         };
+        if (settings.ManagementControlPort != 0)
+        {
+            ports.Add((nameof(settings.ManagementControlPort), settings.ManagementControlPort));
+        }
 
         var seen = new Dictionary<int, string>();
         foreach (var (name, port) in ports)

@@ -47,13 +47,18 @@ public sealed class ControlV2ContractTests
         var statusSchema = ReadJson(Path.Combine(contractsDir, "status.schema.json"));
         var statusDto = ControlV2Endpoints.BuildStatusResponse(
             "1.0.9",
-            "http://127.0.0.1:8095",
+            "http://100.64.0.10:8080/adminpanel/",
+            "adminpanel",
             healthy: true,
             uptimeSeconds: 3600,
             new ControlV2DiskSummary(50_000_000_000, 100_000_000_000, 250_000_000, false),
             new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero),
             new ControlV2CrashWatchSummary(true, 0, 0),
             updateAvailable: false,
+            new ControlV2HostWindowSummary(
+                Maintenance: false,
+                WeekendBoost: false,
+                new ControlV2ScheduledRestartStatus(false, null, null, null)),
             [
                 new ControlV2RealmStatus("s6", "Season 6.3", true, true, true, true, "ready", 12, 44406, 8095),
                 new ControlV2RealmStatus("s9", "Season 9", true, true, true, true, "ready", 8, 44506, 8096),
@@ -373,7 +378,19 @@ public sealed class ControlV2ContractTests
             await using var app = builder.Build();
             var updater = new HnmoUpdater(dir.FullName, dir.FullName, 8080, 18096, app.Services.GetRequiredService<IHttpClientFactory>(), NullLogger.Instance);
             var devices = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
-            ControlV2Endpoints.Map(app, launcher: null, options, dir.FullName, http, updater, readiness: null, devices, () => null, NullLogger.Instance);
+            ControlV2Endpoints.Map(
+                app,
+                launcher: null,
+                options,
+                dir.FullName,
+                http,
+                updater,
+                readiness: null,
+                devices,
+                () => null,
+                NullLogger.Instance,
+                getWebsiteAdminPath: _ => Task.FromResult<string?>("/custom-admin"),
+                detectTailscaleIp: () => null);
             await app.StartAsync();
 
             try
@@ -385,7 +402,12 @@ public sealed class ControlV2ContractTests
                 using var statusResp = await client.GetAsync("/api/control/v2/status");
                 Assert.That((int)statusResp.StatusCode, Is.EqualTo(200));
                 using var statusDoc = JsonDocument.Parse(await statusResp.Content.ReadAsStringAsync());
+                AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "status.schema.json")), statusDoc.RootElement, "status.http");
                 Assert.That(statusDoc.RootElement.GetProperty("adminUrl").GetString(), Is.EqualTo(options.PrimaryAdminUrl));
+                Assert.That(statusDoc.RootElement.GetProperty("websiteAdminPath").GetString(), Is.EqualTo("custom-admin"));
+                Assert.That(statusDoc.RootElement.GetProperty("hostWindow").GetProperty("maintenance").GetBoolean(), Is.False);
+                Assert.That(statusDoc.RootElement.GetProperty("hostWindow").GetProperty("weekendBoost").GetBoolean(), Is.False);
+                Assert.That(statusDoc.RootElement.GetProperty("hostWindow").GetProperty("scheduledRestart").GetProperty("active").GetBoolean(), Is.False);
 
                 using var unconfirmedLockResp = await client.PostAsync(
                     "/api/control/v2/emergency-lock",
@@ -659,12 +681,14 @@ public sealed class ControlV2ContractTests
                 }
 
                 // POST /api/control/v2/backups creates backup matching schema and leaves no .sql.tmp behind.
+                string latestBackupFileName;
                 using (var bakResp = await client.SendAsync(MakeReq(HttpMethod.Post, "/api/control/v2/backups", opToken)))
                 {
                     Assert.That((int)bakResp.StatusCode, Is.EqualTo(200));
                     using var bakDoc = JsonDocument.Parse(await bakResp.Content.ReadAsStringAsync());
                     AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "backup-create.schema.json")), bakDoc.RootElement, "backup-create.http");
                     Assert.That(Directory.GetFiles(dir.FullName, "*.sql.tmp"), Is.Empty);
+                    latestBackupFileName = bakDoc.RootElement.GetProperty("backup").GetProperty("fileName").GetString()!;
                 }
 
                 // POST /api/control/v2/host-window/maintenance & weekend-boost check status codes, reject invalid JSON, and log distinct messages.
@@ -755,7 +779,7 @@ public sealed class ControlV2ContractTests
                     HttpMethod.Post,
                     "/api/control/v2/restore",
                     adminToken,
-                    JsonSerializer.Serialize(new { fileName = validBackup.FileName, confirmText = Environment.MachineName }))))
+                    JsonSerializer.Serialize(new { fileName = latestBackupFileName, confirmText = Environment.MachineName }))))
                 {
                     Assert.That((int)restoreOk.StatusCode, Is.EqualTo(200));
                     using var restoreDoc = JsonDocument.Parse(await restoreOk.Content.ReadAsStringAsync());
@@ -892,6 +916,277 @@ public sealed class ControlV2ContractTests
                     await Task.Delay(50);
                 }
                 catch (UnauthorizedAccessException) when (attempt < 19)
+                {
+                    await Task.Delay(50);
+                }
+            }
+        }
+    }
+
+    /// <summary>Verifies A2 private-network <c>adminUrl</c>, <c>websiteAdminPath</c>, and HVR note (a) <c>hostWindow</c> on <c>GET /api/control/v2/status</c>.</summary>
+    [Test]
+    public async Task Status_ResolvesPrivateAdminUrlWebsiteAdminPathAndHostWindowAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-v2-a2-");
+        try
+        {
+            var options = new LauncherOptions
+            {
+                HostSetupToken = "test-a2-token",
+                WebPort = 8080,
+                SeasonSixEnabled = true,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+
+            // Direct helper checks for every priority tier (never loopback when any non-loopback host exists).
+            var tsHostCtx = new DefaultHttpContext();
+            tsHostCtx.Request.Scheme = "http";
+            tsHostCtx.Request.Host = new HostString("hnmo.my-tailnet.ts.net", 8080);
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(tsHostCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/my-admin", () => "100.64.10.20"),
+                Is.EqualTo("http://hnmo.my-tailnet.ts.net:8080/my-admin/"));
+
+            var localCtx = new DefaultHttpContext();
+            localCtx.Request.Scheme = "http";
+            localCtx.Request.Host = new HostString("127.0.0.1", 8080);
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "my-admin", () => "100.64.10.20"),
+                Is.EqualTo("http://100.64.10.20:8080/my-admin/"));
+
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "play.example.com" }, options, null, "/my-admin/", () => null),
+                Is.EqualTo("http://play.example.com:8080/my-admin/"));
+
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "https://play.example.com" }, options, null, "my-admin", () => null),
+                Is.EqualTo("https://play.example.com/my-admin/"));
+
+            // End-to-end GET /api/control/v2/status with snapshot flags + active countdown + Tailscale IP.
+            using var http = new HttpClient(new StubHandler(req =>
+            {
+                if (req.RequestUri!.AbsolutePath == "/api/internal/host-window/snapshot")
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{\"onlineCount\":7,\"maintenanceMode\":true,\"weekendBoost\":true}", Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                };
+            }));
+
+            HostRestartCountdown.Start(10, (_, _) => Task.CompletedTask, _ => Task.CompletedTask);
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            var updater = new HnmoUpdater(dir.FullName, dir.FullName, 8080, 18095, app.Services.GetRequiredService<IHttpClientFactory>(), NullLogger.Instance);
+            var devices = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            ControlV2Endpoints.Map(
+                app,
+                launcher: null,
+                options,
+                dir.FullName,
+                http,
+                updater,
+                readiness: null,
+                devices,
+                () => null,
+                NullLogger.Instance,
+                getWebsiteAdminPath: _ => Task.FromResult<string?>("/my-admin"),
+                detectTailscaleIp: () => "100.64.10.20");
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+                client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+
+                using var resp = await client.GetAsync("/api/control/v2/status");
+                Assert.That((int)resp.StatusCode, Is.EqualTo(200));
+                using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "status.schema.json")), doc.RootElement, "status.a2.http");
+                Assert.That(doc.RootElement.GetProperty("adminUrl").GetString(), Is.EqualTo("http://100.64.10.20:8080/my-admin/"));
+                Assert.That(doc.RootElement.GetProperty("websiteAdminPath").GetString(), Is.EqualTo("my-admin"));
+                var hw = doc.RootElement.GetProperty("hostWindow");
+                Assert.That(hw.GetProperty("maintenance").GetBoolean(), Is.True);
+                Assert.That(hw.GetProperty("weekendBoost").GetBoolean(), Is.True);
+                var sr = hw.GetProperty("scheduledRestart");
+                Assert.That(sr.GetProperty("active").GetBoolean(), Is.True);
+                Assert.That(sr.GetProperty("minutes").GetInt32(), Is.EqualTo(10));
+            }
+            finally
+            {
+                HostRestartCountdown.Cancel();
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies HVR note (b) unified v2 error envelopes on <c>POST /api/control/pairing/redeem</c> and A5 peer allowlist HTTP enforcement.</summary>
+    [Test]
+    public async Task PairingRedeem_UsesUnifiedV2ErrorEnvelopeAndManagementPeerGateAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-v2-redeem-env-");
+        try
+        {
+            var settingsPath = Path.Combine(dir.FullName, HostSettingsStore.FileName);
+            File.WriteAllText(
+                settingsPath,
+                JsonSerializer.Serialize(new HostSettings { ManagementAllowedPeers = ["100.64.0.10/32"] }));
+
+            var options = new LauncherOptions
+            {
+                HostSetupToken = "test-redeem-env-token",
+                SavePath = dir.FullName,
+                SettingsFilePath = settingsPath,
+                WebPort = 8080,
+                DatabasePort = 1,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            app.Use((ctx, next) =>
+            {
+                if (ctx.Request.Headers.TryGetValue("X-Test-Raw-Ip", out var raw) && IPAddress.TryParse(raw.ToString(), out var rawIp))
+                {
+                    ctx.Items[ControlAccessPolicy.RawRemoteIpItemKey] = rawIp;
+                    ctx.Connection.RemoteIpAddress = rawIp;
+                }
+
+                return next();
+            });
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, launcher: null, maintenance: null, options, dir.FullName, dir.FullName, http, NullLogger.Instance);
+            await app.StartAsync();
+
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+                // 1. invalid_name -> 400 v2 envelope.
+                using (var resp = await client.PostAsync(
+                    "/api/control/pairing/redeem",
+                    new StringContent("{\"code\":\"AAAA-BBBB\",\"name\":\"   \"}", Encoding.UTF8, "application/json")))
+                {
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(resp, "invalid_name");
+                }
+
+                // 2. invalid_pairing_code -> 401 v2 envelope.
+                using (var resp = await client.PostAsync(
+                    "/api/control/pairing/redeem",
+                    new StringContent("{\"code\":\"ZZZZ-YYYY\",\"name\":\"OwnerPhone\"}", Encoding.UTF8, "application/json")))
+                {
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(401));
+                    await AssertErrorEnvelopeAsync(resp, "invalid_pairing_code");
+                }
+
+                // 3. pairing_expired -> 401 v2 envelope (short 1-second TTL).
+                string shortCode;
+                using (var startReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/start")
+                {
+                    Content = new StringContent("{\"role\":\"Viewer\",\"ttlSeconds\":1}", Encoding.UTF8, "application/json"),
+                })
+                {
+                    startReq.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var startResp = await client.SendAsync(startReq);
+                    Assert.That((int)startResp.StatusCode, Is.EqualTo(200));
+                    using var startDoc = JsonDocument.Parse(await startResp.Content.ReadAsStringAsync());
+                    shortCode = startDoc.RootElement.GetProperty("code").GetString()!;
+                }
+
+                await Task.Delay(1150);
+                using (var expiredResp = await client.PostAsync(
+                    "/api/control/pairing/redeem",
+                    new StringContent(JsonSerializer.Serialize(new { code = shortCode, name = "LateDevice" }), Encoding.UTF8, "application/json")))
+                {
+                    Assert.That((int)expiredResp.StatusCode, Is.EqualTo(401));
+                    await AssertErrorEnvelopeAsync(expiredResp, "pairing_expired");
+                }
+
+                // 4. A5: non-allowlisted 100.64.x.x shared-network player rejected 403 forbidden_peer on BOTH redeem and v2.
+                using (var blockedRedeem = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/redeem")
+                {
+                    Content = new StringContent("{\"code\":\"AAAA-BBBB\",\"name\":\"Player\"}", Encoding.UTF8, "application/json"),
+                })
+                {
+                    blockedRedeem.Headers.TryAddWithoutValidation("X-Test-Raw-Ip", "100.64.0.77");
+                    using var resp = await client.SendAsync(blockedRedeem);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(403));
+                    await AssertErrorEnvelopeAsync(resp, "forbidden_peer");
+                }
+
+                using (var blockedV2 = new HttpRequestMessage(HttpMethod.Get, "/api/control/v2/status"))
+                {
+                    blockedV2.Headers.TryAddWithoutValidation("X-Test-Raw-Ip", "100.64.0.77");
+                    using var resp = await client.SendAsync(blockedV2);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(403));
+                    await AssertErrorEnvelopeAsync(resp, "forbidden_peer");
+                }
+
+                // 5. Allowlisted owner peer (100.64.0.10) can redeem and call v2 status.
+                string ownerCode;
+                using (var startReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/start")
+                {
+                    Content = new StringContent("{\"role\":\"Viewer\"}", Encoding.UTF8, "application/json"),
+                })
+                {
+                    startReq.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var startResp = await client.SendAsync(startReq);
+                    using var startDoc = JsonDocument.Parse(await startResp.Content.ReadAsStringAsync());
+                    ownerCode = startDoc.RootElement.GetProperty("code").GetString()!;
+                }
+
+                string ownerToken;
+                using (var allowRedeem = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/redeem")
+                {
+                    Content = new StringContent(JsonSerializer.Serialize(new { code = ownerCode, name = "OwnerTablet" }), Encoding.UTF8, "application/json"),
+                })
+                {
+                    allowRedeem.Headers.TryAddWithoutValidation("X-Test-Raw-Ip", "100.64.0.10");
+                    using var resp = await client.SendAsync(allowRedeem);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(200));
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+                    ownerToken = doc.RootElement.GetProperty("token").GetString()!;
+                }
+
+                using (var allowV2 = new HttpRequestMessage(HttpMethod.Get, "/api/control/v2/status"))
+                {
+                    allowV2.Headers.TryAddWithoutValidation("X-Test-Raw-Ip", "100.64.0.10");
+                    allowV2.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ownerToken);
+                    using var resp = await client.SendAsync(allowV2);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(200));
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            for (var attempt = 0; attempt < 20 && dir.Exists; attempt++)
+            {
+                try
+                {
+                    dir.Delete(recursive: true);
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 19)
                 {
                     await Task.Delay(50);
                 }
