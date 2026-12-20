@@ -70,4 +70,31 @@ public class SeasonPanelsSharedHostTests
 
         Assert.That(SeasonPanels.SharedHostSettingsUrl("s9", s9Only, "http", "127.0.0.1", "accounts"), Is.EqualTo("accounts"));
     }
+
+    /// <summary>Verifies <see cref="SeasonPanels.For"/>, <see cref="SeasonPanels.ForWebsite"/>, and <see cref="SeasonPanels.SharedSettingsUrl"/> expose the pinned Shared Host panel.</summary>
+    [Test]
+    public void StandaloneSharedHostIncludesSharedPanelAndWebsitePrefix()
+    {
+        var settings = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 8095,
+            SeasonSixEnabled = true,
+            ClassicEnabled = true,
+        };
+
+        var direct = SeasonPanels.For("classic", settings, "http", "127.0.0.1");
+        var web = SeasonPanels.ForWebsite("classic", settings, "https://example.test/admin/classic/");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(direct[0].Season, Is.EqualTo("shared"));
+            Assert.That(direct[0].Url, Is.EqualTo("http://127.0.0.1:8095/"));
+            Assert.That(SeasonPanels.SharedSettingsUrl(direct), Is.EqualTo("http://127.0.0.1:8095/accounts"));
+            Assert.That(web[0].Season, Is.EqualTo("shared"));
+            Assert.That(web[0].Url, Is.EqualTo("https://example.test/admin/"));
+            Assert.That(web.First(p => p.Season == HnmoSeasonInstance.SeasonSix).Url, Is.EqualTo("https://example.test/admin/s6/"));
+            Assert.That(SeasonPanels.SharedSettingsUrl(web), Is.EqualTo("https://example.test/admin/accounts"));
+        });
+    }
 }

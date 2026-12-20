@@ -133,6 +133,78 @@ public class SharedHostModeAndStartGateTests
         });
     }
 
+    /// <summary>Verifies Realm mode with HNMO_SHARED_HOST_URL omits ConnectServerContainer so it does not collide with the Shared Host listener port.</summary>
+    [Test]
+    public void RegisterHostedServerContainersOmitsConnectServerInRealmModeWithSharedHostUrl()
+    {
+        var realmServices = new ServiceCollection();
+        Program.RegisterHostedServerContainers(realmServices, HnmoHostMode.Realm, "http://127.0.0.1:8095");
+        var hosted = realmServices.Where(s => s.ServiceType == typeof(IHostedService)).ToList();
+
+        Assert.That(hosted, Has.Count.EqualTo(2));
+        Assert.That(hosted.Any(s => s.ImplementationType == typeof(ChatServerContainer)), Is.True);
+    }
+
+    /// <summary>Verifies <see cref="ConnectServer.ExpireStaleGameServers"/> never expires local AllInOne game servers.</summary>
+    [Test]
+    public void ExpireStaleGameServersNeverExpiresLocalAllInOneGameServers()
+    {
+        var connectServer = CreateConnectServer();
+        connectServer.RegisterGameServer(new ServerInfo(1, "Local S6", 0, 100), new IPEndPoint(IPAddress.Loopback, 55901));
+        var future = DateTime.UtcNow.AddHours(1);
+
+        Assert.That(connectServer.ExpireStaleGameServers(TimeSpan.FromSeconds(10), future), Is.EqualTo(0));
+        Assert.That(connectServer.ConnectInfos.ContainsKey(1), Is.True);
+    }
+
+    /// <summary>Verifies <see cref="RemoteConnectServerStateObserver"/> re-sends Register after a failed Register and after a 404 Heartbeat.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RemoteObserverReRegistersAfterFailedRegisterAnd404HeartbeatAsync()
+    {
+        var paths = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var failFirstRegister = true;
+        var return404Heartbeat = false;
+        var handler = new ScriptedHttpHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            paths.Enqueue(path);
+            if (path.EndsWith("/register", StringComparison.Ordinal) && failFirstRegister)
+            {
+                failFirstRegister = false;
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            if (path.EndsWith("/heartbeat", StringComparison.Ordinal) && return404Heartbeat)
+            {
+                return404Heartbeat = false;
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        await using var observer = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5000"),
+            TestToken,
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            requestTimeout: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromSeconds(30));
+
+        observer.RegisterGameServer(new ServerInfo(7, "S9", 1, 100), new IPEndPoint(IPAddress.Parse("203.0.113.7"), 55907));
+        Assert.That(await WaitForAsync(() => paths.Count >= 1, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+
+        // Next heartbeat must re-send /register because the initial /register returned 503.
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        Assert.That(paths.Count(p => p.EndsWith("/register", StringComparison.Ordinal)), Is.EqualTo(2));
+
+        // Simulate Shared Host restart losing registration: 404 heartbeat triggers an immediate /register retry.
+        return404Heartbeat = true;
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        Assert.That(paths.Count(p => p.EndsWith("/register", StringComparison.Ordinal)), Is.EqualTo(3));
+    }
+
     /// <summary>Verifies <see cref="ChatServerContainer"/> respects <see cref="ChatServerContainer.ShouldStartGameServersOverride"/> in both start phases.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
@@ -226,6 +298,12 @@ public class SharedHostModeAndStartGateTests
         settings.SetupGet(s => s.ConfigurationId).Returns(Guid.NewGuid());
 
         return new ConnectServer(settings.Object, new NullLoggerFactory());
+    }
+
+    private sealed class ScriptedHttpHandler(Func<HttpRequestMessage, CancellationToken, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request, cancellationToken));
     }
 
     private sealed class InProcessControllerHandler(IRemoteConnectServerRegistry registry) : HttpMessageHandler

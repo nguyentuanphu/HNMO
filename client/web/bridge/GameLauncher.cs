@@ -4850,6 +4850,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
         }
 
+        if (options.StandaloneSharedHostMode)
+        {
+            var liveForShared = LoadLiveHostSettings(options);
+            foreach (var pair in BuildSharedHostEnvironment(options.HostSetupToken, liveForShared?.SharedHostDatabaseName))
+            {
+                start.Environment[pair.Key] = pair.Value;
+            }
+        }
+
         this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
 
@@ -5028,6 +5037,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 if (!string.IsNullOrWhiteSpace(options.SettingsFilePath))
                 {
                     start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
+                }
+
+                if (options.StandaloneSharedHostMode)
+                {
+                    foreach (var pair in BuildRealmProcessEnvironment(secondary.Season, ResolveHostAdminUrl(options, LoadLiveHostSettings(options)), options.HostSetupToken, splitSeasonSixDatabase: true))
+                    {
+                        start.Environment[pair.Key] = pair.Value;
+                    }
                 }
 
                 secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));

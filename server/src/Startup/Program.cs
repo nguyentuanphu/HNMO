@@ -277,6 +277,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             await program.InitializeAsync(args, exitCts).ConfigureAwait(false);
         }
+        catch (ArgumentException ex) when (ex.ParamName is null || ex.Message.Contains("host mode", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("HNMO_HOST_MODE", StringComparison.OrdinalIgnoreCase))
+        {
+            await Console.Error.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            Environment.ExitCode = 1;
+            await exitCts.CancelAsync().ConfigureAwait(false);
+            return;
+        }
         catch (Exception ex) when (FindStartupCancellation(ex) is { } cancellation)
         {
             Console.WriteLine(cancellation.Message);
@@ -420,12 +427,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         try
         {
             var startedUtc = DateTimeOffset.UtcNow;
-            var realmName = HnmoSeasonInstance.IsArena
-                ? "Arena"
-                : HnmoSeasonInstance.IsSeasonNine
-                    ? "Season 9"
-                    : "Season 6.3";
-            var realmNameVi = HnmoSeasonInstance.IsArena ? "Đấu trường (Arena)" : realmName;
+            var realmName = HostMode == HnmoHostMode.Shared
+                ? "Shared Host"
+                : HnmoSeasonInstance.IsArena
+                    ? "Arena"
+                    : HnmoSeasonInstance.IsSeasonNine
+                        ? "Season 9"
+                        : HnmoSeasonInstance.Current == HnmoSeasonInstance.Classic
+                            ? "Classic"
+                            : "Season 6.3";
+            var realmNameVi = HostMode == HnmoHostMode.Shared
+                ? "Máy chủ dùng chung"
+                : HnmoSeasonInstance.IsArena
+                    ? "Đấu trường (Arena)"
+                    : realmName;
 
             var builder = WebApplication.CreateSlimBuilder();
             Microsoft.AspNetCore.Hosting.HostingAbstractionsWebHostBuilderExtensions.UseUrls(
@@ -1194,6 +1209,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         using var context = persistenceContextProvider.CreateNewTypedContext(typeof(PlugInConfiguration), false);
 
         var configs = context.GetAsync<PlugInConfiguration>().AsTask().WaitAndUnwrapException().ToList();
+        if (HostMode == HnmoHostMode.Shared && configs.Count == 0)
+        {
+            return configs;
+        }
 
         var referenceHandler = new ByDataSourceReferenceHandler(
             new GameConfigurationDataSource(serviceProvider.GetService<ILogger<GameConfigurationDataSource>>()!, persistenceContextProvider));
@@ -1442,7 +1461,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>Gets the name of this program's season in the log.</summary>
-    private static string SeasonLabel => HnmoSeasonInstance.IsArena ? "Arena" : "Season 9";
+    private static string SeasonLabel => HostMode == HnmoHostMode.Shared
+        ? "Shared Host"
+        : HnmoSeasonInstance.IsArena
+            ? "Arena"
+            : HnmoSeasonInstance.Current == HnmoSeasonInstance.Classic
+                ? "Classic"
+                : HnmoSeasonInstance.IsSeasonNine
+                    ? "Season 9"
+                    : "Season 6.3";
 
     /// <summary>
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
@@ -1468,16 +1495,22 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
-        if (!HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
+        if (!needsSharedStore)
         {
             return;
         }
 
-        await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
-            builder.ToString(),
-            ConnectionConfigurator.DetectPreparedTransactionsAsync,
-            loggerFactory.CreateLogger(typeof(ConnectionConfigurator)),
-            cancellationToken).ConfigureAwait(false);
+        SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
+
+        if (HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        {
+            await ConnectionConfigurator.EnsurePreparedTransactionsSupportedAsync(
+                builder.ToString(),
+                ConnectionConfigurator.DetectPreparedTransactionsAsync,
+                loggerFactory.CreateLogger(typeof(ConnectionConfigurator)),
+                cancellationToken).ConfigureAwait(false);
+        }
 
         var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
         await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
@@ -1592,9 +1625,14 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var gateAction = EvaluateRealmStartGate(seedStatus, reinit || explicitInitWorld, HostMode);
         if (gateAction == RealmStartGateAction.SkipWorld)
         {
-            this._logger.Information("Standalone shared host mode: skipping world database seeding/migrations.");
+            this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
             if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } sharedConn)
             {
+                await using (var dataContext = new EntityDataContext())
+                {
+                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                }
+
                 await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
                 {
                     await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
@@ -1764,11 +1802,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
     private async Task ReadSystemConfigurationAsync(IPersistenceContextProvider persistenceContextProvider)
     {
-        using var context = persistenceContextProvider.CreateNewTypedContext(typeof(SystemConfiguration), false);
-        var config = (await context.GetAsync<SystemConfiguration>().ConfigureAwait(false)).FirstOrDefault();
-        if (config != null)
+        try
         {
-            _systemConfiguration = config;
+            using var context = persistenceContextProvider.CreateNewTypedContext(typeof(SystemConfiguration), false);
+            var config = (await context.GetAsync<SystemConfiguration>().ConfigureAwait(false)).FirstOrDefault();
+            if (config != null)
+            {
+                _systemConfiguration = config;
+            }
+        }
+        catch (Exception ex) when (HostMode == HnmoHostMode.Shared)
+        {
+            this._logger.Warning(ex, "Shared host mode: skipping SystemConfiguration load because no world configuration is seeded.");
         }
 
         ServerTimeZone = ResolveUnifiedServerTimeZone();
@@ -1841,15 +1886,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="services">The service collection.</param>
     /// <returns>The updated service collection.</returns>
     internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services)
-        => RegisterHostedServerContainers(services, HostMode);
+        => RegisterHostedServerContainers(services, HostMode, Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar));
 
     /// <summary>
     /// Registers the container hosted services for the specified <paramref name="mode"/>.
+    /// In <see cref="HnmoHostMode.Shared"/> mode, only <see cref="ConnectServerContainer"/> is registered.
+    /// In <see cref="HnmoHostMode.Realm"/> mode with <paramref name="sharedHostUrl"/> configured, <see cref="ConnectServerContainer"/>
+    /// is omitted so the realm does not collide with the Shared Host's ConnectServer listener port.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="mode">The active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
     /// <returns>The updated service collection.</returns>
-    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode)
+    internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode, string? sharedHostUrl = null)
     {
         if (mode == HnmoHostMode.Shared)
         {
@@ -1857,10 +1906,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
         }
 
-        return services
+        services
             .AddHostedService<ChatServerContainer>()
-            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>())
-            .AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+            .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>());
+        if (!(mode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(sharedHostUrl)))
+        {
+            services.AddHostedService(provider => provider.GetRequiredService<ConnectServerContainer>());
+        }
+
+        return services;
     }
 
     private sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry

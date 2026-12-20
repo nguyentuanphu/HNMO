@@ -378,17 +378,24 @@ public class BankTopUpService
     {
         var milestoneCfg = new TopUpMilestonesConfiguration();
         var rawConfig = default(string);
+        var handledByShared = false;
         var sharedStore = this._sharedPlugInSettings ?? SharedPlugInSettingsRegistry.Current;
         if (sharedStore is not null)
         {
             var sharedRow = await sharedStore.GetAsync(typeof(TopUpMilestonesPlugIn).GUID, cancellationToken).ConfigureAwait(false);
             if (sharedRow is not null)
             {
+                if (!sharedRow.IsActive)
+                {
+                    return;
+                }
+
                 rawConfig = sharedRow.CustomConfiguration;
+                handledByShared = true;
             }
         }
 
-        if (rawConfig is null && this._persistence is not null)
+        if (!handledByShared && rawConfig is null && this._persistence is not null)
         {
             using var context = this._persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
             var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);

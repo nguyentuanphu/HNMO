@@ -166,7 +166,23 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
         LicensedPlayerLimit.MaximumChanged += this.OnLicensedMaximumChanged;
         using var persistenceContext = this._persistenceContextProvider.CreateNewConfigurationContext();
-        foreach (var connectServerDefinition in await persistenceContext.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false))
+        var definitions = (await persistenceContext.GetAsync<ConnectServerDefinition>(cancellationToken).ConfigureAwait(false)).ToList();
+        if (definitions.Count == 0 && Program.HostMode == HnmoHostMode.Shared)
+        {
+            // Synthesize a default ConnectServer in standalone Shared Host mode when no world DB definition is seeded.
+            var hostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            var defaultDef = new ConnectServerDefinition
+            {
+                ServerId = 0,
+                Description = "Shared Host ConnectServer",
+                ClientListenerPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort,
+                Client = new GameClientDefinition { Season = 6, Episode = 3 },
+                Timeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120),
+            };
+            definitions.Add(defaultDef);
+        }
+
+        foreach (var connectServerDefinition in definitions)
         {
             this.InitializeConnectServer(connectServerDefinition);
         }

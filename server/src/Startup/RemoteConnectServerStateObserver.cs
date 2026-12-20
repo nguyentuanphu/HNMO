@@ -141,7 +141,9 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         this._servers[gameServer.Id] = new RegisteredServerState(
             gameServer.Id,
             gameServer.CurrentConnections,
-            gameServer.MaximumConnections);
+            gameServer.MaximumConnections,
+            request,
+            NeedsRegistration: true);
         this._commands.Writer.TryWrite(ObserverCommand.ForRegister(request));
     }
 
@@ -184,8 +186,19 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
     {
         foreach (var state in this._servers.Values)
         {
-            var payload = new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections);
-            await this.PostJsonAsync(HeartbeatPath, payload, cancellationToken).ConfigureAwait(false);
+            if (state.NeedsRegistration)
+            {
+                await this.SendRegisterAsync(state.RegisterRequest with
+                {
+                    CurrentConnections = state.CurrentConnections,
+                    MaximumConnections = state.MaximumConnections,
+                }, cancellationToken).ConfigureAwait(false);
+                continue;
+            }
+
+            await this.SendHeartbeatAsync(
+                new ConnectServerHeartbeatRequest(state.ServerId, state.CurrentConnections, state.MaximumConnections),
+                cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -268,14 +281,48 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         switch (command.Kind)
         {
             case CommandKind.Register:
-                await this.PostJsonAsync(RegisterPath, command.Register!, cancellationToken).ConfigureAwait(false);
+                await this.SendRegisterAsync(command.Register!, cancellationToken).ConfigureAwait(false);
                 break;
             case CommandKind.Heartbeat:
-                await this.PostJsonAsync(HeartbeatPath, command.Heartbeat!, cancellationToken).ConfigureAwait(false);
+                await this.SendHeartbeatAsync(command.Heartbeat!, cancellationToken).ConfigureAwait(false);
                 break;
             case CommandKind.Unregister:
                 await this.PostJsonAsync(UnregisterPath, command.Unregister!, cancellationToken).ConfigureAwait(false);
                 break;
+        }
+    }
+
+    private async Task SendRegisterAsync(ConnectServerRegisterRequest request, CancellationToken cancellationToken)
+    {
+        var status = await this.PostJsonAsync(RegisterPath, request, cancellationToken).ConfigureAwait(false);
+        var succeeded = status is { } code && (int)code >= 200 && (int)code < 300;
+        if (this._servers.TryGetValue(request.ServerId, out var current))
+        {
+            this._servers[request.ServerId] = current with { NeedsRegistration = !succeeded };
+        }
+    }
+
+    private async Task SendHeartbeatAsync(ConnectServerHeartbeatRequest request, CancellationToken cancellationToken)
+    {
+        if (this._servers.TryGetValue(request.ServerId, out var current) && current.NeedsRegistration)
+        {
+            await this.SendRegisterAsync(current.RegisterRequest with
+            {
+                CurrentConnections = request.CurrentConnections,
+                MaximumConnections = request.MaximumConnections ?? current.MaximumConnections,
+            }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var status = await this.PostJsonAsync(HeartbeatPath, request, cancellationToken).ConfigureAwait(false);
+        if (status == HttpStatusCode.NotFound && this._servers.TryGetValue(request.ServerId, out var missing))
+        {
+            this._servers[request.ServerId] = missing with { NeedsRegistration = true };
+            await this.SendRegisterAsync(missing.RegisterRequest with
+            {
+                CurrentConnections = missing.CurrentConnections,
+                MaximumConnections = missing.MaximumConnections,
+            }, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -294,7 +341,7 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         }
     }
 
-    private async Task PostJsonAsync<TPayload>(string relativePath, TPayload payload, CancellationToken cancellationToken)
+    private async Task<HttpStatusCode?> PostJsonAsync<TPayload>(string relativePath, TPayload payload, CancellationToken cancellationToken)
     {
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(this._requestTimeout);
@@ -315,6 +362,8 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
                     relativePath,
                     (int)response.StatusCode);
             }
+
+            return response.StatusCode;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
@@ -322,6 +371,8 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
             {
                 this._logger.LogWarning(ex, "Shared host call {Path} failed.", relativePath);
             }
+
+            return null;
         }
     }
 
@@ -332,7 +383,12 @@ public sealed class RemoteConnectServerStateObserver : IGameServerStateObserver,
         Unregister,
     }
 
-    private sealed record RegisteredServerState(ushort ServerId, int CurrentConnections, int MaximumConnections);
+    private sealed record RegisteredServerState(
+        ushort ServerId,
+        int CurrentConnections,
+        int MaximumConnections,
+        ConnectServerRegisterRequest RegisterRequest,
+        bool NeedsRegistration);
 
     private sealed record ObserverCommand(
         CommandKind Kind,

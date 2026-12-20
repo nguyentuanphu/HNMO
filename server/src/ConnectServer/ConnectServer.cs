@@ -28,6 +28,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     private readonly ILogger _logger;
     private readonly ServerList _serverList;
     private readonly Dictionary<ushort, DateTime> _lastSeenUtc = new();
+    private readonly HashSet<ushort> _remoteServerIds = new();
     private readonly Lock _registrationLock = new();
     private ServerState _serverState;
 
@@ -329,7 +330,8 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
             List<ushort>? expired = null;
             foreach (var (serverId, lastSeenUtc) in this._lastSeenUtc)
             {
-                if (lastSeenUtc < cutoff)
+                // Only expire remote registrations; never expire local in-process AllInOne GameServers.
+                if (this._remoteServerIds.Contains(serverId) && lastSeenUtc < cutoff)
                 {
                     expired ??= new List<ushort>();
                     expired.Add(serverId);
@@ -361,6 +363,11 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
 
         var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+        lock (this._registrationLock)
+        {
+            this._remoteServerIds.Add(request.ServerId);
+        }
+
         this.RegisterGameServer(serverInfo, endPoint);
         var registeredAt = this.GetLastSeenUtc(request.ServerId) ?? DateTime.UtcNow;
         return new ConnectServerRegisterResponse(true, request.ServerId, registeredAt, (int)DefaultLeaseTtl.TotalSeconds);
@@ -403,6 +410,7 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
     private void UnregisterGameServerCore(ushort gameServerId)
     {
         this._lastSeenUtc.Remove(gameServerId);
+        this._remoteServerIds.Remove(gameServerId);
         var serverListItem = this._serverList.GetItem(gameServerId);
         if (serverListItem != null)
         {

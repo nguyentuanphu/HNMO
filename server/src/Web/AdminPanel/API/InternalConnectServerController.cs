@@ -69,8 +69,15 @@ public class InternalConnectServerController : ControllerBase
             return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "ConnectServer registry is not available." });
         }
 
-        var response = this._registry.Register(request!);
-        return this.Ok(response);
+        try
+        {
+            var response = this._registry.Register(request!);
+            return this.Ok(response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
+        }
     }
 
     /// <summary>
@@ -174,7 +181,7 @@ public class InternalConnectServerController : ControllerBase
     private sealed class ConnectServerObserverAdapter : IRemoteConnectServerRegistry
     {
         private readonly IConnectServer _connectServer;
-        private readonly ConcurrentDictionary<ushort, byte> _registeredIds = new();
+        private readonly ConcurrentDictionary<ushort, (ServerInfo Info, IPEndPoint EndPoint)> _registered = new();
 
         public ConnectServerObserverAdapter(IConnectServer connectServer)
         {
@@ -190,7 +197,7 @@ public class InternalConnectServerController : ControllerBase
 
             var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
             this._connectServer.RegisterGameServer(serverInfo, endPoint);
-            this._registeredIds[request.ServerId] = 0;
+            this._registered[request.ServerId] = (serverInfo, endPoint);
             return new ConnectServerRegisterResponse(true, request.ServerId, DateTime.UtcNow, (int)DefaultLeaseTtl.TotalSeconds);
         }
 
@@ -201,12 +208,22 @@ public class InternalConnectServerController : ControllerBase
                 throw new ArgumentException(error ?? "Invalid heartbeat request.", nameof(request));
             }
 
-            if (!this._registeredIds.ContainsKey(request.ServerId))
+            if (!this._registered.TryGetValue(request.ServerId, out var entry))
             {
                 return false;
             }
 
-            this._connectServer.CurrentConnectionsChanged(request.ServerId, request.CurrentConnections);
+            if (request.MaximumConnections is > 0 && request.MaximumConnections.Value != entry.Info.MaximumConnections)
+            {
+                var updated = new ServerInfo(entry.Info.Id, entry.Info.Description, request.CurrentConnections, request.MaximumConnections.Value);
+                this._connectServer.RegisterGameServer(updated, entry.EndPoint);
+                this._registered[request.ServerId] = (updated, entry.EndPoint);
+            }
+            else
+            {
+                this._connectServer.CurrentConnectionsChanged(request.ServerId, request.CurrentConnections);
+            }
+
             return true;
         }
 
@@ -217,7 +234,7 @@ public class InternalConnectServerController : ControllerBase
                 throw new ArgumentException(error ?? "Invalid unregister request.", nameof(request));
             }
 
-            if (!this._registeredIds.TryRemove(request.ServerId, out _))
+            if (!this._registered.TryRemove(request.ServerId, out _))
             {
                 return false;
             }

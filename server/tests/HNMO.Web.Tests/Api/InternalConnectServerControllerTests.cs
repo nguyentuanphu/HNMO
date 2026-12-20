@@ -121,6 +121,51 @@ public class InternalConnectServerControllerTests
         AssertStatusCode(
             unwired.Register(new ConnectServerRegisterRequest(1, "S6", 0, 100, "203.0.113.10", 55901)),
             StatusCodes.Status503ServiceUnavailable);
+
+        var throwing = new ThrowingConnectServerRegistry();
+        var throwingController = CreateController(throwing, IPAddress.Loopback, TestHostToken);
+        AssertStatusCode(
+            throwingController.Register(new ConnectServerRegisterRequest(1, "S6", 0, 100, "203.0.113.10", 55901)),
+            StatusCodes.Status503ServiceUnavailable);
+    }
+
+    /// <summary>Verifies ConnectServer fallback adapter propagates updated MaximumConnections during heartbeat.</summary>
+    [Test]
+    public void ConnectServerAdapterHeartbeatUpdatesMaximumConnections()
+    {
+        var connectServer = new Moq.Mock<IConnectServer>();
+        ServerInfo? lastInfo = null;
+        connectServer
+            .Setup(c => c.RegisterGameServer(Moq.It.IsAny<ServerInfo>(), Moq.It.IsAny<IPEndPoint>()))
+            .Callback<ServerInfo, IPEndPoint>((info, _) => lastInfo = info);
+
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        httpContext.Request.Host = new HostString("127.0.0.1", 5000);
+        httpContext.Request.Headers[HostSetupEndpoints.TokenHeaderName] = TestHostToken;
+        var controller = new InternalConnectServerController(registry: null, connectServer: connectServer.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+
+        Assert.That(controller.Register(new ConnectServerRegisterRequest(3, "Classic", 2, 100, "203.0.113.3", 55903)), Is.InstanceOf<OkObjectResult>());
+        Assert.That(controller.Heartbeat(new ConnectServerHeartbeatRequest(3, 12, 250)), Is.InstanceOf<OkObjectResult>());
+        Assert.Multiple(() =>
+        {
+            Assert.That(lastInfo, Is.Not.Null);
+            Assert.That(lastInfo!.CurrentConnections, Is.EqualTo(12));
+            Assert.That(lastInfo.MaximumConnections, Is.EqualTo(250));
+        });
+    }
+
+    private sealed class ThrowingConnectServerRegistry : IRemoteConnectServerRegistry
+    {
+        public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
+            => throw new InvalidOperationException("No active ConnectServer is available.");
+
+        public bool Heartbeat(ConnectServerHeartbeatRequest request) => false;
+
+        public bool Unregister(ConnectServerUnregisterRequest request) => false;
     }
 
     private static void AssertMultipleAuthRejections(InternalConnectServerController controller)
