@@ -588,9 +588,8 @@ public class GuildsPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn, IMi
         }
 
         var wanted = BuffElements(buff);
-        if (existing is not null && SameBuff(existing, wanted))
+        if (existing is not null && SameBuff(existing, wanted) && existing.TryResetTimer())
         {
-            existing.ResetTimer();
             return;
         }
 
