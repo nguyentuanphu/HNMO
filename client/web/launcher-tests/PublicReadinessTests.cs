@@ -41,4 +41,49 @@ public sealed class PublicReadinessTests
         var keys = doc.RootElement.EnumerateObject().Select(p => p.Name).OrderBy(k => k, StringComparer.Ordinal).ToArray();
         Assert.That(keys, Is.EqualTo(new[] { "database", "role", "status" }));
     }
+
+    /// <summary>Verifies <see cref="PublicReadinessCache"/> reuses results inside TTL and re-probes once expired.</summary>
+    [Test]
+    public async Task PublicReadinessCache_CachesWithinTtlAndRefreshesAfterExpiryAsync()
+    {
+        var cache = new PublicReadinessCache(TimeSpan.FromSeconds(2));
+        var calls = 0;
+        var t0 = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+
+        Task<(int StatusCode, string Status, string Role, bool Database)> Probe(CancellationToken _)
+        {
+            calls++;
+            return Task.FromResult((StatusCodes.Status200OK, "ready", "active", true));
+        }
+
+        var first = await cache.GetOrRefreshAsync(Probe, t0, CancellationToken.None);
+        var second = await cache.GetOrRefreshAsync(Probe, t0.AddSeconds(1), CancellationToken.None);
+        var third = await cache.GetOrRefreshAsync(Probe, t0.AddSeconds(3), CancellationToken.None);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.Status, Is.EqualTo("ready"));
+            Assert.That(second.Status, Is.EqualTo("ready"));
+            Assert.That(third.Status, Is.EqualTo("ready"));
+            Assert.That(calls, Is.EqualTo(2));
+        });
+    }
+
+    /// <summary>Verifies non-active node roles produce a 409 Conflict start refusal outcome.</summary>
+    [Test]
+    public void BuildNonActiveRoleOutcome_ReturnsConflictForStandbyAndDraining()
+    {
+        var standby = GameLauncher.BuildNonActiveRoleOutcome(HnmoNodeRole.Standby);
+        var draining = GameLauncher.BuildNonActiveRoleOutcome(HnmoNodeRole.Draining);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(standby.Ok, Is.False);
+            Assert.That(standby.HttpStatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(standby.MessageKey, Is.EqualTo("nodeNotActive"));
+            Assert.That(draining.Ok, Is.False);
+            Assert.That(draining.HttpStatusCode, Is.EqualTo(StatusCodes.Status409Conflict));
+            Assert.That(draining.MessageKey, Is.EqualTo("nodeNotActive"));
+        });
+    }
 }

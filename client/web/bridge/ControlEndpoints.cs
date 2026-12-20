@@ -2015,7 +2015,7 @@ internal static class ControlEndpoints
             return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
         });
 
-        app.MapGet("/api/control/ha/status", (HttpContext ctx) =>
+        app.MapGet("/api/control/ha/status", async (HttpContext ctx) =>
         {
             if (!HasHostToken(ctx))
             {
@@ -2024,12 +2024,53 @@ internal static class ControlEndpoints
 
             ctx.Response.Headers.CacheControl = "no-store";
             var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
-            var role = GameLauncher.ResolveNodeRole(options, live);
+            var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+            var fallbackRole = GameLauncher.ResolveNodeRole(options, live);
+            var fallbackNodeId = GameLauncher.ResolveNodeId(options, live);
+
+            var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
+                http,
+                HttpMethod.Get,
+                $"{primaryAdmin.TrimEnd('/')}/internal/ha/status",
+                options.HostSetupToken,
+                TimeSpan.FromSeconds(3),
+                ctx.RequestAborted).ConfigureAwait(false);
+            if (reachable && statusCode is >= 200 and < 300 && !string.IsNullOrWhiteSpace(body))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(body);
+                    var root = doc.RootElement;
+                    return Results.Ok(new
+                    {
+                        nodeId = root.TryGetProperty("nodeId", out var nid) ? nid.GetString() : fallbackNodeId,
+                        role = root.TryGetProperty("role", out var rl) ? rl.GetString() : fallbackRole.ToString().ToLowerInvariant(),
+                        canStartListeners = root.TryGetProperty("canStartListeners", out var csl) && csl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? csl.GetBoolean()
+                            : HostLeaseRules.CanStartGameListeners(fallbackRole),
+                        leaseHeld = root.TryGetProperty("leaseHeld", out var lh) && lh.ValueKind is JsonValueKind.True or JsonValueKind.False
+                            ? lh.GetBoolean()
+                            : (bool?)null,
+                        fenceEpoch = root.TryGetProperty("fenceEpoch", out var fe) && fe.TryGetInt64(out var epoch) ? epoch : (long?)null,
+                        lease = root.TryGetProperty("lease", out var leaseEl) ? leaseEl.Clone() : (JsonElement?)null,
+                        reason = root.TryGetProperty("reason", out var rsn) ? rsn.GetString() : null,
+                        databaseMode = live?.DatabaseMode ?? options.DatabaseMode,
+                        failoverUrls = live?.FailoverUrls ?? options.FailoverUrls,
+                    });
+                }
+                catch (JsonException)
+                {
+                }
+            }
+
             return Results.Ok(new
             {
-                nodeId = GameLauncher.ResolveNodeId(options, live),
-                role = role.ToString().ToLowerInvariant(),
-                canStartListeners = HostLeaseRules.CanStartGameListeners(role),
+                nodeId = fallbackNodeId,
+                role = fallbackRole.ToString().ToLowerInvariant(),
+                canStartListeners = HostLeaseRules.CanStartGameListeners(fallbackRole),
+                leaseHeld = (bool?)null,
+                fenceEpoch = (long?)null,
+                reason = "server_unreachable",
                 databaseMode = live?.DatabaseMode ?? options.DatabaseMode,
                 failoverUrls = live?.FailoverUrls ?? options.FailoverUrls,
             });
@@ -2042,36 +2083,95 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            HaActionRequest? req;
             try
             {
-                req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (JsonException)
-            {
-                req = null;
-            }
+                HaActionRequest? req;
+                try
+                {
+                    req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                }
+                catch (JsonException)
+                {
+                    req = null;
+                }
 
-            if (req?.Confirm is not true)
-            {
-                return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to promote this node.", messageKey = "haConfirmRequired" });
-            }
+                if (req?.Confirm is not true)
+                {
+                    return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to promote this node.", messageKey = "haConfirmRequired" });
+                }
 
-            var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
-            if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
-            {
-                live.NodeRole = "active";
-                HostSettingsStore.Save(options.SettingsFilePath, live);
-            }
+                var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+                var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+                var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
+                    http,
+                    HttpMethod.Post,
+                    $"{primaryAdmin.TrimEnd('/')}/internal/ha/promote",
+                    options.HostSetupToken,
+                    TimeSpan.FromSeconds(10),
+                    ctx.RequestAborted).ConfigureAwait(false);
 
-            options.NodeRole = "active";
-            return Results.Ok(new
+                if (reachable)
+                {
+                    if (statusCode is < 200 or >= 300)
+                    {
+                        // Do NOT mutate local settings or options when lease acquisition is rejected (e.g. 409 held_by_other).
+                        return !string.IsNullOrWhiteSpace(body)
+                            ? Results.Content(body, "application/json", statusCode: statusCode)
+                            : Results.StatusCode(statusCode);
+                    }
+
+                    if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
+                    {
+                        live.NodeRole = "active";
+                        HostSettingsStore.Save(options.SettingsFilePath, live);
+                    }
+
+                    options.NodeRole = "active";
+                    return !string.IsNullOrWhiteSpace(body)
+                        ? Results.Content(body, "application/json", statusCode: StatusCodes.Status200OK)
+                        : Results.Ok(new
+                        {
+                            ok = true,
+                            nodeId = GameLauncher.ResolveNodeId(options, live),
+                            role = "active",
+                            canStartListeners = true,
+                        });
+                }
+
+                if (GameLauncher.IsExternalDatabase(options))
+                {
+                    return Results.Json(
+                        new
+                        {
+                            ok = false,
+                            error = "Cannot promote while the server process is unreachable to verify the external database lease.",
+                            messageKey = "haLeaseUnreachable",
+                        },
+                        statusCode: StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
+                {
+                    live.NodeRole = "active";
+                    HostSettingsStore.Save(options.SettingsFilePath, live);
+                }
+
+                options.NodeRole = "active";
+                return Results.Ok(new
+                {
+                    ok = true,
+                    nodeId = GameLauncher.ResolveNodeId(options, live),
+                    role = "active",
+                    canStartListeners = true,
+                    leaseVerified = false,
+                    reason = "server_unreachable",
+                });
+            }
+            catch (InvalidOperationException ex)
             {
-                ok = true,
-                nodeId = GameLauncher.ResolveNodeId(options, live),
-                role = "active",
-                canStartListeners = true,
-            });
+                logger.LogWarning(ex, "HA promote failed.");
+                return Results.Conflict(new { ok = false, error = ex.Message, messageKey = "haOperationFailed" });
+            }
         });
 
         app.MapPost("/api/control/ha/demote", async (HttpContext ctx) =>
@@ -2081,36 +2181,80 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            HaActionRequest? req;
             try
             {
-                req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (JsonException)
-            {
-                req = null;
-            }
+                HaActionRequest? req;
+                try
+                {
+                    req = await ctx.Request.ReadFromJsonAsync<HaActionRequest>(ctx.RequestAborted).ConfigureAwait(false);
+                }
+                catch (JsonException)
+                {
+                    req = null;
+                }
 
-            if (req?.Confirm is not true)
-            {
-                return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to demote this node.", messageKey = "haConfirmRequired" });
-            }
+                if (req?.Confirm is not true)
+                {
+                    return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to demote this node.", messageKey = "haConfirmRequired" });
+                }
 
-            var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
-            if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
-            {
-                live.NodeRole = "standby";
-                HostSettingsStore.Save(options.SettingsFilePath, live);
-            }
+                var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+                var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+                var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
+                    http,
+                    HttpMethod.Post,
+                    $"{primaryAdmin.TrimEnd('/')}/internal/ha/demote",
+                    options.HostSetupToken,
+                    TimeSpan.FromSeconds(15),
+                    ctx.RequestAborted).ConfigureAwait(false);
 
-            options.NodeRole = "standby";
-            return Results.Ok(new
+                if (reachable && statusCode is < 200 or >= 300)
+                {
+                    return !string.IsNullOrWhiteSpace(body)
+                        ? Results.Content(body, "application/json", statusCode: statusCode)
+                        : Results.StatusCode(statusCode);
+                }
+
+                if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
+                {
+                    live.NodeRole = "standby";
+                    HostSettingsStore.Save(options.SettingsFilePath, live);
+                }
+
+                options.NodeRole = "standby";
+                if (!reachable)
+                {
+                    if (launcher is not null)
+                    {
+                        await launcher.StopGameCoreAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+
+                    return Results.Ok(new
+                    {
+                        ok = true,
+                        nodeId = GameLauncher.ResolveNodeId(options, live),
+                        role = "standby",
+                        canStartListeners = false,
+                        leaseReleased = false,
+                        reason = "server_unreachable",
+                    });
+                }
+
+                return !string.IsNullOrWhiteSpace(body)
+                    ? Results.Content(body, "application/json", statusCode: StatusCodes.Status200OK)
+                    : Results.Ok(new
+                    {
+                        ok = true,
+                        nodeId = GameLauncher.ResolveNodeId(options, live),
+                        role = "standby",
+                        canStartListeners = false,
+                    });
+            }
+            catch (InvalidOperationException ex)
             {
-                ok = true,
-                nodeId = GameLauncher.ResolveNodeId(options, live),
-                role = "standby",
-                canStartListeners = false,
-            });
+                logger.LogWarning(ex, "HA demote failed.");
+                return Results.Conflict(new { ok = false, error = ex.Message, messageKey = "haOperationFailed" });
+            }
         });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
@@ -2345,14 +2489,62 @@ internal static class ControlEndpoints
                 portalOptions.ConnectServerPort = options.PrimaryConnectServerPort;
             }
 
+            if (root.TryGetProperty("DatabaseMode", out var dm) && dm.ValueKind == JsonValueKind.String)
+            {
+                options.DatabaseMode = dm.GetString() ?? "local";
+            }
+
+            if (root.TryGetProperty("DatabaseHost", out var dh) && dh.ValueKind == JsonValueKind.String && dh.GetString() is { Length: > 0 } dbHost)
+            {
+                options.DatabaseHost = dbHost;
+            }
+
             if (root.TryGetProperty("DatabasePort", out var dp) && dp.TryGetInt32(out var dbPort) && dbPort > 0)
             {
                 options.DatabasePort = dbPort;
             }
 
+            if (root.TryGetProperty("DatabaseUser", out var du) && du.ValueKind == JsonValueKind.String && du.GetString() is { Length: > 0 } dbUser)
+            {
+                options.DatabaseUser = dbUser;
+            }
+
             if (root.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String && dpw.GetString() is { Length: > 0 } dbPassword)
             {
                 options.DatabasePassword = dbPassword;
+            }
+
+            if (root.TryGetProperty("DatabaseSslMode", out var dssl) && dssl.ValueKind == JsonValueKind.String)
+            {
+                options.DatabaseSslMode = dssl.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("DatabaseRootCertPath", out var drc) && drc.ValueKind == JsonValueKind.String)
+            {
+                options.DatabaseRootCertPath = drc.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("SharedHostDatabaseName", out var shdb) && shdb.ValueKind == JsonValueKind.String && shdb.GetString() is { Length: > 0 } sharedDb)
+            {
+                options.SharedHostDatabaseName = sharedDb;
+            }
+
+            if (root.TryGetProperty("NodeId", out var nid) && nid.ValueKind == JsonValueKind.String)
+            {
+                options.NodeId = nid.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("NodeRole", out var nrole) && nrole.ValueKind == JsonValueKind.String && nrole.GetString() is { Length: > 0 } nodeRole)
+            {
+                options.NodeRole = nodeRole;
+            }
+
+            if (root.TryGetProperty("FailoverUrls", out var fu) && fu.ValueKind == JsonValueKind.Array)
+            {
+                options.FailoverUrls = fu.EnumerateArray()
+                    .Where(item => item.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(item.GetString()))
+                    .Select(item => item.GetString()!.Trim())
+                    .ToList();
             }
 
             if (root.TryGetProperty("SeasonNineEnabled", out var s9) && s9.ValueKind is JsonValueKind.True or JsonValueKind.False)
@@ -2444,7 +2636,7 @@ internal static class ControlEndpoints
         string? rootCertPath = null)
     {
         var psqlPath = Path.Combine(Path.GetDirectoryName(pgDumpPath) ?? string.Empty, Path.GetFileName(pgDumpPath).StartsWith("pg_dump", StringComparison.OrdinalIgnoreCase) && OperatingSystem.IsWindows() ? "psql.exe" : "psql");
-        var databases = await HNMO.Web.DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken, host, username).ConfigureAwait(false);
+        var databases = await HNMO.Web.DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psqlPath, port, password, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
         if (databases.Count <= 1 && string.Equals(databases.FirstOrDefault() ?? "hnmo", "hnmo", StringComparison.Ordinal))
         {
             await RunSinglePgDumpAsync(pgDumpPath, port, password, "hnmo", outFile, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
@@ -2782,6 +2974,38 @@ internal static class ControlEndpoints
             var err = proc.StandardError.ReadToEnd();
             var output = proc.StandardOutput.ReadToEnd();
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? output : err);
+        }
+    }
+
+    internal static async Task<(bool Reachable, int StatusCode, string Body)> CallInternalHostLeaseAsync(
+        HttpClient http,
+        HttpMethod method,
+        string url,
+        string hostSetupToken,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(method, url);
+            if (!string.IsNullOrEmpty(hostSetupToken))
+            {
+                req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, hostSetupToken);
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(timeout);
+            using var res = await http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+            var body = await res.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+            return (true, (int)res.StatusCode, body);
+        }
+        catch (HttpRequestException)
+        {
+            return (false, 0, string.Empty);
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (false, 0, string.Empty);
         }
     }
 

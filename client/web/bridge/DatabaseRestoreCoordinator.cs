@@ -66,7 +66,9 @@ internal static class DatabaseRestoreCoordinator
         string password,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         if (!File.Exists(psqlPath))
         {
@@ -75,7 +77,7 @@ internal static class DatabaseRestoreCoordinator
 
         try
         {
-            var list = await DiscoverExistingAllowlistedDatabasesAsync(psqlPath, port, password, cancellationToken, host, username).ConfigureAwait(false);
+            var list = await DiscoverExistingAllowlistedDatabasesAsync(psqlPath, port, password, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
             return list.Count > 0 ? list : [MainDatabaseName];
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception)
@@ -90,7 +92,9 @@ internal static class DatabaseRestoreCoordinator
         string password,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         var raw = await RunPsqlAsync(
             psqlPath,
@@ -100,7 +104,9 @@ internal static class DatabaseRestoreCoordinator
             ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
             cancellationToken,
             host,
-            username).ConfigureAwait(false);
+            username,
+            sslMode,
+            rootCertPath).ConfigureAwait(false);
         return raw
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Where(IsSafeDatabaseIdentifier)
@@ -209,7 +215,9 @@ internal static class DatabaseRestoreCoordinator
         CancellationToken cancellationToken,
         string databaseHost = "127.0.0.1",
         string databaseUsername = "postgres",
-        bool allowMissingRealms = false)
+        bool allowMissingRealms = false,
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(fullSaveDir, out var runId, restrictDirectory);
         onActiveRunChanged?.Invoke(runId);
@@ -257,7 +265,9 @@ internal static class DatabaseRestoreCoordinator
                     databasePassword,
                     cancellationToken,
                     databaseHost,
-                    databaseUsername).ConfigureAwait(false);
+                    databaseUsername,
+                    sslMode,
+                    rootCertPath).ConfigureAwait(false);
                 existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
                 toSnapshot = targets.Where(existingSet.Contains).Distinct(StringComparer.Ordinal).ToList();
 
@@ -288,7 +298,9 @@ internal static class DatabaseRestoreCoordinator
                             logger,
                             restrictFile,
                             databaseHost,
-                            databaseUsername).ConfigureAwait(false);
+                            databaseUsername,
+                            sslMode,
+                            rootCertPath).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -333,7 +345,9 @@ internal static class DatabaseRestoreCoordinator
                                 createdNew,
                                 CancellationToken.None,
                                 databaseHost,
-                                databaseUsername).ConfigureAwait(false);
+                                databaseUsername,
+                                sslMode,
+                                rootCertPath).ConfigureAwait(false);
                             dbRestored = true;
                         }
                         : null,
@@ -365,7 +379,7 @@ internal static class DatabaseRestoreCoordinator
                     {
                         try
                         {
-                            await DropDatabaseIfExistsAsync(psql, databasePort, databasePassword, createdNew[i], CancellationToken.None, databaseHost, databaseUsername).ConfigureAwait(false);
+                            await DropDatabaseIfExistsAsync(psql, databasePort, databasePassword, createdNew[i], CancellationToken.None, databaseHost, databaseUsername, sslMode, rootCertPath).ConfigureAwait(false);
                         }
                         catch (Exception ex)
                         {
@@ -383,7 +397,7 @@ internal static class DatabaseRestoreCoordinator
 
                         try
                         {
-                            await RestoreSingleDatabaseFromCompressedFileAsync(psql, databasePort, databasePassword, db, snapPath, CancellationToken.None, databaseHost, databaseUsername).ConfigureAwait(false);
+                            await RestoreSingleDatabaseFromCompressedFileAsync(psql, databasePort, databasePassword, db, snapPath, CancellationToken.None, databaseHost, databaseUsername, sslMode, rootCertPath).ConfigureAwait(false);
                         }
                         catch (Exception ex)
                         {
@@ -441,7 +455,9 @@ internal static class DatabaseRestoreCoordinator
         List<string> createdNew,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         await using var restoreStream = openSqlStream();
         if (!isMultiSection)
@@ -463,7 +479,9 @@ internal static class DatabaseRestoreCoordinator
                 (stdin, ct) => CopyStreamStrippingBomAsync(restoreStream, stdin, ct),
                 cancellationToken,
                 host,
-                username).ConfigureAwait(false);
+                username,
+                sslMode,
+                rootCertPath).ConfigureAwait(false);
         }
         else
         {
@@ -477,7 +495,9 @@ internal static class DatabaseRestoreCoordinator
                 createdNew,
                 cancellationToken,
                 host,
-                username).ConfigureAwait(false);
+                username,
+                sslMode,
+                rootCertPath).ConfigureAwait(false);
         }
     }
 
@@ -491,7 +511,9 @@ internal static class DatabaseRestoreCoordinator
         List<string> createdNew,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         ActivePsqlSession? activeSession = null;
         try
@@ -514,9 +536,9 @@ internal static class DatabaseRestoreCoordinator
                         createdNew.Add(db);
                     }
 
-                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken, host, username).ConfigureAwait(false);
-                    await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"], cancellationToken, host, username).ConfigureAwait(false);
-                    activeSession = ActivePsqlSession.Start(psqlPath, port, password, db, cancellationToken, host, username);
+                    await DropDatabaseIfExistsAsync(psqlPath, port, password, db, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
+                    await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{db}\";"], cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
+                    activeSession = ActivePsqlSession.Start(psqlPath, port, password, db, cancellationToken, host, username, sslMode, rootCertPath);
                 },
                 onEndSection: async _ =>
                 {
@@ -553,7 +575,9 @@ internal static class DatabaseRestoreCoordinator
         string compressedSnapPath,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         return RestoreSingleDatabaseFromPipeAsync(
             psqlPath,
@@ -568,7 +592,9 @@ internal static class DatabaseRestoreCoordinator
             },
             cancellationToken,
             host,
-            username);
+            username,
+            sslMode,
+            rootCertPath);
     }
 
     public static async Task RestoreSingleDatabaseFromPipeAsync(
@@ -579,16 +605,18 @@ internal static class DatabaseRestoreCoordinator
         Func<Stream, CancellationToken, Task> writeSqlAsync,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         if (!IsSafeDatabaseIdentifier(database))
         {
             throw new InvalidOperationException($"Refused non-allowlisted database name '{database}'.");
         }
 
-        await DropDatabaseIfExistsAsync(psqlPath, port, password, database, cancellationToken, host, username).ConfigureAwait(false);
-        await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{database}\";"], cancellationToken, host, username).ConfigureAwait(false);
-        await RunPsqlWithStdinAsync(psqlPath, port, password, database, writeSqlAsync, cancellationToken, host, username).ConfigureAwait(false);
+        await DropDatabaseIfExistsAsync(psqlPath, port, password, database, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
+        await RunPsqlAsync(psqlPath, port, password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE \"{database}\";"], cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
+        await RunPsqlWithStdinAsync(psqlPath, port, password, database, writeSqlAsync, cancellationToken, host, username, sslMode, rootCertPath).ConfigureAwait(false);
     }
 
     public static Task DropDatabaseIfExistsAsync(
@@ -598,7 +626,9 @@ internal static class DatabaseRestoreCoordinator
         string database,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         if (!IsSafeDatabaseIdentifier(database))
         {
@@ -613,7 +643,9 @@ internal static class DatabaseRestoreCoordinator
             ["-v", "ON_ERROR_STOP=1", "-c", $"SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '{database}' AND pid <> pg_backend_pid();", "-c", $"DROP DATABASE IF EXISTS \"{database}\";"],
             cancellationToken,
             host,
-            username);
+            username,
+            sslMode,
+            rootCertPath);
     }
 
     public static async Task RunPgDumpCompressedToFileAsync(
@@ -626,7 +658,9 @@ internal static class DatabaseRestoreCoordinator
         ILogger? opLogger = null,
         Action<string>? restrictFile = null,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         if (!IsSafeDatabaseIdentifier(database))
         {
@@ -648,7 +682,7 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add(username);
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
-        ApplyPgSslEnvironment(psi);
+        ApplyPgSslEnvironment(psi, sslMode, rootCertPath);
 
         var tmpPath = $"{snapshotFilePath}.{Guid.NewGuid():N}.tmp";
         try
@@ -704,9 +738,11 @@ internal static class DatabaseRestoreCoordinator
         string[] args,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
-        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: false, host, username);
+        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: false, host, username, sslMode, rootCertPath);
         foreach (var arg in args)
         {
             psi.ArgumentList.Add(arg);
@@ -732,9 +768,11 @@ internal static class DatabaseRestoreCoordinator
         Func<Stream, CancellationToken, Task> writeInputAsync,
         CancellationToken cancellationToken,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
-        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true, host, username);
+        var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true, host, username, sslMode, rootCertPath);
         psi.ArgumentList.Add("-v");
         psi.ArgumentList.Add("ON_ERROR_STOP=1");
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");
@@ -776,7 +814,9 @@ internal static class DatabaseRestoreCoordinator
         string database,
         bool redirectStdin,
         string host = "127.0.0.1",
-        string username = "postgres")
+        string username = "postgres",
+        string? sslMode = null,
+        string? rootCertPath = null)
     {
         var psi = new ProcessStartInfo(psqlPath)
         {
@@ -795,7 +835,7 @@ internal static class DatabaseRestoreCoordinator
         psi.ArgumentList.Add("-d");
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
-        ApplyPgSslEnvironment(psi);
+        ApplyPgSslEnvironment(psi, sslMode, rootCertPath);
         return psi;
     }
 
@@ -1313,9 +1353,11 @@ internal static class DatabaseRestoreCoordinator
             string database,
             CancellationToken cancellationToken,
             string host = "127.0.0.1",
-            string username = "postgres")
+            string username = "postgres",
+            string? sslMode = null,
+            string? rootCertPath = null)
         {
-            var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true, host, username);
+            var psi = CreatePsqlStartInfo(psqlPath, port, password, database, redirectStdin: true, host, username, sslMode, rootCertPath);
             psi.ArgumentList.Add("-v");
             psi.ArgumentList.Add("ON_ERROR_STOP=1");
             var proc = Process.Start(psi) ?? throw new InvalidOperationException("psql could not start.");

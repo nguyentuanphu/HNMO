@@ -111,11 +111,11 @@ public static class HostSettingsValidator
         {
             foreach (var rawUrl in settings.FailoverUrls)
             {
-                if (string.IsNullOrWhiteSpace(rawUrl)
-                    || !Uri.TryCreate(rawUrl.Trim(), UriKind.Absolute, out var failoverUri)
-                    || (failoverUri.Scheme != Uri.UriSchemeHttp && failoverUri.Scheme != Uri.UriSchemeHttps))
+                if (!IsValidFailoverUrl(rawUrl, allowLoopbackHttp: false))
                 {
-                    errors.Add(T("Each FailoverUrls entry must be a valid HTTP or HTTPS URL.", $"Mỗi mục trong {Vi(nameof(HostSettings.FailoverUrls))} phải là một URL HTTP hoặc HTTPS hợp lệ."));
+                    errors.Add(T(
+                        "Each FailoverUrls entry must be a public HTTPS origin without credentials, path, query, or fragment (no private or metadata IPs).",
+                        $"Mỗi mục trong {Vi(nameof(HostSettings.FailoverUrls))} phải là origin HTTPS công khai không có thông tin đăng nhập, đường dẫn, truy vấn hay fragment (không dùng IP nội bộ hoặc metadata)."));
                     break;
                 }
             }
@@ -445,7 +445,113 @@ public static class HostSettingsValidator
             return true;
         }
 
-        return value.Trim().ToLowerInvariant() is "disable" or "allow" or "prefer" or "require" or "verifyca" or "verifyfull";
+        return value.Trim().ToLowerInvariant() is "disable" or "allow" or "prefer" or "require" or "verifyca" or "verify-ca" or "verifyfull" or "verify-full";
+    }
+
+    /// <summary>
+    /// Validates a failover website base URL: requires HTTPS (loopback HTTP only when <paramref name="allowLoopbackHttp"/>
+    /// is explicitly opted in), rejects userinfo/query/fragment/non-root paths, and blocks private, link-local,
+    /// unspecified, multicast, and cloud metadata addresses.
+    /// </summary>
+    /// <param name="rawUrl">The candidate URL string.</param>
+    /// <param name="allowLoopbackHttp">Whether loopback HTTP/HTTPS hosts (<c>localhost</c>, <c>127.0.0.1</c>, <c>::1</c>) are permitted.</param>
+    /// <returns><see langword="true"/> when the URL is valid and safe.</returns>
+    public static bool IsValidFailoverUrl(string? rawUrl, bool allowLoopbackHttp = false)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return false;
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || uri.AbsolutePath != "/")
+        {
+            return false;
+        }
+
+        var host = uri.Host.Trim('[', ']');
+        if (string.IsNullOrWhiteSpace(host)
+            || string.Equals(host, "metadata.google.internal", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "metadata.azure.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var isLoopbackHost = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+        if (System.Net.IPAddress.TryParse(host, out var ip))
+        {
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            if (System.Net.IPAddress.IsLoopback(ip))
+            {
+                isLoopbackHost = true;
+            }
+            else if (IsDisallowedFailoverAddress(ip))
+            {
+                return false;
+            }
+        }
+
+        if (isLoopbackHost && !allowLoopbackHttp)
+        {
+            return false;
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttps)
+        {
+            return true;
+        }
+
+        return allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && isLoopbackHost;
+    }
+
+    private static bool IsDisallowedFailoverAddress(System.Net.IPAddress ip)
+    {
+        if (ip.Equals(System.Net.IPAddress.Any)
+            || ip.Equals(System.Net.IPAddress.IPv6Any)
+            || ip.Equals(System.Net.IPAddress.Broadcast)
+            || ip.IsIPv6LinkLocal
+            || ip.IsIPv6SiteLocal
+            || ip.IsIPv6Multicast)
+        {
+            return true;
+        }
+
+        var bytes = ip.GetAddressBytes();
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && bytes.Length == 4)
+        {
+            // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT / cloud metadata), 127.0.0.0/8, 169.254.0.0/16 (link-local / IMDS),
+            // 172.16.0.0/12, 192.168.0.0/16, multicast range (first octet >= 224) and reserved range (first octet >= 240)
+            return bytes[0] == 0
+                || bytes[0] == 10
+                || bytes[0] == 127
+                || (bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
+                || (bytes[0] == 169 && bytes[1] == 254)
+                || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168)
+                || bytes[0] >= 224;
+        }
+
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && bytes.Length == 16)
+        {
+            // Unique local addresses fc00::/7 (includes fd00:ec2::254 AWS IPv6 IMDS).
+            return (bytes[0] & 0xFE) == 0xFC;
+        }
+
+        return false;
     }
 
     /// <summary>Validates <see cref="HostSettings.DatabaseRootCertPath"/> (rejects newlines, control chars, and <c>..</c> segments).</summary>

@@ -623,16 +623,23 @@ AdminGateway.Use(app, new AdminGateway(
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
+var publicReadinessCache = new PublicReadinessCache(TimeSpan.FromSeconds(2));
 app.MapGet("/health/ready", async (HttpContext ctx) =>
 {
     ctx.Response.Headers.CacheControl = "no-store";
-    var live = LoadLiveSettings();
-    var role = GameLauncher.ResolveNodeRole(launcherOptions, live);
-    var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : GameLauncher.ResolveDatabaseHost(launcherOptions);
-    var dbPort = live?.DatabasePort ?? launcherOptions.DatabasePort;
-    var dbReachable = await GameLauncher.IsTcpOpenAsync(dbHost, dbPort, ctx.RequestAborted, timeoutMs: 1000).ConfigureAwait(false);
-    var realmsReady = realmReadiness.All().Any(r => r.WebReady);
-    var (statusCode, status, roleName, database) = GameLauncher.EvaluatePublicReadiness(role, dbReachable, realmsReady);
+    var (statusCode, status, roleName, database) = await publicReadinessCache.GetOrRefreshAsync(
+        async ct =>
+        {
+            var live = LoadLiveSettings();
+            var role = GameLauncher.ResolveNodeRole(launcherOptions, live);
+            var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : GameLauncher.ResolveDatabaseHost(launcherOptions);
+            var dbPort = live?.DatabasePort ?? launcherOptions.DatabasePort;
+            var dbReachable = await GameLauncher.IsTcpOpenAsync(dbHost, dbPort, ct, timeoutMs: 1000).ConfigureAwait(false);
+            var realmsReady = realmReadiness.All().Any(r => r.WebReady);
+            return GameLauncher.EvaluatePublicReadiness(role, dbReachable, realmsReady);
+        },
+        DateTimeOffset.UtcNow,
+        ctx.RequestAborted).ConfigureAwait(false);
     return Results.Json(new { status, role = roleName, database }, statusCode: statusCode);
 });
 

@@ -173,9 +173,18 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return totalRemoved;
     }
 
+    /// <summary>Gets or sets a test override for whether ConnectServer listeners may open for the current node role.</summary>
+    internal Func<bool>? CanStartListenersOverride { get; set; }
+
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
+        if (!this.IsConnectServerStartAllowed())
+        {
+            this._logger.LogInformation("Node role does not allow starting ConnectServer listeners (standby/draining); keeping ConnectServer closed.");
+            return;
+        }
+
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
         {
@@ -212,6 +221,8 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             this.InitializeConnectServer(connectServerDefinition);
         }
+
+        this.StartStaleRegistrationReaper();
     }
 
     /// <inheritdoc />
@@ -294,18 +305,24 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         }
     }
 
+    private bool IsConnectServerStartAllowed() =>
+        this.CanStartListenersOverride?.Invoke() ?? Program.CanStartGameListenersForCurrentRole();
+
     private void StartStaleRegistrationReaper()
     {
-        if (this._reaperTask is not null)
+        lock (this._syncRoot)
         {
-            return;
-        }
+            if (this._reaperTask is not null)
+            {
+                return;
+            }
 
-        var leaseTtl = HNMO.Web.AdminPanel.API.InternalConnectServerController.DefaultLeaseTtl;
-        var interval = TimeSpan.FromSeconds(Math.Max(5, leaseTtl.TotalSeconds / 3));
-        var cts = new CancellationTokenSource();
-        this._reaperCts = cts;
-        this._reaperTask = Task.Run(() => this.RunStaleRegistrationReaperAsync(interval, leaseTtl, cts.Token), CancellationToken.None);
+            var leaseTtl = HNMO.Web.AdminPanel.API.InternalConnectServerController.DefaultLeaseTtl;
+            var interval = TimeSpan.FromSeconds(Math.Max(5, leaseTtl.TotalSeconds / 3));
+            var cts = new CancellationTokenSource();
+            this._reaperCts = cts;
+            this._reaperTask = Task.Run(() => this.RunStaleRegistrationReaperAsync(interval, leaseTtl, cts.Token), CancellationToken.None);
+        }
     }
 
     private async Task RunStaleRegistrationReaperAsync(TimeSpan interval, TimeSpan leaseTtl, CancellationToken cancellationToken)
@@ -315,16 +332,27 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         {
             while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                List<IConnectServer> snapshot;
-                lock (this._syncRoot)
+                try
                 {
-                    snapshot = this._connectServers.ToList();
-                }
+                    List<IConnectServer> snapshot;
+                    lock (this._syncRoot)
+                    {
+                        snapshot = this._connectServers.ToList();
+                    }
 
-                var removed = ReapStaleGameServers(snapshot, leaseTtl, DateTime.UtcNow);
-                if (removed > 0)
+                    var removed = ReapStaleGameServers(snapshot, leaseTtl, DateTime.UtcNow);
+                    if (removed > 0)
+                    {
+                        this._logger.LogInformation("Expired {Count} stale game server registration(s) from ConnectServer.", removed);
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    this._logger.LogInformation("Expired {Count} stale game server registration(s) from ConnectServer.", removed);
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    this._logger.LogError(ex, "Error while expiring stale game server registrations from ConnectServer.");
                 }
             }
         }
@@ -336,8 +364,16 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
 
     private async Task StopStaleRegistrationReaperAsync()
     {
-        var cts = Interlocked.Exchange(ref this._reaperCts, null);
-        var task = Interlocked.Exchange(ref this._reaperTask, null);
+        CancellationTokenSource? cts;
+        Task? task;
+        lock (this._syncRoot)
+        {
+            cts = this._reaperCts;
+            task = this._reaperTask;
+            this._reaperCts = null;
+            this._reaperTask = null;
+        }
+
         if (cts is null)
         {
             return;

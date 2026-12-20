@@ -92,6 +92,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     private CancellationTokenSource? _exitCts;
     private WebApplication? _startingAdminHost;
     private ChatLogBatchSink? _chatLogBatchSink;
+    private HostLeaseHostedService? _hostLeaseService;
+
+    /// <summary>Gets or sets the authoritative runtime node role set by <see cref="HostLeaseHostedService"/>.</summary>
+    internal static HnmoNodeRole? AuthoritativeNodeRole { get; set; }
+
+    /// <summary>Gets or sets a test override for resolving the current node role.</summary>
+    internal static Func<HnmoNodeRole>? CurrentNodeRoleOverride { get; set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Program"/> class.
@@ -140,15 +147,74 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return HNMO.Interfaces.HostSettings.ResolveTimeZone(hostSettings?.TimeZoneId);
     }
 
+    /// <summary>Resolves the effective operational role for this process.</summary>
+    /// <param name="settings">Optional host settings override.</param>
+    /// <returns>The resolved <see cref="HnmoNodeRole"/>.</returns>
+    internal static HnmoNodeRole ResolveCurrentNodeRole(HNMO.Interfaces.HostSettings? settings = null)
+    {
+        if (settings is not null)
+        {
+            return settings.ParsedNodeRole;
+        }
+
+        if (CurrentNodeRoleOverride is { } roleOverride)
+        {
+            return roleOverride();
+        }
+
+        if (AuthoritativeNodeRole is { } authoritative)
+        {
+            return authoritative;
+        }
+
+        var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var live = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        return live?.ParsedNodeRole ?? HnmoNodeRole.Active;
+    }
+
+    /// <summary>Returns whether the current node role permits opening game/connect/chat listeners.</summary>
+    /// <param name="settings">Optional host settings override.</param>
+    /// <returns><see langword="true"/> only when the role is <see cref="HnmoNodeRole.Active"/>.</returns>
+    internal static bool CanStartGameListenersForCurrentRole(HNMO.Interfaces.HostSettings? settings = null)
+        => HostLeaseRules.CanStartGameListeners(ResolveCurrentNodeRole(settings));
+
+    /// <summary>
+    /// Configures <see cref="DataProtectionKeyStoreRegistry"/> from host settings and environment override before
+    /// <c>AddAdminPanel</c> initializes ASP.NET Core DataProtection.
+    /// </summary>
+    /// <param name="baseConnectionString">Base PostgreSQL connection string.</param>
+    /// <param name="hostSetsPoolSize">Whether the configured connection string specifies an explicit pool size.</param>
+    /// <param name="hostSettings">Loaded host settings, if present.</param>
+    /// <param name="envVar">Value of <see cref="DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar"/>.</param>
+    /// <returns><see langword="true"/> when PostgreSQL key storage was enabled and configured.</returns>
+    internal static bool ConfigureDataProtectionKeyStoreIfEnabled(
+        string? baseConnectionString,
+        bool hostSetsPoolSize,
+        HNMO.Interfaces.HostSettings? hostSettings,
+        string? envVar)
+    {
+        if (!string.IsNullOrWhiteSpace(baseConnectionString)
+            && DataProtectionKeyStoreRegistry.ShouldStoreKeysInDatabase(hostSettings?.DatabaseMode, envVar))
+        {
+            DataProtectionKeyStoreRegistry.Configure(
+                new PostgresDataProtectionKeyStore(ConnectionConfigurator.SharedDatabaseConnectionString(baseConnectionString, hostSetsPoolSize)));
+            return true;
+        }
+
+        DataProtectionKeyStoreRegistry.Configure(null);
+        return false;
+    }
+
     /// <summary>
     /// Returns whether the current <see cref="HnmoSeasonInstance"/> should start game &amp; chat servers and register
-    /// game listeners. False in <see cref="HnmoHostMode.Shared"/> mode and when S6.3 runs in background mode.
+    /// game listeners. False in <see cref="HnmoHostMode.Shared"/> mode, when S6.3 runs in background mode, or when
+    /// the node role is not <see cref="HnmoNodeRole.Active"/> (<c>standby</c>/<c>draining</c>).
     /// </summary>
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
     /// <param name="isHubLinked">Optional Hub link override.</param>
     /// <param name="hostMode">Optional host mode override; defaults to <see cref="HostMode"/>.</param>
-    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in shared host or S6 background mode.</returns>
+    /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in shared host, S6 background, or non-active role mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
         string? season = null,
@@ -160,6 +226,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return false;
         }
 
+        if (!CanStartGameListenersForCurrentRole(settings))
+        {
+            return false;
+        }
+
+        return IsCurrentSeasonAdmitted(settings, season, isHubLinked);
+    }
+
+    private static bool IsCurrentSeasonAdmitted(
+        HNMO.Interfaces.HostSettings? settings = null,
+        string? season = null,
+        bool? isHubLinked = null)
+    {
         var settingsPath = HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
         var live = settings ?? HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
         bool linked;
@@ -336,7 +415,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             resolver.Configure(_systemConfiguration.IpResolver, _systemConfiguration.IpResolverParameter);
         }
 
-        if (HnmoSeasonInstance.IsSecondary && !ShouldStartGameServersForCurrentSeason())
+        if (HnmoSeasonInstance.IsSecondary && HostMode != HnmoHostMode.Shared && !IsCurrentSeasonAdmitted())
         {
             throw new StartupCancelledException(
                 $"Season '{HnmoSeasonInstance.Current}' is not admitted to run under the current host settings and HNMO Hub link status.");
@@ -344,7 +423,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (autoStart)
         {
-            await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            if (CanStartGameListenersForCurrentRole())
+            {
+                await Task.WhenAll(this._servers.OfType<IConnectServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
+            }
+            else
+            {
+                this._logger.Information("Node role is {Role}; keeping ConnectServer listeners closed.", ResolveCurrentNodeRole());
+            }
+
             if (ShouldStartGameServersForCurrentSeason())
             {
                 await Task.WhenAll(this._servers.OfType<ChatServer>().Select(c => c.StartAsync().AsTask())).ConfigureAwait(false);
@@ -917,6 +1004,49 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var builder = WebApplication.CreateBuilder(args);
 
+        if (!args.Contains("-demo"))
+        {
+            // Configure DataProtection key store BEFORE AddAdminPanel reads DataProtectionKeyStoreRegistry.Current,
+            // covering AllInOne, Realm, and Shared host modes (not only SkipWorld).
+            var dpHostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
+            var baseConn = PersistenceContextProvider.ResolveConnectionString();
+            var hostSetsPoolSize = ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>();
+            ConfigureDataProtectionKeyStoreIfEnabled(
+                baseConn,
+                hostSetsPoolSize,
+                dpHostSettings,
+                Environment.GetEnvironmentVariable(DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar));
+
+            if (!string.IsNullOrWhiteSpace(baseConn))
+            {
+                var leaseStore = new PostgresHostLeaseStore(ConnectionConfigurator.SharedDatabaseConnectionString(baseConn, hostSetsPoolSize));
+                var enforceInitialLease = dpHostSettings?.IsExternalDatabase == true
+                    || string.Equals(Environment.GetEnvironmentVariable("HNMO_HA_LEASE"), "1", StringComparison.Ordinal)
+                    || (dpHostSettings is not null && dpHostSettings.ParsedNodeRole != HnmoNodeRole.Active);
+                builder.Services.AddSingleton(sp => new HostLeaseHostedService(
+                    leaseStore,
+                    () => (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? dpHostSettings)?.ResolveNodeId() ?? Environment.MachineName,
+                    () => HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.ParsedNodeRole ?? dpHostSettings?.ParsedNodeRole ?? HnmoNodeRole.Active,
+                    async _ =>
+                    {
+                        await sp.GetRequiredService<ConnectServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
+                        await sp.GetRequiredService<ChatServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
+                        await sp.GetRequiredService<GameServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
+                    },
+                    async ct =>
+                    {
+                        await sp.GetRequiredService<GameServerContainer>().StopAsync(ct).ConfigureAwait(false);
+                        await sp.GetRequiredService<ChatServerContainer>().StopAsync(ct).ConfigureAwait(false);
+                        await sp.GetRequiredService<ConnectServerContainer>().StopAsync(ct).ConfigureAwait(false);
+                    },
+                    sp.GetRequiredService<ILogger<HostLeaseHostedService>>(),
+                    enforceInitialAcquire: enforceInitialLease,
+                    onRoleChanged: role => AuthoritativeNodeRole = role));
+                builder.Services.AddSingleton<IHostLeaseCoordinator>(sp => sp.GetRequiredService<HostLeaseHostedService>());
+                builder.Services.AddHostedService(sp => sp.GetRequiredService<HostLeaseHostedService>());
+            }
+        }
+
         this.AddLoggingAndTelemetry(builder);
         if (addAdminPanel)
         {
@@ -1025,6 +1155,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         this.AddActorControlEndpoint(builder.Services);
 
         var host = builder.Build();
+        this._hostLeaseService = host.Services.GetService<HostLeaseHostedService>();
 
         // The bot is listed with the other servers, e.g. in the admin panel.
         this._servers.Add(host.Services.GetRequiredService<DiscordIntegration>());
@@ -1492,6 +1623,10 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
             await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
             await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
+            if (this._hostLeaseService is { } hostLease)
+            {
+                await hostLease.AcquireOnStartupAsync(CancellationToken.None).ConfigureAwait(false);
+            }
         }
 
         await this.ReadSystemConfigurationAsync(contextProvider).ConfigureAwait(false);
@@ -1711,14 +1846,6 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
-                var dpHostSettings = HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory));
-                if (DataProtectionKeyStoreRegistry.ShouldStoreKeysInDatabase(
-                        dpHostSettings?.DatabaseMode,
-                        Environment.GetEnvironmentVariable(DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar)))
-                {
-                    DataProtectionKeyStoreRegistry.Configure(
-                        new PostgresDataProtectionKeyStore(ConnectionConfigurator.SharedDatabaseConnectionString(sharedConn, hostSetsPoolSize: false)));
-                }
             }
 
             return contextProvider;
@@ -1810,19 +1937,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
         }
 
-        var configLockConn = PersistenceContextProvider.ResolveConnectionString();
-        if (!string.IsNullOrWhiteSpace(configLockConn))
+        if (await this.DetermineAndConfirmMandatoryUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false))
         {
-            await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
-                configLockConn,
-                _ => this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory)).ConfigureAwait(false);
-        }
-        else
-        {
-            await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
+            var configLockConn = PersistenceContextProvider.ResolveConnectionString();
+            if (!string.IsNullOrWhiteSpace(configLockConn))
+            {
+                await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                    configLockConn,
+                    _ => this.ApplyConfirmedMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory)).ConfigureAwait(false);
+            }
+            else
+            {
+                await this.ApplyConfirmedMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
+            }
         }
 
-        if (configLockConn is { Length: > 0 } connString)
+        var sharedSchemaConn = PersistenceContextProvider.ResolveConnectionString();
+        if (sharedSchemaConn is { Length: > 0 } connString)
         {
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
@@ -1832,19 +1963,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     }
 
     /// <summary>
-    /// Applies the pending mandatory configuration updates of an existing database, in the same way as the schema update:
-    /// automatically under the same condition, otherwise after asking the user. The game servers may require their data,
-    /// and the owner might not apply them on the admin panel before the servers are started.
+    /// Checks for pending mandatory configuration updates and completes any interactive console prompt
+    /// BEFORE acquiring the PostgreSQL bootstrap advisory lock, so human input never stalls other nodes.
     /// </summary>
     /// <param name="contextProvider">The context provider of the server.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    /// <exception cref="StartupCancelledException">The user declined the updates.</exception>
-    private async Task ApplyMandatoryConfigurationUpdatesAsync(PersistenceContextProvider contextProvider, ILoggerFactory loggerFactory)
+    /// <returns><see langword="true"/> when mandatory updates exist and are approved to run.</returns>
+    /// <exception cref="StartupCancelledException">The user declined or non-interactive mode refused the updates.</exception>
+    private async Task<bool> DetermineAndConfirmMandatoryUpdatesAsync(PersistenceContextProvider contextProvider, ILoggerFactory loggerFactory)
     {
         if (!await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false))
         {
             // Without data, there is nothing to update; the data initialization installs the updates itself.
-            return;
+            return false;
         }
 
         // The changes are not published: nothing listens to them yet, and the change listener
@@ -1855,7 +1986,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         var updates = await updateService.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
         if (updates.Count == 0)
         {
-            return;
+            return false;
         }
 
         Console.WriteLine("The following mandatory configuration updates need to be applied before the server can be started:");
@@ -1868,20 +1999,44 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (configUpdateDecision == SchemaUpdateDecision.ApplyAutomatically)
         {
             Console.WriteLine("Updating...");
+            return true;
         }
-        else if (configUpdateDecision == SchemaUpdateDecision.RefuseNonInteractive)
+
+        if (configUpdateDecision == SchemaUpdateDecision.RefuseNonInteractive)
         {
             throw new StartupCancelledException(
                 $"Mandatory configuration updates required in non-interactive mode. Set {AutoUpdateSchemaEnvVar}=1 to apply automatically.");
         }
-        else
+
+        Console.WriteLine("Apply updates? (y/n)");
+        var key = Console.ReadLine()?.ToLowerInvariant();
+        if (key != "y")
         {
-            Console.WriteLine("Apply updates? (y/n)");
-            var key = Console.ReadLine()?.ToLowerInvariant();
-            if (key != "y")
-            {
-                throw new StartupCancelledException("Cancelled the configuration update process, can't start the server.");
-            }
+            throw new StartupCancelledException("Cancelled the configuration update process, can't start the server.");
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Re-checks and applies mandatory configuration updates while holding the database bootstrap advisory lock.
+    /// </summary>
+    /// <param name="contextProvider">The context provider of the server.</param>
+    /// <param name="loggerFactory">The logger factory.</param>
+    private async Task ApplyConfirmedMandatoryConfigurationUpdatesAsync(PersistenceContextProvider contextProvider, ILoggerFactory loggerFactory)
+    {
+        if (!await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false))
+        {
+            return;
+        }
+
+        var updateContextProvider = new PersistenceContextProvider(loggerFactory, null);
+        var plugInManager = await CreateUpdatePlugInManagerAsync(updateContextProvider, loggerFactory).ConfigureAwait(false);
+        var updateService = new DataUpdateService(updateContextProvider, plugInManager);
+        var updates = await updateService.DetermineMandatoryUpdatesAsync().ConfigureAwait(false);
+        if (updates.Count == 0)
+        {
+            return;
         }
 
         HNMO.Persistence.Initialization.Updates.TestAccountsCleanup.HostLoginNames = await LoadHostAdminLoginNamesAsync().ConfigureAwait(false);

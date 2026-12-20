@@ -370,7 +370,11 @@ public static class AdminPanelAuthExtensions
                 Environment.GetEnvironmentVariable(DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar))
             && DataProtectionKeyStoreRegistry.Current is { } dpStore)
         {
-            dataProtection.Services.Configure<KeyManagementOptions>(opts => opts.XmlRepository = new SharedDataProtectionXmlRepository(dpStore));
+            services.AddSingleton<Microsoft.Extensions.Options.IConfigureOptions<KeyManagementOptions>>(sp =>
+                new Microsoft.Extensions.Options.ConfigureOptions<KeyManagementOptions>(opts =>
+                    opts.XmlRepository = new SharedDataProtectionXmlRepository(
+                        dpStore,
+                        sp.GetService<ILoggerFactory>()?.CreateLogger(typeof(AdminPanelAuthExtensions)))));
             return new DataProtectionKeyStorageStatus($"postgresql:{DataProtectionKeyStoreRegistry.StoreInDatabaseEnvVar}", null);
         }
 
@@ -429,13 +433,44 @@ public static class AdminPanelAuthExtensions
     }
 
     /// <summary>
+    /// Parses stored DataProtection XML elements, skipping empty or malformed entries so a single corrupted row
+    /// cannot prevent the rest of the key ring from loading.
+    /// </summary>
+    /// <param name="rawElements">Serialized XML strings from storage.</param>
+    /// <param name="logger">Optional logger notified when an entry is skipped.</param>
+    /// <returns>The parsed valid <see cref="System.Xml.Linq.XElement"/> instances.</returns>
+    public static IReadOnlyCollection<System.Xml.Linq.XElement> ParseDataProtectionXmlElements(IEnumerable<string> rawElements, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(rawElements);
+        var elements = new List<System.Xml.Linq.XElement>();
+        foreach (var raw in rawElements)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            try
+            {
+                elements.Add(System.Xml.Linq.XElement.Parse(raw, System.Xml.Linq.LoadOptions.None));
+            }
+            catch (System.Xml.XmlException ex)
+            {
+                logger?.LogWarning(ex, "Skipping malformed DataProtection XML key entry from shared database store.");
+            }
+        }
+
+        return elements;
+    }
+
+    /// <summary>
     /// Thin <see cref="IXmlRepository"/> adapter storing DataProtection keys via <see cref="IDataProtectionKeyStore"/>
     /// so active/standby nodes sharing PostgreSQL share a key ring.
     /// </summary>
-    private sealed class SharedDataProtectionXmlRepository(IDataProtectionKeyStore store) : IXmlRepository
+    private sealed class SharedDataProtectionXmlRepository(IDataProtectionKeyStore store, ILogger? logger = null) : IXmlRepository
     {
         public IReadOnlyCollection<System.Xml.Linq.XElement> GetAllElements()
-            => store.GetAllXmlElements().Select(System.Xml.Linq.XElement.Parse).ToList();
+            => ParseDataProtectionXmlElements(store.GetAllXmlElements(), logger);
 
         public void StoreElement(System.Xml.Linq.XElement element, string friendlyName)
         {

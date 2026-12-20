@@ -34,18 +34,21 @@ public sealed class ConnectServerReaperTests
         settings.SetupGet(s => s.Description).Returns("Test CS");
 
         var server = new ConnectServer(settings.Object, new NullLoggerFactory());
-        server.RegisterGameServer(new ServerInfo(1, "GS1", 0, 100), new IPEndPoint(IPAddress.Loopback, 55901));
-        server.RegisterGameServer(new ServerInfo(2, "GS2", 0, 100), new IPEndPoint(IPAddress.Loopback, 55902));
+        server.Register(new ConnectServerRegisterRequest(1, "GS1", 0, 100, "127.0.0.1", 55901));
+        server.Register(new ConnectServerRegisterRequest(2, "GS2", 0, 100, "127.0.0.1", 55902));
+        // Local in-process AllInOne registration must never be expired by the remote lease reaper.
+        server.RegisterGameServer(new ServerInfo(3, "LocalGS", 0, 100), new IPEndPoint(IPAddress.Loopback, 55903));
 
         // First sweep right away removes nothing.
         var noneRemoved = ConnectServerContainer.ReapStaleGameServers([server], TimeSpan.FromSeconds(30), DateTime.UtcNow);
         Assert.That(noneRemoved, Is.EqualTo(0));
 
-        // Sweep far in the future expires both entries.
+        // Sweep far in the future expires both remote entries and keeps the local entry.
         var removed = ConnectServerContainer.ReapStaleGameServers([server], TimeSpan.FromSeconds(30), DateTime.UtcNow.AddMinutes(5));
         Assert.That(removed, Is.EqualTo(2));
+        Assert.That(server.RegisteredGameServers.Select(s => s.ServerId), Is.EqualTo(new ushort[] { 3 }));
 
-        // Calling again with no registrations left removes 0.
+        // Calling again with no remote registrations left removes 0.
         Assert.That(ConnectServerContainer.ReapStaleGameServers([server], TimeSpan.FromSeconds(30), DateTime.UtcNow.AddMinutes(10)), Is.EqualTo(0));
     }
 }

@@ -30,6 +30,36 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
         );
         """;
 
+    /// <summary>
+    /// Ensures a placeholder row exists before <c>SELECT ... FOR UPDATE</c> so concurrent initial acquisitions
+    /// under PostgreSQL <c>READ COMMITTED</c> serialize cleanly on the row lock instead of racing.
+    /// </summary>
+    internal const string EnsureSeedRowSql = """
+        INSERT INTO hnmo.host_lease (role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status)
+        VALUES (@roleKey, '', 0, to_timestamp(0), to_timestamp(0), 'released')
+        ON CONFLICT (role_key) DO NOTHING;
+        """;
+
+    /// <summary>Locks the lease row and reads PostgreSQL's authoritative <c>clock_timestamp()</c>.</summary>
+    internal const string SelectForUpdateSql = """
+        SELECT role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status, clock_timestamp()
+        FROM hnmo.host_lease
+        WHERE role_key = @roleKey
+        FOR UPDATE;
+        """;
+
+    /// <summary>Updates the locked lease row using PostgreSQL's <c>clock_timestamp()</c>.</summary>
+    internal const string UpdateLeaseWithDbClockSql = """
+        UPDATE hnmo.host_lease
+        SET holder_node_id = @holderNodeId,
+            fence_epoch = @fenceEpoch,
+            heartbeat_utc = clock_timestamp(),
+            lease_until_utc = clock_timestamp() + make_interval(secs => @ttlSeconds),
+            status = @status
+        WHERE role_key = @roleKey
+        RETURNING role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status;
+        """;
+
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private volatile bool _tableReady;
 
@@ -77,32 +107,23 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
     /// <inheritdoc />
     public async Task<HostLeaseDecision> TryRenewAsync(string roleKey, string nodeId, long expectedEpoch, TimeSpan ttl, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return new HostLeaseDecision(false, null, "invalid_node_id");
+        }
+
+        _ = nowUtc;
         await using var conn = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        var existing = await ReadForUpdateAsync(conn, tx, roleKey, cancellationToken).ConfigureAwait(false);
-        if (existing is null)
+        var (existing, dbNowUtc) = await ReadForUpdateAsync(conn, tx, roleKey, cancellationToken).ConfigureAwait(false);
+        if (HostLeaseRules.EvaluateRenewal(existing, nodeId, expectedEpoch, dbNowUtc) is { } reason)
         {
-            return new HostLeaseDecision(false, null, "lease_missing");
+            return new HostLeaseDecision(false, existing, reason);
         }
 
-        if (!string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal))
-        {
-            return new HostLeaseDecision(false, existing, "held_by_other");
-        }
-
-        if (existing.FenceEpoch != expectedEpoch)
-        {
-            return new HostLeaseDecision(false, existing, "epoch_mismatch");
-        }
-
-        var updated = existing with
-        {
-            HeartbeatUtc = nowUtc,
-            LeaseUntilUtc = nowUtc + ttl,
-            Status = "active",
-        };
-        await UpsertAsync(conn, tx, updated, cancellationToken).ConfigureAwait(false);
+        var updated = await UpdateWithDbClockAsync(conn, tx, roleKey, nodeId, existing!.FenceEpoch, ttl, "active", cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new HostLeaseDecision(true, updated, "renewed");
     }
@@ -150,42 +171,57 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
             new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(4), DateTimeKind.Utc)),
             reader.GetString(5));
 
-    private static async Task<HostLeaseRecord?> ReadForUpdateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string roleKey, CancellationToken cancellationToken)
+    private static async Task EnsureSeedRowAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string roleKey, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            SELECT role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status
-            FROM hnmo.host_lease
-            WHERE role_key = @roleKey
-            FOR UPDATE;
-            """;
+        cmd.CommandText = EnsureSeedRowSql;
         cmd.Parameters.AddWithValue("roleKey", roleKey);
-        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
-        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadLease(reader) : null;
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task UpsertAsync(NpgsqlConnection conn, NpgsqlTransaction tx, HostLeaseRecord lease, CancellationToken cancellationToken)
+    private static async Task<(HostLeaseRecord? Lease, DateTimeOffset DbNowUtc)> ReadForUpdateAsync(NpgsqlConnection conn, NpgsqlTransaction tx, string roleKey, CancellationToken cancellationToken)
     {
         await using var cmd = conn.CreateCommand();
         cmd.Transaction = tx;
-        cmd.CommandText = """
-            INSERT INTO hnmo.host_lease (role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status)
-            VALUES (@roleKey, @holderNodeId, @fenceEpoch, @heartbeatUtc, @leaseUntilUtc, @status)
-            ON CONFLICT (role_key) DO UPDATE SET
-                holder_node_id = EXCLUDED.holder_node_id,
-                fence_epoch = EXCLUDED.fence_epoch,
-                heartbeat_utc = EXCLUDED.heartbeat_utc,
-                lease_until_utc = EXCLUDED.lease_until_utc,
-                status = EXCLUDED.status;
-            """;
-        cmd.Parameters.AddWithValue("roleKey", lease.RoleKey);
-        cmd.Parameters.AddWithValue("holderNodeId", lease.HolderNodeId);
-        cmd.Parameters.AddWithValue("fenceEpoch", lease.FenceEpoch);
-        cmd.Parameters.AddWithValue("heartbeatUtc", lease.HeartbeatUtc.UtcDateTime);
-        cmd.Parameters.AddWithValue("leaseUntilUtc", lease.LeaseUntilUtc.UtcDateTime);
-        cmd.Parameters.AddWithValue("status", lease.Status);
-        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        cmd.CommandText = SelectForUpdateSql;
+        cmd.Parameters.AddWithValue("roleKey", roleKey);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var lease = ReadLease(reader);
+            var dbNowUtc = new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(6), DateTimeKind.Utc));
+            return (lease, dbNowUtc);
+        }
+
+        return (null, DateTimeOffset.UtcNow);
+    }
+
+    private static async Task<HostLeaseRecord> UpdateWithDbClockAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string roleKey,
+        string holderNodeId,
+        long fenceEpoch,
+        TimeSpan ttl,
+        string status,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = UpdateLeaseWithDbClockSql;
+        cmd.Parameters.AddWithValue("roleKey", roleKey);
+        cmd.Parameters.AddWithValue("holderNodeId", holderNodeId);
+        cmd.Parameters.AddWithValue("fenceEpoch", fenceEpoch);
+        cmd.Parameters.AddWithValue("ttlSeconds", ttl.TotalSeconds);
+        cmd.Parameters.AddWithValue("status", status);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        if (!await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            throw new InvalidOperationException($"Host lease row '{roleKey}' disappeared during update.");
+        }
+
+        return ReadLease(reader);
     }
 
     private async Task<HostLeaseDecision> AcquireOrPromoteAsync(
@@ -196,31 +232,27 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
         bool incrementEpochOnSameHolder,
         CancellationToken cancellationToken)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return new HostLeaseDecision(false, null, "invalid_node_id");
+        }
+
+        _ = nowUtc;
         await using var conn = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
 
-        var existing = await ReadForUpdateAsync(conn, tx, roleKey, cancellationToken).ConfigureAwait(false);
-        if (!HostLeaseRules.CanAcquireOrRenew(existing, nodeId, nowUtc))
+        await EnsureSeedRowAsync(conn, tx, roleKey, cancellationToken).ConfigureAwait(false);
+        var (existing, dbNowUtc) = await ReadForUpdateAsync(conn, tx, roleKey, cancellationToken).ConfigureAwait(false);
+        if (!HostLeaseRules.CanAcquireOrRenew(existing, nodeId, dbNowUtc))
         {
             return new HostLeaseDecision(false, existing, "held_by_other");
         }
 
-        var sameHolder = existing is not null && string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal);
-        var nextEpoch = existing is null
-            ? 1
-            : sameHolder && !incrementEpochOnSameHolder
-                ? existing.FenceEpoch
-                : existing.FenceEpoch + 1;
-        var updated = new HostLeaseRecord(
-            roleKey,
-            nodeId,
-            nextEpoch,
-            nowUtc,
-            nowUtc + ttl,
-            "active");
-        await UpsertAsync(conn, tx, updated, cancellationToken).ConfigureAwait(false);
+        var (nextEpoch, reason) = HostLeaseRules.ComputeNextEpochAndReason(existing, nodeId, dbNowUtc, incrementEpochOnSameHolder);
+        var updated = await UpdateWithDbClockAsync(conn, tx, roleKey, nodeId, nextEpoch, ttl, "active", cancellationToken).ConfigureAwait(false);
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
-        return new HostLeaseDecision(true, updated, incrementEpochOnSameHolder ? "promoted" : sameHolder ? "renewed" : "acquired");
+        return new HostLeaseDecision(true, updated, reason);
     }
 
     private async Task<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)

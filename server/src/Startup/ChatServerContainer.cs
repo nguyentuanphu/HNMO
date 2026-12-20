@@ -43,7 +43,7 @@ public class ChatServerContainer : ServerContainerBase
     {
         if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
         {
-            this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
+            this._logger.LogInformation("Season 6.3 is turned off or node is not active (standby/draining); keeping chat server closed.");
             return;
         }
 

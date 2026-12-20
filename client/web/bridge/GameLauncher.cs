@@ -286,6 +286,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static bool CanStartGameListeners(LauncherOptions options, HostSettings? live = null)
         => HostLeaseRules.CanStartGameListeners(ResolveNodeRole(options, live));
 
+    internal static DetailedLifecycleOutcome BuildNonActiveRoleOutcome(HnmoNodeRole role)
+    {
+        var roleName = role.ToString().ToLowerInvariant();
+        return DetailedLifecycleOutcome.Failure(
+            StatusCodes.Status409Conflict,
+            "nodeNotActive",
+            $"Cannot start game servers while node role is '{roleName}'. Promote this node to 'active' first.",
+            $"Không thể khởi động máy chủ khi vai trò nút là '{roleName}'. Hãy nâng cấp nút này lên 'active' trước.");
+    }
+
     internal static (int StatusCode, string Status, string Role, bool Database) EvaluatePublicReadiness(
         HnmoNodeRole role,
         bool databaseReachable,
@@ -577,6 +587,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             DatabaseSslMode = options.DatabaseSslMode,
             DatabaseRootCertPath = options.DatabaseRootCertPath,
             SharedHostDatabaseName = options.SharedHostDatabaseName,
+            NodeId = options.NodeId,
+            NodeRole = options.NodeRole,
+            FailoverUrls = options.FailoverUrls is { Count: > 0 } ? [.. options.FailoverUrls] : [],
+            StandaloneSharedHostMode = options.StandaloneSharedHostMode,
+            GameAddress = options.GameAddress,
+            GameAddressRefreshSeconds = options.GameAddressRefreshSeconds,
+            OpenBrowserUrl = options.OpenBrowserUrl ?? "http://localhost:8080/",
             SeasonSixEnabled = options.SeasonSixEnabled,
             SeasonNineEnabled = options.SeasonNineEnabled,
             ArenaEnabled = options.ArenaEnabled,
@@ -1531,6 +1548,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var settings = this.EffectiveHostSettings();
+            if (!CanStartGameListeners(options, settings))
+            {
+                var nonActive = BuildNonActiveRoleOutcome(ResolveNodeRole(options, settings));
+                this.LastError = nonActive.Error;
+                logger.LogWarning("Refused restart for realm {Season}: {Reason}", normalized, nonActive.MessageEn);
+                return nonActive;
+            }
+
             var decision = this.CreateAdmissionService().EvaluateStart(settings, normalized, this.RunningRealmsSnapshot());
             if (!decision.Allowed)
             {
@@ -1710,6 +1735,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var settings = this.EffectiveHostSettings();
+            if (!CanStartGameListeners(options, settings))
+            {
+                var nonActive = BuildNonActiveRoleOutcome(ResolveNodeRole(options, settings));
+                this.LastError = nonActive.Error;
+                logger.LogWarning("Refused start for realm {Season}: {Reason}", normalized, nonActive.MessageEn);
+                return nonActive;
+            }
+
             var running = this.RunningRealmsSnapshot();
             var decision = this.CreateAdmissionService().EvaluateStart(settings, normalized, running);
             if (!decision.Allowed)
@@ -1982,6 +2015,21 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             if (needStartS6 || toStart.Count > 0)
             {
+                if (!CanStartGameListeners(options, settings))
+                {
+                    var nonActive = BuildNonActiveRoleOutcome(ResolveNodeRole(options, settings));
+                    this.LastError = nonActive.Error;
+                    logger.LogWarning("Skipping realm start during sync because node role is not active: {Reason}", nonActive.MessageEn);
+                    return new RealmActionOutcome(
+                        false,
+                        nonActive.HttpStatusCode,
+                        nonActive.MessageKey ?? "nodeNotActive",
+                        nonActive.MessageEn ?? nonActive.Error!,
+                        nonActive.MessageVi ?? nonActive.Error!,
+                        Started: 0,
+                        Stopped: stopped);
+                }
+
                 if (this.CheckStartBlockedLifecycleFailure() is { } blockedFailure)
                 {
                     this.LastError = blockedFailure.Error;
@@ -2165,10 +2213,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var psql = this.PostgresTool("psql");
         var dbHost = ResolveDatabaseHost(options);
         var dbUser = ResolveDatabaseUser(options);
-        var databases = await DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, dbHost, dbUser).ConfigureAwait(false);
+        var databases = await DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
         foreach (var db in databases)
         {
-            await DatabaseRestoreCoordinator.RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken, dbHost, dbUser).ConfigureAwait(false);
+            await DatabaseRestoreCoordinator.RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
         }
     }
 
@@ -2351,6 +2399,17 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Error: new InstallIdChoiceRequiredException().Message);
             }
 
+            var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
+            if (hasDatabaseSql && IsExternalDatabase(options))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "externalDatabaseRestoreRequiresExternalTool",
+                    "Automatic destructive database restore is disabled when DatabaseMode is 'external'. Use your PostgreSQL provider's PITR or restore tools instead. / Khôi phục cơ sở dữ liệu tự động bị tắt khi dùng PostgreSQL ngoài; hãy dùng công cụ khôi phục hoặc PITR của nhà cung cấp PostgreSQL.");
+            }
+
             var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
             if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
             {
@@ -2365,17 +2424,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var err = $"Cannot restore because stopping the server failed ({stopReport.Error}). / Không thể khôi phục vì tắt máy chủ thất bại ({stopReport.Error}).";
                 logger.LogError("Aborted backup restore of {File}: database stop failed ({Error}).", fileName, stopReport.Error);
                 return new RestoreExecutionOutcome(false, false, StatusCodes.Status409Conflict, "restoreStopFailed", err);
-            }
-
-            var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
-            if (hasDatabaseSql && IsExternalDatabase(options))
-            {
-                return new RestoreExecutionOutcome(
-                    false,
-                    false,
-                    StatusCodes.Status409Conflict,
-                    "externalDatabaseRestoreRequiresExternalTool",
-                    "Automatic destructive database restore is disabled when DatabaseMode is 'external'. Use your PostgreSQL provider's PITR or restore tools instead. / Khôi phục cơ sở dữ liệu tự động bị tắt khi dùng PostgreSQL ngoài; hãy dùng công cụ khôi phục hoặc PITR của nhà cung cấp PostgreSQL.");
             }
 
             var dbRestored = await DatabaseRestoreCoordinator.ExecuteBackupRestoreAfterStopAsync(
@@ -2395,7 +2443,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 CancellationToken.None,
                 allowMissingRealms: allowMissingRealms,
                 databaseHost: ResolveDatabaseHost(options),
-                databaseUsername: ResolveDatabaseUser(options)).ConfigureAwait(false);
+                databaseUsername: ResolveDatabaseUser(options),
+                sslMode: options.DatabaseSslMode,
+                rootCertPath: options.DatabaseRootCertPath).ConfigureAwait(false);
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }
@@ -2472,28 +2522,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     "This incomplete snapshot has no in-progress manifest (no live data was changed). Roll back is refused; discard this snapshot instead. / Bản chụp này chưa hoàn tất trước khi dữ liệu gốc thay đổi (dữ liệu hiện tại vẫn nguyên vẹn). Không thể hoàn tác; hãy bỏ bản chụp này.");
             }
 
-            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
-            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
-            {
-                return new RestoreExecutionOutcome(
-                    false,
-                    false,
-                    StatusCodes.Status409Conflict,
-                    "restoreRealmsStillRunning",
-                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
-            }
-
-            if (!stopReport.DatabaseStoppedOk)
-            {
-                return new RestoreExecutionOutcome(
-                    false,
-                    false,
-                    StatusCodes.Status409Conflict,
-                    "restoreStopFailed",
-                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
-            }
-
-            Volatile.Write(ref this._activeRestoreRunId, snapshotId);
             var dbFiles = new List<(string Db, string File)>();
             foreach (var sub in new[] { Path.Combine(runDir, "db"), runDir })
             {
@@ -2524,19 +2552,54 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
+            if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0) && IsExternalDatabase(options))
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "externalDatabaseRestoreRequiresExternalTool",
+                    "Automatic destructive database rollback is disabled when DatabaseMode is 'external'. Use your PostgreSQL provider's PITR or restore tools instead. / Hoàn tác cơ sở dữ liệu tự động bị tắt khi dùng PostgreSQL ngoài; hãy dùng công cụ khôi phục hoặc PITR của nhà cung cấp PostgreSQL.");
+            }
+
+            var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+            if (!stopReport.AllRealmsExited || this.AnyRealmProcessRunning())
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreRealmsStillRunning",
+                    stopReport.Error ?? "Cannot roll back snapshot while a realm is running. / Không thể hoàn tác khi cụm máy chủ đang chạy.");
+            }
+
+            if (!stopReport.DatabaseStoppedOk)
+            {
+                return new RestoreExecutionOutcome(
+                    false,
+                    false,
+                    StatusCodes.Status409Conflict,
+                    "restoreStopFailed",
+                    $"Cannot roll back snapshot because stopping the server failed ({stopReport.Error}). / Không thể hoàn tác vì tắt máy chủ thất bại ({stopReport.Error}).");
+            }
+
+            Volatile.Write(ref this._activeRestoreRunId, snapshotId);
+
             var dbRestored = false;
             if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0))
             {
                 await this.EnsureDatabaseRunningUnlockedAsync(CancellationToken.None).ConfigureAwait(false);
                 var psql = this.PostgresTool("psql");
+                var dbHost = ResolveDatabaseHost(options);
+                var dbUser = ResolveDatabaseUser(options);
                 foreach (var created in newlyCreatedDbs)
                 {
-                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, created, CancellationToken.None).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, created, CancellationToken.None, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
                 }
 
                 foreach (var (db, file) in dbFiles)
                 {
-                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, file, CancellationToken.None).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, file, CancellationToken.None, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
                     dbRestored = true;
                 }
             }
@@ -2625,7 +2688,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     foreach (var db in toSnapshot)
                     {
                         var snapPath = Path.Combine(dbSnapDir, $"{db}.sql.gz");
-                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger), ResolveDatabaseHost(options), ResolveDatabaseUser(options)).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger), ResolveDatabaseHost(options), ResolveDatabaseUser(options), options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -2973,6 +3036,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var liveSettings = this.EffectiveHostSettings();
+            if (!CanStartGameListeners(options, liveSettings))
+            {
+                var nonActive = BuildNonActiveRoleOutcome(ResolveNodeRole(options, liveSettings));
+                this.LastError = nonActive.Error;
+                logger.LogWarning("Refused starting servers: {Reason}", nonActive.MessageEn);
+                return nonActive;
+            }
+
             var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
             if (bootPlan.PermittedSeasons.Count == 0)
             {
@@ -3115,6 +3186,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var liveSettings = this.EffectiveHostSettings();
+            if (!CanStartGameListeners(options, liveSettings))
+            {
+                var nonActive = BuildNonActiveRoleOutcome(ResolveNodeRole(options, liveSettings));
+                this.LastError = nonActive.Error;
+                logger.LogWarning("Refused restarting servers: {Reason}", nonActive.MessageEn);
+                return nonActive;
+            }
+
             var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
             if (bootPlan.PermittedSeasons.Count == 0)
             {
@@ -4083,6 +4162,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
             progress.SetPhase(LaunchPhase.Preparing, "Preparing");
             var liveSettings = this.EffectiveHostSettings();
+            if (!CanStartGameListeners(options, liveSettings))
+            {
+                var role = ResolveNodeRole(options, liveSettings);
+                var nonActive = BuildNonActiveRoleOutcome(role);
+                this._downReason = role == HnmoNodeRole.Draining ? "draining" : "standby";
+                this.LastError = nonActive.Error;
+                this._lastPrimaryError = nonActive.Error;
+                this._stage = (int)StartupStage.Idle;
+                logger.LogWarning("Skipping launch because node role is '{Role}'.", role);
+                return nonActive;
+            }
+
             var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
             if (bootPlan.PermittedSeasons.Count == 0)
             {
@@ -4620,7 +4711,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         try
         {
             var psql = this.PostgresTool("psql");
-            var shown = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken).ConfigureAwait(false);
+            var shown = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken, ResolveDatabaseHost(options), ResolveDatabaseUser(options), options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
             return int.TryParse(shown.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -4679,10 +4770,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             try
             {
                 var psql = this.PostgresTool("psql");
-                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken).ConfigureAwait(false);
+                var dbHost = ResolveDatabaseHost(options);
+                var dbUser = ResolveDatabaseUser(options);
+                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
                 if (found.Trim() != "1")
                 {
-                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken).ConfigureAwait(false);
+                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
                     logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
                 }
 
@@ -5763,8 +5856,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         lifetime.StopApplication();
     }
 
-    private static Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken) =>
-        DatabaseRestoreCoordinator.RunPsqlAsync(psqlPath, port, password, database, args, cancellationToken);
+    private static Task<string> RunPsqlAsync(string psqlPath, int port, string password, string database, string[] args, CancellationToken cancellationToken, string host = "127.0.0.1", string username = "postgres", string? sslMode = null, string? rootCertPath = null) =>
+        DatabaseRestoreCoordinator.RunPsqlAsync(psqlPath, port, password, database, args, cancellationToken, host, username, sslMode, rootCertPath);
 
     private static async Task RunAsync(string program, string[] arguments, CancellationToken cancellationToken, bool killProcessTreeOnCancel = true)
     {
@@ -6099,6 +6192,44 @@ internal sealed class ControlOperationState(string operationId, string action, s
                 this._messageKey,
                 this._messageEn,
                 this._messageVi);
+        }
+    }
+}
+
+/// <summary>
+/// Thread-safe, single-flight short-TTL cache protecting <c>GET /health/ready</c>
+/// from flooding PostgreSQL with unauthenticated TCP connect probes.
+/// </summary>
+internal sealed class PublicReadinessCache(TimeSpan ttl)
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private (DateTimeOffset ExpiresUtc, (int StatusCode, string Status, string Role, bool Database) Value)? _entry;
+
+    public async Task<(int StatusCode, string Status, string Role, bool Database)> GetOrRefreshAsync(
+        Func<CancellationToken, Task<(int StatusCode, string Status, string Role, bool Database)>> probeAsync,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (this._entry is { } cached && nowUtc < cached.ExpiresUtc)
+        {
+            return cached.Value;
+        }
+
+        await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this._entry is { } refreshed && nowUtc < refreshed.ExpiresUtc)
+            {
+                return refreshed.Value;
+            }
+
+            var value = await probeAsync(cancellationToken).ConfigureAwait(false);
+            this._entry = (nowUtc + ttl, value);
+            return value;
+        }
+        finally
+        {
+            this._gate.Release();
         }
     }
 }

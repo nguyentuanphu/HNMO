@@ -183,6 +183,134 @@ public static class HostLeaseRules
     /// <param name="role">Current node role.</param>
     /// <returns><see langword="true"/> if listeners may start.</returns>
     public static bool CanStartGameListeners(HnmoNodeRole role) => role == HnmoNodeRole.Active;
+
+    /// <summary>
+    /// Validates whether <paramref name="existing"/> may be renewed by <paramref name="nodeId"/> at <paramref name="expectedEpoch"/>
+    /// and <paramref name="nowUtc"/>. Returns a machine-readable failure reason, or <see langword="null"/> when renewal is allowed.
+    /// </summary>
+    /// <param name="existing">Existing lease record, or <see langword="null"/>.</param>
+    /// <param name="nodeId">Caller node identifier.</param>
+    /// <param name="expectedEpoch">Expected fencing epoch.</param>
+    /// <param name="nowUtc">Authoritative current UTC timestamp.</param>
+    /// <returns>Failure reason code, or <see langword="null"/> if valid.</returns>
+    public static string? EvaluateRenewal(HostLeaseRecord? existing, string nodeId, long expectedEpoch, DateTimeOffset nowUtc)
+    {
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return "invalid_node_id";
+        }
+
+        if (existing is null)
+        {
+            return "lease_missing";
+        }
+
+        if (!string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal))
+        {
+            return "held_by_other";
+        }
+
+        if (existing.FenceEpoch != expectedEpoch)
+        {
+            return "epoch_mismatch";
+        }
+
+        if (string.Equals(existing.Status, "released", StringComparison.OrdinalIgnoreCase))
+        {
+            return "lease_released";
+        }
+
+        if (existing.LeaseUntilUtc <= nowUtc)
+        {
+            return "lease_expired";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Computes the next fencing epoch and decision reason for an acquisition or promotion that has already passed
+    /// <see cref="CanAcquireOrRenew"/>. Always increments the epoch when re-acquiring a released, expired, or draining lease,
+    /// even if the same node held it previously.
+    /// </summary>
+    /// <param name="existing">Existing lease record, or <see langword="null"/>.</param>
+    /// <param name="nodeId">Caller node identifier.</param>
+    /// <param name="nowUtc">Authoritative current UTC timestamp.</param>
+    /// <param name="incrementEpochOnSameHolder">Whether to increment the epoch even on live same-holder renewal (promotion).</param>
+    /// <returns>The next fencing epoch and machine-readable reason code.</returns>
+    public static (long NextEpoch, string Reason) ComputeNextEpochAndReason(
+        HostLeaseRecord? existing,
+        string nodeId,
+        DateTimeOffset nowUtc,
+        bool incrementEpochOnSameHolder)
+    {
+        var sameHolder = existing is not null && string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal);
+        var sameLiveActiveHolder = sameHolder
+            && !IsLeaseExpired(existing, nowUtc)
+            && !string.Equals(existing!.Status, "draining", StringComparison.OrdinalIgnoreCase);
+        var nextEpoch = existing is null
+            ? 1
+            : sameLiveActiveHolder && !incrementEpochOnSameHolder
+                ? existing.FenceEpoch
+                : existing.FenceEpoch + 1;
+        var reason = incrementEpochOnSameHolder
+            ? "promoted"
+            : sameLiveActiveHolder
+                ? "renewed"
+                : "acquired";
+        return (nextEpoch, reason);
+    }
+}
+
+/// <summary>
+/// Runtime status snapshot returned by <see cref="IHostLeaseCoordinator"/>.
+/// </summary>
+/// <param name="NodeId">Node identifier.</param>
+/// <param name="Role">Effective current operational role.</param>
+/// <param name="LeaseHeld">Whether this node currently holds an active lease.</param>
+/// <param name="FenceEpoch">Current fencing epoch held by this node, if any.</param>
+/// <param name="Lease">Latest observed lease record, if any.</param>
+/// <param name="Reason">Short machine-readable status/failure reason.</param>
+public sealed record HostLeaseStatusSnapshot(
+    string NodeId,
+    HnmoNodeRole Role,
+    bool LeaseHeld,
+    long? FenceEpoch,
+    HostLeaseRecord? Lease,
+    string Reason);
+
+/// <summary>
+/// Result of a promote or demote request executed by <see cref="IHostLeaseCoordinator"/>.
+/// </summary>
+/// <param name="Ok">Whether the transition succeeded.</param>
+/// <param name="StatusCode">HTTP status code representing the result (e.g. 200 or 409).</param>
+/// <param name="Reason">Short machine-readable reason code.</param>
+/// <param name="Status">Updated lease status snapshot.</param>
+public sealed record HostLeaseActionResult(
+    bool Ok,
+    int StatusCode,
+    string Reason,
+    HostLeaseStatusSnapshot Status);
+
+/// <summary>
+/// Coordinates active/standby PostgreSQL lease acquisition, renewal, promotion, demotion, and listener lifecycle.
+/// </summary>
+public interface IHostLeaseCoordinator
+{
+    /// <summary>Returns the current lease and role snapshot for this host process.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The status snapshot.</returns>
+    Task<HostLeaseStatusSnapshot> GetStatusAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Atomically promotes this node via the lease store and starts listeners when granted.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Outcome with HTTP status code (<c>409</c> when held by another node).</returns>
+    Task<HostLeaseActionResult> PromoteAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Drains, stops listeners, and releases this node's active lease.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Outcome with HTTP status code.</returns>
+    Task<HostLeaseActionResult> DemoteAsync(CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -209,24 +337,16 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
     /// <inheritdoc />
     public Task<HostLeaseDecision> TryRenewAsync(string roleKey, string nodeId, long expectedEpoch, TimeSpan ttl, DateTimeOffset nowUtc, CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
         lock (this._lock)
         {
-            if (!this._leases.TryGetValue(roleKey, out var existing))
+            this._leases.TryGetValue(roleKey, out var existing);
+            if (HostLeaseRules.EvaluateRenewal(existing, nodeId, expectedEpoch, nowUtc) is { } reason)
             {
-                return Task.FromResult(new HostLeaseDecision(false, null, "lease_missing"));
+                return Task.FromResult(new HostLeaseDecision(false, existing, reason));
             }
 
-            if (!string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal))
-            {
-                return Task.FromResult(new HostLeaseDecision(false, existing, "held_by_other"));
-            }
-
-            if (existing.FenceEpoch != expectedEpoch)
-            {
-                return Task.FromResult(new HostLeaseDecision(false, existing, "epoch_mismatch"));
-            }
-
-            var updated = existing with
+            var updated = existing! with
             {
                 HeartbeatUtc = nowUtc,
                 LeaseUntilUtc = nowUtc + ttl,
@@ -279,6 +399,12 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
 
     private HostLeaseDecision AcquireOrPromote(string roleKey, string nodeId, TimeSpan ttl, DateTimeOffset nowUtc, bool incrementEpochOnSameHolder)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(ttl, TimeSpan.Zero);
+        if (string.IsNullOrWhiteSpace(nodeId))
+        {
+            return new HostLeaseDecision(false, null, "invalid_node_id");
+        }
+
         lock (this._lock)
         {
             this._leases.TryGetValue(roleKey, out var existing);
@@ -287,12 +413,7 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
                 return new HostLeaseDecision(false, existing, "held_by_other");
             }
 
-            var sameHolder = existing is not null && string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal);
-            var nextEpoch = existing is null
-                ? 1
-                : sameHolder && !incrementEpochOnSameHolder
-                    ? existing.FenceEpoch
-                    : existing.FenceEpoch + 1;
+            var (nextEpoch, reason) = HostLeaseRules.ComputeNextEpochAndReason(existing, nodeId, nowUtc, incrementEpochOnSameHolder);
             var updated = new HostLeaseRecord(
                 roleKey,
                 nodeId,
@@ -301,7 +422,7 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
                 nowUtc + ttl,
                 "active");
             this._leases[roleKey] = updated;
-            return new HostLeaseDecision(true, updated, incrementEpochOnSameHolder ? "promoted" : sameHolder ? "renewed" : "acquired");
+            return new HostLeaseDecision(true, updated, reason);
         }
     }
 }

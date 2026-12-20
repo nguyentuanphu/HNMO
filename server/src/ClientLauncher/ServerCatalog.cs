@@ -6,6 +6,7 @@ namespace HNMO.ClientLauncher;
 
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
@@ -177,25 +178,26 @@ public sealed class SavedServerEntry
         : $"{this.Host.ToLowerInvariant()}:{this.Port}";
 
     /// <summary>
-    /// Returns candidate HTTP/HTTPS base URLs ordered primary first, followed by deduplicated valid <see cref="FailoverUrls"/>.
+    /// Returns candidate base URLs ordered primary first, followed by deduplicated valid <see cref="FailoverUrls"/>.
+    /// Enforces HTTPS (loopback HTTP only when <paramref name="allowLoopbackHttp"/> is <see langword="true"/>),
+    /// rejects userinfo/query/fragment/non-root paths, and blocks private/link-local/metadata IP addresses.
     /// </summary>
+    /// <param name="allowLoopbackHttp">Whether loopback HTTP/HTTPS origins are permitted.</param>
     /// <returns>Ordered list of trimmed base URLs without trailing slashes.</returns>
-    public IReadOnlyList<string> BuildCandidateBaseUrls()
+    public IReadOnlyList<string> BuildCandidateBaseUrls(bool allowLoopbackHttp = false)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         void TryAdd(string? raw)
         {
-            if (string.IsNullOrWhiteSpace(raw))
+            if (!IsValidFailoverUrl(raw, allowLoopbackHttp))
             {
                 return;
             }
 
-            var trimmed = raw.Trim().TrimEnd('/');
-            if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
-                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
-                && seen.Add(trimmed))
+            var trimmed = raw!.Trim().TrimEnd('/');
+            if (seen.Add(trimmed))
             {
                 result.Add(trimmed);
             }
@@ -211,6 +213,108 @@ public sealed class SavedServerEntry
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Validates a failover/website base URL for the launcher: requires HTTPS (loopback HTTP only when opted in),
+    /// rejects credentials/query/fragment/non-root paths, and blocks private, link-local, unspecified, multicast, and metadata IPs.
+    /// </summary>
+    /// <param name="rawUrl">The candidate URL string.</param>
+    /// <param name="allowLoopbackHttp">Whether loopback HTTP/HTTPS hosts (<c>localhost</c>, <c>127.0.0.1</c>, <c>::1</c>) are permitted.</param>
+    /// <returns><see langword="true"/> when the URL is valid and safe.</returns>
+    public static bool IsValidFailoverUrl(string? rawUrl, bool allowLoopbackHttp = false)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return false;
+        }
+
+        var trimmed = rawUrl.Trim();
+        if (trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+            || trimmed.Contains('\\', StringComparison.Ordinal)
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrEmpty(uri.UserInfo)
+            || !string.IsNullOrEmpty(uri.Query)
+            || !string.IsNullOrEmpty(uri.Fragment)
+            || uri.AbsolutePath != "/")
+        {
+            return false;
+        }
+
+        var host = uri.Host.Trim('[', ']');
+        if (string.IsNullOrWhiteSpace(host)
+            || string.Equals(host, "metadata.google.internal", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "metadata.azure.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var isLoopbackHost = string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase);
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            if (IPAddress.IsLoopback(ip))
+            {
+                isLoopbackHost = true;
+            }
+            else if (IsDisallowedFailoverAddress(ip))
+            {
+                return false;
+            }
+        }
+
+        if (isLoopbackHost && !allowLoopbackHttp)
+        {
+            return false;
+        }
+
+        if (uri.Scheme == Uri.UriSchemeHttps)
+        {
+            return true;
+        }
+
+        return allowLoopbackHttp && uri.Scheme == Uri.UriSchemeHttp && isLoopbackHost;
+    }
+
+    private static bool IsDisallowedFailoverAddress(IPAddress ip)
+    {
+        if (ip.Equals(IPAddress.Any)
+            || ip.Equals(IPAddress.IPv6Any)
+            || ip.Equals(IPAddress.Broadcast)
+            || ip.IsIPv6LinkLocal
+            || ip.IsIPv6SiteLocal
+            || ip.IsIPv6Multicast)
+        {
+            return true;
+        }
+
+        var bytes = ip.GetAddressBytes();
+        if (ip.AddressFamily == AddressFamily.InterNetwork && bytes.Length == 4)
+        {
+            return bytes[0] == 0
+                || bytes[0] == 10
+                || bytes[0] == 127
+                || (bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
+                || (bytes[0] == 169 && bytes[1] == 254)
+                || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
+                || (bytes[0] == 192 && bytes[1] == 168)
+                || bytes[0] >= 224;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && bytes.Length == 16)
+        {
+            return (bytes[0] & 0xFE) == 0xFC;
+        }
+
+        return false;
     }
 
     /// <summary>
