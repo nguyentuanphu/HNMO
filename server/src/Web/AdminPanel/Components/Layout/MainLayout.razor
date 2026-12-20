@@ -40,6 +40,10 @@
     private string CurrentRouteKey =>
         AdminNavigationPreferences.NormalizeRoute(this.NavigationManager.ToBaseRelativePath(this.NavigationManager.Uri));
 
+    private bool IsServerPlanRoute =>
+        string.Equals(this.CurrentRouteKey, ServerPlanText.Route, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(this.CurrentRouteKey, "licence", StringComparison.OrdinalIgnoreCase);
+
     private AdminNavEntry? CurrentNavEntry => AdminNavCatalog.FindByRoute(this.CurrentRouteKey);
 
     private bool IsDarkTheme => string.Equals(
@@ -220,14 +224,20 @@
                 </div>
             }
 
-            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement)
+            @{
+                var activeHeartbeatAlert = ServerPlanText.HeartbeatAlert(this._hubState);
+                var showWithdrawnExtrasAlert = activeHeartbeatAlert is not null
+                    && string.Equals(this._hubState?.HeartbeatStatus, "withdrawn-extras", StringComparison.Ordinal);
+                var showLayoutHeartbeatBanner = !this.IsServerPlanRoute && activeHeartbeatAlert is not null;
+            }
+            @if (!HNMO.GameLogic.LicensedPlayerLimit.HasVerifiedEntitlement && !showWithdrawnExtrasAlert)
             {
                 <div class="alert alert-info" role="alert" id="licence-grace-banner">
                     @L("Free plan: 10 players at once.", "Gói miễn phí: tối đa 10 người chơi cùng lúc.")
                     <a class="btn btn-sm btn-light ms-2" href="server-plan">@L("Server plan", "Gói máy chủ")</a>
                 </div>
             }
-            @if (ServerPlanText.HeartbeatAlert(this._hubState) is { } heartbeatBanner)
+            @if (showLayoutHeartbeatBanner && activeHeartbeatAlert is { } heartbeatBanner)
             {
                 <div class="alert @heartbeatBanner.AlertClass" role="alert" id="licence-concurrency-banner">
                     @L(heartbeatBanner.En, heartbeatBanner.Vi)

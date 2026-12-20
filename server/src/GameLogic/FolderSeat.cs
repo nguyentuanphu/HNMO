@@ -25,6 +25,7 @@ public static class FolderSeat
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
     private static FileStream? _fallbackSlotLock;
+    private static int _fallbackSlotIndex = -1;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
     internal static string? FallbackDirectoryOverrideForTests { get; set; }
@@ -139,9 +140,16 @@ public static class FolderSeat
 
     private static bool TryAcquireOrKeepFallbackSlot(string machineId, int allowed)
     {
+        var slots = Math.Max(1, allowed);
         if (_fallbackSlotLock is not null)
         {
-            return true;
+            if (_fallbackSlotIndex >= 0 && _fallbackSlotIndex < slots)
+            {
+                return true;
+            }
+
+            // Allowed shrunk below the held slot index; release and re-acquire within [0, slots).
+            ReleaseFallbackLock();
         }
 
         var dir = FallbackDirectoryOverrideForTests ?? ResolveFallbackDirectory();
@@ -150,22 +158,39 @@ public static class FolderSeat
             return false;
         }
 
-        try
-        {
-            Directory.CreateDirectory(dir);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        if (!TryEnsureFallbackDirectory(dir))
         {
             return false;
         }
 
-        var slots = Math.Max(1, allowed);
         for (var i = 0; i < slots; i++)
         {
             var path = Path.Combine(dir, $"{machineId}.slot-{i}.lock");
+            if (IsSymlink(path))
+            {
+                return false;
+            }
+
             try
             {
-                _fallbackSlotLock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                if (OperatingSystem.IsWindows())
+                {
+                    _fallbackSlotLock = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                else
+                {
+                    // Mode 0600 matches the single service user per install; multi-user installs share the primary seats directory.
+                    var opts = new FileStreamOptions
+                    {
+                        Mode = FileMode.OpenOrCreate,
+                        Access = FileAccess.ReadWrite,
+                        Share = FileShare.None,
+                        UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    };
+                    _fallbackSlotLock = new FileStream(path, opts);
+                }
+
+                _fallbackSlotIndex = i;
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -178,8 +203,8 @@ public static class FolderSeat
     }
 
     /// <summary>
-    /// Resolves the machine-wide fallback seat directory (never <see cref="Path.GetTempPath"/>, <c>$TMPDIR</c>, or <c>$HOME</c>).
-    /// Returns <see langword="null"/> when no machine-wide directory is usable so callers fail closed.
+    /// Resolves the machine-wide fallback seat directory (never <see cref="Path.GetTempPath"/>, <c>$TMPDIR</c>, <c>/var/tmp</c>, or <c>$HOME</c>).
+    /// Returns <see langword="null"/> when no safe machine-wide directory is writable so callers fail closed.
     /// </summary>
     /// <returns>Machine-wide fallback directory path, or <see langword="null"/>.</returns>
     internal static string? ResolveFallbackDirectory()
@@ -191,14 +216,89 @@ public static class FolderSeat
         }
 
         const string systemFallback = "/var/lib/hnmo/seats-fallback";
+        return TryEnsureWritableFallbackDirectory(systemFallback) ? systemFallback : null;
+    }
+
+    private static bool TryEnsureFallbackDirectory(string dir)
+    {
         try
         {
-            Directory.CreateDirectory(systemFallback);
-            return systemFallback;
+            if (IsSymlink(dir))
+            {
+                return false;
+            }
+
+            var existed = Directory.Exists(dir);
+            Directory.CreateDirectory(dir);
+            if (!existed && (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS()))
+            {
+                File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            return !IsSymlink(dir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return Directory.Exists("/var/tmp") ? "/var/tmp/hnmo-seats-fallback" : null;
+            return false;
+        }
+    }
+
+    private static bool TryEnsureWritableFallbackDirectory(string dir)
+    {
+        if (!TryEnsureFallbackDirectory(dir))
+        {
+            return false;
+        }
+
+        var probePath = Path.Combine(dir, $".write-probe-{Guid.NewGuid():N}");
+        try
+        {
+            if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+            {
+                var opts = new FileStreamOptions
+                {
+                    Mode = FileMode.CreateNew,
+                    Access = FileAccess.Write,
+                    Share = FileShare.None,
+                    UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                };
+                using var fs = new FileStream(probePath, opts);
+            }
+            else
+            {
+                using var fs = new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(probePath))
+                {
+                    File.Delete(probePath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private static bool IsSymlink(string path)
+    {
+        try
+        {
+            return new FileInfo(path).LinkTarget is not null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return true;
         }
     }
 
@@ -206,6 +306,7 @@ public static class FolderSeat
     {
         _fallbackSlotLock?.Dispose();
         _fallbackSlotLock = null;
+        _fallbackSlotIndex = -1;
     }
 
     private static void Report(FolderSeatStatus previous, FolderSeatStatus now, FolderSeats seats)

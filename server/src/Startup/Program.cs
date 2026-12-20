@@ -486,11 +486,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         candidates.Add(Path.Combine(serverDir, PlayerLicense.FileName));
         var file = candidates.FirstOrDefault(File.Exists);
         var fileBytes = file is null ? null : File.ReadAllBytes(file);
-        var license = PlayerLicense.CheckWithEmbeddedKeys(fileBytes, PlayerLicense.MachineId, DateOnly.FromDateTime(DateTime.UtcNow), PlayerLicense.LegacyMachineId);
+        var licenseText = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
         DeveloperHub.StateFile = Path.Combine(Path.GetDirectoryName(HostSettingsStore.ResolveDefaultPath(serverDir)) ?? serverDir, "developer-hub.json");
         DeveloperHub.MachineId = PlayerLicense.MachineId;
         DeveloperHub.LegacyMachineId = PlayerLicense.LegacyMachineId;
-        DeveloperHub.LicenceFile = fileBytes is null ? null : System.Text.Encoding.UTF8.GetString(fileBytes);
+        DeveloperHub.LicenceFile = licenseText;
+        var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(licenseText));
+        var license = PlayerLicense.CheckWithEmbeddedKeys(
+            fileBytes,
+            PlayerLicense.MachineId,
+            DateOnly.FromDateTime(DateTime.UtcNow),
+            PlayerLicense.LegacyMachineId,
+            season: null,
+            legacyRetired: legacyRetired);
         if (license.IsValid && DeveloperHub.IsWithdrawn(DeveloperHub.LicenceFile))
         {
             license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
@@ -1120,9 +1128,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         private LicenseStatusInfo Describe(byte[]? content, string resolved, bool exists)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var contentText = content is null ? null : System.Text.Encoding.UTF8.GetString(content);
+            var legacyRetired = DeveloperHub.IsLegacyRetired(DeveloperHub.LicenceIdOf(contentText));
             var license = this._licenseEvaluator?.Invoke(content, today)
-                ?? PlayerLicense.CheckWithEmbeddedKeys(content, PlayerLicense.MachineId, today, PlayerLicense.LegacyMachineId);
-            if (license.IsValid && content is not null && DeveloperHub.IsWithdrawn(System.Text.Encoding.UTF8.GetString(content)))
+                ?? PlayerLicense.CheckWithEmbeddedKeys(
+                    content,
+                    PlayerLicense.MachineId,
+                    today,
+                    PlayerLicense.LegacyMachineId,
+                    season: null,
+                    legacyRetired: legacyRetired);
+            if (license.IsValid && contentText is not null && DeveloperHub.IsWithdrawn(contentText))
             {
                 license = PlayerLicense.Default("The HNMO developer withdrew this licence: up to 10 players at once.");
             }

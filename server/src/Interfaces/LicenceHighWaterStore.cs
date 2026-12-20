@@ -17,13 +17,16 @@ using System.Threading;
 /// Free hosts (no licence) never read or write this store.
 /// <list type="bullet">
 ///   <item><description>Windows: DPAPI (<c>DataProtectionScope.LocalMachine</c>) under <c>%ProgramData%\HNMO\licence-hw</c>.</description></item>
-///   <item><description>Linux/macOS: mode-<c>0600</c> HMAC-SHA256 tied to OS machine id + non-machine-derivable secret (<c>HNMO_LICENCE_HW_SECRET</c>, <c>$CREDENTIALS_DIRECTORY/hnmo-hw-secret</c>, or <c>.hw.key</c> in the state directory, never <c>/tmp</c>).</description></item>
+///   <item><description>Linux/macOS: mode-<c>0600</c> HMAC-SHA256 tied to OS machine id + non-machine-derivable secret (<c>HNMO_LICENCE_HW_SECRET</c>, <c>$CREDENTIALS_DIRECTORY/hnmo-hw-secret</c>, or <c>.hw.key</c> in the state directory, never <c>/tmp</c> or <c>/var/tmp</c>).</description></item>
 /// </list>
 /// </summary>
 public static class LicenceHighWaterStore
 {
     private const int CurrentVersion = 1;
+    private const int MinSecretLength = 16;
     private const string Domain = "HNMO-LICENCE-HW-V1";
+    private const string SystemStoreDirectory = "/var/lib/hnmo/licence-hw";
+    private const string LeafDirectoryName = "licence-hw";
     private const string SecretEnvironmentVariable = "HNMO_LICENCE_HW_SECRET";
     private const string CredentialFileName = "hnmo-hw-secret";
     private const string SecretKeyFileName = ".hw.key";
@@ -80,15 +83,26 @@ public static class LicenceHighWaterStore
 
         var normalizedLicence = licenceId.Trim();
         var normalizedMachine = machineId.Trim().ToLowerInvariant();
-        var storeDir = ResolveStoreDirectory();
+        var storeDir = ResolveStoreDirectoryForRead(normalizedLicence, normalizedMachine);
+        if (storeDir is null)
+        {
+            return new LicenceHighWaterReadResult(false, false, false, null);
+        }
+
         var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
         var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
 
         lock (Sync)
         {
-            if (!File.Exists(filePath))
+            var isSymlink = UnixStatePathGuard.IsSymlink(filePath);
+            if (!isSymlink && !File.Exists(filePath))
             {
                 return new LicenceHighWaterReadResult(false, false, false, null);
+            }
+
+            if (isSymlink)
+            {
+                return new LicenceHighWaterReadResult(true, false, true, null);
             }
 
             var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, allowCreateSecret: false);
@@ -133,13 +147,39 @@ public static class LicenceHighWaterStore
 
         var normalizedLicence = licenceId.Trim();
         var normalizedMachine = machineId.Trim().ToLowerInvariant();
-        var storeDir = ResolveStoreDirectory();
-        var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
         var useUnix = ForceUnixFormatForTests || !OperatingSystem.IsWindows();
         var utc = hubUtc.ToUniversalTime();
 
         lock (Sync)
         {
+            var readDir = ResolveStoreDirectoryForRead(normalizedLicence, normalizedMachine);
+            string? storeDir = null;
+            if (readDir is not null)
+            {
+                var candidatePath = ResolveRecordPath(readDir, normalizedLicence, normalizedMachine);
+                if (UnixStatePathGuard.IsSymlink(candidatePath))
+                {
+                    return false;
+                }
+
+                if (File.Exists(candidatePath))
+                {
+                    storeDir = readDir;
+                }
+            }
+
+            storeDir ??= ResolveStoreDirectoryForWrite();
+            if (storeDir is null)
+            {
+                return false;
+            }
+
+            var filePath = ResolveRecordPath(storeDir, normalizedLicence, normalizedMachine);
+            if (UnixStatePathGuard.IsSymlink(filePath))
+            {
+                return false;
+            }
+
             var existingExists = File.Exists(filePath);
             var entropy = TryBuildEntropy(storeDir, normalizedLicence, normalizedMachine, useUnix, allowCreateSecret: !existingExists);
             if (entropy is null)
@@ -155,7 +195,11 @@ public static class LicenceHighWaterStore
             }
 
             var nextHubUtc = current is not null && current.LastHubUtc > utc ? current.LastHubUtc : utc;
-            var nextWithdrawn = (current?.WithdrawnExtras ?? false) || withdrawnExtras;
+            var nextWithdrawn = current is null
+                ? withdrawnExtras
+                : withdrawnExtras
+                    ? true
+                    : current.WithdrawnExtras && !(revision > current.LastRevision && utc >= current.LastHubUtc.ToUniversalTime());
             var nextLegacyRetired = (current?.LegacyRetired ?? false) || legacyRetired;
             var nextRevision = current is not null && current.LastRevision > revision ? current.LastRevision : revision;
 
@@ -207,7 +251,7 @@ public static class LicenceHighWaterStore
         return true;
     }
 
-    private static string ResolveStoreDirectory()
+    private static string? ResolveStoreDirectoryForRead(string licenceId, string normalizedMachineId)
     {
         if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
@@ -216,23 +260,28 @@ public static class LicenceHighWaterStore
 
         if (OperatingSystem.IsWindows())
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "licence-hw");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
         }
 
-        const string systemDir = "/var/lib/hnmo/licence-hw";
-        try
+        return UnixStatePathGuard.ResolveStoreDirectoryForRead(
+            SystemStoreDirectory,
+            LeafDirectoryName,
+            dir => ResolveRecordPath(dir, licenceId, normalizedMachineId));
+    }
+
+    private static string? ResolveStoreDirectoryForWrite()
+    {
+        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
-            Directory.CreateDirectory(systemDir);
-            return systemDir;
+            return StoreDirectoryOverrideForTests;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        if (OperatingSystem.IsWindows())
         {
-            var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-            var baseDir = !string.IsNullOrWhiteSpace(xdg)
-                ? xdg
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-            return Path.Combine(baseDir, "hnmo", "licence-hw");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
         }
+
+        return UnixStatePathGuard.ResolveStoreDirectoryForWrite(SystemStoreDirectory, LeafDirectoryName);
     }
 
     private static string ResolveRecordPath(string storeDir, string licenceId, string normalizedMachineId)
@@ -253,8 +302,13 @@ public static class LicenceHighWaterStore
         var secret = UnixSecretOverrideForTests is not null
             ? UnixSecretOverrideForTests()
             : GrandfatherSealStore.TryLoadOrCreateUnixSecret(storeDir, SecretEnvironmentVariable, CredentialFileName, SecretKeyFileName, allowCreateSecret);
-        if (secret is null || secret.Length == 0)
+        if (secret is null || secret.Length < MinSecretLength)
         {
+            if (secret is { Length: > 0 })
+            {
+                CryptographicOperations.ZeroMemory(secret);
+            }
+
             return null;
         }
 
@@ -284,6 +338,11 @@ public static class LicenceHighWaterStore
         record = null;
         try
         {
+            if (UnixStatePathGuard.IsSymlink(filePath))
+            {
+                return false;
+            }
+
             if (!useUnix && OperatingSystem.IsWindows())
             {
                 var protectedBytes = File.ReadAllBytes(filePath);
@@ -321,7 +380,7 @@ public static class LicenceHighWaterStore
         var moved = false;
         try
         {
-            Directory.CreateDirectory(storeDir);
+            UnixStatePathGuard.EnsureDirectory0700(storeDir);
             var plainBytes = JsonSerializer.SerializeToUtf8Bytes(record, JsonOptions);
 
             if (!useUnix && OperatingSystem.IsWindows())

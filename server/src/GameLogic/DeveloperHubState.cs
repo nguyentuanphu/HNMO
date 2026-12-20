@@ -48,6 +48,9 @@ public sealed class DeveloperHubState
     /// <summary>Gets or sets when the last paid-licence concurrency heartbeat completed (UTC).</summary>
     public DateTime? LastHeartbeatUtc { get; set; }
 
+    /// <summary>Gets or sets the earliest time (UTC) the hub asked us to retry <c>/api/licence-heartbeat</c> after a 429 or 503.</summary>
+    public DateTime? HeartbeatNextUtc { get; set; }
+
     /// <summary>Gets or sets the last cryptographically verified Hub timestamp returned by <c>/api/licence-heartbeat</c> (UTC).</summary>
     public DateTime? LastHeartbeatHubUtc { get; set; }
 

@@ -9,19 +9,30 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
-using HNMO.Security.Core;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
 
 /// <summary>
 /// Persists the per-install Ed25519 keypair used solely to sign paid-licence
 /// <c>POST /api/licence-heartbeat</c> proof envelopes (TOFU-pinned by the Hub per <c>(licenceId, machine)</c>).
 /// <list type="bullet">
 ///   <item><description>Windows: DPAPI (<c>DataProtectionScope.LocalMachine</c>) under <c>%ProgramData%\HNMO\licence-beat</c>.</description></item>
-///   <item><description>Linux/macOS: mode-<c>0600</c> raw seed file under <c>/var/lib/hnmo/licence-beat</c> (or XDG state fallback, never <c>/tmp</c>).</description></item>
+///   <item><description>Linux/macOS: mode-<c>0600</c> raw seed file under <c>/var/lib/hnmo/licence-beat</c> (or safe XDG state fallback, never <c>/tmp</c> or <c>/var/tmp</c>).</description></item>
 /// </list>
 /// </summary>
 public static class LicenceBeatKeyStore
 {
     private const string Domain = "HNMO-LICENCE-BEAT-KEY-V1";
+    private const string SystemStoreDirectory = "/var/lib/hnmo/licence-beat";
+    private const string LeafDirectoryName = "licence-beat";
+    private static readonly int SeedSize = Ed25519PrivateKeyParameters.KeySize;
+
+    // SubjectPublicKeyInfo ASN.1 DER prefix for OID 1.3.101.112 (Ed25519), no parameters (RFC 8410).
+    private static readonly byte[] Ed25519SpkiPrefix =
+    [
+        0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00,
+    ];
+
     private static readonly Lock Sync = new();
 
     /// <summary>Gets or sets an isolated store directory override for unit tests.</summary>
@@ -46,8 +57,8 @@ public static class LicenceBeatKeyStore
 
         try
         {
-            var pubSpki = ManagedEd25519Signer.ExportSpkiBase64(seed);
-            var sig = ManagedEd25519Signer.SignBase64(message, seed);
+            var pubSpki = ExportSpkiBase64(seed);
+            var sig = SignBase64(message, seed);
             return (pubSpki, sig);
         }
         finally
@@ -74,7 +85,7 @@ public static class LicenceBeatKeyStore
 
         try
         {
-            return ManagedEd25519Signer.ExportSpkiBase64(seed);
+            return ExportSpkiBase64(seed);
         }
         finally
         {
@@ -82,31 +93,67 @@ public static class LicenceBeatKeyStore
         }
     }
 
+    private static string ExportSpkiBase64(byte[] seed)
+    {
+        var privateKey = new Ed25519PrivateKeyParameters(seed, 0);
+        var publicKey = privateKey.GeneratePublicKey();
+        var spki = new byte[Ed25519SpkiPrefix.Length + Ed25519PublicKeyParameters.KeySize];
+        Ed25519SpkiPrefix.CopyTo(spki, 0);
+        publicKey.Encode(spki, Ed25519SpkiPrefix.Length);
+        return Convert.ToBase64String(spki);
+    }
+
+    private static string SignBase64(ReadOnlySpan<byte> message, byte[] seed)
+    {
+        var privateKey = new Ed25519PrivateKeyParameters(seed, 0);
+        var signer = new Ed25519Signer();
+        signer.Init(true, privateKey);
+        var messageBytes = message.ToArray();
+        signer.BlockUpdate(messageBytes, 0, messageBytes.Length);
+        return Convert.ToBase64String(signer.GenerateSignature());
+    }
+
     private static byte[]? TryGetOrCreateSeed(string normalizedMachineId)
     {
-        var storeDir = ResolveStoreDirectory();
-        var filePath = ResolveKeyPath(storeDir, normalizedMachineId);
         var entropy = BuildEntropy(normalizedMachineId);
 
         lock (Sync)
         {
-            if (File.Exists(filePath))
+            var readDir = ResolveStoreDirectoryForRead(normalizedMachineId);
+            if (readDir is not null)
+            {
+                var existingPath = ResolveKeyPath(readDir, normalizedMachineId);
+                if (File.Exists(existingPath) || UnixStatePathGuard.IsSymlink(existingPath))
+                {
+                    return TryReadSeed(existingPath, entropy);
+                }
+            }
+
+            var writeDir = ResolveStoreDirectoryForWrite();
+            if (writeDir is null)
+            {
+                return null;
+            }
+
+            var filePath = ResolveKeyPath(writeDir, normalizedMachineId);
+            if (File.Exists(filePath) || UnixStatePathGuard.IsSymlink(filePath))
             {
                 return TryReadSeed(filePath, entropy);
             }
 
-            var seed = ManagedEd25519Signer.GenerateSeed();
-            if (TryWriteSeedOnce(storeDir, filePath, entropy, seed))
+            var seed = new byte[SeedSize];
+            RandomNumberGenerator.Fill(seed);
+            if (TryWriteSeedOnce(writeDir, filePath, entropy, seed))
             {
                 return seed;
             }
 
             CryptographicOperations.ZeroMemory(seed);
-            return File.Exists(filePath) ? TryReadSeed(filePath, entropy) : null;
+            return File.Exists(filePath) || UnixStatePathGuard.IsSymlink(filePath) ? TryReadSeed(filePath, entropy) : null;
         }
     }
 
-    private static string ResolveStoreDirectory()
+    private static string? ResolveStoreDirectoryForRead(string normalizedMachineId)
     {
         if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
@@ -115,23 +162,28 @@ public static class LicenceBeatKeyStore
 
         if (OperatingSystem.IsWindows())
         {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", "licence-beat");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
         }
 
-        const string systemDir = "/var/lib/hnmo/licence-beat";
-        try
+        return UnixStatePathGuard.ResolveStoreDirectoryForRead(
+            SystemStoreDirectory,
+            LeafDirectoryName,
+            dir => ResolveKeyPath(dir, normalizedMachineId));
+    }
+
+    private static string? ResolveStoreDirectoryForWrite()
+    {
+        if (!string.IsNullOrWhiteSpace(StoreDirectoryOverrideForTests))
         {
-            Directory.CreateDirectory(systemDir);
-            return systemDir;
+            return StoreDirectoryOverrideForTests;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+
+        if (OperatingSystem.IsWindows())
         {
-            var xdg = Environment.GetEnvironmentVariable("XDG_STATE_HOME");
-            var baseDir = !string.IsNullOrWhiteSpace(xdg)
-                ? xdg
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "state");
-            return Path.Combine(baseDir, "hnmo", "licence-beat");
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HNMO", LeafDirectoryName);
         }
+
+        return UnixStatePathGuard.ResolveStoreDirectoryForWrite(SystemStoreDirectory, LeafDirectoryName);
     }
 
     private static string ResolveKeyPath(string storeDir, string normalizedMachineId)
@@ -148,11 +200,16 @@ public static class LicenceBeatKeyStore
     {
         try
         {
+            if (!UnixStatePathGuard.IsTrustedUnixSecretFile(filePath))
+            {
+                return null;
+            }
+
             var raw = File.ReadAllBytes(filePath);
             if (OperatingSystem.IsWindows())
             {
                 var seed = ProtectedData.Unprotect(raw, entropy, DataProtectionScope.LocalMachine);
-                if (seed.Length == ManagedEd25519Signer.SeedSize)
+                if (seed.Length == SeedSize)
                 {
                     return seed;
                 }
@@ -161,7 +218,7 @@ public static class LicenceBeatKeyStore
                 return null;
             }
 
-            if (raw.Length == ManagedEd25519Signer.SeedSize)
+            if (raw.Length == SeedSize)
             {
                 return raw;
             }
@@ -181,7 +238,7 @@ public static class LicenceBeatKeyStore
         var moved = false;
         try
         {
-            Directory.CreateDirectory(storeDir);
+            UnixStatePathGuard.EnsureDirectory0700(storeDir);
             if (OperatingSystem.IsWindows())
             {
                 var protectedBytes = ProtectedData.Protect(seed, entropy, DataProtectionScope.LocalMachine);

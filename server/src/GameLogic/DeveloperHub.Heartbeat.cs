@@ -87,7 +87,13 @@ public static partial class DeveloperHub
             return false;
         }
 
-        var last = ReadState().LastHeartbeatUtc;
+        var state = ReadState();
+        if (state.HeartbeatNextUtc is { } next && nowUtc < next)
+        {
+            return false;
+        }
+
+        var last = state.LastHeartbeatUtc;
         return last is null || nowUtc - last.Value >= HeartbeatInterval;
     }
 
@@ -132,7 +138,7 @@ public static partial class DeveloperHub
             return Skipped("free-or-hub-off");
         }
 
-        var licenceId = LicenceIdOf(licenceText);
+        var licenceId = LicenceIdOf(licenceText)?.Trim();
         if (string.IsNullOrWhiteSpace(licenceId) || MachineId.Length == 0)
         {
             return Skipped("missing-licence-id-or-machine");
@@ -179,38 +185,60 @@ public static partial class DeveloperHub
                 .ConfigureAwait(false);
             var now = DateTime.UtcNow;
             var rawJson = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var keys = ResolveHeartbeatKeys();
+            var existingHw = LicenceHighWaterStore.Read(licenceId, machine);
+            var persistedHubUtc = existingHw.IsValid ? existingHw.Record?.LastHubUtc : null;
 
             if (response.StatusCode == HttpStatusCode.Forbidden)
             {
+                var signedRejection = LicenceHeartbeatVerifier.VerifyWithKeys(
+                    Encoding.UTF8.GetBytes(rawJson),
+                    keys,
+                    licenceId,
+                    machine,
+                    bootId,
+                    persistedHubUtc);
+                if (signedRejection.IsValid && signedRejection.Claims is { } rejectedClaims)
+                {
+                    return ApplyVerifiedHeartbeatLease(licenceText, existingHw, rejectedClaims, now);
+                }
+
                 var err = ExtractErrorString(rawJson);
+                var localMismatch = string.Equals(err, "machine-mismatch", StringComparison.Ordinal)
+                    && LocalLicenceReportsMachineMismatch(licenceText, machine, legacyMachine, keys, now, licenceId);
                 ChangeState(s =>
                 {
-                    s.LastHubReachUtc = now;
-                    s.FirstHubUnreachableUtc = null;
-                    s.LastHeartbeatUtc = now;
-                    if (string.Equals(err, "machine-mismatch", StringComparison.Ordinal))
+                    s.FirstHubUnreachableUtc ??= now;
+                    if (localMismatch)
                     {
                         s.HeartbeatStatus = "machine-mismatch";
                         s.HeartbeatNoticeEn = "This server plan is bound to another computer. Nothing has been stopped; the server continues with the Free 10-player limit and all features.";
                         s.HeartbeatNoticeVi = "Gói máy chủ này được gắn với một máy tính khác. Không có gì bị dừng; máy chủ vẫn chạy ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng.";
                     }
                 });
-                return new LicenceHeartbeatResult(true, false, err == "machine-mismatch" ? "machine-mismatch" : null, false, 1, 0, false, false, false, null, null, null, null, err ?? "forbidden");
+                return new LicenceHeartbeatResult(true, false, localMismatch ? "machine-mismatch" : null, false, 1, 0, false, false, false, null, null, null, null, err ?? "forbidden");
             }
 
-            if (!response.IsSuccessStatusCode)
+            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
             {
+                var retryAfterSeconds = ExtractRetryAfterSeconds(rawJson, response);
                 ChangeState(s =>
                 {
-                    s.LastHubReachUtc = now;
-                    s.FirstHubUnreachableUtc = null;
+                    s.FirstHubUnreachableUtc ??= now;
+                    if (retryAfterSeconds is { } secs)
+                    {
+                        s.HeartbeatNextUtc = now.AddSeconds(secs);
+                    }
                 });
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, $"http-{(int)response.StatusCode}");
             }
 
-            var keys = ResolveHeartbeatKeys();
-            var existingHw = LicenceHighWaterStore.Read(licenceId, machine);
-            var persistedHubUtc = existingHw.IsValid ? existingHw.Record?.LastHubUtc : null;
+            if (!response.IsSuccessStatusCode)
+            {
+                ChangeState(s => s.FirstHubUnreachableUtc ??= now);
+                return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, $"http-{(int)response.StatusCode}");
+            }
+
             var validation = LicenceHeartbeatVerifier.VerifyWithKeys(
                 Encoding.UTF8.GetBytes(rawJson),
                 keys,
@@ -220,60 +248,12 @@ public static partial class DeveloperHub
                 persistedHubUtc);
             if (!validation.IsValid || validation.Claims is not { } claims)
             {
+                // Unverified HTTP 200 (proxy/captive portal/tampered envelope) must never reset grace or advance last-reach.
+                ChangeState(s => s.FirstHubUnreachableUtc ??= now);
                 return new LicenceHeartbeatResult(true, false, null, false, 1, 0, false, false, false, null, null, null, null, validation.Status.ToString());
             }
 
-            var retireLegacy = claims.LegacyRetired || string.Equals(claims.Status, "legacy-rejected", StringComparison.Ordinal);
-            _ = LicenceHighWaterStore.TryAdvance(
-                claims.LicenceId,
-                claims.Machine,
-                claims.HubUtc,
-                claims.WithdrawnExtras,
-                retireLegacy,
-                claims.Revision);
-
-            ChangeState(s =>
-            {
-                s.LastHubReachUtc = now;
-                s.FirstHubUnreachableUtc = null;
-                s.LastHeartbeatUtc = now;
-                s.LastHeartbeatHubUtc = claims.HubUtc.UtcDateTime;
-                s.HeartbeatStatus = claims.Status;
-                s.HeartbeatWithdrawnExtras = claims.WithdrawnExtras;
-                s.HeartbeatAllowedConcurrentBoots = claims.AllowedConcurrentBoots;
-                s.HeartbeatObservedConcurrentBoots = claims.ObservedConcurrentBoots;
-                s.HeartbeatConcurrentFlag = claims.ConcurrentFlag;
-                s.HeartbeatNoticeEn = claims.NoticeEn;
-                s.HeartbeatNoticeVi = claims.NoticeVi;
-                s.HeartbeatRevision = Math.Max(s.HeartbeatRevision, claims.Revision);
-                s.HeartbeatGraceExpiresUtc = claims.GraceExpiresUtc.ToString("O", CultureInfo.InvariantCulture);
-
-                if (claims.WithdrawnExtras && !s.WithdrawnLicences.Contains(claims.LicenceId))
-                {
-                    s.WithdrawnLicences.Add(claims.LicenceId);
-                }
-
-                if (retireLegacy && !s.RetiredLegacyLicenceIds.Contains(claims.LicenceId))
-                {
-                    s.RetiredLegacyLicenceIds.Add(claims.LicenceId);
-                }
-            });
-
-            return new LicenceHeartbeatResult(
-                Sent: true,
-                Verified: true,
-                Status: claims.Status,
-                WithdrawnExtras: claims.WithdrawnExtras,
-                AllowedConcurrentBoots: claims.AllowedConcurrentBoots,
-                ObservedConcurrentBoots: claims.ObservedConcurrentBoots,
-                ConcurrentFlag: claims.ConcurrentFlag,
-                LegacyMoved: claims.LegacyMoved,
-                LegacyRetired: retireLegacy,
-                NoticeEn: claims.NoticeEn,
-                NoticeVi: claims.NoticeVi,
-                MigratedLicence: claims.MigratedLicence,
-                HubUtc: claims.HubUtc,
-                Error: string.Empty);
+            return ApplyVerifiedHeartbeatLease(licenceText, existingHw, claims, now);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
@@ -281,6 +261,113 @@ public static partial class DeveloperHub
             ChangeState(s => s.FirstHubUnreachableUtc ??= now);
             return new LicenceHeartbeatResult(false, false, null, false, 1, 0, false, false, false, null, null, null, null, ex.Message);
         }
+    }
+
+    private static LicenceHeartbeatResult ApplyVerifiedHeartbeatLease(
+        string licenceText,
+        LicenceHighWaterStore.LicenceHighWaterReadResult existingHw,
+        LicenceHeartbeatClaims claims,
+        DateTime now)
+    {
+        _ = licenceText;
+        var retireLegacy = claims.LegacyRetired || string.Equals(claims.Status, "legacy-rejected", StringComparison.Ordinal);
+        var claimsHubUtc = claims.HubUtc.ToUniversalTime();
+        var hwAdvanced = LicenceHighWaterStore.TryAdvance(
+            claims.LicenceId,
+            claims.Machine,
+            claims.HubUtc,
+            claims.WithdrawnExtras,
+            retireLegacy,
+            claims.Revision);
+        var hwAllowsClear = !claims.WithdrawnExtras
+            && (!existingHw.Exists || (existingHw.IsValid
+                && existingHw.Record is { } prevHw
+                && claims.Revision > prevHw.LastRevision
+                && claimsHubUtc >= prevHw.LastHubUtc.ToUniversalTime()));
+        var effectiveWithdrawn = claims.WithdrawnExtras;
+        var effectiveStatus = claims.Status;
+
+        ChangeState(s =>
+        {
+            var prevRevision = s.HeartbeatRevision;
+            var prevHubUtc = s.LastHeartbeatHubUtc is { } lastHub
+                ? new DateTimeOffset(DateTime.SpecifyKind(lastHub, DateTimeKind.Utc), TimeSpan.Zero)
+                : (DateTimeOffset?)null;
+            var canClearWithdrawn = hwAdvanced
+                && hwAllowsClear
+                && claims.Revision > prevRevision
+                && (prevHubUtc is null || claimsHubUtc >= prevHubUtc.Value);
+            var wasWithdrawn = s.WithdrawnLicences.Contains(claims.LicenceId)
+                || s.HeartbeatWithdrawnExtras
+                || existingHw.Record?.WithdrawnExtras == true;
+            var stillLatched = !claims.WithdrawnExtras && wasWithdrawn && !canClearWithdrawn;
+
+            s.LastHubReachUtc = now;
+            s.FirstHubUnreachableUtc = null;
+            s.HeartbeatNextUtc = null;
+            s.LastHeartbeatUtc = now;
+            if (prevHubUtc is null || claimsHubUtc > prevHubUtc.Value)
+            {
+                s.LastHeartbeatHubUtc = claims.HubUtc.UtcDateTime;
+            }
+
+            s.HeartbeatAllowedConcurrentBoots = claims.AllowedConcurrentBoots;
+            s.HeartbeatObservedConcurrentBoots = claims.ObservedConcurrentBoots;
+            s.HeartbeatConcurrentFlag = claims.ConcurrentFlag;
+            s.HeartbeatRevision = Math.Max(s.HeartbeatRevision, claims.Revision);
+            s.HeartbeatGraceExpiresUtc = claims.GraceExpiresUtc.ToString("O", CultureInfo.InvariantCulture);
+
+            if (claims.WithdrawnExtras)
+            {
+                s.HeartbeatStatus = claims.Status;
+                s.HeartbeatWithdrawnExtras = true;
+                s.HeartbeatNoticeEn = claims.NoticeEn;
+                s.HeartbeatNoticeVi = claims.NoticeVi;
+                if (!s.WithdrawnLicences.Contains(claims.LicenceId))
+                {
+                    s.WithdrawnLicences.Add(claims.LicenceId);
+                }
+            }
+            else if (stillLatched)
+            {
+                s.HeartbeatWithdrawnExtras = true;
+                s.HeartbeatStatus = "withdrawn-extras";
+                effectiveWithdrawn = true;
+                effectiveStatus = "withdrawn-extras";
+            }
+            else
+            {
+                s.HeartbeatStatus = claims.Status;
+                s.HeartbeatWithdrawnExtras = false;
+                s.HeartbeatNoticeEn = claims.NoticeEn;
+                s.HeartbeatNoticeVi = claims.NoticeVi;
+                if (canClearWithdrawn)
+                {
+                    s.WithdrawnLicences.RemoveAll(id => string.Equals(id, claims.LicenceId, StringComparison.Ordinal));
+                }
+            }
+
+            if (retireLegacy && !s.RetiredLegacyLicenceIds.Contains(claims.LicenceId))
+            {
+                s.RetiredLegacyLicenceIds.Add(claims.LicenceId);
+            }
+        });
+
+        return new LicenceHeartbeatResult(
+            Sent: true,
+            Verified: true,
+            Status: effectiveStatus,
+            WithdrawnExtras: effectiveWithdrawn,
+            AllowedConcurrentBoots: claims.AllowedConcurrentBoots,
+            ObservedConcurrentBoots: claims.ObservedConcurrentBoots,
+            ConcurrentFlag: claims.ConcurrentFlag,
+            LegacyMoved: claims.LegacyMoved,
+            LegacyRetired: retireLegacy,
+            NoticeEn: claims.NoticeEn,
+            NoticeVi: claims.NoticeVi,
+            MigratedLicence: claims.MigratedLicence,
+            HubUtc: claims.HubUtc,
+            Error: string.Empty);
     }
 
     private static LicenceHeartbeatResult Skipped(string reason)
@@ -306,6 +393,65 @@ public static partial class DeveloperHub
         }
 
         return keys;
+    }
+
+    private static bool LocalLicenceReportsMachineMismatch(
+        string licenceText,
+        string machine,
+        string? legacyMachine,
+        IReadOnlyList<byte[]> keys,
+        DateTime nowUtc,
+        string licenceId)
+    {
+        var bytes = Encoding.UTF8.GetBytes(licenceText);
+        var today = DateOnly.FromDateTime(nowUtc);
+        var retired = IsLegacyRetired(licenceId);
+        foreach (var key in keys)
+        {
+            if (key.Length == 0)
+            {
+                continue;
+            }
+
+            var result = SecurityLicenseParser.Verify(bytes, key, machine, today, legacyMachine, season: null, legacyRetired: retired);
+            if (result.Status == LicenseValidationStatus.MachineMismatch)
+            {
+                return true;
+            }
+
+            if (result.IsValid)
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private static int? ExtractRetryAfterSeconds(string rawJson, HttpResponseMessage response)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("retryAfterSeconds", out var el)
+                && el.ValueKind == JsonValueKind.Number
+                && el.TryGetInt32(out var secs)
+                && secs > 0)
+            {
+                return Math.Min(secs, 86400);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        if (response.Headers.RetryAfter?.Delta is { } delta && delta.TotalSeconds >= 1)
+        {
+            return (int)Math.Min(Math.Ceiling(delta.TotalSeconds), 86400);
+        }
+
+        return null;
     }
 
     private static string? ExtractErrorString(string rawJson)

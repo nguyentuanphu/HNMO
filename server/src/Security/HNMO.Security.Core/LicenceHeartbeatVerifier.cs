@@ -53,7 +53,7 @@ public static class LicenceHeartbeatVerifier
             : string.Empty;
         var text = string.Concat(
             ProofDomainText,
-            licenceId,
+            licenceId.Trim(),
             "\n",
             machine.Trim().ToLowerInvariant(),
             "\n",
@@ -174,7 +174,7 @@ public static class LicenceHeartbeatVerifier
             return new(LicenceHeartbeatStatus.EnvelopeMismatch, false, "Top-level heartbeat lease fields do not match signed claims.");
         }
 
-        if (!string.Equals(signed.LicenceId, expectedLicenceId, StringComparison.Ordinal))
+        if (!string.Equals(signed.LicenceId, expectedLicenceId.Trim(), StringComparison.Ordinal))
         {
             return new(LicenceHeartbeatStatus.LicenceIdMismatch, false, "Heartbeat lease licenceId does not match this licence.");
         }
@@ -268,10 +268,12 @@ public static class LicenceHeartbeatVerifier
                 return false;
             }
 
+            var sawEndObject = false;
             while (reader.Read())
             {
                 if (reader.TokenType == JsonTokenType.EndObject)
                 {
+                    sawEndObject = true;
                     break;
                 }
 
@@ -426,7 +428,18 @@ public static class LicenceHeartbeatVerifier
                     else if (reader.TokenType == JsonTokenType.String)
                     {
                         var val = reader.GetString();
-                        migratedLicence = string.IsNullOrWhiteSpace(val) ? null : val;
+                        if (val is null || val.Length == 0)
+                        {
+                            migratedLicence = null;
+                        }
+                        else if (string.IsNullOrWhiteSpace(val))
+                        {
+                            return false;
+                        }
+                        else
+                        {
+                            migratedLicence = val;
+                        }
                     }
                     else
                     {
@@ -456,6 +469,11 @@ public static class LicenceHeartbeatVerifier
 
                     reader.Skip();
                 }
+            }
+
+            if (!sawEndObject || reader.Read())
+            {
+                return false;
             }
         }
         catch (JsonException)
@@ -560,7 +578,7 @@ public static class LicenceHeartbeatVerifier
     private static bool TryReadIsoUtc(ref Utf8JsonReader reader, out DateTimeOffset timestamp)
     {
         timestamp = default;
-        if (!TryReadNonEmptyString(ref reader, out var str) || str is null)
+        if (!TryReadNonEmptyString(ref reader, out var str) || str is null || char.IsWhiteSpace(str[0]) || !str.EndsWith('Z'))
         {
             return false;
         }
@@ -568,7 +586,7 @@ public static class LicenceHeartbeatVerifier
         return DateTimeOffset.TryParse(
             str,
             CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            DateTimeStyles.AdjustToUniversal,
             out timestamp);
     }
 }

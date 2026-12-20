@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -166,31 +167,82 @@ public class LicenceConcurrencyL6Tests
         });
     }
 
-    /// <summary>Ed25519Signer output verifies cleanly with both BouncyCastle and Ed25519Verifier.</summary>
+    /// <summary>BouncyCastle Ed25519Signer and LicenceBeatKeyStore cross-verify cleanly with Ed25519Verifier and RFC 8410 SPKI DER.</summary>
     [Test]
     public void Ed25519Signer_CrossVerifiesWithBouncyCastleAndVerifier()
     {
-        var seed = ManagedEd25519Signer.GenerateSeed();
-        var pub32 = new byte[Ed25519Verifier.PublicKeySize];
-        var sig64 = new byte[Ed25519Verifier.SignatureSize];
-        ManagedEd25519Signer.DerivePublicKey(seed, pub32);
-        var spkiB64 = ManagedEd25519Signer.ExportSpkiBase64(seed);
+        var seed = new byte[Ed25519PrivateKeyParameters.KeySize];
+        RandomNumberGenerator.Fill(seed);
+        var bcPriv = new Ed25519PrivateKeyParameters(seed, 0);
+        var bcPub = bcPriv.GeneratePublicKey();
+        var pub32 = bcPub.GetEncoded();
+        var expectedSpkiDer = SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(bcPub).GetDerEncoded();
+
         var msg = LicenceHeartbeatVerifier.BuildProofMessage("lic-1", RealMachine, LegacyMachine, "11111111-1111-4111-8111-111111111111", "2026-12-20T11:00:00.000Z", true);
-        ManagedEd25519Signer.SignRaw(msg, seed, sig64);
+        var bcSigner = new Ed25519Signer();
+        bcSigner.Init(true, bcPriv);
+        bcSigner.BlockUpdate(msg, 0, msg.Length);
+        var sig64 = bcSigner.GenerateSignature();
 
         Assert.That(Encoding.UTF8.GetString(msg), Is.EqualTo($"HNMO-LICENCE-HEARTBEAT-PROOF-V1\nlic-1\n{RealMachine}\n{LegacyMachine}\n11111111-1111-4111-8111-111111111111\n2026-12-20T11:00:00.000Z\n1"));
         Assert.That(Ed25519Verifier.VerifyRaw(msg, sig64, pub32), Is.True);
 
-        var bcPub = new Ed25519PublicKeyParameters(pub32, 0);
-        var bcVerifier = new Ed25519Signer();
-        bcVerifier.Init(false, bcPub);
-        bcVerifier.BlockUpdate(msg, 0, msg.Length);
-        Assert.That(bcVerifier.VerifySignature(sig64), Is.True);
-
-        var spkiDer = Convert.FromBase64String(spkiB64);
         var roundTripPub = new byte[32];
-        Assert.That(Ed25519Verifier.TryDecodeSpkiDer(spkiDer, roundTripPub), Is.True);
+        Assert.That(Ed25519Verifier.TryDecodeSpkiDer(expectedSpkiDer, roundTripPub), Is.True);
         Assert.That(roundTripPub, Is.EqualTo(pub32));
+
+        var proof = LicenceBeatKeyStore.SignProof(RealMachine, msg);
+        Assert.That(proof, Is.Not.Null);
+        var storeSpkiDer = Convert.FromBase64String(proof!.Value.PubKeySpkiBase64);
+        var storeSig = Convert.FromBase64String(proof.Value.SignatureBase64);
+        Assert.That(storeSpkiDer, Has.Length.EqualTo(44));
+        Assert.That(Ed25519Verifier.TryDecodeSpkiDer(storeSpkiDer, roundTripPub), Is.True);
+        Assert.That(Ed25519Verifier.VerifyRaw(msg, storeSig, roundTripPub), Is.True);
+        Assert.That(LicenceBeatKeyStore.GetOrCreatePublicKeySpkiBase64(RealMachine), Is.EqualTo(proof.Value.PubKeySpkiBase64));
+    }
+
+    /// <summary>Official RFC 8032 section 7.1 Ed25519 test vectors (Tests 1, 2, and 3) match BouncyCastle signing and Ed25519Verifier.</summary>
+    /// <param name="secretHex">Hex-encoded 32-byte seed.</param>
+    /// <param name="expectedPublicHex">Expected hex-encoded 32-byte public key.</param>
+    /// <param name="messageHex">Hex-encoded message bytes.</param>
+    /// <param name="expectedSignatureHex">Expected hex-encoded 64-byte signature.</param>
+    [TestCase(
+        "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60",
+        "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+        "",
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b")]
+    [TestCase(
+        "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb",
+        "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+        "72",
+        "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00")]
+    [TestCase(
+        "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+        "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+        "af82",
+        "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a")]
+    public void Rfc8032_Section71_TestVectors_SignAndVerify(
+        string secretHex,
+        string expectedPublicHex,
+        string messageHex,
+        string expectedSignatureHex)
+    {
+        var seed = Convert.FromHexString(secretHex);
+        var message = messageHex.Length == 0 ? [] : Convert.FromHexString(messageHex);
+        var expectedPub = Convert.FromHexString(expectedPublicHex);
+        var expectedSig = Convert.FromHexString(expectedSignatureHex);
+
+        var priv = new Ed25519PrivateKeyParameters(seed, 0);
+        var pub = priv.GeneratePublicKey().GetEncoded();
+        Assert.That(pub, Is.EqualTo(expectedPub));
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, priv);
+        signer.BlockUpdate(message, 0, message.Length);
+        var actualSig = signer.GenerateSignature();
+
+        Assert.That(actualSig, Is.EqualTo(expectedSig));
+        Assert.That(Ed25519Verifier.VerifyRaw(message, actualSig, pub), Is.True);
     }
 
     /// <summary>Paid heartbeat matches exact hub wire contract (proof.pubKeySpki/signature, newline-separated proof domain) and updates state + high-water.</summary>
@@ -317,7 +369,7 @@ public class LicenceConcurrencyL6Tests
         });
     }
 
-    /// <summary>Withdrawn-extras falls back to Free 10 + all features and survives deleting developer-hub.json.</summary>
+    /// <summary>Withdrawn-extras falls back to Free 10, survives deleting developer-hub.json, ignores stale/backdated clears, and clears on higher-rev signed lease (M2).</summary>
     [Test]
     public async Task PaidHeartbeat_WithdrawnExtras_FallsBackToFree10AndSurvivesStateDeleteAsync()
     {
@@ -329,15 +381,282 @@ public class LicenceConcurrencyL6Tests
         DeveloperHub.BootIdOverrideForTests = bootId;
         var hubUtc = new DateTimeOffset(2026, 12, 20, 11, 5, 0, TimeSpan.Zero);
 
-        using var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
             "lic-wd", RealMachine, bootId, hubUtc, "withdrawn-extras", true, 1, 1, false, false, false,
-            "Paid extras withdrawn.", "Đã thu hồi gói trả phí.", 2)));
-        var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
-        Assert.That(res.WithdrawnExtras, Is.True);
+            "Paid extras withdrawn.", "Đã thu hồi gói trả phí.", 2))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.WithdrawnExtras, Is.True);
+        }
 
         File.Delete(DeveloperHub.StateFile!);
         Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(hubUtc.AddMinutes(10).UtcDateTime), Is.EqualTo(10));
         Assert.That(SignedFeaturePolicyEvaluator.EvaluateEffective(null, RealMachine, hubUtc.AddMinutes(10)).IsFeatureAllowed("payments-vip:vip"), Is.True);
+
+        // Same revision with withdrawnExtras=false cannot clear the latch.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-wd", RealMachine, bootId, hubUtc.AddMinutes(5), "active", false, 1, 1, false, false, false,
+            string.Empty, string.Empty, 2))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.WithdrawnExtras, Is.True);
+        }
+
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(hubUtc.AddMinutes(10).UtcDateTime), Is.EqualTo(10));
+
+        // Higher revision with hubUtc behind persisted high-water beyond skew is rejected as ClockRollback.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-wd", RealMachine, bootId, hubUtc.AddMinutes(-1), "active", false, 1, 1, false, false, false,
+            string.Empty, string.Empty, 3))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(res.Verified, Is.False);
+                Assert.That(res.Error, Is.EqualTo(nameof(LicenceHeartbeatStatus.ClockRollback)));
+            });
+        }
+
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(hubUtc.AddMinutes(10).UtcDateTime), Is.EqualTo(10));
+
+        // Higher revision with hubUtc within 5m skew of high-water (t0+5m) yet strictly < high-water cannot clear the latch.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-wd", RealMachine, bootId, hubUtc.AddMinutes(2), "active", false, 1, 1, false, false, false,
+            string.Empty, string.Empty, 3))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(res.Verified, Is.True);
+                Assert.That(res.WithdrawnExtras, Is.True);
+            });
+        }
+
+        Assert.That(LicensedPlayerLimit.ReevaluateAndEnforce(hubUtc.AddMinutes(10).UtcDateTime), Is.EqualTo(10));
+
+        // Strictly higher revision with hubUtc >= high-water restores paid capacity and clears state latch.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-wd", RealMachine, bootId, hubUtc.AddMinutes(10), "active", false, 1, 1, false, false, false,
+            string.Empty, string.Empty, 4))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(res.Verified, Is.True);
+                Assert.That(res.WithdrawnExtras, Is.False);
+                Assert.That(res.Status, Is.EqualTo("active"));
+            });
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.ReadState().WithdrawnLicences, Does.Not.Contain("lic-wd"));
+            Assert.That(DeveloperHub.ReadState().HeartbeatWithdrawnExtras, Is.False);
+            Assert.That(LicenceHighWaterStore.Read("lic-wd", RealMachine).Record!.WithdrawnExtras, Is.False);
+            Assert.That(LicensedPlayerLimit.ApplyLicence(licence, hubUtc.AddMinutes(11).UtcDateTime), Is.EqualTo(100));
+        });
+    }
+
+    /// <summary>Unverified 200/403/429/503 responses never clear FirstHubUnreachableUtc, never advance LastHubReachUtc, and ignore spoofed machine-mismatch (M1 + 503 backoff).</summary>
+    [Test]
+    public async Task PaidHeartbeat_UnverifiedResponses_NeverResetGraceOrOverwriteMismatchAsync()
+    {
+        var licence = this.SignLicenceJson($$"""{"id":"lic-m1","licensee":"Host","maxPlayers":50,"expires":"2027-12-31","machine":"{{RealMachine}}"}""");
+        DeveloperHub.LicenceFile = Encoding.UTF8.GetString(licence);
+        var bootId = "77777777-7777-4777-8777-777777777777";
+        DeveloperHub.BootIdOverrideForTests = bootId;
+        var graceStart = new DateTime(2026, 12, 19, 10, 0, 0, DateTimeKind.Utc);
+        var lastReach = graceStart.AddHours(-1);
+        DeveloperHub.ChangeState(s =>
+        {
+            s.FirstHubUnreachableUtc = graceStart;
+            s.LastHubReachUtc = lastReach;
+            s.HeartbeatStatus = "active";
+        });
+
+        // 1. Captive-portal HTTP 200.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, "<html>portal</html>")))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.Verified, Is.False);
+        }
+
+        // 2. Spoofed unsigned 403 machine-mismatch while local licence matches this machine.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.Forbidden, """{"error":"machine-mismatch"}""")))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.Verified, Is.False);
+            Assert.That(res.Status, Is.Null);
+        }
+
+        // 3. 403 stale-timestamp and replay-detected.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.Forbidden, """{"error":"stale-timestamp"}""")))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.Error, Is.EqualTo("stale-timestamp"));
+        }
+
+        // 4. 503 busy with retryAfterSeconds: 30.
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.ServiceUnavailable, """{"error":"busy","retryAfterSeconds":30}""")))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.Error, Is.EqualTo("http-503"));
+        }
+
+        var afterUnverified = DeveloperHub.ReadState();
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterUnverified.FirstHubUnreachableUtc, Is.EqualTo(graceStart));
+            Assert.That(afterUnverified.LastHubReachUtc, Is.EqualTo(lastReach));
+            Assert.That(afterUnverified.HeartbeatStatus, Is.EqualTo("active"));
+            Assert.That(afterUnverified.HeartbeatNextUtc, Is.Not.Null);
+            Assert.That(DeveloperHub.IsHeartbeatDue(DateTime.UtcNow), Is.False);
+        });
+
+        // 5. Verified 200 lease clears grace and advances last-reach.
+        var hubUtc = DateTimeOffset.UtcNow;
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.OK, this.SignLeaseJson(
+            "lic-m1", RealMachine, bootId, hubUtc, "active", false, 1, 1, false, false, false, string.Empty, string.Empty, 1))))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.That(res.Verified, Is.True);
+        }
+
+        var afterVerified = DeveloperHub.ReadState();
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterVerified.FirstHubUnreachableUtc, Is.Null);
+            Assert.That(afterVerified.LastHubReachUtc, Is.GreaterThan(lastReach));
+            Assert.That(afterVerified.HeartbeatNextUtc, Is.Null);
+        });
+
+        // 6. When local licence genuinely belongs to another machine, 403 machine-mismatch updates status without resetting grace.
+        var otherMachineLicence = this.SignLicenceJson($$"""{"id":"lic-other","licensee":"Host","maxPlayers":50,"expires":"2027-12-31","machine":"aaaaaaaaaaaaaaaa","legacyAllowed":false}""");
+        DeveloperHub.LicenceFile = Encoding.UTF8.GetString(otherMachineLicence);
+        var graceStart2 = new DateTime(2026, 12, 19, 12, 0, 0, DateTimeKind.Utc);
+        var lastReach2 = graceStart2.AddHours(-1);
+        DeveloperHub.ChangeState(s =>
+        {
+            s.FirstHubUnreachableUtc = graceStart2;
+            s.LastHubReachUtc = lastReach2;
+            s.HeartbeatStatus = "active";
+        });
+        using (var client = new HttpClient(new RecordingHandler(HttpStatusCode.Forbidden, """{"error":"machine-mismatch"}""")))
+        {
+            var res = await DeveloperHub.SendLicenceHeartbeatAsync(client, hasRealMachineIdOverride: true).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(res.Verified, Is.False);
+                Assert.That(res.Status, Is.EqualTo("machine-mismatch"));
+            });
+        }
+
+        var afterLocalMismatch = DeveloperHub.ReadState();
+        Assert.Multiple(() =>
+        {
+            Assert.That(afterLocalMismatch.HeartbeatStatus, Is.EqualTo("machine-mismatch"));
+            Assert.That(afterLocalMismatch.FirstHubUnreachableUtc, Is.EqualTo(graceStart2));
+            Assert.That(afterLocalMismatch.LastHubReachUtc, Is.EqualTo(lastReach2));
+        });
+    }
+
+    /// <summary>Verifier rejects trailing JSON tokens, non-Z UTC timestamps, and whitespace-only migratedLicence, and trims licenceId in proofs (L7).</summary>
+    [Test]
+    public void LicenceHeartbeatVerifier_StrictJsonAndUtcRules()
+    {
+        var bootId = "88888888-8888-4888-8888-888888888888";
+        var hubUtc = new DateTimeOffset(2026, 12, 20, 11, 5, 0, TimeSpan.Zero);
+        var valid = this.SignLeaseJson("lic-l7", RealMachine, bootId, hubUtc, "active", false, 1, 1, false, false, false, "", "", 1);
+        Assert.That(LicenceHeartbeatVerifier.Verify(Encoding.UTF8.GetBytes(valid + " {}"), this._hubPubPem, "lic-l7", RealMachine, bootId).Status, Is.EqualTo(LicenceHeartbeatStatus.Malformed));
+
+        var obj = JsonNode.Parse(valid)!.AsObject();
+        obj["hubUtc"] = "2026-12-20T11:05:00+00:00";
+        Assert.That(LicenceHeartbeatVerifier.Verify(Encoding.UTF8.GetBytes(obj.ToJsonString()), this._hubPubPem, "lic-l7", RealMachine, bootId).Status, Is.EqualTo(LicenceHeartbeatStatus.Malformed));
+
+        var wsMigrated = this.SignLeaseJson("lic-l7", RealMachine, bootId, hubUtc, "active", false, 1, 1, false, false, false, "", "", 1, migratedLicence: "   ");
+        Assert.That(LicenceHeartbeatVerifier.Verify(Encoding.UTF8.GetBytes(wsMigrated), this._hubPubPem, "lic-l7", RealMachine, bootId).Status, Is.EqualTo(LicenceHeartbeatStatus.Malformed));
+
+        var msgTrimmed = LicenceHeartbeatVerifier.BuildProofMessage("  lic-l7  ", RealMachine, null, bootId, "2026-12-20T11:05:00.000Z", true);
+        Assert.That(Encoding.UTF8.GetString(msgTrimmed), Is.EqualTo($"HNMO-LICENCE-HEARTBEAT-PROOF-V1\nlic-l7\n{RealMachine}\n\n{bootId}\n2026-12-20T11:05:00.000Z\n1"));
+    }
+
+    /// <summary>XDG_STATE_HOME rejects relative or /tmp or /var/tmp paths (M8) and Unix secrets reject values shorter than 16 chars/bytes (L1).</summary>
+    [Test]
+    public void UnixStatePathGuard_RejectsUnsafeXdgAndShortSecrets()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome(null), Is.False);
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("relative/state"), Is.False);
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/tmp"), Is.False);
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/tmp/hnmo-state"), Is.False);
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/var/tmp"), Is.False);
+            Assert.That(UnixStatePathGuard.IsSafeXdgStateHome("/var/tmp/hnmo-state"), Is.False);
+        });
+
+        const string envName = "HNMO_TEST_SECRET_L1";
+        var prevEnv = Environment.GetEnvironmentVariable(envName);
+        var prevCredDir = Environment.GetEnvironmentVariable("CREDENTIALS_DIRECTORY");
+        try
+        {
+            Environment.SetEnvironmentVariable(envName, "short-15-chars!");
+            Assert.That(GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "missing-cred", ".missing.key", allowCreate: false), Is.Null);
+
+            Environment.SetEnvironmentVariable(envName, "valid-16-chars!!");
+            var secret = GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "missing-cred", ".missing.key", allowCreate: false);
+            Assert.That(secret, Is.Not.Null.And.Length.EqualTo(32));
+
+            Environment.SetEnvironmentVariable(envName, null);
+            var credDir = Path.Combine(this._tempDir.FullName, "creds");
+            Directory.CreateDirectory(credDir);
+            File.WriteAllText(Path.Combine(credDir, "hnmo-l1-cred"), "tiny\n");
+            Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", credDir);
+            Assert.That(GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "hnmo-l1-cred", ".missing.key", allowCreate: false), Is.Null);
+
+            File.WriteAllText(Path.Combine(credDir, "hnmo-l1-cred"), "long-enough-credential-secret\n");
+            var credSecret = GrandfatherSealStore.TryLoadOrCreateUnixSecret(this._tempDir.FullName, envName, "hnmo-l1-cred", ".missing.key", allowCreate: false);
+            Assert.That(credSecret, Is.Not.Null.And.Length.EqualTo(32));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(envName, prevEnv);
+            Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", prevCredDir);
+        }
+    }
+
+    /// <summary>Fallback slot lock re-checks slot index when allowed shrinks from 2 to 1 (L8).</summary>
+    [Test]
+    public void FolderSeat_FallbackSlotReacquiresWhenAllowedShrinks()
+    {
+        var fallbackDir = Path.Combine(this._tempDir.FullName, "fb-shrink");
+        Directory.CreateDirectory(fallbackDir);
+        var blocker = Path.Combine(this._tempDir.FullName, "primary-blocker");
+        File.WriteAllText(blocker, "x");
+
+        var licence2Folders = this.SignLicenceJson($$"""{"id":"lic-f2","licensee":"Host","maxPlayers":50,"folders":2,"expires":"2027-12-31","machine":"{{RealMachine}}"}""");
+        var licence1Folder = this.SignLicenceJson($$"""{"id":"lic-f1","licensee":"Host","maxPlayers":50,"folders":1,"expires":"2027-12-31","machine":"{{RealMachine}}"}""");
+        LicensedPlayerLimit.ConfigureBuildIntegrity(() => IntegrityStatus.Ok, (b, d) => PlayerLicense.Check(b, this._hubPubPem, RealMachine, d));
+        LicensedPlayerLimit.ApplyLicence(licence2Folders, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
+        FolderSeat.FallbackDirectoryOverrideForTests = fallbackDir;
+        FolderSeat.Configure(new FolderSeats(blocker, RealMachine, "folder-b", this._tempDir.FullName), null);
+
+        var slot0Path = Path.Combine(fallbackDir, $"{RealMachine}.slot-0.lock");
+        using (var heldSlot0 = new FileStream(slot0Path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            // With allowed=2 and slot-0 held by another folder, acquires slot-1.
+            var statusTwo = FolderSeat.Evaluate(DateTime.UtcNow);
+            Assert.That(statusTwo.HasSeat, Is.True);
+
+            // Shrink allowed to 1 while slot-0 is still held: must release slot-1 and fail closed.
+            LicensedPlayerLimit.ApplyLicence(licence1Folder, new DateTime(2026, 12, 20, 12, 0, 0, DateTimeKind.Utc));
+            var statusOneBlocked = FolderSeat.Evaluate(DateTime.UtcNow);
+            Assert.That(statusOneBlocked.HasSeat, Is.False);
+            Assert.That(statusOneBlocked.IsBlocked, Is.True);
+        }
+
+        // Once slot-0 is released, folder acquires slot-0 cleanly.
+        var statusOneFree = FolderSeat.Evaluate(DateTime.UtcNow);
+        Assert.That(statusOneFree.HasSeat, Is.True);
     }
 
     /// <summary>L4 one-time move installs migratedLicence inside signed claims and retires legacy binding.</summary>

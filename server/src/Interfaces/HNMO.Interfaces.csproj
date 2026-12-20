@@ -16,12 +16,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
 
 </Project>

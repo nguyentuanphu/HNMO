@@ -201,7 +201,7 @@ public sealed class LicencePageTests
     [TestCase("The license of A is for another computer (this one is m): up to 10 players at once.", "another computer")]
     [TestCase("The license of A doesn't include this season (s9): up to 10 players at once.", "doesn't cover this season")]
     [TestCase("The license's signature is not valid: up to 10 players at once.", "isn't genuine")]
-    [TestCase("The HNMO developer withdrew this licence: up to 10 players at once.", "ended this plan")]
+    [TestCase("The HNMO developer withdrew this licence: up to 10 players at once.", "withdrew this plan")]
     [TestCase("The license allows no players; ignored.", "allows no players")]
     [TestCase("License file found (restart to apply).", "restart HNMO")]
     [TestCase("Licensed to A: up to 50 players at once.", "doesn't raise the limits")]
@@ -210,7 +210,7 @@ public sealed class LicencePageTests
     {
         var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
         Assert.That(en, Does.Contain(expectedEn).And.Contain("Free plan"));
-        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép"));
+        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép").And.Not.Contain("đã dừng gói này"));
         Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
         Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Free plan"));
     }
@@ -304,6 +304,38 @@ public sealed class LicencePageTests
         DeveloperHub.ChangeState(s => s.Purchase!.HubStatus = "needs-review");
         var again = this._context.Render<Licence>();
         again.WaitForAssertion(() => Assert.That(again.Find("#licence-purchase-status").TextContent, Does.Contain("payment was received").And.Contain("refunded by hand")));
+    }
+
+    /// <summary>MainLayout suppresses duplicate heartbeat banner on /server-plan and hides grace banner on withdrawn-extras (L4).</summary>
+    [Test]
+    public void HeartbeatBannerCopyAlignedAndNoStoppedWording()
+    {
+        var hub = new DeveloperHubState
+        {
+            HeartbeatStatus = "concurrent-flagged",
+            HeartbeatConcurrentFlag = true,
+        };
+        var alert = ServerPlanText.HeartbeatAlert(hub);
+        Assert.That(alert, Is.Not.Null);
+        Assert.That(alert!.Value.En, Does.Contain("Second-computer add-on"));
+        Assert.That(alert.Value.Vi, Does.Contain("mua thêm gói Máy thứ hai"));
+
+        var layoutText = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Components/Layout/MainLayout.razor"));
+        Assert.That(layoutText, Does.Contain("IsServerPlanRoute").And.Contain("showWithdrawnExtrasAlert"));
+    }
+
+    private static string FindRepositoryFile(string relativePath)
+    {
+        for (var dir = new DirectoryInfo(NUnit.Framework.TestContext.CurrentContext.TestDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, relativePath);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new FileNotFoundException(relativePath);
     }
 
     private static void AssertNoOldWords(string markup, string language, string when)

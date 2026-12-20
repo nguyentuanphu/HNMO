@@ -61,7 +61,7 @@ public static partial class ServerPlanText
         }
         else if (message.Contains("withdrew", StringComparison.OrdinalIgnoreCase))
         {
-            reason = ("The HNMO developer ended this plan.", "Nhà phát triển HNMO đã dừng gói này.");
+            reason = ("The HNMO developer withdrew this plan.", "Nhà phát triển HNMO đã thu hồi gói này.");
         }
         else if (message.Contains("signature", StringComparison.OrdinalIgnoreCase))
         {
@@ -132,18 +132,18 @@ public static partial class ServerPlanText
 
             var enConcurrent = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeEn)
                 ? hub.HeartbeatNoticeEn
-                : "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or add a second-computer add-on.";
+                : "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or buy a Second-computer add-on.";
             var viConcurrent = !string.IsNullOrWhiteSpace(hub.HeartbeatNoticeVi)
                 ? hub.HeartbeatNoticeVi
-                : "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc thêm gói máy thứ hai.";
+                : "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc mua thêm gói Máy thứ hai.";
             return (enConcurrent, viConcurrent, "alert-warning");
         }
 
         var (fallbackEn, fallbackVi) = status switch
         {
             "concurrent-flagged" => (
-                "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or add a second-computer add-on.",
-                "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc thêm gói máy thứ hai."),
+                "This server plan appears to be running in more than one place at the same time. Nothing has been stopped; please stop extra copies or buy a Second-computer add-on.",
+                "Gói máy chủ này có vẻ đang chạy ở nhiều nơi cùng lúc. Không có gì bị dừng; vui lòng tắt bản dư hoặc mua thêm gói Máy thứ hai."),
             "withdrawn-extras" => (
                 "Paid extras on this server plan have been withdrawn. Your server continues running with the Free 10-player limit and all features.",
                 "Các quyền lợi trả phí của gói máy chủ này đã bị thu hồi. Máy chủ vẫn chạy bình thường ở giới hạn Miễn phí 10 người chơi với đầy đủ tính năng."),
