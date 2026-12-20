@@ -904,6 +904,18 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             builder.Services.AddSingleton(new HNMO.Web.AdminPanel.Operations.AdminAuditSettings { IsDemo = args.Contains("-demo") });
             builder.AddAdminPanel(includeMapApp: true);
             builder.Services.AddAdminMcp(builder.Configuration);
+            builder.Services.AddSingleton<HNMO.Web.AdminPanel.Operations.AdminWriteSettings>(sp =>
+            {
+                var mcp = sp.GetRequiredService<HNMO.Web.AdminPanel.Mcp.AdminMcpOptions>();
+                return new HNMO.Web.AdminPanel.Operations.AdminWriteSettings
+                {
+                    ReadOnly = mcp.ReadOnly,
+                    MaxBulkSize = mcp.MaxBulkSize,
+                    MaxPanelPluginConfigurationLength = mcp.MaxPanelPluginConfigurationLength,
+                    AllowedPluginWrites = mcp.AllowedPluginWrites,
+                    HostMode = HostMode,
+                };
+            });
         }
 
         builder.Services.AddSingleton(this._servers)
@@ -1522,13 +1534,16 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         // One player limit for the whole folder (owner, 2026-11-21): every program publishes its accounts there.
         LicensedPlayerLimit.StartSharing();
+        if (HostMode is HnmoHostMode.Shared or HnmoHostMode.Realm || HnmoSeasonInstance.UsesSeparateSharedDatabase())
+        {
+            SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
+        }
+
         var needsSharedStore = HostMode == HnmoHostMode.Shared || HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (!needsSharedStore)
         {
             return;
         }
-
-        SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(builder.ToString()));
 
         var isSeparateDatabase = HostMode != HnmoHostMode.Shared && HnmoSeasonInstance.UsesSeparateSharedDatabase();
         if (HostMode != HnmoHostMode.Shared && ConnectionConfigurator.RequiresPreparedTransactionsPreflight())
