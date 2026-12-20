@@ -79,6 +79,9 @@ public static class TrayState
     public static string L(string en, string vi, string? language) =>
         string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    public static string DeveloperCreditText(string? language) =>
+        L("Powered by HNMO, developed by HenryN", "Vận hành bởi HNMO, phát triển bởi HenryN", language);
+
     public static string FormatOrDash(object? value) =>
         value is null || string.IsNullOrWhiteSpace(value.ToString()) ? "—" : value.ToString()!;
 

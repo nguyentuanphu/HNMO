@@ -62,6 +62,7 @@
 		<div class="btn btn-cancel" data-event-click="login_cancel_click">{{cancel_label}}</div>
 
 		<span class="trust-warning">{{trust_warning}}</span>
+		<span id="developer_credit" class="developer-credit">{{developer_credit}}</span>
 	</div>
 </body>
 </rml>

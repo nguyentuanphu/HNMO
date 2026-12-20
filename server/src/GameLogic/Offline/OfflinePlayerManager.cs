@@ -16,6 +16,9 @@ public sealed class OfflinePlayerManager
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, OfflinePlayer> _activePlayers =
         new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _offTradeLogins =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>
     /// Gets a snapshot of all currently active offline players.
     /// </summary>
@@ -29,11 +32,29 @@ public sealed class OfflinePlayerManager
     /// <param name="loginName">The pre-validated account login name.</param>
     /// <returns><c>true</c> if the offline session was started successfully.</returns>
     public ValueTask<bool> StartAsync(Player realPlayer, string loginName) =>
-        this.StartSessionAsync(
+        this.StartAsync(realPlayer, loginName, featureGate: null);
+
+    /// <summary>
+    /// Starts an offline leveling session after verifying <c>ultimate-autoplay:offlevel</c> is allowed.
+    /// </summary>
+    /// <param name="realPlayer">The real player who typed the command.</param>
+    /// <param name="loginName">The pre-validated account login name.</param>
+    /// <param name="featureGate">Optional feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><c>true</c> if the offline session was started successfully.</returns>
+    public ValueTask<bool> StartAsync(Player realPlayer, string loginName, IHubFeatureGate? featureGate)
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed("ultimate-autoplay:offlevel"))
+        {
+            return ValueTask.FromResult(false);
+        }
+
+        return this.StartSessionAsync(
             realPlayer,
             loginName,
+            isOffTrade: false,
             () => this.TryChargeInitialZenCost(realPlayer),
             (sentinel, characterName) => sentinel.InitializeAsync(loginName, characterName));
+    }
 
     /// <summary>
     /// Starts an offline shop (<c>/offtrade</c>) session without auto-play helper combat AI or auto-play helper Zen fee.
@@ -47,8 +68,33 @@ public sealed class OfflinePlayerManager
         this.StartSessionAsync(
             realPlayer,
             loginName,
+            isOffTrade: true,
             null,
             (sentinel, characterName) => sentinel.InitializeOffTradeAsync(loginName, characterName, maxDurationHours, stopWhenSoldOut));
+
+    /// <summary>
+    /// Stops active non-<c>/offtrade</c> offline leveling sessions when <c>ultimate-autoplay:offlevel</c> is disabled.
+    /// </summary>
+    /// <param name="featureGate">Optional feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns>The number of offline leveling sessions stopped.</returns>
+    public async ValueTask<int> StopDisallowedOffLevelSessionsAsync(IHubFeatureGate? featureGate = null)
+    {
+        if ((featureGate ?? HubFeatureGate.Default).IsFeatureAllowed("ultimate-autoplay:offlevel"))
+        {
+            return 0;
+        }
+
+        var toStop = this._activePlayers
+            .Where(kv => !kv.Value.IsOffTrade && !this._offTradeLogins.ContainsKey(kv.Key))
+            .Select(kv => kv.Key)
+            .ToList();
+        foreach (var login in toStop)
+        {
+            await this.StopAsync(login).ConfigureAwait(false);
+        }
+
+        return toStop.Count;
+    }
 
     /// <summary>
     /// Stops and removes the offline session for the given account if one exists.
@@ -56,6 +102,7 @@ public sealed class OfflinePlayerManager
     /// <param name="loginName">The account login name.</param>
     public async ValueTask StopAsync(string loginName)
     {
+        this._offTradeLogins.TryRemove(loginName, out _);
         if (!this._activePlayers.TryRemove(loginName, out var offlinePlayer))
         {
             // The session might have been started and stopped outside the manager (e.g. in tests).
@@ -74,6 +121,7 @@ public sealed class OfflinePlayerManager
         {
             await offlinePlayer.GameContext.RemovePlayerAsync(offlinePlayer).ConfigureAwait(false);
             await offlinePlayer.DisposeAsync().ConfigureAwait(false);
+            LicensedPlayerLimit.ReleaseSlot(offlinePlayer, loginName);
         }
     }
 
@@ -125,11 +173,27 @@ public sealed class OfflinePlayerManager
     /// with its account and character loaded.
     /// </remarks>
     internal bool TryAdd(string loginName, OfflinePlayer offlinePlayer)
-        => this._activePlayers.TryAdd(loginName, offlinePlayer);
+        => this.TryAdd(loginName, offlinePlayer, isOffTrade: false);
+
+    internal bool TryAdd(string loginName, OfflinePlayer offlinePlayer, bool isOffTrade)
+    {
+        if (!this._activePlayers.TryAdd(loginName, offlinePlayer))
+        {
+            return false;
+        }
+
+        if (isOffTrade)
+        {
+            this._offTradeLogins[loginName] = 0;
+        }
+
+        return true;
+    }
 
     private async ValueTask<bool> StartSessionAsync(
         Player realPlayer,
         string loginName,
+        bool isOffTrade,
         Func<bool>? chargeFee,
         Func<OfflinePlayer, string, ValueTask<bool>> initializer)
     {
@@ -149,6 +213,11 @@ public sealed class OfflinePlayerManager
             return false;
         }
 
+        if (isOffTrade)
+        {
+            this._offTradeLogins[loginName] = 0;
+        }
+
         if (chargeFee is not null && !chargeFee())
         {
             await this.RemoveAndDisposeAsync(loginName, sentinel).ConfigureAwait(false);
@@ -157,7 +226,7 @@ public sealed class OfflinePlayerManager
 
         try
         {
-            await this.TransitionToOfflineAsync(realPlayer, sentinel).ConfigureAwait(false);
+            await this.TransitionToOfflineAsync(realPlayer, sentinel, loginName).ConfigureAwait(false);
 
             if (!await initializer(sentinel, characterName).ConfigureAwait(false))
             {
@@ -174,12 +243,18 @@ public sealed class OfflinePlayerManager
         }
     }
 
-    private async ValueTask TransitionToOfflineAsync(Player realPlayer, OfflinePlayer sentinel)
+    private async ValueTask TransitionToOfflineAsync(Player realPlayer, OfflinePlayer sentinel, string loginName)
     {
         // Send a close-game packet so the client exits cleanly without auto-reconnecting.
         // DisconnectAsync will then fire PlayerDisconnected, which triggers
         // RemovePlayerAsync (player list cleanup) and OnPlayerDisconnectedAsync (dispose).
         await realPlayer.InvokeViewPlugInAsync<ILogoutPlugIn>(p => p.LogoutAsync(LogoutType.CloseGame)).ConfigureAwait(false);
+
+        // Preserve the licensed player slot while the offline session remains in the world.
+        if (!realPlayer.IsTemplatePlayer && realPlayer.Account is not { IsBot: true })
+        {
+            LicensedPlayerLimit.TransferToOffline(realPlayer, sentinel, loginName);
+        }
 
         // The account stays logged in at the login server while the offline session runs: the registration moves to
         // the offline player, so the disconnect below doesn't log it off. The offline player logs it off when its
@@ -251,7 +326,9 @@ public sealed class OfflinePlayerManager
     /// <param name="sentinel">The ghost player to dispose.</param>
     private async ValueTask RemoveAndDisposeAsync(string loginName, OfflinePlayer sentinel)
     {
+        this._offTradeLogins.TryRemove(loginName, out _);
         this._activePlayers.TryRemove(loginName, out _);
+        LicensedPlayerLimit.ReleaseSlot(sentinel, loginName);
         await sentinel.DisposeAsync().ConfigureAwait(false);
     }
 }

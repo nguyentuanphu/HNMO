@@ -59,25 +59,15 @@ public partial class S9Systems : ComponentBase
     protected override async Task OnInitializedAsync()
     {
         var iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        this._lang = iso switch
-        {
-            "vi" => "vi",
-            "de" => "de",
-            "zh" => "zh-CN",
-            _ => "en",
-        };
+        this._lang = string.Equals(iso, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
         await this.LoadAsync().ConfigureAwait(true);
     }
 
-    private void SetLanguage(string lang) => this._lang = lang;
+    private void SetLanguage(string lang) =>
+        this._lang = string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
 
-    private string T(string en, string vi, string de, string zh) => this._lang switch
-    {
-        "vi" => vi,
-        "de" => de,
-        "zh-CN" => zh,
-        _ => en,
-    };
+    private string T(string en, string vi) =>
+        string.Equals(this._lang, "vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     private async Task LoadAsync()
     {
@@ -329,9 +319,7 @@ public partial class S9Systems : ComponentBase
             this._statusIsError = true;
             this._statusMessage = this.T(
                 $"The Season 9 tables couldn't be read: {ex.Message}",
-                $"Không đọc được bảng Season 9: {ex.Message}",
-                $"Die Season-9-Tabellen konnten nicht gelesen werden: {ex.Message}",
-                $"无法读取第 9 赛季表：{ex.Message}");
+                $"Không đọc được bảng Season 9: {ex.Message}");
             this.ToastService.ShowError(this._statusMessage);
             this._isSaving = false;
             return false;
@@ -383,7 +371,7 @@ public partial class S9Systems : ComponentBase
                 }
             }
 
-            this._statusMessage = this.T("Season 9 systems settings saved.", "Đã lưu cấu hình hệ thống Season 9.", "Season-9-Systemeinstellungen gespeichert.", "第 9 赛季系统配置已保存。");
+            this._statusMessage = this.T("Season 9 systems settings saved.", "Đã lưu cấu hình hệ thống Season 9.");
             this.ToastService.ShowSuccess(this._statusMessage);
         }
         catch (Exception ex)

@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Text.Json;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.Web.AdminPanel.Auth;
@@ -24,6 +25,7 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="sharedPersistence">Optional shared-account database provider (<c>hnmo</c>).</param>
 [ApiController]
 [Route("api/website/test-topup")]
+[RequiresHubFeature("payments-vip:test-topup", allowDisabledJsonOnAnonymousGet: true)]
 [RequestSizeLimit(2048)]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class WebsiteTestTopUpController(
@@ -36,6 +38,10 @@ public sealed class WebsiteTestTopUpController(
 
     private WebsiteTestTopUpStore Store => (WebsiteTestTopUpStore)services.GetService(typeof(WebsiteTestTopUpStore))!;
 
+    private IHubFeatureGate FeatureGate => services.GetService(typeof(IHubFeatureGate)) as IHubFeatureGate ?? HubFeatureGate.Default;
+
+    private bool IsStripeAllowed => this.FeatureGate.IsFeatureAllowed("payments-vip:stripe");
+
     /// <summary>Gets configured packages without revealing any account or order.</summary>
     /// <returns>The catalogue and test availability.</returns>
     [AllowAnonymous]
@@ -43,7 +49,7 @@ public sealed class WebsiteTestTopUpController(
     public IActionResult Catalogue()
     {
         var bank = this.Store.PublicSettings.BankSimulationEnabled;
-        var stripe = this.Stripe.Enabled;
+        var stripe = this.IsStripeAllowed && this.Stripe.Enabled;
         return this.Ok(new { enabled = bank || stripe, bank, stripe, packages = bank || stripe ? this.Store.Settings.Packages : [] });
     }
 
@@ -54,6 +60,12 @@ public sealed class WebsiteTestTopUpController(
     [HttpPost("orders")]
     public async Task<IActionResult> CreateAsync([FromBody] TestTopUpOrderRequest request)
     {
+        if (request.Provider == "stripe" && !this.IsStripeAllowed)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = "feature-disabled", feature = "payments-vip:stripe" });
+        }
+
         if (request.Provider == "bank" && !this.Store.PublicSettings.BankSimulationEnabled
             || request.Provider == "stripe" && !this.Stripe.Enabled
             || request.Provider is not ("bank" or "stripe"))
@@ -108,6 +120,12 @@ public sealed class WebsiteTestTopUpController(
     [RequestSizeLimit(128 * 1024)]
     public async Task<IActionResult> StripeWebhookAsync()
     {
+        if (!this.IsStripeAllowed)
+        {
+            this.Response.Headers.CacheControl = "no-store";
+            return this.StatusCode(StatusCodes.Status403Forbidden, new { error = "feature-disabled", feature = "payments-vip:stripe" });
+        }
+
         var signature = this.Request.Headers["Stripe-Signature"].ToString();
         if (signature.Length is 0 or > 4096)
         {

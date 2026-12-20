@@ -9,8 +9,11 @@ using System.Globalization;
 using System.Text.Json;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.BannedWords;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.PlugIns;
+using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
@@ -36,7 +39,7 @@ public partial class Index : IDisposable
 
     private bool _isGlobalMessageAvailable;
 
-    private SetupChecklistState _checklist = new();
+    private SetupWizardChecklistState _checklist = new();
 
     private HostHubLinkStatus _hubLinkStatus = new(false, null, null, [], null, "Not linked");
 
@@ -50,6 +53,8 @@ public partial class Index : IDisposable
     private string? _auditChainUnknown;
 
     private IReadOnlyCollection<string> _testAccountReviewAccounts = [];
+
+    private bool _showBannedWordsMigrationNotice;
 
     private IReadOnlyCollection<TimeZoneInfo> _timeZones = [];
 
@@ -101,8 +106,12 @@ public partial class Index : IDisposable
 
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
+        await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
         await this.LoadStatisticsAsync().ConfigureAwait(true);
     }
+
+    private static string L(string en, string vi)
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
     /// <summary>
     /// K4: the weekly admin gift summary, from every gift row of the audit in the last 7 days. Only an Administrator
@@ -131,6 +140,89 @@ public partial class Index : IDisposable
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Weekly admin gift summary couldn't be loaded.");
+        }
+    }
+
+    private async Task LoadBannedWordsNoticeAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } persistence
+                || this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+                || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+            {
+                return;
+            }
+
+            var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+            if (!(await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded)
+            {
+                return;
+            }
+
+            var (exists, _, cfg) = await PlugInSettings.ReadStoredAsync<BannedWordsConfiguration>(
+                persistence,
+                typeof(BannedWordsPlugIn),
+                default).ConfigureAwait(true);
+            this._showBannedWordsMigrationNotice = exists && cfg is { Migrated: true, MigrationNoticeDismissed: false };
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not inspect Banned Words migration notice state.");
+        }
+    }
+
+    private async Task DismissBannedWordsNoticeAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<IPersistenceContextProvider>() is not { } persistence)
+            {
+                return;
+            }
+
+            var (exists, _, cfg) = await PlugInSettings.ReadStoredAsync<BannedWordsConfiguration>(
+                persistence,
+                typeof(BannedWordsPlugIn),
+                default).ConfigureAwait(true);
+            if (!exists || cfg is null)
+            {
+                return;
+            }
+
+            cfg.MigrationNoticeDismissed = true;
+            var serialized = new PlugInConfiguration();
+            serialized.SetConfiguration(cfg, null);
+            var json = serialized.CustomConfiguration ?? "{}";
+
+            if (this.ServiceProvider.GetService<PluginWriteOperations>() is { } pluginOps)
+            {
+                var id = typeof(BannedWordsPlugIn).GUID;
+                var preview = await pluginOps.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
+                if (preview["confirmationToken"]?.GetValue<string>() is { } token)
+                {
+                    await pluginOps.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+                }
+            }
+            else
+            {
+                using var ctx = persistence.CreateNewContext();
+                var row = (await ctx.GetAsync<PlugInConfiguration>().ConfigureAwait(true))
+                    .FirstOrDefault(r => r.TypeId == typeof(BannedWordsPlugIn).GUID);
+                if (row is not null)
+                {
+                    row.CustomConfiguration = json;
+                    await ctx.SaveChangesAsync().ConfigureAwait(true);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Could not persist Banned Words notice dismissal.");
+        }
+        finally
+        {
+            this._showBannedWordsMigrationNotice = false;
         }
     }
 
@@ -351,13 +443,20 @@ public partial class Index : IDisposable
     {
         try
         {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+            {
+                this._checklist = wizard.LoadChecklist();
+                return;
+            }
+
             var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
             backend.EnsureSchema();
-            var row = backend.LoadAll("host.setupChecklist").FirstOrDefault(r => string.Equals(r.ScopeId, "default", StringComparison.Ordinal));
+            var row = backend.LoadAll(SetupWizardService.ChecklistFeature)
+                .FirstOrDefault(r => string.Equals(r.ScopeId, SetupWizardService.ChecklistScope, StringComparison.Ordinal));
             if (row is not null)
             {
-                this._checklist = JsonSerializer.Deserialize<SetupChecklistState>(row.PayloadJson) ?? new SetupChecklistState();
+                this._checklist = JsonSerializer.Deserialize<SetupWizardChecklistState>(row.PayloadJson) ?? new SetupWizardChecklistState();
             }
         }
         catch (Exception ex)
@@ -368,6 +467,12 @@ public partial class Index : IDisposable
 
     private void ToggleChecklistItem(string key, bool value)
     {
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            this._checklist = wizard.ToggleChecklistItem(key, value);
+            return;
+        }
+
         switch (key)
         {
             case "gameName": this._checklist.GameName = value; break;
@@ -377,30 +482,41 @@ public partial class Index : IDisposable
             case "email": this._checklist.Email = value; break;
         }
 
+        this.PersistChecklistFallback();
+    }
+
+    private void DismissSetupWizard()
+    {
+        if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
+        {
+            this._checklist = wizard.DismissWizard();
+            return;
+        }
+
+        this._checklist.WizardDismissed = true;
+        this._checklist.DismissedAtUtc = DateTime.UtcNow;
+        this.PersistChecklistFallback();
+    }
+
+    private void PersistChecklistFallback()
+    {
         try
         {
             var resolved = HnmoStateStore.ResolveStateFilePath(HnmoStateStore.StateFileName);
             var backend = HnmoPlayerStateRowStoreRegistry.GetBackend(resolved);
             backend.EnsureSchema();
-            var row = new HnmoFeatureRow("host.setupChecklist", "default", JsonSerializer.Serialize(this._checklist), DateTime.UtcNow, null);
+            var row = new HnmoFeatureRow(
+                SetupWizardService.ChecklistFeature,
+                SetupWizardService.ChecklistScope,
+                JsonSerializer.Serialize(this._checklist),
+                DateTime.UtcNow,
+                null);
             backend.UpsertBatch([row], []);
         }
         catch (Exception ex)
         {
             this.Logger.LogWarning(ex, "Couldn't save the finish-setup checklist.");
         }
-    }
-
-    private sealed class SetupChecklistState
-    {
-        public bool GameName { get; set; }
-        public bool WebAddress { get; set; }
-        public bool Seasons { get; set; }
-        public bool Payments { get; set; }
-        public bool Email { get; set; }
-
-        public int CompletedCount =>
-            (this.GameName ? 1 : 0) + (this.WebAddress ? 1 : 0) + (this.Seasons ? 1 : 0) + (this.Payments ? 1 : 0) + (this.Email ? 1 : 0);
     }
 
     private void OnServerProviderPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -436,7 +552,4 @@ public partial class Index : IDisposable
             server.PropertyChanged -= this.OnServerPropertyChanged;
         }
     }
-
-    private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

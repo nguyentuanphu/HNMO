@@ -21,11 +21,13 @@ public static class HostSettingsValidator
     /// <param name="settings">The settings to validate.</param>
     /// <param name="checkPortAvailability">Whether to probe TCP port availability for changed ports.</param>
     /// <param name="currentlyBoundPorts">Ports already bound by the running instance (skipped in availability checks).</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
     /// <returns>A list of validation error messages; empty when valid.</returns>
     public static IReadOnlyList<string> Validate(
         HostSettings settings,
         bool checkPortAvailability = false,
-        IReadOnlySet<int>? currentlyBoundPorts = null)
+        IReadOnlySet<int>? currentlyBoundPorts = null,
+        bool isHubLinked = false)
     {
         var errors = new List<string>();
         ValidatePort(settings.WebPort, nameof(settings.WebPort), errors);
@@ -163,10 +165,7 @@ public static class HostSettingsValidator
             errors.Add(T("AdminGoogleClientId must be at most 256 characters with no spaces or control characters.", $"{Vi(nameof(HostSettings.AdminGoogleClientId))} tối đa 256 ký tự, không có khoảng trắng hoặc ký tự điều khiển."));
         }
 
-        foreach (var issue in ValidateRealmCombination(settings))
-        {
-            errors.Add(T(issue.MessageEn, issue.MessageVi));
-        }
+        ValidateRealmCombination(settings, errors, isHubLinked);
 
         return errors;
     }
@@ -178,7 +177,7 @@ public static class HostSettingsValidator
     public sealed record RealmCombinationError(string Key, string MessageEn, string MessageVi);
 
     /// <summary>
-    /// Validates active playable realm and Arena combinations so validator, admin panel, and launcher control
+    /// Validates structural active playable realm and Arena combinations so validator, admin panel, and launcher control
     /// endpoints share one canonical rule (including standalone Classic configs without requiring S6/S9).
     /// </summary>
     /// <param name="settings">The host settings to evaluate.</param>
@@ -189,7 +188,7 @@ public static class HostSettingsValidator
         var issues = new List<RealmCombinationError>();
         if (!settings.SeasonSixEnabled
             && !settings.SeasonNineEnabled
-            && settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey)
+            && (settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey))
             && !HnmoSeasonInstance.SupportsClassicStandalone)
         {
             issues.Add(new RealmCombinationError(
@@ -202,24 +201,65 @@ public static class HostSettingsValidator
             issues.Add(new RealmCombinationError(
                 "atLeastOneSeasonRequired",
                 HnmoSeasonInstance.SupportsClassicStandalone
-                    ? "At least one regular season or playable realm (Season 6.3, Season 9, or Classic) must stay enabled."
+                    ? "Enable at least one playable season (Season 6.3, Season 9, or Classic)."
                     : "At least one regular season (Season 6.3 or Season 9) must stay enabled.",
                 HnmoSeasonInstance.SupportsClassicStandalone
                     ? "Phải bật ít nhất một máy chủ chính (Season 6.3, Season 9 hoặc Classic)."
                     : "Phải bật ít nhất một máy chủ chính (Season 6.3 hoặc Season 9)."));
         }
 
-        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
             issues.Add(new RealmCombinationError(
                 "arenaRequiresBoth",
-                "Arena requires both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."));
+                "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
+                "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9."));
         }
 
         return issues;
     }
 
+    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena requires Classic or both S6.3 and S9).</summary>
+    /// <param name="settings">Host settings to evaluate.</param>
+    /// <returns>Structural validation failures, or empty when valid.</returns>
+    public static IReadOnlyList<RealmCombinationError> ValidateStructuralRealmCombination(HostSettings settings)
+        => ValidateRealmCombination(settings);
+
+    /// <summary>Validates active playable realm and Arena combinations including the unlinked 1-season limit.</summary>
+    /// <param name="settings">Host settings to evaluate.</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    /// <returns>Validation failures, or empty when valid.</returns>
+    public static IReadOnlyList<RealmCombinationError> ValidateRealmCombination(HostSettings settings, bool isHubLinked = false)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var issues = ValidateRealmCombination(settings).ToList();
+        if (!isHubLinked
+            && !HostSettingsStore.IsGrandfatheredAllowedFor(settings)
+            && HnmoSeasonInstance.EnabledPlayableSeasons(settings).Count > SeasonAdmissionRules.UnlinkedMaxSeasons)
+        {
+            issues.Add(new RealmCombinationError(
+                SeasonAdmissionRules.HubLinkRequiredErrorKey,
+                SeasonAdmissionRules.HubLinkRequiredMessageEn,
+                SeasonAdmissionRules.HubLinkRequiredMessageVi));
+        }
+
+        return issues;
+    }
+
+    /// <summary>Validates season/realm requirements and appends localized messages into <paramref name="errors"/>.</summary>
+    /// <param name="settings">Host settings to check.</param>
+    /// <param name="errors">Destination error list.</param>
+    /// <param name="isHubLinked">Whether the host folder has a verified HNMO Hub account link.</param>
+    public static void ValidateRealmCombination(HostSettings settings, ICollection<string> errors, bool isHubLinked = false)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        ArgumentNullException.ThrowIfNull(errors);
+
+        foreach (var issue in ValidateRealmCombination(settings, isHubLinked))
+        {
+            errors.Add(T(issue.MessageEn, issue.MessageVi));
+        }
+    }
     /// <summary>
     /// Tells whether a path, taken relative to one of the HNMO folder's parts (server, web), stays inside the HNMO
     /// folder: it is relative and climbs at most out of that part ("../save" is fine, "../../x" or "C:\x" is not).

@@ -109,6 +109,11 @@ namespace MUHelper
         }
     }
 
+    void HnmoAutoPlayState::ResetSettingsToDefaults()
+    {
+        m_settings = HnmoAutoPlaySettings{};
+    }
+
     void HnmoAutoPlayState::ResetStats()
     {
         m_stats = HnmoSessionStats{};

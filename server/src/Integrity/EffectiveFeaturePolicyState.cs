@@ -11,7 +11,7 @@ using HNMO.Security.Core;
 /// <summary>Effective non-throwing feature policy state used at runtime.</summary>
 /// <param name="Status">Underlying verification status.</param>
 /// <param name="IsVerified">True only when signature, machine, TTL, replay, and clock checks succeeded.</param>
-/// <param name="EnforceFeatureGates">True when feature gates from claims should be enforced; false on missing/expired fallback so free features stay on.</param>
+/// <param name="EnforceFeatureGates">True only when an active <see cref="FeaturePolicyStatus.Valid"/> policy requires entitlement gating; false for all non-valid/missing/expired fallbacks and verified free-tier policies.</param>
 /// <param name="GlobalDisable">Globally disabled feature prefixes.</param>
 /// <param name="EnabledFeatures">Explicitly enabled feature ids.</param>
 /// <param name="DisabledFeatures">Explicitly disabled feature ids.</param>
@@ -32,16 +32,21 @@ public sealed record EffectiveFeaturePolicyState(
     string Message)
 {
     /// <summary>
-    /// Checks whether a feature is permitted under the effective runtime state. Missing/expired fallback never
-    /// blocks free features; verified global kill-switches and disabled ids fail closed.
+    /// Checks whether a feature is permitted under the effective runtime state. Every non-<see cref="FeaturePolicyStatus.Valid"/>
+    /// state keeps <c>EnforceFeatureGates == false</c> while preserving only verified kill-switches via
+    /// <see cref="FeaturePolicyClaims.IsFeatureAllowed"/>.
     /// </summary>
     /// <param name="featureId">Feature id.</param>
-    /// <returns><see langword="true"/> if allowed; <see langword="false"/> if disabled by verified policy.</returns>
+    /// <returns><see langword="true"/> if allowed; <see langword="false"/> if disabled or gated out.</returns>
     public bool IsFeatureAllowed(string? featureId)
     {
-        if (!this.IsVerified)
+        if (this.Status == FeaturePolicyStatus.Missing
+            && !this.IsVerified
+            && !this.EnforceFeatureGates
+            && this.GlobalDisable.Count == 0
+            && this.DisabledFeatures.Count == 0)
         {
-            return true;
+            return !string.IsNullOrWhiteSpace(featureId);
         }
 
         var claims = new FeaturePolicyClaims(

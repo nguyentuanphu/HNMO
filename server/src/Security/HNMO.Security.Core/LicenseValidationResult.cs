@@ -16,6 +16,7 @@ namespace HNMO.Security.Core;
 /// <param name="Seasons">Optional list of allowed canonical season keys.</param>
 /// <param name="Folders">Allowed concurrent folders clamped to 1..50.</param>
 /// <param name="Features">Optional normalized list of licensed feature ids, or <c>null</c> for legacy licenses.</param>
+/// <param name="FeatureAddonOnly"><c>true</c> when the license is explicitly marked as a commercial feature add-on at the base player tier.</param>
 public sealed record LicenseValidationResult(
     LicenseValidationStatus Status,
     bool IsValid,
@@ -25,4 +26,5 @@ public sealed record LicenseValidationResult(
     string Message,
     IReadOnlyList<string>? Seasons = null,
     int Folders = 1,
-    IReadOnlyList<string>? Features = null);
+    IReadOnlyList<string>? Features = null,
+    bool FeatureAddonOnly = false);

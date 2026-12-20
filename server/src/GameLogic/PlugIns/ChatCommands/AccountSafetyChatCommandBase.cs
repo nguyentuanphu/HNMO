@@ -53,6 +53,19 @@ public abstract class AccountSafetyChatCommandBase : ChatCommandPlugInBase<Accou
                 return;
             }
 
+            if (!HubFeatureGate.Default.IsFeatureAllowed("enterprise-security:account-safety"))
+            {
+                var allowExistingPinUnlock = this.Key.Equals("/unlock", StringComparison.OrdinalIgnoreCase)
+                    && AccountSafetyEngine.HasPin(player.Account?.VaultPassword);
+                if (!allowExistingPinUnlock)
+                {
+                    await player.ShowBlueMessageAsync(vietnamese
+                        ? "Tính năng bảo vệ tài khoản hiện không khả dụng trên máy chủ này."
+                        : "Account safety isn't enabled on this server.").ConfigureAwait(false);
+                    return;
+                }
+            }
+
             await this.HandleAsync(player, safety, words, vietnamese).ConfigureAwait(false);
         }
         catch (Exception ex)

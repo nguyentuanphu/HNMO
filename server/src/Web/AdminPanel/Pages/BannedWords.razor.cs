@@ -27,9 +27,12 @@ public partial class BannedWords : ComponentBase
     private bool _isVi;
     private string _englishWordsText = string.Empty;
     private string _vietnameseWordsText = string.Empty;
+    private string _reservedEnglishWordsText = string.Empty;
+    private string _reservedVietnameseWordsText = string.Empty;
     private string _previewSample = string.Empty;
     private bool _previewAsName;
     private BannedWordsMatchResult? _previewResult;
+    private Dictionary<string, BannedWordMatchMode> _wordMatchModes = new(StringComparer.OrdinalIgnoreCase);
 
     [Inject]
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
@@ -54,16 +57,70 @@ public partial class BannedWords : ComponentBase
 
     private void SetLanguage(bool vi) => this._isVi = vi;
 
-    private void ResetEnglishDefaults()
+    private void ResetEnglishDefaults() => this.ResetWordList(v => this._englishWordsText = v, BannedWordsConfiguration.DefaultEnglishWords);
+
+    private void ResetVietnameseDefaults() => this.ResetWordList(v => this._vietnameseWordsText = v, BannedWordsConfiguration.DefaultVietnameseWords);
+
+    private void ResetReservedEnglishDefaults() => this.ResetWordList(v => this._reservedEnglishWordsText = v, BannedWordsConfiguration.DefaultEnglishReservedWords);
+
+    private void ResetReservedVietnameseDefaults() => this.ResetWordList(v => this._reservedVietnameseWordsText = v, BannedWordsConfiguration.DefaultVietnameseReservedWords);
+
+    private void ResetWordList(Action<string> assign, IEnumerable<string> defaults)
     {
-        this._englishWordsText = string.Join(Environment.NewLine, BannedWordsConfiguration.DefaultEnglishWords);
+        assign(string.Join(Environment.NewLine, defaults));
+        this.SyncEntryModes();
         this.RunPreview();
     }
 
-    private void ResetVietnameseDefaults()
+    private void SyncEntryModes()
     {
-        this._vietnameseWordsText = string.Join(Environment.NewLine, BannedWordsConfiguration.DefaultVietnameseWords);
-        this.RunPreview();
+        var baseCfg = this._configuration ?? new BannedWordsConfiguration();
+        foreach (var word in this.GetEditableWords())
+        {
+            if (!this._wordMatchModes.ContainsKey(word))
+            {
+                this._wordMatchModes[word] = baseCfg.ResolveMatchMode(word);
+            }
+        }
+    }
+
+    private IReadOnlyList<string> GetEditableWords()
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var list = new List<string>();
+        foreach (var raw in new[] { this._englishWordsText, this._vietnameseWordsText, this._reservedEnglishWordsText, this._reservedVietnameseWordsText })
+        {
+            foreach (var word in BannedWordsEngine.ParseWordList(raw))
+            {
+                if (seen.Add(word))
+                {
+                    list.Add(word);
+                }
+            }
+        }
+
+        return list;
+    }
+
+    private IEnumerable<(string Word, BannedWordMatchMode Mode)> GetEditableWordModes()
+    {
+        var baseCfg = this._configuration ?? new BannedWordsConfiguration();
+        foreach (var word in this.GetEditableWords())
+        {
+            var mode = this._wordMatchModes.TryGetValue(word, out var configured)
+                ? configured
+                : baseCfg.ResolveMatchMode(word);
+            yield return (word, mode);
+        }
+    }
+
+    private void OnEntryModeChanged(string word, string? value)
+    {
+        if (Enum.TryParse<BannedWordMatchMode>(value, ignoreCase: true, out var mode))
+        {
+            this._wordMatchModes[word] = mode;
+            this.RunPreview();
+        }
     }
 
     private void RunPreview()
@@ -83,10 +140,27 @@ public partial class BannedWords : ComponentBase
     private BannedWordsConfiguration BuildDraftConfiguration()
     {
         var baseCfg = this._configuration ?? new BannedWordsConfiguration();
+        var enWords = BannedWordsEngine.ParseWordList(this._englishWordsText);
+        var viWords = BannedWordsEngine.ParseWordList(this._vietnameseWordsText);
+        var reservedEnWords = BannedWordsEngine.ParseWordList(this._reservedEnglishWordsText);
+        var reservedViWords = BannedWordsEngine.ParseWordList(this._reservedVietnameseWordsText);
+        var modes = new Dictionary<string, BannedWordMatchMode>(StringComparer.OrdinalIgnoreCase);
+        foreach (var word in enWords.Concat(viWords).Concat(reservedEnWords).Concat(reservedViWords))
+        {
+            modes[word] = this._wordMatchModes.TryGetValue(word, out var configured)
+                ? configured
+                : baseCfg.ResolveMatchMode(word);
+        }
+
         return new BannedWordsConfiguration
         {
-            EnglishWords = BannedWordsEngine.ParseWordList(this._englishWordsText),
-            VietnameseWords = BannedWordsEngine.ParseWordList(this._vietnameseWordsText),
+            EnglishWords = enWords,
+            VietnameseWords = viWords,
+            ReservedEnglishWords = reservedEnWords,
+            ReservedVietnameseWords = reservedViWords,
+            WordMatchModes = modes,
+            Migrated = true,
+            MigrationNoticeDismissed = baseCfg.MigrationNoticeDismissed,
             ChatAction = baseCfg.ChatAction,
             FilterChat = baseCfg.FilterChat,
             FilterCharacterNames = baseCfg.FilterCharacterNames,
@@ -95,6 +169,17 @@ public partial class BannedWords : ComponentBase
             CheckNameSubstrings = baseCfg.CheckNameSubstrings,
             ExemptGameMasters = baseCfg.ExemptGameMasters,
         };
+    }
+
+    private async Task DismissMigrationNoticeAsync()
+    {
+        if (this._configuration is null)
+        {
+            return;
+        }
+
+        this._configuration.MigrationNoticeDismissed = true;
+        await this.SaveAsync().ConfigureAwait(true);
     }
 
     private async Task LoadAsync()
@@ -113,6 +198,17 @@ public partial class BannedWords : ComponentBase
 
             this._englishWordsText = string.Join(Environment.NewLine, cfg.EnglishWords ?? []);
             this._vietnameseWordsText = string.Join(Environment.NewLine, cfg.VietnameseWords ?? []);
+            this._reservedEnglishWordsText = string.Join(Environment.NewLine, cfg.ReservedEnglishWords ?? []);
+            this._reservedVietnameseWordsText = string.Join(Environment.NewLine, cfg.ReservedVietnameseWords ?? []);
+            this._wordMatchModes = new Dictionary<string, BannedWordMatchMode>(StringComparer.OrdinalIgnoreCase);
+            foreach (var word in (cfg.EnglishWords ?? [])
+                .Concat(cfg.VietnameseWords ?? [])
+                .Concat(cfg.ReservedEnglishWords ?? [])
+                .Concat(cfg.ReservedVietnameseWords ?? []))
+            {
+                this._wordMatchModes[word] = cfg.ResolveMatchMode(word);
+            }
+
             this._previewResult = null;
         }
         catch (Exception ex)

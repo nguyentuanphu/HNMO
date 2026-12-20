@@ -94,6 +94,7 @@ public class MultiRealmLifecycleTests
                     RelayRoutingTests.Endpoint("GameServer", s6Game.Port, s6Game.Port, s6Game.Port, "Bound")));
 
             var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-r1", ["google"], DateTimeOffset.UtcNow, "ok");
 
             async Task AssertS6StaysUpAsync(string phase)
             {
@@ -168,7 +169,7 @@ public class MultiRealmLifecycleTests
     }
 
     [Test]
-    public void RealmStatusSnapshotsReportAllThreeRealms()
+    public void RealmStatusSnapshotsReportAllFourRealms()
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-r1-status-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(tempDir, "save"));
@@ -196,8 +197,17 @@ public class MultiRealmLifecycleTests
                 ArenaEnabled = false,
             };
             var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            launcher.OverrideHubLinkReaderForTest = () => new HostHubLinkStatus(true, "h@example.test", "acc-r1", ["google"], DateTimeOffset.UtcNow, "ok");
             var snapshots = launcher.RealmStatusSnapshots();
-            Assert.That(snapshots, Has.Count.EqualTo(3));
+            var serialized = System.Text.Json.JsonSerializer.SerializeToElement(snapshots);
+            var seasons = serialized.EnumerateArray().Select(e => e.GetProperty("season").GetString()).ToArray();
+            Assert.Multiple(() =>
+            {
+                Assert.That(snapshots, Has.Count.EqualTo(4));
+                Assert.That(
+                    seasons,
+                    Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }));
+            });
         }
         finally
         {

@@ -138,19 +138,30 @@
                     <label class="form-check-label" for="launcher-enabled" title="@Resources.HostSettingsLauncherEnabledHint">@Resources.HostSettingsLauncherEnabled</label>
                 </div>
             </div>
-            <div class="col-md-3 d-flex align-items-end">
+            <div class="col-md-3 d-flex flex-column justify-content-end">
                 <div class="form-check">
-                    <input id="season-six-enabled" type="checkbox" class="form-check-input" @bind="this._settings.SeasonSixEnabled" />
+                    <input id="season-six-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix)" @bind="this._settings.SeasonSixEnabled" />
                     <label class="form-check-label" for="season-six-enabled">@Resources.SeasonSixButton</label>
                 </div>
                 <div class="form-check">
-                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" @bind="this._settings.SeasonNineEnabled" />
+                    <input id="season-nine-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine)" @bind="this._settings.SeasonNineEnabled" />
                     <label class="form-check-label" for="season-nine-enabled" title="@Resources.HostSettingsSeasonNineHint">@Resources.SeasonNineButton</label>
                 </div>
                 <div class="form-check">
-                    <input id="arena-enabled" type="checkbox" class="form-check-input" @bind="this._settings.ArenaEnabled" />
+                    <input id="arena-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Arena)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Arena)" @bind="this._settings.ArenaEnabled" />
                     <label class="form-check-label" for="arena-enabled" title="@Resources.ArenaEnabledHint">@Resources.ArenaButton</label>
                 </div>
+                <div class="form-check">
+                    <input id="classic-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Classic)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Classic)" @bind="this._settings.ClassicEnabled" />
+                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicButtonHint">@Resources.ClassicButton</label>
+                </div>
+                @if (!this._isHubLinked)
+                {
+                    <div id="host-settings-hub-season-limit" class="small text-muted mt-1">
+                        <span>@Resources.SeasonsHubLinkStatusUnlinked</span>
+                        <a id="host-settings-hub-link-cta" class="ms-1" href="login">@Resources.SeasonsHubLinkSignInCta</a>
+                    </div>
+                }
                 <a class="btn btn-sm btn-outline-secondary mt-1" id="host-seasons-link" href="seasons">@Resources.SeasonsManageLink</a>
             </div>
             <div class="col-md-3">

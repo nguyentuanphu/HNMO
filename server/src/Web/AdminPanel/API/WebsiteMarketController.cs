@@ -26,6 +26,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("api/website/market")]
+[RequiresHubFeature("payments-vip:market", allowDisabledJsonOnAnonymousGet: true)]
 public sealed class WebsiteMarketController(
     IPersistenceContextProvider persistence,
     IDataSource<GameConfiguration> gameConfigurationSource,

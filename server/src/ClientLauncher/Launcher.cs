@@ -52,6 +52,11 @@ public class Launcher : ILauncher
     public string? LoginTicket { get; set; }
 
     /// <summary>
+    /// Gets or sets the configured server host name used to label the game window title.
+    /// </summary>
+    public string? HostName { get; set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether a failed registry write is ignored.
     /// The HNMO client takes the address from the command line (which wins over its config.ini), so the registry,
     /// which only older clients read, is a best effort: the launcher runs without elevation (asInvoker).
@@ -109,13 +114,15 @@ public class Launcher : ILauncher
     /// <param name="port">The port.</param>
     /// <param name="loginUsername">Optional one-time website login username.</param>
     /// <param name="loginTicket">Optional one-time website login ticket.</param>
+    /// <param name="hostName">Optional configured host display name passed via environment.</param>
     /// <returns>The start info.</returns>
     public static ProcessStartInfo CreateStartInfo(
         string mainExePath,
         string host,
         int port,
         string? loginUsername = null,
-        string? loginTicket = null)
+        string? loginTicket = null,
+        string? hostName = null)
     {
         // A full path has only backslashes, so the client's search for "/u" and "/p" can't hit the exe path.
         var fullPath = Path.GetFullPath(mainExePath);
@@ -124,19 +131,28 @@ public class Launcher : ILauncher
             ? Directory.GetParent(exeDir)?.FullName ?? exeDir
             : exeDir;
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
+        var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
+        var hasHostName = sanitizedHostName is not null;
+        var needsEnvironment = hasTicket || hasHostName;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
-            UseShellExecute = !hasTicket,
+            UseShellExecute = !needsEnvironment,
         };
-        if (!hasTicket)
+        if (!needsEnvironment)
         {
             startInfo.Verb = "open";
         }
-        else
+
+        if (hasTicket)
         {
             startInfo.Environment["HNMO_LOGIN_USER"] = loginUsername!.Trim();
             startInfo.Environment["HNMO_LOGIN_TICKET"] = loginTicket!.Trim();
+        }
+
+        if (hasHostName)
+        {
+            startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
         foreach (var argument in BuildArguments(host, port))
@@ -207,13 +223,94 @@ public class Launcher : ILauncher
 
         try
         {
-            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket));
+            Process.Start(CreateStartInfo(this.MainExePath!, clientHost, this.HostPort, this.LoginUsername, this.LoginTicket, this.HostName));
         }
         finally
         {
             this.LoginUsername = null;
             this.LoginTicket = null;
+            this.HostName = null;
         }
+    }
+
+    private static bool IsBidiFormatCodePoint(int codePoint) =>
+        (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+
+    private static string? NormalizeHostNameForEnvironment(string? rawHostName)
+    {
+        if (string.IsNullOrWhiteSpace(rawHostName))
+        {
+            return null;
+        }
+
+        const int maxHostNameChars = 128;
+        var cleaned = new System.Text.StringBuilder(Math.Min(rawHostName.Length, maxHostNameChars));
+        var pendingSpace = false;
+        for (var i = 0; i < rawHostName.Length;)
+        {
+            int codePoint;
+            int unitLength;
+            if (char.IsSurrogatePair(rawHostName, i))
+            {
+                codePoint = char.ConvertToUtf32(rawHostName, i);
+                unitLength = 2;
+            }
+            else
+            {
+                var ch = rawHostName[i];
+                if (char.IsSurrogate(ch))
+                {
+                    i++;
+                    continue;
+                }
+
+                codePoint = ch;
+                unitLength = 1;
+            }
+
+            i += unitLength;
+
+            if (IsBidiFormatCodePoint(codePoint))
+            {
+                continue;
+            }
+
+            if (System.Text.Rune.IsControl(new System.Text.Rune(codePoint)) || codePoint == ' ')
+            {
+                if (cleaned.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            var spaceUnits = pendingSpace ? 1 : 0;
+            if (cleaned.Length + spaceUnits + unitLength > maxHostNameChars)
+            {
+                break;
+            }
+
+            if (pendingSpace)
+            {
+                cleaned.Append(' ');
+                pendingSpace = false;
+            }
+
+            if (unitLength == 2)
+            {
+                cleaned.Append(rawHostName[i - 2]);
+                cleaned.Append(rawHostName[i - 1]);
+            }
+            else
+            {
+                cleaned.Append((char)codePoint);
+            }
+        }
+
+        var result = cleaned.ToString().TrimEnd();
+        return result.Length > 0 ? result : null;
     }
 
     private void WriteRegistry(string ipAddress)

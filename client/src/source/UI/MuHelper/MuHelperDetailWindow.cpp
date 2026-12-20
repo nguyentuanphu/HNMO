@@ -253,13 +253,16 @@ void CMuHelperDetailWindow::ApplySavedConfig()
 void CMuHelperDetailWindow::InitConfig()
 {
     ConfigData& config = UI::MuHelper::StagedConfig();
-    config.iPotionThreshold = 40;
-    config.iHealThreshold = 60;
+    config.iPotionThreshold = 0;
+    config.iHealThreshold = 0;
     config.iBuffCastInterval = 0;
-    config.iHealPartyThreshold = 60;
+    config.iHealPartyThreshold = 0;
     config.bAutoHealParty = false;
     config.bBuffDurationParty = false;
 
+    m_iCurrentPotionThreshold = 0;
+    m_iCurrentHealThreshold = 0;
+    m_iCurrentPartyHealThreshold = 0;
     m_RmlView.GetModel().buffInterval = std::to_string(config.iBuffCastInterval);
     m_RmlView.MarkDirty("buff_interval");
 }
@@ -280,6 +283,16 @@ void CMuHelperDetailWindow::Reset()
         config.iHealThreshold = 0;
         m_iCurrentPotionThreshold = 0;
         m_iCurrentHealThreshold = 0;
+    }
+    else if (IsPartyPage(m_iCurrentPage))
+    {
+        config.bAutoHealParty = false;
+        config.bBuffDurationParty = false;
+        config.iHealPartyThreshold = 0;
+        config.iBuffCastInterval = 0;
+        m_iCurrentPartyHealThreshold = 0;
+        m_RmlView.GetModel().buffInterval = "0";
+        m_RmlView.MarkDirty("buff_interval");
     }
 }
 

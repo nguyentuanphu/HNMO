@@ -62,10 +62,12 @@ body {
 .group-btn {
 	display: block;
 	width: calc(70 * var(--px));
-	height: calc(16 * var(--px));
-	line-height: calc(16 * var(--px));
+	min-height: calc(16 * var(--px));
+	height: auto;
+	padding: calc(2 * var(--px)) calc(4 * var(--px));
+	line-height: calc(13 * var(--px));
 	text-align: center;
-	white-space: nowrap;
+	box-sizing: border-box;
 	cursor: pointer;
 	pointer-events: auto;
 	decorator: image(classic-server-box);
@@ -239,6 +241,17 @@ body {
 /* The 0.97 list has no description panel. */
 #desc_panel {
 	display: none;
+}
+
+#developer_credit {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: calc(8 * var(--px));
+	text-align: center;
+	font-size: 10rem;
+	color: #b8b0a0;
+	pointer-events: none;
 }
 
 /* The buttons' click kinds (click-sound, UI/RmlBridge/RmlClickSounds.h): the Sound

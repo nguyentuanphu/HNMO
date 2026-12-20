@@ -84,6 +84,7 @@
 		</div>
 
 		<span class="trust-warning">{{trust_warning}}</span>
+		<span id="developer_credit" class="developer-credit">{{developer_credit}}</span>
 	</div>
 </body>
 </rml>

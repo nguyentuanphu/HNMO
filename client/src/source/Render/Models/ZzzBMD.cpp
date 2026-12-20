@@ -3393,7 +3393,9 @@ void BMD::Release()
             if (m->Vertices) { delete[] m->Vertices; m->Vertices = nullptr; }
             if (m->Normals) { delete[] m->Normals; m->Normals = nullptr; }
             if (m->TexCoords) { delete[] m->TexCoords; m->TexCoords = nullptr; }
+            if (m->VertexColors) { delete[] m->VertexColors; m->VertexColors = nullptr; }
             if (m->Triangles) { delete[] m->Triangles; m->Triangles = nullptr; }
+            if (m->Commands) { delete[] m->Commands; m->Commands = nullptr; }
 
             if (m->m_csTScript)
             {
@@ -3401,7 +3403,7 @@ void BMD::Release()
                 m->m_csTScript = nullptr;
             }
 
-            if (IndexTexture && m->Texture >= 0)
+            if (IndexTexture && m->Texture >= 0 && m->Texture < NumMeshs)
             {
                 auto textureIndex = IndexTexture[m->Texture];
                 if (textureIndex >= BITMAP_SKIN_BEGIN && textureIndex <= BITMAP_SKIN_END)
@@ -3570,8 +3572,18 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
     }
 
     fseek(fp, 0, SEEK_END);
-    int dataSize = ftell(fp);
+    const long rawFileSize = ftell(fp);
     fseek(fp, 0, SEEK_SET);
+
+    constexpr int HeaderSize = 4;
+    if (rawFileSize < HeaderSize || rawFileSize > std::numeric_limits<int>::max())
+    {
+        fclose(fp);
+        wprintf(L"[Open2] ERROR: Invalid file size (%ld) in file %.64ls\n", rawFileSize, ModelPath);
+        m_bCompletedAlloc = false;
+        return false;
+    }
+    const int dataSize = static_cast<int>(rawFileSize);
 
     std::unique_ptr<unsigned char[]> fileData(new(std::nothrow) unsigned char[dataSize]);
     if (!fileData)
@@ -3585,8 +3597,7 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
     fclose(fp);
 
     // *** Check the "BMD" header *** (and its version byte); a file cut short has neither.
-    constexpr int HeaderSize = 4;
-    if (dataSize < HeaderSize || bytesRead != static_cast<size_t>(dataSize) ||
+    if (bytesRead != static_cast<size_t>(dataSize) ||
         !(fileData[0] == 'B' && fileData[1] == 'M' && fileData[2] == 'D'))
     {
         wprintf(L"[Open2] ERROR: Invalid file header (expected 'BMD') in file %.64ls\n", ModelPath);
@@ -3596,7 +3607,7 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
 
     int ptr = 3;
     Version = fileData[ptr++];
-    
+    size_t totalBytes = static_cast<size_t>(dataSize);
 
     std::unique_ptr<unsigned char[]> decryptedData;
     if (Version == 0xC)
@@ -3623,17 +3634,31 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
         unsigned char* encData = &fileData[ptr];
         //// wprintf(L"[Open2] Encrypted Size: %ld\n", encSize);
 
-        long decSize = MapFileDecrypt(nullptr, encData, encSize);
+        const long decSize = MapFileDecrypt(nullptr, encData, encSize);
         //// wprintf(L"[Open2] Decrypted Size: %ld\n", decSize);
+        if (decSize <= 38)
+        {
+            wprintf(L"[Open2] ERROR: Truncated version 12 decrypted model (%ld) in %.64ls\n", decSize, ModelPath);
+            m_bCompletedAlloc = false;
+            return false;
+        }
 
-        decryptedData.reset(new(std::nothrow) unsigned char[decSize]);
+        decryptedData.reset(new(std::nothrow) unsigned char[static_cast<size_t>(decSize)]);
         if (!decryptedData)
         {
             m_bCompletedAlloc = false;
             return false;
         }
 
-        MapFileDecrypt(decryptedData.get(), encData, encSize);
+        const long writtenDec = MapFileDecrypt(decryptedData.get(), encData, encSize);
+        if (writtenDec <= 38 || writtenDec > decSize)
+        {
+            wprintf(L"[Open2] ERROR: Version 12 decrypt size mismatch (%ld/%ld) in %.64ls\n", writtenDec, decSize,
+                    ModelPath);
+            m_bCompletedAlloc = false;
+            return false;
+        }
+        totalBytes = static_cast<size_t>(writtenDec);
         ptr = 0;
     }
     else if (Version == 0xE)
@@ -3657,10 +3682,36 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
         return false;
     }
 
-
     unsigned char* data = decryptedData ? decryptedData.get() : fileData.get();
+    size_t offset = static_cast<size_t>(ptr);
+    auto hasBytes = [&](size_t needed) -> bool { return offset <= totalBytes && needed <= (totalBytes - offset); };
+    auto mulFits = [](size_t count, size_t elemSize, size_t& outBytes) -> bool {
+        if (elemSize != 0 && count > (std::numeric_limits<size_t>::max)() / elemSize)
+            return false;
+        outBytes = count * elemSize;
+        return true;
+    };
+    auto addFits = [](size_t lhs, size_t rhs, size_t& outSum) -> bool {
+        if (rhs > (std::numeric_limits<size_t>::max)() - lhs)
+            return false;
+        outSum = lhs + rhs;
+        return true;
+    };
+    auto readShort = [&](short& dst) {
+        std::memcpy(&dst, data + offset, sizeof(short));
+        offset += sizeof(short);
+    };
 
-    memcpy(Name, data + ptr, 32); ptr += 32;
+    if (!hasBytes(32u + 3u * sizeof(short)))
+    {
+        wprintf(L"[Open2] ERROR: Truncated BMD header in %.64ls\n", ModelPath);
+        m_bCompletedAlloc = false;
+        return false;
+    }
+
+    memcpy(Name, data + offset, 32);
+    Name[32] = '\0';
+    offset += 32;
 
     const char* ext = strrchr(Name, '.');
     if (!ext || (_stricmp(ext, ".smd") != 0))
@@ -3668,12 +3719,22 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
         // wprintf(L"[Open2] WARNING: Invalid file extension: %.64hs in %.64s\n", Name, ModelPath);
     }
 
-    NumMeshs = *reinterpret_cast<short*>(data + ptr);
-    ptr += sizeof(short);
-    NumBones = *reinterpret_cast<short*>(data + ptr);
-    ptr += sizeof(short);
-    NumActions = *reinterpret_cast<short*>(data + ptr);
-    ptr += sizeof(short);
+    readShort(NumMeshs);
+    readShort(NumBones);
+    readShort(NumActions);
+
+    constexpr short kMaxActions = 4096;
+    if (NumMeshs < 0 || NumMeshs > MAX_MESH || NumBones < 0 || NumBones > MAX_BONES || NumActions < 0 ||
+        NumActions > kMaxActions)
+    {
+        wprintf(L"[Open2] ERROR: Out-of-bounds BMD counts (meshes=%d bones=%d actions=%d) in %.64ls\n", NumMeshs,
+                NumBones, NumActions, ModelPath);
+        NumMeshs = 0;
+        NumBones = 0;
+        NumActions = 0;
+        m_bCompletedAlloc = false;
+        return false;
+    }
 
     assert(NumBones <= MAX_BONES && "Bones 200");
     //// wprintf(L"[Open2] Model: %.32hs | Meshes: %d | Bones: %d | Actions: %d\n", Name, NumMeshs, NumBones, NumActions);
@@ -3697,37 +3758,86 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
 
     for (int i = 0; i < NumMeshs; ++i)
     {
+        if (!hasBytes(5u * sizeof(short)))
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
         Mesh_t& m = Meshs[i];
-        m.NumVertices = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
-        m.NumNormals = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
-        m.NumTexCoords = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
-        m.NumTriangles = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
-        m.Texture = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
+        readShort(m.NumVertices);
+        readShort(m.NumNormals);
+        readShort(m.NumTexCoords);
+        readShort(m.NumTriangles);
+        readShort(m.Texture);
         m.NoneBlendMesh = false;
+        m.TexCoords = nullptr;
+        m.VertexColors = nullptr;
+
+        if (m.NumVertices < 0 || m.NumNormals < 0 || m.NumTexCoords < 0 || m.NumTriangles < 0)
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
+
+        size_t vBytes = 0;
+        size_t nBytes = 0;
+        size_t tBytes = 0;
+        size_t triBytes = 0;
+        size_t meshPayloadBytes = 0;
+        if (!mulFits(static_cast<size_t>(m.NumVertices), sizeof(Vertex_t), vBytes) ||
+            !mulFits(static_cast<size_t>(m.NumNormals), sizeof(Normal_t), nBytes) ||
+            !mulFits(static_cast<size_t>(m.NumTexCoords), sizeof(TexCoord_t), tBytes) ||
+            !mulFits(static_cast<size_t>(m.NumTriangles), sizeof(Triangle_t2), triBytes) ||
+            !addFits(vBytes, nBytes, meshPayloadBytes) || !addFits(meshPayloadBytes, tBytes, meshPayloadBytes) ||
+            !addFits(meshPayloadBytes, triBytes, meshPayloadBytes) ||
+            !addFits(meshPayloadBytes, 32u, meshPayloadBytes) || !hasBytes(meshPayloadBytes))
+        {
+            wprintf(L"[Open2] ERROR: Truncated or overflowing mesh[%d] in %.64ls\n", i, ModelPath);
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
 
         //// wprintf(L"[Open2] Mesh[%d] V:%d N:%d T:%d Tri:%d Tex:%d\n", i, m.NumVertices, m.NumNormals, m.NumTexCoords, m.NumTriangles, m.Texture);
 
-        m.Vertices = new Vertex_t[m.NumVertices];
-        m.Normals = new Normal_t[m.NumNormals];
-        m.TexCoords = new TexCoord_t[m.NumTexCoords];
-        m.Triangles = new Triangle_t[m.NumTriangles];
+        m.Vertices = m.NumVertices > 0 ? new(std::nothrow) Vertex_t[m.NumVertices] : nullptr;
+        m.Normals = m.NumNormals > 0 ? new(std::nothrow) Normal_t[m.NumNormals] : nullptr;
+        m.TexCoords = m.NumTexCoords > 0 ? new(std::nothrow) TexCoord_t[m.NumTexCoords] : nullptr;
+        m.Triangles = m.NumTriangles > 0 ? new(std::nothrow) Triangle_t[m.NumTriangles] : nullptr;
+        if ((m.NumVertices > 0 && !m.Vertices) || (m.NumNormals > 0 && !m.Normals) ||
+            (m.NumTexCoords > 0 && !m.TexCoords) || (m.NumTriangles > 0 && !m.Triangles))
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
 
-        memcpy(m.Vertices, data + ptr, m.NumVertices * sizeof(Vertex_t));  ptr += m.NumVertices * sizeof(Vertex_t);
-        memcpy(m.Normals, data + ptr, m.NumNormals * sizeof(Normal_t));   ptr += m.NumNormals * sizeof(Normal_t);
-        memcpy(m.TexCoords, data + ptr, m.NumTexCoords * sizeof(TexCoord_t)); ptr += m.NumTexCoords * sizeof(TexCoord_t);
+        if (vBytes > 0)
+        {
+            memcpy(m.Vertices, data + offset, vBytes);
+            offset += vBytes;
+        }
+        if (nBytes > 0)
+        {
+            memcpy(m.Normals, data + offset, nBytes);
+            offset += nBytes;
+        }
+        if (tBytes > 0)
+        {
+            memcpy(m.TexCoords, data + offset, tBytes);
+            offset += tBytes;
+        }
 
         for (int j = 0; j < m.NumTriangles; ++j)
         {
-            memcpy(&m.Triangles[j], data + ptr, sizeof(Triangle_t));
-            ptr += sizeof(Triangle_t2);
+            memcpy(&m.Triangles[j], data + offset, sizeof(Triangle_t));
+            offset += sizeof(Triangle_t2);
         }
 
-        memcpy(Textures[i].FileName, data + ptr, 32); ptr += 32;
+        memcpy(Textures[i].FileName, data + offset, 32);
+        offset += 32;
 
         TextureScriptParsing script;
         if (script.parsingTScriptA(Textures[i].FileName))
@@ -3743,20 +3853,45 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
 
     for (int i = 0; i < NumActions; ++i)
     {
+        if (!hasBytes(sizeof(short) + sizeof(bool)))
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
         Action_t& a = Actions[i];
         a.Loop = false;
-        a.NumAnimationKeys = *reinterpret_cast<short*>(data + ptr);
-        ptr += sizeof(short);
-        a.LockPositions = *reinterpret_cast<bool*>(data + ptr);
-        ptr += sizeof(bool);
+        readShort(a.NumAnimationKeys);
+        std::memcpy(&a.LockPositions, data + offset, sizeof(bool));
+        offset += sizeof(bool);
+
+        if (a.NumAnimationKeys < 0)
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
 
         //// wprintf(L"[Open2] Action[%d] Keys: %d Lock: %d\n", i, a.NumAnimationKeys, a.LockPositions);
 
         if (a.LockPositions && a.NumAnimationKeys > 0)
         {
-            a.Positions = new vec3_t[a.NumAnimationKeys];
-            memcpy(a.Positions, data + ptr, sizeof(vec3_t) * a.NumAnimationKeys);
-            ptr += sizeof(vec3_t) * a.NumAnimationKeys;
+            size_t posBytes = 0;
+            if (!mulFits(static_cast<size_t>(a.NumAnimationKeys), sizeof(vec3_t), posBytes) || !hasBytes(posBytes))
+            {
+                Release();
+                m_bCompletedAlloc = false;
+                return false;
+            }
+            a.Positions = new(std::nothrow) vec3_t[a.NumAnimationKeys];
+            if (!a.Positions)
+            {
+                Release();
+                m_bCompletedAlloc = false;
+                return false;
+            }
+            memcpy(a.Positions, data + offset, posBytes);
+            offset += posBytes;
         }
         else
         {
@@ -3766,36 +3901,71 @@ bool BMD::Open2(const wchar_t* DirName, const wchar_t* ModelFileName, bool bReAl
 
     for (int i = 0; i < NumBones; ++i)
     {
+        if (!hasBytes(sizeof(char)))
+        {
+            Release();
+            m_bCompletedAlloc = false;
+            return false;
+        }
         Bone_t& b = Bones[i];
-        b.Dummy = *(char*)(data + ptr); ptr += sizeof(char);
+        std::memcpy(&b.Dummy, data + offset, sizeof(char));
+        offset += sizeof(char);
 
         if (!b.Dummy)
         {
-            memcpy(b.Name, data + ptr, 32); ptr += 32;
-            b.Parent = *reinterpret_cast<short*>(data + ptr);
-            ptr += sizeof(short);
+            if (!hasBytes(32u + sizeof(short)))
+            {
+                Release();
+                m_bCompletedAlloc = false;
+                return false;
+            }
+            memcpy(b.Name, data + offset, 32);
+            offset += 32;
+            readShort(b.Parent);
 
             //// wprintf(L"[Open2] Bone[%d] Name: %.32hs Parent: %d\n", i, b.Name, b.Parent);
 
-            b.BoneMatrixes = new BoneMatrix_t[NumActions]();
+            b.BoneMatrixes = NumActions > 0 ? new(std::nothrow) BoneMatrix_t[NumActions]() : nullptr;
+            if (NumActions > 0 && !b.BoneMatrixes)
+            {
+                Release();
+                m_bCompletedAlloc = false;
+                return false;
+            }
 
             for (int j = 0; j < NumActions; ++j)
             {
                 BoneMatrix_t& bm = b.BoneMatrixes[j];
-                int numKeys = Actions[j].NumAnimationKeys;
+                const int numKeys = Actions[j].NumAnimationKeys;
 
                 if (numKeys > 0)
                 {
-                    bm.Position = new vec3_t[numKeys];
-                    bm.Rotation = new vec3_t[numKeys];
-                    bm.Quaternion = new vec4_t[numKeys];
+                    size_t vecBytes = 0;
+                    size_t totalKeyBytes = 0;
+                    if (!mulFits(static_cast<size_t>(numKeys), sizeof(vec3_t), vecBytes) ||
+                        !addFits(vecBytes, vecBytes, totalKeyBytes) || !hasBytes(totalKeyBytes))
+                    {
+                        Release();
+                        m_bCompletedAlloc = false;
+                        return false;
+                    }
+                    bm.Position = new(std::nothrow) vec3_t[numKeys];
+                    bm.Rotation = new(std::nothrow) vec3_t[numKeys];
+                    bm.Quaternion = new(std::nothrow) vec4_t[numKeys];
+                    if (!bm.Position || !bm.Rotation || !bm.Quaternion)
+                    {
+                        Release();
+                        m_bCompletedAlloc = false;
+                        return false;
+                    }
 
-                    memcpy(bm.Position, data + ptr, sizeof(vec3_t) * numKeys); ptr += sizeof(vec3_t) * numKeys;
-                    memcpy(bm.Rotation, data + ptr, sizeof(vec3_t) * numKeys); ptr += sizeof(vec3_t) * numKeys;
+                    memcpy(bm.Position, data + offset, vecBytes);
+                    offset += vecBytes;
+                    memcpy(bm.Rotation, data + offset, vecBytes);
+                    offset += vecBytes;
 
                     for (int k = 0; k < numKeys; ++k)
                         AngleQuaternion(bm.Rotation[k], bm.Quaternion[k]);
-
                 }
                 else
                 {

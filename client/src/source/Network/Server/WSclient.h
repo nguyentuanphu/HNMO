@@ -3561,6 +3561,8 @@ extern bool SoccerObserver;
 // Starts connecting SocketClient and returns at once; FALSE only when no connect could even start. A server that
 // can't be reached closes the connection later, and the frame that sees it calls FinishFailedConnect.
 BOOL CreateSocket(const wchar_t* IpAddr, unsigned short Port, ConnectionKind kind);
+BOOL ConnectMapServerSocket(const wchar_t* IpAddr, unsigned short Port);
+void SyncSkillCooldownAccount(const wchar_t* account);
 // For a SocketClient that closed before it opened: says the server can't be reached, as CreateSocket did when it
 // waited for the answer, and deletes the connection. True when that was all to do (a server pick on the login
 // screen, which LoginSceneReconnect then reports); otherwise the loss is handled as a lost connection.
@@ -3588,6 +3590,7 @@ void ReceiveMovePosition(const BYTE* ReceiveBuffer);
 void ReceiveMoveCharacter(std::span<const BYTE> ReceiveBuffer);
 
 void ProcessPacketCallback(const PacketInfo* Packet);
+void ReceiveJoinServer(const BYTE* ReceiveBuffer);
 
 void InitGame();
 void InitGuildWar();

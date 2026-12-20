@@ -261,7 +261,6 @@ TEST_CASE("ParseWebsiteDataJson rejects malformed schema, wrong types, duplicate
         R"({"worlds": [123], "servers": []})",
         R"({"worlds": [{"worldId": "", "season": "s9", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s12", "servers": []}], "servers": []})",
-        R"({"worlds": [{"worldId": "s9-1", "season": "arena", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "servers": "bad"}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "isRunning": "yes", "servers": []}], "servers": []})",
         R"({"worlds": [{"worldId": "s9-1", "season": "s9", "totalPlayers": -1, "servers": []}], "servers": []})",
@@ -505,6 +504,33 @@ TEST_CASE("Arena is not offered, dialled or fetched by the desktop client, disab
     CHECK_FALSE(cache.CanDialConnectEndpoint(RealmKey::Arena));
 }
 
+TEST_CASE("FetchHostNameFromLauncherInfoWithFetcher resolves host title from launcher-info endpoint [data][season][u4]")
+{
+    std::string requestedUrl;
+    auto okFetcher = [&requestedUrl](const std::string& url, long) -> HttpFetchResult {
+        requestedUrl = url;
+        return {true, 200, RealmFailureKind::None, R"({"serverId":"abc","name":"  Titan MU\r\n","status":"online"})"};
+    };
+    CHECK(FetchHostNameFromLauncherInfoWithFetcher(LoopbackDevEndpoint(), okFetcher) ==
+          std::optional<std::string>("Titan MU"));
+    CHECK(requestedUrl == "http://127.0.0.1:8080/api/website/launcher-info");
+
+    auto failFetcher = [](const std::string&, long) -> HttpFetchResult {
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+    CHECK_FALSE(FetchHostNameFromLauncherInfoWithFetcher(LoopbackDevEndpoint(), failFetcher).has_value());
+
+    MetadataEndpoint badEndpoint{};
+    badEndpoint.ok = false;
+    int calls = 0;
+    auto countingFetcher = [&calls](const std::string&, long) -> HttpFetchResult {
+        ++calls;
+        return {true, 200, RealmFailureKind::None, R"({"name":"Ignored"})"};
+    };
+    CHECK_FALSE(FetchHostNameFromLauncherInfoWithFetcher(badEndpoint, countingFetcher).has_value());
+    CHECK(calls == 0);
+}
+
 TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine without dialing 44406 [data][season]")
 {
     const auto s9Only = ParseSeasonsJson(R"({
@@ -527,4 +553,75 @@ TEST_CASE("S9-only discovery hides disabled S6 tab and prefers SeasonNine withou
     })");
     REQUIRE(bothDisabled.ok);
     CHECK_FALSE(PreferredDesktopRealm(bothDisabled).has_value());
+}
+
+TEST_CASE("Host-set world names and realm metadata cover all 4 realms in EN and VI [data][season]")
+{
+    const auto withClassic = ParseSeasonsJson(R"({
+        "s6": true,
+        "s9": true,
+        "classic": true,
+        "connect": { "s6": 44406, "s9": 44506, "arena": 44606, "classic": 44706 }
+    })");
+    REQUIRE(withClassic.ok);
+    CHECK(IsRealmSupportedOnDesktop(RealmKey::Classic));
+    CHECK(withClassic.classic.state == RealmState::Active);
+    CHECK(withClassic.classic.port == 44706);
+    CHECK(FindRealmOfConnectPort(withClassic, 44706) == RealmKey::Classic);
+    CHECK(RealmTabsToShow(withClassic) ==
+          std::vector<RealmKey>{RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic});
+
+    auto& cache = RealmSessionCache::Instance();
+    cache.ClearAll();
+    auto classicFetcher = [](const std::string& url, long) -> HttpFetchResult {
+        if (url.find("/data/seasons.json") != std::string::npos)
+        {
+            return {true, 200, RealmFailureKind::None,
+                    R"json({"s6":true,"s9":true,"classic":true,"connect":{"s6":44406,"s9":44506,"arena":null,"classic":44706}})json"};
+        }
+        if (url.find("/website/data/classic") != std::string::npos)
+        {
+            return {true, 200, RealmFailureKind::None,
+                    R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"classic-1","season":"classic","seasonBadge":"Classic 0.97d","nameEn":"Classic 0.97d","nameVi":"Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)","isRunning":true,"isOpen":true,"servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json"};
+        }
+        return {false, 404, RealmFailureKind::Http, ""};
+    };
+    cache.SwitchRealm(RealmKey::Classic, 44706);
+    CHECK(RefreshRealmMetadataWithFetcher(LoopbackDevEndpoint(), RealmKey::Classic, classicFetcher));
+    const auto classicSnap = cache.GetWebsiteData(RealmKey::Classic);
+    REQUIRE(classicSnap.has_value());
+    CHECK(BuildHostWorldGroupNames(*classicSnap, "en", "classic")[0] == "Classic 0.97d");
+    CHECK(BuildHostWorldGroupNames(*classicSnap, "vi", "classic")[0] == "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)");
+
+    struct RealmCase
+    {
+        const char* season;
+        const char* nameEn;
+        const char* nameVi;
+    };
+    const RealmCase cases[] = {
+        {"s6", "Origin", "Khởi Nguyên (S6.3)"},
+        {"s9", "Aurora", "Phượng Hoàng (S9)"},
+        {"arena", "Champions Arena", "Đấu trường Quán quân"},
+        {"classic", "Classic 0.97d", "Thế giới 1 — Khởi Nguyên (Cổ điển 0.97d)"},
+    };
+    for (const RealmCase& c : cases)
+    {
+        const std::string body = std::string(R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":")json")
+            + c.season + R"json(","nameEn":")json" + c.nameEn + R"json(","nameVi":")json" + c.nameVi
+            + R"json(","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json";
+        const WebsiteDataSnapshot snap = ParseWebsiteDataJson(body);
+        CAPTURE(std::string(c.season));
+        REQUIRE(snap.ok);
+        CHECK(FindWorldSeasonForServerId(snap, 0) == std::optional<std::string>(c.season));
+        CHECK(BuildHostWorldGroupNames(snap, "en", c.season)[0] == c.nameEn);
+        CHECK(BuildHostWorldGroupNames(snap, "vi", c.season)[0] == c.nameVi);
+    }
+
+    const WebsiteDataSnapshot unsetSnap = ParseWebsiteDataJson(
+        R"json({"updatedAt":"2026-12-20T00:00:00Z","worlds":[{"worldId":"w0","season":"s6","nameEn":"","nameVi":"","servers":[{"id":0,"isRunning":true}]}],"servers":[{"id":0,"isRunning":true}]})json");
+    REQUIRE(unsetSnap.ok);
+    const auto unsetNames = BuildHostWorldGroupNames(unsetSnap, "vi", "s6");
+    REQUIRE(unsetNames.contains(0));
+    CHECK(unsetNames.at(0).empty());
 }

@@ -50,8 +50,8 @@ for (const [language, viewport] of [['en', { width: 1440, height: 900 }], ['vi',
     await expect(guide.locator('#classGuideSkills')).toContainText(translated ? 'Yêu cầu thử nghiệm' : 'Test prerequisite');
     await expect(guide.locator('#classGuideSkills')).toContainText(translated ? /Cấp kỹ năng Master tối đa\s*19/ : /Maximum master skill level\s*19/);
     expect(await guide.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/class-guide', { recursive: true });
-    await guide.screenshot({ path: `docs/screenshots/class-guide/class-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/class-guide', { recursive: true });
+    await guide.screenshot({ path: `test-results/screenshots/class-guide/class-${language}-${viewport.width}.png` });
     const classResponse = page.waitForResponse(response => response.url().includes('serverId=8&classId=3'));
     await guide.getByRole('button', { name: translated ? /Lớp kế tiếp/ : /Next class/ }).click();
     await classResponse;

@@ -18,6 +18,12 @@ namespace
 {
 std::vector<uint8_t> ReadAllBytes(const std::filesystem::path& p, bool& ok)
 {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(p, ec) || ec)
+    {
+        ok = false;
+        return {};
+    }
     std::ifstream in(p, std::ios::binary | std::ios::ate);
     if (!in)
     {
@@ -121,6 +127,56 @@ T ReadLE(const uint8_t* p)
     std::memcpy(&val, p, sizeof(T));
     return val;
 }
+std::string NormalizeDirectoryPrefix(std::string_view directoryPrefix)
+{
+    std::string prefix = HnmoPak::NormalizeKey(directoryPrefix);
+    while (!prefix.empty() && prefix.back() == '/')
+    {
+        prefix.pop_back();
+    }
+    return prefix;
+}
+
+template <typename Callback>
+void ForEachEntryUnderPrefix(
+    const std::unordered_map<std::string, PakEntry>& layer0,
+    const std::unordered_map<std::string, PakEntry>& layer1,
+    bool seasonNine,
+    std::string_view prefix,
+    Callback&& callback)
+{
+    auto scanLayer = [&](const std::unordered_map<std::string, PakEntry>& layer)
+    {
+        for (const auto& [key, entry] : layer)
+        {
+            (void)entry;
+            if (!prefix.empty())
+            {
+                if (key.size() <= prefix.size() + 1 || key.compare(0, prefix.size(), prefix) != 0 ||
+                    key[prefix.size()] != '/')
+                {
+                    continue;
+                }
+            }
+            const std::size_t start = prefix.empty() ? 0 : prefix.size() + 1;
+            const std::string_view rel(key.data() + start, key.size() - start);
+            if (!callback(rel))
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (!scanLayer(layer0))
+    {
+        return;
+    }
+    if (seasonNine)
+    {
+        scanLayer(layer1);
+    }
+}
 } // namespace
 
 std::string HnmoPak::NormalizeKey(std::string_view path)
@@ -136,6 +192,39 @@ std::string HnmoPak::NormalizeKey(std::string_view path)
         out.erase(0, 2);
     }
     return out;
+}
+
+bool HnmoPak::IsSafeKey(std::string_view path)
+{
+    if (path.empty() || path.find('\0') != std::string_view::npos || path.find('\\') != std::string_view::npos)
+    {
+        return false;
+    }
+    if (path.front() == '/' || path.back() == '/')
+    {
+        return false;
+    }
+    if (path.size() >= 2 && path[1] == ':')
+    {
+        return false;
+    }
+    std::size_t start = 0;
+    while (start <= path.size())
+    {
+        const std::size_t slash = path.find('/', start);
+        const std::size_t end = (slash == std::string_view::npos) ? path.size() : slash;
+        const std::string_view segment = path.substr(start, end - start);
+        if (segment.empty() || segment == "." || segment == "..")
+        {
+            return false;
+        }
+        if (slash == std::string_view::npos)
+        {
+            break;
+        }
+        start = slash + 1;
+    }
+    return true;
 }
 
 std::optional<HnmoPak> HnmoPak::Open(
@@ -206,6 +295,13 @@ std::optional<HnmoPak> HnmoPak::Open(
     catch (...)
     {
         errorOut = "Data files failed verification (corrupt manifest). Please run Repair files in HNMO Launcher.";
+        return std::nullopt;
+    }
+
+    std::error_code pakEc;
+    if (!std::filesystem::is_regular_file(pakPath, pakEc) || pakEc)
+    {
+        errorOut = "Data files failed verification (missing hnmo.pak). Please run Repair files in HNMO Launcher.";
         return std::nullopt;
     }
 
@@ -292,15 +388,21 @@ std::optional<HnmoPak> HnmoPak::Open(
         }
         std::string key(reinterpret_cast<const char*>(indexBuf.data() + pos), pathLen);
         pos += pathLen;
+        if (!IsSafeKey(key))
+        {
+            errorOut = "Data files failed verification (invalid path in index). Please run Repair files in HNMO Launcher.";
+            return std::nullopt;
+        }
+        std::string normalizedKey = NormalizeKey(key);
 
         PakEntry entry{layer, (flags & 1u) != 0, offset, compSize, rawSize, sha};
         if (layer == 1)
         {
-            pak.m_layer1[std::move(key)] = entry;
+            pak.m_layer1[std::move(normalizedKey)] = entry;
         }
         else
         {
-            pak.m_layer0[std::move(key)] = entry;
+            pak.m_layer0[std::move(normalizedKey)] = entry;
         }
     }
 
@@ -339,103 +441,78 @@ bool HnmoPak::HasLayer1(std::string_view path) const
     return m_layer1.find(NormalizeKey(path)) != m_layer1.end();
 }
 
-bool HnmoPak::DirectoryExists(std::string_view directoryPrefix) const
+bool HnmoPak::DirectoryExists(std::string_view directoryPrefix, bool seasonNine) const
 {
-    std::string prefix = NormalizeKey(directoryPrefix);
-    while (!prefix.empty() && prefix.back() == '/')
-    {
-        prefix.pop_back();
-    }
+    const std::string prefix = NormalizeDirectoryPrefix(directoryPrefix);
     if (prefix.empty())
     {
-        return !m_layer0.empty();
+        return !m_layer0.empty() || (seasonNine && !m_layer1.empty());
     }
-    for (const auto& [key, entry] : m_layer0)
-    {
-        (void)entry;
-        if (key.size() > prefix.size() + 1 && key.compare(0, prefix.size(), prefix) == 0 && key[prefix.size()] == '/')
-        {
-            return true;
-        }
-    }
-    return false;
+    bool found = false;
+    ForEachEntryUnderPrefix(m_layer0, m_layer1, seasonNine, prefix, [&](std::string_view) {
+        found = true;
+        return false;
+    });
+    return found;
 }
 
-std::vector<std::string> HnmoPak::ListFilesInDirectory(std::string_view directoryPrefix, std::string_view extension) const
+std::vector<std::string> HnmoPak::ListFilesInDirectory(
+    std::string_view directoryPrefix,
+    std::string_view extension,
+    bool seasonNine) const
 {
-    std::string prefix = NormalizeKey(directoryPrefix);
-    while (!prefix.empty() && prefix.back() == '/')
-    {
-        prefix.pop_back();
-    }
+    const std::string prefix = NormalizeDirectoryPrefix(directoryPrefix);
     const std::string lowerExt = NormalizeKey(extension);
 
-    std::vector<std::string> files;
-    for (const auto& [key, entry] : m_layer0)
-    {
-        (void)entry;
-        if (!prefix.empty())
+    std::set<std::string> files;
+    ForEachEntryUnderPrefix(m_layer0, m_layer1, seasonNine, prefix, [&](std::string_view rel) {
+        if (rel.find('/') == std::string_view::npos &&
+            (lowerExt.empty() ||
+             (rel.size() >= lowerExt.size() &&
+              rel.compare(rel.size() - lowerExt.size(), lowerExt.size(), lowerExt) == 0)))
         {
-            if (key.size() <= prefix.size() + 1 || key.compare(0, prefix.size(), prefix) != 0 || key[prefix.size()] != '/')
-            {
-                continue;
-            }
+            files.emplace(rel);
         }
-        const std::size_t start = prefix.empty() ? 0 : prefix.size() + 1;
-        const std::string_view rel(key.data() + start, key.size() - start);
-        if (rel.find('/') != std::string_view::npos)
-        {
-            continue;
-        }
-        if (!lowerExt.empty()
-            && (rel.size() < lowerExt.size() || rel.compare(rel.size() - lowerExt.size(), lowerExt.size(), lowerExt) != 0))
-        {
-            continue;
-        }
-        files.emplace_back(rel);
-    }
+        return true;
+    });
 
-    std::sort(files.begin(), files.end());
-    return files;
+    return {files.begin(), files.end()};
 }
 
-std::vector<std::string> HnmoPak::ListSubdirectories(std::string_view directoryPrefix) const
+std::vector<std::string> HnmoPak::ListSubdirectories(std::string_view directoryPrefix, bool seasonNine) const
 {
-    std::string prefix = NormalizeKey(directoryPrefix);
-    while (!prefix.empty() && prefix.back() == '/')
-    {
-        prefix.pop_back();
-    }
+    const std::string prefix = NormalizeDirectoryPrefix(directoryPrefix);
 
     std::set<std::string> dirs;
-    for (const auto& [key, entry] : m_layer0)
-    {
-        (void)entry;
-        if (!prefix.empty())
-        {
-            if (key.size() <= prefix.size() + 1 || key.compare(0, prefix.size(), prefix) != 0 || key[prefix.size()] != '/')
-            {
-                continue;
-            }
-        }
-        const std::size_t start = prefix.empty() ? 0 : prefix.size() + 1;
-        const std::string_view rest(key.data() + start, key.size() - start);
+    ForEachEntryUnderPrefix(m_layer0, m_layer1, seasonNine, prefix, [&](std::string_view rest) {
         const std::size_t slash = rest.find('/');
         if (slash != std::string_view::npos && slash > 0)
         {
             dirs.emplace(rest.substr(0, slash));
         }
-    }
+        return true;
+    });
 
     return {dirs.begin(), dirs.end()};
 }
 
 HnmoPak HnmoPak::CreateFromLayer0KeysForTests(const std::vector<std::string>& keys)
 {
+    return CreateFromLayeredKeysForTests(keys, {});
+}
+
+HnmoPak HnmoPak::CreateFromLayeredKeysForTests(
+    const std::vector<std::string>& layer0Keys,
+    const std::vector<std::string>& layer1Keys)
+{
     HnmoPak pak;
-    for (const std::string& raw : keys)
+    for (const std::string& raw : layer0Keys)
     {
         pak.m_layer0.emplace(NormalizeKey(raw), PakEntry{});
+    }
+    for (const std::string& raw : layer1Keys)
+    {
+        pak.m_layer1.emplace(NormalizeKey(raw), PakEntry{1});
     }
     return pak;
 }

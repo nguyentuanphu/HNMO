@@ -56,6 +56,7 @@
 #include "Core/Text/Utf8.h"
 #include "Network/Server/SocketSystem.h"
 #include "Render/Text/CUIRenderText.h"
+#include "Core/Utilities/Log/MuLogger.h"
 
 ///////////////////////////////////////////
 extern BOOL g_bUseChatListBox;
@@ -131,8 +132,13 @@ void OpenPlayers()
     if (Models[MODEL_PLAYER].NumMeshs > 0)
     {
         g_ErrorReport.Write(L"Player.bmd file error.\r\n");
-        MessageBox(g_hWnd, L"Player.bmd file error!!!", NULL, MB_OK);
+        if (auto logger = mu::log::Get("data"))
+        {
+            MU_LOG_ERROR(logger, "Player.bmd file error (invalid mesh count {}); shutting down cleanly",
+                         Models[MODEL_PLAYER].NumMeshs);
+        }
         SendMessage(g_hWnd, WM_DESTROY, 0, 0);
+        return;
     }
 
     const bool useS6 = GameConfig::GetInstance().GetUseS6PlayerModels();

@@ -23,6 +23,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal sealed class HnmoEscrowCommandHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 16, perSecond: 5.0);
+
     /// <inheritdoc />
     public bool IsEncryptionExpected => false;
 
@@ -32,7 +34,7 @@ internal sealed class HnmoEscrowCommandHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc />
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null)
+        if (player.SelectedCharacter is null || !RateLimiter.TryTake(player))
         {
             return;
         }

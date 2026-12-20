@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic.PlugIns.PeriodicTasks;
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using HNMO.GameLogic.MiniGames;
 using HNMO.GameLogic.PlayerActions.MiniGames;
 using HNMO.PlugIns;
@@ -18,7 +19,7 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     where TConfiguration : MiniGameStartConfiguration
     where TGameState : PeriodicTaskGameServerState
 {
-    private static readonly ConcurrentDictionary<(Type PlugInType, IGameContext GameContext), EntranceAnnouncement> Announcements = new();
+    private static readonly ConditionalWeakTable<IGameContext, ConcurrentDictionary<Type, EntranceAnnouncement>> Announcements = new();
 
     /// <inheritdoc />
     public abstract MiniGameType Key { get; }
@@ -38,7 +39,10 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     /// <inheritdoc />
     public virtual async ValueTask DisposeRunningGamesAsync(IGameContext gameContext)
     {
-        Announcements.TryRemove((this.GetType(), gameContext), out _);
+        if (Announcements.TryGetValue(gameContext, out var byType))
+        {
+            byType.TryRemove(this.GetType(), out _);
+        }
         var logger = gameContext.LoggerFactory.CreateLogger(this.GetType());
         foreach (var game in gameContext.MiniGames.GetRunningMiniGames(this.Key))
         {
@@ -113,7 +117,7 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
     /// <param name="gameContext">The game context.</param>
     internal async ValueTask AnnounceEntranceAsync(IGameContext gameContext)
     {
-        var key = (this.GetType(), gameContext);
+        var plugInType = this.GetType();
         var maxRemaining = gameContext.MiniGames.GetRunningMiniGames(this.Key)
             .Where(game => game.State == MiniGameState.Open)
             .Where(game => game.Definition.MapCreationPolicy == MiniGameMapCreationPolicy.Shared)
@@ -123,7 +127,8 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         {
             var minutesLeft = (int)Math.Ceiling(remaining.TotalMinutes);
             if (minutesLeft >= 1
-                && Announcements.TryGetValue(key, out var announcement)
+                && Announcements.TryGetValue(gameContext, out var byType)
+                && byType.TryGetValue(plugInType, out var announcement)
                 && announcement.LastAnnouncedMinutes != minutesLeft)
             {
                 announcement.LastAnnouncedMinutes = minutesLeft;
@@ -142,7 +147,9 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         // exactly once per run - no matter if the entrance closed naturally,
         // was skipped, or the whole run was restarted - like the former loop did,
         // including for short entrances which never announced an opening.
-        if (Announcements.TryGetValue(key, out var finished) && !finished.CloseAnnounced)
+        if (Announcements.TryGetValue(gameContext, out var finishedByType)
+            && finishedByType.TryGetValue(plugInType, out var finished)
+            && !finished.CloseAnnounced)
         {
             finished.CloseAnnounced = true;
             if (this.Configuration?.EntranceClosedMessage is { } closedMessage)
@@ -150,7 +157,7 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
                 await gameContext.SendGlobalNotificationAsync(closedMessage).ConfigureAwait(false);
             }
 
-            Announcements.TryRemove(key, out _);
+            finishedByType.TryRemove(plugInType, out _);
         }
     }
 
@@ -213,7 +220,7 @@ public abstract class MiniGameStartBasePlugIn<TConfiguration, TGameState> : Peri
         // minute when it begins. The entry is always created, even for short entrances
         // without an opening message, so that the closing message still goes out.
         var initialMinutes = (int)enterDuration.TotalMinutes;
-        Announcements[(this.GetType(), state.Context)] = new EntranceAnnouncement { LastAnnouncedMinutes = initialMinutes };
+        Announcements.GetOrCreateValue(state.Context)[this.GetType()] = new EntranceAnnouncement { LastAnnouncedMinutes = initialMinutes };
         if (initialMinutes >= 1 && this.Configuration?.EntranceOpenedMessage is { } openMessage)
         {
             await state.Context.SendGlobalNotificationAsync(openMessage, initialMinutes).ConfigureAwait(false);

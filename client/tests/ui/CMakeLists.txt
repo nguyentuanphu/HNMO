@@ -216,6 +216,9 @@ mu_add_test(
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )
+target_compile_definitions(mu_helper_tests PRIVATE
+    MU_BIN_DIR="${CMAKE_SOURCE_DIR}/src/bin"
+)
 
 mu_add_test(
     NAME character_name_lifecycle_tests
@@ -411,6 +414,14 @@ mu_add_test(
     NAME rml_click_sound_tests
     SOURCES
         test_rml_click_sounds.cpp
+        ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
+    LINK_LIBS MuClient mu_test_rml_layout_fixture
+)
+
+mu_add_test(
+    NAME v7_hnmo_windows_tests
+    SOURCES
+        test_v7_hnmo_windows.cpp
         ${CMAKE_SOURCE_DIR}/src/source/App/Platform/Windows/Winmain.cpp
     LINK_LIBS MuClient mu_test_rml_layout_fixture
 )

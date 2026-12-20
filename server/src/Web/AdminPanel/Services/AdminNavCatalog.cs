@@ -23,6 +23,7 @@ public static class AdminNavCatalog
                 new("", "dashboard", "oi-dashboard", "Dashboard", "Bảng điều khiển", "Live players, setup checklist and realm health; for administrators also the host: is everything running, addresses, server plan, version, backup and problems.", "Thống kê trực tiếp, danh sách kiểm tra thiết lập và trạng thái máy chủ.", "server-control", "servers", "worlds"),
                 new("logged-in", "dashboard", "oi-pulse", "Online Accounts", "Tài khoản online", "See who is logged in right now and kick sessions.", "Xem tài khoản đang trực tuyến và ngắt kết nối.", "accounts", "bots", "chat-log"),
                 new("economy-dashboard", "dashboard", "oi-graph", "Economy & Alerts", "Kinh tế & Cảnh báo", "Daily Zen, coins, jewels trend charts and anomaly alerts.", "Biểu đồ xu hướng Zen, coin, ngọc và cảnh báo bất thường.", "market", "jewel-bank", "activity-log"),
+                new("finish-setup", "dashboard", "oi-check", "Finish setup", "Hoàn tất thiết lập", "Guided 3-step setup wizard: name, address and optional email; who can play (Hub link, seasons and optional player Google sign-up); payments, VIP and finish.", "Trình hướng dẫn thiết lập 3 bước: tên, địa chỉ và email tùy chọn; ai có thể chơi (liên kết Hub, các mùa và tùy chọn Google cho người chơi); thanh toán, VIP và hoàn tất.", "host-profile", "host-settings", "seasons"),
             ]),
         new(
             "profile",
@@ -41,7 +42,7 @@ public static class AdminNavCatalog
                 new("vip", "profile", "oi-star", "VIP Tiers & Coins", "Gói VIP & Xu", "Configure VIP Bronze/Silver/Gold tiers, EXP/Zen boosts, and daily coins.", "Cấu hình gói VIP Đồng/Bạc/Vàng, hệ số EXP/Zen và xu hàng ngày.", "servers", "cash-shop-catalog", "topup-milestones"),
                 new("coins-currencies", "profile", "oi-dollar", "Coins & currencies", "Xu & tiền tệ", "Goblin Points for play time and the coins and items allowed as player shop prices.", "Goblin Point theo thời gian chơi, và coin, vật phẩm được dùng làm giá trong cửa hàng cá nhân.", "cash-shop-catalog", "bank-topups", "onboarding-starter-kit"),
                 new("server-control", "profile", "oi-power-standby", "Server control", "Điều khiển máy chủ", "Stop HNMO; start, stop and restart each realm and local service, backups, ports and startup.", "Tắt HNMO; bật, tắt, khởi động lại từng cụm máy chủ và dịch vụ, sao lưu, cổng và khởi động cùng máy.", "host-settings", "server-logs", "seasons") { SectionEn = "Host Control & Infrastructure", SectionVi = "Điều hành & Hạ tầng Host" },
-                new("seasons", "profile", "oi-globe", "Seasons & Worlds", "Các Season & Thế giới", "Enable Season 9 and Arena alongside Season 6.3 and inspect ports.", "Bật/tắt Season 9 và Arena cùng Season 6.3 và xem cổng.", "host-settings", "season-plan", "setup"),
+                new("seasons", "profile", "oi-globe", "Seasons & Worlds", "Các Season & Thế giới", "Choose playable seasons (Season 6.3, Season 9, Arena, Classic) and inspect ports.", "Chọn các season hoạt động (Season 6.3, Season 9, Arena, Classic) và xem cổng.", "host-settings", "season-plan", "setup"),
                 new("host-settings", "profile", "oi-wrench", "Host & Server Settings", "Cài đặt Host & Máy chủ", "Edit centralized ports, public/game addresses, bridge paths, timezone, update quiet time, and PostgreSQL.", "Cấu hình cổng, địa chỉ công khai, đường dẫn, múi giờ, giờ cập nhật và PostgreSQL.", "server-plan", "crash-watch", "setup"),
                 new("updates", "profile", "oi-data-transfer-download", "Updates", "Cập nhật", "Update HNMO (only the changed files) and apply the built-in updates of this season's game data.", "Cập nhật HNMO (chỉ tải file đã đổi) và áp dụng bản cập nhật có sẵn cho dữ liệu game của mùa này.", "config-captions", "setup", "servers"),
                 new("server-logs", "profile", "oi-terminal", "Logs", "Nhật ký", "The launcher's, game server's and database's logs live, every log file to read or download.", "Log trực tiếp của chương trình khởi động, máy chủ game và cơ sở dữ liệu, mọi tệp log để đọc hoặc tải.", "logging-configuration", "crash-watch", "db-log-retention"),
@@ -221,6 +222,7 @@ public static class AdminNavCatalog
     private static readonly Dictionary<string, AdminNavScope> ScopeOverrides = new(StringComparer.OrdinalIgnoreCase)
     {
         ["server-control"] = AdminNavScope.Shared,
+        ["finish-setup"] = AdminNavScope.Shared,
         ["seasons"] = AdminNavScope.Shared,
         ["host-settings"] = AdminNavScope.Shared,
         ["crash-watch"] = AdminNavScope.Shared,

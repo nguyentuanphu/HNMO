@@ -56,6 +56,7 @@ public static class Exports
 
             // The theme comes last, so its tokens and component styles win over the defaults above.
             yield return $"{prefix}/css/theme.css";
+            yield return $"{prefix}/css/dark-contrast.css";
         }
     }
 

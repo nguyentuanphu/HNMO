@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 [ApiController]
 [Route("")]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class ServerStateController
 {
     private readonly ManagableServerRegistry _registry;

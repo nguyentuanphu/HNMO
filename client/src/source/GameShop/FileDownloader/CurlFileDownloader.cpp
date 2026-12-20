@@ -90,13 +90,15 @@ WZResult CurlFileDownloader::DownloadFile(const std::wstring& url,
     WZResult result;
 
     const std::filesystem::path targetPath(localPath);
+    const std::filesystem::path tempPath = std::filesystem::path(localPath).concat(L".tmp");
     std::error_code fsError;
     if (targetPath.has_parent_path())
     {
         std::filesystem::create_directories(targetPath.parent_path(), fsError);
     }
 
-    std::ofstream out(targetPath, std::ios::binary | std::ios::trunc);
+    std::filesystem::remove(tempPath, fsError);
+    std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
     if (!out.is_open())
     {
         result.SetResult(DL_CREATE_LOCALFILE, 0, L"[CurlFileDownloader] Fail : cannot open local file %ls", localPath.c_str());
@@ -113,45 +115,77 @@ WZResult CurlFileDownloader::DownloadFile(const std::wstring& url,
     CURL* curl = curl_easy_init();
     if (curl == nullptr)
     {
+        out.close();
+        std::filesystem::remove(tempPath, fsError);
         result.SetResult(DL_CREATE_SESSION, 0, L"[CurlFileDownloader] Fail : curl_easy_init");
         return result;
     }
 
-    curl_easy_setopt(curl, CURLOPT_URL, urlUtf8.c_str());
-    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &WriteToStream);
-    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &out);
-    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);      // HTTP >= 400 is a failure
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, kConnectTimeoutMs);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, kLowSpeedLimitBytesPerSec);
-    curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, kLowSpeedTimeoutSec);
-    curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
-    curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &XferInfoCallback);
-    curl_easy_setopt(curl, CURLOPT_XFERINFODATA, const_cast<std::atomic_bool*>(pBreak));
-    curl_easy_setopt(curl, CURLOPT_FTP_USE_EPSV, passiveFtp ? 1L : 0L);
+    constexpr curl_off_t kMaxFileSizeBytes = 256LL * 1024LL * 1024LL;
+    bool optionsOk = curl_easy_setopt(curl, CURLOPT_URL, urlUtf8.c_str()) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, &WriteToStream) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_WRITEDATA, &out) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https,ftp,ftps") == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https,ftp,ftps") == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_MAXFILESIZE_LARGE, kMaxFileSizeBytes) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, kConnectTimeoutMs) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_LOW_SPEED_LIMIT, kLowSpeedLimitBytesPerSec) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_LOW_SPEED_TIME, kLowSpeedTimeoutSec) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, &XferInfoCallback) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_XFERINFODATA, const_cast<std::atomic_bool*>(pBreak)) == CURLE_OK
+        && curl_easy_setopt(curl, CURLOPT_FTP_USE_EPSV, passiveFtp ? 1L : 0L) == CURLE_OK;
     if (!passiveFtp)
     {
-        curl_easy_setopt(curl, CURLOPT_FTPPORT, "-");     // active mode
+        optionsOk = optionsOk && curl_easy_setopt(curl, CURLOPT_FTPPORT, "-") == CURLE_OK;
     }
     if (!userUtf8.empty())
     {
-        curl_easy_setopt(curl, CURLOPT_USERNAME, userUtf8.c_str());
-        curl_easy_setopt(curl, CURLOPT_PASSWORD, passwordUtf8.c_str());
+        optionsOk = optionsOk
+            && curl_easy_setopt(curl, CURLOPT_USERNAME, userUtf8.c_str()) == CURLE_OK
+            && curl_easy_setopt(curl, CURLOPT_PASSWORD, passwordUtf8.c_str()) == CURLE_OK;
+    }
+
+    if (!optionsOk)
+    {
+        curl_easy_cleanup(curl);
+        out.close();
+        std::filesystem::remove(tempPath, fsError);
+        result.SetResult(DL_CREATE_SESSION, 0, L"[CurlFileDownloader] Fail : curl_easy_setopt");
+        return result;
     }
 
     const CURLcode code = curl_easy_perform(curl);
     curl_easy_cleanup(curl);
+    out.flush();
+    const bool streamOk = out.good();
     out.close();
 
-    if (code == CURLE_OK)
+    if (code == CURLE_OK && streamOk)
     {
-        result.SetSuccessResult();
+        std::filesystem::rename(tempPath, targetPath, fsError);
+        if (fsError)
+        {
+            std::filesystem::remove(targetPath, fsError);
+            fsError.clear();
+            std::filesystem::rename(tempPath, targetPath, fsError);
+        }
+        if (!fsError)
+        {
+            result.SetSuccessResult();
+            return result;
+        }
+        std::filesystem::remove(tempPath, fsError);
+        result.SetResult(DL_CREATE_LOCALFILE, 0, L"[CurlFileDownloader] Fail : cannot replace %ls", localPath.c_str());
         return result;
     }
 
-    // Remove the partial file so a failed download is not mistaken for a good one.
-    std::filesystem::remove(targetPath, fsError);
+    // Remove the partial temp file; any previously cached targetPath stays intact.
+    std::filesystem::remove(tempPath, fsError);
 
     if (code == CURLE_ABORTED_BY_CALLBACK)
     {

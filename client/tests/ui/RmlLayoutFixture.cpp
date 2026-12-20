@@ -31,7 +31,7 @@ std::string AssetMarkup(const std::string& theme, const std::string& name)
     const std::regex bindings(R"(\sdata-(?:model|for|if|class-[\w-]+|style-[\w-]+|attr-[\w-]+|event-[\w-]+)="[^"]*")");
     std::string markup = std::regex_replace(ReadFile(path), bindings, "");
     markup = std::regex_replace(markup, std::regex(R"(\{\{[^}]*\}\})"), "");
-    const std::regex links(R"rcss(href="([^"]+\.rcss)")rcss");
+    const std::regex links(R"rcss(href="([^"]+\.(?:rcss|rml))")rcss");
     std::string resolved;
     size_t end = 0;
     for (auto it = std::sregex_iterator(markup.begin(), markup.end(), links); it != std::sregex_iterator(); ++it)

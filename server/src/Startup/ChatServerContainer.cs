@@ -20,6 +20,9 @@ public class ChatServerContainer : ServerContainerBase
     private readonly IPersistenceContextProvider _persistenceContextProvider;
     private readonly ILogger<ChatServerContainer> _logger;
 
+    /// <summary>Gets or sets a test override for whether chat server starts for the current season.</summary>
+    internal Func<bool>? ShouldStartGameServersOverride { get; set; }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatServerContainer"/> class.
     /// </summary>
@@ -38,6 +41,12 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartInnerAsync(CancellationToken cancellationToken)
     {
+        if (!(this.ShouldStartGameServersOverride?.Invoke() ?? Program.ShouldStartGameServersForCurrentSeason()))
+        {
+            this._logger.LogInformation("Season 6.3 is turned off (background AdminPanel and services mode); keeping S6.3 chat server closed.");
+            return;
+        }
+
         var definitions = await this._persistenceContextProvider.CreateNewConfigurationContext().GetAsync<ChatServerDefinition>().ConfigureAwait(false);
         if (definitions.FirstOrDefault() is { } definition)
         {
@@ -60,6 +69,11 @@ public class ChatServerContainer : ServerContainerBase
     /// <inheritdoc />
     protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
+        if (!Program.ShouldStartGameServersForCurrentSeason())
+        {
+            return;
+        }
+
         // listeners are always started...
         await this._chatServer.StartAsync(cancellationToken).ConfigureAwait(false);
     }

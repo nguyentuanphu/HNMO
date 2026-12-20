@@ -380,9 +380,18 @@ public class Main0500ReviewFailingFirstTests
 
         var expiredState = SignedFeaturePolicyEvaluator.EvaluateEffective(gatingNode, machineId, now.AddHours(2), overridePublicKeyPem: policyPubPem);
         Assert.That(expiredState.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
-        Assert.That(expiredState.EnforceFeatureGates, Is.False);
-        Assert.That(expiredState.IsFeatureAllowed("bots"), Is.True, "Expired policy must keep free features enabled.");
-        Assert.That(expiredState.IsFeatureAllowed("play.classic"), Is.True);
+        Assert.That(expiredState.EnforceFeatureGates, Is.False, "Expired policy must never switch features or realms off.");
+        Assert.That(expiredState.IsFeatureAllowed("bots"), Is.False, "Expired policy must preserve verified Hub kill-switches.");
+        Assert.That(expiredState.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(expiredState.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
+        Assert.That(expiredState.EnabledFeatures, Is.Empty, "Expired policy clears unlocked commercial grants.");
+
+        var freeWithKillBytes = SignFeaturePolicy(priv, machineId, revision: 4, issuedAt: now.AddMinutes(-10), expiresAt: now.AddHours(1), enforceFeatureGates: false, globalDisable: ["bots"]);
+        var expiredFreeState = SignedFeaturePolicyEvaluator.EvaluateEffective(JsonNode.Parse(freeWithKillBytes), machineId, now.AddHours(2), overridePublicKeyPem: policyPubPem);
+        Assert.That(expiredFreeState.Status, Is.EqualTo(FeaturePolicyStatus.Expired));
+        Assert.That(expiredFreeState.EnforceFeatureGates, Is.False);
+        Assert.That(expiredFreeState.IsFeatureAllowed("bots"), Is.False, "Expired free policy must still enforce Hub kill-switches.");
+        Assert.That(expiredFreeState.IsFeatureAllowed("whitelabel-classic:classic"), Is.True, "Expired free policy keeps non-killed free features enabled.");
     }
 
     /// <summary>Verifies anti-same-revision-replay (allowing fresh issuedAt) and monotonic clock rollback protection in Hub sync.</summary>
@@ -475,7 +484,10 @@ public class Main0500ReviewFailingFirstTests
 
         var evalAtRollback = SignedFeaturePolicyEvaluator.EvaluateEffective(p1, machineId, t0.AddMinutes(5), DateTimeOffset.Parse(hw3!), overridePublicKeyPem: pubPem);
         Assert.That(evalAtRollback.Status, Is.EqualTo(FeaturePolicyStatus.ClockRollback));
-        Assert.That(evalAtRollback.EnforceFeatureGates, Is.False);
+        Assert.That(evalAtRollback.EnforceFeatureGates, Is.False, "Clock rollback must never turn feature gates on.");
+        Assert.That(evalAtRollback.EnabledFeatures, Is.Empty);
+        Assert.That(evalAtRollback.IsFeatureAllowed("whitelabel-classic:classic"), Is.True);
+        Assert.That(evalAtRollback.IsFeatureAllowed("ultimate-autoplay:offlevel"), Is.True);
     }
 
     /// <summary>Verifies a temporary forward OS clock jump never locks out future Hub kill-switches once real time resumes.</summary>

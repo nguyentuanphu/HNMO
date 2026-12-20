@@ -318,20 +318,42 @@ internal sealed class SecondaryPostgresStartupTests
         var connectPortWeb = FindFreeTcpPort();
         var chatPort = FindFreeTcpPort();
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
-        HostSettingsStore.Save(settingsPath, new HostSettings
+        if (seasonSixEnabled)
         {
-            LauncherEnabled = true,
-            DatabaseHost = builder.Host ?? "127.0.0.1",
-            DatabasePort = builder.Port,
-            DatabaseName = dbBase,
-            DatabaseUser = builder.Username ?? "postgres",
-            DatabasePassword = builder.Password ?? TestPassword,
-            AdminPort = adminBasePort,
-            ConnectServerPort = 44406,
-            SeasonSixEnabled = seasonSixEnabled,
-            SeasonNineEnabled = true,
-            ArenaEnabled = false,
-        });
+            // Genuine pre-1.0.8 settings JSON (omits SeasonSixEnabled & GrandfatheredVersion) so HostSettingsStore
+            // in Release builds cryptographically migrates and seals S6+S9 grandfathering without test-only hooks.
+            var legacyPayload = new
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                AdminPort = adminBasePort,
+                ConnectServerPort = 44406,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            };
+            File.WriteAllText(settingsPath, JsonSerializer.Serialize(legacyPayload));
+        }
+        else
+        {
+            HostSettingsStore.Save(settingsPath, new HostSettings
+            {
+                LauncherEnabled = true,
+                DatabaseHost = builder.Host ?? "127.0.0.1",
+                DatabasePort = builder.Port,
+                DatabaseName = dbBase,
+                DatabaseUser = builder.Username ?? "postgres",
+                DatabasePassword = builder.Password ?? TestPassword,
+                AdminPort = adminBasePort,
+                ConnectServerPort = 44406,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = true,
+                ArenaEnabled = false,
+            });
+        }
 
         // Pre-initialize s9Db using full VersionSeasonSix DataInitialization + shift ports to unused ephemeral ports
         // so default 44405-46080 listeners cannot collide with another running HNMO host on the test machine.

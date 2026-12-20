@@ -57,6 +57,22 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
         }
     </div>
 }
+@if (this._showBannedWordsMigrationNotice)
+{
+    <div id="dashboard-banned-words-notice" class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2 mb-3" role="status">
+        <div>
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+                ? "Quy tắc đặt tên 1.0.8: Đã bổ sung từ khóa quản trị chỉ áp dụng cho tên (WholeOrPrefix/Substring) và giữ nguyên trạng thái bật/tắt bộ lọc hiện có."
+                : "Name rules 1.0.8: Added name-only reserved admin/staff terms (WholeOrPrefix/Substring) while preserving your existing filter state.")
+            <a class="alert-link ms-1" href="banned-words">
+                @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Xem hoặc tùy chỉnh" : "Review or customize")
+            </a>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-primary" id="dashboard-dismiss-bw-notice" @onclick="this.DismissBannedWordsNoticeAsync">
+            @(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? "Đã hiểu" : "Dismiss")
+        </button>
+    </div>
+}
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />
@@ -256,7 +272,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                         <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
                         <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
                     </label>
-                    <a href="game-name">@(isVi ? "Mở" : "Open")</a>
+                    <a href="host-profile">@(isVi ? "Mở" : "Open")</a>
                 </li>
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <label class="form-check-label d-flex align-items-center gap-2 mb-0">
@@ -307,6 +323,46 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     else
                     {
                         <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+                    }
+                </div>
+                <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2" id="finish-setup-wizard-cta">
+                    @if (this._checklist.ShouldPromptWizard)
+                    {
+                        <span class="small text-body-secondary">
+                            @(isVi ? "Trình hướng dẫn thiết lập 3 bước đã sẵn sàng." : "Guided 3-step host setup is ready.")
+                        </span>
+                        <div class="d-flex flex-wrap gap-2 ms-auto">
+                            <a class="btn btn-sm btn-primary" id="finish-setup-launch" href="finish-setup">
+                                @(this._checklist.CurrentStep > 1 || readySteps > 0
+                                    ? (isVi ? "Tiếp tục thiết lập" : "Continue setup")
+                                    : (isVi ? "Mở trình hướng dẫn" : "Launch setup wizard"))
+                            </a>
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-secondary"
+                                    id="finish-setup-dismiss"
+                                    title="@(isVi ? "Ẩn lời nhắc trình hướng dẫn lúc này" : "Skip the setup wizard prompt for now")"
+                                    @onclick="this.DismissSetupWizard">
+                                @(isVi ? "Bỏ qua" : "Skip")
+                            </button>
+                        </div>
+                    }
+                    else if (this._checklist.WizardDismissed && !this._checklist.WizardCompleted)
+                    {
+                        <span class="small text-body-secondary">
+                            @(isVi ? "Trình hướng dẫn đang tạm bỏ qua." : "Setup wizard paused.")
+                        </span>
+                        <a class="btn btn-sm btn-outline-primary ms-auto" id="finish-setup-launch" href="finish-setup">
+                            @(isVi ? "Tiếp tục thiết lập" : "Resume setup")
+                        </a>
+                    }
+                    else
+                    {
+                        <span class="small text-success-emphasis">
+                            @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")
+                        </span>
+                        <a class="btn btn-sm btn-outline-secondary ms-auto" id="finish-setup-launch" href="finish-setup">
+                            @(isVi ? "Xem lại thiết lập" : "Review setup")
+                        </a>
                     }
                 </div>
             </AuthorizeView>

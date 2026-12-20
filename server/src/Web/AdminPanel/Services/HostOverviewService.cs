@@ -96,6 +96,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="ArenaDisabledByRuleNotice">Whether a legacy settings file had Arena enabled without both S6 and S9.</param>
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
+/// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -110,7 +111,8 @@ public sealed record HostOverview(
     IReadOnlyList<HostProblem> Problems,
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
-    LoginCaseConflictReport? AccountLoginCaseConflicts = null);
+    LoginCaseConflictReport? AccountLoginCaseConflicts = null,
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -129,6 +131,7 @@ public sealed class HostOverviewService
     private readonly IHttpClientFactory _http;
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
+    private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -141,16 +144,19 @@ public sealed class HostOverviewService
     /// <param name="http">The HTTP client factory.</param>
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
+    /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
-        ILogger<HostOverviewService>? logger = null)
+        ILogger<HostOverviewService>? logger = null,
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
+        this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
     }
 
     /// <summary>
@@ -169,7 +175,7 @@ public sealed class HostOverviewService
         var current = HnmoSeasonInstance.Current;
         var localRunning = servers.Any(s => s.ServerState == ServerState.Started);
         var six = current == HnmoSeasonInstance.SeasonSix
-            ? Task.FromResult(localRunning)
+            ? Task.FromResult(settings.SeasonSixEnabled && localRunning)
             : (settings.SeasonSixEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort, cancellationToken) : Task.FromResult(false));
         var nine = current == HnmoSeasonInstance.SeasonNine
             ? Task.FromResult(localRunning)
@@ -177,6 +183,9 @@ public sealed class HostOverviewService
         var arena = current == HnmoSeasonInstance.Arena
             ? Task.FromResult(localRunning)
             : (settings.ArenaEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 2, cancellationToken) : Task.FromResult(false));
+        var classic = current == HnmoSeasonInstance.Classic
+            ? Task.FromResult(localRunning)
+            : (settings.ClassicEnabled ? ProbeAsync("127.0.0.1", settings.AdminPort + 3, cancellationToken) : Task.FromResult(false));
         var licence = this._settings.GetLicenseStatus(settings.LicenseFilePath);
         var backup = Safe(() => ControlOperations.ListBackups(saveDir).FirstOrDefault());
         var incidents = Safe(() => CrashWatchStore.ListIncidents(saveDir)) ?? [];
@@ -192,9 +201,10 @@ public sealed class HostOverviewService
             await database.ConfigureAwait(false),
             await connect.ConfigureAwait(false),
             [
-                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled || current == HnmoSeasonInstance.SeasonSix, await six.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled, await six.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.SeasonNine, settings.SeasonNineEnabled || current == HnmoSeasonInstance.SeasonNine, await nine.ConfigureAwait(false)),
                 new HostSeasonState(HnmoSeasonInstance.Arena, settings.ArenaEnabled || current == HnmoSeasonInstance.Arena, await arena.ConfigureAwait(false)),
+                new HostSeasonState(HnmoSeasonInstance.Classic, settings.ClassicEnabled || current == HnmoSeasonInstance.Classic, await classic.ConfigureAwait(false)),
             ],
             ServerStatistics.GetOnlinePlayerCount(servers),
             Uptime(),
@@ -206,7 +216,8 @@ public sealed class HostOverviewService
             [],
             arenaNotice,
             sharedOutage,
-            caseConflicts);
+            caseConflicts,
+            this._readNameDuplicates());
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -276,6 +287,15 @@ public sealed class HostOverviewService
                 "crash-watch"));
         }
 
+        if (overview.NameDuplicates is { Count: > 0 } duplicateIssues)
+        {
+            var summary = string.Join(", ", duplicateIssues.Select(d => $"{d.Scope}: {d.DuplicateGroupCount}"));
+            problems.Add(new HostProblem(
+                $"Case-insensitive duplicate names block unique index creation ({summary}). Resolve duplicates and restart.",
+                $"Tên trùng lặp không phân biệt hoa thường đang chặn tạo chỉ mục duy nhất ({summary}). Hãy xử lý bản ghi trùng và khởi động lại.",
+                "#host-name-duplicates"));
+        }
+
         return problems;
     }
 
@@ -322,6 +342,7 @@ public sealed class HostOverviewService
     {
         HnmoSeasonInstance.SeasonNine => "Season 9",
         HnmoSeasonInstance.Arena => "Arena",
+        HnmoSeasonInstance.Classic => "Classic 0.97d",
         _ => "Season 6.3",
     };
 

@@ -5234,7 +5234,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Trình khởi động chạy thêm Đấu trường HNMO (database riêng, cổng connect server +200, trang quản trị cách hai cổng; dùng chung tài khoản). Khởi động lại HNMO sau khi đổi.</value>
   </data>
   <data name="ArenaAutoDisabledNotice" xml:space="preserve">
-    <value>Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi Season 6.3 hoặc Season 9 đang tắt. Theo quy tắc 1.0.8 (&quot;Đấu trường yêu cầu bật cả Season 6.3 và Season 9.&quot;), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật cả hai season hoặc lưu lại cấu hình này.</value>
+    <value>Cấu hình 1.0.7 cũ đang bật Đấu trường (Arena) khi chưa bật Classic hoặc cả Season 6.3 và Season 9. Theo quy tắc 1.0.8 (&quot;Đấu trường yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.&quot;), Đấu trường tạm giữ ở trạng thái tắt cho đến khi bạn bật Classic hoặc cả hai season, hoặc lưu lại cấu hình này.</value>
   </data>
   <data name="AccountCaseConflictNotice" xml:space="preserve">
     <value>Phát hiện {0} tài khoản trong {1} nhóm trùng tên đăng nhập khi bỏ phân biệt hoa/thường. Chỉ mục duy nhất không phân biệt hoa/thường chưa thể tạo cho đến khi bạn đổi tên thủ công. Tài khoản đăng ký mới vẫn kiểm tra không phân biệt hoa/thường.</value>
@@ -5943,5 +5943,41 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Bảo mật tài khoản</value>
+  </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Lối chơi cổ điển 4 lớp nhân vật (0.97d)</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Classic 0.97d đang tắt</value>
+  </data>
+  <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
+    <value>Khi tắt Season 6.3, cụm này chỉ chạy nền cho trang quản trị và dịch vụ dùng chung (cổng game đóng).</value>
+  </data>
+  <data name="SeasonsBackgroundBadge" xml:space="preserve">
+    <value>Chạy nền</value>
+  </data>
+  <data name="SeasonsHubLinkBannerLabel" xml:space="preserve">
+    <value>HNMO Hub (Google):</value>
+  </data>
+  <data name="SeasonsHubLinkStatusLinked" xml:space="preserve">
+    <value>Đã liên kết — mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLinkStatusUnlinked" xml:space="preserve">
+    <value>Chưa liên kết — máy chủ ngoại tuyến hoặc chưa liên kết chỉ chạy được 1 season mỗi lần. Đăng nhập Google qua HNMO Hub để mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLinkManageCta" xml:space="preserve">
+    <value>Quản lý liên kết Hub</value>
+  </data>
+  <data name="SeasonsHubLinkSignInCta" xml:space="preserve">
+    <value>Đăng nhập Google (HNMO Hub)</value>
+  </data>
+  <data name="SeasonsHubLimitToggleHint" xml:space="preserve">
+    <value>Giới hạn chưa liên kết: hãy tắt các season đang bật khác trước hoặc liên kết tài khoản HNMO Hub (Google) để mở khóa miễn phí cả 4 season.</value>
+  </data>
+  <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
+    <value>Arena cần bật Classic hoặc cả Season 6.3 và Season 9. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
   </data>
 </root>

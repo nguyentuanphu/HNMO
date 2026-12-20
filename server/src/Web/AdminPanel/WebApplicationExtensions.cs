@@ -66,7 +66,7 @@ public static class WebApplicationExtensions
                 o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
             });
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         if (includeMapApp)
         {
@@ -101,6 +101,13 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<ISharedPersistenceContextProvider>(s => SharedPersistenceResolver.Resolve(s.GetRequiredService<IPersistenceContextProvider>()));
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<ISeasonAdmissionService>(sp =>
+        {
+            var settings = sp.GetRequiredService<IHostSettingsService>();
+            var hubLink = sp.GetRequiredService<IHostHubLinkService>();
+            var saveDir = Path.GetDirectoryName(Path.GetFullPath(settings.SettingsFilePath)) ?? ".";
+            return new HNMO.Integrity.SeasonAdmissionService(saveDir, linkStatusReader: () => hubLink.GetOfflineStatus());
+        });
         services.TryAddSingleton<IServerRestartService, NoOpServerRestartService>();
         services.TryAddSingleton<WorldEditorDataService>();
         services.TryAddSingleton<HostOverviewService>();
@@ -120,6 +127,10 @@ public static class WebApplicationExtensions
         services.AddScoped<ChatCommandController>();
         services.AddScoped<IDataService<ChatCommandViewItem>>(serviceProvider => serviceProvider.GetService<ChatCommandController>()!);
         services.AddScoped<AdminUserManagementService>();
+        services.TryAddScoped<ISetupWizardBrandAdapter, SetupWizardBrandAdapter>();
+        services.TryAddScoped<ISetupWizardHubLinkAdapter, SetupWizardHubLinkAdapter>();
+        services.TryAddScoped<ISetupWizardSeasonsAdapter, SetupWizardSeasonsAdapter>();
+        services.TryAddScoped<ISetupWizardService, SetupWizardService>();
         services.AddScoped<CastleSiegeManagementService>();
         services.AddSingleton<OnlinePlayerHistory>();
         services.AddHostedService(serviceProvider => serviceProvider.GetRequiredService<OnlinePlayerHistory>());

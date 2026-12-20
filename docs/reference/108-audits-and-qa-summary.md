@@ -2,9 +2,9 @@
 
 - **Baseline Reference:** Consolidated from the December 2026 audit corpus (`1.0.7` gate verification + `1.0.8` multi-track architecture, parity, gameplay, UX, updater, and slimming audits).
 - **Companion Public Reference Files Created/Updated in This Archive:**
-  - [`s6-client-dissection-and-parity.md`](s6-client-dissection-and-parity.md) — Season 6.3 legacy PE/extension architecture & C++ client parity matrix
-  - [`s9-client-dissection-and-parity.md`](s9-client-dissection-and-parity.md) — Season 9 Scaleform GFx / RTTI / `.bmd` inventory & updated C++ parity matrix
-  - [`s6-s9-legacy-binary-and-data-diff.md`](s6-s9-legacy-binary-and-data-diff.md) — S6.3 & S9 client/server suite checksum, schema & patch-level diff
+  - `s6-client-dissection-and-parity.md` (HNMO Parity Audit, private archive) — Season 6.3 legacy PE/extension architecture & C++ client parity matrix
+  - `s9-client-dissection-and-parity.md` (HNMO Parity Audit, private archive) — Season 9 Scaleform GFx / RTTI / `.bmd` inventory & updated C++ parity matrix
+  - `s6-s9-legacy-binary-and-data-diff.md` (HNMO Parity Audit, private archive) — S6.3 & S9 client/server suite checksum, schema & patch-level diff
   - [`gameplay-events-qa-gaps.md`](gameplay-events-qa-gaps.md) — In-game progression/events gap matrix & live playtest runner design
   - [`../plans/s6-s9-infra-and-slimming-plan.md`](../plans/s6-s9-infra-and-slimming-plan.md) — `Discord` / `Pathfinding` / `PlugIns` / `.csproj` / `S1–S5` + `HPK2` slimming & `JS -> TS` roadmap
   - [`../audit/coverage.md`](../audit/coverage.md) — Audit ledger refreshed via `node tools/audit/coverage.mjs`

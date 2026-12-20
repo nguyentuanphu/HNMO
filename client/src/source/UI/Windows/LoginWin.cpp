@@ -38,6 +38,7 @@
 #include "UI/RmlBridge/RmlDocumentVisibility.h"
 #include "UI/RmlBridge/RmlNativeText.h"
 #include "UI/RmlBridge/RmlTheme.h"
+#include "Core/Platform/OneTimeLoginTicket.h"
 #include "Core/Utilities/StringUtils.h"
 #include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Element.h>
@@ -145,6 +146,7 @@ void CLoginWin::BindRmlModel(Rml::DataModelConstructor& c, LoginRmlModel& model)
     c.Bind("trust_warning", &model.trustWarning);
     c.Bind("ok_label", &model.okLabel);
     c.Bind("cancel_label", &model.cancelLabel);
+    c.Bind("developer_credit", &model.developerCredit);
     c.Bind("username", &model.username);
     c.Bind("password", &model.password);
 
@@ -516,6 +518,18 @@ void CLoginWin::SyncRmlModel()
     syncLabel(&LoginRmlModel::trustWarning, "trust_warning", I18N::Game::LoginTrustWarning);
     syncLabel(&LoginRmlModel::okLabel, "ok_label", I18N::Game::OK);
     syncLabel(&LoginRmlModel::cancelLabel, "cancel_label", I18N::Game::Cancel);
+
+    const wchar_t* creditWide = I18N::Game::DeveloperCredit;
+    if (creditWide != m_cachedDeveloperCreditPtr)
+    {
+        m_cachedDeveloperCreditPtr = creditWide;
+        m_cachedDeveloperCreditUtf8 = StringUtils::WideToNarrow(creditWide);
+    }
+    if (m_RmlView.GetModel().developerCredit != m_cachedDeveloperCreditUtf8)
+    {
+        m_RmlView.GetModel().developerCredit = m_cachedDeveloperCreditUtf8;
+        m_RmlView.MarkDirty("developer_credit");
+    }
 }
 
 bool CLoginWin::UpdateMouseEvent()
@@ -534,6 +548,8 @@ bool CLoginWin::UpdateMouseEvent()
 
 void CLoginWin::RequestLogin()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
+
     if (CurrentProtocolState == REQUEST_JOIN_SERVER)
         return;
 
@@ -570,6 +586,8 @@ void CLoginWin::RequestLogin()
 
 void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* pszPassword)
 {
+    Core::Platform::ClearOneTimeLoginTicket();
+
     if (CurrentProtocolState != RECEIVE_JOIN_SERVER_SUCCESS)
         return;
 
@@ -589,7 +607,10 @@ void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* psz
     if (!LoginSceneReconnect::Instance().EnsureConnected(LoginServer::Game, submitAgain))
         return;
 
-    g_ConsoleDebug->Write(MCD_NORMAL, L"Login with the following account: %ls", pszUsername);
+    if (g_ConsoleDebug != nullptr)
+    {
+        g_ConsoleDebug->Write(MCD_NORMAL, L"Login with the following account: %ls", pszUsername);
+    }
 
     g_ErrorReport.Write(L"> Login Request.\r\n");
     g_ErrorReport.Write(L"> Try to Login \"%ls\"\r\n", pszUsername);
@@ -600,20 +621,28 @@ void CLoginWin::SubmitCredentials(const wchar_t* pszUsername, const wchar_t* psz
     // anything longer is truncated rather than written past the end.
     wcsncpy(LogInID, pszUsername, MAX_USERNAME_SIZE);
     LogInID[MAX_USERNAME_SIZE] = L'\0';
+    SyncSkillCooldownAccount(LogInID);
     CurrentProtocolState = REQUEST_LOG_IN;
 
-    SocketClient->ToGameServer()->SendLogin(pszUsername, pszPassword, Version, Serial);
+    if (SocketClient != nullptr && SocketClient->ToGameServer() != nullptr)
+    {
+        SocketClient->ToGameServer()->SendLogin(pszUsername, pszPassword, Version, Serial);
+    }
 
     // Keep the credentials in memory so auto-reconnect can re-login
     // without prompting after an in-game disconnect.
     ReconnectManager::Instance().CacheCredentials(pszUsername, pszPassword);
 
-    g_pSystemLogBox->AddText(I18N::Game::VerifyingYourAccount, mu::ui::window::TYPE_SYSTEM_MESSAGE);
-    g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    if (g_pSystemLogBox != nullptr)
+    {
+        g_pSystemLogBox->AddText(I18N::Game::VerifyingYourAccount, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    }
 }
 
 void CLoginWin::CancelLogin()
 {
+    Core::Platform::ClearOneTimeLoginTicket();
     // Back to the server list over a new connection to the connect server. The reconnect
     // checks the server in the background first, so one that is down doesn't hold the screen.
     Show(false);
@@ -625,24 +654,20 @@ bool CLoginWin::TrySubmitOneTimeTicket()
     if (CurrentProtocolState != RECEIVE_JOIN_SERVER_SUCCESS)
         return false;
 
-    const char* rawTicket = std::getenv("HNMO_LOGIN_TICKET");
-    const char* rawUser = std::getenv("HNMO_LOGIN_USER");
-    if (rawTicket == nullptr || rawTicket[0] == '\0' || rawUser == nullptr || rawUser[0] == '\0')
+    auto credentials = Core::Platform::ConsumeOneTimeLoginTicket();
+    if (!credentials)
         return false;
 
-    const std::string ticket(rawTicket);
-    const std::string user(rawUser);
-#ifdef _WIN32
-    _putenv_s("HNMO_LOGIN_TICKET", "");
-    _putenv_s("HNMO_LOGIN_USER", "");
-#else
-    unsetenv("HNMO_LOGIN_TICKET");
-    unsetenv("HNMO_LOGIN_USER");
-#endif
+    if (SocketClient == nullptr || SocketClient->ToGameServer() == nullptr)
+    {
+        credentials->Wipe();
+        return false;
+    }
 
-    const std::wstring wideUser = StringUtils::NarrowToWide(user);
-    const std::u16string u16User(user.begin(), user.end());
-    const std::u16string u16Ticket(ticket.begin(), ticket.end());
+    const std::wstring wideUser = StringUtils::NarrowToWide(credentials->username);
+    const std::u16string u16User(credentials->username.begin(), credentials->username.end());
+    std::u16string u16Ticket(credentials->ticket.begin(), credentials->ticket.end());
+    credentials->Wipe();
 
     Show(false);
     g_ErrorReport.Write(L"> Ticket Login Request for \"%ls\"\r\n", wideUser.c_str());
@@ -650,10 +675,15 @@ bool CLoginWin::TrySubmitOneTimeTicket()
     LogIn = 1;
     wcsncpy(LogInID, wideUser.c_str(), MAX_USERNAME_SIZE);
     LogInID[MAX_USERNAME_SIZE] = L'\0';
+    SyncSkillCooldownAccount(LogInID);
     CurrentProtocolState = REQUEST_LOG_IN;
 
     SocketClient->ToGameServer()->SendHnmoTicketLogin(u16User.c_str(), u16Ticket.c_str());
-    g_pSystemLogBox->AddText(I18N::Game::VerifyingYourAccount, mu::ui::window::TYPE_SYSTEM_MESSAGE);
-    g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    Core::Platform::SecureWipeU16String(u16Ticket);
+    if (g_pSystemLogBox != nullptr)
+    {
+        g_pSystemLogBox->AddText(I18N::Game::VerifyingYourAccount, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    }
     return true;
 }

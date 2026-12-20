@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string_view>
+
 struct SDL_Window;
 
 namespace Core::Platform
@@ -14,6 +16,9 @@ SDL_Window* GameWindow();
 
 // Called when the game window is created, and with null before it goes.
 void SetGameWindow(SDL_Window* window);
+
+// Updates the live game window title using the resolved host name or neutral fallback.
+void ApplyGameWindowTitle(std::string_view hostName);
 
 // The window a message box is shown over: preferred, but none in macOS editor
 // builds, where the editor's windows float above the game window and would

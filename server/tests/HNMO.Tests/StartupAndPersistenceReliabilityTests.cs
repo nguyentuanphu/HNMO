@@ -89,10 +89,8 @@ public class StartupAndPersistenceReliabilityTests
             {
                 for (var i = 0; i < 200; i++)
                 {
-                    var observer = new Mock<IGameServerStateObserver>();
-                    observer.Setup(o => o.RegisterGameServer(It.IsAny<ServerInfo>(), It.IsAny<IPEndPoint>()))
-                        .Callback(() => Interlocked.Increment(ref registeredCount));
-                    multicast.AddObserver(observer.Object);
+                    var observer = new CountingGameServerStateObserver(() => Interlocked.Increment(ref registeredCount));
+                    multicast.AddObserver(observer);
                     multicast.RegisterGameServer(new ServerInfo(1, "S1", 0, 100), new IPEndPoint(IPAddress.Loopback, 55901));
                 }
             }));
@@ -100,6 +98,19 @@ public class StartupAndPersistenceReliabilityTests
 
         await Task.WhenAll(tasks).WaitAsync(TestTimeout).ConfigureAwait(false);
         Assert.That(Volatile.Read(ref registeredCount), Is.GreaterThan(0));
+    }
+
+    private sealed class CountingGameServerStateObserver(Action onRegister) : IGameServerStateObserver
+    {
+        public void RegisterGameServer(ServerInfo gameServer, IPEndPoint publicEndPoint) => onRegister();
+
+        public void UnregisterGameServer(ushort gameServerId)
+        {
+        }
+
+        public void CurrentConnectionsChanged(ushort serverId, int currentConnections)
+        {
+        }
     }
 
     /// <summary>

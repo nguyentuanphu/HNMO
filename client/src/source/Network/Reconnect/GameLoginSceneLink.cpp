@@ -88,8 +88,11 @@ void GameLoginSceneLink::SendServerListRequest()
 void GameLoginSceneLink::ShowConnecting()
 {
     // The texts a server pick shows while it connects.
-    g_pSystemLogBox->AddText(I18N::Game::ConnectingToTheServer, mu::ui::window::TYPE_SYSTEM_MESSAGE);
-    g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    if (g_pSystemLogBox != nullptr)
+    {
+        g_pSystemLogBox->AddText(I18N::Game::ConnectingToTheServer, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+        g_pSystemLogBox->AddText(I18N::Game::PleaseWait, mu::ui::window::TYPE_SYSTEM_MESSAGE);
+    }
 }
 
 void GameLoginSceneLink::ShowFailure()

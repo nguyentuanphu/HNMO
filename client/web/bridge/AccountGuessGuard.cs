@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using HNMO.Integrity;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
 
@@ -113,7 +114,8 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
         HttpContext context,
         Func<Task> next,
         ILogger? logger = null,
-        AccountGuessGuard? guard = null)
+        AccountGuessGuard? guard = null,
+        Func<bool>? isShieldEnabled = null)
     {
         var path = context.Request.Path.Value ?? string.Empty;
         var isPortalOrWebsite = path.StartsWith("/portal/", StringComparison.OrdinalIgnoreCase)
@@ -181,6 +183,15 @@ internal sealed class AccountGuessGuard(TimeProvider clock)
             }
 
             context.Items[RateLimitLoginNameKey] = login.Trim().ToLowerInvariant();
+
+            var shieldActive = isShieldEnabled is not null
+                ? isShieldEnabled()
+                : BridgeRuntimeFeaturePolicy.IsFeatureAllowed("enterprise-security:shield");
+            if (!shieldActive)
+            {
+                await next().ConfigureAwait(false);
+                return;
+            }
 
             var activeGuard = guard ?? Shared;
             if (activeGuard.IsLocked(login))

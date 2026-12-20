@@ -28,6 +28,6 @@ for (const width of [390, 1440]) {
     await expect(kind).toHaveValue('Upgrade');
     await expect(page.locator('#al-results')).toBeVisible();
     await expect(page.locator('#blazor-error-ui')).toBeHidden();
-    await page.locator('#al-filters').screenshot({ path: `docs/screenshots/activity-log/filters-${width}.png` });
+    await page.locator('#al-filters').screenshot({ path: `test-results/screenshots/activity-log/filters-${width}.png` });
   });
 }

@@ -110,7 +110,7 @@ run_publish() {
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$dir/../fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
-  OUT="$(env HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+  OUT="$(env GITHUB_ACTIONS="" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   REQUESTS="$(wc -l < "$dir/requests.log" 2>/dev/null || echo 0)"; LOG="$dir/requests.log"
 }
@@ -706,6 +706,20 @@ MAC_SHA_OLD="1111111111111111111111111111111111111111"
 MAC_SHA_NEW="2222222222222222222222222222222222222222"
 MAC_SHA_DIV="3333333333333333333333333333333333333333"
 
+make_macos_zip() { # <out_zip> <manifest_text> <sig_text>
+  python3 - "$1" "$2" "$3" <<'PY'
+import io, sys, zipfile
+out_zip, manifest_text, sig_text = sys.argv[1:4]
+inner_buf = io.BytesIO()
+with zipfile.ZipFile(inner_buf, 'w', compression=zipfile.ZIP_DEFLATED) as inner:
+    inner.writestr('HNMO/manifest.json', manifest_text.encode('utf-8'))
+    if sig_text != '__OMIT__':
+        inner.writestr('HNMO/manifest.json.sig', sig_text.encode('utf-8'))
+with zipfile.ZipFile(out_zip, 'w', compression=zipfile.ZIP_DEFLATED) as outer:
+    outer.writestr('Start HNMO.app/Contents/Resources/HNMO.zip', inner_buf.getvalue())
+PY
+}
+
 # Usage: run_macos_hub_mirror <name> <hub_scenario> <build_tag> <build_sha> <manifest_text_or_path> <hub_env_pairs...> -- <gh_env_pairs...>
 # Placeholders __DIGEST__ and __COMMIT_SHA__ inside <hub_scenario> are replaced with the manifest SHA-256 and lowercased build SHA.
 run_macos_hub_mirror() {
@@ -717,16 +731,17 @@ run_macos_hub_mirror() {
     shift
   done
   local dir="$tmp/mac-gate-$name"; mkdir -p "$dir"
-  printf 'fake-macos-zip' > "$dir/HNMO-macos.zip"
-  local manifest_arg=""
+  local manifest_arg="" manifest_body="$MAN_V1"
   if [[ "$manifest_spec" == @path:* ]]; then
     manifest_arg="${manifest_spec#@path:}"
     LOCAL_DIGEST=""
   else
     manifest_arg="$dir/manifest-macos.json"
+    manifest_body="$manifest_spec"
     printf '%s' "$manifest_spec" > "$manifest_arg"
     LOCAL_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$manifest_arg" | tr -d '\r\n')"
   fi
+  make_macos_zip "$dir/HNMO-macos.zip" "$manifest_body" "fake-sig-for-$name"
   local commit_sha_lower
   commit_sha_lower="$(printf '%s' "$build_sha" | tr '[:upper:]' '[:lower:]')"
   scenario="${scenario//__DIGEST__/$LOCAL_DIGEST}"
@@ -736,7 +751,7 @@ run_macos_hub_mirror() {
   python3 "$tmp/fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
   local loop_scheme="http"
-  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
+  HUB_OUT="$(env GITHUB_ACTIONS="" GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   gh_out_raw="$(python3 - "$dir/github-output.txt" <<'PY'
 import sys
@@ -753,7 +768,7 @@ PY
   HUB_REQ_LINE="$(cat "$dir/requests.log" 2>/dev/null | tr -d '\r' || true)"
   # Mirror step only triggers in workflow when hub_accepted=true; we also invoke mirror-macos-release.sh unconditionally
   # with HUB_ACCEPTED=$GH_OUT_ACCEPTED to prove script-level defense-in-depth blocks uploads too.
-  MIRROR_OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED="$GH_OUT_ACCEPTED" FAKE_GH_CALLS_LOG="$dir/gh-calls.log" FAKE_GH_UPLOADS_LOG="$dir/gh-uploads.log" "${gh_envs[@]}" "$tools/hnmo/mirror-macos-release.sh" "${GH_OUT_TAG:-$build_tag}" "${GH_OUT_SHA:-$build_sha}" "$dir/HNMO-macos.zip" hnmo-latest 2>&1)"; MIRROR_RC=$?
+  MIRROR_OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED="$GH_OUT_ACCEPTED" ACCEPTED_MANIFEST_SHA256="$GH_OUT_DIGEST" FAKE_GH_CALLS_LOG="$dir/gh-calls.log" FAKE_GH_UPLOADS_LOG="$dir/gh-uploads.log" "${gh_envs[@]}" "$tools/hnmo/mirror-macos-release.sh" "${GH_OUT_TAG:-$build_tag}" "${GH_OUT_SHA:-$build_sha}" "$dir/HNMO-macos.zip" hnmo-latest "$GH_OUT_DIGEST" 2>&1)"; MIRROR_RC=$?
   GH_UPLOADS="$(wc -l < "$dir/gh-uploads.log" 2>/dev/null | tr -d '[:space:]' || echo 0)"
   GH_UPLOAD_LINE="$(cat "$dir/gh-uploads.log" 2>/dev/null || true)"
 }
@@ -822,6 +837,9 @@ check "macos build 1 accepted: exact manifest digest echoed" "$GH_OUT_DIGEST" "$
 check "macos build 1 accepted: request signed with macosManifestSha256 and commitSha" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "True True True"
 check "macos build 1 accepted: gh release upload called once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
 contains "macos build 1 accepted: uses --clobber on hnmo-latest" "$GH_UPLOAD_LINE" "^release upload hnmo-latest .*HNMO-macos\.zip --clobber$"
+lacks "macos build 1: key is not printed" "$HUB_OUT" "$KEY"
+lacks "macos build 1: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos build 1: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_macos_hub_mirror build2_mismatch '[{"status":409,"body":{"error":"not-uploaded","reason":"manifest-mismatch"}}]' 1.0.8 "$MAC_SHA_NEW" "$MAN_V2" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
 check "macos build 2 same version conflict (manifest-mismatch): fails clearly (12)" "$HUB_RC:$GH_OUT_ACCEPTED" "12:false"
@@ -870,6 +888,49 @@ check "macos mirror inspection error: fails closed (1) without upload" "$MIRROR_
 run_macos_hub_mirror mirror_missing '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" -- "FAKE_GH_VIEW_RC=1" "FAKE_GH_VIEW_ERR=release not found"
 check "macos mirror missing release (404): skips cleanly without upload" "$MIRROR_RC:$GH_UPLOADS" "0:0"
 
+# 19. mirror-macos-release.sh asserts accepted_manifest_sha256: missing/malformed/mismatched-zip must fail closed without upload
+zdir="$tmp/mac-zip-assert"; mkdir -p "$zdir/folder"
+printf '%s' "$MAN_V1" > "$zdir/folder/manifest.json"
+printf 'sig-bytes-v1' > "$zdir/folder/manifest.json.sig"
+GOOD_DIGEST="$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest().lower())' "$zdir/folder/manifest.json" | tr -d '\r\n')"
+make_macos_zip "$zdir/good.zip" "$MAN_V1" "sig-bytes-v1"
+make_macos_zip "$zdir/bad-man.zip" "$MAN_V2" "sig-bytes-v1"
+make_macos_zip "$zdir/bad-sig.zip" "$MAN_V1" "tampered-sig"
+make_macos_zip "$zdir/no-sig.zip" "$MAN_V1" "__OMIT__"
+python3 -c 'import sys,zipfile; zf=zipfile.ZipFile(sys.argv[1],"w"); zf.writestr("unrelated.txt",b"x"); zf.close()' "$zdir/not-macos.zip"
+
+run_mirror_direct() { # <name> <zip_path> <manifest_sha_arg> <manifest_sha_env>
+  local name="$1" zp="$2" m_arg="$3" m_env="$4"
+  local d="$tmp/mirror-dir-$name"; mkdir -p "$d"
+  : > "$d/gh-calls.log"; : > "$d/gh-uploads.log"
+  OUT="$(env PATH="$tmp/gh-bin:$PATH" GITHUB_REPOSITORY="owner/hnmo" HUB_ACCEPTED=true ACCEPTED_MANIFEST_SHA256="$m_env" FAKE_GH_CALLS_LOG="$d/gh-calls.log" FAKE_GH_UPLOADS_LOG="$d/gh-uploads.log" FAKE_GH_REF_SHA="$MAC_SHA_OLD" \
+    "$tools/hnmo/mirror-macos-release.sh" 1.0.8 "$MAC_SHA_OLD" "$zp" hnmo-latest "$m_arg" 2>&1)"; RC=$?
+  UPLOADS="$(wc -l < "$d/gh-uploads.log" 2>/dev/null | tr -d '[:space:]' || echo 0)"
+}
+run_mirror_direct missing_sha "$zdir/good.zip" "" ""
+check "mirror missing accepted_manifest_sha256: fails closed (2) without upload" "$RC:$UPLOADS" "2:0"
+run_mirror_direct bad_sha "$zdir/good.zip" "not-a-hex-digest" ""
+check "mirror malformed accepted_manifest_sha256: fails closed (2) without upload" "$RC:$UPLOADS" "2:0"
+run_mirror_direct swapped_zip "$zdir/bad-man.zip" "$GOOD_DIGEST" "$GOOD_DIGEST"
+check "mirror swapped zip manifest digest != accepted_manifest_sha256: fails closed without upload" "$((RC != 0)):$UPLOADS" "1:0"
+
+# 20. verify-macos-zip.py (hnmo-package.yml unpack step byte check + digest assertion)
+echo "== verify-macos-zip.py"
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/good.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip byte check matches folder manifest and sig: exit 0" "$RC" 0
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-man.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip changed manifest bytes: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-sig.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip changed signature bytes: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/no-sig.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip missing manifest.json.sig: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/not-macos.zip" --folder "$zdir/folder" 2>&1)"; RC=$?
+check "verify-macos-zip missing inner HNMO.zip: fails non-zero" "$((RC != 0))" 1
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/good.zip" --manifest-sha256 "$GOOD_DIGEST" 2>&1)"; RC=$?
+check "verify-macos-zip digest match: exit 0" "$RC" 0
+OUT="$(python3 "$tools/hnmo/verify-macos-zip.py" --zip "$zdir/bad-man.zip" --manifest-sha256 "$GOOD_DIGEST" 2>&1)"; RC=$?
+check "verify-macos-zip digest mismatch: fails non-zero" "$((RC != 0))" 1
+
 echo "== publish-latest.sh OIDC"
 python3 "$tmp/fake-oidc.py" "$tmp/oidc.port" & oidc_pid=$!
 for _ in $(seq 1 50); do [ -s "$tmp/oidc.port" ] && break; sleep 0.1; done
@@ -895,6 +956,10 @@ check "oidc issuer unavailable without fallback key: exit 13" "$RC" 13
 run_macos_hub_mirror oidc_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "RELEASE_PUBLISH_KEY=" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc without key: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc without key: Bearer JWT sent without timestamp/signature" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "oidc True True True https://hnmo.au True True"
+lacks "macos oidc without key: request token never printed" "$HUB_OUT" "req-tok-mac"
+lacks "macos oidc without key: jwt signature never printed" "$HUB_OUT" "fakesig"
+lacks "macos oidc without key: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos oidc without key: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_publish oidc_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403" PUBLISH_ATTEMPTS=1
 check "oidc 403 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
@@ -911,6 +976,21 @@ check "oidc 403 without key (negative control): exits 13 without retry" "$RC:$RE
 run_macos_hub_mirror oidc_macos_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-403" "PUBLISH_ATTEMPTS=1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc 403 fallback (workflow_dispatch): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in sys.argv[1].splitlines() if l.strip()]; print([(r["authMode"], r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3]) for r in rows])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "[('oidc', True, True, True), ('hmac', True, True, True)]"
+
+run_publish gha_mask_hmac '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true
+check "publish-latest GITHUB_ACTIONS=true hmac: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true hmac: masks key" "$OUT" "::add-mask::$KEY"
+
+run_publish gha_mask_oidc '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-gha" OIDC_AUDIENCE="https://hnmo.au"
+check "publish-latest GITHUB_ACTIONS=true oidc: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks request token" "$OUT" "::add-mask::req-tok-gha"
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks oidc jwt" "$OUT" "::add-mask::eyJ"
+
+run_macos_hub_mirror gha_mask_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "GITHUB_ACTIONS=true" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-gha" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "publish-latest-macos GITHUB_ACTIONS=true: hub_accepted=true" "$HUB_RC:$GH_OUT_ACCEPTED" "0:true"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks publish key" "$HUB_OUT" "::add-mask::$KEY"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks request token" "$HUB_OUT" "::add-mask::req-tok-mac-gha"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks hub url" "$HUB_OUT" "::add-mask::http://127.0.0.1:"
 
 kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
 

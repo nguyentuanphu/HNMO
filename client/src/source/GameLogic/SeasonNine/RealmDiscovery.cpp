@@ -1,7 +1,9 @@
 #include "stdafx.h"
 #include "GameLogic/SeasonNine/RealmDiscovery.h"
 
+#include "Core/Globals/_define.h"
 #include "GameLogic/SeasonNine/SeasonNineClientState.h"
+#include "Core/Platform/WindowTitle.h"
 
 #include "json.hpp"
 #include <curl/curl.h>
@@ -222,6 +224,12 @@ size_t CurlWriteToString(void* ptr, size_t size, size_t nmemb, void* userdata) n
     }
 }
 
+int CurlCancelProgress(void* clientp, curl_off_t, curl_off_t, curl_off_t, curl_off_t) noexcept
+{
+    const auto* cancelFlag = static_cast<const std::atomic<bool>*>(clientp);
+    return (cancelFlag != nullptr && cancelFlag->load(std::memory_order_relaxed)) ? 1 : 0;
+}
+
 bool UrlHasScheme(const std::string& url, std::string_view scheme)
 {
     const std::string prefix = std::string(scheme) + "://";
@@ -271,6 +279,7 @@ void MarkAllUnknown(SeasonsDiscoveryResult& result, RealmFailureKind kind)
     result.s6 = {RealmState::Unknown, 0, kind, 0};
     result.s9 = {RealmState::Unknown, 0, kind, 0};
     result.arena = {RealmState::Unknown, 0, kind, 0};
+    result.classic = {RealmState::Unknown, 0, kind, 0};
 }
 } // namespace
 
@@ -282,6 +291,8 @@ const RealmObservation& SeasonsDiscoveryResult::For(RealmKey key) const
         return s9;
     case RealmKey::Arena:
         return arena;
+    case RealmKey::Classic:
+        return classic;
     case RealmKey::SeasonSix:
     default:
         return s6;
@@ -331,6 +342,17 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
                 return result;
             }
             arenaEnabled = arenaIt->get<bool>();
+        }
+        bool classicEnabled = false;
+        if (const auto classicIt = parsed.find("classic"); classicIt != parsed.end())
+        {
+            if (!classicIt->is_boolean())
+            {
+                result.errorPath = "classic";
+                MarkAllUnknown(result, RealmFailureKind::BadSchema);
+                return result;
+            }
+            classicEnabled = classicIt->get<bool>();
         }
 
         const auto connectIt = parsed.find("connect");
@@ -382,15 +404,16 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
         result.s6 = parseRealm("s6", s6Enabled, true);
         result.s9 = parseRealm("s9", s9Enabled, true);
         result.arena = parseRealm("arena", arenaEnabled, true);
+        result.classic = parseRealm("classic", classicEnabled, false);
 
         if (result.s6.reason == RealmFailureKind::BadSchema || result.s9.reason == RealmFailureKind::BadSchema
-            || result.arena.reason == RealmFailureKind::BadSchema)
+            || result.arena.reason == RealmFailureKind::BadSchema || result.classic.reason == RealmFailureKind::BadSchema)
         {
             result.errorKind = RealmFailureKind::BadSchema;
             return result;
         }
         if (result.s6.reason == RealmFailureKind::BadPort || result.s9.reason == RealmFailureKind::BadPort
-            || result.arena.reason == RealmFailureKind::BadPort)
+            || result.arena.reason == RealmFailureKind::BadPort || result.classic.reason == RealmFailureKind::BadPort)
         {
             result.errorKind = RealmFailureKind::BadPort;
             return result;
@@ -419,6 +442,7 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
         checkDupe(result.s6, false);
         checkDupe(result.s9, true);
         checkDupe(result.arena, true);
+        checkDupe(result.classic, true);
 
         if (!dupPorts.empty())
         {
@@ -431,6 +455,7 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             applyDupe(result.s6);
             applyDupe(result.s9);
             applyDupe(result.arena);
+            applyDupe(result.classic);
             result.errorKind = RealmFailureKind::DuplicatePort;
             result.errorPath = "connect";
             return result;
@@ -510,7 +535,7 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText)
             }
 
             if (!ReadOptionalString(w, "season", info.season, wPrefix, snapshot.errorPath)
-                || (info.season != "s6" && info.season != "s9"))
+                || (info.season != "s6" && info.season != "s9" && info.season != "arena" && info.season != "classic"))
             {
                 return fail(RealmFailureKind::BadSchema, wPrefix + ".season");
             }
@@ -660,7 +685,7 @@ bool CanDialRealm(const SeasonsDiscoveryResult& discovery, RealmKey realm)
 
 bool IsRealmSupportedOnDesktop(RealmKey realm)
 {
-    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine;
+    return realm == RealmKey::SeasonSix || realm == RealmKey::SeasonNine || realm == RealmKey::Classic;
 }
 
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
@@ -678,6 +703,10 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
     {
         tabs.push_back(RealmKey::SeasonNine);
     }
+    if (discovery.classic.state != RealmState::Disabled)
+    {
+        tabs.push_back(RealmKey::Classic);
+    }
     return tabs;
 }
 
@@ -691,6 +720,10 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
     {
         return RealmKey::SeasonNine;
     }
+    if (CanDialRealm(discovery, RealmKey::Classic))
+    {
+        return RealmKey::Classic;
+    }
     return std::nullopt;
 }
 
@@ -700,7 +733,7 @@ std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& dis
     {
         return std::nullopt;
     }
-    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena})
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
     {
         if (IsRealmSupportedOnDesktop(realm) && CanDialRealm(discovery, realm) && discovery.For(realm).port == connectPort)
         {
@@ -722,6 +755,106 @@ std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot&
         return it->second;
     }
     return std::nullopt;
+}
+
+std::string_view SeasonKeyForRealm(RealmKey realm)
+{
+    switch (realm)
+    {
+    case RealmKey::SeasonNine:
+        return "s9";
+    case RealmKey::Arena:
+        return "arena";
+    case RealmKey::Classic:
+        return "classic";
+    case RealmKey::SeasonSix:
+    default:
+        return "s6";
+    }
+}
+
+std::string_view WebsiteDataPathForRealm(RealmKey realm)
+{
+    switch (realm)
+    {
+    case RealmKey::SeasonNine:
+        return "/website/data/s9";
+    case RealmKey::Arena:
+        return "/website/data/arena";
+    case RealmKey::Classic:
+        return "/website/data/classic";
+    case RealmKey::SeasonSix:
+    default:
+        return "/website/data";
+    }
+}
+
+std::string ResolveWebsiteWorldName(const WebsiteWorldInfo& world, std::string_view locale)
+{
+    auto trim = [](std::string_view text) -> std::string_view {
+        while (!text.empty() && (text.front() == ' ' || text.front() == '\t' || text.front() == '\r' || text.front() == '\n'))
+            text.remove_prefix(1);
+        while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r' || text.back() == '\n'))
+            text.remove_suffix(1);
+        return text;
+    };
+    const bool isVi = locale.size() >= 2
+        && (locale[0] == 'v' || locale[0] == 'V')
+        && (locale[1] == 'i' || locale[1] == 'I');
+    const std::string_view nameEn = trim(world.nameEn);
+    const std::string_view nameVi = trim(world.nameVi);
+    if (isVi)
+    {
+        return std::string(!nameVi.empty() ? nameVi : nameEn);
+    }
+    return std::string(nameEn);
+}
+
+std::map<int, std::string> BuildHostWorldGroupNames(const WebsiteDataSnapshot& snapshot,
+                                                    std::string_view locale,
+                                                    std::string_view preferredSeason)
+{
+    std::map<int, std::string> result;
+    if (!snapshot.ok)
+    {
+        return result;
+    }
+
+    auto collectPass = [&](bool onlyPreferred) {
+        for (const auto& world : snapshot.worlds)
+        {
+            const bool matchesSeason = preferredSeason.empty() || world.season == preferredSeason;
+            if (onlyPreferred && !matchesSeason)
+            {
+                continue;
+            }
+            const std::string resolved = ResolveWebsiteWorldName(world, locale);
+            for (const int serverId : world.serverIds)
+            {
+                if (serverId < 0)
+                {
+                    continue;
+                }
+                const int groupId = serverId / MAX_SERVER_PER_GROUP;
+                const auto existing = result.find(groupId);
+                if (existing == result.end())
+                {
+                    result.emplace(groupId, resolved);
+                }
+                else if (existing->second.empty() && !resolved.empty())
+                {
+                    existing->second = resolved;
+                }
+            }
+        }
+    };
+
+    if (!preferredSeason.empty())
+    {
+        collectPass(true);
+    }
+    collectPass(false);
+    return result;
 }
 
 bool RefreshRealmMetadata(const MetadataEndpoint& endpoint, RealmKey targetRealm, RealmFailureKind* outErrorKind)
@@ -789,7 +922,7 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
         return false;
     }
 
-    const std::string dataPath = (targetRealm == RealmKey::SeasonNine) ? "/website/data/s9" : "/website/data";
+    const std::string dataPath(WebsiteDataPathForRealm(targetRealm));
     const HttpFetchResult dataResp = fetcher(base + dataPath, 2500);
     if (!dataResp.ok)
     {
@@ -808,7 +941,7 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
         return false;
     }
 
-    const std::string expectedSeason = (targetRealm == RealmKey::SeasonNine) ? "s9" : "s6";
+    const std::string_view expectedSeason = SeasonKeyForRealm(targetRealm);
     for (const auto& w : snapshot.worlds)
     {
         if (w.season != expectedSeason)
@@ -829,7 +962,8 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
     return true;
 }
 
-HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy)
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy,
+                                  const std::atomic<bool>* cancelFlag)
 {
     HttpFetchResult res;
     if (policy.allowedProtocol.empty() || !UrlHasScheme(url, policy.allowedProtocol))
@@ -887,6 +1021,12 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
     {
         // Loopback dev mode: the request never goes through a proxy, so plain HTTP never leaves this computer.
         optionsOk = curl_easy_setopt(h, CURLOPT_PROXY, "") == CURLE_OK;
+    }
+    if (optionsOk && cancelFlag != nullptr)
+    {
+        optionsOk = curl_easy_setopt(h, CURLOPT_NOPROGRESS, 0L) == CURLE_OK
+                    && curl_easy_setopt(h, CURLOPT_XFERINFOFUNCTION, &CurlCancelProgress) == CURLE_OK
+                    && curl_easy_setopt(h, CURLOPT_XFERINFODATA, cancelFlag) == CURLE_OK;
     }
     if (!optionsOk)
     {
@@ -948,6 +1088,27 @@ HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTranspor
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint)
 {
     return MakeAssetFetcher(endpoint, kMaxMetadataBodyBytes);
+}
+
+HttpGetFn MakeCancelableMetadataFetcher(const MetadataEndpoint& endpoint,
+                                        std::shared_ptr<const std::atomic<bool>> cancelFlag)
+{
+    return [endpoint, cancelFlag = std::move(cancelFlag)](const std::string& url, long timeoutMs) -> HttpFetchResult {
+        if (cancelFlag && cancelFlag->load(std::memory_order_relaxed))
+        {
+            HttpFetchResult cancelled;
+            cancelled.failureKind = RealmFailureKind::Network;
+            return cancelled;
+        }
+        if (!endpoint.ok)
+        {
+            HttpFetchResult refused;
+            refused.failureKind = RealmFailureKind::BadConfig;
+            return refused;
+        }
+        auto policy = BuildMetadataTransportPolicy(endpoint, timeoutMs);
+        return FetchMetadataJson(url, policy, cancelFlag.get());
+    };
 }
 
 HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes)
@@ -1291,6 +1452,21 @@ void RealmSessionCache::ClearAll()
         m_pendingGeneration = 0;
     }
     SeasonNineClientState::Instance().Reset();
+}
+
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher)
+{
+    if (!endpoint.ok || !fetcher)
+    {
+        return std::nullopt;
+    }
+    const HttpFetchResult resp = fetcher(endpoint.BaseUrl() + "/api/website/launcher-info", 500);
+    if (!resp.ok)
+    {
+        return std::nullopt;
+    }
+    return Core::Platform::ParseLauncherInfoHostName(resp.body);
 }
 
 } // namespace GameLogic::SeasonNine

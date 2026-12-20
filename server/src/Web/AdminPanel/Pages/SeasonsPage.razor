@@ -14,26 +14,27 @@
 
 <p class="text-muted">@Resources.SeasonsPageIntro</p>
 
-<div id="seasons-hub-link" class="alert alert-light border d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small">
-    <span>
-        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
-        @if (this._hubLinkStatus.IsLinked)
-        {
-            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId)) — @L("All seasons unlocked", "Mở khóa tất cả mùa giải")</span>
-        }
-        else
-        {
-            <span class="text-muted">@L("Not linked (offline runs 1 season at a time)", "Chưa liên kết (ngoại tuyến chạy 1 mùa giải)")</span>
-        }
-    </span>
-    @if (this._hubLinkStatus.IsLinked)
-    {
-        <a href="host-profile">@L("Manage", "Quản lý")</a>
-    }
-    else
-    {
-        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
-    }
+<div id="seasons-hub-link" class="alert @(this._hubLinkStatus.IsLinked ? "alert-success" : "alert-info") d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 py-2 small" role="status">
+    <div>
+        <strong class="me-1">@Resources.SeasonsHubLinkBannerLabel</strong>
+        <span id="seasons-hub-link-status">
+            @if (this._hubLinkStatus.IsLinked)
+            {
+                @(string.IsNullOrWhiteSpace(this._hubLinkStatus.MaskedEmail)
+                    ? Resources.SeasonsHubLinkStatusLinked
+                    : $"{Resources.SeasonsHubLinkStatusLinked} ({this._hubLinkStatus.MaskedEmail})")
+            }
+            else
+            {
+                @Resources.SeasonsHubLinkStatusUnlinked
+            }
+        </span>
+    </div>
+    <a id="seasons-hub-link-cta"
+       class="btn btn-sm @(this._hubLinkStatus.IsLinked ? "btn-outline-success" : "btn-primary")"
+       href="@(this._hubLinkStatus.IsLinked ? "host-profile" : "login")">
+        @(this._hubLinkStatus.IsLinked ? Resources.SeasonsHubLinkManageCta : Resources.SeasonsHubLinkSignInCta)
+    </a>
 </div>
 
 @if (this._errors.Count > 0)
@@ -83,10 +84,11 @@
     var s6Panel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonSix);
     var s9Panel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.SeasonNine);
     var arenaPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Arena);
+    var classicPanel = this._panels.FirstOrDefault(p => p.Season == HnmoSeasonInstance.Classic);
 
     <div class="row g-3 mb-4">
-        <div class="col-12 col-lg-4">
-            <section class="card h-100 border-primary" id="season-card-s6">
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="card h-100 @(settings.SeasonSixEnabled ? "border-primary" : string.Empty)" id="season-card-s6">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.SeasonSixButton</strong>
                     <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-s6-status">@this.FormatRealmState(HnmoSeasonInstance.SeasonSix, settings.SeasonSixEnabled ? Resources.SeasonsPrimaryBadge : Resources.SeasonsStatusOff)</span>
@@ -99,7 +101,8 @@
                         <input id="season-six-enabled"
                                type="checkbox"
                                class="form-check-input"
-                               disabled="@(!this.IsHostComputer)"
+                               title="@this.SeasonSwitchTitle(HnmoSeasonInstance.SeasonSix)"
+                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonSix))"
                                @bind:get="settings.SeasonSixEnabled"
                                @bind:set="this.OnSeasonSixToggled" />
                         <label class="form-check-label" for="season-six-enabled">@Resources.SeasonsEnableLabel</label>
@@ -116,7 +119,7 @@
                         @if (this.IsHostComputer && settings.SeasonSixEnabled)
                         {
                             var isViBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s6" title="@(isViBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonSix)">
                                 @(isViBtn ? "Khởi động lại realm này" : "Restart this realm")
                             </button>
                         }
@@ -125,7 +128,7 @@
             </section>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-md-6 col-xl-3">
             <section class="card h-100" id="season-card-s9">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.SeasonNineButton</strong>
@@ -154,11 +157,16 @@
                                 : "Season 9 data pack (Data_S9) is not included in this build.")
                         </div>
                     }
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.SeasonNine, out var s9Status) && !string.IsNullOrWhiteSpace(s9Status.DownReason))
+                    {
+                        <div class="small text-danger mb-1" id="season-s9-down-reason">@FormatDownReason(s9Status.DownReason)</div>
+                    }
                     <div class="form-check form-switch mb-2">
                         <input id="season-nine-enabled"
                                type="checkbox"
                                class="form-check-input"
-                               disabled="@(!this.IsHostComputer || !this.SeasonNineDataAvailable)"
+                               title="@this.SeasonSwitchTitle(HnmoSeasonInstance.SeasonNine)"
+                               disabled="@(!this.IsHostComputer || !this.SeasonNineDataAvailable || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.SeasonNine))"
                                @bind:get="settings.SeasonNineEnabled"
                                @bind:set="this.OnSeasonNineToggled" />
                         <label class="form-check-label" for="season-nine-enabled">@Resources.SeasonsEnableLabel</label>
@@ -171,7 +179,7 @@
                         @if (this.IsHostComputer && settings.SeasonNineEnabled)
                         {
                             var isViS9Btn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-s9" title="@(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.SeasonNine)">
                                 @(isViS9Btn ? "Khởi động lại realm này" : "Restart this realm")
                             </button>
                         }
@@ -180,7 +188,7 @@
             </section>
         </div>
 
-        <div class="col-12 col-lg-4">
+        <div class="col-12 col-md-6 col-xl-3">
             <section class="card h-100" id="season-card-arena">
                 <div class="card-header d-flex justify-content-between align-items-center">
                     <strong>@Resources.ArenaButton</strong>
@@ -194,11 +202,16 @@
                     {
                         <div class="alert alert-danger py-1 px-2 small mb-2" id="season-arena-error">@arenaErrLive.LastError</div>
                     }
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Arena, out var arenaStatus) && !string.IsNullOrWhiteSpace(arenaStatus.DownReason))
+                    {
+                        <div class="small text-danger mb-1" id="season-arena-down-reason">@FormatDownReason(arenaStatus.DownReason)</div>
+                    }
                     <div class="form-check form-switch mb-2">
                         <input id="arena-enabled"
                                type="checkbox"
                                class="form-check-input"
-                               disabled="@(!this.IsHostComputer)"
+                               title="@this.SeasonSwitchTitle(HnmoSeasonInstance.Arena)"
+                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Arena))"
                                @bind:get="settings.ArenaEnabled"
                                @bind:set="this.OnArenaToggled" />
                         <label class="form-check-label" for="arena-enabled">@Resources.SeasonsEnableLabel</label>
@@ -211,8 +224,53 @@
                         @if (this.IsHostComputer && settings.ArenaEnabled)
                         {
                             var isViArenaBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
-                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-arena" title="@(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Arena)">
                                 @(isViArenaBtn ? "Khởi động lại realm này" : "Restart this realm")
+                            </button>
+                        }
+                    </div>
+                </div>
+            </section>
+        </div>
+
+        <div class="col-12 col-md-6 col-xl-3">
+            <section class="card h-100" id="season-card-classic">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>@Resources.ClassicButton</strong>
+                    <span class="badge @this.RealmBadgeClass(HnmoSeasonInstance.Classic, settings.ClassicEnabled ? "text-bg-success" : "text-bg-secondary")" id="season-classic-status">@this.FormatRealmState(HnmoSeasonInstance.Classic, settings.ClassicEnabled ? Resources.SeasonsStatusOn : Resources.SeasonsStatusOff)</span>
+                </div>
+                <div class="card-body d-flex flex-column gap-2">
+                    <p class="mb-1">@Resources.ClassicButtonHint</p>
+                    <p class="small text-muted mb-1">@Resources.ClassicButtonHint</p>
+                    <p class="small font-monospace mb-2">@this.FormatPorts(settings.ConnectServerPort + HnmoSeasonInstance.ClassicPortOffset, settings.AdminPort + 3)</p>
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicErrLive) && !string.IsNullOrWhiteSpace(classicErrLive.LastError))
+                    {
+                        <div class="alert alert-danger py-1 px-2 small mb-2" id="season-classic-error">@classicErrLive.LastError</div>
+                    }
+                    @if (this._realmStatuses.TryGetValue(HnmoSeasonInstance.Classic, out var classicStatus) && !string.IsNullOrWhiteSpace(classicStatus.DownReason))
+                    {
+                        <div class="small text-danger mb-1" id="season-classic-down-reason">@FormatDownReason(classicStatus.DownReason)</div>
+                    }
+                    <div class="form-check form-switch mb-2">
+                        <input id="classic-enabled"
+                               type="checkbox"
+                               class="form-check-input"
+                               title="@this.SeasonSwitchTitle(HnmoSeasonInstance.Classic)"
+                               disabled="@(!this.IsHostComputer || this.IsSeasonSwitchDisabledByHubLimit(HnmoSeasonInstance.Classic))"
+                               @bind:get="settings.ClassicEnabled"
+                               @bind:set="this.OnClassicToggled" />
+                        <label class="form-check-label" for="classic-enabled">@Resources.SeasonsEnableLabel</label>
+                    </div>
+                    <div class="mt-auto d-flex flex-wrap gap-2">
+                        @if (classicPanel?.Url is { } classicUrl)
+                        {
+                            <a class="btn btn-sm btn-outline-primary" id="season-classic-open" href="@(classicPanel.IsCurrent ? "#season-card-classic" : classicUrl)">@Resources.SeasonsOpenPanel</a>
+                        }
+                        @if (this.IsHostComputer && settings.ClassicEnabled)
+                        {
+                            var isViClassicBtn = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "vi";
+                            <button type="button" class="btn btn-sm btn-outline-warning" id="restart-realm-classic" title="@(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")" @onclick="() => this.RestartRealmAsync(HnmoSeasonInstance.Classic)">
+                                @(isViClassicBtn ? "Khởi động lại realm này" : "Restart this realm")
                             </button>
                         }
                     </div>

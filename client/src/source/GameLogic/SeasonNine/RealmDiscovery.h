@@ -1,8 +1,10 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -18,6 +20,7 @@ enum class RealmKey
     SeasonSix,
     SeasonNine,
     Arena,
+    Classic,
 };
 
 enum class RealmState
@@ -67,6 +70,7 @@ struct SeasonsDiscoveryResult
     RealmObservation s6;
     RealmObservation s9;
     RealmObservation arena;
+    RealmObservation classic;
 
     const RealmObservation& For(RealmKey key) const;
 };
@@ -133,10 +137,15 @@ WebsiteDataSnapshot ParseWebsiteDataJson(std::string_view jsonText);
 /// Fetches one metadata document via libcurl under `policy` (see BuildMetadataTransportPolicy): only the policy's
 /// protocol, certificate and name checks on, TLS 1.2 or newer, no redirects, bounded time and size. A failure is
 /// reported as it is; there is no retry and never a plain-HTTP fallback.
-HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy);
+HttpFetchResult FetchMetadataJson(const std::string& url, const MetadataTransportPolicy& policy,
+                                  const std::atomic<bool>* cancelFlag = nullptr);
 
 /// The production fetcher for `endpoint`: FetchMetadataJson with the endpoint's policy and the request's timeout.
 HttpGetFn MakeMetadataFetcher(const MetadataEndpoint& endpoint);
+
+/// Like MakeMetadataFetcher, aborting early via libcurl progress callback when `*cancelFlag` becomes true.
+HttpGetFn MakeCancelableMetadataFetcher(const MetadataEndpoint& endpoint,
+                                        std::shared_ptr<const std::atomic<bool>> cancelFlag);
 
 /// Like MakeMetadataFetcher, with a larger body limit for binary host pack assets (.ozg/.ozd).
 HttpGetFn MakeAssetFetcher(const MetadataEndpoint& endpoint, std::size_t maxBodyBytes);
@@ -164,8 +173,23 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
 /// has that port, the realm is not supported on the desktop (the Arena), or the discovery is not valid.
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
 
-/// Finds the world `season` (`s6`, `s9`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
+/// Finds the world `season` (`s6`, `s9`, `arena`, `classic`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
+
+/// Canonical season key ("s6", "s9", "arena", "classic") for `realm`.
+std::string_view SeasonKeyForRealm(RealmKey realm);
+
+/// Website metadata endpoint path ("/website/data", "/website/data/s9", "/website/data/arena", "/website/data/classic") for `realm`.
+std::string_view WebsiteDataPathForRealm(RealmKey realm);
+
+/// Resolves the host-set world name in `locale` ("vi" prefers `nameVi` then `nameEn`; other locales use `nameEn`).
+std::string ResolveWebsiteWorldName(const WebsiteWorldInfo& world, std::string_view locale);
+
+/// Builds ConnectServer groupId -> host-set world name mappings from `snapshot` for `locale`, preferring worlds in
+/// `preferredSeason` when specified. Matched worlds with empty names map to empty string so callers use `DefaultServerGroupName`.
+std::map<int, std::string> BuildHostWorldGroupNames(const WebsiteDataSnapshot& snapshot,
+                                                    std::string_view locale,
+                                                    std::string_view preferredSeason = {});
 
 /// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
 /// A refused `endpoint` requests nothing and fails with `BadConfig`.
@@ -177,6 +201,10 @@ bool RefreshRealmMetadataWithFetcher(const MetadataEndpoint& endpoint, RealmKey 
                                      const HttpGetFn& fetcher, uint16_t effectiveS6Port = 0,
                                      RealmFailureKind* outErrorKind = nullptr,
                                      std::string* outErrorPath = nullptr);
+
+/// Fetches `/api/website/launcher-info` via `fetcher` and returns the configured host display name, if present.
+std::optional<std::string> FetchHostNameFromLauncherInfoWithFetcher(const MetadataEndpoint& endpoint,
+                                                                    const HttpGetFn& fetcher);
 
 /// Holds the active realm selection, `/data/seasons.json` discovery state, and `/website/data*` caches.
 class RealmSessionCache

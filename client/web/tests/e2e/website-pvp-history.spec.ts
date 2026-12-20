@@ -25,8 +25,8 @@ for (const [language, viewport] of [['en', {width:1440,height:900}], ['vi', {wid
     await expect(rows).toContainText('Sydney');
     await expect(main.locator('#pvp-retention')).toContainText(vi ? '30 ngày' : '30 days');
     expect(await main.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    await mkdir('docs/screenshots/pvp-history', { recursive:true });
-    await main.screenshot({ path:`docs/screenshots/pvp-history/tracker-${language}-${viewport.width}.png` });
+    await mkdir('test-results/screenshots/pvp-history', { recursive:true });
+    await main.screenshot({ path:`test-results/screenshots/pvp-history/tracker-${language}-${viewport.width}.png` });
     await main.getByRole('button', { name: vi ? 'Đấu trường' : 'Arena', exact:true }).click();
     await expect(rows).toContainText(vi ? 'Người chơi ẩn danh' : 'Hidden player');
     await main.getByRole('button', { name: vi ? 'Công thành' : 'Siege', exact:true }).click();

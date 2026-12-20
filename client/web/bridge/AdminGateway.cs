@@ -7,7 +7,7 @@
 using System.Net;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string>? mainUrl = null)
+internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -51,7 +51,7 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 return;
             }
 
-            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl) })
+            foreach (var (segment, url) in new[] { ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
             {
                 if (!rest.StartsWithSegments(segment, StringComparison.OrdinalIgnoreCase, out var inner))
                 {
@@ -107,6 +107,9 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
     // The Arena's panel, when it runs.
     private string? ArenaUrl => arenaUrl?.Invoke();
 
+    // Classic 0.97d's panel, when it runs.
+    private string? ClassicUrl => classicUrl?.Invoke();
+
     private async Task ForwardAsync(HttpContext context, string path, PathString rest, string target)
     {
         context.Request.Path = rest;
@@ -115,11 +118,12 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase))
+            if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
             {
                 var isArena = path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase);
-                var realmName = isArena ? "Arena" : "Season 9";
-                var realmNameVi = isArena ? "Đấu trường (Arena)" : "Season 9";
+                var isClassic = path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase);
+                var realmName = isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
+                var realmNameVi = isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 context.Response.Headers.RetryAfter = "5";
                 context.Response.Headers.CacheControl = "no-store";
