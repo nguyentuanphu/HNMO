@@ -2125,7 +2125,7 @@ internal static class ControlEndpoints
             realms = new
             {
                 s6 = new { state = s6Enabled ? (s6?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s6Enabled && (s6?.WebReady ?? false) },
-                s9 = new { state = s9Enabled ? (s9?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s9Ready },
+                s9 = new { state = s9Effective ? (s9?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s9Ready },
                 arena = new { state = arenaEnabled ? (arena?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = arenaReady },
                 classic = new { state = classicEnabled ? (classic?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = classicReady },
             },

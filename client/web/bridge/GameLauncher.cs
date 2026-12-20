@@ -1904,7 +1904,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     this.LastError = blockedFailure.Error;
                     logger.LogWarning("{Message}", blockedFailure.Error);
-                    this._wasSeasonSixEnabled = s6Enabled;
+                    options.SeasonSixEnabled = prevS6;
+                    options.SeasonNineEnabled = prevS9;
+                    options.ArenaEnabled = prevArena;
+                    options.ClassicEnabled = prevClassic;
+                    this._wasSeasonSixEnabled = prevWasS6;
                     return new RealmActionOutcome(
                         false,
                         blockedFailure.HttpStatusCode,
@@ -5397,7 +5401,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 OccurredAtSydney = ControlOperations.FormatSydneyTime(now),
                 ExitCode = exitCode,
                 AutoRestarted = willAutoRestart,
-                DelaySeconds = selfHealDelaySeconds,
+                DelaySeconds = willAutoRestart ? selfHealDelaySeconds : 0,
                 SummaryEn = !willAutoRestart && (decision.ShouldRestart || shouldSelfHealZeroExit)
                     ? preCrashAdmission.ReasonEn
                     : decision.IsCrash ? decision.SummaryEn : $"Season 6.3 stopped unexpectedly ({why}); restarting in {selfHealDelaySeconds}s.",
@@ -5472,6 +5476,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
             }
         }
+        catch (OperationCanceledException) when (this._shutdownCts.IsCancellationRequested)
+        {
+            logger.LogDebug("Crash watch handler canceled due to shutdown.");
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Unhandled exception inside crash watch handler.");
@@ -5492,13 +5500,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         // Fall back to unattended boot policy only when no other playable realm is running.
         var otherRunning = running.Any(r => !string.Equals(r, normalizedSeason, StringComparison.OrdinalIgnoreCase));
-        if (!otherRunning && admission.EvaluateBoot(settings).PermittedSeasons.Contains(normalizedSeason))
+        if (!otherRunning && admission.EvaluateBoot(settings, overrideLinkStatus: decision.LinkStatus).PermittedSeasons.Contains(normalizedSeason))
         {
             return new SeasonAdmissionDecision(
                 Allowed: true,
                 ReasonKey: "bootPrimaryFallback",
-                ReasonEn: decision.ReasonEn,
-                ReasonVi: decision.ReasonVi,
+                ReasonEn: "Primary realm boot fallback allowed while no other playable realm is running.",
+                ReasonVi: "Cho phép khởi động dự phòng máy chủ chính khi không có cụm máy chủ nào khác đang chạy.",
                 IsGrandfathered: decision.IsGrandfathered,
                 EnabledCount: decision.EnabledCount,
                 MaxAllowed: decision.MaxAllowed,
