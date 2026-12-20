@@ -56,7 +56,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     }
 
     [Test]
-    public async Task FirstBoot_Pre108S6S9ArenaPopulated_ProbesAfterDbStartAndAdmitsAllThreeAsync()
+    public async Task RealPostgres_FirstBoot_Pre108S6S9ArenaPopulated_ProbesAfterDbStartAndAdmitsAllThreeAsync()
     {
         var bin = PostgresBin();
         await using var env = await UpgradeTestEnv.CreateAsync(
@@ -112,7 +112,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     }
 
     [Test]
-    public async Task FirstBoot_Pre108EmptyDatabases_GrantsSeasonSixOnlyAsync()
+    public async Task RealPostgres_FirstBoot_Pre108EmptyDatabases_GrantsSeasonSixOnlyAsync()
     {
         var bin = PostgresBin();
         await using var env = await UpgradeTestEnv.CreateAsync(
@@ -156,7 +156,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     }
 
     [Test]
-    public async Task FirstBoot_Pre108S6ClassicArenaPopulated_AdmitsAllThreeAsync()
+    public async Task RealPostgres_FirstBoot_Pre108S6ClassicArenaPopulated_AdmitsAllThreeAsync()
     {
         var bin = PostgresBin();
         await using var env = await UpgradeTestEnv.CreateAsync(
@@ -196,7 +196,7 @@ public sealed class Pre108UpgradeFirstBootAdmissionTests
     }
 
     [Test]
-    public async Task FirstBoot_Pre108S6PopulatedClassicEmptyNoS9_GrantsSeasonSixOnlyAsync()
+    public async Task RealPostgres_FirstBoot_Pre108S6PopulatedClassicEmptyNoS9_GrantsSeasonSixOnlyAsync()
     {
         var bin = PostgresBin();
         await using var env = await UpgradeTestEnv.CreateAsync(

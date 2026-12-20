@@ -546,22 +546,68 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
     }
 
-    private string BuildOwnerConnectionString() => new NpgsqlConnectionStringBuilder
+    private static bool IsLoopbackDatabaseHost(string host) =>
+        string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
+
+    // Read host/database/user from live host settings when customized (so a 1.0.7 host with a custom
+    // DatabaseName in hnmo-settings.json cannot be sealed empty), while keeping DatabasePort and
+    // DatabasePassword aligned with the PostgreSQL instance started by EnsureDatabaseRunningUnlockedAsync.
+    // Normalize loopback hosts ("localhost" / "::1") to "127.0.0.1" because StartDatabaseAsync binds
+    // PostgreSQL strictly to IPv4 listen_addresses=127.0.0.1, avoiding IPv6 fallback delays on Windows.
+    private string BuildOwnerConnectionString(HostSettings? settings = null)
     {
-        Host = "127.0.0.1",
-        Port = options.DatabasePort,
-        Database = MainDatabaseName,
-        Username = "postgres",
-        Password = options.DatabasePassword,
-    }.ConnectionString;
+        var live = settings ?? this.EffectiveHostSettings();
+        var configuredHost = live.DatabaseHost?.Trim();
+        var host = string.IsNullOrWhiteSpace(configuredHost) || IsLoopbackDatabaseHost(configuredHost)
+            ? "127.0.0.1"
+            : configuredHost;
+        var database = !string.IsNullOrWhiteSpace(live.DatabaseName) ? live.DatabaseName.Trim() : MainDatabaseName;
+        var username = !string.IsNullOrWhiteSpace(live.DatabaseUser) ? live.DatabaseUser.Trim() : "postgres";
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = host,
+            Port = options.DatabasePort,
+            Database = database,
+            Username = username,
+            Password = options.DatabasePassword,
+        }.ConnectionString;
+    }
 
     internal (HostSettings Settings, SeasonAdmissionBootPlan BootPlan) ProbePre108GrandfatherAndReevaluateBoot()
     {
-        Pre108RealmDatabaseProbe.Register(this.BuildOwnerConnectionString());
-        _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this.SaveFullPath);
-        var liveSettings = this.EffectiveHostSettings();
-        var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
-        return (liveSettings, bootPlan);
+        try
+        {
+            var currentSettings = this.EffectiveHostSettings();
+            var host = !string.IsNullOrWhiteSpace(currentSettings.DatabaseHost) ? currentSettings.DatabaseHost.Trim() : "127.0.0.1";
+            if (!IsLoopbackDatabaseHost(host))
+            {
+                logger.LogWarning(
+                    "Skipping pre-1.0.8 grandfather database probe because configured DatabaseHost '{DatabaseHost}' is not loopback; the check will be retried on a future start.",
+                    host);
+                return (currentSettings, this.CreateAdmissionService().EvaluateBoot(currentSettings));
+            }
+
+            Pre108RealmDatabaseProbe.Register(this.BuildOwnerConnectionString(currentSettings));
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this.SaveFullPath);
+            if (!GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                logger.LogWarning(
+                    "Could not record the pre-1.0.8 grandfather seal for '{SaveDir}'; the probe will retry on the next start.",
+                    this.SaveFullPath);
+            }
+
+            var liveSettings = this.EffectiveHostSettings();
+            var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+            return (liveSettings, bootPlan);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Pre-1.0.8 grandfather database probe failed during boot; continuing with standard admission evaluation.");
+            var fallbackSettings = this.EffectiveHostSettings();
+            return (fallbackSettings, this.CreateAdmissionService().EvaluateBoot(fallbackSettings));
+        }
     }
 
     private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
