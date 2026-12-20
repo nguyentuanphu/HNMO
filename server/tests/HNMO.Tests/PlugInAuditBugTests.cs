@@ -213,6 +213,49 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
+    /// When <c>SaveProgressAsync</c> throws an ambiguous commit exception (e.g., <see cref="TimeoutException"/>),
+    /// <see cref="JewelBankPlugIn.ClearMasterSkillsAsync"/> must disable saves and disconnect without refunding
+    /// coins/Zen or removing the receipt, preventing double-credit if the DB commit actually succeeded.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterUncertainSaveDisconnectsWithoutRefundAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.ThrowTimeout);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearuncertain";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+        var moneyImmediatelyAfter = player.Money;
+        if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+        {
+            await disconnectTask.ConfigureAwait(false);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(player.SavesDisabled, Is.True);
+            Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+            Assert.That(player.Account.WCoinC, Is.EqualTo(50));
+            Assert.That(moneyImmediatelyAfter, Is.EqualTo(4000));
+            Assert.That(character.Inventory!.Money, Is.EqualTo(4000));
+        });
+        using var verifyCtx = rawProvider.CreateNewContext();
+        var receipts = await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false);
+        Assert.That(receipts, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
     /// <see cref="CombiningLeftoversEngine"/> and <see cref="CombiningLeftoversPlugIn"/> must
     /// count item stack durability, consume only the needed count (decrementing <see cref="Item.Durability"/>),
     /// and enforce active <see cref="SeasonPlanPlugIn"/> max box level caps.
@@ -416,6 +459,7 @@ public class PlugInAuditBugTests
     {
         ReturnFalse,
         Throw,
+        ThrowTimeout,
         Pass,
     }
 
@@ -451,9 +495,12 @@ public class PlugInAuditBugTests
             if (targetMethod!.Name == nameof(IContext.SaveChangesAsync) && this.Mode != SaveMode.Pass)
             {
                 // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
-                return this.Mode == SaveMode.Throw
-                    ? throw new InvalidOperationException("Simulated database save failure.")
-                    : new ValueTask<bool>(false);
+                return this.Mode switch
+                {
+                    SaveMode.Throw => throw new InvalidOperationException("Simulated database save failure."),
+                    SaveMode.ThrowTimeout => throw new TimeoutException("Simulated lost commit acknowledgement."),
+                    _ => new ValueTask<bool>(false),
+                };
             }
 
             return targetMethod.Invoke(this.Inner, args);
