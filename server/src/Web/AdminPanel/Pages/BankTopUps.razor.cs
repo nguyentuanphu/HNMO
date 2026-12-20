@@ -28,8 +28,10 @@ using QRCoder;
 public partial class BankTopUps
 {
     private readonly List<string> _errors = [];
+    private readonly Dictionary<string, string> _parkedTargetLogins = new(StringComparer.Ordinal);
     private BankTopUpConfiguration? _config;
     private List<BankTopUpPending> _topUps = [];
+    private List<BankTopUpParkedTransfer> _parked = [];
     private bool _active;
     private bool _loading = true;
     private bool _saving;
@@ -45,7 +47,7 @@ public partial class BankTopUps
     private IPersistenceContextProvider PersistenceContextProvider { get; set; } = null!;
 
     [Inject]
-    private IDataSource<GameConfiguration> GameConfigurationSource { get; set; } = null!;
+    private BankTopUpService Service { get; set; } = null!;
 
     [Inject]
     private PluginWriteOperations PluginOperations { get; set; } = null!;
@@ -65,10 +67,6 @@ public partial class BankTopUps
     private static string HelpText => L(
         "Add your bank account(s), the coin rate and the minimum, switch it on and save. Players then pick an amount on the top-up page and get a VietQR code with a transfer code. When the money arrives, press Received: the coins are added once (a second click or Casso/SePay reporting the same transfer adds nothing). Reject closes a top-up without coins. Times are Sydney time.",
         "Thêm tài khoản ngân hàng, tỉ giá coin và mức tối thiểu, bật lên rồi lưu. Người chơi chọn số tiền ở trang nạp và nhận mã VietQR kèm mã chuyển khoản. Khi tiền về, bấm Đã nhận: coin được cộng một lần (bấm lần nữa hay Casso/SePay báo cùng khoản chuyển cũng không cộng thêm). Từ chối đóng lệnh nạp mà không cộng coin. Giờ theo giờ Sydney.");
-
-    private BankTopUpService Service => new(
-        new CashShopCoinService(this.PersistenceContextProvider, this.GameConfigurationSource),
-        Microsoft.Extensions.Logging.Abstractions.NullLogger<BankTopUpService>.Instance);
 
     /// <summary>The NAPAS VietQR text of a transfer (EMVCo, the same as the web game's top-up page).</summary>
     /// <param name="bin">The bank id.</param>
@@ -122,7 +120,18 @@ public partial class BankTopUps
             .Take(300);
     }
 
-    private void Reload() => this._topUps = this.Service.Pending.All();
+    private void Reload()
+    {
+        this._topUps = this.Service.Pending.All();
+        this._parked = this.Service.Pending.Parked();
+        foreach (var entry in this._parked)
+        {
+            if (!this._parkedTargetLogins.ContainsKey(entry.Id))
+            {
+                this._parkedTargetLogins[entry.Id] = entry.SuggestedLogin ?? string.Empty;
+            }
+        }
+    }
 
     private void AddAccount()
     {
@@ -205,6 +214,11 @@ public partial class BankTopUps
         if (this._config.VndPerCoin < 1 || this._config.MinimumVnd < 1000 || this._config.TransferPrefix.Trim().Length is < 2 or > 10 || !this._config.TransferPrefix.Trim().All(char.IsAsciiLetterOrDigit))
         {
             this._errors.Add(L("Check the rate (1 or more), the minimum (1,000 VND or more) and the transfer word (2-10 letters or digits).", "Kiểm tra tỉ giá (từ 1), mức tối thiểu (từ 1.000 đ) và tiền tố (2-10 chữ hoặc số)."));
+        }
+
+        if (this._config.VndPerCoin > 0 && this._config.MinimumVnd < this._config.VndPerCoin)
+        {
+            this._errors.Add(L("Minimum VND must be at least VND per coin (1 coin or more).", "Mức tối thiểu phải lớn hơn hoặc bằng VND cho 1 coin (ít nhất 1 coin)."));
         }
 
         if (this._errors.Count > 0)
@@ -302,6 +316,106 @@ public partial class BankTopUps
             if (result == BankTopUpResult.AlreadyCredited)
             {
                 this.ToastService.ShowInfo(L("It was already credited; it stays credited.", "Lệnh này đã cộng coin; giữ nguyên."));
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+            this.Reload();
+        }
+    }
+
+    private static string ParkedReasonLabel(string reason) => reason switch
+    {
+        nameof(BankTopUpResult.ReferenceConflict) => L("Reference conflict", "Trùng mã giao dịch"),
+        nameof(BankTopUpResult.AccountNotFound) => L("Account not found", "Không thấy tài khoản"),
+        nameof(BankTopUpResult.NoAccountInMessage) => L("No account in memo", "Thiếu tên tài khoản"),
+        nameof(BankTopUpResult.WrongRecipientOrCurrency) => L("Wrong recipient/currency", "Sai TK nhận/tiền tệ"),
+        nameof(BankTopUpResult.BelowRequested) => L("Underpaid", "Chuyển thiếu tiền"),
+        nameof(BankTopUpResult.MissingTransferId) => L("Missing transfer id", "Thiếu mã giao dịch"),
+        nameof(BankTopUpResult.BelowMinimum) => L("Below 1 coin", "Chưa đủ 1 coin"),
+        _ => reason,
+    };
+
+    private static string ParkedStatusLabel(BankTopUpParkedStatus status) => status switch
+    {
+        BankTopUpParkedStatus.NeedsReview => L("Needs review", "Cần kiểm tra"),
+        BankTopUpParkedStatus.Resolved => L("Resolved", "Đã xử lý"),
+        _ => L("Dismissed", "Đã bỏ qua"),
+    };
+
+    private string GetParkedLogin(string id) => this._parkedTargetLogins.GetValueOrDefault(id, string.Empty);
+
+    private void SetParkedLogin(string id, string? value) => this._parkedTargetLogins[id] = value ?? string.Empty;
+
+    private async Task ResolveParkedAsync(string id)
+    {
+        this._busy = true;
+        try
+        {
+            var targetLogin = this.GetParkedLogin(id);
+            var (_, _, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
+            var config = saved ?? new BankTopUpConfiguration();
+            var result = await this.Executor.ExecuteAsync(
+                AdminRoles.CashShop,
+                "bank_topup_resolve_parked",
+                new { id, targetLogin },
+                actor => this.Service.ResolveParkedAsync(id, targetLogin, config, actor.Name),
+                default,
+                value => value is BankTopUpResult.Credited or BankTopUpResult.AlreadyCredited).ConfigureAwait(true);
+            switch (result)
+            {
+                case BankTopUpResult.Credited:
+                    this.ToastService.ShowSuccess(L("The parked transfer was credited.", "Đã cộng coin cho khoản chuyển đang giữ."));
+                    break;
+                case BankTopUpResult.AlreadyCredited:
+                    this.ToastService.ShowInfo(L("Already credited; marked resolved.", "Đã cộng trước đó; đã đánh dấu hoàn tất."));
+                    break;
+                case BankTopUpResult.ReferenceConflict:
+                    this.ToastService.ShowError(L("Conflict: this bank reference was already credited to another grant. Check history and dismiss if duplicate.", "Xung đột: mã giao dịch này đã được cộng trước đó. Kiểm tra lịch sử và bỏ qua nếu bị trùng."));
+                    break;
+                case BankTopUpResult.BelowMinimum:
+                    this.ToastService.ShowError(L("Amount yields less than 1 coin at the current rate.", "Số tiền không đủ 1 coin theo tỉ giá hiện tại."));
+                    break;
+                default:
+                    this.ToastService.ShowError(L("Not credited: check the target account login.", "Không cộng được: hãy kiểm tra lại tên tài khoản nhận."));
+                    break;
+            }
+        }
+        catch (AdminOperationException ex)
+        {
+            this.ToastService.ShowError(ex.Message);
+        }
+        finally
+        {
+            this._busy = false;
+            this.Reload();
+        }
+    }
+
+    private async Task DismissParkedAsync(string id)
+    {
+        this._busy = true;
+        try
+        {
+            var result = await this.Executor.ExecuteAsync(
+                AdminRoles.CashShop,
+                "bank_topup_dismiss_parked",
+                new { id },
+                actor => ValueTask.FromResult(this.Service.DismissParked(id, actor.Name)),
+                default,
+                value => value is BankTopUpResult.Rejected).ConfigureAwait(true);
+            if (result == BankTopUpResult.Rejected)
+            {
+                this.ToastService.ShowInfo(L("Parked transfer dismissed.", "Đã bỏ qua khoản chuyển."));
+            }
+            else if (result == BankTopUpResult.AlreadyCredited)
+            {
+                this.ToastService.ShowInfo(L("Already resolved; kept resolved.", "Khoản này đã được xử lý trước đó."));
             }
         }
         catch (AdminOperationException ex)

@@ -208,9 +208,14 @@ public sealed class MultiVaultPlugIn :
     /// <summary>Purchases one permanent extra vault slot for <paramref name="player"/> using configured coins.</summary>
     /// <param name="player">The player.</param>
     /// <returns>Outcome tuple `(Success, Message)`.</returns>
-    public async ValueTask<(bool Success, string Message)> BuyExtraVaultAsync(Player player)
+    public ValueTask<(bool Success, string Message)> BuyExtraVaultAsync(Player player)
     {
         ArgumentNullException.ThrowIfNull(player);
+        return player.RunPersistenceExclusiveAsync(() => this.BuyExtraVaultLockedAsync(player));
+    }
+
+    private async ValueTask<(bool Success, string Message)> BuyExtraVaultLockedAsync(Player player)
+    {
         var isVi = IsVi(player);
         var cfg = this.EffectiveConfig();
         if (!cfg.Enabled)

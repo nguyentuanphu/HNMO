@@ -1,0 +1,460 @@
+// <copyright file="MoneySafetyPlugInTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using HNMO.DataModel;
+using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Entities;
+using HNMO.GameLogic;
+using HNMO.GameLogic.Attributes;
+using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerShopCurrencies;
+using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.GameplayRules;
+using HNMO.GameLogic.PlugIns.GiftCodes;
+using HNMO.GameLogic.PlugIns.ItemMarket;
+using HNMO.GameLogic.PlugIns.ItemStacks;
+using HNMO.GameLogic.PlugIns.JewelBank;
+using HNMO.Interfaces;
+using HNMO.Persistence;
+using HNMO.Persistence.InMemory;
+using HNMO.PlugIns;
+using Microsoft.Extensions.Logging.Abstractions;
+using BasicModel = HNMO.Persistence.BasicModel;
+
+/// <summary>
+/// 1.0.9 Money Safety tests (M2, M3, M4, M5) across <see cref="MarketPlugIn"/>,
+/// <see cref="JewelBankPlugIn"/>, <see cref="ItemStackPlugIn"/>, <see cref="MultiVaultPlugIn"/>,
+/// <see cref="AccountCoinShopCurrencyExchange"/>, <see cref="GiftCodeRewards"/>, and <see cref="GiftCodesPlugIn"/>.
+/// </summary>
+[TestFixture]
+[NonParallelizable]
+[Category("MoneyAudit")]
+public sealed class MoneySafetyPlugInTests
+{
+    private string _dir = string.Empty;
+
+    /// <summary>Creates an isolated temp folder.</summary>
+    [SetUp]
+    public void SetUp()
+    {
+        this._dir = Path.Combine(Path.GetTempPath(), $"hnmo-ms-plugin-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(this._dir);
+    }
+
+    /// <summary>Cleans up the temp folder.</summary>
+    [TearDown]
+    public void TearDown()
+    {
+        if (Directory.Exists(this._dir))
+        {
+            Directory.Delete(this._dir, recursive: true);
+        }
+    }
+
+    /// <summary>M2: Failed immediate seller coin payout queues a durable retry record reconciled automatically on tick/login.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketPlugIn_SellerCoinPayoutFailureQueuesDurableRetryAndReconcilesOnLoginAsync()
+    {
+        var stateFile = Path.Combine(this._dir, "hnmo-state.json");
+        var cfg = new MarketConfiguration { FileName = stateFile, FeePercent = 10, AllowWCoinC = true, SafeZoneOnly = false, AccessFee = 0, BuyerAccessFee = 0 };
+        var plugInCfg = new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var market = MarketPlugIn.Get(context)!;
+
+        // Seller doesn't exist in DB yet -> immediate MissionCoinGranter.GrantOnceAsync fails with NoAccount -> queued durably!
+        var engine = market.GetEngine();
+        engine.CreateListing("lateSeller", "LateSellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+
+        var buyer = await CreateOnlinePlayerAsync(context, "buyer1", "BuyerChar", wCoinC: 500).ConfigureAwait(false);
+        await market.BuyAsync(buyer, listing!.Id).ConfigureAwait(false);
+
+        Assert.That(buyer.Account!.WCoinC, Is.EqualTo(300));
+        var owed = engine.PeekPendingCoinPayouts("lateSeller");
+        Assert.That(owed, Has.Count.EqualTo(1));
+        Assert.That(owed[0].NetAmount, Is.EqualTo(180));
+
+        // Now seller account exists and logs in -> PlayerStateChangedAsync reconciles the queued coin payout once!
+        var seller = await CreateOnlinePlayerAsync(context, "lateSeller", "LateSellerChar", wCoinC: 0).ConfigureAwait(false);
+        await market.PlayerStateChangedAsync(seller, PlayerState.CharacterSelection, PlayerState.EnteredWorld).ConfigureAwait(false);
+        await seller.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+        Assert.That(engine.PeekPendingCoinPayouts("lateSeller"), Is.Empty);
+        Assert.That(seller.Account!.WCoinC, Is.EqualTo(180));
+    }
+
+    /// <summary>M3 + M5: Uncertain Zen buy leaves PendingPurchase and reconciles cleanly via AssetOperation proof without double debit or stuck listing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketPlugIn_UncertainZenPurchaseReconcilesViaAssetOperationProofOnTickAsync()
+    {
+        var stateFile = Path.Combine(this._dir, "hnmo-state.json");
+        var cfg = new MarketConfiguration { FileName = stateFile, FeePercent = 10, AllowZen = true, SafeZoneOnly = false, AccessFee = 0, BuyerAccessFee = 0 };
+        var plugInCfg = new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var market = MarketPlugIn.Get(context)!;
+
+        var engine = market.GetEngine();
+        engine.CreateListing("seller1", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.Zen, 1000, DateTime.UtcNow, out var listing);
+
+        var buyer = await CreateOnlinePlayerAsync(context, "buyer1", "BuyerChar", zen: 5000).ConfigureAwait(false);
+        market.CommitForTests = async (p, req) =>
+        {
+            await p.PersistenceContext.SaveChangesWithAssetOperationAsync(req).ConfigureAwait(false);
+            return null; // Simulate lost DB answer after commit!
+        };
+
+        await market.BuyAsync(buyer, listing!.Id).ConfigureAwait(false);
+        market.CommitForTests = null;
+
+        Assert.That(buyer.SavesDisabled, Is.True);
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(1));
+        var pending = engine.ListPendingPurchases().Single();
+        await buyer.DisconnectWithoutSaveTask!.ConfigureAwait(false);
+
+        // Age the pending record and run tick reconciliation.
+        engine.Store.Mutate(d =>
+        {
+            d.PendingPurchases.Single().CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5);
+            return (true, true);
+        });
+        market.ForceStart();
+        await market.ExecuteTaskAsync((GameContext)context).ConfigureAwait(false);
+
+        Assert.That(engine.ListPendingPurchases(), Is.Empty);
+        Assert.That(engine.PeekDeliveries("buyer1"), Has.Count.EqualTo(1));
+        Assert.That(engine.PeekZenPayouts("seller1").Single().NetZen, Is.EqualTo(900));
+        using var check = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration);
+        Assert.That(await check.GetAssetOperationAsync(pending.AttemptId).ConfigureAwait(false), Is.Not.Null);
+    }
+
+    /// <summary>M5: Coin buy save failure catches exception, rolls back ONLY exact debited price, removes receipt, and restores listing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketPlugIn_CoinBuySaveThrowsRollsBackExactPriceAndRestoresListingAsync()
+    {
+        var stateFile = Path.Combine(this._dir, "hnmo-state.json");
+        var cfg = new MarketConfiguration { FileName = stateFile, FeePercent = 10, AllowWCoinC = true, SafeZoneOnly = false, AccessFee = 0, BuyerAccessFee = 0 };
+        var plugInCfg = new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) };
+        var hook = new SaveFailHook();
+        var context = CreateGameContextWithProvider(hook.Provider, [plugInCfg]);
+        var market = MarketPlugIn.Get(context)!;
+
+        var engine = market.GetEngine();
+        engine.CreateListing("seller1", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+
+        var buyer = await CreateOnlinePlayerAsync(context, "buyer1", "BuyerChar", wCoinC: 500).ConfigureAwait(false);
+        hook.ShouldThrowOnSave = true;
+
+        await market.BuyAsync(buyer, listing!.Id).ConfigureAwait(false);
+
+        Assert.That(buyer.Account!.WCoinC, Is.EqualTo(500), "Exact debited price must be rolled back.");
+        Assert.That(engine.ListPendingPurchases(), Is.Empty);
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.True, "Claimed listing must be restored.");
+        hook.ShouldThrowOnSave = false;
+        Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
+        Assert.That(await buyer.PersistenceContext.GetLatestCashShopCoinGrantsAsync(buyer.Account.GetId(), 10).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>M5: ListItemAsync save failure catches exception, rolls back Zen fee, removes listing, and restores item to inventory.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MarketPlugIn_ListItemSaveThrows_RollsBackListingHeldItemAndZenFeeAsync()
+    {
+        var stateFile = Path.Combine(this._dir, "mkt-list.json");
+        var cfg = new MarketConfiguration { FileName = stateFile, ListingZenFee = 150, AllowWCoinC = true, SafeZoneOnly = false, AccessFee = 0, BuyerAccessFee = 0 };
+        var hook = new SaveFailHook();
+        var context = CreateGameContextWithProvider(hook.Provider, [new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(cfg) }]);
+        var bless = new BasicModel.ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsActive = true };
+        context.Configuration.Items.Add(bless);
+
+        var seller = await CreateOnlinePlayerAsync(context, "seller1", "Seller1", zen: 1000).ConfigureAwait(false);
+        var item = seller.PersistenceContext.CreateNew<Item>();
+        item.Definition = bless;
+        item.Durability = 1;
+        await seller.Inventory!.AddItemAsync(InventoryConstants.EquippableSlotsCount, item).ConfigureAwait(false);
+
+        var market = MarketPlugIn.Get(context)!;
+        hook.ShouldThrowOnSave = true;
+
+        await market.ListItemAsync(seller, InventoryConstants.EquippableSlotsCount, MarketCurrency.WCoinC, 200).ConfigureAwait(false);
+
+        Assert.That(seller.Money, Is.EqualTo(1000), "Listing Zen fee must be rolled back on save failure.");
+        Assert.That(market.GetEngine().Store.Read(d => d.Listings), Is.Empty, "Listing must be withdrawn on save failure.");
+        Assert.That(seller.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on save failure.");
+    }
+
+    /// <summary>M5: PayAccessAsync, ItemStackPlugIn.UnlockAsync, MultiVaultPlugIn.BuyExtraVaultAsync, JewelBankPlugIn.ClearMasterSkillsAsync, and AccountCoinShopCurrencyExchange.TryPayAsync roll back exact price on SaveProgressAsync failure.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task M5_AllEconomyMutationsRollBackExactPriceOnSaveFailureAsync()
+    {
+        var hook = new SaveFailHook();
+        var marketCfg = new MarketConfiguration { FileName = Path.Combine(this._dir, "mkt.json"), AccessFee = 50, AccessFeeCoinType = CashShopCoinType.WCoinC };
+        var stackCfg = new ItemStackConfiguration { Enabled = true, UnlockCoinType = CashShopCoinType.WCoinC, Kinds = [new ItemStackKind { Key = "bless", NameEn = "Bless", NameVi = "Ước Nguyện", UnlockPrice = 80, Limit = 30 }] };
+        var vaultCfg = new MultiVaultConfiguration { Enabled = true, PurchaseExtraVaultCost = 120, PurchaseCoinType = CashShopCoinType.WCoinC, MaxVaultsPerAccount = 5, FileName = Path.Combine(this._dir, "vault.json") };
+        var jewelCfg = new JewelBankConfiguration { AllowClearMasterSkills = true, ClearMasterCoins = 90, ClearMasterZen = 500, ClearMasterCoinType = CashShopCoinType.WCoinC, FileName = Path.Combine(this._dir, "jb.json") };
+
+        var context = CreateGameContextWithProvider(hook.Provider, [
+            new PlugInConfiguration { TypeId = typeof(MarketPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(marketCfg) },
+            new PlugInConfiguration { TypeId = typeof(ItemStackPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(stackCfg) },
+            new PlugInConfiguration { TypeId = typeof(MultiVaultPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(vaultCfg) },
+            new PlugInConfiguration { TypeId = typeof(JewelBankPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(jewelCfg) },
+        ]);
+
+        var player = await CreateOnlinePlayerAsync(context, "p1", "Hero1", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var masterSkillDef = player.PersistenceContext.CreateNew<Skill>();
+        masterSkillDef.Number = 300;
+        masterSkillDef.MasterDefinition = player.PersistenceContext.CreateNew<MasterSkillDefinition>();
+        var learned = player.PersistenceContext.CreateNew<SkillEntry>();
+        learned.Skill = masterSkillDef;
+        learned.Level = 5;
+        player.SelectedCharacter!.LearnedSkills.Add(learned);
+
+        var seller = await CreateOnlinePlayerAsync(context, "p2", "Seller2", wCoinC: 10).ConfigureAwait(false);
+
+        hook.ShouldThrowOnSave = true;
+
+        // 1) MarketPlugIn.PayAccessAsync
+        await MarketPlugIn.Get(context)!.PayAccessAsync(player, seller: true).ConfigureAwait(false);
+        Assert.That(player.Account!.WCoinC, Is.EqualTo(1000));
+        Assert.That(MarketPlugIn.Get(context)!.GetEngine().HasAccess("p1"), Is.False);
+
+        // 2) ItemStackPlugIn.UnlockAsync
+        var stackRes = await ItemStackPlugIn.Get(context)!.UnlockAsync(player, "bless").ConfigureAwait(false);
+        Assert.That(stackRes.Success, Is.False);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(ItemStackRules.IsUnlocked("p1", "bless"), Is.False);
+
+        // 3) MultiVaultPlugIn.BuyExtraVaultAsync
+        var vaultRes = await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(player).ConfigureAwait(false);
+        Assert.That(vaultRes.Success, Is.False);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(MultiVaultPlugIn.Get(context)!.GetUnlockedVaultCount(player), Is.EqualTo(vaultCfg.DefaultVaultCount));
+
+        // 4) JewelBankPlugIn.ClearMasterSkillsAsync
+        await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(player).ConfigureAwait(false);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(player.Money, Is.EqualTo(2000));
+        Assert.That(player.SelectedCharacter.LearnedSkills.Count, Is.EqualTo(1));
+
+        // 5) AccountCoinShopCurrencyExchange.TryPayAsync
+        var exchange = new AccountCoinShopCurrencyExchange();
+        var purchase = new ShopPurchase(player, seller, new ShopPrice(60, CoinType: CashShopCoinType.WCoinC), player.PersistenceContext);
+        Assert.That(await exchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(seller.Account!.WCoinC, Is.EqualTo(10));
+    }
+
+    /// <summary>M4: GiftCode goods delivery persists an AssetOperation proof in the same DB save, keeps Owed on failure, and reconciles without duplicating items or Zen.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task GiftCodesPlugIn_CommitsAssetOperationProofWithItemsAndZenAndReconcilesIdempotentlyAsync()
+    {
+        var giftFile = Path.Combine(this._dir, "gift.json");
+        var store = GiftCodeStore.Open(giftFile);
+        lock (store.Lock)
+        {
+            store.Data.Codes.Add(new GiftCodeDefinition
+            {
+                Id = "gc1",
+                Code = "PROVEIT",
+                Reward = new GiftCodeReward
+                {
+                    Zen = 5000,
+                    Items = [new GiftCodeItem { Group = 14, Number = 13, Count = 2 }],
+                },
+            });
+            store.CodesChanged();
+        }
+
+        var plugInCfg = new PlugInConfiguration { TypeId = typeof(GiftCodesPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(new GiftCodesConfiguration { FileName = giftFile }) };
+        var context = GameContextTestHelper.CreateGameContext([plugInCfg]);
+        var bless = new BasicModel.ItemDefinition { Group = 14, Number = 13, Width = 1, Height = 1, Durability = 1, IsActive = true };
+        context.Configuration.Items.Add(bless);
+
+        var player = await CreateOnlinePlayerAsync(context, "ann", "AnnHero", zen: 100).ConfigureAwait(false);
+        var giftPlugIn = GiftCodesPlugIn.Get(context)!;
+
+        // 1) Refused DB save keeps Owed intact and leaves bag/Zen untouched.
+        giftPlugIn.CommitForTests = (_, _) => ValueTask.FromResult<AssetCommitStatus?>(AssetCommitStatus.Refused);
+        var outcome = await giftPlugIn.RedeemAsync(player, "PROVEIT", fromWindow: true).ConfigureAwait(false);
+        Assert.That(outcome?.Result, Is.EqualTo(GiftCodeResult.Ok));
+
+        Assert.That(player.Money, Is.EqualTo(100));
+        Assert.That(player.Inventory!.Items.Count(i => i.Definition == bless), Is.Zero);
+        Assert.That(giftPlugIn.GetEngine().Owed(player.SelectedCharacter!.Id.ToString()), Has.Count.EqualTo(1));
+
+        // 2) Successful commit writes items + Zen + AssetOperation proof in the same save and clears Owed.
+        giftPlugIn.CommitForTests = null;
+        await giftPlugIn.ClaimAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.Money, Is.EqualTo(5100));
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(2));
+        Assert.That(giftPlugIn.GetEngine().Owed(player.SelectedCharacter.Id.ToString()), Is.Empty);
+
+        var opId = EscrowContractsPlugIn.DeterministicOperationId("giftcode:goods:giftcode:gc1:a:ann:goods");
+        using (var check = context.PersistenceContextProvider.CreateNewPlayerContext(context.Configuration))
+        {
+            Assert.That(await check.GetAssetOperationAsync(opId).ConfigureAwait(false), Is.Not.Null);
+        }
+
+        // 3) Simulate crash before hnmo-state.json flushed Owed removal: re-insert Owed and re-run ClaimAsync -> idempotent, zero duplicate items/Zen!
+        giftPlugIn.GetEngine().ReturnOwed(player.SelectedCharacter.Id.ToString(), [
+            new GiftCodeOwedReward
+            {
+                Reference = "giftcode:gc1:a:ann:goods",
+                CodeId = "gc1",
+                Code = "PROVEIT",
+                Zen = 5000,
+                IsGiftCode = true,
+                Items = [new GiftCodeItem { Group = 14, Number = 13, Count = 2 }],
+            },
+        ]);
+        await giftPlugIn.ClaimAsync(player).ConfigureAwait(false);
+
+        Assert.That(player.Money, Is.EqualTo(5100), "Zen must not be duplicated on crash replay.");
+        Assert.That(player.Inventory.Items.Count(i => i.Definition == bless), Is.EqualTo(2), "Items must not be duplicated on crash replay.");
+        Assert.That(giftPlugIn.GetEngine().Owed(player.SelectedCharacter.Id.ToString()), Is.Empty);
+    }
+
+    private static IGameContext CreateGameContextWithProvider(IPersistenceContextProvider provider, IEnumerable<PlugInConfiguration> configs)
+    {
+        var setup = provider.CreateNewContext();
+        var gameConfig = setup.CreateNew<BasicModel.GameConfiguration>();
+        var mapDef = setup.CreateNew<BasicModel.GameMapDefinition>();
+        mapDef.Number = 0;
+        mapDef.TerrainData = new byte[ushort.MaxValue + 3];
+        gameConfig.Maps.Add(mapDef);
+        gameConfig.MaximumPartySize = 5;
+        gameConfig.RecoveryInterval = int.MaxValue;
+        gameConfig.MaximumInventoryMoney = int.MaxValue;
+        gameConfig.ItemDropDuration = TimeSpan.FromMinutes(1);
+
+        var mapInitializer = new MapInitializer(gameConfig, new NullLogger<MapInitializer>(), NullDropGenerator.Instance, null);
+        var plugInManager = new PlugInManager(configs.ToList(), new NullLoggerFactory(), null, null);
+        var gameContext = new GameContext(gameConfig, provider, mapInitializer, new NullLoggerFactory(), plugInManager, NullDropGenerator.Instance, new ConfigurationChangeMediator());
+        mapInitializer.PlugInManager = gameContext.PlugInManager;
+        mapInitializer.PathFinderPool = gameContext.PathFinderPool;
+        return gameContext;
+    }
+
+    private static async Task<Player> CreateOnlinePlayerAsync(IGameContext context, string login, string charName, int wCoinC = 0, int zen = 0)
+    {
+        var charId = Guid.NewGuid();
+        var player = await PlayerTestHelper.CreatePlayerAsync(context, charId).ConfigureAwait(false);
+        var account = player.PersistenceContext.CreateNew<Account>();
+        account.LoginName = login;
+        account.WCoinC = wCoinC;
+        await player.SetAccountAsync(account).ConfigureAwait(false);
+        player.SelectedCharacter!.Id = charId;
+        player.SelectedCharacter.Name = charName;
+        if (zen > 0)
+        {
+            player.TryAddMoney(zen);
+        }
+
+        await player.PersistenceContext.SaveChangesAsync().ConfigureAwait(false);
+        return player;
+    }
+
+    private sealed class SaveFailHook
+    {
+        private readonly InMemoryPersistenceContextProvider _inner = new();
+
+        public SaveFailHook()
+        {
+            this.Provider = SaveFailProviderProxy.Wrap(this._inner, () => this.ShouldThrowOnSave);
+        }
+
+        public bool ShouldThrowOnSave { get; set; }
+
+        public IPersistenceContextProvider Provider { get; }
+    }
+
+    /// <summary>Proxy intercepting <see cref="IPersistenceContextProvider.CreateNewPlayerContext"/>.</summary>
+    public class SaveFailProviderProxy : System.Reflection.DispatchProxy
+    {
+        private IPersistenceContextProvider _inner = null!;
+        private Func<bool> _shouldThrow = null!;
+
+        /// <summary>Wraps an <see cref="IPersistenceContextProvider"/>.</summary>
+        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, Func<bool> shouldThrow)
+        {
+            var proxy = Create<IPersistenceContextProvider, SaveFailProviderProxy>();
+            var self = (SaveFailProviderProxy)(object)proxy;
+            self._inner = inner;
+            self._shouldThrow = shouldThrow;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            try
+            {
+                var result = targetMethod!.Invoke(this._inner, args);
+                if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext) && result is IPlayerContext playerCtx)
+                {
+                    return SaveFailProxy.Wrap(playerCtx, this._shouldThrow);
+                }
+
+                return result;
+            }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        }
+    }
+
+    /// <summary>Proxy intercepting persistence save calls to simulate DB save exceptions.</summary>
+    public class SaveFailProxy : System.Reflection.DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private Func<bool> _shouldThrow = null!;
+
+        /// <summary>Wraps an <see cref="IPlayerContext"/> with simulated save failures.</summary>
+        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> shouldThrow)
+        {
+            var proxy = Create<IPlayerContext, SaveFailProxy>();
+            var self = (SaveFailProxy)(object)proxy;
+            self._inner = inner;
+            self._shouldThrow = shouldThrow;
+            return proxy;
+        }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IContext.SaveChangesAsync) && this._shouldThrow())
+            {
+                throw new InvalidOperationException("Simulated DB save failure");
+            }
+
+            if (targetMethod?.Name == nameof(IPlayerContext.SaveChangesWithAssetOperationAsync) && this._shouldThrow())
+            {
+                throw new InvalidOperationException("Simulated DB asset save failure");
+            }
+
+            try
+            {
+                return targetMethod!.Invoke(this._inner, args);
+            }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        }
+    }
+}

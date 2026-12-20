@@ -2104,6 +2104,66 @@ public sealed class BridgeAuditFixesTests
         }
     }
 
+    [Test]
+    public async Task M6_TopUpPendingAndStatus_EnforceTighterPerCallerRateLimitsAsync()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.Services.AddRateLimiter(opts => BridgeRateLimiter.Configure(opts, () => false));
+        await using var app = builder.Build();
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Request.Headers.TryGetValue("X-Test-Ip", out var ipHeader)
+                && IPAddress.TryParse(ipHeader.ToString(), out var parsedIp))
+            {
+                ctx.Connection.RemoteIpAddress = parsedIp;
+            }
+
+            await next().ConfigureAwait(false);
+        });
+        app.UseRateLimiter();
+        app.MapPost("/topup/pending", () => Results.Ok("ok")).RequireRateLimiting("topup-pending");
+        app.MapGet("/topup/status", () => Results.Ok("ok")).RequireRateLimiting("topup-status");
+        await app.StartAsync();
+
+        try
+        {
+            var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+            var pendingOk = 0;
+            var pending429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpPendingLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, "/topup/pending");
+                req.Headers.Add("X-Test-Ip", "203.0.113.10");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) pending429++; else pendingOk++;
+            }
+
+            Assert.That(pendingOk, Is.EqualTo(BridgeRateLimiter.TopUpPendingLimitPerMinute));
+            Assert.That(pending429, Is.GreaterThan(0));
+
+            var statusOk = 0;
+            var status429 = 0;
+            for (var i = 0; i < BridgeRateLimiter.TopUpStatusLimitPerMinute + 5; i++)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, "/topup/status");
+                req.Headers.Add("X-Test-Ip", "203.0.113.11");
+                using var resp = await client.SendAsync(req);
+                if ((int)resp.StatusCode == 429) status429++; else statusOk++;
+            }
+
+            Assert.That(statusOk, Is.EqualTo(BridgeRateLimiter.TopUpStatusLimitPerMinute));
+            Assert.That(status429, Is.GreaterThan(0));
+        }
+        finally
+        {
+            await app.StopAsync();
+        }
+    }
+
     private sealed class NoopLifetime : IHostApplicationLifetime
     {
         public CancellationToken ApplicationStarted => CancellationToken.None;

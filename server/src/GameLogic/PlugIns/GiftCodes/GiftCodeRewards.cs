@@ -45,17 +45,24 @@ public static class GiftCodeRewards
     /// <param name="configuration">The game configuration.</param>
     /// <param name="coins">The coins.</param>
     /// <param name="logger">The logger.</param>
+    /// <param name="sharedPersistence">Optional shared-account persistence provider (<c>hnmo</c>).</param>
     /// <returns>The result.</returns>
-    public static async ValueTask<GiftCodeCoinsResult> GrantCoinsAsync(IPersistenceContextProvider persistence, GameConfiguration configuration, GiftCodePendingCoins coins, ILogger logger)
+    public static async ValueTask<GiftCodeCoinsResult> GrantCoinsAsync(
+        IPersistenceContextProvider persistence,
+        GameConfiguration configuration,
+        GiftCodePendingCoins coins,
+        ILogger logger,
+        ISharedPersistenceContextProvider? sharedPersistence = null)
     {
         if (coins.Amount <= 0 || !Enum.IsDefined(coins.CoinType))
         {
             return GiftCodeCoinsResult.AlreadyGiven;
         }
 
+        var resolved = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
         try
         {
-            using var context = persistence.CreateNewPlayerContext(configuration);
+            using var context = resolved.CreateNewPlayerContext(configuration);
             if (await context.GetCashShopCoinGrantByReferenceAsync(coins.Reference).ConfigureAwait(false) is not null)
             {
                 return GiftCodeCoinsResult.AlreadyGiven;
@@ -86,19 +93,153 @@ public static class GiftCodeRewards
         }
         catch (Exception ex)
         {
-            // The unique reference refuses a second grant which raced this one; anything else is tried again.
+            // The unique reference refuses a second grant which raced this one; probe with a fresh context before retrying.
+            try
+            {
+                using var probe = resolved.CreateNewPlayerContext(configuration);
+                if (await probe.GetCashShopCoinGrantByReferenceAsync(coins.Reference).ConfigureAwait(false) is not null)
+                {
+                    return GiftCodeCoinsResult.AlreadyGiven;
+                }
+            }
+            catch
+            {
+                // Keep waiting for next retry.
+            }
+
             logger.LogWarning(ex, "Gift codes: the coins {Reference} for {Login} weren't saved yet.", coins.Reference, coins.Login);
             return GiftCodeCoinsResult.Failed;
         }
     }
 
     /// <summary>
-    /// Gives the zen and items of a reward to a player, all or nothing.
+    /// Gives the zen and items of a reward to a player, all or nothing (staged in <see cref="Player.PersistenceContext"/>).
     /// </summary>
     /// <param name="player">The player.</param>
     /// <param name="reward">The reward.</param>
     /// <returns><c>true</c>, if it was given; <c>false</c>, if it didn't fit (nothing was given).</returns>
-    public static async ValueTask<bool> GiveGoodsAsync(Player player, GiftCodeOwedReward reward)
+    public static ValueTask<bool> GiveGoodsAsync(Player player, GiftCodeOwedReward reward)
+        => GiveGoodsCoreAsync(player, reward, recordAudit: true);
+
+    /// <summary>
+    /// Delivers a gift code's owed items and Zen under <see cref="Player.RunPersistenceExclusiveAsync"/> and
+    /// persists an <see cref="AssetOperation"/> delivery proof in the exact same DB save so crashes never
+    /// duplicate items or lose rewards.
+    /// </summary>
+    /// <param name="player">The player.</param>
+    /// <param name="reward">The owed reward.</param>
+    /// <param name="commit">Optional test commit delegate replacing <see cref="AssetOperationCommitter.CommitAsync"/>.</param>
+    /// <returns>The delivery outcome.</returns>
+    public static async ValueTask<GiveOutcome> GiveGoodsOnceAsync(
+        Player player,
+        GiftCodeOwedReward reward,
+        Func<Player, AssetOperationRequest, ValueTask<AssetCommitStatus?>>? commit = null)
+    {
+        if (player.Inventory is null)
+        {
+            return GiveOutcome.NotGiven;
+        }
+
+        var scope = string.IsNullOrWhiteSpace(reward.Reference)
+            ? $"{reward.CodeId}:{player.SelectedCharacter?.Id}"
+            : reward.Reference;
+        var operationId = Escrow.EscrowContractsPlugIn.DeterministicOperationId($"giftcode:goods:{scope}");
+        var accountId = player.Account?.GetId() ?? Guid.Empty;
+
+        return await player.RunPersistenceExclusiveAsync(async () =>
+        {
+            if (player.SavesDisabled || (accountId != Guid.Empty && AssetOperationCommitter.IsUncertain(accountId, player.Logger)))
+            {
+                return GiveOutcome.Unknown;
+            }
+
+            if (await player.PersistenceContext.GetAssetOperationAsync(operationId).ConfigureAwait(false) is not null)
+            {
+                player.Logger.LogInformation("Gift codes: goods for {Reference} already proved in database; skipping duplicate delivery.", reward.Reference);
+                return GiveOutcome.Given;
+            }
+
+            var itemsBefore = player.Inventory.Items.ToHashSet();
+            var moneyBefore = player.Money;
+            if (!await GiveGoodsCoreAsync(player, reward, recordAudit: false).ConfigureAwait(false))
+            {
+                return GiveOutcome.NotGiven;
+            }
+
+            var payload = $"giftcode-goods|{scope}|{reward.Zen}|{reward.Items.Sum(i => i.Count)}|{Guid.NewGuid():N}";
+            var request = new AssetOperationRequest(
+                operationId,
+                accountId,
+                "giftcode-goods",
+                AssetOperationCommitter.PayloadHash(payload),
+                "game",
+                payload,
+                []);
+            var status = commit is not null
+                ? await commit(player, request).ConfigureAwait(false)
+                : await AssetOperationCommitter.CommitAsync(player, request).ConfigureAwait(false);
+
+            var givenItems = player.Inventory.Items.Where(i => !itemsBefore.Contains(i)).ToList();
+            var givenZen = Math.Max(0, player.Money - moneyBefore);
+
+            if (status == AssetCommitStatus.Committed)
+            {
+                if (reward.IsGiftCode)
+                {
+                    GiftCodeClaimAudit.Record(new GiftCodeClaim(
+                        reward.Reference,
+                        reward.Code,
+                        reward.GrantedBy,
+                        reward.Reason,
+                        player.Account?.LoginName ?? string.Empty,
+                        player.SelectedCharacter?.Name,
+                        givenItems.Count,
+                        0,
+                        DateTime.UtcNow,
+                        null,
+                        givenZen));
+                }
+
+                return GiveOutcome.Given;
+            }
+
+            if (status is null)
+            {
+                if (commit is not null)
+                {
+                    AssetOperationCommitter.MarkOutcomeLost(player, request);
+                }
+
+                return GiveOutcome.Unknown;
+            }
+
+            foreach (var back in givenItems)
+            {
+                if (player.Inventory.Items.Contains(back))
+                {
+                    await player.Inventory.RemoveItemAsync(back).ConfigureAwait(false);
+                    await player.PersistenceContext.DeleteAsync(back).ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<IItemRemovedPlugIn>(p => p.RemoveItemAsync(back.ItemSlot)).ConfigureAwait(false);
+                }
+            }
+
+            if (givenZen > 0)
+            {
+                var backZen = Math.Min(givenZen, player.Money);
+                if (backZen > 0)
+                {
+                    player.TryRemoveMoney(backZen);
+                    await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+                }
+            }
+
+            return status is AssetCommitStatus.AlreadyCommitted or AssetCommitStatus.Conflict
+                ? GiveOutcome.Given
+                : GiveOutcome.NotGiven;
+        }).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<bool> GiveGoodsCoreAsync(Player player, GiftCodeOwedReward reward, bool recordAudit)
     {
         if (player.Inventory is not { } inventory)
         {
@@ -218,7 +359,7 @@ public static class GiftCodeRewards
             await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
         }
 
-        if (reward.IsGiftCode)
+        if (recordAudit && reward.IsGiftCode)
         {
             // K4: the weekly gift summary counts the items a player really got, not the most the code can give.
             GiftCodeClaimAudit.Record(new GiftCodeClaim(reward.Reference, reward.Code, reward.GrantedBy, reward.Reason, player.Account?.LoginName ?? string.Empty, player.SelectedCharacter?.Name, added.Count, 0, DateTime.UtcNow, null, reward.Zen));
