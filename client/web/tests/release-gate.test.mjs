@@ -216,10 +216,17 @@ function createFakeCandidateZipBuffer() {
   });
 }
 
-test('AdminNavCatalog routes stay in sync with C# catalog (110 routes)', () => {
+test('AdminNavCatalog routes stay in sync with C# catalog', () => {
   const catalog = loadAdminNavCatalog(CATALOG_PATH);
-  assert.equal(catalog.routes.length, 110);
+  const missingInScript = catalog.routes.filter((r) => !ADMIN_NAV_ROUTES.includes(r));
+  const extraInScript = ADMIN_NAV_ROUTES.filter((r) => !catalog.routes.includes(r));
+  assert.deepEqual(
+    { missingInScript, extraInScript },
+    { missingInScript: [], extraInScript: [] },
+    `ADMIN_NAV_ROUTES in release-gate.mjs is out of sync with AdminNavCatalog.cs: missing=${JSON.stringify(missingInScript)} extra=${JSON.stringify(extraInScript)}`,
+  );
   assert.deepEqual(ADMIN_NAV_ROUTES, catalog.routes);
+  assert.equal(catalog.routes.length, 110);
 
   const s6Routes = visibleRoutesForSeason(catalog.routes, 's6', { seasonOnly: catalog.seasonOnly });
   assert.ok(!s6Routes.includes('arena'), 'arena-only route hidden on s6');
@@ -277,7 +284,7 @@ test('runReleaseGate passes full 4-realm flow on candidate zip', async () => {
     assert.equal(report.ok, true);
     assert.equal(report.realmsTested.length, 4);
     assert.deepEqual(report.realmsTested.map((r) => r.season), ['s6', 's9', 'arena', 'classic']);
-    assert.equal(report.routesCovered.length, 110);
+    assert.equal(report.routesCovered.length, ADMIN_NAV_ROUTES.length);
     assert.equal(report.steps.logs.filesChecked, 5);
     assert.ok(fs.existsSync(outJson));
   } finally {
