@@ -164,6 +164,15 @@ internal sealed class Portal(
         app.MapPost("/portal/account/email/confirm", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/email/confirm", "Account email"))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/missions/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/state", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/account/missions/claim", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/missions/claim", "Account missions", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/state", "Live character view", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/minimap", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/minimap", "Live mini-map", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/loot", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/loot", "Live loot feed", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/history", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/history", "Live farming history", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/control", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/control", "Live character control", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/state", "Live alerts state", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/subscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/subscribe", "Live alerts subscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapPost("/portal/account/live/alerts/unsubscribe", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/live/alerts/unsubscribe", "Live alerts unsubscribe", allowSecondary: true))).RequireRateLimiting("per-visitor");
+        app.MapGet("/portal/account/live/stream", (Func<HttpContext, Task>)(context => portal.LiveStreamAsync(context))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/state", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/state", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/gift-box/collect", (Func<HttpContext, Task<IResult>>)(context => portal.ForwardSignedJsonAsync(context, "api/website/account/gift-box/collect", "Gift box", allowSecondary: true))).RequireRateLimiting("per-visitor");
         app.MapPost("/portal/register", portal.RegisterWithoutAddressAsync).RequireRateLimiting(authPolicy);
@@ -930,6 +939,78 @@ internal sealed class Portal(
     }
 
     internal WebsiteSessions Sessions => this._sessions;
+
+    // Server-Sent Events stream emitting keepalives every 15s and live character state updates for Google-authenticated sessions.
+    private async Task LiveStreamAsync(HttpContext context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var token = context.Request.Cookies[WebsiteSessions.CookieName];
+        if (!this._sessions.TryGet(token, out var session))
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        if (session.AuthMethod != WebsiteAuthMethod.Google)
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            await context.Response.WriteAsJsonAsync(new { error = "google_signin_required" }, context.RequestAborted).ConfigureAwait(false);
+            return;
+        }
+
+        var characterName = context.Request.Query["character"].ToString();
+        if (string.IsNullOrWhiteSpace(characterName))
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+
+        if (!this.TryResolveTargetApiBaseUrl(context, allowSecondary: true, out var baseUrlOverride, out var resolvedSeason, out _))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        var targetBaseUrl = baseUrlOverride ?? options.EffectiveApiBaseUrl;
+        var effectiveApiKey = this.ResolveApiKeyForSeason(resolvedSeason);
+        if (string.IsNullOrEmpty(effectiveApiKey))
+        {
+            context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            return;
+        }
+
+        context.Response.ContentType = "text/event-stream";
+        await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            using var req = this.ApiRequest(HttpMethod.Post, "api/website/account/live/state", new { loginName = session.LoginName, characterName }, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            req.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, "google");
+            using var resp = await http.SendAsync(req, context.RequestAborted).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+            {
+                var payload = await resp.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
+                await context.Response.WriteAsync($"event: state\ndata: {payload}\n\n", context.RequestAborted).ConfigureAwait(false);
+                await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            }
+
+            while (await timer.WaitForNextTickAsync(context.RequestAborted).ConfigureAwait(false))
+            {
+                if (!this._sessions.IsStillCurrent(token, session))
+                {
+                    break;
+                }
+
+                await context.Response.WriteAsync(": keepalive\n\n", context.RequestAborted).ConfigureAwait(false);
+                await context.Response.Body.FlushAsync(context.RequestAborted).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // Client disconnected.
+        }
+    }
 
     // Establishes a Google-authenticated HttpOnly website session cookie without forcing a password reset.
     private async Task<IResult> GoogleSessionAsync(HttpContext context)
@@ -1901,14 +1982,27 @@ internal sealed class Portal(
 
         try
         {
-            using var response = await http.SendAsync(this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl), context.RequestAborted).ConfigureAwait(false);
+            using var outbound = this.ApiRequest(HttpMethod.Post, apiPath, body, apiKey: effectiveApiKey, baseUrl: targetBaseUrl);
+            if (context.Request.Headers.TryGetValue(WebsiteSessions.AuthMethodHeaderName, out var authMethodVals)
+                && authMethodVals.FirstOrDefault() is { Length: > 0 } authMethod)
+            {
+                outbound.Headers.TryAddWithoutValidation(WebsiteSessions.AuthMethodHeaderName, authMethod);
+            }
+
+            using var response = await http.SendAsync(outbound, context.RequestAborted).ConfigureAwait(false);
             var text = await response.Content.ReadAsStringAsync(context.RequestAborted).ConfigureAwait(false);
             if (IsUpstreamKeyRejected(response, text))
             {
                 return Results.Json(new { error = "temporary" }, statusCode: 503);
             }
 
-            if (response.StatusCode is HttpStatusCode.OK or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest && text.StartsWith('{'))
+            if (response.StatusCode is HttpStatusCode.OK
+                or HttpStatusCode.Unauthorized
+                or HttpStatusCode.Forbidden
+                or HttpStatusCode.NotFound
+                or HttpStatusCode.Conflict
+                or HttpStatusCode.TooManyRequests
+                or HttpStatusCode.BadRequest && text.StartsWith('{'))
             {
                 context.Response.Headers.CacheControl = "no-store";
                 return Results.Content(text, "application/json", statusCode: (int)response.StatusCode);
