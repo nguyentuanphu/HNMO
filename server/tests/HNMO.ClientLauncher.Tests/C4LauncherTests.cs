@@ -1069,24 +1069,36 @@ public class C4LauncherTests
                 var (_, signInSize, _, _) = form.ActionButtonSizes;
                 Assert.That(signInSize.Width, Is.GreaterThanOrEqualTo(140), $"Secondary Web button shrank below 140px at {waW}x{waH} ({scale:P0})");
 
-                using (var settings = new ClientSettingsDialog("vi"))
+                var tempSettingsRoot = Path.Combine(Path.GetTempPath(), $"hnmo_settings_dpi_{Guid.NewGuid():N}");
+                var tempConfigPath = Path.Combine(tempSettingsRoot, "HNMO", "config.ini");
+                try
                 {
-                    settings.CreateControl();
-                    Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
-                    Assert.That(settings.AutoScroll, Is.True);
-                    Assert.That(settings.HasLiveIconHandleForTests, Is.True);
-
-                    if (scale > 1.01F)
+                    using (var settings = new ClientSettingsDialog("vi", configPath: tempConfigPath, legacyClientDir: tempSettingsRoot))
                     {
-                        settings.Scale(new SizeF(scale, scale));
+                        settings.CreateControl();
+                        Assert.That(settings.AutoScaleMode, Is.EqualTo(AutoScaleMode.Dpi));
+                        Assert.That(settings.AutoScroll, Is.True);
+                        Assert.That(settings.HasLiveIconHandleForTests, Is.True);
+
+                        if (scale > 1.01F)
+                        {
+                            settings.Scale(new SizeF(scale, scale));
+                        }
+
+                        settings.ApplyResponsiveBounds(workingArea);
+                        Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
+                        Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
+
+                        settings.Dispose();
+                        Assert.That(settings.HasLiveIconHandleForTests, Is.False);
                     }
-
-                    settings.ApplyResponsiveBounds(workingArea);
-                    Assert.That(settings.Width, Is.LessThanOrEqualTo(waW));
-                    Assert.That(settings.Height, Is.LessThanOrEqualTo(waH));
-
-                    settings.Dispose();
-                    Assert.That(settings.HasLiveIconHandleForTests, Is.False);
+                }
+                finally
+                {
+                    if (Directory.Exists(tempSettingsRoot))
+                    {
+                        Directory.Delete(tempSettingsRoot, recursive: true);
+                    }
                 }
             }
         }

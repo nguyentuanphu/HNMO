@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher;
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Drawing;
 using System.Globalization;
@@ -19,10 +20,14 @@ using System.Windows.Forms;
 [SupportedOSPlatform("windows")]
 internal partial class ClientSettingsDialog : Form
 {
+    private static readonly ConcurrentDictionary<string, object> IniPathLocks = new(StringComparer.OrdinalIgnoreCase);
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
     private readonly string _language;
     private readonly string? _configPath;
     private readonly string? _legacyClientDir;
+    private int? _loadedMusicVolume;
+    private bool _volumeChangedByUser;
+    private bool _isLoaded;
     private Icon? _ownedIcon;
     private IntPtr _iconHandle;
 
@@ -35,7 +40,9 @@ internal partial class ClientSettingsDialog : Form
     public ClientSettingsDialog(string language = "en", string? configPath = null, string? legacyClientDir = null)
     {
         this._language = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase) ? "vi" : "en";
-        this._configPath = string.IsNullOrWhiteSpace(configPath) ? null : configPath.Trim();
+        this._configPath = string.IsNullOrWhiteSpace(configPath)
+            ? null
+            : LauncherPaths.NormalizeExplicitConfigPath(configPath, nameof(configPath));
         this._legacyClientDir = string.IsNullOrWhiteSpace(legacyClientDir) ? null : legacyClientDir.Trim();
         this.InitializeComponent();
         this.clientResolutionComboBox.DisplayMember = nameof(ClientResolution.Caption);
@@ -56,7 +63,13 @@ internal partial class ClientSettingsDialog : Form
         config.Load();
         this.ReadConfig(config);
         this.LoadIniOverrides();
+        this._isLoaded = true;
     }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Action<string, string>? WarningNotifier { get; set; }
+
+    internal string? LastSaveWarningForTests { get; private set; }
 
     /// <summary>Gets or sets the available client resolutions.</summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -161,6 +174,11 @@ internal partial class ClientSettingsDialog : Form
 
     private void SoundVolumeTrackBarValueChanged(object? sender, EventArgs e)
     {
+        if (this._isLoaded)
+        {
+            this._volumeChangedByUser = true;
+        }
+
         this.volumeValueLabel.Text = $"{this.soundVolumeTrackBar.Value} / 10";
     }
 
@@ -196,134 +214,188 @@ internal partial class ClientSettingsDialog : Form
         clientSettings.LangSelection = (ClientLanguage)Math.Max(0, this.clientLanguageComboBox.SelectedIndex);
     }
 
+    internal static int FindResolutionIndex(int width, int height)
+    {
+        var targetCaption = $"{width.ToString(CultureInfo.InvariantCulture)}x{height.ToString(CultureInfo.InvariantCulture)}";
+        var idx = 0;
+        foreach (var res in LauncherSettings.DefaultResolutions)
+        {
+            if (string.Equals(res.Caption.Trim(), targetCaption, StringComparison.OrdinalIgnoreCase))
+            {
+                return idx;
+            }
+
+            idx++;
+        }
+
+        return -1;
+    }
+
+    internal static int ResolveMusicVolumeToSave(
+        bool musicEnabled,
+        int sliderValue,
+        int? loadedMusicVolume,
+        bool volumeChangedByUser)
+    {
+        if (!musicEnabled)
+        {
+            return 0;
+        }
+
+        if (!volumeChangedByUser && loadedMusicVolume is > 0)
+        {
+            return Math.Clamp(loadedMusicVolume.Value, 1, 10);
+        }
+
+        if (sliderValue > 0 || volumeChangedByUser)
+        {
+            return Math.Clamp(sliderValue, 0, 10);
+        }
+
+        return 5;
+    }
+
     internal static void ApplyIniUpdates(
         string iniPath,
         IReadOnlyDictionary<string, (string Section, string Value)> updates)
     {
-        var fullIniPath = Path.GetFullPath(iniPath);
-        var lines = File.Exists(fullIniPath)
-            ? File.ReadAllLines(fullIniPath).ToList()
-            : new List<string>();
-        var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        string? currentSection = null;
-
-        for (var i = 0; i < lines.Count; i++)
+        var fullIniPath = LauncherPaths.NormalizeExplicitConfigPath(iniPath, nameof(iniPath));
+        var normalizedUpdates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (rawKey, entry) in updates)
         {
-            var trimmed = lines[i].Trim();
-            if (trimmed.Length == 0 || trimmed[0] == ';' || trimmed[0] == '#')
-            {
-                continue;
-            }
-
-            if (TryParseSectionHeader(trimmed, out var header))
-            {
-                currentSection = header;
-                continue;
-            }
-
-            var eq = trimmed.IndexOf('=', StringComparison.Ordinal);
-            if (eq <= 0 || currentSection is null)
-            {
-                continue;
-            }
-
-            var key = trimmed[..eq].Trim();
-            if (updates.TryGetValue(key, out var entry)
-                && string.Equals(currentSection, entry.Section.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                lines[i] = $"{key}={entry.Value}";
-                applied.Add(key);
-            }
+            ValidateIniEntry(rawKey, entry.Section, entry.Value);
+            normalizedUpdates[rawKey.Trim()] = (entry.Section.Trim(), entry.Value);
         }
 
-        foreach (var (key, entry) in updates)
+        var pathLock = IniPathLocks.GetOrAdd(fullIniPath, static _ => new object());
+        lock (pathLock)
         {
-            if (applied.Contains(key))
-            {
-                continue;
-            }
+            // Reads and writes UTF-8 (no BOM). Legacy ANSI-only INI files containing non-UTF-8
+            // bytes may decode with replacement characters on non-ASCII values; standard keys are ASCII.
+            var lines = File.Exists(fullIniPath)
+                ? File.ReadAllLines(fullIniPath).ToList()
+                : new List<string>();
+            var applied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string? currentSection = null;
 
-            var targetSection = entry.Section.Trim();
-            var sectionIndex = -1;
             for (var i = 0; i < lines.Count; i++)
             {
-                if (TryParseSectionHeader(lines[i], out var header)
-                    && string.Equals(header, targetSection, StringComparison.OrdinalIgnoreCase))
+                var trimmed = lines[i].Trim();
+                if (trimmed.Length == 0 || trimmed[0] == ';' || trimmed[0] == '#')
                 {
-                    sectionIndex = i;
-                    break;
+                    continue;
+                }
+
+                if (TryParseSectionHeader(trimmed, out var header))
+                {
+                    currentSection = header;
+                    continue;
+                }
+
+                var eq = trimmed.IndexOf('=', StringComparison.Ordinal);
+                if (eq <= 0 || currentSection is null)
+                {
+                    continue;
+                }
+
+                var key = trimmed[..eq].Trim();
+                if (normalizedUpdates.TryGetValue(key, out var entry)
+                    && string.Equals(currentSection, entry.Section, StringComparison.OrdinalIgnoreCase))
+                {
+                    lines[i] = $"{key}={entry.Value}";
+                    applied.Add(key);
                 }
             }
 
-            if (sectionIndex >= 0)
+            foreach (var (key, entry) in normalizedUpdates)
             {
-                var insertIndex = sectionIndex + 1;
-                while (insertIndex < lines.Count && !TryParseSectionHeader(lines[insertIndex], out _))
+                if (applied.Contains(key))
                 {
-                    insertIndex++;
+                    continue;
                 }
 
-                while (insertIndex > sectionIndex + 1 && string.IsNullOrWhiteSpace(lines[insertIndex - 1]))
+                var targetSection = entry.Section;
+                var sectionIndex = -1;
+                for (var i = 0; i < lines.Count; i++)
                 {
-                    insertIndex--;
+                    if (TryParseSectionHeader(lines[i], out var header)
+                        && string.Equals(header, targetSection, StringComparison.OrdinalIgnoreCase))
+                    {
+                        sectionIndex = i;
+                        break;
+                    }
                 }
 
-                lines.Insert(insertIndex, $"{key}={entry.Value}");
-            }
-            else
-            {
-                if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1]))
+                if (sectionIndex >= 0)
                 {
-                    lines.Add(string.Empty);
+                    var insertIndex = sectionIndex + 1;
+                    while (insertIndex < lines.Count && !TryParseSectionHeader(lines[insertIndex], out _))
+                    {
+                        insertIndex++;
+                    }
+
+                    while (insertIndex > sectionIndex + 1 && string.IsNullOrWhiteSpace(lines[insertIndex - 1]))
+                    {
+                        insertIndex--;
+                    }
+
+                    lines.Insert(insertIndex, $"{key}={entry.Value}");
                 }
-
-                lines.Add($"[{targetSection}]");
-                lines.Add($"{key}={entry.Value}");
-            }
-        }
-
-        var parent = Path.GetDirectoryName(fullIniPath);
-        if (!string.IsNullOrEmpty(parent))
-        {
-            Directory.CreateDirectory(parent);
-        }
-
-        var tempDir = string.IsNullOrEmpty(parent) ? Directory.GetCurrentDirectory() : parent;
-        var tempPath = Path.Combine(tempDir, $".{Path.GetFileName(fullIniPath)}.{Guid.NewGuid():N}.tmp");
-        try
-        {
-            using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-            using (var writer = new StreamWriter(fs, Utf8NoBom))
-            {
-                foreach (var line in lines)
+                else
                 {
-                    writer.WriteLine(line);
-                }
+                    if (lines.Count > 0 && !string.IsNullOrWhiteSpace(lines[^1]))
+                    {
+                        lines.Add(string.Empty);
+                    }
 
-                writer.Flush();
-                fs.Flush(flushToDisk: true);
+                    lines.Add($"[{targetSection}]");
+                    lines.Add($"{key}={entry.Value}");
+                }
             }
 
-            if (File.Exists(fullIniPath))
+            var parent = Path.GetDirectoryName(fullIniPath);
+            if (!string.IsNullOrEmpty(parent))
             {
-                File.Replace(tempPath, fullIniPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                Directory.CreateDirectory(parent);
             }
-            else
+
+            var tempDir = string.IsNullOrEmpty(parent) ? Directory.GetCurrentDirectory() : parent;
+            var tempPath = Path.Combine(tempDir, $".{Path.GetFileName(fullIniPath)}.{Guid.NewGuid():N}.tmp");
+            try
             {
-                try
+                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+                using (var writer = new StreamWriter(fs, Utf8NoBom))
                 {
-                    File.Move(tempPath, fullIniPath, overwrite: false);
+                    foreach (var line in lines)
+                    {
+                        writer.WriteLine(line);
+                    }
+
+                    writer.Flush();
+                    fs.Flush(flushToDisk: true);
                 }
-                catch (IOException) when (File.Exists(fullIniPath))
+
+                if (File.Exists(fullIniPath))
                 {
                     File.Replace(tempPath, fullIniPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
                 }
+                else
+                {
+                    try
+                    {
+                        File.Move(tempPath, fullIniPath, overwrite: false);
+                    }
+                    catch (IOException) when (File.Exists(fullIniPath))
+                    {
+                        File.Replace(tempPath, fullIniPath, destinationBackupFileName: null, ignoreMetadataErrors: true);
+                    }
+                }
             }
-        }
-        catch
-        {
-            TryDeleteFile(tempPath);
-            throw;
+            catch
+            {
+                TryDeleteFile(tempPath);
+                throw;
+            }
         }
     }
 
@@ -428,6 +500,30 @@ internal partial class ClientSettingsDialog : Form
             postProcessing);
     }
 
+    private static bool ContainsIniLineBreakOrNull(string text) =>
+        text.IndexOfAny(['\r', '\n', '\0']) >= 0;
+
+    private static void ValidateIniEntry(string key, string section, string value)
+    {
+        if (string.IsNullOrWhiteSpace(key) || ContainsIniLineBreakOrNull(key) || key.Contains('=', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("INI key must be non-empty and must not contain '=', CR, LF, or NUL.", nameof(key));
+        }
+
+        if (string.IsNullOrWhiteSpace(section)
+            || ContainsIniLineBreakOrNull(section)
+            || section.Contains('[', StringComparison.Ordinal)
+            || section.Contains(']', StringComparison.Ordinal))
+        {
+            throw new ArgumentException("INI section must be non-empty and must not contain '[', ']', CR, LF, or NUL.", nameof(section));
+        }
+
+        if (value is null || ContainsIniLineBreakOrNull(value))
+        {
+            throw new ArgumentException("INI value must not be null or contain CR, LF, or NUL.", nameof(value));
+        }
+    }
+
     private static bool TryParseSectionHeader(string rawLine, out string sectionName)
     {
         var trimmed = rawLine.Trim();
@@ -465,7 +561,7 @@ internal partial class ClientSettingsDialog : Form
                 this._legacyClientDir ?? HostProfileLoader.LauncherDirectory,
                 this._configPath);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             return;
         }
@@ -493,6 +589,7 @@ internal partial class ClientSettingsDialog : Form
 
             if (overrides.MusicVolume.HasValue)
             {
+                this._loadedMusicVolume = overrides.MusicVolume.Value;
                 this.musicActiveCheckBox.Checked = overrides.MusicVolume.Value > 0;
             }
 
@@ -503,16 +600,10 @@ internal partial class ClientSettingsDialog : Form
 
             if (overrides.Width.HasValue && overrides.Height.HasValue)
             {
-                var idx = 0;
-                foreach (var res in LauncherSettings.DefaultResolutions)
+                var matchedIdx = FindResolutionIndex(overrides.Width.Value, overrides.Height.Value);
+                if (matchedIdx >= 0)
                 {
-                    if (res.Caption.Contains($"{overrides.Width.Value}x{overrides.Height.Value}", StringComparison.OrdinalIgnoreCase))
-                    {
-                        this.clientResolutionComboBox.SelectedIndex = idx;
-                        break;
-                    }
-
-                    idx++;
+                    this.clientResolutionComboBox.SelectedIndex = matchedIdx;
                 }
             }
 
@@ -521,13 +612,13 @@ internal partial class ClientSettingsDialog : Form
             var postProcessing = overrides.PostProcessing ?? true;
             this.graphicsPresetComboBox.SelectedIndex = !enhanced && !dynamicLights ? 0 : postProcessing && enhanced ? 2 : 1;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
             // Keep registry defaults if config.ini is unreadable.
         }
     }
 
-    private void SaveIniOverrides()
+    internal bool SaveIniOverrides()
     {
         try
         {
@@ -542,11 +633,17 @@ internal partial class ClientSettingsDialog : Form
                 _ => ("1", "1", "0"),
             };
 
+            var musicVolume = ResolveMusicVolumeToSave(
+                this.musicActiveCheckBox.Checked,
+                this.soundVolumeTrackBar.Value,
+                this._loadedMusicVolume,
+                this._volumeChangedByUser);
+
             var updates = new Dictionary<string, (string Section, string Value)>(StringComparer.OrdinalIgnoreCase)
             {
                 ["Windowed"] = ("Window", this.windowModeCheckBox.Checked ? "1" : "0"),
                 ["SoundVolume"] = ("Audio", (this.soundActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture)),
-                ["MusicVolume"] = ("Audio", (this.musicActiveCheckBox.Checked ? this.soundVolumeTrackBar.Value : 0).ToString(CultureInfo.InvariantCulture)),
+                ["MusicVolume"] = ("Audio", musicVolume.ToString(CultureInfo.InvariantCulture)),
                 ["Locale"] = ("UI", this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en"),
                 ["EnhancedLighting"] = ("Render", enhanced),
                 ["DynamicLights"] = ("Render", dynamicLights),
@@ -564,10 +661,28 @@ internal partial class ClientSettingsDialog : Form
             }
 
             ApplyIniUpdates(iniPath, updates);
+            this._loadedMusicVolume = musicVolume;
+            this.LastSaveWarningForTests = null;
+            return true;
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
-            // Non-fatal if config.ini is read-only.
+            var title = LauncherLocalization.Get("SettingsSaveWarningTitle", this._language);
+            var message = string.Format(
+                CultureInfo.CurrentCulture,
+                LauncherLocalization.Get("SettingsSaveWarningBody", this._language),
+                ex.Message);
+            this.LastSaveWarningForTests = message;
+            if (this.WarningNotifier is { } notifier)
+            {
+                notifier(message, title);
+            }
+            else
+            {
+                MessageBox.Show(this, message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+
+            return false;
         }
     }
 

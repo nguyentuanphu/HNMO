@@ -102,6 +102,52 @@ internal class LaunchArgumentsTest
 
         var badRealmInfo = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, realm: "../s9;bad");
         Assert.That(badRealmInfo.Environment.ContainsKey("HNMO_REALM"), Is.False);
+
+        // Invalid explicit configPath values (relative or containing control chars) are rejected.
+        Assert.That(
+            () => Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, configPath: "relative/config.ini"),
+            Throws.InstanceOf<ArgumentException>());
+        Assert.That(
+            () => Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, configPath: customCfg + "\n"),
+            Throws.InstanceOf<ArgumentException>());
+
+        // Inherited HNMO_REALM is cleared when realm is unset or invalid.
+        var previousRealm = Environment.GetEnvironmentVariable("HNMO_REALM");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_REALM", "s9");
+            var clearedNullRealm = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, configPath: customCfg, realm: null);
+            Assert.That(clearedNullRealm.Environment.ContainsKey("HNMO_REALM"), Is.False);
+
+            var clearedBadRealm = Launcher.CreateStartInfo(exe, "10.0.0.5", 44506, configPath: customCfg, realm: "bad/realm");
+            Assert.That(clearedBadRealm.Environment.ContainsKey("HNMO_REALM"), Is.False);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_REALM", previousRealm);
+        }
+    }
+
+    /// <summary>
+    /// Missing or relative <c>LOCALAPPDATA</c> never crashes <see cref="Launcher.CreateStartInfo"/>.
+    /// </summary>
+    [Test]
+    public void CreateStartInfoDoesNotThrowWhenLocalAppDataMissingOrRelative()
+    {
+        var exe = Path.Combine(Path.GetTempPath(), "some game", "Main.exe");
+        var previousLocalAppData = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", "relative/local");
+            Assert.That(() => Launcher.CreateStartInfo(exe, "10.0.0.5", 44416), Throws.Nothing);
+
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", string.Empty);
+            Assert.That(() => Launcher.CreateStartInfo(exe, "10.0.0.5", 44416), Throws.Nothing);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", previousLocalAppData);
+        }
     }
 
     /// <summary>

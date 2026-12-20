@@ -212,8 +212,7 @@ public static class ServerCatalog
 
     /// <summary>Gets the default catalog path under <c>%LocalAppData%\HNMO\servers.json</c>.</summary>
     public static string DefaultPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "HNMO",
+        LauncherPaths.GetUserDataDirectoryOrFallback(),
         "servers.json");
 
     /// <summary>Loads saved servers from <paramref name="path"/>.</summary>

@@ -26,8 +26,7 @@ public sealed class DpapiCredentialStore
     public DpapiCredentialStore(string? filePath = null)
     {
         this._filePath = filePath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "HNMO",
+            LauncherPaths.GetUserDataDirectoryOrFallback(),
             "creds.json");
     }
 

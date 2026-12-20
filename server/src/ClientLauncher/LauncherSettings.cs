@@ -25,6 +25,7 @@ public class LauncherSettings
         new(8, "1680x1050"),
         new(9, "1920x1080"),
         new(10, "2560x1440"),
+        new(11, "1280x720"),
     ];
 
     /// <summary>

@@ -149,13 +149,18 @@ public class Launcher : ILauncher
         var hasTicket = !string.IsNullOrWhiteSpace(loginTicket) && !string.IsNullOrWhiteSpace(loginUsername);
         var sanitizedHostName = NormalizeHostNameForEnvironment(hostName);
         var hasHostName = sanitizedHostName is not null;
-        var resolvedConfigPath = string.IsNullOrWhiteSpace(configPath)
-            ? LauncherPaths.UserConfigPath
-            : configPath.Trim();
-        var hasConfigPath = !string.IsNullOrWhiteSpace(resolvedConfigPath);
+        var resolvedConfigPath = !string.IsNullOrWhiteSpace(configPath)
+            ? LauncherPaths.NormalizeExplicitConfigPath(configPath, nameof(configPath))
+            : (LauncherPaths.TryGetUserDataDirectory() is { } userDataDir
+                ? Path.Combine(userDataDir, "config.ini")
+                : null);
+        var hasConfigPath = resolvedConfigPath is not null;
         var normalizedRealm = NormalizeRealmForEnvironment(realm);
         var hasRealm = normalizedRealm is not null;
-        var needsEnvironment = hasTicket || hasHostName || hasConfigPath || hasRealm;
+        var hasInheritedHnmoEnv =
+            !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HNMO_REALM"))
+            || !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("HNMO_CONFIG_PATH"));
+        var needsEnvironment = hasTicket || hasHostName || hasConfigPath || hasRealm || hasInheritedHnmoEnv;
         var startInfo = new ProcessStartInfo(fullPath)
         {
             WorkingDirectory = workingDir,
@@ -177,14 +182,25 @@ public class Launcher : ILauncher
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName!;
         }
 
-        if (hasConfigPath)
+        if (needsEnvironment)
         {
-            startInfo.Environment["HNMO_CONFIG_PATH"] = resolvedConfigPath;
-        }
+            if (hasConfigPath)
+            {
+                startInfo.Environment["HNMO_CONFIG_PATH"] = resolvedConfigPath!;
+            }
+            else
+            {
+                startInfo.Environment.Remove("HNMO_CONFIG_PATH");
+            }
 
-        if (hasRealm)
-        {
-            startInfo.Environment["HNMO_REALM"] = normalizedRealm!;
+            if (hasRealm)
+            {
+                startInfo.Environment["HNMO_REALM"] = normalizedRealm!;
+            }
+            else
+            {
+                startInfo.Environment.Remove("HNMO_REALM");
+            }
         }
 
         foreach (var argument in BuildArguments(host, port))

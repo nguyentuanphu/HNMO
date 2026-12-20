@@ -106,6 +106,8 @@ public static class LauncherLocalization
         ["MandatoryUpdateRequired"] = ("This server requires updating to {0} before launching.", "Máy chủ yêu cầu cập nhật lên phiên bản {0} trước khi vào game."),
         ["UpdateCancelled"] = ("Client update was cancelled. Previous files remain unchanged.", "Đã hủy cập nhật client. Các tệp cũ vẫn được giữ nguyên."),
         ["UpdateNoSource"] = ("No signed update server or hub URL is available for this server.", "Chưa có nguồn cập nhật có chữ ký hợp lệ cho máy chủ này."),
+        ["SettingsSaveWarningTitle"] = ("Settings warning", "Cảnh báo cài đặt"),
+        ["SettingsSaveWarningBody"] = ("Could not save client settings to config.ini: {0}", "Không thể lưu cài đặt trò chơi vào config.ini: {0}"),
     };
 
     /// <summary>Gets a localized string for <paramref name="key"/> in <paramref name="language"/> (<c>en</c> or <c>vi</c>).</summary>

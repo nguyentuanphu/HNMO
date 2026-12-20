@@ -12,6 +12,8 @@ using System.Text;
 /// </summary>
 public static class LauncherPaths
 {
+    internal const long MaxConfigCopyBytes = 256 * 1024;
+
     private static readonly UTF8Encoding Utf8NoBom = new(encoderShouldEmitUTF8Identifier: false);
 
     private static readonly string DefaultConfigIniTemplate = string.Join(
@@ -62,7 +64,7 @@ public static class LauncherPaths
     {
         var target = string.IsNullOrWhiteSpace(targetConfigPath)
             ? UserConfigPath
-            : Path.GetFullPath(targetConfigPath.Trim());
+            : NormalizeExplicitConfigPath(targetConfigPath, nameof(targetConfigPath));
 
         if (File.Exists(target))
         {
@@ -78,10 +80,11 @@ public static class LauncherPaths
         Directory.CreateDirectory(parent);
 
         string? legacyFullPath = null;
-        if (!string.IsNullOrWhiteSpace(legacyClientDir))
+        if (!string.IsNullOrWhiteSpace(legacyClientDir) && !ContainsControlChars(legacyClientDir))
         {
-            var candidateLegacy = Path.GetFullPath(Path.Combine(legacyClientDir.Trim(), "config.ini"));
-            if (!string.Equals(candidateLegacy, target, StringComparison.OrdinalIgnoreCase))
+            var candidateLegacy = TryNormalizeConfigPath(Path.Combine(legacyClientDir.Trim(), "config.ini"));
+            if (candidateLegacy is not null
+                && !string.Equals(candidateLegacy, target, StringComparison.OrdinalIgnoreCase))
             {
                 legacyFullPath = candidateLegacy;
             }
@@ -97,13 +100,30 @@ public static class LauncherPaths
                 {
                     try
                     {
-                        using var src = new FileStream(legacyFullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                        src.CopyTo(dest);
-                        copiedLegacy = true;
+                        var attrs = File.GetAttributes(legacyFullPath);
+                        if ((attrs & FileAttributes.ReparsePoint) == 0)
+                        {
+                            using var src = new FileStream(legacyFullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            if (src.Length <= MaxConfigCopyBytes)
+                            {
+                                CopyBounded(src, dest, MaxConfigCopyBytes, out var exceededLimit);
+                                if (!exceededLimit)
+                                {
+                                    copiedLegacy = true;
+                                }
+                                else
+                                {
+                                    dest.SetLength(0);
+                                    dest.Position = 0;
+                                }
+                            }
+                        }
                     }
-                    catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        // Legacy file disappeared before copy; fall back to defaults.
+                        // Locked, unreadable, or vanished legacy file; discard partial bytes and fall back to defaults.
+                        dest.SetLength(0);
+                        dest.Position = 0;
                     }
                 }
 
@@ -138,6 +158,44 @@ public static class LauncherPaths
             Environment.GetEnvironmentVariable("LOCALAPPDATA"),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
+    internal static string GetUserDataDirectoryOrFallback() =>
+        TryGetUserDataDirectory()
+        ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "HNMO");
+
+    internal static bool ContainsControlChars(string value) =>
+        value.Any(char.IsControl);
+
+    internal static string? TryNormalizeConfigPath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath) || ContainsControlChars(rawPath))
+        {
+            return null;
+        }
+
+        var trimmed = rawPath.Trim();
+        if (!Path.IsPathFullyQualified(trimmed))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.GetFullPath(trimmed);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
+
+    internal static string NormalizeExplicitConfigPath(string rawPath, string paramName) =>
+        TryNormalizeConfigPath(rawPath)
+        ?? throw new ArgumentException(
+            "Config path must be fully qualified and must not contain control characters.",
+            paramName);
+
     internal static string? TryResolveUserDataDirectory(string? localAppDataEnv, string? localAppDataFolder)
     {
         if (TryNormalizeBaseDirectory(localAppDataEnv, out var envDir))
@@ -153,9 +211,36 @@ public static class LauncherPaths
         return null;
     }
 
+    private static void CopyBounded(Stream source, Stream destination, long maxBytes, out bool exceededLimit)
+    {
+        var buffer = new byte[4096];
+        long total = 0;
+        exceededLimit = false;
+
+        while (true)
+        {
+            var remaining = maxBytes - total;
+            var toRead = remaining > 0 ? (int)Math.Min(buffer.Length, remaining) : 1;
+            var read = source.Read(buffer, 0, toRead);
+            if (read == 0)
+            {
+                return;
+            }
+
+            if (remaining <= 0)
+            {
+                exceededLimit = true;
+                return;
+            }
+
+            destination.Write(buffer, 0, read);
+            total += read;
+        }
+    }
+
     private static bool TryNormalizeBaseDirectory(string? rawPath, out string normalized)
     {
-        if (!string.IsNullOrWhiteSpace(rawPath))
+        if (!string.IsNullOrWhiteSpace(rawPath) && !ContainsControlChars(rawPath))
         {
             var trimmed = rawPath.Trim();
             if (Path.IsPathFullyQualified(trimmed))

@@ -647,6 +647,30 @@ public static class ProblemReporter
         return Path.Combine(clientDir, "config.ini");
     }
 
+    internal static string? SanitizeSeasonKey(string? rawSeason)
+    {
+        if (string.IsNullOrWhiteSpace(rawSeason))
+        {
+            return null;
+        }
+
+        var normalized = rawSeason.Trim().ToLowerInvariant();
+        if (normalized.Length is 0 or > 32)
+        {
+            return null;
+        }
+
+        foreach (var ch in normalized)
+        {
+            if (ch is not ((>= 'a' and <= 'z') or (>= '0' and <= '9') or '_' or '-'))
+            {
+                return null;
+            }
+        }
+
+        return normalized;
+    }
+
     internal static (string? Season, string? ServerName) ResolveSafeServerInfo(string clientDir, string? serversCatalogPath = null)
     {
         var catalogPath = serversCatalogPath ?? (LauncherPaths.TryGetUserDataDirectory() is { } dir ? Path.Combine(dir, "servers.json") : null);
@@ -657,11 +681,13 @@ public static class ProblemReporter
             {
                 var active = entries
                     .OrderByDescending(e => e.LastPlayedUtc ?? DateTimeOffset.MinValue)
+                    .ThenBy(e => e.Key, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(e => e.Name ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                     .First();
-                var rawSeason = (active.LastPlayedSeason ?? active.SelectedSeason)?.Trim();
-                var season = !string.IsNullOrEmpty(rawSeason) && rawSeason.Length <= 32 && !rawSeason.Any(char.IsControl)
-                    ? rawSeason
-                    : null;
+                var rawSeason = !string.IsNullOrWhiteSpace(active.SelectedSeason)
+                    ? active.SelectedSeason
+                    : active.LastPlayedSeason;
+                var season = SanitizeSeasonKey(rawSeason);
                 var rawName = active.Name?.Trim();
                 var serverName = !string.IsNullOrEmpty(rawName) && rawName.Length <= HostProfile.MaxDisplayNameLength && !rawName.Any(char.IsControl)
                     ? rawName

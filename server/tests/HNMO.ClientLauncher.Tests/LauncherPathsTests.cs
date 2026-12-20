@@ -486,4 +486,285 @@ internal class LauncherPathsTests
             }
         }
     }
+
+    /// <summary>
+    /// Verifies that the seeded default <c>1280x720</c> resolution exists in
+    /// <see cref="LauncherSettings.DefaultResolutions"/> (without shifting legacy indices 0..10)
+    /// and that lookup uses exact caption matching.
+    /// </summary>
+    [Test]
+    public void DefaultResolutions_Includes1280x720_AndUsesExactMatch()
+    {
+        Assert.That(LauncherSettings.DefaultResolutions[0].Caption, Is.EqualTo("640x480"));
+        Assert.That(LauncherSettings.DefaultResolutions[9].Caption, Is.EqualTo("1920x1080"));
+        Assert.That(LauncherSettings.DefaultResolutions[10].Caption, Is.EqualTo("2560x1440"));
+        var idx1280x720 = ClientSettingsDialog.FindResolutionIndex(1280, 720);
+        Assert.That(idx1280x720, Is.EqualTo(11));
+        Assert.That(LauncherSettings.DefaultResolutions[idx1280x720].Caption, Is.EqualTo("1280x720"));
+
+        // Substring collisions must NOT match.
+        Assert.That(ClientSettingsDialog.FindResolutionIndex(600, 900), Is.EqualTo(-1));
+        Assert.That(ClientSettingsDialog.FindResolutionIndex(1600, 120), Is.EqualTo(-1));
+        Assert.That(ClientSettingsDialog.FindResolutionIndex(800, 60), Is.EqualTo(-1));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="LauncherPaths.EnsureUserConfigSeeded"/> falls back to defaults when
+    /// the legacy <c>config.ini</c> is locked or exceeds <see cref="LauncherPaths.MaxConfigCopyBytes"/>,
+    /// and rejects relative or control-character explicit target paths.
+    /// </summary>
+    [Test]
+    public void EnsureUserConfigSeeded_FallsBackOnLockedOrHugeLegacy_AndValidatesTargetPath()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_seed_guard_{Guid.NewGuid():N}");
+        try
+        {
+            var hugeLegacyDir = Path.Combine(root, "huge");
+            Directory.CreateDirectory(hugeLegacyDir);
+            File.WriteAllBytes(Path.Combine(hugeLegacyDir, "config.ini"), new byte[LauncherPaths.MaxConfigCopyBytes + 1]);
+
+            var hugeTarget = Path.Combine(root, "out-huge", "config.ini");
+            LauncherPaths.EnsureUserConfigSeeded(hugeLegacyDir, hugeTarget);
+            Assert.That(File.ReadAllText(hugeTarget), Does.Contain("Width=1280"));
+
+            var lockedLegacyDir = Path.Combine(root, "locked");
+            Directory.CreateDirectory(lockedLegacyDir);
+            var lockedLegacyPath = Path.Combine(lockedLegacyDir, "config.ini");
+            File.WriteAllText(lockedLegacyPath, "[Window]\nWidth=1600\n");
+            var lockedTarget = Path.Combine(root, "out-locked", "config.ini");
+            using (var exclusive = new FileStream(lockedLegacyPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                LauncherPaths.EnsureUserConfigSeeded(lockedLegacyDir, lockedTarget);
+            }
+
+            Assert.That(File.ReadAllText(lockedTarget), Does.Contain("Width=1280"));
+            Assert.That(Directory.GetFiles(Path.GetDirectoryName(lockedTarget)!, "*.tmp"), Is.Empty);
+
+            Assert.That(
+                () => LauncherPaths.EnsureUserConfigSeeded(null, "relative/config.ini"),
+                Throws.InstanceOf<ArgumentException>());
+            Assert.That(
+                () => LauncherPaths.EnsureUserConfigSeeded(null, Path.Combine(root, "bad\0.ini")),
+                Throws.InstanceOf<ArgumentException>());
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientSettingsDialog.ApplyIniUpdates"/> rejects injection characters
+    /// and serializes concurrent writes cleanly.
+    /// </summary>
+    [Test]
+    public void ApplyIniUpdates_RejectsInjectionChars_AndSerializesConcurrentWrites()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_ini_sec_guard_{Guid.NewGuid():N}");
+        try
+        {
+            Directory.CreateDirectory(root);
+            var iniPath = Path.Combine(root, "config.ini");
+
+            Assert.That(
+                () => ClientSettingsDialog.ApplyIniUpdates(
+                    iniPath,
+                    new Dictionary<string, (string, string)> { ["Key"] = ("Window", "1\nInjected=1") }),
+                Throws.InstanceOf<ArgumentException>());
+            Assert.That(
+                () => ClientSettingsDialog.ApplyIniUpdates(
+                    iniPath,
+                    new Dictionary<string, (string, string)> { ["Bad=Key"] = ("Window", "1") }),
+                Throws.InstanceOf<ArgumentException>());
+            Assert.That(
+                () => ClientSettingsDialog.ApplyIniUpdates(
+                    iniPath,
+                    new Dictionary<string, (string, string)> { ["Key"] = ("Window]\r\n[Evil", "1") }),
+                Throws.InstanceOf<ArgumentException>());
+            Assert.That(
+                () => ClientSettingsDialog.ApplyIniUpdates(
+                    iniPath,
+                    new Dictionary<string, (string, string)> { ["Key\0"] = ("Window", "1") }),
+                Throws.InstanceOf<ArgumentException>());
+            Assert.That(
+                () => ClientSettingsDialog.ApplyIniUpdates(
+                    "relative/config.ini",
+                    new Dictionary<string, (string, string)> { ["Width"] = ("Window", "1280") }),
+                Throws.InstanceOf<ArgumentException>());
+
+            // Concurrent updates to distinct keys must all survive.
+            const int workers = 8;
+            using var gate = new Barrier(workers);
+            var tasks = Enumerable.Range(0, workers).Select(i => Task.Factory.StartNew(() =>
+            {
+                gate.SignalAndWait();
+                ClientSettingsDialog.ApplyIniUpdates(
+                    iniPath,
+                    new Dictionary<string, (string, string)> { [$"Key{i}"] = ("Custom", i.ToString()) });
+            }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)).ToArray();
+
+            Task.WhenAll(tasks).GetAwaiter().GetResult();
+            var content = File.ReadAllText(iniPath);
+            for (var i = 0; i < workers; i++)
+            {
+                Assert.That(content, Does.Contain($"Key{i}={i}"));
+            }
+
+            Assert.That(Directory.GetFiles(root, "*.tmp"), Is.Empty);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientSettingsDialog.SaveIniOverrides"/> surfaces a localized EN/VI
+    /// warning instead of silently swallowing write failures.
+    /// </summary>
+    [Test]
+    public void ClientSettingsDialog_SaveIniOverrides_ShowsLocalizedWarningOnReadOnlyFile()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_save_warn_{Guid.NewGuid():N}");
+        var iniPath = Path.Combine(root, "config.ini");
+        try
+        {
+            Directory.CreateDirectory(root);
+            File.WriteAllText(iniPath, "[Window]\nWidth=1280\nHeight=720\nWindowed=1\n");
+            File.SetAttributes(iniPath, FileAttributes.ReadOnly);
+
+            foreach (var lang in new[] { "en", "vi" })
+            {
+                using var dialog = new ClientSettingsDialog(lang, configPath: iniPath, legacyClientDir: root);
+                string? capturedTitle = null;
+                string? capturedMessage = null;
+                dialog.WarningNotifier = (msg, title) =>
+                {
+                    capturedMessage = msg;
+                    capturedTitle = title;
+                };
+
+                var saved = dialog.SaveIniOverrides();
+                Assert.That(saved, Is.False);
+                Assert.That(capturedTitle, Is.EqualTo(LauncherLocalization.Get("SettingsSaveWarningTitle", lang)));
+                Assert.That(capturedMessage, Is.Not.Null.And.Not.Empty);
+                Assert.That(dialog.LastSaveWarningForTests, Is.EqualTo(capturedMessage));
+            }
+        }
+        finally
+        {
+            if (File.Exists(iniPath))
+            {
+                File.SetAttributes(iniPath, FileAttributes.Normal);
+            }
+
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ClientSettingsDialog.ResolveMusicVolumeToSave"/> preserves loaded
+    /// music volume when only sound volume was set and never zeroes music unexpectedly.
+    /// </summary>
+    [Test]
+    public void ResolveMusicVolumeToSave_PreservesIndependentMusicVolume()
+    {
+        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(false, 8, 7, false), Is.EqualTo(0));
+        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 0, 7, false), Is.EqualTo(7));
+        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 3, 8, false), Is.EqualTo(8));
+        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 6, 8, true), Is.EqualTo(6));
+        Assert.That(ClientSettingsDialog.ResolveMusicVolumeToSave(true, 0, null, false), Is.EqualTo(5));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ServerCatalog.DefaultPath"/> follows <see cref="LauncherPaths.TryGetUserDataDirectory"/>
+    /// when <c>LOCALAPPDATA</c> is overridden and falls back without throwing when unset.
+    /// </summary>
+    [Test]
+    public void ServerCatalogDefaultPath_MatchesLauncherPathsUserDataDirectory()
+    {
+        var previous = Environment.GetEnvironmentVariable("LOCALAPPDATA");
+        var customBase = Path.Combine(Path.GetTempPath(), $"hnmo_local_{Guid.NewGuid():N}");
+        try
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", customBase);
+            Assert.That(ServerCatalog.DefaultPath, Is.EqualTo(Path.Combine(customBase, "HNMO", "servers.json")));
+            Assert.That(LauncherPaths.ServersCatalogPath, Is.EqualTo(ServerCatalog.DefaultPath));
+
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", string.Empty);
+            Assert.That(() => ServerCatalog.DefaultPath, Throws.Nothing);
+            Assert.That(() => new DpapiCredentialStore(), Throws.Nothing);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("LOCALAPPDATA", previous);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ProblemReporter.ResolveSafeServerInfo"/> prefers
+    /// <see cref="SavedServerEntry.SelectedSeason"/> over stale <see cref="SavedServerEntry.LastPlayedSeason"/>,
+    /// sanitizes season keys to <c>[a-z0-9_-]{1,32}</c>, and breaks timestamp ties deterministically.
+    /// </summary>
+    [Test]
+    public void ProblemReporter_PrefersSelectedSeason_SanitizesSeason_AndBreaksTiesDeterministically()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"hnmo_rep_season_{Guid.NewGuid():N}");
+        try
+        {
+            var clientDir = Path.Combine(root, "client");
+            Directory.CreateDirectory(clientDir);
+            var catalogPath = Path.Combine(root, "servers.json");
+            var sameTime = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+
+            ServerCatalog.Save(
+                new[]
+                {
+                    new SavedServerEntry
+                    {
+                        ServerId = "srv-b",
+                        Name = "Realm B",
+                        Host = "b.example",
+                        SelectedSeason = "S9_BETA",
+                        LastPlayedSeason = "s6",
+                        LastPlayedUtc = sameTime,
+                    },
+                    new SavedServerEntry
+                    {
+                        ServerId = "srv-a",
+                        Name = "Realm A",
+                        Host = "a.example",
+                        SelectedSeason = "S9",
+                        LastPlayedSeason = "s6",
+                        LastPlayedUtc = sameTime,
+                    },
+                },
+                catalogPath);
+
+            var (season, serverName) = ProblemReporter.ResolveSafeServerInfo(clientDir, catalogPath);
+            Assert.That(serverName, Is.EqualTo("Realm A"));
+            Assert.That(season, Is.EqualTo("s9"));
+
+            Assert.That(ProblemReporter.SanitizeSeasonKey("  S6-Main_1 "), Is.EqualTo("s6-main_1"));
+            Assert.That(ProblemReporter.SanitizeSeasonKey("../s9;drop"), Is.Null);
+            Assert.That(ProblemReporter.SanitizeSeasonKey(new string('a', 33)), Is.Null);
+            Assert.That(ProblemReporter.SanitizeSeasonKey("   "), Is.Null);
+        }
+        finally
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+    }
 }
