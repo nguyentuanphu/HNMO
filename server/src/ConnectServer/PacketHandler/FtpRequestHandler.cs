@@ -21,6 +21,7 @@ internal class FtpRequestHandler : IPacketHandler<Client>
 
     private readonly IConnectServerSettings _connectServerSettings;
     private readonly ILogger<FtpRequestHandler> _logger;
+    private readonly PreAuthIpGate? _preAuthIpGate;
 
     private byte[]? _patchPacket;
 
@@ -29,10 +30,12 @@ internal class FtpRequestHandler : IPacketHandler<Client>
     /// </summary>
     /// <param name="connectServerSettings">The settings.</param>
     /// <param name="logger">The logger.</param>
-    public FtpRequestHandler(IConnectServerSettings connectServerSettings, ILogger<FtpRequestHandler> logger)
+    /// <param name="preAuthIpGate">Optional pre-auth IP gate for malformed packet strikes.</param>
+    public FtpRequestHandler(IConnectServerSettings connectServerSettings, ILogger<FtpRequestHandler> logger, PreAuthIpGate? preAuthIpGate = null)
     {
         this._connectServerSettings = connectServerSettings;
         this._logger = logger;
+        this._preAuthIpGate = preAuthIpGate;
     }
 
     /// <summary>
@@ -50,6 +53,10 @@ internal class FtpRequestHandler : IPacketHandler<Client>
     {
         if (packet.Length < 6)
         {
+            client.FtpRequestCount++;
+            this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+            this._logger.LogDebug("Client {Address}:{Port} sent truncated FTP request (len={Length}).", client.Address, client.Port, packet.Length);
+            await client.Connection.DisconnectAsync().ConfigureAwait(false);
             return;
         }
 

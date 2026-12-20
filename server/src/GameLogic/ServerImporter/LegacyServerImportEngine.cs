@@ -77,6 +77,7 @@ public static class LegacyServerImportEngine
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(config);
+        EnsureImportFeatureAllowed();
 
         var preview = new LegacyImportPreview();
         var (version, signals) = LegacyFileParsers.DetectVersion(options.FolderPath);
@@ -445,6 +446,7 @@ public static class LegacyServerImportEngine
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(persistenceContext);
         ArgumentNullException.ThrowIfNull(config);
+        EnsureImportFeatureAllowed();
 
         var existingAccounts = (await persistenceContext.GetAsync<Account>(cancellationToken).ConfigureAwait(false)).ToList();
         var existingCharacters = (await persistenceContext.GetAsync<Character>(cancellationToken).ConfigureAwait(false)).ToList();
@@ -1265,6 +1267,7 @@ public static class LegacyServerImportEngine
     {
         ArgumentNullException.ThrowIfNull(persistenceContext);
         ArgumentNullException.ThrowIfNull(config);
+        EnsureImportFeatureAllowed();
 
         var snapshot = LegacyImportBackupSnapshot.TryLoad(backupDirectory, backupId);
         if (snapshot is null)
@@ -1820,6 +1823,14 @@ public static class LegacyServerImportEngine
         catch
         {
             return null;
+        }
+    }
+
+    private static void EnsureImportFeatureAllowed()
+    {
+        if (!HubFeatureGate.Default.IsFeatureAllowed("studio-content:import-server"))
+        {
+            throw new InvalidOperationException("Server import is disabled by Hub feature policy (studio-content:import-server).");
         }
     }
 

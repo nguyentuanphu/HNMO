@@ -64,7 +64,7 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                                 return VipSaveOutcome.Pending;
                             }
 
-                            var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
+                            var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.UsesSeparateSharedDatabase();
                             if (isSeparateRealm && !debitDelta.IsZero)
                             {
                                 if (SharedAccountStore.Current is not ICoordinatedSharedCoinStore coordinatedStore)
@@ -101,7 +101,7 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
             {
                 var currentRealm = SharedCoinRealm.Current;
                 var daily = new VipDailyCoins(player.GameContext.PersistenceContextProvider, player.GameContext.Configuration, wallet, store, player.Logger, MissionCoinGranter.CoinRewardsAllowed(player.GameContext), realm: currentRealm);
-                var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.IsSecondary;
+                var isSeparateRealm = SharedAccountStore.Current is not null || HnmoSeasonInstance.UsesSeparateSharedDatabase();
                 if (isSeparateRealm)
                 {
                     status = (await daily.ClaimSeparateRealmAsync(
@@ -145,6 +145,6 @@ public sealed class VipGameActions(VipConfiguration configuration, VipStateStore
                 }
             }
 
-            return await VipStateWriter.WriteAsync(configuration, store, wallet, context, account, now, request.OperationId, status, rule).ConfigureAwait(false);
+            return await VipStateWriter.WriteAsync(configuration, store, wallet, context, account, now, request.OperationId, status, rule, coinRewardsAllowed: MissionCoinGranter.CoinRewardsAllowed(player.GameContext)).ConfigureAwait(false);
         });
 }

@@ -23,6 +23,8 @@ using Microsoft.Extensions.Logging;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal class HnmoTicketLoginHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 2.0);
+
     private readonly LoginAction _loginAction = new();
 
     /// <inheritdoc/>
@@ -34,7 +36,7 @@ internal class HnmoTicketLoginHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (packet.Length < HnmoTicketLogin.Length)
+        if (!RateLimiter.TryTake(player) || packet.Length < HnmoTicketLogin.Length)
         {
             return;
         }

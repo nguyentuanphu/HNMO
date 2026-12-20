@@ -366,12 +366,13 @@ export function setupMasterLevel(setup: MasterLevelSetup): { master: MasterLevel
   });
   skills.onChange(() => { if (window.isOpen) window.refresh(); });
   inventory.onChange(() => { if (window.isOpen) window.refresh(); });
-  setup.characterWindow.setMasterLevel(() => master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); });
+  setup.characterWindow.setMasterLevel(() => !document.body.classList.contains('hnmo-no-master-level') && master.isMaster, () => { setup.characterWindow.close(); void window.toggle(); });
   hud.setMasterExperience(() => (master.experienceActive(stats.level)
     ? { experience: master.experience, start: masterLevelStart(master.level), next: master.nextExperience } : null));
   master.onChange(() => hud.refresh());
   globalThis.addEventListener('keydown', (event) => {
     if (event.target instanceof Element && event.target.closest('input, textarea')) return;
+    if (document.body.classList.contains('hnmo-no-master-level')) return;
     if (event.key.toLowerCase() !== 'a' || event.ctrlKey || event.altKey || event.metaKey) return;
     event.preventDefault();
     if (master.isMaster) void window.toggle();

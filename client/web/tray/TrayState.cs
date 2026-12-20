@@ -168,6 +168,8 @@ public static class TrayState
 
     public const int DefaultConnectServerPort = 44406;
     public const int DefaultDatabasePort = 55432;
+    public const int SplitSeasonSixAdminPortOffset = 4;
+    public const string SharedHostRealmId = "shared";
 
     public sealed record TrayHostTopology(
         int WebPort,
@@ -241,8 +243,8 @@ public static class TrayState
 
                 s6On = !root.TryGetProperty("SeasonSixEnabled", out var s6El) || s6El.ValueKind != JsonValueKind.False;
                 s9On = root.TryGetProperty("SeasonNineEnabled", out var s9El) && s9El.ValueKind == JsonValueKind.True;
-                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && s6On && s9On;
                 classicOn = root.TryGetProperty("ClassicEnabled", out var clEl) && clEl.ValueKind == JsonValueKind.True;
+                arenaOn = root.TryGetProperty("ArenaEnabled", out var arEl) && arEl.ValueKind == JsonValueKind.True && (classicOn || (s6On && s9On));
             }
             catch
             {
@@ -265,7 +267,9 @@ public static class TrayState
         if (s6On)
         {
             enabled.Add("s6");
-            var s6Admin = sharedMode && baseAdminPort + 4 <= 65535 ? baseAdminPort + 4 : baseAdminPort;
+            var s6Admin = sharedMode && baseAdminPort + SplitSeasonSixAdminPortOffset <= 65535
+                ? baseAdminPort + SplitSeasonSixAdminPortOffset
+                : baseAdminPort;
             realmAdminPorts["s6"] = s6Admin;
             realmGamePortOffsets["s6"] = 0;
         }
@@ -504,7 +508,7 @@ public static class TrayState
     public static string RealmDisplayName(string? season, bool standaloneSharedHost = false, string? language = null) =>
         (season ?? string.Empty).Trim().ToLowerInvariant() switch
         {
-            "shared" => L("Shared Host (ConnectServer & Admin)", "Shared Host (ConnectServer & Quản trị)", language),
+            SharedHostRealmId => L("Shared Host (ConnectServer & Admin)", "Shared Host (ConnectServer & Quản trị)", language),
             "s6" => standaloneSharedHost ? L("Season 6.3 (Split DB)", "Season 6.3 (CSDL tách riêng)", language) : "Season 6.3",
             "s9" => "Season 9",
             "arena" => L("Arena", "Đấu trường (Arena)", language),

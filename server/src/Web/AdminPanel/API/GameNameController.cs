@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.API;
 
 using System.Text.Json;
+using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns;
 using HNMO.Persistence;
 using HNMO.PlugIns;
@@ -43,6 +44,13 @@ public class GameNameController : Controller
     [Route("game-name")]
     public async Task<IActionResult> GetGameNameAsync()
     {
+        this.Response.Headers.CacheControl = "no-cache";
+        if (!HubFeatureGate.Default.IsFeatureAllowed("whitelabel-classic:whitelabel-client"))
+        {
+            var fallback = GameInfo.Default;
+            return this.Json(new { name = fallback.Name, links = new { zalo = fallback.Zalo, discord = fallback.Discord, facebook = fallback.Facebook } });
+        }
+
         var cached = _cached;
         if (DateTime.UtcNow >= cached.Item2)
         {
@@ -50,7 +58,6 @@ public class GameNameController : Controller
             _cached = cached;
         }
 
-        this.Response.Headers.CacheControl = "no-cache";
         var info = cached.Item1;
         return this.Json(new { name = info.Name, links = new { zalo = info.Zalo, discord = info.Discord, facebook = info.Facebook } });
     }

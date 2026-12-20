@@ -56,6 +56,11 @@ public class HostUpdateI301Al2Tests
                 ("arena", 8097, 200, true),
                 ("classic", 8098, 300, true),
             }));
+            Assert.That(HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost: true), Is.EqualTo(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset));
+            Assert.That(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset, Is.EqualTo(4));
+            Assert.That(UpdateApplier.SharedHostRealmId, Is.EqualTo("shared"));
+            Assert.That(TrayState.SharedHostRealmId, Is.EqualTo("shared"));
+            Assert.That(TrayState.SplitSeasonSixAdminPortOffset, Is.EqualTo(HnmoSeasonInstance.SplitSeasonSixAdminPortOffset));
             Assert.That(topology.ExtraAdminPorts, Is.EqualTo(new[] { 8099, 8096, 8097, 8098 }));
             Assert.That(topology.ExtraTcpPorts, Is.EqualTo(new[] { 55432, 44406 }));
         });
@@ -87,7 +92,34 @@ public class HostUpdateI301Al2Tests
             Assert.That(zeroTopo.ExtraTcpPorts, Is.EqualTo(new[] { 55432, 44406 }));
         });
 
-        var classicOnlyWithInvalidArena = new HostSettings
+        // S9-only + Arena must ignore Arena because Classic is off and S6+S9 are not both enabled.
+        var s9OnlyWithInvalidArena = new HostSettings
+        {
+            StandaloneSharedHostMode = true,
+            AdminPort = 18095,
+            ConnectServerPort = 44406,
+            DatabasePort = 55432,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+
+        var s9Topo = UpdateApplier.ResolveHostPortTopology(s9OnlyWithInvalidArena);
+        Assert.Multiple(() =>
+        {
+            Assert.That(s9Topo.IsZeroSeasonSharedHost, Is.False);
+            Assert.That(s9Topo.PrimaryAdminPort, Is.EqualTo(18095));
+            Assert.That(s9Topo.PrimaryConnectServerPort, Is.EqualTo(44406));
+            Assert.That(s9Topo.Realms.Select(r => (r.Season, r.AdminPort, r.GamePortOffset)), Is.EqualTo(new[]
+            {
+                ("s9", 18096, 100),
+            }));
+            Assert.That(s9Topo.ExtraAdminPorts, Is.EqualTo(new[] { 18096 }));
+        });
+
+        // Classic + Arena satisfies HnmoSeasonInstance.HasArenaDependencies(s6: false, s9: false, classic: true).
+        var classicWithArena = new HostSettings
         {
             StandaloneSharedHostMode = true,
             AdminPort = 18095,
@@ -95,11 +127,11 @@ public class HostUpdateI301Al2Tests
             DatabasePort = 55432,
             SeasonSixEnabled = false,
             SeasonNineEnabled = false,
-            ArenaEnabled = true, // Must be ignored when S6 + S9 are not both enabled.
+            ArenaEnabled = true,
             ClassicEnabled = true,
         };
 
-        var classicTopo = UpdateApplier.ResolveHostPortTopology(classicOnlyWithInvalidArena);
+        var classicTopo = UpdateApplier.ResolveHostPortTopology(classicWithArena);
         Assert.Multiple(() =>
         {
             Assert.That(classicTopo.IsZeroSeasonSharedHost, Is.False);
@@ -107,9 +139,10 @@ public class HostUpdateI301Al2Tests
             Assert.That(classicTopo.PrimaryConnectServerPort, Is.EqualTo(44406));
             Assert.That(classicTopo.Realms.Select(r => (r.Season, r.AdminPort, r.GamePortOffset)), Is.EqualTo(new[]
             {
+                ("arena", 18097, 200),
                 ("classic", 18098, 300),
             }));
-            Assert.That(classicTopo.ExtraAdminPorts, Is.EqualTo(new[] { 18098 }));
+            Assert.That(classicTopo.ExtraAdminPorts, Is.EqualTo(new[] { 18097, 18098 }));
         });
     }
 
@@ -616,6 +649,19 @@ public class HostUpdateI301Al2Tests
                 Path.Combine(dir, "save", "hnmo-settings.json"),
                 """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":false,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ClassicEnabled":true}""");
             Assert.That(TrayState.ReadPorts(dir), Is.EqualTo((8080, 8098)));
+
+            // 4b) Classic + Arena honors HasArenaDependencies while S9-only + Arena suppresses Arena.
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":true,"SeasonSixEnabled":false,"SeasonNineEnabled":false,"ArenaEnabled":true,"ClassicEnabled":true}""");
+            var classicArenaTopo = TrayState.ReadHostTopology(dir, standaloneSharedHostOverride: true);
+            Assert.That(classicArenaTopo.EnabledPlayableSeasons, Is.EqualTo(new[] { "arena", "classic" }));
+
+            File.WriteAllText(
+                Path.Combine(dir, "save", "hnmo-settings.json"),
+                """{"WebPort":8080,"AdminPort":8095,"StandaloneSharedHostMode":true,"SeasonSixEnabled":false,"SeasonNineEnabled":true,"ArenaEnabled":true,"ClassicEnabled":false}""");
+            var s9InvalidArenaTopo = TrayState.ReadHostTopology(dir, standaloneSharedHostOverride: true);
+            Assert.That(s9InvalidArenaTopo.EnabledPlayableSeasons, Is.EqualTo(new[] { "s9" }));
 
             // 5) EN and VI 0-season Shared Host status/labels/actions.
             var en = CultureInfo.InvariantCulture;

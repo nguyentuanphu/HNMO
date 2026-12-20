@@ -131,6 +131,12 @@ public partial class ServerControl : ComponentBase, IDisposable
         _ => L("Off", "Tắt"),
     };
 
+    private static string FirstStartNoteText(string season) => season.ToLowerInvariant() switch
+    {
+        HnmoSeasonInstance.Classic => L("The first start of Classic 0.97d takes a few minutes.", "Lần khởi động đầu tiên của Cổ điển 0.97d mất vài phút."),
+        _ => L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút."),
+    };
+
     private bool IsHubLinked() =>
         this._status?.HubLinked
         ?? this.Services.GetService<IHostSettingsService>()?.IsHubAccountLinked()

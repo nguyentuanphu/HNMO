@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using HNMO.Integrity;
 
 internal sealed record CloudflaredTunnelStatus(
     bool Installed,
@@ -26,6 +27,7 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
     private readonly string _contentRoot;
     private readonly ILogger _logger;
+    private readonly Func<bool>? _isAutoTunnelAllowed;
     private readonly object _gate = new();
     private readonly Queue<string> _recent = new();
     private Process? _process;
@@ -37,28 +39,55 @@ internal sealed class CloudflaredTunnelService : IDisposable
     private bool _intentionalStop;
     private bool _disposed;
 
-    public CloudflaredTunnelService(string contentRoot, ILogger logger)
+    public CloudflaredTunnelService(string contentRoot, ILogger logger, Func<bool>? isAutoTunnelAllowed = null)
     {
         this._contentRoot = contentRoot;
         this._logger = logger;
+        this._isAutoTunnelAllowed = isAutoTunnelAllowed;
     }
+
+    internal bool IsAutoTunnelAllowed()
+        => this._isAutoTunnelAllowed is not null
+            ? this._isAutoTunnelAllowed()
+            : BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:auto-tunnel", Path.Combine(this._contentRoot, "save"));
 
     public CloudflaredTunnelStatus GetStatus()
     {
         var binary = FindBinaryPath(this._contentRoot);
+        var allowed = this.IsAutoTunnelAllowed();
+        Process? disallowedProcess = null;
+        CloudflaredTunnelStatus status;
         lock (this._gate)
         {
-            var running = this._process is { HasExited: false };
-            return new CloudflaredTunnelStatus(
+            if (!allowed && this._process is { HasExited: false })
+            {
+                this._intentionalStop = true;
+                disallowedProcess = this._process;
+                this._process = null;
+                this._publicUrl = null;
+                this._activeToken = null;
+                this._startedAtUtc = null;
+                this._error = "Auto-tunnel (whitelabel-classic:auto-tunnel) is disabled by Hub feature policy or host pause.";
+            }
+
+            var running = allowed && this._process is { HasExited: false };
+            status = new CloudflaredTunnelStatus(
                 Installed: binary is not null,
                 BinaryPath: binary,
                 Running: running,
                 Mode: this._mode,
                 PublicUrl: this._publicUrl,
-                Error: this._error,
+                Error: !allowed ? (this._error ?? "Auto-tunnel (whitelabel-classic:auto-tunnel) is disabled by Hub feature policy or host pause.") : this._error,
                 StartedAtUtc: running ? this._startedAtUtc : null,
                 RecentLines: [.. this._recent]);
         }
+
+        if (disallowedProcess is not null)
+        {
+            TerminateProcess(disallowedProcess);
+        }
+
+        return status;
     }
 
     internal static string? ValidateStartRequest(string mode, string? token, string? publicUrl, out string? normalizedUrl)
@@ -203,6 +232,16 @@ internal sealed class CloudflaredTunnelService : IDisposable
     {
         ObjectDisposedException.ThrowIf(this._disposed, this);
 
+        if (!this.IsAutoTunnelAllowed())
+        {
+            await this.StopAsync().ConfigureAwait(false);
+            return (
+                false,
+                StatusCodes.Status403Forbidden,
+                "Auto-tunnel (whitelabel-classic:auto-tunnel) is disabled by Hub feature policy or host pause.",
+                this.GetStatus());
+        }
+
         var normalizedMode = string.IsNullOrWhiteSpace(mode) ? "quick" : mode.Trim().ToLowerInvariant();
         var validationError = ValidateStartRequest(normalizedMode, token, publicUrl, out var normalizedUrl);
         if (validationError is not null)
@@ -308,26 +347,30 @@ internal sealed class CloudflaredTunnelService : IDisposable
 
         if (toStop is not null)
         {
-            try
-            {
-                if (!toStop.HasExited)
-                {
-                    toStop.Kill(entireProcessTree: true);
-                    toStop.WaitForExit(3000);
-                }
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-            }
-            finally
-            {
-                toStop.Dispose();
-            }
-
+            TerminateProcess(toStop);
             this._logger.LogInformation("Cloudflare tunnel stopped.");
         }
 
         return Task.FromResult(this.GetStatus());
+    }
+
+    private static void TerminateProcess(Process toStop)
+    {
+        try
+        {
+            if (!toStop.HasExited)
+            {
+                toStop.Kill(entireProcessTree: true);
+                toStop.WaitForExit(3000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+        }
+        finally
+        {
+            toStop.Dispose();
+        }
     }
 
     private void ObserveLine(string? raw)

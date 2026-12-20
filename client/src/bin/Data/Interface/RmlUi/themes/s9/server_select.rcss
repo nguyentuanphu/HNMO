@@ -65,7 +65,9 @@
 	align-items: center;
 	flex-shrink: 0;
 	gap: 6px;
-	width: 140px;
+	min-width: 140px;
+	max-width: 220px;
+	width: auto;
 	height: 300px;
 	overflow: hidden auto;
 }
@@ -137,10 +139,15 @@
 }
 
 .group-btn {
-	width: 108px;
-	height: 26px;
+	min-width: 108px;
+	max-width: 210px;
+	width: auto;
+	min-height: 26px;
+	height: auto;
+	padding: 5px 12px;
 	text-align: center;
-	line-height: 26px;
+	line-height: 14px;
+	box-sizing: border-box;
 }
 
 .server-option-btn {

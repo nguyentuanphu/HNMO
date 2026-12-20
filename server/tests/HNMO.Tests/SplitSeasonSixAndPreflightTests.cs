@@ -54,21 +54,29 @@ public class SplitSeasonSixAndPreflightTests
         });
     }
 
-    /// <summary>Verifies <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/> and <see cref="ConnectionConfigurator.RequiresPreparedTransactionsPreflight"/> agree.</summary>
+    /// <summary>Verifies <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/> keeps secondary/split semantics while <see cref="ConnectionConfigurator.RequiresPreparedTransactionsPreflight"/> only gates split/standalone mode.</summary>
     /// <param name="season">Season key.</param>
     /// <param name="splitS6">Split S6 flag.</param>
-    /// <param name="expected">Expected result.</param>
-    [TestCase("s6", false, false)]
-    [TestCase("s6", true, true)]
-    [TestCase("s9", false, true)]
-    [TestCase("arena", false, true)]
-    [TestCase("classic", false, true)]
-    public void UsesSeparateSharedDatabaseAndPreflightAgree(string season, bool splitS6, bool expected)
+    /// <param name="standalone">Standalone Shared Host flag.</param>
+    /// <param name="expectedSeparate">Expected <see cref="HnmoSeasonInstance.UsesSeparateSharedDatabase"/> result.</param>
+    /// <param name="expectedPreflight">Expected <see cref="ConnectionConfigurator.RequiresPreparedTransactionsPreflight"/> result.</param>
+    [TestCase("s6", false, false, false, false)]
+    [TestCase("s6", true, false, true, true)]
+    [TestCase("s6", false, true, false, false)]
+    [TestCase("s6", true, true, true, true)]
+    [TestCase("s9", false, false, true, false)]
+    [TestCase("s9", true, false, true, true)]
+    [TestCase("s9", false, true, true, true)]
+    [TestCase("arena", false, false, true, false)]
+    [TestCase("arena", false, true, true, true)]
+    [TestCase("classic", false, false, true, false)]
+    [TestCase("classic", false, true, true, true)]
+    public void UsesSeparateSharedDatabaseAndPreflightAgree(string season, bool splitS6, bool standalone, bool expectedSeparate, bool expectedPreflight)
     {
         Assert.Multiple(() =>
         {
-            Assert.That(HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitS6), Is.EqualTo(expected));
-            Assert.That(ConnectionConfigurator.RequiresPreparedTransactionsPreflight(season, splitS6), Is.EqualTo(expected));
+            Assert.That(HnmoSeasonInstance.UsesSeparateSharedDatabase(season, splitS6), Is.EqualTo(expectedSeparate));
+            Assert.That(ConnectionConfigurator.RequiresPreparedTransactionsPreflight(season, splitS6, standalone), Is.EqualTo(expectedPreflight));
         });
     }
 

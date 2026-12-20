@@ -13,9 +13,26 @@
     <div class="season-chooser-grid">
         @foreach (var panel in this._panels)
         {
-            var title = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton, HnmoSeasonInstance.Arena => Resources.ArenaButton, HnmoSeasonInstance.Classic => Resources.ClassicButton, _ => Resources.SeasonSixButton };
-            var hint = panel.Season switch { HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint, HnmoSeasonInstance.Arena => Resources.ArenaButtonHint, HnmoSeasonInstance.Classic => Resources.ClassicButtonHint, _ => Resources.SeasonSixButtonHint };
-            var offHint = panel.Season switch { HnmoSeasonInstance.Arena => Resources.ArenaOff, HnmoSeasonInstance.Classic => Resources.ClassicOff, _ => Resources.SeasonNineOff };
+            var title = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButton,
+                HnmoSeasonInstance.Arena => Resources.ArenaButton,
+                HnmoSeasonInstance.Classic => Resources.ClassicButton,
+                _ => Resources.SeasonSixButton,
+            };
+            var hint = panel.Season switch
+            {
+                HnmoSeasonInstance.SeasonNine => Resources.SeasonNineButtonHint,
+                HnmoSeasonInstance.Arena => Resources.ArenaButtonHint,
+                HnmoSeasonInstance.Classic => Resources.ClassicButtonHint,
+                _ => Resources.SeasonSixButtonHint,
+            };
+            var offHint = panel.Season switch
+            {
+                HnmoSeasonInstance.Arena => Resources.ArenaOff,
+                HnmoSeasonInstance.Classic => Resources.ClassicOff,
+                _ => Resources.SeasonNineOff,
+            };
             if (panel.Url is null)
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">
@@ -48,6 +65,7 @@
     private static string OffHint(string season) => season switch
     {
         HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.Classic => Resources.ClassicOff,
         HnmoSeasonInstance.SeasonSix => System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
             ? "Đang tắt. Bật trong Các Season & Thế giới."
             : "Off. Switch it on in Seasons settings.",

@@ -11,6 +11,7 @@ using System.Threading.RateLimiting;
 using HNMO.Persistence.AdminAuth;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -19,12 +20,15 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Net.Http.Headers;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 /// <summary>Registers and maps the opt-in MCP endpoint in either admin host.</summary>
 public static class AdminMcpExtensions
 {
+    private const string RateLimiterMiddlewareRegisteredKey = "HNMO.RateLimiterMiddlewareRegistered";
+
     private const string RateLimitPolicy = "HNMO.Mcp";
 
     /// <summary>Registers MCP when explicitly enabled by configuration.</summary>
@@ -77,7 +81,7 @@ public static class AdminMcpExtensions
                 return ValueTask.CompletedTask;
             };
             rateLimiter.AddPolicy(RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType)?.Value ?? "anonymous",
+                ResolveMcpRateLimitKey(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = options.RequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
         var server = services.AddMcpServer()
@@ -135,27 +139,6 @@ public static class AdminMcpExtensions
         return services;
     }
 
-    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
-    {
-        if (permissions.Count == 0)
-        {
-            return false;
-        }
-
-        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
-        var category = toolName switch
-        {
-            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
-            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
-            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
-            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
-            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
-            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
-            _ => AdminPermissionRegistry.Server,
-        };
-        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
-    }
-
     /// <summary>Checks MCP transport security and request size before admin authentication.</summary>
     /// <param name="app">The application.</param>
     /// <returns>The same application for further endpoint mapping.</returns>
@@ -167,6 +150,7 @@ public static class AdminMcpExtensions
             return app;
         }
 
+        var failedAuthTracker = new McpFailedAuthTracker(Math.Max(1, Math.Min(options.RequestsPerMinute, 30)));
         app.Use(async (context, next) =>
         {
             if (context.Request.Path.StartsWithSegments("/mcp"))
@@ -190,6 +174,32 @@ public static class AdminMcpExtensions
                 {
                     bodyLimit.MaxRequestBodySize = options.MaxRequestBodyBytes;
                 }
+
+                // Authenticate API-key callers before UseRateLimiter so valid clients get isolated buckets while
+                // unauthenticated or fabricated keys collapse to per-IP throttling instead of bypassing rate limits.
+                if (context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType) is null
+                    && TryGetPresentedApiKey(context.Request, out _)
+                    && context.RequestServices.GetService<IAuthenticationSchemeProvider>() is { } schemes
+                    && await schemes.GetSchemeAsync(ApiKeyAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false) is not null)
+                {
+                    var clientIp = ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress);
+                    if (failedAuthTracker.IsThrottled(clientIp, out var retryAfterSeconds))
+                    {
+                        context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                        context.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
+                        return;
+                    }
+
+                    var authResult = await context.AuthenticateAsync(ApiKeyAuthenticationDefaults.AuthenticationScheme).ConfigureAwait(false);
+                    if (authResult.Succeeded && authResult.Principal is not null)
+                    {
+                        context.User = authResult.Principal;
+                    }
+                    else if (authResult.Failure is not null)
+                    {
+                        failedAuthTracker.RecordFailure(clientIp);
+                    }
+                }
             }
 
             await next(context).ConfigureAwait(false);
@@ -207,8 +217,131 @@ public static class AdminMcpExtensions
             return app;
         }
 
-        app.UseRateLimiter();
+        if (((IApplicationBuilder)app).Properties.TryAdd(RateLimiterMiddlewareRegisteredKey, true))
+        {
+            app.UseRateLimiter();
+        }
+
         app.MapMcp("/mcp").RequireAuthorization(AdminPolicies.McpAccess).RequireRateLimiting(RateLimitPolicy);
         return app;
+    }
+
+    private static string ResolveMcpRateLimitKey(HttpContext context)
+    {
+        if (context.User.FindFirst(ApiKeyAuthenticationDefaults.ClientIdClaimType)?.Value is { Length: > 0 } clientId)
+        {
+            return $"client:{clientId}";
+        }
+
+        return $"anon:{ClientIpNormalization.NormalizeClientIp(context.Connection.RemoteIpAddress)}";
+    }
+
+    private static bool IsToolPermittedByRbac(IReadOnlyDictionary<string, AdminPermissionLevel> permissions, string toolName, bool isReadOnly)
+    {
+        if (permissions.Count == 0)
+        {
+            return false;
+        }
+
+        var requiredLevel = isReadOnly ? AdminPermissionLevel.View : AdminPermissionLevel.Change;
+        var category = toolName switch
+        {
+            _ when toolName.Contains("cash_shop", StringComparison.Ordinal) || toolName.Contains("cashshop", StringComparison.Ordinal) => AdminPermissionRegistry.CashShop,
+            _ when toolName.Contains("bank_topup", StringComparison.Ordinal) || toolName.Contains("market", StringComparison.Ordinal) || toolName.Contains("escrow", StringComparison.Ordinal) || toolName.Contains("vip", StringComparison.Ordinal) => AdminPermissionRegistry.Economy,
+            _ when toolName.Contains("account", StringComparison.Ordinal) || toolName.Contains("character", StringComparison.Ordinal) || toolName.Contains("ban", StringComparison.Ordinal) || toolName.Contains("guild", StringComparison.Ordinal) => AdminPermissionRegistry.Players,
+            _ when toolName.Contains("log", StringComparison.Ordinal) || toolName.Contains("audit", StringComparison.Ordinal) => AdminPermissionRegistry.Logs,
+            _ when toolName.Contains("control", StringComparison.Ordinal) || toolName.Contains("backup", StringComparison.Ordinal) => AdminPermissionRegistry.Control,
+            _ when toolName.Contains("team", StringComparison.Ordinal) || toolName.Contains("api_key", StringComparison.Ordinal) => AdminPermissionRegistry.Team,
+            _ => AdminPermissionRegistry.Server,
+        };
+        return AdminPermissionRegistry.HasPermission(permissions, category, requiredLevel);
+    }
+
+    private static bool TryGetPresentedApiKey(HttpRequest request, out string presentedKey)
+    {
+        presentedKey = string.Empty;
+        if (request.Headers.TryGetValue(ApiKeyAuthenticationDefaults.HeaderName, out var apiKeyHeader)
+            && apiKeyHeader.Count > 0
+            && !string.IsNullOrWhiteSpace(apiKeyHeader[0]))
+        {
+            presentedKey = apiKeyHeader[0]!.Trim();
+            return true;
+        }
+
+        if (request.Headers.TryGetValue(HeaderNames.Authorization, out var authorizationHeader)
+            && authorizationHeader.Count > 0
+            && authorizationHeader[0] is { } authorization
+            && authorization.StartsWith(ApiKeyAuthenticationDefaults.AuthorizationHeaderScheme + " ", StringComparison.OrdinalIgnoreCase))
+        {
+            presentedKey = authorization[(ApiKeyAuthenticationDefaults.AuthorizationHeaderScheme.Length + 1)..].Trim();
+            return presentedKey.Length > 0;
+        }
+
+        return false;
+    }
+
+    private sealed class McpFailedAuthTracker(int maxFailuresPerWindow)
+    {
+        private const int MaxTrackedIps = 4096;
+        private const long WindowMs = 60_000L;
+        private readonly object _syncRoot = new();
+        private readonly Dictionary<string, (int Count, long WindowStartMs)> _entries = new(StringComparer.Ordinal);
+
+        public bool IsThrottled(string clientIp, out long retryAfterSeconds)
+        {
+            var now = Environment.TickCount64;
+            lock (this._syncRoot)
+            {
+                if (this._entries.TryGetValue(clientIp, out var entry))
+                {
+                    var elapsedMs = now - entry.WindowStartMs;
+                    if (elapsedMs >= WindowMs)
+                    {
+                        this._entries.Remove(clientIp);
+                    }
+                    else if (entry.Count >= maxFailuresPerWindow)
+                    {
+                        retryAfterSeconds = Math.Max(1L, (long)Math.Ceiling((WindowMs - elapsedMs) / 1000.0));
+                        return true;
+                    }
+                }
+            }
+
+            retryAfterSeconds = 0;
+            return false;
+        }
+
+        public void RecordFailure(string clientIp)
+        {
+            var now = Environment.TickCount64;
+            lock (this._syncRoot)
+            {
+                if (this._entries.TryGetValue(clientIp, out var entry) && (now - entry.WindowStartMs) < WindowMs)
+                {
+                    this._entries[clientIp] = (entry.Count + 1, entry.WindowStartMs);
+                    return;
+                }
+
+                if (this._entries.Count >= MaxTrackedIps)
+                {
+                    var expired = this._entries.Where(kv => (now - kv.Value.WindowStartMs) >= WindowMs).Select(kv => kv.Key).ToList();
+                    foreach (var key in expired)
+                    {
+                        this._entries.Remove(key);
+                    }
+
+                    if (this._entries.Count >= MaxTrackedIps)
+                    {
+                        var oldest = this._entries.OrderBy(kv => kv.Value.WindowStartMs).Select(kv => kv.Key).Take((this._entries.Count - MaxTrackedIps) + 1).ToList();
+                        foreach (var key in oldest)
+                        {
+                            this._entries.Remove(key);
+                        }
+                    }
+                }
+
+                this._entries[clientIp] = (1, now);
+            }
+        }
     }
 }

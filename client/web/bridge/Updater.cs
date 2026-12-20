@@ -2058,6 +2058,8 @@ internal static class UpdateApplier
 
     internal sealed record RealmPortBinding(string Season, int AdminPort, int GamePortOffset, bool SplitDatabase);
 
+    internal const string SharedHostRealmId = "shared";
+
     internal sealed record HostPortTopology(
         bool StandaloneSharedHostMode,
         bool SplitSeasonSixDatabase,
@@ -2096,8 +2098,8 @@ internal static class UpdateApplier
         var splitS6 = splitSeasonSixOverride ?? (sharedMode || HnmoSeasonInstance.IsSplitSeasonSixEnabled());
         var s6On = settings.SeasonSixEnabled;
         var s9On = settings.SeasonNineEnabled;
-        var arenaOn = settings.ArenaEnabled && s6On && s9On;
         var classicOn = settings.ClassicEnabled || settings.IsExtensionFlagTrue(HostSettings.ClassicEnabledKey);
+        var arenaOn = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6On, s9On, classicOn);
 
         var effectiveAdmin = settings.AdminPort > 0 ? settings.AdminPort : fallbackAdminPort;
         var connectPort = settings.ConnectServerPort;
@@ -2105,7 +2107,7 @@ internal static class UpdateApplier
         var primaryAdmin = sharedMode
             ? effectiveAdmin
             : !s6On && s9On
-                ? effectiveAdmin + 1
+                ? effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine)
                 : !s6On && !s9On && classicOn
                     ? effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic)
                     : effectiveAdmin;
@@ -2123,23 +2125,23 @@ internal static class UpdateApplier
         {
             if (s6On)
             {
-                var s6Offset = sharedMode ? 4 : 0;
-                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonSix, effectiveAdmin + s6Offset, 0, splitS6));
+                var s6Offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, sharedMode);
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonSix, effectiveAdmin + s6Offset, HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.SeasonSix), splitS6));
             }
 
             if (s9On)
             {
-                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonNine, effectiveAdmin + 1, HnmoSeasonInstance.SeasonNinePortOffset, true));
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.SeasonNine, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonNine, sharedMode), HnmoSeasonInstance.SeasonNinePortOffset, true));
             }
 
             if (arenaOn)
             {
-                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Arena, effectiveAdmin + 2, HnmoSeasonInstance.ArenaPortOffset, true));
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Arena, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Arena, sharedMode), HnmoSeasonInstance.ArenaPortOffset, true));
             }
 
             if (classicOn)
             {
-                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Classic, effectiveAdmin + 3, HnmoSeasonInstance.ClassicPortOffset, true));
+                realms.Add(new RealmPortBinding(HnmoSeasonInstance.Classic, effectiveAdmin + HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.Classic, sharedMode), HnmoSeasonInstance.ClassicPortOffset, true));
             }
         }
 
@@ -2405,13 +2407,13 @@ internal static class UpdateApplier
             return new OrderedLifecycleResult(false, steps, "Shared Host failed to start.");
         }
 
-        steps.Add("start:shared");
+        steps.Add($"start:{SharedHostRealmId}");
         if (!await verifySharedHostHealthyAsync(cancellationToken).ConfigureAwait(false))
         {
             return new OrderedLifecycleResult(false, steps, "Shared Host failed health verification; realms were not started.");
         }
 
-        steps.Add("healthy:shared");
+        steps.Add($"healthy:{SharedHostRealmId}");
         foreach (var realm in OrderRealmsForStart(topology.Realms))
         {
             if (!await startRealmAsync(realm, cancellationToken).ConfigureAwait(false))
@@ -2463,7 +2465,7 @@ internal static class UpdateApplier
         }
 
         var sharedOk = await stopSharedHostAsync(cancellationToken).ConfigureAwait(false);
-        steps.Add(sharedOk ? "stop:shared" : "stop-failed:shared");
+        steps.Add(sharedOk ? $"stop:{SharedHostRealmId}" : $"stop-failed:{SharedHostRealmId}");
         if (!sharedOk)
         {
             return new OrderedLifecycleResult(false, steps, "Shared Host did not stop cleanly.");

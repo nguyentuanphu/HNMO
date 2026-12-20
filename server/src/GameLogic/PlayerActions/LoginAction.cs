@@ -249,7 +249,7 @@ public class LoginAction
     private static async ValueTask<Seasons.SharedAccountMirrorStatus> EnsureSharedAccountMirroredAsync(Player player, string username)
     {
         var store = HNMO.Persistence.SharedAccountStore.Current;
-        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+        if (store is null && !HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             return Seasons.SharedAccountMirrorStatus.NotApplicable;
         }
@@ -595,7 +595,7 @@ public class LoginAction
         }
         catch (Exception ex)
         {
-            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.IsSecondary)
+            if (HNMO.Persistence.SharedAccountStore.Current is not null || HNMO.Interfaces.HnmoSeasonInstance.UsesSeparateSharedDatabase())
             {
                 HNMO.Persistence.SharedAccountHealth.RecordOutage(ex);
             }

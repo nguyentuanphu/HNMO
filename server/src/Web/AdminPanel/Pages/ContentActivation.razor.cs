@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Threading;
 using HNMO.DataModel.Configuration;
+using HNMO.Interfaces;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared;
@@ -45,6 +46,7 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     private StateFilter _stateFilter = StateFilter.All;
     private GameVersion _targetVersion = GameVersion.Season6Episode3;
     private string _filter = string.Empty;
+    private bool _isClassic;
 
     /// <summary>
     /// The filter for the active state of the shown entries.
@@ -109,6 +111,12 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     [Inject]
     public LoadingOverlayService LoadingService { get; set; } = null!;
 
+    /// <summary>
+    /// Gets or sets an optional override forcing Classic 0.97d defaults without mutating process environment state.
+    /// </summary>
+    [Parameter]
+    public bool? ClassicModeOverride { get; set; }
+
     private ContentActivationType SelectedContentType
     {
         get => this._selectedContentType;
@@ -141,6 +149,10 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
 
     private int TotalCount => this.SelectedEntries.Count;
 
+    private string PageTitleText => this._isClassic ? Resources.ContentActivationClassicTitle : Resources.ContentActivation;
+
+    private string PageDescriptionText => this._isClassic ? Resources.ContentActivationClassicDescription : Resources.ContentActivationDescription;
+
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
@@ -171,6 +183,13 @@ public partial class ContentActivation : ComponentBase, IAsyncDisposable
     /// </remarks>
     protected override void OnInitialized()
     {
+        this._isClassic = this.ClassicModeOverride ?? HnmoSeasonInstance.IsClassic;
+        if (this._isClassic)
+        {
+            this._selectedContentType = ContentActivationType.Items;
+            this._targetVersion = GameVersion.Version097d;
+        }
+
         this._navigationLockDisposable = this.NavigationManager.RegisterLocationChangingHandler(this.OnBeforeInternalNavigationAsync);
         this._disposeCts = new CancellationTokenSource();
     }

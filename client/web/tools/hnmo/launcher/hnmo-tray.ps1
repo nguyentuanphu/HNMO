@@ -46,7 +46,7 @@ function Get-Ports {
       if ($null -ne $s.ClassicEnabled) { $classicOn = [bool]$s.ClassicEnabled }
     } catch { }
   }
-  $arenaActive = $arenaOn -and $s6On -and $s9On
+  $arenaActive = $arenaOn -and ($classicOn -or ($s6On -and $s9On))
   $enabledRealms = New-Object System.Collections.Generic.List[string]
   $realmAdminPorts = @{}
   if ($s6On) {
