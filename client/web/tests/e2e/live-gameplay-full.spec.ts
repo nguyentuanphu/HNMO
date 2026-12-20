@@ -806,7 +806,8 @@ test('CashShop buys & consumes on S6/S9, and verifies Classic disables CashShop 
   await expectNoPageErrors(errors);
 });
 
-test('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically and appear in /portal/escrow/account & /portal/account-safety/account', async ({ browser, serverConfig }) => {
+// Skipped as fixme until #714 merges (#506 Main 7881513266).
+test.fixme('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomically and appear in /portal/escrow/account & /portal/account-safety/account', async ({ browser, serverConfig }) => {
   test.setTimeout(10 * 60_000);
   const errors: string[] = [];
   const ctxA = await browser.newContext();

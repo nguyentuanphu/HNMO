@@ -96,11 +96,14 @@ async function skipEventWaitUntilStarted(page: Page, predicate: () => Promise<bo
   expect(await predicate(), 'event did not transition into active play phase').toBe(true);
 }
 
+const LIVE_QA_ONLY_EVENT_REASON = 'Live-QA-only event E2E: requires >4fps full runtime; run manually on release candidate with HNMO_RUN_LIVE_EVENTS=1.';
+
 test.beforeEach(() => {
   requireIsolatedDemo();
 });
 
-test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue + weapon delivery -> score table', async ({ browser, page, serverConfig }) => {
+test('Blood Castle end-to-end @live-qa-only: /startbc -> Archangel -> combat + gate + statue + weapon delivery -> score table', async ({ browser, page, serverConfig }) => {
+  base.skip(Boolean(process.env.CI) && process.env.HNMO_RUN_LIVE_EVENTS !== '1', LIVE_QA_ONLY_EVENT_REASON);
   test.setTimeout(12 * 60_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -372,7 +375,8 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
   await expectNoPageErrors(errors);
 });
 
-test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP last survivor -> score table', async ({ browser }) => {
+test('Chaos Castle end-to-end @live-qa-only: 2 players /startcc + Armor entry -> mobs + PvP last survivor -> score table', async ({ browser }) => {
+  base.skip(Boolean(process.env.CI) && process.env.HNMO_RUN_LIVE_EVENTS !== '1', LIVE_QA_ONLY_EVENT_REASON);
   test.setTimeout(12 * 60_000);
   const errors: string[] = [];
   const ctxA = await browser.newContext();
@@ -575,7 +579,8 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
   await expectNoPageErrors(errors);
 });
 
-test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic capture + team storage -> reward claim', async ({ browser, serverConfig }) => {
+test('Illusion Temple end-to-end @live-qa-only: 2 players /startit -> skill + Statue relic capture + team storage -> reward claim', async ({ browser, serverConfig }) => {
+  base.skip(Boolean(process.env.CI) && process.env.HNMO_RUN_LIVE_EVENTS !== '1', LIVE_QA_ONLY_EVENT_REASON);
   test.setTimeout(15 * 60_000);
   const errors: string[] = [];
   const ctxA = await browser.newContext();

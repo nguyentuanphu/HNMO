@@ -650,7 +650,7 @@ async function installAllWebsiteMocks(
       connect: flags.marketMultiSeason ? { s6: 44406, s9: 44407, classic: 44408, arena: 44409 } : { s6: 44406 },
       seasons: flags.marketMultiSeason ? ['s6', 's9', 'classic', 'arena'] : ['s6'],
     }));
-  await page.route('**/website/data', (route) => fulfillJson(route, buildWebsiteDataSnapshot()));
+  await page.route(/\/website\/data(?:\/(?:s6|s9|arena|classic))?(?:\?.*)?$/, (route) => fulfillJson(route, buildWebsiteDataSnapshot()));
   await page.route('**/website/tracker/status', (route) => fulfillJson(route, { enabled: flags.trackerEnabled }));
   await page.route('**/website/details', (route) =>
     fulfillJson(route, {
@@ -1385,13 +1385,11 @@ test.describe('Website all 6 themes & data-point bindings sweep', () => {
       await expect(page.locator('#pvp-modes')).toBeHidden();
       await assertHiddenElementsStayHidden(page);
 
-      // Account vipEnabled: false keeps the VIP tab accessible with the disabled notice and no purchase offers
+      // Account vipEnabled: false hides the VIP navigation entry and section cleanly (#706)
       await page.goto('/account.html');
       await expect(page.locator('#accountDashboard')).toBeVisible();
-      await page.locator('#accountNav [data-account-section="vip"]').click();
-      await expect(page.locator('#account-vip')).toBeVisible();
-      await expect(page.locator('#accountVip')).toContainText('The host has turned off new VIP purchases.');
-      await expect(page.locator('#accountVip .account-card')).toHaveCount(0);
+      await expect(page.locator('#accountNav [data-account-section="vip"]')).toBeHidden();
+      await expect(page.locator('#account-vip')).toBeHidden();
       await assertHiddenElementsStayHidden(page);
 
       expect(errors).toEqual([]);

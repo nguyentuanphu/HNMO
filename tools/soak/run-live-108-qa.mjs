@@ -246,7 +246,7 @@ export function buildLiveQaPlan(opts) {
         id: `events:${realm}`,
         phase: 'events',
         realm,
-        env: { ...realmEnv, HNMO_LIVE_NO_KILLALL: '1' },
+        env: { ...realmEnv, HNMO_LIVE_NO_KILLALL: '1', HNMO_RUN_LIVE_EVENTS: '1' },
         command: 'npx --prefix client/web playwright test tests/e2e/live-events-end-to-end.spec.ts --reporter=list',
       });
     }
