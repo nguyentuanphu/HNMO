@@ -408,8 +408,9 @@ public class BotFairnessAndAntiLeakWebTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(adminRows.Count(r => r.Kind == ActivityKind.Loot), Is.GreaterThanOrEqualTo(2));
-                Assert.That(adminRows.Any(r => r.Kind == ActivityKind.PvpKill), Is.True);
+                // Gameplay bot entries (RecordLoot / RecordPvpKill) are no longer persisted; only the manually seeded legacy row remains.
+                Assert.That(adminRows.Count(r => r.Kind == ActivityKind.Loot), Is.EqualTo(1));
+                Assert.That(adminRows.Any(r => r.Kind == ActivityKind.PvpKill), Is.False);
 
                 using (var doc = JsonDocument.Parse(JsonSerializer.Serialize(trackerRes.Value!)))
                 {

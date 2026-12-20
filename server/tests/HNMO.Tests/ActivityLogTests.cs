@@ -525,6 +525,86 @@ public sealed class ActivityLogTests
         Assert.That(reloaded.Select(e => e.Id), Is.EqualTo(new[] { "ext-proc-1" }));
     }
 
+    /// <summary>Verifies bot players (Account.IsBot, BotPlayer, and template players) and IsBot external entries are skipped while human OfflinePlayers are logged.</summary>
+    [Test]
+    public async Task BotsAndTemplatesAreSkippedWhileHumanOfflinePlayerIsLoggedAsync()
+    {
+        var context = GameContextTestHelper.CreateGameContext();
+        var plugIn = new ActivityLogPlugIn
+        {
+            Configuration = new ActivityLogConfiguration { Enabled = true, FileName = this._file },
+        };
+        var item = CreateItem("Jewel of Bless", 0, false);
+
+        var botAccount = await CreatePlayerAsync(context, "bot_acct").ConfigureAwait(false);
+        botAccount.Account!.IsBot = true;
+        var templatePlayer = await CreatePlayerAsync(context, "template_acct").ConfigureAwait(false);
+        templatePlayer.Account!.IsTemplate = true;
+        var humanOffline = await PlayerTestHelper.CreateOfflineLevelingPlayerAsync(context).ConfigureAwait(false);
+        humanOffline.Account = new HNMO.Persistence.BasicModel.Account { LoginName = "human_off", VaultPassword = string.Empty, IsBot = false };
+        humanOffline.SelectedCharacter!.Name = "HumanOff";
+
+        plugIn.RecordLoot(botAccount, item, "Lorencia");
+        plugIn.RecordNpcBuy(botAccount, item, "Hanzo", 1000);
+        plugIn.RecordNpcSell(botAccount, item, "Hanzo", 500);
+        plugIn.RecordDrop(botAccount, item, "Lorencia");
+        plugIn.RecordPickup(botAccount, item, "Lorencia");
+        plugIn.RecordPvpKill(botAccount, humanOffline);
+        plugIn.RecordAntiCheat(botAccount, "speed", "test");
+        plugIn.RecordLoot(templatePlayer, item, "Lorencia");
+        ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
+        {
+            TimestampUtc = DateTime.UtcNow,
+            Kind = ActivityKind.Administration,
+            Account = "ext_bot",
+            IsBot = true,
+        }, this._file);
+
+        // Non-bot OfflinePlayer (human /offlevel or /offtrade) is still recorded.
+        plugIn.RecordNpcBuy(humanOffline, item, "Hanzo", 1000);
+
+        var rows = ActivityLogStore.Open(this._file).Query();
+        Assert.Multiple(() =>
+        {
+            Assert.That(rows, Has.Count.EqualTo(1));
+            Assert.That(rows[0].Account, Is.EqualTo("human_off"));
+            Assert.That(rows[0].Kind, Is.EqualTo(ActivityKind.NpcBuy));
+        });
+    }
+
+    /// <summary>Verifies HnmoStateRetentionPlugIn archives expired activityLog.entry rows at utcNow (without waiting an extra grace window) while keeping non-expired rows.</summary>
+    [Test]
+    public void StateRetentionArchivesExpiredActivityLogAtUtcNowWithoutExtraGrace()
+    {
+        var now = new DateTime(2026, 12, 20, 5, 0, 0, DateTimeKind.Utc);
+        var path = HnmoStateStore.ResolveStateFilePath(this._file)!;
+        var backend = new InMemoryHnmoPlayerStateRowBackend();
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(path, backend);
+
+        backend.UpsertBatch(
+            [
+                new HnmoFeatureRow(ActivityLogStore.FeatureKey, "expired-act", "{\"kind\":11}", now.AddDays(-31), now.AddMinutes(-1)),
+                new HnmoFeatureRow(ActivityLogStore.FeatureKey, "fresh-act", "{\"kind\":11}", now.AddDays(-1), now.AddDays(29)),
+                new HnmoFeatureRow("topRaces.run", "recent-race", "{}", now.AddDays(-5), now.AddDays(-1)),
+            ],
+            []);
+
+        var retention = new HnmoStateRetentionPlugIn
+        {
+            Configuration = new HnmoStateRetentionConfiguration { FileName = this._file, ArchiveFinishedDataAfterDays = 30 },
+        };
+        var archived = retention.ArchiveNow(now);
+
+        var remaining = backend.LoadAll(ActivityLogStore.FeatureKey).Select(r => r.ScopeId).ToArray();
+        var races = backend.LoadAll("topRaces.run").Select(r => r.ScopeId).ToArray();
+        Assert.Multiple(() =>
+        {
+            Assert.That(archived, Is.EqualTo(1));
+            Assert.That(remaining, Is.EqualTo(new[] { "fresh-act" }));
+            Assert.That(races, Is.EqualTo(new[] { "recent-race" }));
+        });
+    }
+
     private static async ValueTask<Player> CreatePlayerAsync(IGameContext context, string login)
     {
         var player = await PlayerTestHelper.CreatePlayerAsync(context).ConfigureAwait(false);
