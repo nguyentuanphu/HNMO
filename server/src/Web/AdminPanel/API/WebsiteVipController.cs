@@ -188,7 +188,6 @@ public sealed class WebsiteVipController(
             var resolvedShared = SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
             var isSeparateRealm = resolvedShared.IsSeparateDatabase
                 && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                    || sharedStore is not null
                     || HnmoSeasonInstance.UsesSeparateSharedDatabase());
             if (action == "purchase")
             {

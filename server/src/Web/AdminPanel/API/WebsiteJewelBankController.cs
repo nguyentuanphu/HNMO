@@ -336,7 +336,6 @@ public sealed class WebsiteJewelBankController(
 
             var isSeparateRealm = resolvedShared.IsSeparateDatabase
                 && (SharedPersistenceResolver.IsSeparateProvider(persistence, resolvedShared)
-                    || SharedAccountStore.Current is not null
                     || HnmoSeasonInstance.UsesSeparateSharedDatabase());
             var sharedStore = (resolvedShared as ISharedAccountStore) ?? SharedAccountStore.Current;
             var nowUtc = DateTime.UtcNow;
