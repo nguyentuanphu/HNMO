@@ -177,6 +177,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatheredMultiSeasonHostKeepsRunningAndCanReSaveWithoutBeingBlocked()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
         try
         {
             var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
@@ -204,6 +207,9 @@ public sealed class SeasonAdmissionServiceTests
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }
@@ -212,6 +218,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatherFlagTamperingOrDeletedSeasonSixAfterSealIsRejected()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [];
         try
         {
             var service = CreateUnlinkedService(dir);
@@ -234,8 +243,11 @@ public sealed class SeasonAdmissionServiceTests
             Assert.That(tamperedPostSeal.GrandfatheredMultiSeason, Is.False);
             Assert.That(service.EvaluateStart(tamperedPostSeal, HnmoSeasonInstance.SeasonNine, new HashSet<string> { "s6" }).Allowed, Is.False);
 
-            // 3. Even tampering a genuine sealed grandfather file by expanding seasons or altering signature clears grandfathering.
+            // 3. Even tampering a genuine sealed grandfather file by expanding seasons clears grandfathering.
             var sealedDir = CreateTempSaveDir();
+            var sealedStoreDir = CreateTempSaveDir();
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealedStoreDir;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
             try
             {
                 var sealedPath = Path.Combine(sealedDir, HostSettingsStore.FileName);
@@ -250,16 +262,20 @@ public sealed class SeasonAdmissionServiceTests
                 File.WriteAllText(sealedPath, jsonNode.ToJsonString());
 
                 var expandedTamper = HostSettingsStore.TryLoad(sealedPath)!;
-                Assert.That(expandedTamper.GrandfatheredMultiSeason, Is.False);
+                Assert.That(expandedTamper.VerifiedGrandfatheredSeasons, Is.EquivalentTo(new[] { "s6", "s9" }));
                 Assert.That(service.EvaluateStart(expandedTamper, HnmoSeasonInstance.Arena, new HashSet<string> { "s6", "s9" }).Allowed, Is.False);
             }
             finally
             {
+                Cleanup(sealedStoreDir);
                 Cleanup(sealedDir);
             }
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }
@@ -268,6 +284,9 @@ public sealed class SeasonAdmissionServiceTests
     public void GrandfatheredHostCanReEnableTemporarilyDisabledGrandfatheredSeason()
     {
         var dir = CreateTempSaveDir();
+        var sealDir = CreateTempSaveDir();
+        GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+        GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine];
         try
         {
             var settingsPath = Path.Combine(dir, HostSettingsStore.FileName);
@@ -301,6 +320,9 @@ public sealed class SeasonAdmissionServiceTests
         }
         finally
         {
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = null;
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = null;
+            Cleanup(sealDir);
             Cleanup(dir);
         }
     }

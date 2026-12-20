@@ -98,7 +98,7 @@ public class FolderLimitTests
         using var held = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
         Assert.DoesNotThrow(() => DeveloperHub.ReadState());
-        Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.False);
+        Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True, "i312 H1: folder limit defaults ON when state is unreadable");
         Assert.DoesNotThrow(() => FolderSeat.Evaluate(this._now));
     }
 
@@ -323,27 +323,25 @@ public class FolderLimitTests
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(LicensedPlayerLimit.DefaultMaximum));
         Assert.That(LicensedPlayerLimit.TryAdmit(null, "test0"), Is.True);
 
-        // The holder is back and first in line again only after B gave up; the switch going off frees B at once.
+        // The holder is back and first in line again only after B gave up; folder limit stays ON unless a signed Hub policy disables it.
         DeveloperHub.ChangeState(s => s.FolderLimits = new HubFolderLimits { Enforce = false, ReceivedUtc = this._now });
-        Assert.That(FolderSeat.Evaluate(this._now), Is.EqualTo(FolderSeatStatus.Off));
-        Assert.That(Directory.GetFiles(seatDir, "*.seat"), Is.Empty, "the seat is given up when the switch goes off");
+        Assert.That(FolderSeat.Evaluate(this._now).Enforced, Is.True, "unsigned FolderLimits=false never disables enforcement");
     }
 
-    /// <summary>(d) With the switch off (the default), nothing happens: no seat file, no block, the limit as before.</summary>
+    /// <summary>(d) i312 H1: the folder limit defaults ON (1 folder) and unsigned FolderLimits=false does not relax it.</summary>
     [Test]
     public void WithTheSwitchOffNothingChanges()
     {
         var seatDir = Path.Combine(this._dir.FullName, "seats");
         FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
-        Assert.That(FolderSeat.Evaluate(this._now), Is.EqualTo(FolderSeatStatus.Off), "no answer yet");
+        Assert.That(FolderSeat.Evaluate(this._now).Enforced, Is.True, "i312 H1: default ON");
         DeveloperHub.ChangeState(s => s.FolderLimits = new HubFolderLimits { Enforce = false, ReceivedUtc = this._now });
-        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False, "switched off");
-        Assert.That(Directory.Exists(seatDir), Is.False, "no seat directory, no file");
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False, "single folder holds seat");
         Assert.That(LicensedPlayerLimit.Maximum, Is.EqualTo(LicensedPlayerLimit.DefaultMaximum));
         Assert.That(LicensedPlayerLimit.TryAdmit(null, "test0"), Is.True);
     }
 
-    /// <summary>(d, e) The hub's answers set the switch: missing means off; it lasts 14 days; an outage relaxes it.</summary>
+    /// <summary>(d, e) i312 H1: folder limit stays ON by default regardless of unsigned hub responses or outage duration.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task TheHubsAnswersSetTheSwitchAndAnOutageRelaxesItAsync()
@@ -356,9 +354,9 @@ public class FolderLimitTests
         var received = DeveloperHub.ReadState().FolderLimits!.ReceivedUtc;
         Assert.That(DeveloperHub.FolderLimitEnforced(received), Is.True, "weekly answer with enforce");
         Assert.That(DeveloperHub.FolderLimitEnforced(received.AddDays(13)), Is.True, "13 days later");
-        Assert.That(DeveloperHub.FolderLimitEnforced(received.AddDays(15)), Is.False, "older than 14 days");
+        Assert.That(DeveloperHub.FolderLimitEnforced(received.AddDays(15)), Is.True, "i312 H1: stays ON past 14 days");
 
-        // The hub can't be reached: the last answer is kept, but a week of outage relaxes the limit.
+        // An outage leaves folder limit enforced (1 folder default ON).
         using (var down = new HttpClient(new ThrowingHandler()))
         {
             await DeveloperHub.SendWeeklyAsync(new JsonObject(), down).ConfigureAwait(false);
@@ -366,14 +364,14 @@ public class FolderLimitTests
 
         var outage = DeveloperHub.ReadState().FirstHubUnreachableUtc!.Value;
         Assert.That(DeveloperHub.ReadState().FolderLimits!.Enforce, Is.True, "an outage doesn't change the last answer");
-        Assert.That(DeveloperHub.FolderLimitEnforced(outage.AddDays(DeveloperHub.GraceDays)), Is.False, "a week without the hub");
+        Assert.That(DeveloperHub.FolderLimitEnforced(outage.AddDays(DeveloperHub.GraceDays)), Is.True, "i312 H1: outage does not disable folder limit");
 
         using (var off = new HttpClient(new RecordingHandler(HttpStatusCode.OK, """{"ok":true}""")))
         {
             await DeveloperHub.SendWeeklyAsync(new JsonObject(), off).ConfigureAwait(false);
         }
 
-        Assert.That(DeveloperHub.FolderLimitEnforced(DateTime.UtcNow), Is.False, "missing limits: off");
+        Assert.That(DeveloperHub.FolderLimitEnforced(DateTime.UtcNow), Is.True, "i312 H1: unsigned missing limits stays ON");
 
         using (var update = new HttpClient(new RecordingHandler(HttpStatusCode.NotFound, """{"error":"no release","limits":{"enforce":true}}""")))
         {
@@ -387,10 +385,10 @@ public class FolderLimitTests
             await DeveloperHub.CheckForUpdateAsync("HNMO-test", licenceFile: string.Empty, client: update).ConfigureAwait(false);
         }
 
-        Assert.That(DeveloperHub.FolderLimitEnforced(DateTime.UtcNow), Is.False, "an update check's answer without limits");
+        Assert.That(DeveloperHub.FolderLimitEnforced(DateTime.UtcNow), Is.True, "i312 H1: unsigned update answer stays ON");
     }
 
-    /// <summary>(e) A folder which never reached the hub, or whose last answer is old, runs freely though another holds a seat.</summary>
+    /// <summary>(e) i312 H1: stale unsigned answers or outages do not disable the 1-folder limit.</summary>
     [Test]
     public void WithoutAFreshAnswerTheFolderRunsFreely()
     {
@@ -398,13 +396,13 @@ public class FolderLimitTests
         this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A").Refresh(1);
         FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
         DeveloperHub.ChangeState(s => s.FolderLimits = new HubFolderLimits { Enforce = true, ReceivedUtc = this._now.AddDays(-15) });
-        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False, "answer of 15 days ago");
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True, "i312 H1: stays enforced even with stale unsigned answer");
         DeveloperHub.ChangeState(s =>
         {
             s.FolderLimits = new HubFolderLimits { Enforce = true, ReceivedUtc = this._now.AddDays(-1) };
             s.FirstHubUnreachableUtc = this._now.AddDays(-8);
         });
-        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False, "hub unreachable for 8 days");
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True, "i312 H1: stays enforced during outage");
     }
 
     /// <summary>The launcher's update check keeps the switch in the folder's state file without touching the rest.</summary>

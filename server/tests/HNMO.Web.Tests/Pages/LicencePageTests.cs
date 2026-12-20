@@ -6,15 +6,26 @@ namespace HNMO.Web.Tests.Pages;
 
 using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Bunit;
 using HNMO.GameLogic;
+using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.AdminAuth;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using Org.BouncyCastle.Crypto.Generators;
+using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Crypto.Signers;
+using Org.BouncyCastle.OpenSsl;
+using Org.BouncyCastle.Security;
+using Org.BouncyCastle.X509;
 
 /// <summary>
 /// The Server plan page (owner, 2026-11-28; renamed from "Licence" on 2026-12-06): no shop when the hub is off; the
@@ -46,6 +57,7 @@ public sealed class LicencePageTests
     private Mock<IHostSettingsService> _settingsMock = null!;
     private string? _oldHub;
     private string? _oldState;
+    private string _oldMachineId = string.Empty;
     private DirectoryInfo _dir = null!;
     private CultureInfo _oldCulture = null!;
     private BunitContext _context = null!;
@@ -56,10 +68,12 @@ public sealed class LicencePageTests
     {
         this._oldHub = Environment.GetEnvironmentVariable("HNMO_DEVELOPER_HUB");
         this._oldState = DeveloperHub.StateFile;
+        this._oldMachineId = DeveloperHub.MachineId;
         this._oldCulture = CultureInfo.CurrentUICulture;
         this._dir = Directory.CreateTempSubdirectory();
         DeveloperHub.ResetShopCache();
         DeveloperHub.StateFile = Path.Combine(this._dir.FullName, "developer-hub.json");
+        DeveloperHub.MachineId = "mach-licence-page-tests";
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         var settings = this._settingsMock = new Mock<IHostSettingsService>();
@@ -82,6 +96,8 @@ public sealed class LicencePageTests
         await this._context.DisposeAsync().ConfigureAwait(false);
         Environment.SetEnvironmentVariable("HNMO_DEVELOPER_HUB", this._oldHub);
         DeveloperHub.StateFile = this._oldState;
+        DeveloperHub.MachineId = this._oldMachineId;
+        DeveloperHub.ResetMemoryState();
         DeveloperHub.ResetShopCache();
         CultureInfo.CurrentUICulture = this._oldCulture;
         this._dir.Delete(recursive: true);
@@ -320,6 +336,97 @@ public sealed class LicencePageTests
         });
     }
 
+    private static void ApplySignedFeaturePolicy(
+        bool enforceFeatureGates,
+        IReadOnlyList<string>? globalDisable = null,
+        IReadOnlyList<string>? disabledFeatures = null,
+        IReadOnlyList<string>? enabledFeatures = null,
+        long revision = 1)
+    {
+        var gen = new Ed25519KeyPairGenerator();
+        gen.Init(new Ed25519KeyGenerationParameters(new SecureRandom()));
+        var kp = gen.GenerateKeyPair();
+        using var sw = new StringWriter();
+        var pw = new PemWriter(sw);
+        pw.WriteObject(SubjectPublicKeyInfoFactory.CreateSubjectPublicKeyInfo(kp.Public));
+        pw.Writer.Flush();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(Encoding.UTF8.GetBytes(sw.ToString()));
+
+        var now = DateTimeOffset.UtcNow;
+        var globalList = globalDisable ?? [];
+        var disabledList = disabledFeatures ?? [];
+        var enabledList = enabledFeatures ?? [];
+        var payloadObj = new
+        {
+            version = 1,
+            machine = DeveloperHub.MachineId,
+            enforceFeatureGates,
+            globalDisable = globalList,
+            enabledFeatures = enabledList,
+            disabledFeatures = disabledList,
+            revision,
+            issuedAt = now.AddMinutes(-1).ToString("O"),
+            expiresAt = now.AddDays(13).ToString("O"),
+        };
+
+        var payloadBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payloadObj));
+        var domainPrefix = FeaturePolicyVerifier.FeaturePolicyDomainPrefix;
+        var signingInput = new byte[domainPrefix.Length + payloadBytes.Length];
+        domainPrefix.CopyTo(signingInput);
+        payloadBytes.CopyTo(signingInput.AsSpan(domainPrefix.Length));
+
+        var signer = new Ed25519Signer();
+        signer.Init(true, (Ed25519PrivateKeyParameters)kp.Private);
+        signer.BlockUpdate(signingInput, 0, signingInput.Length);
+        var envelopeJson = JsonSerializer.Serialize(new
+        {
+            version = 1,
+            machine = DeveloperHub.MachineId,
+            enforceFeatureGates,
+            globalDisable = globalList,
+            enabledFeatures = enabledList,
+            disabledFeatures = disabledList,
+            revision,
+            issuedAt = now.AddMinutes(-1).ToString("O"),
+            expiresAt = now.AddDays(13).ToString("O"),
+            payload = Convert.ToBase64String(payloadBytes),
+            signature = Convert.ToBase64String(signer.GenerateSignature()),
+        });
+
+        var policyNode = JsonNode.Parse(envelopeJson)!.AsObject();
+        DeveloperHub.ChangeState(s =>
+        {
+            s.FeaturePolicy = policyNode;
+            s.FeaturePolicyRevision = revision;
+            s.FeaturePolicyIssuedAtUtc = now.AddMinutes(-1).ToString("O");
+            s.LastVerifiedGlobalDisable = [.. globalList];
+            s.LastVerifiedDisabledFeatures = [.. disabledList];
+        });
+    }
+
+    private static EffectiveFeaturePolicyState MakeVerifiedPolicyState(
+        bool enforceFeatureGates,
+        IReadOnlyList<string>? globalDisable = null,
+        IReadOnlyList<string>? disabledFeatures = null,
+        IReadOnlyList<string>? enabledFeatures = null)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return SignedFeaturePolicyEvaluator.ToEffectiveState(new FeaturePolicyValidationResult(
+            FeaturePolicyStatus.Valid,
+            true,
+            "ok",
+            new FeaturePolicyClaims(
+                1,
+                DeveloperHub.MachineId,
+                enforceFeatureGates,
+                globalDisable ?? [],
+                enabledFeatures ?? [],
+                disabledFeatures ?? [],
+                1,
+                now.AddMinutes(-1),
+                now.AddDays(14))));
+    }
+
     /// <summary>When <c>enforceFeatureGates</c> is off (default), all features stay unlocked, linked add-ons stay hidden, Hub kill-switches hide add-ons, and host-side overrides are pause-only.</summary>
     [Test]
     public async Task FeatureGatesDefaultOffHidesFeatureAddOnsAndRespectsHubPolicyAsync()
@@ -347,7 +454,7 @@ public sealed class LicencePageTests
             AssertNoOldWords(page.Find("#server-plan-feature-switches").OuterHtml, "en", "feature gates default off");
 
             const string gatedOnWithKillCatalogue = """
-                {"enforceFeatureGates":true,"globalDisable":["directory"],"packages":[
+                {"packages":[
                   {"id":"standard-year","kind":"plan","name":{"en":"Standard"},"description":{"en":"Plan"},"maxPlayers":200,"seasons":["s6"],"billing":"year","durationDays":365,"prices":{"vnd":4990000},"order":1},
                   {"id":"players-100","kind":"addon","addon":"players","name":{"en":"+100 players"},"description":{"en":"More players"},"addPlayers":100,"billing":"once","prices":{"vnd":990000},"order":2},
                   {"id":"addon-payments-vip","kind":"addon","addon":"feature","featureKey":"payments-vip","name":{"en":"VIP Unlock"},"description":{"en":"VIP gate"},"billing":"once","prices":{"vnd":500000},"order":3},
@@ -356,6 +463,7 @@ public sealed class LicencePageTests
                 """;
             DeveloperHub.ResetShopCache();
             this.UseHubWithCachedPackages(gatedOnWithKillCatalogue);
+            ApplySignedFeaturePolicy(enforceFeatureGates: true, globalDisable: ["directory"]);
             var gatedPage = this._context.Render<Licence>();
             gatedPage.WaitForAssertion(() => Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-payments-vip']"), Has.Count.EqualTo(1)));
             Assert.That(gatedPage.FindAll("#licence-addons [data-package='addon-directory']"), Is.Empty, "globally killed feature add-on must stay hidden");
@@ -415,12 +523,19 @@ public sealed class LicencePageTests
             """;
 
         var offSnap = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":false,"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: false));
         Assert.That(offSnap.ShouldShowAddon(packPkg), Is.False, "gates OFF must hide features[] add-on");
         Assert.That(offSnap.ShouldShowAddon(emptyPkg), Is.False);
 
-        var onSnap = HubFeaturePolicyAdapter.Read(
+        var unsignedOnSnap = HubFeaturePolicyAdapter.Read(
             $$"""{"enforceFeatureGates":true,"packages":{{basePackages}}}""");
+        Assert.That(unsignedOnSnap.EnforceFeatureGates, Is.False, "unsigned packagesJson must not enable gates");
+        Assert.That(unsignedOnSnap.ShouldShowAddon(packPkg), Is.False);
+
+        var onSnap = HubFeaturePolicyAdapter.Read(
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true));
         Assert.That(onSnap.ShouldShowAddon(packPkg), Is.True, "gates ON with no killed features should show features[] add-on");
         Assert.That(onSnap.AddOnFeatureKeyLists["addon-pack"], Is.EqualTo(new[] { "scale-bots", "ultimate-autoplay:boss-focus" }));
         Assert.That(onSnap.ShouldShowAddon(emptyPkg), Is.False, "addon:'feature' with empty features[] must stay hidden");
@@ -429,19 +544,23 @@ public sealed class LicencePageTests
         Assert.That(onSnap.ShouldShowAddon(legacySuffixPkg), Is.True);
 
         var globalParentKilled = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, globalDisable: ["ultimate-autoplay"]));
         Assert.That(globalParentKilled.ShouldShowAddon(packPkg), Is.False, "parent in globalDisable must hide sub-feature");
 
         var globalSubKilled = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"globalDisable":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, globalDisable: ["ultimate-autoplay:boss-alerts"]));
         Assert.That(globalSubKilled.ShouldShowAddon(packPkg), Is.False, "exact sub-feature in globalDisable must hide add-on");
 
         var hostDisabledFirst = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"disabledFeatures":["scale-bots"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, disabledFeatures: ["scale-bots"]));
         Assert.That(hostDisabledFirst.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on first entry must hide add-on");
 
         var hostDisabledSub = HubFeaturePolicyAdapter.Read(
-            $$"""{"enforceFeatureGates":true,"disabledFeatures":["ultimate-autoplay:boss-alerts"],"packages":{{basePackages}}}""");
+            $$"""{"packages":{{basePackages}}}""",
+            MakeVerifiedPolicyState(enforceFeatureGates: true, disabledFeatures: ["ultimate-autoplay:boss-alerts"]));
         Assert.That(hostDisabledSub.ShouldShowAddon(packPkg), Is.False, "host disabledFeatures on sub-feature must hide add-on");
     }
 
@@ -463,6 +582,7 @@ public sealed class LicencePageTests
             """;
 
         this.UseHubWithCachedPackages(catalogueJson);
+        ApplySignedFeaturePolicy(enforceFeatureGates: true, disabledFeatures: ["ultimate-autoplay:boss-alerts"]);
         this._settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>())).Returns(new LicenseStatusInfo(100, "Licensed.", "1234567890abcdef", "license.hnmo", true, true, "Host"));
 
         var page = this._context.Render<Licence>();

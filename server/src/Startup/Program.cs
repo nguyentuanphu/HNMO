@@ -837,6 +837,13 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         var addAdminPanel = this.IsAdminPanelEnabled(args);
         await new ConfigFileDatabaseConnectionStringProvider().InitializeAsync(default).ConfigureAwait(false);
+        if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } pre108Conn)
+        {
+            Pre108RealmDatabaseProbe.Register(pre108Conn);
+            var pre108SaveDir = Path.GetDirectoryName(Path.GetFullPath(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))) ?? AppContext.BaseDirectory;
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(pre108SaveDir);
+        }
+
         if (!args.Contains("-demo"))
         {
             // Without the launcher's value (a host's own PostgreSQL), read the connection limit before anything connects,
