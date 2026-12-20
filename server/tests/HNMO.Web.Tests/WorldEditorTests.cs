@@ -257,5 +257,28 @@ public class WorldEditorTests
         var s9CasRead = await s9Editor.TryReadDataBytesAsync("World1/cas_tile.bmd", CancellationToken.None);
         Assert.That(s9CasRead, Is.Not.Null);
         Assert.That(s9CasRead!.Value.Bytes, Is.EqualTo(sharedRaw));
+
+        // 4. Single-host layout: Data/packs/s9 resolves external CAS blobs from parent Data/packs.
+        var singleHostS9PacksDir = Path.Combine(basePacksDir, "s9");
+        Directory.CreateDirectory(singleHostS9PacksDir);
+        File.Copy(Path.Combine(s9PacksDir, "world1.hpk"), Path.Combine(singleHostS9PacksDir, "world1.hpk"));
+        using var singleHostEditor = new WorldEditorDataService(singleHostS9PacksDir, Path.Combine(this._tempRoot, "emptyWebSingleHostS9"));
+        var singleHostCasRead = await singleHostEditor.TryReadDataBytesAsync("World1/cas_tile.bmd", CancellationToken.None);
+        Assert.That(singleHostCasRead, Is.Not.Null);
+        Assert.That(singleHostCasRead!.Value.Bytes, Is.EqualTo(sharedRaw));
+
+        // 5. Data/s9 when Data/packs exists but Data/packs/s9 does not yet exist must target Data/packs/s9, never overwrite base Data/packs.
+        var baseWorld1Bytes = "BASE_S6_WORLD1_PACK"u8.ToArray();
+        var baseWorld1Pack = Path.Combine(basePacksDir, "world1.hpk");
+        File.WriteAllBytes(baseWorld1Pack, baseWorld1Bytes);
+        Directory.Delete(singleHostS9PacksDir, recursive: true);
+        var s9LooseDir = Path.Combine(this._tempRoot, "Data", "s9");
+        Directory.CreateDirectory(Path.Combine(s9LooseDir, "World1"));
+        File.WriteAllBytes(Path.Combine(s9LooseDir, "World1", "TerrainHeight.OZB"), new byte[64]);
+        using var s9LooseEditor = new WorldEditorDataService(s9LooseDir, Path.Combine(this._tempRoot, "emptyWebS9Loose"));
+        var (rebuiltS9Pack, rebuiltS9Count) = s9LooseEditor.RebuildWorldPack(0);
+        Assert.That(Path.GetFullPath(rebuiltS9Pack), Is.EqualTo(Path.GetFullPath(Path.Combine(singleHostS9PacksDir, "world1.hpk"))));
+        Assert.That(rebuiltS9Count, Is.EqualTo(1));
+        Assert.That(File.ReadAllBytes(baseWorld1Pack), Is.EqualTo(baseWorld1Bytes));
     }
 }

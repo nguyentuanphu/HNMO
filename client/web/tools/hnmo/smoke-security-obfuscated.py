@@ -930,7 +930,7 @@ def run_smoke(args: argparse.Namespace) -> None:
         save_dir = pkg_dir / "save"
         save_dir.mkdir(parents=True, exist_ok=True)
         (pkg_dir / "Data").mkdir(parents=True, exist_ok=True)
-        (pkg_dir / "Data_S9").mkdir(parents=True, exist_ok=True)
+        (pkg_dir / "Data" / "packs" / "s9").mkdir(parents=True, exist_ok=True)
 
         with timed_phase(timings, "integrity-build"):
             keys_dir = tmp_root / "keys"

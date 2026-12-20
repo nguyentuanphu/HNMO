@@ -42,6 +42,8 @@ internal sealed class GameFiles : IDisposable
     private readonly string _root;
     private readonly ILogger? _logger;
     private readonly DataPackArchive? _packs;
+    private readonly bool _enumerateLoose;
+    private readonly bool _allowLooseFallback;
     private readonly ConcurrentDictionary<string, Dictionary<string, string>?> _directories = new();
 
     // The web game asks for files that are often not there on purpose: an interface document in the theme's folder
@@ -56,10 +58,36 @@ internal sealed class GameFiles : IDisposable
     internal DataPackArchive? Packs => this._packs;
 
     public GameFiles(string root, ILogger? logger = null, GameFiles? baseFiles = null)
+        : this(root, Path.Combine(Path.GetFullPath(root), "packs"), logger, baseFiles, enumerateLoose: true, allowLooseFallback: false)
+    {
+    }
+
+    private GameFiles(
+        string root,
+        string packsDirectory,
+        ILogger? logger,
+        GameFiles? baseFiles,
+        bool enumerateLoose,
+        bool allowLooseFallback)
     {
         this._root = Path.GetFullPath(root);
         this._logger = logger;
-        this._packs = DataPackArchive.TryLoad(Path.Combine(this._root, "packs"), baseFiles?._packs);
+        this._packs = DataPackArchive.TryLoad(packsDirectory, baseFiles?._packs);
+        this._enumerateLoose = enumerateLoose;
+        this._allowLooseFallback = allowLooseFallback;
+    }
+
+    /// <summary>Loads packed assets directly from <paramref name="packsPath"/> (for example <c>Data/packs/s9</c>), optionally falling back to <paramref name="looseRoot"/> (for example <c>Data/s9</c>) for migrated custom loose files.</summary>
+    public static GameFiles FromPacksDirectory(
+        string packsPath,
+        ILogger? logger = null,
+        GameFiles? baseFiles = null,
+        string? looseRoot = null)
+    {
+        var fullPacksPath = Path.GetFullPath(packsPath);
+        var hasLooseRoot = !string.IsNullOrWhiteSpace(looseRoot);
+        var root = hasLooseRoot ? Path.GetFullPath(looseRoot!) : fullPacksPath;
+        return new GameFiles(root, fullPacksPath, logger, baseFiles, enumerateLoose: hasLooseRoot, allowLooseFallback: hasLooseRoot);
     }
 
     public string Root => this._root;
@@ -116,7 +144,10 @@ internal sealed class GameFiles : IDisposable
                 return true;
             }
 
-            return false;
+            if (!this._allowLooseFallback)
+            {
+                return false;
+            }
         }
 
         var file = this.Resolve(relativePath);
@@ -464,8 +495,11 @@ internal sealed class GameFiles : IDisposable
                 return true;
             }
 
-            size = 0;
-            return false;
+            if (!this._allowLooseFallback)
+            {
+                size = 0;
+                return false;
+            }
         }
 
         var file = this.Resolve(relativePath);
@@ -546,14 +580,14 @@ internal sealed class GameFiles : IDisposable
 
     public IReadOnlyList<string> ListRelativePaths()
     {
-        if (!Directory.Exists(this._root))
+        IEnumerable<string> paths = Array.Empty<string>();
+        if (this._enumerateLoose && Directory.Exists(this._root))
         {
-            return Array.Empty<string>();
+            paths = Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories)
+                .Select(p => Path.GetRelativePath(this._root, p).Replace('\\', '/').ToLowerInvariant())
+                .Where(p => !p.StartsWith("packs/", StringComparison.Ordinal) && !p.StartsWith("s9/", StringComparison.Ordinal));
         }
 
-        var paths = Directory.EnumerateFiles(this._root, "*", SearchOption.AllDirectories)
-            .Select(p => Path.GetRelativePath(this._root, p).Replace('\\', '/').ToLowerInvariant())
-            .Where(p => !p.StartsWith("packs/", StringComparison.Ordinal));
         if (this._packs is not null)
         {
             paths = paths.Concat(this._packs.EntryPaths);

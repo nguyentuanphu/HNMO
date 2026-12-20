@@ -1051,8 +1051,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (
                 false,
                 "s9DataMissing",
-                "The Season 9 data pack (Data_S9) is missing from this build.",
-                "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+                "The Season 9 data pack (Data/packs/s9) is missing from this build.",
+                "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonSix && !s6Enabled)
@@ -5821,11 +5821,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (secondary.Season == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
         {
-            var err = "Season 9 data pack (Data_S9) is not installed in this folder; Season 9 cannot start.";
+            var err = "Season 9 data pack (Data/packs/s9) is not installed in this folder; Season 9 cannot start.";
             secondary.DownReason = "missing-data";
             secondary.LastError = err;
             logger.LogWarning("{Message}", err);
-            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data_S9) trong bản cài đặt này.");
+            return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "s9DataMissing", err, "Thiếu gói dữ liệu Season 9 (Data/packs/s9) trong bản cài đặt này.");
         }
 
         var port = secondary.ConnectPort();

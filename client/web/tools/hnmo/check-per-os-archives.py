@@ -101,6 +101,9 @@ def _check_pg_trim(raw_name: str, norm: str, source: str, bad: list[str]) -> boo
     return False
 
 
+FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
+
+
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
     norm = raw_name.replace("\\", "/").lstrip("./").lower()
     if not norm or norm.endswith("/"):
@@ -111,6 +114,10 @@ def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None
             norm = norm[len(prefix):]
     if norm.startswith("hnmo/"):
         norm = norm[len("hnmo/"):]
+
+    if norm.startswith(FORBIDDEN_LEGACY_DATA_S9):
+        bad.append(f"{source}: {raw_name} (forbidden legacy {FORBIDDEN_LEGACY_DATA_S9} directory; use Data/packs/s9/)")
+        return
 
     for rule in FORBIDDEN_BY_TARGET[target]:
         if rule.startswith("."):

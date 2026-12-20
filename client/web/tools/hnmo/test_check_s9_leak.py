@@ -129,11 +129,16 @@ class GuardTests(unittest.TestCase):
     def test_rules(self):
         self.assertTrue(guard.is_forbidden_relpath("Data/Interface/x.OZD"))
         self.assertTrue(guard.is_forbidden_relpath("a/b.gfx"))
-        # Season 9 files belong in the Season 9 data folder (repository and package): never a leak there.
-        self.assertFalse(guard.is_forbidden_relpath("Data_S9/Interface/x.OZD"))
-        self.assertFalse(guard.is_forbidden_relpath("client/src/bin/Data_S9/Interface/GFx/MainFrame.gfx"))
-        self.assertFalse(guard.is_forbidden_relpath("HNMO/data_s9/Interface/RmlUi/themes/s9/mainframe.png"))
-        # A folder that only starts like it is not the Season 9 data folder.
+        # Season 9 files belong in Data/packs/s9 (or Data/s9 for custom loose files): never a leak there.
+        self.assertFalse(guard.is_forbidden_relpath("Data/packs/s9/world92.hpk"))
+        self.assertFalse(guard.is_forbidden_relpath("HNMO/Data/packs/s9/Interface/GFx/MainFrame.gfx"))
+        self.assertFalse(guard.is_forbidden_relpath("HNMO/data/s9/Interface/x.OZD"))
+        self.assertFalse(guard.is_forbidden_relpath("HNMO/data/s9/Interface/RmlUi/themes/s9/mainframe.png"))
+        # Legacy Data_S9 and look-alike folder names are not exempted.
+        self.assertTrue(guard.is_forbidden_relpath("Data_S9/Interface/x.OZD"))
+        self.assertTrue(guard.is_forbidden_relpath("HNMO/data_s9/Interface/RmlUi/themes/s9/mainframe.png"))
+        self.assertTrue(guard.is_forbidden_relpath("Data/packs/s9x/a.ozd"))
+        self.assertTrue(guard.is_forbidden_relpath("Data/s9x/a.ozd"))
         self.assertTrue(guard.is_forbidden_relpath("Data/Data_S9x/a.ozd"))
         self.assertTrue(guard.is_forbidden_relpath("HNMO/save/s9_cache/abc/manifest.json"))
         self.assertTrue(guard.is_forbidden_relpath("s9_cache/abc/x.png"))
@@ -163,14 +168,30 @@ class GuardTests(unittest.TestCase):
 
     def test_season9_data_folder_passes(self):
         pkg = self.clean_package()
-        self.write(f"HNMO/Data_S9/{LEAK}")
-        self.write("HNMO/Data_S9/Interface/GFx/MainFrame.gfx")
+        (pkg / "Data/packs/s9/interface.hpk").parent.mkdir(parents=True, exist_ok=True)
+        (pkg / "Data/packs/s9/interface.hpk").write_bytes(hpk2_bytes([LEAK, "Interface/GFx/MainFrame.gfx"]))
+        self.write(f"HNMO/Data/s9/{LEAK}")
         self.assertEqual(self.run_guard(pkg), 0)
-        zipped = self.write("HNMO.zip", zip_bytes({f"HNMO/Data_S9/{LEAK}": b"x", f"HNMO/Data/{CLEAN[0]}": b"x"}))
+        zipped = self.write(
+            "HNMO.zip",
+            zip_bytes({
+                "HNMO/Data/packs/s9/interface.hpk": hpk2_bytes([LEAK, "Interface/GFx/MainFrame.gfx"]),
+                f"HNMO/Data/s9/{LEAK}": b"x",
+                f"HNMO/Data/{CLEAN[0]}": b"x",
+            }),
+        )
         self.assertEqual(self.run_guard(zipped), 0)
-        # The Season 9 folder given on its own (the repository's client/src/bin/Data_S9) passes too.
-        self.assertEqual(self.run_guard(pkg / "Data_S9"), 0)
-        # The same file in the Season 6.3 Data folder next to it is still a leak, given whole or on its own.
+        # The Data/packs, Data/packs/s9 and Data/s9 folders given on their own pass too.
+        self.assertEqual(self.run_guard(pkg / "Data/packs"), 0)
+        self.assertEqual(self.run_guard(pkg / "Data/packs/s9"), 0)
+        self.assertEqual(self.run_guard(pkg / "Data/s9"), 0)
+        # Legacy Data_S9 and S9-only assets in base Data/packs/ are still rejected as leaks.
+        legacy_zip = self.write("legacy.zip", zip_bytes({f"HNMO/Data_S9/{LEAK}": b"x"}))
+        self.assertEqual(self.run_guard(legacy_zip), 1)
+        (pkg / "Data/packs/leak.hpk").write_bytes(hpk2_bytes(CLEAN + [LEAK]))
+        self.assertEqual(self.run_guard(pkg), 1)
+        self.assertEqual(self.run_guard(pkg / "Data/packs"), 1)
+        (pkg / "Data/packs/leak.hpk").unlink()
         self.write(f"HNMO/Data/{LEAK}")
         self.assertEqual(self.run_guard(pkg), 1)
         self.assertEqual(self.run_guard(pkg / "Data"), 1)
@@ -227,13 +248,13 @@ class GuardTests(unittest.TestCase):
 
     def test_reject_editor_files_flag_catches_psd_and_attbak(self):
         pkg = self.clean_package()
-        (pkg / "Data_S9/packs/world7.hpk").parent.mkdir(parents=True, exist_ok=True)
-        (pkg / "Data_S9/packs/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.attbak"]))
-        # Default S9-only check ignores Data_S9 editor files; --reject-editor-files catches them.
+        (pkg / "Data/packs/s9/world7.hpk").parent.mkdir(parents=True, exist_ok=True)
+        (pkg / "Data/packs/s9/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.attbak"]))
+        # Default S9-only check ignores Data/packs/s9 editor files; --reject-editor-files catches them.
         self.assertEqual(self.run_guard(pkg), 0)
         self.assertEqual(self.run_guard(pkg, extra_args=("--reject-editor-files",)), 1)
-        (pkg / "Data_S9/packs/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.map"]))
-        self.write("HNMO/Data_S9/Object7/au_02.psd")
+        (pkg / "Data/packs/s9/world7.hpk").write_bytes(hpk2_bytes(["World7/EncTerrain7.map"]))
+        self.write("HNMO/Data/s9/Object7/au_02.psd")
         self.assertEqual(self.run_guard(pkg, extra_args=("--reject-editor-files",)), 1)
 
     # --- fail closed ---------------------------------------------------------------------------------------

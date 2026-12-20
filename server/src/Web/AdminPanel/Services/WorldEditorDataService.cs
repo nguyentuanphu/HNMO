@@ -206,12 +206,7 @@ public sealed class WorldEditorDataService : IDisposable
 
         if (!string.IsNullOrWhiteSpace(serverDir))
         {
-            var packsDir = Path.Combine(serverDir, "packs");
-            if (!Directory.Exists(packsDir))
-            {
-                packsDir = Path.GetFullPath(Path.Combine(serverDir, "..", "packs"));
-            }
-
+            var packsDir = ResolvePacksDir(serverDir);
             if (Directory.Exists(packsDir) && this.TryReadFromPacksCached(packsDir, string.Join('/', parts)) is { } packed)
             {
                 return packed;
@@ -311,15 +306,7 @@ public sealed class WorldEditorDataService : IDisposable
                 ? webDir
                 : throw new InvalidOperationException("No data directory is configured.");
 
-        var packsDir = Path.Combine(packRoot, "packs");
-        if (!Directory.Exists(packsDir))
-        {
-            var siblingPacks = Path.GetFullPath(Path.Combine(packRoot, "..", "packs"));
-            if (Directory.Exists(siblingPacks))
-            {
-                packsDir = siblingPacks;
-            }
-        }
+        var packsDir = ResolvePacksDir(packRoot);
 
         Directory.CreateDirectory(packsDir);
         this.InvalidatePackCache(packsDir);
@@ -513,17 +500,58 @@ public sealed class WorldEditorDataService : IDisposable
         return sb.ToString();
     }
 
+    private static string ResolvePacksDir(string dataDir)
+    {
+        var normalized = Path.GetFullPath(dataDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parent = Path.GetDirectoryName(normalized);
+        if (parent is not null && string.Equals(Path.GetFileName(parent), "packs", StringComparison.OrdinalIgnoreCase))
+        {
+            return normalized;
+        }
+
+        var childPacks = Path.Combine(normalized, "packs");
+        if (Directory.Exists(childPacks))
+        {
+            return childPacks;
+        }
+
+        if (string.Equals(Path.GetFileName(normalized), "s9", StringComparison.OrdinalIgnoreCase))
+        {
+            var s9OverlayPacks = Path.GetFullPath(Path.Combine(normalized, "..", "packs", "s9"));
+            if (Directory.Exists(s9OverlayPacks) || Directory.Exists(Path.Combine(normalized, "..", "packs")))
+            {
+                return s9OverlayPacks;
+            }
+        }
+
+        var siblingPacks = Path.GetFullPath(Path.Combine(normalized, "..", "packs"));
+        return Directory.Exists(siblingPacks) ? siblingPacks : childPacks;
+    }
+
     private static string? TryGetSiblingDataPacksDir(string fullPacksDir)
     {
-        var dataFolder = Path.GetDirectoryName(fullPacksDir);
-        var rootFolder = dataFolder is not null ? Path.GetDirectoryName(dataFolder) : null;
+        var normalized = fullPacksDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var parentDir = Path.GetDirectoryName(normalized);
+        if (parentDir is null)
+        {
+            return null;
+        }
+
+        if (string.Equals(Path.GetFileName(parentDir), "packs", StringComparison.OrdinalIgnoreCase))
+        {
+            // Single-host layout: Data/packs/s9 -> parent Data/packs.
+            return string.Equals(parentDir, normalized, StringComparison.OrdinalIgnoreCase) ? null : parentDir;
+        }
+
+        // Legacy standalone layout: Data_S9/packs -> ../Data/packs.
+        var rootFolder = Path.GetDirectoryName(parentDir);
         if (rootFolder is null)
         {
             return null;
         }
 
         var sibling = Path.GetFullPath(Path.Combine(rootFolder, "Data", "packs"));
-        return string.Equals(sibling, fullPacksDir, StringComparison.OrdinalIgnoreCase) ? null : sibling;
+        return string.Equals(sibling, normalized, StringComparison.OrdinalIgnoreCase) ? null : sibling;
     }
 
     private static CachedPackSet BuildCachedPackSet(string fullPacksDir, string signature)

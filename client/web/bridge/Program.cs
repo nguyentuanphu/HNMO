@@ -522,20 +522,21 @@ if (!isToolCommand)
 var contentRoot = app.Environment.ContentRootPath;
 var webRoot = Path.GetFullPath(Path.Combine(contentRoot, (HasArg("--HNMO:WebRoot") ? app.Configuration["HNMO:WebRoot"] : hostSettings?.WebRoot) ?? app.Configuration["HNMO:WebRoot"] ?? "../public"));
 var dataPath = Path.Combine(contentRoot, (HasArg("--HNMO:DataPath") ? app.Configuration["HNMO:DataPath"] : hostSettings?.DataPath) ?? app.Configuration["HNMO:DataPath"] ?? "../../src/bin/Data");
+var fullDataPath = Path.GetFullPath(dataPath);
 var configuredS9Data = app.Configuration["HNMO:S9DataPath"];
-var siblingS9Data = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(dataPath)) ?? contentRoot, "Data_S9");
-var s9DataPath = !string.IsNullOrWhiteSpace(configuredS9Data)
-    ? Path.Combine(contentRoot, configuredS9Data)
-    : siblingS9Data;
+if (!isToolCommand
+    && string.IsNullOrWhiteSpace(configuredS9Data)
+    && string.Equals(fullDataPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Path.Combine(hnmoFolder, "Data"), StringComparison.OrdinalIgnoreCase))
+{
+    DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
+}
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
-// the Season 9 pack first and the base game for whatever the pack doesn't have. The web game asks under
-// the root of the world the player picked, so a Season 9 pack never changes what a Season 6 world shows.
-var gameFiles = new GameFiles(dataPath, app.Logger);
+// the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first and the base game
+// for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
+// Season 9 pack never changes what a Season 6 world shows.
+var gameFiles = new GameFiles(fullDataPath, app.Logger);
 app.Lifetime.ApplicationStopping.Register(gameFiles.Dispose);
-var s9Root = Path.GetFullPath(s9DataPath);
-var s9Files = !string.Equals(s9Root, gameFiles.Root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(s9Root)
-    ? new GameFiles(s9Root, app.Logger, gameFiles)
-    : null;
+var s9Files = DataLayoutMigration.OpenSeasonNineFiles(fullDataPath, configuredS9Data, contentRoot, gameFiles, app.Logger);
 launcherOptions.SeasonNineDataAvailable = s9Files is not null;
 if (s9Files is not null)
 {
