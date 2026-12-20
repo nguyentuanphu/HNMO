@@ -669,3 +669,12 @@ test('ItemWindows reserves secondary width only for open docked windows and Pers
   const personalShopSrc = fs.readFileSync(path.join(webRoot, 'src/ui/personalShop.ts'), 'utf8');
   assert.match(personalShopSrc, /closeGeneration\s*!==\s*itemWindows\.closeGeneration/);
 });
+
+test('Modern HUD panel-fit CSS clips .item-view horizontal overhang on tablets (e.g. 1024x768) without media-width cutoff', () => {
+  const rmlSrc = fs.readFileSync(path.join(webRoot, 'src/ui/rml.ts'), 'utf8');
+  assert.doesNotMatch(rmlSrc, /\(max-height:\s*520px\)\s*,\s*\(max-width:\s*820px\)\s*\{\s*\.rml-body\.hnmo-modern-hud/);
+  const modernRuleIdx = rmlSrc.indexOf('.rml-body.hnmo-modern-hud:not(.stage):not(.hud-board) #panel');
+  assert.ok(modernRuleIdx >= 0, 'expected unscoped .hnmo-modern-hud panel-fit rule in rml.ts');
+  const ruleBlock = rmlSrc.slice(modernRuleIdx, rmlSrc.indexOf('}', modernRuleIdx));
+  assert.ok(ruleBlock.includes('overflow-x: hidden;'), 'expected overflow-x: hidden in .hnmo-modern-hud panel-fit rule');
+});
