@@ -89,6 +89,7 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     expired: 'Hết hạn (nếu đã chuyển, chủ server vẫn cộng được)',
     historyHead: 'Lệnh nạp của tôi trên thiết bị này',
     storeModeOff: 'Không mở nạp coin bên trong ứng dụng cửa hàng này.',
+    betaNotice: 'Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi giao dịch tiền thật; chủ máy chủ tự chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định.',
   },
   en: {
     storeModeOff: 'Coin top-up is unavailable inside this store app.',
@@ -106,6 +107,7 @@ const TEXT: Record<'vi' | 'en', Record<string, string>> = {
     minimum: 'Minimum',
     milestonesHead: 'Top-up milestone rewards',
     milestonesNote: 'Claimed once per step when cumulative confirmed top-ups pass each threshold (open U in the game or the account page).',
+    betaNotice: 'Payments are in beta. Please test before using real money; the server host is responsible for all transactions, refunds, and compliance.',
   },
 };
 
