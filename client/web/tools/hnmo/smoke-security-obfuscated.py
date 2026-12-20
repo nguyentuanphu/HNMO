@@ -1471,7 +1471,7 @@ def run_smoke(args: argparse.Namespace) -> None:
             apply_res = run_cmd(
                 runner_cmd + ["--apply-update", str(plan_file)],
                 cwd=runner_dir,
-                env={"HNMO_UPDATE_START_MINUTES": "2"},
+                env={"HNMO_UPDATE_START_MINUTES": "2", "HNMO_DEVELOPER_HUB": "off"},
                 capture=True,
                 check=False,
             )

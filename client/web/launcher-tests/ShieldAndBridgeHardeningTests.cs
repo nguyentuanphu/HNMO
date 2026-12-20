@@ -382,6 +382,7 @@ public class ShieldAndBridgeHardeningTests
                 CreateNoWindow = true,
             };
             psi.Environment["HNMO_UPDATE_START_SECONDS"] = "1";
+            psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
             using var proc = Process.Start(psi)!;
             await proc.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(30));
 

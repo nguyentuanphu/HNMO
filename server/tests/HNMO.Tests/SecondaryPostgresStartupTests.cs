@@ -449,6 +449,7 @@ internal sealed class SecondaryPostgresStartupTests
         psi.Environment["HNMO_SHUTDOWN_TOKEN"] = shutdownToken;
         psi.Environment["DB_HOST"] = builder.Host ?? "127.0.0.1";
         psi.Environment["DB_ADMIN_PW"] = builder.Password ?? TestPassword;
+        psi.Environment["HNMO_DEVELOPER_HUB"] = "off";
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start HNMO.Startup.dll");
         var stdout = proc.StandardOutput.ReadToEndAsync();

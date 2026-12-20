@@ -4,6 +4,7 @@
 # database and sends the same operation again. Every case must end with each jewel exactly once (vault + bank) and one
 # receipt per committed operation.
 set -u
+export HNMO_DEVELOPER_HUB=off
 cd "$(dirname "$0")"
 DLL=bin/Release/AssetCrashHarness.dll
 [ -f "$DLL" ] || DLL=bin/Release/net10.0/AssetCrashHarness.dll
