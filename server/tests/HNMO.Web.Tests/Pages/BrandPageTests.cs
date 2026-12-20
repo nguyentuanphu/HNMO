@@ -265,7 +265,11 @@ public sealed class BrandPageTests
     public void SeasonPanelsAndSwitcherIncludeClassic097dWhenEnabled()
     {
         var offPanels = SeasonPanels.For(HnmoSeasonInstance.SeasonSix, new HostSettings { ClassicEnabled = false }, "http", "localhost");
-        Assert.That(offPanels, Has.Count.EqualTo(3));
+        Assert.Multiple(() =>
+        {
+            Assert.That(offPanels, Has.Count.EqualTo(4));
+            Assert.That(offPanels.Single(p => p.Season == HnmoSeasonInstance.Classic).Url, Is.Null);
+        });
 
         var onPanels = SeasonPanels.For(HnmoSeasonInstance.SeasonSix, new HostSettings { ClassicEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true }, "http", "localhost");
         Assert.That(onPanels.Select(p => p.Season), Is.EqualTo(new[] { HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic }));
