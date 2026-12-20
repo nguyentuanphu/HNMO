@@ -108,6 +108,6 @@ public class I312OverLimitGraceTests
         var t0 = new DateTime(2026, 12, 20, 0, 0, 0, DateTimeKind.Utc);
 
         Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0), Is.False);
-        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.GraceDays)), Is.True);
+        Assert.That(DeveloperHub.IsHubUnreachablePastGrace(t0.AddDays(DeveloperHub.HubOfflineGraceDays)), Is.True);
     }
 }
