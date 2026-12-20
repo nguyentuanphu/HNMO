@@ -189,6 +189,7 @@ public static class HostSetupEndpoints
                             primaryBindAddress = e.PrimaryBindAddress,
                             primaryPort = e.PrimaryPort,
                             primaryState = e.PrimaryState.ToString(),
+                            primaryError = e.PrimaryError,
                             advertisedHost = e.AdvertisedHost,
                             advertisedPort = e.AdvertisedPort,
                             bridgeBindAddress = e.BridgeBindAddress,

@@ -174,6 +174,12 @@ public class FriendServer : IFriendServer
         //       to create the chat room to an pub/sub-system. An available chat server could then
         //       process the request and notify the corresponding game servers.
         var roomId = await this._chatServer.CreateChatRoomAsync().ConfigureAwait(false);
+        if (roomId == ushort.MaxValue)
+        {
+            this._logger.LogWarning("Cannot create chat room for '{PlayerName}' and '{FriendName}': chat server is unavailable.", playerName, friendName);
+            return;
+        }
+
         if (await this._chatServer.RegisterClientAsync(roomId, playerName).ConfigureAwait(false) is { } authenticationInfoPlayer)
         {
             await this._friendNotifier.ChatRoomCreatedAsync(player.ServerId, authenticationInfoPlayer, friendName).ConfigureAwait(false);
