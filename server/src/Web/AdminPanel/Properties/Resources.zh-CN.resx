@@ -2954,7 +2954,7 @@
     <value>跨赛季共享：账号、代币、网站、新闻、封禁、管理员与主机设置。</value>
   </data>
   <data name="HostSettingsHostOnly" xml:space="preserve">
-    <value>主机设置只能在服务器本机修改（例如 http://localhost:8095）。</value>
+    <value>主机设置只能在服务器本机修改（例如 http://127.0.0.1:8095）。</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>竞技场 (Arena)</value>
@@ -2978,7 +2978,7 @@
     <value>Season 6.3 始终作为主大区运行，负责共享账号、代币和网站设置。可在此处启用或停用 Season 9 与 Arena，保存后重启 HNMO 即可生效。</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>只能在主机本机（如 http://localhost:8095/seasons）保存赛季开关。当前为只读模式。</value>
+    <value>只能在主机本机（如 http://127.0.0.1:8095/seasons）保存赛季开关。当前为只读模式。</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>主大区（始终开启）</value>

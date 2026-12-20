@@ -112,6 +112,78 @@ public sealed class AdminGoogleUiTests
     }
 
     /// <summary>
+    /// Verifies that all new Google callback error codes render clear English and Vietnamese messages inside
+    /// <c>#google-login-error</c>, along with a visible <c>Try again</c> / <c>Thử lại</c> button preserving
+    /// <c>returnUrl</c> when Google Sign-In is available.
+    /// </summary>
+    [Test]
+    public async Task LoginRendersAllGoogleCallbackErrorsAndTryAgainButtonInEnAndViAsync()
+    {
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser { Id = Guid.NewGuid(), LoginName = "admin", NormalizedLoginName = "ADMIN", Roles = AdminRoles.Administrator, PasswordHash = "x", SecurityStamp = "s" }).ConfigureAwait(false);
+
+        var codes = new[]
+        {
+            "google-cookie-missing",
+            "google-session-expired",
+            "google-state-mismatch",
+            "google-origin-mismatch",
+            "google-missing-code",
+            "google-exchange-failed",
+        };
+
+        var prevUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            var enMessages = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var code in codes)
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+                using var enCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Direct, errorCode: code);
+                enCtx.Services.GetRequiredService<NavigationManager>().NavigateTo($"http://127.0.0.1/login?error={Uri.EscapeDataString(code)}&returnUrl=users");
+                var enCut = enCtx.Render<Login>();
+                var enAlert = enCut.Find("#google-login-error");
+                var enRetry = enAlert.QuerySelector("#google-retry-btn");
+                Assert.That(enRetry, Is.Not.Null, $"Expected #google-retry-btn for {code} in EN.");
+                Assert.That(enRetry!.TextContent.Trim(), Is.EqualTo("Try again"));
+                Assert.That(enRetry.GetAttribute("href"), Is.EqualTo("auth/google/start?returnUrl=users"));
+                enMessages.Add(enAlert.TextContent.Trim());
+            }
+
+            Assert.That(enMessages, Has.Count.EqualTo(codes.Length), "Each Google error code must map to a distinct EN message.");
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var viMessages = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var code in codes)
+            {
+                using var viCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Direct, errorCode: code);
+                viCtx.Services.GetRequiredService<NavigationManager>().NavigateTo($"http://127.0.0.1/login?error={Uri.EscapeDataString(code)}&returnUrl=users");
+                var viCut = viCtx.Render<Login>();
+                var viAlert = viCut.Find("#google-login-error");
+                var viRetry = viAlert.QuerySelector("#google-retry-btn");
+                Assert.That(viRetry, Is.Not.Null, $"Expected #google-retry-btn for {code} in VI.");
+                Assert.That(viRetry!.TextContent.Trim(), Is.EqualTo("Thử lại"));
+                Assert.That(viRetry.GetAttribute("href"), Is.EqualTo("auth/google/start?returnUrl=users"));
+                viMessages.Add(viAlert.TextContent.Trim());
+            }
+
+            Assert.That(viMessages, Has.Count.EqualTo(codes.Length), "Each Google error code must map to a distinct VI message.");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = prevUi;
+        }
+
+        // Disabled mode keeps error alert visible without rendering retry button
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        using var offCtx = CreateLoginContext(users, mode: AdminGoogleSignInMode.Disabled, errorCode: "google-unavailable");
+        var offCut = offCtx.Render<Login>();
+        Assert.That(offCut.FindAll("#google-login-error"), Has.Count.EqualTo(1));
+        Assert.That(offCut.FindAll("#google-retry-btn"), Is.Empty);
+    }
+
+    /// <summary>
     /// Stage 2 (1.0.8): Default <see cref="AdminGoogleSignInMode.Auto"/> with live HTTPS Hub renders the primary
     /// Hub relay CTA (<c>"Sign in with Google (HNMO Hub)"</c> / <c>"Đăng nhập Google (HNMO Hub)"</c>) plus the
     /// EN/VI offline password fallback note, and hides them cleanly when <c>HNMO_DEVELOPER_HUB=off</c>.
