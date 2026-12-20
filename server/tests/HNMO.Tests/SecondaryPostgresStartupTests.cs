@@ -345,41 +345,28 @@ internal sealed class SecondaryPostgresStartupTests
         var builder = new NpgsqlConnectionStringBuilder(this._baseConnString);
         if (seasonSixEnabled && seasonKey == HnmoSeasonInstance.SeasonNine)
         {
-            // Genuine pre-1.0.8 settings JSON (omits SeasonSixEnabled & GrandfatheredVersion) so HostSettingsStore
-            // in Release builds cryptographically migrates and seals S6+S9 grandfathering without test-only hooks.
-            var legacyPayload = new
-            {
-                LauncherEnabled = true,
-                DatabaseHost = builder.Host ?? "127.0.0.1",
-                DatabasePort = builder.Port,
-                DatabaseName = dbBase,
-                DatabaseUser = builder.Username ?? "postgres",
-                DatabasePassword = builder.Password ?? TestPassword,
-                AdminPort = adminBasePort,
-                ConnectServerPort = 44406,
-                SeasonNineEnabled = true,
-                ArenaEnabled = false,
-            };
-            File.WriteAllText(settingsPath, JsonSerializer.Serialize(legacyPayload));
+            // Under i312 H2, settings JSON shape alone never grants grandfathering. Seed the OS-protected
+            // once-only grandfather record for this isolated temp save directory so the child process admits S6+S9.
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(
+                tempDir.FullName,
+                static _ => [HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine]);
         }
-        else
+
+        HostSettingsStore.Save(settingsPath, new HostSettings
         {
-            HostSettingsStore.Save(settingsPath, new HostSettings
-            {
-                LauncherEnabled = true,
-                DatabaseHost = builder.Host ?? "127.0.0.1",
-                DatabasePort = builder.Port,
-                DatabaseName = dbBase,
-                DatabaseUser = builder.Username ?? "postgres",
-                DatabasePassword = builder.Password ?? TestPassword,
-                AdminPort = adminBasePort,
-                ConnectServerPort = 44406,
-                SeasonSixEnabled = seasonSixEnabled,
-                SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
-                ArenaEnabled = false,
-                ClassicEnabled = seasonKey == HnmoSeasonInstance.Classic,
-            });
-        }
+            LauncherEnabled = true,
+            DatabaseHost = builder.Host ?? "127.0.0.1",
+            DatabasePort = builder.Port,
+            DatabaseName = dbBase,
+            DatabaseUser = builder.Username ?? "postgres",
+            DatabasePassword = builder.Password ?? TestPassword,
+            AdminPort = adminBasePort,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = seasonSixEnabled,
+            SeasonNineEnabled = seasonKey == HnmoSeasonInstance.SeasonNine,
+            ArenaEnabled = false,
+            ClassicEnabled = seasonKey == HnmoSeasonInstance.Classic,
+        });
 
         var initVersionId = seasonKey == HnmoSeasonInstance.Classic
             ? HNMO.Persistence.Initialization.Version097d.DataInitialization.Id
