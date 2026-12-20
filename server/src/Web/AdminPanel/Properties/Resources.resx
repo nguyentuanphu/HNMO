@@ -5044,7 +5044,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure the top-player level/reset ceiling, tiered catch-up EXP multipliers, and bonus daily reset limits so newer players can catch up smoothly without overtaking veterans.</value>
   </data>
   <data name="PageHelpTextCrashWatch" xml:space="preserve">
-    <value>Monitor background game-server health probes and configure optional auto-restart recovery behavior. Adjust alert webhooks or thresholds and leave test restarts off during live play unless testing recovery.</value>
+    <value>Monitor background game-server health probes and configure optional auto-restart recovery behavior. Adjust restart thresholds carefully and leave test restarts off during live play unless testing recovery.</value>
   </data>
   <data name="PageHelpTextCustomRanks" xml:space="preserve">
     <value>Customize progressive rank tiers (names in EN/VI, badge colors, attribute bonuses, and unlock thresholds) displayed on character nameplates and in-game panels.</value>

@@ -481,7 +481,6 @@ internal static class ControlEndpoints
                 AutoRestartOnCrash = settings.AutoRestartOnCrash,
                 MaxCrashRestartsPerHour = settings.MaxCrashRestartsPerHour,
                 CrashRestartDelaySeconds = settings.CrashRestartDelaySeconds,
-                CrashDiscordWebhookUrl = string.Empty,
             };
             var backups = ControlOperations.ListBackups(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
@@ -532,7 +531,6 @@ internal static class ControlEndpoints
                     autoRestartOnCrash = settings.AutoRestartOnCrash,
                     maxRestartsPerHour = settings.MaxCrashRestartsPerHour,
                     delaySeconds = settings.CrashRestartDelaySeconds,
-                    hasDiscordWebhook = !string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl),
                     unacknowledgedCount = incidents.Count(i => !i.Acknowledged),
                     incidents = incidents.Take(20).ToList(),
                 },
@@ -1325,11 +1323,6 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            if (string.Equals(req.CrashDiscordWebhookUrl, "__KEEP__", StringComparison.Ordinal))
-            {
-                req.CrashDiscordWebhookUrl = MaintenanceSettings.Load(saveDir).CrashDiscordWebhookUrl;
-            }
-
             MaintenanceSettings.Save(saveDir, req);
             launcher?.RotateLogsIfNeeded();
             var cfg = MaintenanceSettings.Load(saveDir);
@@ -1350,7 +1343,6 @@ internal static class ControlEndpoints
                 cfg.AutoRestartOnCrash,
                 cfg.MaxCrashRestartsPerHour,
                 cfg.CrashRestartDelaySeconds,
-                hasDiscordWebhook = !string.IsNullOrWhiteSpace(cfg.CrashDiscordWebhookUrl),
             });
         });
 

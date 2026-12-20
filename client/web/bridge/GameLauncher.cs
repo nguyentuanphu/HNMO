@@ -141,7 +141,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
-    private static readonly HttpClient CrashWebhookClient = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
 
     private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(5);
@@ -5568,7 +5567,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             CrashWatchStore.RecordIncident(saveDir, incident);
             this.LastError = incident.SummaryEn;
             this._lastPrimaryError = incident.SummaryEn;
-            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
             await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
 
             if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0)
@@ -5745,7 +5743,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             };
             CrashWatchStore.RecordIncident(saveDir, incident);
             secondary.LastError = incident.SummaryEn;
-            await this.SendCrashWebhookAsync(settings, incident).ConfigureAwait(false);
 
             if ((decision.ShouldRestart || shouldSelfHealZeroExit) && !this.IsRestoreInProgress && !this._intentionalStop && Volatile.Read(ref this._stopped) == 0 && !secondary.IntentionalStop && !secondary.Restarting)
             {
@@ -5765,27 +5762,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         catch (Exception ex)
         {
             logger.LogError(ex, "Unhandled exception inside crash watch handler for {Name}.", secondary.Name);
-        }
-    }
-
-    private async Task SendCrashWebhookAsync(MaintenanceSettings settings, CrashIncident incident)
-    {
-        if (string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl)
-            || !Uri.TryCreate(settings.CrashDiscordWebhookUrl.Trim(), UriKind.Absolute, out var webhookUri)
-            || !string.Equals(webhookUri.Scheme, "https", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        try
-        {
-            var text = $"[HNMO Crash Watch · {incident.OccurredAtSydney} Sydney] {incident.SummaryEn}\n{incident.SummaryVi}";
-            using var content = new StringContent(JsonSerializer.Serialize(new { content = text }), Encoding.UTF8, "application/json");
-            await CrashWebhookClient.PostAsync(webhookUri, content).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            logger.LogWarning("Crash watch Discord alert delivery failed ({Reason}).", ex.GetType().Name);
         }
     }
 

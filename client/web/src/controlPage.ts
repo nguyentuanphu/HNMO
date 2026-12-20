@@ -45,7 +45,6 @@ interface ControlStatus {
     crashRestartDelaySeconds?: number;
   };
   crashWatch?: {
-    hasDiscordWebhook?: boolean;
     unacknowledgedCount: number;
     incidents?: CrashIncident[];
   };
@@ -183,7 +182,6 @@ const i18n: Record<Locale, Record<string, string>> = {
     lblAutoRestartCrash: 'Auto-restart on crash',
     lblMaxRestartsHour: 'Max crash restarts/hour',
     lblCrashDelay: 'Crash restart delay (sec)',
-    lblCrashDiscord: 'Crash Discord webhook (optional)',
     crashHistoryTitle: 'Recent Crash Watch Incidents (Sydney time)',
     colExit: 'Exit',
     colSummary: 'Summary',
@@ -193,7 +191,6 @@ const i18n: Record<Locale, Record<string, string>> = {
     lblAutoRestartCrash: 'Tự khởi động lại khi sập',
     lblMaxRestartsHour: 'Số lần khởi động lại/giờ',
     lblCrashDelay: 'Độ trễ khởi động lại (giây)',
-    lblCrashDiscord: 'Discord webhook báo sập (tùy chọn)',
     crashHistoryTitle: 'Lịch sử Sự cố Máy chủ gần đây (giờ Sydney)',
     colExit: 'Mã',
     colSummary: 'Chi tiết',
@@ -376,7 +373,6 @@ const dynamicCopy: Record<string, [string, string]> = {
   diskSummary: ['Drive ({root}): Free {free} / {total} | save/: {save} (logs: {logs}, backups: {backups}, DB: {db})', 'Ổ đĩa ({root}): Trống {free} / {total} | save/: {save} (nhật ký: {logs}, sao lưu: {backups}, CSDL: {db})'],
   lowDisk: ['Warning: Low free disk space (< {limit} MB)!', 'Cảnh báo: Dung lượng ổ đĩa trống thấp (< {limit} MB)!'],
   lastBackup: ['Last auto backup: {time}', 'Sao lưu tự động gần nhất: {time}'],
-  savedWebhook: ['(saved — enter new URL to replace)', '(đã lưu, nhập URL mới để thay thế)'],
   crashAlert: ['Crash Watch Alert ({count} unacknowledged) — {time} Sydney', 'Cảnh báo sự cố ({count} chưa xác nhận) — {time} giờ Sydney'],
   noCrashes: ['No unexpected server crashes recorded.', 'Chưa ghi nhận sự cố sập máy chủ nào.'],
   crashRestart: ['Server exited unexpectedly (code {code}). Restart in {seconds} s.', 'Máy chủ thoát bất ngờ (mã {code}). Khởi động lại sau {seconds} giây.'],
@@ -465,7 +461,6 @@ const dynamicCopy: Record<string, [string, string]> = {
     'Cập nhật lên HNMO {latest} đã thất bại {attempts} lần ({reason}). HNMO giữ bản {current}; hãy cập nhật bằng nút Cập nhật.',
   ],
   hostUpdateRetry: ['Try again', 'Thử lại'],
-  webhookHelp: ['Optional secret Discord webhook URL alerted when a crash happens', 'URL webhook Discord bí mật để gửi cảnh báo khi có sự cố (không bắt buộc)'],
   tunnelMissing: ['cloudflared is not installed on this machine.', 'Máy tính này chưa cài đặt cloudflared.'],
   tunnelRunning: ['Tunnel active', 'Tunnel đang chạy'],
   tunnelStopped: ['Tunnel stopped', 'Tunnel đã tắt'],
@@ -965,10 +960,6 @@ async function refresh(): Promise<void> {
       (byId<HTMLSelectElement>('cfgAutoRestart')!).value = String(ms.autoRestartOnCrash !== false);
       (byId<HTMLInputElement>('cfgMaxRestarts')!).value = String(ms.maxCrashRestartsPerHour || 5);
       (byId<HTMLInputElement>('cfgCrashDelay')!).value = String(ms.crashRestartDelaySeconds || 3);
-      const whEl = byId<HTMLInputElement>('cfgCrashDiscord');
-      if (whEl) {
-        whEl.placeholder = s.crashWatch?.hasDiscordWebhook ? copy('savedWebhook') : 'https://discord.com/api/webhooks/...';
-      }
     }
 
     const cw = s.crashWatch || { unacknowledgedCount: 0, incidents: [] };
@@ -1136,12 +1127,8 @@ byId('btnSaveMaint')?.addEventListener('click', () => {
     autoRestartOnCrash: byId<HTMLSelectElement>('cfgAutoRestart')?.value === 'true',
     maxCrashRestartsPerHour: Number(byId<HTMLInputElement>('cfgMaxRestarts')?.value),
     crashRestartDelaySeconds: Number(byId<HTMLInputElement>('cfgCrashDelay')?.value),
-    crashDiscordWebhookUrl:
-      byId<HTMLInputElement>('cfgCrashDiscord')?.value.trim() || (currentStatus?.crashWatch?.hasDiscordWebhook ? '__KEEP__' : ''),
   })
     .then(() => {
-      const whEl = byId<HTMLInputElement>('cfgCrashDiscord');
-      if (whEl) whEl.value = '';
       showMsg(copy('retentionSaved'));
       void refresh();
     })

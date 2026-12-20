@@ -5084,7 +5084,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Thiết lập trần cấp/reset theo top máy chủ, hệ số EXP đuổi kịp theo bậc và lượt reset thưởng mỗi ngày để người chơi mới bắt kịp mà không vượt mặt người chơi cũ.</value>
   </data>
   <data name="PageHelpTextCrashWatch" xml:space="preserve">
-    <value>Theo dõi trạng thái hoạt động của máy chủ game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng kiểm tra và webhook cảnh báo cẩn thận trên máy chủ đang chạy.</value>
+    <value>Theo dõi trạng thái hoạt động của máy chủ game và cấu hình tự khởi động lại khi gặp sự cố. Chỉnh ngưỡng khởi động lại cẩn thận trên máy chủ đang chạy.</value>
   </data>
   <data name="PageHelpTextCustomRanks" xml:space="preserve">
     <value>Tùy chỉnh các bậc danh hiệu (tên EN/VI, màu huy hiệu, chỉ số cộng thêm và mốc mở khóa) hiển thị trên nhân vật và bảng danh hiệu trong game.</value>
