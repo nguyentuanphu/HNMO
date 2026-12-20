@@ -46,6 +46,7 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -1102,16 +1103,24 @@ TEST_SUITE("Game login scene link")
         {
             std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
             bool hadConfig = false;
+            bool hadParent = false;
             std::string prevConfig;
             const wchar_t* prevIp = szServerIpAddress;
 
             explicit ScopedMetadataTestEnv(int testPort)
             {
-                if (std::filesystem::exists(configPath))
+                std::error_code ec;
+                const std::filesystem::path parent = configPath.parent_path();
+                hadParent = parent.empty() || std::filesystem::exists(parent, ec);
+                if (std::filesystem::exists(configPath, ec))
                 {
                     hadConfig = true;
                     std::ifstream in(configPath, std::ios::binary);
                     prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                if (!parent.empty())
+                {
+                    std::filesystem::create_directories(parent, ec);
                 }
                 std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
                 out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
@@ -1129,6 +1138,11 @@ TEST_SUITE("Game login scene link")
                 szServerIpAddress = prevIp;
                 if (hadConfig)
                 {
+                    std::error_code ec;
+                    if (!configPath.parent_path().empty())
+                    {
+                        std::filesystem::create_directories(configPath.parent_path(), ec);
+                    }
                     std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
                     out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
                 }
@@ -1136,6 +1150,10 @@ TEST_SUITE("Game login scene link")
                 {
                     std::error_code ec;
                     std::filesystem::remove(configPath, ec);
+                    if (!hadParent && !configPath.parent_path().empty())
+                    {
+                        std::filesystem::remove(configPath.parent_path(), ec);
+                    }
                 }
                 GameConfig::GetInstance().Load();
             }
@@ -1284,16 +1302,24 @@ TEST_SUITE("Game login scene link")
         {
             std::filesystem::path configPath = GameConfig::GetInstance().GetConfigPath();
             bool hadConfig = false;
+            bool hadParent = false;
             std::string prevConfig;
             const wchar_t* prevIp = szServerIpAddress;
 
             explicit ScopedMetadataTestEnv(int testPort)
             {
-                if (std::filesystem::exists(configPath))
+                std::error_code ec;
+                const std::filesystem::path parent = configPath.parent_path();
+                hadParent = parent.empty() || std::filesystem::exists(parent, ec);
+                if (std::filesystem::exists(configPath, ec))
                 {
                     hadConfig = true;
                     std::ifstream in(configPath, std::ios::binary);
                     prevConfig.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+                }
+                if (!parent.empty())
+                {
+                    std::filesystem::create_directories(parent, ec);
                 }
                 std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
                 out << "[CONNECTION SETTINGS]\r\nWebScheme=http\r\nLocalWebHttp=1\r\nWebPort=" << testPort << "\r\n";
@@ -1309,6 +1335,11 @@ TEST_SUITE("Game login scene link")
                 szServerIpAddress = prevIp;
                 if (hadConfig)
                 {
+                    std::error_code ec;
+                    if (!configPath.parent_path().empty())
+                    {
+                        std::filesystem::create_directories(configPath.parent_path(), ec);
+                    }
                     std::ofstream out(configPath, std::ios::binary | std::ios::trunc);
                     out.write(prevConfig.data(), static_cast<std::streamsize>(prevConfig.size()));
                 }
@@ -1316,6 +1347,10 @@ TEST_SUITE("Game login scene link")
                 {
                     std::error_code ec;
                     std::filesystem::remove(configPath, ec);
+                    if (!hadParent && !configPath.parent_path().empty())
+                    {
+                        std::filesystem::remove(configPath.parent_path(), ec);
+                    }
                 }
                 GameConfig::GetInstance().Load();
             }

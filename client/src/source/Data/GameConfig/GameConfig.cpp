@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <string>
 
 #include "GameConfigConstants.h"
 #include "GameConfigValidation.h"
@@ -16,6 +17,37 @@
 #include "Core/Platform/WinIni.h"  // private-profile (.ini) API
 #include "Core/Platform/Dpapi.h"   // Legacy credential format migration
 #include "Core/Platform/PlatformCrypto.h"
+
+namespace
+{
+std::string ReadEnvString(const char* name)
+{
+    const char* value = std::getenv(name);
+    return value != nullptr ? std::string(value) : std::string();
+}
+
+bool PathsEqualNormalized(const std::filesystem::path& left, const std::filesystem::path& right)
+{
+    const std::filesystem::path normLeft = left.lexically_normal();
+    const std::filesystem::path normRight = right.lexically_normal();
+#ifdef _WIN32
+    const std::wstring& a = normLeft.native();
+    const std::wstring& b = normRight.native();
+    if (a.size() != b.size())
+    {
+        return false;
+    }
+    if (a.empty())
+    {
+        return true;
+    }
+    return ::CompareStringOrdinal(a.data(), static_cast<int>(a.size()),
+                                  b.data(), static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+#else
+    return normLeft == normRight;
+#endif
+}
+} // namespace
 
 GameConfig& GameConfig::GetInstance()
 {
@@ -49,18 +81,18 @@ GameConfig::GameConfig()
         *(lastSlash + 1) = L'\0';  // Keep the trailing separator
     }
 
-    const char* hnmoOverridePath = std::getenv(CfgFiles::CfgEnvHnmoConfigPath);
+    const std::string hnmoOverridePath = ReadEnvString(CfgFiles::CfgEnvHnmoConfigPath);
 #ifdef MU_ENABLE_CONTROL_SOCKET
-    const char* overridePath = std::getenv(CfgFiles::CfgEnvConfigPath);
+    const std::string overridePath = ReadEnvString(CfgFiles::CfgEnvConfigPath);
 #else
-    const char* overridePath = nullptr;
+    const std::string overridePath;
 #endif
     const std::filesystem::path resolvedDirectory =
         Data::SeasonData::ResolveWorkingDirectory(std::filesystem::path(exePath));
     const std::filesystem::path userConfigPath = GameConfigValidation::ResolveUserConfigPath();
-    m_configPath =
-        GameConfigValidation::ResolvePlayerConfigPath(resolvedDirectory, hnmoOverridePath, overridePath, userConfigPath);
-    if (!userConfigPath.empty() && m_configPath == userConfigPath)
+    m_configPath = GameConfigValidation::ResolvePlayerConfigPath(
+        resolvedDirectory, hnmoOverridePath.c_str(), overridePath.c_str(), userConfigPath);
+    if (!userConfigPath.empty() && PathsEqualNormalized(m_configPath, userConfigPath))
     {
         GameConfigValidation::MigrateLegacyConfigIfNeeded(resolvedDirectory / CfgFiles::CfgFileName, m_configPath);
     }

@@ -358,7 +358,7 @@ TEST_CASE("UI and Render contain no un-vetted disk-only file or directory reads 
 
 TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted disk-only reads [ui][rml-theme]")
 {
-    static constexpr std::array<AllowedDiskIo, 41> kAllowlist{{
+    static constexpr std::array<AllowedDiskIo, 43> kAllowlist{{
         {"Camera/CameraMove.cpp", "Core::Utilities::FileHandle fileHandle(_wfopen(filename.c_str(), L\"wb\"));", "write-only camera walk save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"wb\")", "write-only object save"},
         {"Engine/Object/ZzzObject.cpp", "_wfopen(FileName, L\"rb\")", "dev encrypt-in-place helper"},
@@ -382,6 +382,8 @@ TEST_CASE("Scenes, World, Camera, Audio, Engine, and Data contain no un-vetted d
         {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileStringW(", "reads user config.ini beside client"},
         {"Data/GameConfig/GameConfig.cpp", "GetPrivateProfileIntW(", "reads user config.ini beside client"},
         {"Data/GameConfig/GameConfig.cpp", "WritePrivateProfileStringW(", "writes user config.ini beside client"},
+        {"Data/GameConfig/GameConfigValidation.cpp", "std::filesystem::exists(userPath, ec)", "checks per-user config.ini before legacy migration"},
+        {"Data/GameConfig/GameConfigValidation.cpp", "!std::filesystem::is_regular_file(legacyPath, ec)", "checks legacy config.ini before one-time migration"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::ifstream stream(file, std::ios::binary);", "reads user config file"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::ofstream stream(file, std::ios::binary | std::ios::trunc);", "write-only user config"},
         {"Data/GameConfig/PersonalTuning.cpp", "std::filesystem::exists(file, error)", "checks user config file"},

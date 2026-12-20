@@ -10,32 +10,53 @@
 #include <system_error>
 
 ExecutableConfigFile::ExecutableConfigFile()
+    : m_path(GameConfig::GetInstance().GetConfigPath())
 {
-    wchar_t executable[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, executable, MAX_PATH);
-    m_path = std::filesystem::path(executable).parent_path() / L"config.ini";
+    std::error_code ec;
+    const std::filesystem::path parent = m_path.parent_path();
+    m_parentExisted = parent.empty() || std::filesystem::exists(parent, ec);
+
     std::ifstream file(m_path, std::ios::binary);
     m_existed = file.is_open();
-    m_content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    if (m_existed)
+    {
+        m_content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
 }
 
 ExecutableConfigFile::~ExecutableConfigFile()
 {
+    const std::filesystem::path parent = m_path.parent_path();
     if (m_existed)
     {
+        if (!parent.empty())
+        {
+            std::error_code ignored;
+            std::filesystem::create_directories(parent, ignored);
+        }
         std::ofstream file(m_path, std::ios::binary | std::ios::trunc);
-        file << m_content;
+        file.write(m_content.data(), static_cast<std::streamsize>(m_content.size()));
     }
     else
     {
         std::error_code ignored;
         std::filesystem::remove(m_path, ignored);
+        if (!m_parentExisted && !parent.empty())
+        {
+            std::filesystem::remove(parent, ignored);
+        }
     }
     GameConfig::GetInstance().Load();
 }
 
 void ExecutableConfigFile::Write(const std::string& text) const
 {
+    const std::filesystem::path parent = m_path.parent_path();
+    if (!parent.empty())
+    {
+        std::error_code ignored;
+        std::filesystem::create_directories(parent, ignored);
+    }
     std::ofstream file(m_path, std::ios::trunc);
     file << text;
 }

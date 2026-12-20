@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cwctype>
+#include <system_error>
 
 namespace GameConfigValidation
 {
@@ -167,15 +168,17 @@ std::string NormalizeDesktopUiLocaleUtf8(std::string_view locale)
 
 namespace
 {
-bool HasNonBlankText(const char* value)
+template <typename CharT>
+bool HasNonBlankText(const CharT* value)
 {
     if (value == nullptr)
     {
         return false;
     }
-    for (const char* p = value; *p != '\0'; ++p)
+    for (const CharT* p = value; *p != static_cast<CharT>('\0'); ++p)
     {
-        if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+        if (*p != static_cast<CharT>(' ') && *p != static_cast<CharT>('\t') &&
+            *p != static_cast<CharT>('\r') && *p != static_cast<CharT>('\n'))
         {
             return true;
         }
@@ -196,21 +199,25 @@ std::filesystem::path ResolveConfigPath(const std::filesystem::path& executableD
 std::filesystem::path ResolveUserConfigPath()
 {
 #ifdef _WIN32
-    if (const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA"); localAppData != nullptr && localAppData[0] != L'\0')
+    if (const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA"); HasNonBlankText(localAppData))
     {
         return std::filesystem::path(localAppData) / L"HNMO" / CfgFiles::CfgFileName;
     }
 #elif defined(__APPLE__)
-    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    if (const char* home = std::getenv("HOME"); HasNonBlankText(home))
     {
         return Core::Text::PathFromUtf8(home) / "Library" / "Application Support" / "HNMO" / CfgFiles::CfgFileName;
     }
 #else
-    if (const char* xdgConfig = std::getenv("XDG_CONFIG_HOME"); xdgConfig != nullptr && xdgConfig[0] != '\0')
+    if (const char* xdgConfig = std::getenv("XDG_CONFIG_HOME"); HasNonBlankText(xdgConfig))
     {
-        return Core::Text::PathFromUtf8(xdgConfig) / "HNMO" / CfgFiles::CfgFileName;
+        const std::filesystem::path xdgPath = Core::Text::PathFromUtf8(xdgConfig);
+        if (xdgPath.is_absolute())
+        {
+            return xdgPath / "HNMO" / CfgFiles::CfgFileName;
+        }
     }
-    if (const char* home = std::getenv("HOME"); home != nullptr && home[0] != '\0')
+    if (const char* home = std::getenv("HOME"); HasNonBlankText(home))
     {
         return Core::Text::PathFromUtf8(home) / ".config" / "HNMO" / CfgFiles::CfgFileName;
     }
