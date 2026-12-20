@@ -39,7 +39,12 @@ public sealed class BuildSeasonsPayloadTests
         var payload = ControlEndpoints.BuildSeasonsPayload(options, launcher: null, readiness: null, seasonNineDataAvailable: false);
         using var doc = JsonDocument.Parse(JsonSerializer.Serialize(payload));
 
-        Assert.That(doc.RootElement.GetProperty("s9").GetBoolean(), Is.False);
+        Assert.Multiple(() =>
+        {
+            Assert.That(doc.RootElement.GetProperty("s9").GetBoolean(), Is.False);
+            Assert.That(doc.RootElement.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(doc.RootElement.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
+        });
     }
 
     /// <summary>Verifies <c>s9</c> is true only when both Season 9 is enabled and <c>Data_S9</c> is available.</summary>

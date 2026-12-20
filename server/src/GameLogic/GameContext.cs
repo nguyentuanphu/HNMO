@@ -329,15 +329,22 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     public void ResumePeriodicTasks()
     {
-        if (this.IsDisposed || this.IsDisposing)
+        if (this.IsDisposed || this.IsDisposing || Volatile.Read(ref this._managedResourcesDisposed) != 0)
         {
             return;
         }
 
         if (Interlocked.Exchange(ref this._periodicTasksStopped, 0) != 0)
         {
-            this._tasksTimer.Change(1000, 1000);
-            this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+            try
+            {
+                this._tasksTimer.Change(1000, 1000);
+                this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Timers were concurrently disposed during shutdown.
+            }
         }
     }
 

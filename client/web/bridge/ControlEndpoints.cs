@@ -2054,7 +2054,8 @@ internal static class ControlEndpoints
         var arena = readiness?.Get(HnmoSeasonInstance.Arena);
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
-        var s9Ready = readiness is null ? s9Enabled : (s9Enabled && (s9?.WebReady ?? false));
+        var s9Effective = s9Enabled && seasonNineDataAvailable;
+        var s9Ready = readiness is null ? s9Effective : (s9Effective && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
 
@@ -2074,7 +2075,7 @@ internal static class ControlEndpoints
         return new
         {
             s6 = s6Enabled,
-            s9 = s9Enabled && seasonNineDataAvailable,
+            s9 = s9Effective,
             arena = arenaEnabled,
             classic = classicEnabled,
             connect = new
