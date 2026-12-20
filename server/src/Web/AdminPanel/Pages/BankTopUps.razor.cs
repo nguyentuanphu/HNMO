@@ -62,6 +62,9 @@ public partial class BankTopUps
     [Inject]
     private ILogger<BankTopUps> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     private static string HelpText => L(
         "Add your bank account(s), the coin rate and the minimum, switch it on and save. Players then pick an amount on the top-up page and get a VietQR code with a transfer code. When the money arrives, press Received: the coins are added once (a second click or Casso/SePay reporting the same transfer adds nothing). Reject closes a top-up without coins. Times are Sydney time.",
         "Thêm tài khoản ngân hàng, tỉ giá coin và mức tối thiểu, bật lên rồi lưu. Người chơi chọn số tiền ở trang nạp và nhận mã VietQR kèm mã chuyển khoản. Khi tiền về, bấm Đã nhận: coin được cộng một lần (bấm lần nữa hay Casso/SePay báo cùng khoản chuyển cũng không cộng thêm). Từ chối đóng lệnh nạp mà không cộng coin. Giờ theo giờ Sydney.");
@@ -86,6 +89,9 @@ public partial class BankTopUps
         this._isAdministrator = await this.PolicyGuard.IsAuthorizedAsync(AdminPolicies.Administrator).ConfigureAwait(true);
         var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);
         this._config = saved ?? new BankTopUpConfiguration();
+        var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+        this._config.CassoSecureToken = HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(this._config.CassoSecureToken, out var casso, protector) ? casso : string.Empty;
+        this._config.SepayApiKey = HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(this._config.SepayApiKey, out var sepay, protector) ? sepay : string.Empty;
         this._config.MigrateLegacyAccounts();
         this._active = active;
         this.UpdatePreview();
@@ -216,13 +222,17 @@ public partial class BankTopUps
         try
         {
             var id = typeof(BankTopUpPlugIn).GUID;
+            var protector = this.Services?.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+            var toStore = System.Text.Json.JsonSerializer.Deserialize<BankTopUpConfiguration>(System.Text.Json.JsonSerializer.Serialize(this._config)) ?? new BankTopUpConfiguration();
+            toStore.CassoSecureToken = HNMO.Interfaces.WebhookSecretProtection.ProtectOrKeep(toStore.CassoSecureToken, protector);
+            toStore.SepayApiKey = HNMO.Interfaces.WebhookSecretProtection.ProtectOrKeep(toStore.SepayApiKey, protector);
             var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(this._config, null);
+            serialized.SetConfiguration(toStore, null);
             var json = serialized.CustomConfiguration ?? "{}";
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, this._config, json, false, null, default).ConfigureAwait(true);
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, this._config, json, true, token, default).ConfigureAwait(true);
+                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
             }
 
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<BankTopUpConfiguration>(this.PersistenceContextProvider, typeof(BankTopUpPlugIn), default).ConfigureAwait(true);

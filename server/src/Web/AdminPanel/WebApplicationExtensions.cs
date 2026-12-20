@@ -115,7 +115,18 @@ public static class WebApplicationExtensions
         services.TryAddSingleton<HostOverviewService>();
         services.TryAddSingleton(_ => WebsiteThemePictures.Resolve());
         services.AddSingleton(new LoggingConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json")));
-        services.AddSingleton(provider => new DiscordConfigurationService(Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"), provider.GetRequiredService<IConfiguration>()));
+        services.TryAddSingleton<IWebhookSecretProtector>(provider =>
+        {
+            var protector = new WebhookSecretProtector(
+                provider.GetRequiredService<IDataProtectionProvider>(),
+                provider.GetService<Microsoft.Extensions.Logging.ILogger<WebhookSecretProtector>>());
+            WebhookSecretProtection.Configure(protector);
+            return protector;
+        });
+        services.AddSingleton(provider => new DiscordConfigurationService(
+            Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"),
+            provider.GetRequiredService<IConfiguration>(),
+            provider.GetRequiredService<IWebhookSecretProtector>()));
         services.AddScoped<DataUpdateService>();
         services.AddScoped<ConfigurationCaptionService>();
         services.AddScoped<AccountService>();

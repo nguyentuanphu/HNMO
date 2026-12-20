@@ -13,6 +13,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Discord;
+using HNMO.Interfaces;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
 using Nito.AsyncEx;
@@ -49,16 +50,19 @@ public class DiscordConfigurationService
 
     private readonly AsyncLock _lock = new();
     private readonly IConfiguration _configuration;
+    private readonly IWebhookSecretProtector? _secretProtector;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordConfigurationService"/> class.
     /// </summary>
     /// <param name="filePath">The path of the configuration file.</param>
     /// <param name="configuration">The configuration of the server process, which includes the file.</param>
-    public DiscordConfigurationService(string filePath, IConfiguration configuration)
+    /// <param name="secretProtector">Optional protector encrypting webhook URLs and bot tokens at rest.</param>
+    public DiscordConfigurationService(string filePath, IConfiguration configuration, IWebhookSecretProtector? secretProtector = null)
     {
         this.FilePath = filePath;
         this._configuration = configuration;
+        this._secretProtector = secretProtector;
     }
 
     /// <summary>
@@ -84,12 +88,14 @@ public class DiscordConfigurationService
 
         // The settings are bound like the server binds them, so that both understand the file in the same way.
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(new JsonObject { [DiscordSettings.SectionName] = section.DeepClone() }.ToJsonString()));
-        return new ConfigurationBuilder()
+        var loaded = new ConfigurationBuilder()
                    .AddJsonStream(stream)
                    .Build()
                    .GetSection(DiscordSettings.SectionName)
                    .Get<DiscordSettings>()
                ?? new DiscordSettings();
+        this.UnprotectSecrets(loaded);
+        return loaded;
     }
 
     /// <summary>
@@ -107,6 +113,7 @@ public class DiscordConfigurationService
             var root = await this.ReadRootAsync(cancellationToken).ConfigureAwait(false);
             var updated = JsonSerializer.SerializeToNode(settings, SerializerOptions)!.AsObject();
             this.CopyManagedValues(updated, root[DiscordSettings.SectionName] as JsonObject ?? new JsonObject());
+            this.ProtectEditableSecrets(updated);
             root[DiscordSettings.SectionName] = updated;
 
             // We overwrite the file in place instead of replacing it with a new one,
@@ -230,6 +237,64 @@ public class DiscordConfigurationService
             {
                 target.Remove(name);
             }
+        }
+    }
+
+    private void ProtectEditableSecrets(JsonObject section)
+    {
+        var protector = this._secretProtector ?? WebhookSecretProtection.Current;
+        if (protector is null)
+        {
+            return;
+        }
+
+        if (section["Webhooks"] is JsonObject webhooks)
+        {
+            foreach (var key in webhooks.Select(entry => entry.Key).ToList())
+            {
+                if (this.IsDefinedElsewhere(ConfigurationPath.Combine("Webhooks", key)))
+                {
+                    continue;
+                }
+
+                if (webhooks[key] is JsonValue val && val.TryGetValue<string>(out var raw) && !string.IsNullOrWhiteSpace(raw))
+                {
+                    webhooks[key] = protector.Protect(raw);
+                }
+            }
+        }
+
+        if (!this.IsDefinedElsewhere("Bot:Token")
+            && section["Bot"] is JsonObject bot
+            && bot["Token"] is JsonValue tokenVal
+            && tokenVal.TryGetValue<string>(out var token)
+            && !string.IsNullOrWhiteSpace(token))
+        {
+            bot["Token"] = protector.Protect(token);
+        }
+    }
+
+    private void UnprotectSecrets(DiscordSettings settings)
+    {
+        var protector = this._secretProtector ?? WebhookSecretProtection.Current;
+        foreach (var category in settings.Webhooks.Keys.ToList())
+        {
+            var raw = settings.Webhooks[category];
+            if (WebhookSecretProtection.TryUnprotect(raw, out var plain, protector))
+            {
+                settings.Webhooks[category] = plain;
+            }
+            else
+            {
+                settings.Webhooks.Remove(category);
+            }
+        }
+
+        if (!string.IsNullOrEmpty(settings.Bot.Token))
+        {
+            settings.Bot.Token = WebhookSecretProtection.TryUnprotect(settings.Bot.Token, out var token, protector)
+                ? token
+                : null;
         }
     }
 

@@ -46,6 +46,9 @@ public partial class EventAlerts : ComponentBase
     [Inject]
     private ILogger<EventAlerts> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     /// <inheritdoc />
     protected override Task OnInitializedAsync()
     {
@@ -143,6 +146,10 @@ public partial class EventAlerts : ComponentBase
             var cfg = saved ?? new EventAlertsConfiguration();
             this._configuration = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg))
                 ?? new EventAlertsConfiguration();
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            this._configuration.DiscordWebhookUrl = WebhookSecretProtection.TryUnprotect(this._configuration.DiscordWebhookUrl, out var webhookUrl, protector)
+                ? webhookUrl
+                : string.Empty;
 
             var store = EventAlertStore.Open(this._configuration.FileName);
             var (pub, priv) = store.EnsureVapidKeys(this._configuration.VapidPublicKey, this._configuration.VapidPrivateKey);
@@ -181,15 +188,18 @@ public partial class EventAlerts : ComponentBase
             cfg.VapidPublicKey = pub;
             cfg.VapidPrivateKey = priv;
 
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            var toStore = JsonSerializer.Deserialize<EventAlertsConfiguration>(JsonSerializer.Serialize(cfg)) ?? new EventAlertsConfiguration();
+            toStore.DiscordWebhookUrl = WebhookSecretProtection.ProtectOrKeep(toStore.DiscordWebhookUrl, protector);
             var serialized = new PlugInConfiguration();
-            serialized.SetConfiguration(cfg, null);
+            serialized.SetConfiguration(toStore, null);
             var json = serialized.CustomConfiguration ?? "{}";
             var id = typeof(EventAlertsPlugIn).GUID;
 
-            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, false, null, default).ConfigureAwait(true);
+            var preview = await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, false, null, default).ConfigureAwait(true);
             if (preview["confirmationToken"]?.GetValue<string>() is { } token)
             {
-                await this.PluginOperations.ReplaceFromPanelAsync(id, cfg, json, true, token, default).ConfigureAwait(true);
+                await this.PluginOperations.ReplaceFromPanelAsync(id, toStore, json, true, token, default).ConfigureAwait(true);
             }
 
             var (_, active, _) = await PlugInSettings.ReadStoredAsync<EventAlertsConfiguration>(

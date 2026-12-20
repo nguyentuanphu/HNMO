@@ -6,6 +6,7 @@ namespace HNMO.Persistence.EntityFramework.AdminAuth;
 
 using HNMO.Persistence.AdminAuth;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 /// <summary>
@@ -20,6 +21,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 /// </remarks>
 public class AdminPanelContext : DbContext
 {
+    /// <summary>
+    /// Gets or sets an optional explicit connection string overriding the configured connection
+    /// (used to migrate a temporary database during snapshot restore without touching live).
+    /// </summary>
+    internal string? ConnectionStringOverride { get; set; }
+
     /// <summary>
     /// Gets or sets the admin panel users.
     /// </summary>
@@ -160,6 +167,17 @@ public class AdminPanelContext : DbContext
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         base.OnConfiguring(optionsBuilder);
+        if (this.ConnectionStringOverride is { Length: > 0 } connectionOverride)
+        {
+            optionsBuilder.ConfigureWarnings(a => a.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning));
+            optionsBuilder.UseNpgsql(
+                connectionOverride,
+                options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, SchemaNames.AdminPanel));
+            optionsBuilder.ReplaceService<IMigrationsSqlGenerator, MyNpgsqlMigrationsSqlGenerator>();
+            optionsBuilder.ReplaceService<IModelCacheKeyFactory, MyModelCacheKeyFactory>();
+            return;
+        }
+
         this.Configure(optionsBuilder);
 
         // The migration history of this context lives in its own schema, so it doesn't

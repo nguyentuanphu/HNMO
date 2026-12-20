@@ -132,7 +132,10 @@ public class TopUpController : Controller
     public async Task<IActionResult> CassoAsync([FromBody] JsonElement body)
     {
         var config = await this.ReadAsync().ConfigureAwait(false);
-        if (config is null || !SameSecret(this.Request.Headers["secure-token"].ToString(), config.CassoSecureToken))
+        var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+        if (config is null
+            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.CassoSecureToken, out var cassoToken, protector)
+            || !SameSecret(this.Request.Headers["secure-token"].ToString(), cassoToken))
         {
             return this.Unauthorized(new { success = false });
         }
@@ -185,7 +188,10 @@ public class TopUpController : Controller
         var authorization = this.Request.Headers.Authorization.ToString();
         const string scheme = "Apikey ";
         var key = authorization.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? authorization[scheme.Length..].Trim() : string.Empty;
-        if (config is null || !SameSecret(key, config.SepayApiKey))
+        var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
+        if (config is null
+            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.SepayApiKey, out var sepayKey, protector)
+            || !SameSecret(key, sepayKey))
         {
             return this.Unauthorized(new { success = false });
         }

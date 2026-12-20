@@ -57,6 +57,9 @@ public partial class BugReports : ComponentBase
     [Inject]
     private ILogger<BugReports> Logger { get; set; } = null!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = null!;
+
     private string RewardText => this._configuration.RewardConfirmedBugs && this._configuration.RewardAmount > 0
         ? $"{this._configuration.RewardAmount} {this._configuration.RewardCoinType}"
         : L("none", "không");
@@ -140,7 +143,10 @@ public partial class BugReports : ComponentBase
             var (_, active, saved) = await PlugInSettings.ReadStoredAsync<BugReportsConfiguration>(this.PersistenceContextProvider, typeof(BugReportsPlugIn), default).ConfigureAwait(true);
             this._configuration = saved ?? new BugReportsConfiguration();
             this._active = active;
-            this._canForward = DeveloperHub.Url.Length > 0 || BugReportForwarder.IsDiscordWebhook(this._configuration.DeveloperWebhookUrl);
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            var hasWebhook = WebhookSecretProtection.TryUnprotect(this._configuration.DeveloperWebhookUrl, out var webhookUrl, protector)
+                && BugReportForwarder.IsDiscordWebhook(webhookUrl);
+            this._canForward = DeveloperHub.Url.Length > 0 || hasWebhook;
             this._autoOn = this._configuration.AutomaticReports;
             this._autoCapAccount = this._configuration.AutomaticDailyLimitPerAccount;
             this._autoCapServer = this._configuration.AutomaticDailyLimitPerServer;
@@ -248,6 +254,8 @@ public partial class BugReports : ComponentBase
             configuration.AutomaticDailyLimitPerAccount = Math.Max(0, this._autoCapAccount);
             configuration.AutomaticDailyLimitPerServer = Math.Max(0, this._autoCapServer);
 
+            var protector = this.Services?.GetService(typeof(IWebhookSecretProtector)) as IWebhookSecretProtector;
+            configuration.DeveloperWebhookUrl = WebhookSecretProtection.ProtectOrKeep(configuration.DeveloperWebhookUrl, protector);
             var serialized = new PlugInConfiguration();
             serialized.SetConfiguration(configuration, null);
             var json = serialized.CustomConfiguration ?? "{}";
