@@ -917,7 +917,7 @@ test.fixme('Escrow contracts (Shift+F6 / /contract) & Trade History settle atomi
   await expectNoPageErrors(errors);
 });
 
-test.fixme('/contract window does not open (pending separate 1.0.8 openWindow fix PR)', async ({ browser, page, serverConfig }) => {
+test('/contract chat command opens #hnmo-escrow-panel', async ({ browser, page, serverConfig }) => {
   await enterSeasonAccount(page, 'test2', 0);
   const compat = await detectTargetCompatibility(page);
   base.skip(compat.seasonColumn === 'arena', 'Arena disables normal Lorencia Escrow contract workflow.');

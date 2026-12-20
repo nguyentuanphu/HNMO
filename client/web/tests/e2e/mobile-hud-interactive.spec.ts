@@ -440,7 +440,7 @@ test('portrait lock / rotate prompt behavior enforces phone landscape-only and a
     await page.evaluate(() => window.dispatchEvent(new Event('resize')));
     await expect(page.locator('#touchRotate')).toBeHidden({ timeout: 10_000 });
 
-    // 4. Portrait CTA calls landscape lock handler and dismisses prompt cleanly.
+    // 4. Portrait CTA calls landscape lock handler while keeping #touchRotate shown until landscape (#707).
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => {
       const w = window as unknown as { __lockCalled?: string[] };
@@ -455,18 +455,21 @@ test('portrait lock / rotate prompt behavior enforces phone landscape-only and a
           },
         });
       } catch {
-        // Ignore read-only environments; still verify button dismisses prompt.
+        // Ignore read-only environments; still verify button keeps guard active while portrait.
       }
       document.documentElement.requestFullscreen = () => Promise.resolve();
       window.dispatchEvent(new Event('resize'));
     });
     await expect(page.locator('#touchRotate')).toBeVisible({ timeout: 10_000 });
     await page.locator('#touchRotate button').tap();
-    await expect(page.locator('#touchRotate')).toBeHidden({ timeout: 10_000 });
+    await expect(page.locator('#touchRotate')).toBeVisible({ timeout: 10_000 });
     const lockCalls = await page.evaluate(() => (window as unknown as { __lockCalled?: string[] }).__lockCalled ?? []);
     if (lockCalls.length > 0) {
       expect(lockCalls).toContain('landscape');
     }
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await expect(page.locator('#touchRotate')).toBeHidden({ timeout: 10_000 });
 
     // 5. Tablet portrait (768x1024, width > 600px) does NOT lock out tablet users with #touchRotate.
     await page.setViewportSize({ width: 768, height: 1024 });
