@@ -165,8 +165,8 @@ public sealed class WebsiteController(
         var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
         var s6Enabled = effectiveSettings.SeasonSixEnabled;
         var s9Enabled = effectiveSettings.SeasonNineEnabled;
-        var arenaEnabled = effectiveSettings.ArenaEnabled && s6Enabled && s9Enabled;
         var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
         var connectPort = !s6Enabled && s9Enabled ? s9Port : (!s6Enabled && !s9Enabled && classicEnabled ? classicPort : s6Port);
         var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
         var version = ReadAppVersion();
