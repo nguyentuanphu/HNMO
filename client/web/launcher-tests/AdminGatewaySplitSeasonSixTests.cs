@@ -39,8 +39,9 @@ public class AdminGatewaySplitSeasonSixTests
         {
             Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(splitOn, "http://127.0.0.1:8095"), Is.EqualTo("http://127.0.0.1:8099"));
             Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(splitDisabled, "http://127.0.0.1:8095"), Is.Null);
-            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(legacy, "http://127.0.0.1:8095"), Is.EqualTo("http://127.0.0.1:8095"));
+            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(legacy, "http://127.0.0.1:8095"), Is.Null);
             Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(null, "http://127.0.0.1:8095", fallbackEnabled: true, fallbackStandaloneSharedHost: true), Is.EqualTo("http://127.0.0.1:8099"));
+            Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(null, "http://127.0.0.1:8095", fallbackEnabled: true, fallbackStandaloneSharedHost: false), Is.Null);
             Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(null, "http://127.0.0.1:8095", fallbackEnabled: false, fallbackStandaloneSharedHost: true), Is.Null);
         });
     }
@@ -71,6 +72,16 @@ public class AdminGatewaySplitSeasonSixTests
         var blockedContext = CreateContext("/adminpanel/s6/api/website/settings/host");
         await pipeline(blockedContext).ConfigureAwait(false);
         Assert.That(blockedContext.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+
+        var blockedInternalRoot = CreateContext("/adminpanel/internal/connect-server/register");
+        await pipeline(blockedInternalRoot).ConfigureAwait(false);
+        var blockedInternalS6 = CreateContext("/adminpanel/s6/internal/connect-server/register");
+        await pipeline(blockedInternalS6).ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(blockedInternalRoot.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+            Assert.That(blockedInternalS6.Response.StatusCode, Is.EqualTo(StatusCodes.Status404NotFound));
+        });
 
         var forwardedContext = CreateContext("/adminpanel/s6/market");
         forwardedContext.Request.Headers[AdminGateway.PrefixHeader] = "/forged";

@@ -44,7 +44,13 @@ public class InternalConnectServerController : ControllerBase
         IRemoteConnectServerRegistry? registry = null,
         IConnectServer? connectServer = null)
     {
-        this._registry = registry ?? (connectServer is not null ? new ConnectServerObserverAdapter(connectServer) : null);
+        // Prefer native IRemoteConnectServerRegistry (e.g. ConnectServer itself) so local server occupancy is checked directly.
+        this._registry = registry
+            ?? (connectServer is IRemoteConnectServerRegistry remoteRegistry
+                ? remoteRegistry
+                : connectServer is not null
+                    ? new ConnectServerObserverAdapter(connectServer)
+                    : null);
     }
 
     /// <summary>
@@ -164,14 +170,14 @@ public class InternalConnectServerController : ControllerBase
             return this.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var expected = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName);
+        var expected = Environment.GetEnvironmentVariable(HostSetupEndpoints.TokenVariableName)?.Trim();
         if (string.IsNullOrEmpty(expected))
         {
             // Fail closed when the host setup secret is unset.
             return this.StatusCode(StatusCodes.Status403Forbidden);
         }
 
-        var given = this.Request.Headers[HostSetupEndpoints.TokenHeaderName].ToString();
+        var given = this.Request.Headers[HostSetupEndpoints.TokenHeaderName].ToString().Trim();
         if (!TokenMatches(given, expected))
         {
             return this.StatusCode(StatusCodes.Status401Unauthorized);
@@ -266,13 +272,16 @@ public class InternalConnectServerController : ControllerBase
 
         private ushort AllocateEffectiveServerIdUnlocked(ConnectServerEntryKey key)
         {
+            // Fallback adapter cannot inspect ClientVersion, so cap IDs at byte.MaxValue to stay compatible with Season 0 clients.
+            // Native ConnectServer instances implement IRemoteConnectServerRegistry and bypass this adapter, checking local occupancy directly.
+            const ushort maxId = byte.MaxValue;
             var occupied = new HashSet<ushort>(this._registered.Values.Select(v => v.EffectiveServerId));
-            if (!occupied.Contains(key.ServerId))
+            if (key.ServerId <= maxId && !occupied.Contains(key.ServerId))
             {
                 return key.ServerId;
             }
 
-            for (int candidate = 1; candidate < ushort.MaxValue; candidate++)
+            for (int candidate = 1; candidate <= maxId; candidate++)
             {
                 var id = (ushort)candidate;
                 if (!occupied.Contains(id))
@@ -281,7 +290,7 @@ public class InternalConnectServerController : ControllerBase
                 }
             }
 
-            throw new InvalidOperationException($"No free ConnectServer slot is available for realm '{key.Realm}' client '{key.ClientKey}' server {key.ServerId}.");
+            throw new InvalidOperationException($"No free ConnectServer slot (0..{maxId}) is available for realm '{key.Realm}' client '{key.ClientKey}' server {key.ServerId}.");
         }
     }
 }

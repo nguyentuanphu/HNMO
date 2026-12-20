@@ -178,7 +178,9 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     /// </summary>
     internal Func<DateTime> UtcNowProvider { get; set; } = static () => DateTime.UtcNow;
 
-    /// <inheritdoc />
+    /// <summary>
+    /// Cancels and waits briefly for the background reaper loop to exit. Prefer <see cref="DisposeAsync"/> to avoid blocking the calling thread.
+    /// </summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref this._disposed, 1) != 0)
@@ -207,18 +209,32 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             }
         }
 
+        var loopCompleted = loopTask is null;
         if (loopTask is not null)
         {
             try
             {
-                loopTask.GetAwaiter().GetResult();
+                loopCompleted = loopTask.Wait(TimeSpan.FromSeconds(5));
+            }
+            catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+            {
+                loopCompleted = true;
             }
             catch (OperationCanceledException)
             {
+                loopCompleted = true;
             }
         }
 
-        cts?.Dispose();
+        if (loopCompleted)
+        {
+            cts?.Dispose();
+        }
+        else
+        {
+            this._logger.LogWarning("ConnectServerContainer reaper loop did not exit within 5s during synchronous Dispose(); prefer DisposeAsync().");
+        }
+
         GC.SuppressFinalize(this);
     }
 
@@ -288,20 +304,34 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         var baseWebPort = hostSettings is { ConnectServerPort: > 0 } ? hostSettings.ConnectServerPort : DefaultWebConnectServerPort;
         var baseClassicPort = Math.Max(1, baseWebPort - 1);
         var idleTimeout = TimeSpan.FromSeconds(hostSettings is { ConnectionIdleTimeoutSeconds: >= 5 } ? hostSettings.ConnectionIdleTimeoutSeconds : 120);
-        var usedPorts = new HashSet<int>(existingDefinitions.Select(d => d.ClientListenerPort));
-        var nextServerId = existingDefinitions.Count == 0 ? 0 : existingDefinitions.Max(d => (int)d.ServerId) + 1;
+        var seasonOffset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
+        var usedPorts = new HashSet<int>(existingDefinitions.Select(d => ResolveClientListenerPort(d.ClientListenerPort, hostSettings?.ConnectServerPort, seasonOffset)));
+        var usedServerIds = new HashSet<int>(existingDefinitions.Select(d => (int)d.ServerId));
         var result = new List<(string Realm, ConnectServerDefinition Definition)>();
+
+        byte AllocateServerId(string realm, int port)
+        {
+            for (var candidate = 0; candidate <= byte.MaxValue; candidate++)
+            {
+                if (usedServerIds.Add(candidate))
+                {
+                    return (byte)candidate;
+                }
+            }
+
+            throw new InvalidOperationException($"No free ConnectServer ID (0..255) available while synthesizing listener for realm '{realm}' on port {port}.");
+        }
 
         void TryAdd(string realm, byte season, byte episode, int port, string description)
         {
-            if (usedPorts.Contains(port) || nextServerId > byte.MaxValue)
+            if (usedPorts.Contains(port))
             {
                 return;
             }
 
             var definition = new ConnectServerDefinition
             {
-                ServerId = (byte)nextServerId++,
+                ServerId = AllocateServerId(realm, port),
                 Description = description,
                 ClientListenerPort = port,
                 Client = new GameClientDefinition { Season = season, Episode = episode, Language = ClientLanguage.English },

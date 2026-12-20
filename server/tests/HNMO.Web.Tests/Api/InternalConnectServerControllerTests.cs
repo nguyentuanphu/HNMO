@@ -195,6 +195,35 @@ public class InternalConnectServerControllerTests
         });
     }
 
+    /// <summary>Verifies trimmed host setup tokens match and fallback adapter caps allocated IDs at byte.MaxValue.</summary>
+    [Test]
+    public void TokenTrimmingAndByteMaxValueCapAreEnforced()
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, $"  {TestHostToken}\r\n");
+
+        var connectServer = new Moq.Mock<IConnectServer>();
+        var httpContext = new DefaultHttpContext();
+        httpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        httpContext.Request.Host = new HostString("127.0.0.1", 5000);
+        httpContext.Request.Headers[HostSetupEndpoints.TokenHeaderName] = $" {TestHostToken} ";
+        var controller = new InternalConnectServerController(registry: null, connectServer: connectServer.Object)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+
+        for (var i = 0; i <= byte.MaxValue; i++)
+        {
+            var res = controller.Register(new ConnectServerRegisterRequest(0, $"GS-{i}", 0, 100, "203.0.113.10", 55901 + (i % 1000), Realm: "classic", ClientKey: $"s0.e{i}"));
+            Assert.That(res, Is.InstanceOf<OkObjectResult>(), $"Expected slot allocation #{i} to succeed.");
+            var payload = (ConnectServerRegisterResponse)((OkObjectResult)res).Value!;
+            Assert.That(payload.ServerId, Is.LessThanOrEqualTo(byte.MaxValue));
+        }
+
+        var overflow = controller.Register(new ConnectServerRegisterRequest(0, "Overflow", 0, 100, "203.0.113.10", 55999, Realm: "classic", ClientKey: "s0.overflow"));
+        Assert.That(overflow, Is.InstanceOf<ObjectResult>());
+        Assert.That(((ObjectResult)overflow).StatusCode, Is.EqualTo(StatusCodes.Status503ServiceUnavailable));
+    }
+
     private sealed class ThrowingConnectServerRegistry : IRemoteConnectServerRegistry
     {
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
