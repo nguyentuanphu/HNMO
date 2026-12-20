@@ -1,0 +1,21 @@
+{
+  "name": "HNMO Account & Live Watch",
+  "short_name": "HNMO",
+  "description": "HNMO account portal and read-only live character watch / Cổng tài khoản và xem nhân vật trực tiếp HNMO",
+  "start_url": "/account.html#live-view",
+  "display": "standalone",
+  "background_color": "#07090f",
+  "theme_color": "#11110e",
+  "icons": [
+    {
+      "src": "/images/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/images/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

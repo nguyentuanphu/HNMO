@@ -15,6 +15,7 @@ import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
 import { AccountTransactionHistory } from './accountHistory.js';
+import { mountLiveCharacterView, type LiveCharacterStateSnapshot } from './ui/liveCharacterView.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -89,6 +90,7 @@ const giftBox = new AccountGiftBox({ language: () => language, request, changed:
 const trackerPrivacy = new AccountTrackerPrivacy(request, () => language);
 const mobileNavigation = new AccountMobileNavigation(() => language, id => { void openSection(id); });
 let escrow: EscrowAccountHandle | null = null;
+let liveView: ReturnType<typeof mountLiveCharacterView> | null = null;
 const txHistory = new AccountTransactionHistory({
   language: () => language,
   loginName: () => snapshot?.loginName ?? '',
@@ -215,8 +217,9 @@ function renderOverview(): void {
   const quick = node('div'); quick.className = 'account-actions';
   // The existing ticket feature owns #play and #playNowButton; this link leads to it.
   const play = link('play', 'playHint', '/account.html?play=1'); play.dataset.enterGame = ''; play.id = 'accountPlaySlot';
+  const liveQuick = button('liveView', 'liveViewHint', () => { void openSection('live-view'); });
   const topupQuick = link('topup', 'topupHint', '/topup.html'); topupQuick.dataset.hnmoTopupEntry = '1';
-  quick.append(play, topupQuick, link('itemHistory', 'itemHistoryHint', '/tracker.html'));
+  quick.append(play, liveQuick, topupQuick, link('itemHistory', 'itemHistoryHint', '/tracker.html'));
   const characters = node('h3', t('characters'));
   characters.id = 'accountCharactersHeading';
   characters.tabIndex = -1;
@@ -389,6 +392,7 @@ function translate(): void {
   vip.refreshLanguage(snapshot !== null);
   giftBox.refreshLanguage(snapshot !== null && active === 'rewards');
   escrow?.refreshLanguage();
+  liveView?.setLanguage(language);
   txHistory.refreshLanguage();
   missions.updateCharacters(snapshot?.characters.map(c => c.name) ?? []);
   document.title = `${gameName()} — ${t('account')}`;
@@ -448,6 +452,7 @@ async function openSection(id: string): Promise<void> {
     if (id === 'rewards') await giftBox.open();
     if (id === 'escrow') await escrow?.refresh();
     if (id === 'history') await txHistory.open();
+    if (id === 'live-view') await liveView?.refresh(getWebsitePortalSeason() ?? undefined, snapshot.characters[0]?.name);
   }
   const section = sections.find(s => s.id === id);
   if (credentials && snapshot && section?.open) {
@@ -526,6 +531,37 @@ function mount(): void {
     request,
   });
   panel('history', 'txHistory', 'txHistoryNote').append(txHistory.root);
+  const liveSection = panel('live-view', 'liveView', 'liveViewNote');
+  const liveHost = node('div');
+  liveSection.append(liveHost);
+  liveView = mountLiveCharacterView(liveHost, {
+    getLanguage: () => language,
+    fetchState: async (season, characterName) => {
+      if (!credentials) return null;
+      try {
+        return await request<LiveCharacterStateSnapshot>('/portal/live-view/state', {
+          season: season ?? getWebsitePortalSeason() ?? undefined,
+          characterName: characterName ?? snapshot?.characters[0]?.name ?? '',
+        });
+      } catch {
+        return null;
+      }
+    },
+    sendSafeControl: async (payload) => {
+      try {
+        return await request<{ ok: boolean; errorCode?: string; messageEn?: string; messageVi?: string }>('/portal/live-view/control', payload);
+      } catch (error) {
+        const key = error instanceof AccountRequestError ? error.key : 'serverError';
+        return { ok: false, errorCode: key, messageEn: accountPageTexts[key][0], messageVi: accountPageTexts[key][1] };
+      }
+    },
+    subscribePush: async (payload) => {
+      await request('/portal/live-view/push-subscribe', payload);
+    },
+    unsubscribePush: async (endpoint) => {
+      await request('/portal/live-view/push-unsubscribe', { endpoint });
+    },
+  });
   onAccountSectionsChanged(() => { renderNavigation(); });
   element('accountHelpButton').addEventListener('click', () => {
     const help = element('accountHelp'); help.hidden = !help.hidden;

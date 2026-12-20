@@ -40,12 +40,20 @@ alertsSw.addEventListener('push', (event: PushEvent) => {
 alertsSw.addEventListener('notificationclick', (event: NotificationEvent) => {
   event.notification.close();
   const payload = event.notification.data as { url?: string } | null | undefined;
-  const targetUrl = (payload && payload.url) || '/home.html#schedule';
+  const targetUrl = (payload && typeof payload.url === 'string' && payload.url.startsWith('/')) ? payload.url : '/home.html#schedule';
+  const targetPath = targetUrl.split('#')[0];
   event.waitUntil(
-    alertsSw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    alertsSw.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
       for (const client of clients) {
-        if ('focus' in client && typeof (client as WindowClient).focus === 'function') {
-          return (client as WindowClient).focus();
+        const win = client as WindowClient;
+        let samePath = false;
+        try { samePath = new URL(win.url).pathname === targetPath; } catch { /* ignore */ }
+        if (samePath && 'focus' in win && typeof win.focus === 'function') {
+          await win.focus();
+          if (typeof win.navigate === 'function' && !win.url.endsWith(targetUrl)) {
+            await win.navigate(targetUrl).catch(() => undefined);
+          }
+          return win;
         }
       }
       if (alertsSw.clients.openWindow) return alertsSw.clients.openWindow(targetUrl);

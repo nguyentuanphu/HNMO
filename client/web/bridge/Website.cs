@@ -1,9 +1,12 @@
+using System.Text.RegularExpressions;
 using HNMO.Interfaces;
 
 // Read-only game data for the public website. No API key or account details cross this boundary.
 internal static class Website
 {
     private const int MaxProxyBodyBytes = 65_536;
+    private const int MaxItemIconBytes = 512 * 1024;
+    private static readonly Regex ItemIconFileRegex = new("^(?:inventory_back|item_\\d{1,3}_\\d{1,5}_\\d{1,2})\\.png$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     public static void Map(
         WebApplication app,
         PortalOptions options,
@@ -170,6 +173,81 @@ internal static class Website
         Forward(app, "/website/content", "api/website/content", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        MapItemIconProxy(app, options, clients, resolveBySeason, readPolicy);
+    }
+
+    private static void MapItemIconProxy(
+        WebApplication app,
+        PortalOptions options,
+        IHttpClientFactory clients,
+        Func<HttpContext, (string? Url, IResult? Error)> resolveSeason,
+        string rateLimitPolicy)
+    {
+        app.MapGet("/website/item-icons/{fileName}", async (string fileName, HttpContext context) =>
+        {
+            if (string.IsNullOrWhiteSpace(fileName) || !ItemIconFileRegex.IsMatch(fileName))
+            {
+                return Results.BadRequest();
+            }
+
+            var (apiBaseUrl, seasonError) = resolveSeason(context);
+            if (seasonError is not null)
+            {
+                return seasonError;
+            }
+
+            if (string.IsNullOrWhiteSpace(apiBaseUrl))
+            {
+                return Results.NotFound();
+            }
+
+            var upstreamPath = string.Equals(fileName, "inventory_back.png", StringComparison.Ordinal)
+                ? "_content/HNMO.Web.ItemEditor/img/inventory_back.png"
+                : $"item-icons/{fileName}";
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            try
+            {
+                var source = new Uri(new Uri(apiBaseUrl), upstreamPath);
+                using var response = await clients.CreateClient().GetAsync(source, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    return Results.NotFound();
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+                }
+
+                if (response.Content.Headers.ContentLength is > MaxItemIconBytes)
+                {
+                    return Results.StatusCode(StatusCodes.Status502BadGateway);
+                }
+
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[8192];
+                int read;
+                while ((read = await stream.ReadAsync(chunk, timeout.Token).ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > MaxItemIconBytes)
+                    {
+                        return Results.StatusCode(StatusCodes.Status502BadGateway);
+                    }
+
+                    await buffer.WriteAsync(chunk.AsMemory(0, read), timeout.Token).ConfigureAwait(false);
+                }
+
+                context.Response.Headers.CacheControl = "public, max-age=86400";
+                return Results.Bytes(buffer.ToArray(), "image/png");
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+        }).RequireRateLimiting(rateLimitPolicy);
     }
 
     internal static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(

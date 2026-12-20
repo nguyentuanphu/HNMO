@@ -148,6 +148,9 @@ export const accountPageTexts = {
   escrowNote: ['View your Shift+F6 escrow contracts, reputation, and owed deliveries awaiting login.', 'Xem hợp đồng ký gửi (Shift+F6), điểm uy tín và tài sản chờ nhận khi vào game.'],
   txHistory: ['Transactions', 'Giao dịch'],
   txHistoryNote: ['Browse your active Item Market listings, Coin market ledger, Jewel Bank balances, and Master reset history.', 'Xem vật phẩm đang treo trên Chợ, giao dịch chợ bằng Coin, số dư Ngân hàng Ngọc và lịch sử tẩy điểm Master.'],
+  liveView: ['Watch live', 'Xem live'],
+  liveViewHint: ['Follow live character HP/MP/Zen runway, 2D/WebGL map, loot feed and safe OffLevel controls.', 'Theo dõi trực tiếp HP/MP/Zen, bản đồ 2D/WebGL, đồ rơi và điều khiển OffLevel an toàn.'],
+  liveViewNote: ['Beta: follow your active OffLevel or online character status, 2D/WebGL spectator map, real game gear artwork, loot feed, and safe controls.', 'Thử nghiệm: theo dõi trực tiếp trạng thái OffLevel hoặc nhân vật online, bản đồ 2D/WebGL, hình ảnh trang bị thật, nhật ký nhặt đồ và điều khiển an toàn.'],
 } as const;
 
 export type AccountTextKey = keyof typeof accountPageTexts;

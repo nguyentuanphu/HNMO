@@ -188,3 +188,76 @@ body:has(#accountDashboard.authenticated) main { max-width: 1100px; }
   margin: 12px 0 6px;
   color: var(--gold);
 }
+.hnmo-live-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.hnmo-beta-badge {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+  background: rgba(201, 162, 74, .14);
+}
+.hnmo-live-vitals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.hnmo-live-stat-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #151a26;
+  display: grid;
+  gap: 6px;
+}
+.hnmo-live-stat-head { display: flex; justify-content: space-between; font-size: 12px; }
+.hnmo-live-bar-track { height: 7px; border-radius: 999px; background: rgba(255,255,255,.1); overflow: hidden; }
+.hnmo-live-bar-fill { height: 100%; border-radius: 999px; transition: width .2s ease; }
+.hnmo-live-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.hnmo-live-controls { margin: 4px 0; }
+.hnmo-live-spectator { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: #0c101a; }
+.hnmo-live-spectator-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--gold); }
+.hnmo-live-canvas { width: 100%; max-width: 480px; height: auto; aspect-ratio: 1 / 1; border-radius: 6px; border: 1px solid rgba(255,255,255,.1); background: #090d16; justify-self: center; }
+.hnmo-live-item-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.hnmo-live-item-tile {
+  padding: 0;
+  width: 58px;
+  height: 58px;
+  border-radius: 6px;
+  border: 1px solid #354057;
+  background: #121722;
+  overflow: hidden;
+}
+.hnmo-live-item-tile.is-excellent { border-color: #6ce69c; }
+.hnmo-live-item-tile.is-ancient { border-color: #6ab8ff; }
+.hnmo-live-item-tile.is-socket { border-color: #c58cff; }
+.hnmo-live-item-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-size: cover;
+  display: grid;
+  place-items: center;
+}
+.hnmo-live-item-frame img { max-width: 90%; max-height: 90%; object-fit: contain; }
+.hnmo-live-item-fallback { font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.hnmo-live-item-level {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(0,0,0,.72);
+  padding: 0 3px;
+  border-radius: 3px;
+}
+.hnmo-live-tooltip-pre { margin: 4px 0 0; font: 13px/1.45 inherit; white-space: pre-wrap; color: var(--text); }
+.hnmo-live-loot-list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; max-height: 220px; overflow-y: auto; }
+.hnmo-live-push { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.hnmo-live-push-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 12px; }
+.hnmo-live-push-kinds label { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); }
