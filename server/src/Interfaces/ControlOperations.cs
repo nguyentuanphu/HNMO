@@ -11,6 +11,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 /// <summary>
@@ -55,6 +56,60 @@ public static class ControlOperations
     /// <summary>The restore log in the save folder (<c>save/logs/restore.log</c>): one line per restore.</summary>
     public const string RestoreLogRelativePath = "logs/restore.log";
 
+    private static readonly object BackupRestoreGate = new();
+    private static readonly AsyncLocal<bool> CurrentFlowHoldsRestoreLease = new();
+    private static int _activeBackupCount;
+    private static int _activeRestoreCount;
+
+    /// <summary>Gets a value indicating whether a coordinated backup operation is currently active.</summary>
+    public static bool IsBackupInProgress => Volatile.Read(ref _activeBackupCount) > 0;
+
+    /// <summary>Gets a value indicating whether a coordinated restore operation is currently active.</summary>
+    public static bool IsRestoreInProgress => Volatile.Read(ref _activeRestoreCount) > 0;
+
+    /// <summary>
+    /// Atomically acquires the shared backup lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the backup completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginBackup(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeBackupCount++;
+            lease = new CoordinationLease(isBackup: true);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Atomically acquires the shared restore lease when no backup or restore is currently in progress.
+    /// </summary>
+    /// <param name="lease">The lease to dispose when the restore completes.</param>
+    /// <returns><see langword="true"/> if acquired; otherwise <see langword="false"/>.</returns>
+    public static bool TryBeginRestore(out IDisposable lease)
+    {
+        lock (BackupRestoreGate)
+        {
+            if (_activeBackupCount > 0 || _activeRestoreCount > 0)
+            {
+                lease = NoOpLease.Instance;
+                return false;
+            }
+
+            _activeRestoreCount++;
+            CurrentFlowHoldsRestoreLease.Value = true;
+            lease = new CoordinationLease(isBackup: false);
+            return true;
+        }
+    }
+
     /// <summary>
     /// Formats a UTC timestamp in Sydney local time (<c>yyyy-MM-dd HH:mm:ss</c>).
     /// </summary>
@@ -94,48 +149,59 @@ public static class ControlOperations
         Directory.CreateDirectory(backupsDir);
         var fileName = CreateBackupFileName(utcNow);
         var zipPath = Path.Combine(backupsDir, fileName);
-        var tempZip = zipPath + ".tmp";
-        if (File.Exists(tempZip))
+        var tempZip = $"{zipPath}.{Guid.NewGuid().ToString("N")[..8]}.tmp";
+        try
         {
-            File.Delete(tempZip);
-        }
-
-        IReadOnlyList<string> databases = [];
-        using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
-        {
-            if (Directory.Exists(fullSaveDir))
+            IReadOnlyList<string> databases = [];
+            using (var zip = ZipFile.Open(tempZip, ZipArchiveMode.Create))
             {
-                foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
+                if (Directory.Exists(fullSaveDir))
                 {
-                    var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
-                    if (IsLeftOutOfBackup(rel, fullSaveDir))
+                    foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
                     {
-                        continue;
-                    }
+                        var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
+                        if (IsLeftOutOfBackup(rel, fullSaveDir))
+                        {
+                            continue;
+                        }
 
-                    zip.CreateEntryFromFile(file, $"save/{rel}", CompressionLevel.Optimal);
+                        zip.CreateEntryFromFile(file, $"save/{rel}", CompressionLevel.Optimal);
+                    }
+                }
+
+                if (!string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath))
+                {
+                    zip.CreateEntryFromFile(databaseDumpSqlPath, "database.sql", CompressionLevel.Optimal);
+                    databases = ReadDumpDatabases(databaseDumpSqlPath);
+                }
+
+                // i273: which realm databases the backup holds, read by the backup list without opening database.sql.
+                var contents = zip.CreateEntry(BackupContentsEntryName, CompressionLevel.Optimal);
+                using (var stream = contents.Open())
+                {
+                    JsonSerializer.Serialize(stream, new BackupContents(1, databases));
                 }
             }
 
-            if (!string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath))
+            var (finalFileName, finalZipPath) = MoveTempBackupToUniqueDestination(tempZip, backupsDir, fileName);
+            var info = new FileInfo(finalZipPath);
+            var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
+            BackupDumpCache[Path.GetFullPath(finalZipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
+            return new BackupInfo(finalFileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases);
+        }
+        finally
+        {
+            try
             {
-                zip.CreateEntryFromFile(databaseDumpSqlPath, "database.sql", CompressionLevel.Optimal);
-                databases = ReadDumpDatabases(databaseDumpSqlPath);
+                if (File.Exists(tempZip))
+                {
+                    File.Delete(tempZip);
+                }
             }
-
-            // i273: which realm databases the backup holds, read by the backup list without opening database.sql.
-            var contents = zip.CreateEntry(BackupContentsEntryName, CompressionLevel.Optimal);
-            using (var stream = contents.Open())
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                JsonSerializer.Serialize(stream, new BackupContents(1, databases));
             }
         }
-
-        File.Move(tempZip, zipPath, overwrite: true);
-        var info = new FileInfo(zipPath);
-        var hasDatabaseDump = !string.IsNullOrWhiteSpace(databaseDumpSqlPath) && File.Exists(databaseDumpSqlPath);
-        BackupDumpCache[Path.GetFullPath(zipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
-        return new BackupInfo(fileName, info.Length, FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow), hasDatabaseDump, databases);
     }
 
     /// <summary>
@@ -393,62 +459,84 @@ public static class ControlOperations
     {
         var fullSaveDir = Path.GetFullPath(saveDirectory);
         var zipPath = BackupPath(fullSaveDir, backupFileName);
-        using var zip = ZipFile.OpenRead(zipPath);
-        var origin = OriginOf(fullSaveDir, zip);
-        if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
+        IDisposable? localRestoreLease = null;
+        var enteredRestoreLease = false;
+        if (!CurrentFlowHoldsRestoreLease.Value)
         {
-            throw new InstallIdChoiceRequiredException();
+            if (!TryBeginRestore(out localRestoreLease))
+            {
+                throw new InvalidOperationException("Cannot restore while another backup or restore operation is in progress.");
+            }
+
+            enteredRestoreLease = true;
         }
 
-        string? ownRunDir = null;
-        if (externalSnapshotRunDirectory is null)
-        {
-            ownRunDir = CreateRestoreSnapshotRunDirectory(fullSaveDir, out _);
-            SnapshotLiveSaveFiles(fullSaveDir, ownRunDir);
-        }
-
-        var failed = true;
-        var rolledBackCleanly = false;
         try
         {
-            var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
-            if (dbEntry is null || onOpenDatabaseSql is null)
+            using var zip = ZipFile.OpenRead(zipPath);
+            var origin = OriginOf(fullSaveDir, zip);
+            if (origin.FromOtherFolder && installId == InstallIdChoice.NotGiven)
             {
+                throw new InstallIdChoiceRequiredException();
+            }
+
+            string? ownRunDir = null;
+            if (externalSnapshotRunDirectory is null)
+            {
+                ownRunDir = CreateRestoreSnapshotRunDirectory(fullSaveDir, out _);
+                SnapshotLiveSaveFiles(fullSaveDir, ownRunDir);
+            }
+
+            var failed = true;
+            var rolledBackCleanly = false;
+            try
+            {
+                var dbEntry = RestoreBackupFilesCore(fullSaveDir, backupFileName, installId, zip);
+                if (dbEntry is null || onOpenDatabaseSql is null)
+                {
+                    failed = false;
+                    return false;
+                }
+
+                await onOpenDatabaseSql(dbEntry.Open).ConfigureAwait(false);
                 failed = false;
-                return false;
+                return true;
             }
-
-            await onOpenDatabaseSql(dbEntry.Open).ConfigureAwait(false);
-            failed = false;
-            return true;
-        }
-        catch
-        {
-            if (ownRunDir is not null)
+            catch
             {
-                try
+                if (ownRunDir is not null)
                 {
-                    RollbackLiveSaveFilesFromSnapshot(fullSaveDir, ownRunDir);
-                    rolledBackCleanly = true;
+                    try
+                    {
+                        RollbackLiveSaveFilesFromSnapshot(fullSaveDir, ownRunDir);
+                        rolledBackCleanly = true;
+                    }
+                    catch
+                    {
+                    }
                 }
-                catch
+
+                throw;
+            }
+            finally
+            {
+                if (ownRunDir is not null && (!failed || rolledBackCleanly))
                 {
+                    try
+                    {
+                        Directory.Delete(ownRunDir, recursive: true);
+                    }
+                    catch
+                    {
+                    }
                 }
             }
-
-            throw;
         }
         finally
         {
-            if (ownRunDir is not null && (!failed || rolledBackCleanly))
+            if (enteredRestoreLease)
             {
-                try
-                {
-                    Directory.Delete(ownRunDir, recursive: true);
-                }
-                catch
-                {
-                }
+                localRestoreLease?.Dispose();
             }
         }
     }
@@ -1242,6 +1330,65 @@ public static class ControlOperations
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // The restore itself is done; a log that can't be written doesn't undo it.
+        }
+    }
+
+    private static (string FileName, string FullPath) MoveTempBackupToUniqueDestination(string tempZip, string backupsDir, string baseFileName)
+    {
+        var stem = Path.GetFileNameWithoutExtension(baseFileName);
+        var ext = Path.GetExtension(baseFileName);
+        var candidateName = baseFileName;
+        var candidatePath = Path.Combine(backupsDir, candidateName);
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            try
+            {
+                File.Move(tempZip, candidatePath, overwrite: false);
+                return (candidateName, candidatePath);
+            }
+            catch (IOException) when (File.Exists(candidatePath))
+            {
+                var suffix = attempt == 0 ? Guid.NewGuid().ToString("N")[..6] : $"{attempt + 1}-{Guid.NewGuid().ToString("N")[..4]}";
+                candidateName = $"{stem}-{suffix}{ext}";
+                candidatePath = Path.Combine(backupsDir, candidateName);
+            }
+        }
+
+        throw new IOException("Could not allocate a unique backup archive file name.");
+    }
+
+    private sealed class NoOpLease : IDisposable
+    {
+        public static readonly NoOpLease Instance = new();
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class CoordinationLease(bool isBackup) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) != 0)
+            {
+                return;
+            }
+
+            lock (BackupRestoreGate)
+            {
+                if (isBackup)
+                {
+                    _activeBackupCount = Math.Max(0, _activeBackupCount - 1);
+                }
+                else
+                {
+                    _activeRestoreCount = Math.Max(0, _activeRestoreCount - 1);
+                    CurrentFlowHoldsRestoreLease.Value = false;
+                }
+            }
         }
     }
 

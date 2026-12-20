@@ -309,6 +309,7 @@ public sealed class ControlAccessPolicyTests
         Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "9191"), Is.EqualTo(9191));
         Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "0"), Is.EqualTo(0));
         Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "not-a-port"), Is.EqualTo(-1));
+        Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 9090 }, envOverride: "+9090"), Is.EqualTo(-1));
         Assert.That(ControlAccessPolicy.ResolveManagementControlPort(new HostSettings { ManagementControlPort = 70000 }, envOverride: ""), Is.EqualTo(-1));
 
         var dir = Directory.CreateTempSubdirectory("hnmo-cap-port-");
@@ -340,6 +341,47 @@ public sealed class ControlAccessPolicyTests
         {
             dir.Delete(recursive: true);
         }
+    }
+
+    /// <summary>Verifies dedicated management port bind resolution rejects invalid allowlists, avoids wildcard bind conflicts, and isolates non-control routes.</summary>
+    [Test]
+    public void ManagementListener_BindsLoopbackOnInvalidAllowlistsAndIsolatesRoutes()
+    {
+        var invalidOnly = new HostSettings
+        {
+            ManagementAllowedPeers = ["0.0.0.0/0", "203.0.113.0/24", "not-a-cidr"],
+            TrustedControlProxies = ["   "],
+        };
+        var (invalidUrls, invalidAdded, invalidWarn) = ControlAccessPolicy.ResolveManagementListenerUrls("http://0.0.0.0:8080", 9090, 8080, invalidOnly);
+        Assert.That(invalidAdded, Is.True);
+        Assert.That(invalidWarn, Is.False);
+        Assert.That(invalidUrls, Does.Contain("http://127.0.0.1:9090"));
+        Assert.That(invalidUrls, Does.Not.Contain("http://0.0.0.0:9090"));
+
+        var validPeer = new HostSettings { ManagementAllowedPeers = ["100.64.0.10/32"] };
+        var (validUrls, validAdded, _) = ControlAccessPolicy.ResolveManagementListenerUrls("http://0.0.0.0:8080", 9090, 8080, validPeer);
+        Assert.That(validAdded, Is.True);
+        Assert.That(validUrls, Does.Contain("http://0.0.0.0:9090"));
+
+        var (conflictUrls, conflictAdded, conflictWarn) = ControlAccessPolicy.ResolveManagementListenerUrls("http://0.0.0.0:8080;http://0.0.0.0:9090", 9090, 8080, new HostSettings());
+        Assert.That(conflictAdded, Is.False);
+        Assert.That(conflictWarn, Is.True);
+        Assert.That(conflictUrls, Does.Not.Contain("http://127.0.0.1:9090"));
+
+        var mgmtCtx = new DefaultHttpContext();
+        mgmtCtx.Connection.LocalPort = 9090;
+        mgmtCtx.Request.Path = "/api/control/v2/status";
+        Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(mgmtCtx, 9090, 8080), Is.True);
+
+        foreach (var blocked in new[] { "/", "/health", "/relay", "/portal/login", "/website/home", "/adminpanel", "/api/controller" })
+        {
+            mgmtCtx.Request.Path = blocked;
+            Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(mgmtCtx, 9090, 8080), Is.False, $"Path {blocked} must be blocked on management port");
+        }
+
+        mgmtCtx.Connection.LocalPort = 8080;
+        mgmtCtx.Request.Path = "/website/home";
+        Assert.That(ControlAccessPolicy.IsPathAllowedOnManagementListener(mgmtCtx, 9090, 8080), Is.True);
     }
 
     private static DefaultHttpContext MakeContext(

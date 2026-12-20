@@ -3,6 +3,7 @@
 // </copyright>
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using HNMO.Interfaces;
@@ -174,7 +175,9 @@ internal static class ControlV2Endpoints
         => Results.Json(BuildErrorResponse(error, message, messageVi, details), statusCode: statusCode);
 
     public static ControlV2OperationResponse BuildOperationResponse(ControlOperationResult op)
-        => new(
+    {
+        var (_, msgEn, msgVi, sanitizedErr) = SanitizeOperationOutcome(op);
+        return new(
             ApiVersion,
             op.OperationId,
             op.Action,
@@ -183,13 +186,14 @@ internal static class ControlV2Endpoints
             op.Status,
             op.Accepted,
             op.Ok,
-            op.Error,
-            op.Message,
+            sanitizedErr,
+            op.Ok ? op.Message : msgEn,
             op.StartedUtc,
             op.CompletedUtc,
             op.MessageKey,
-            op.MessageEn,
-            op.MessageVi);
+            msgEn,
+            msgVi);
+    }
 
     public static bool TryNormalizeRealmFilter(string? raw, out string normalized)
     {
@@ -269,21 +273,52 @@ internal static class ControlV2Endpoints
     public static string? ResolveHostLabel(HostSettings? settings)
     {
         var label = settings?.PublicAddress?.Trim();
-        if (string.IsNullOrWhiteSpace(label))
+        if (string.IsNullOrWhiteSpace(label) || IsLoopbackAnyOrPlaceholderHost(label))
         {
             return null;
         }
 
-        if (string.Equals(label, "localhost", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(label, "127.0.0.1", StringComparison.Ordinal)
-            || string.Equals(label, "::1", StringComparison.Ordinal)
-            || string.Equals(label, "0.0.0.0", StringComparison.Ordinal)
-            || string.Equals(label, "HNMO", StringComparison.OrdinalIgnoreCase))
+        if (Uri.TryCreate(label, UriKind.Absolute, out var uri)
+            && !string.IsNullOrWhiteSpace(uri.Host)
+            && IsLoopbackAnyOrPlaceholderHost(uri.Host))
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate($"http://{label}", UriKind.Absolute, out var hostPortUri)
+            && !string.IsNullOrWhiteSpace(hostPortUri.Host)
+            && IsLoopbackAnyOrPlaceholderHost(hostPortUri.Host))
         {
             return null;
         }
 
         return label;
+    }
+
+    private static bool IsLoopbackAnyOrPlaceholderHost(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return true;
+        }
+
+        var v = value.Trim().Trim('[', ']');
+        if (v.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("HNMO", StringComparison.OrdinalIgnoreCase)
+            || v.StartsWith("127.", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (IPAddress.TryParse(v, out var ip))
+        {
+            var normalized = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+            return IPAddress.IsLoopback(normalized)
+                || normalized.Equals(IPAddress.Any)
+                || normalized.Equals(IPAddress.IPv6Any);
+        }
+
+        return false;
     }
 
     public static bool MatchesMachineOrHostLabel(string? confirmText, string? hostLabel, string? machineName = null)
@@ -378,7 +413,8 @@ internal static class ControlV2Endpoints
         LauncherOptions options,
         GameLauncher? launcher,
         string? websiteAdminPath,
-        Func<string?>? detectTailscaleIp = null)
+        Func<string?>? detectTailscaleIp = null,
+        Func<IEnumerable<IPAddress>>? getLocalInterfaceIps = null)
     {
         var normalizedPath = NormalizeWebsiteAdminPath(websiteAdminPath);
 
@@ -388,90 +424,141 @@ internal static class ControlV2Endpoints
             return normalizedPath.Length == 0 ? $"{trimmed}/" : $"{trimmed}/{normalizedPath}/";
         }
 
-        static bool IsLoopbackOrPlaceholder(string? value)
+        static bool IsSafeHost(string? host)
         {
-            if (string.IsNullOrWhiteSpace(value))
+            if (string.IsNullOrWhiteSpace(host) || host.Length > 253)
             {
-                return true;
+                return false;
             }
 
-            var v = value.Trim().Trim('[', ']');
-            if (v.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-                || v.Equals("HNMO", StringComparison.OrdinalIgnoreCase)
-                || v.Equals("0.0.0.0", StringComparison.Ordinal)
-                || v.Equals("::", StringComparison.Ordinal)
-                || v.Equals("::1", StringComparison.Ordinal)
-                || v.Equals("127.127.127.127", StringComparison.Ordinal)
-                || v.StartsWith("127.", StringComparison.Ordinal))
+            var clean = host.Trim().Trim('[', ']');
+            if (clean.Length == 0
+                || clean.Contains('/', StringComparison.Ordinal)
+                || clean.Contains('\\', StringComparison.Ordinal)
+                || clean.Contains('@', StringComparison.Ordinal)
+                || clean.Contains('?', StringComparison.Ordinal)
+                || clean.Contains('#', StringComparison.Ordinal)
+                || clean.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
             {
-                return true;
+                return false;
             }
 
-            return System.Net.IPAddress.TryParse(v, out var ip)
-                && (System.Net.IPAddress.IsLoopback(ip)
-                    || ip.Equals(System.Net.IPAddress.Any)
-                    || ip.Equals(System.Net.IPAddress.IPv6Any));
+            return Uri.CheckHostName(clean) != UriHostNameType.Unknown;
         }
 
+        static bool TryBuildAuthority(string scheme, string? host, int port, out string authority)
+        {
+            authority = string.Empty;
+            if (!IsSafeHost(host) || IsLoopbackAnyOrPlaceholderHost(host))
+            {
+                return false;
+            }
+
+            if (scheme != Uri.UriSchemeHttp && scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+
+            if (port != -1 && port is < 1 or > 65535)
+            {
+                return false;
+            }
+
+            try
+            {
+                authority = new UriBuilder(scheme, host!.Trim().Trim('[', ']'), port).Uri.GetLeftPart(UriPartial.Authority);
+                return true;
+            }
+            catch (UriFormatException)
+            {
+                return false;
+            }
+        }
+
+        var defaultPort = options.WebPort > 0 ? options.WebPort : 8080;
+
+        // Parse configured non-loopback PublicAddress first.
+        (string Scheme, string Host, int Port)? configuredPublic = null;
+        var pubRaw = hostSettings?.PublicAddress?.Trim();
+        if (!string.IsNullOrWhiteSpace(pubRaw) && !IsLoopbackAnyOrPlaceholderHost(pubRaw))
+        {
+            if (Uri.TryCreate(pubRaw, UriKind.Absolute, out var pubUri)
+                && (pubUri.Scheme == Uri.UriSchemeHttp || pubUri.Scheme == Uri.UriSchemeHttps)
+                && IsSafeHost(pubUri.Host)
+                && !IsLoopbackAnyOrPlaceholderHost(pubUri.Host))
+            {
+                configuredPublic = (pubUri.Scheme, pubUri.Host.Trim('[', ']'), pubUri.IsDefaultPort ? -1 : pubUri.Port);
+            }
+            else if (Uri.TryCreate($"http://{pubRaw}", UriKind.Absolute, out var hostPortUri)
+                && IsSafeHost(hostPortUri.Host)
+                && !IsLoopbackAnyOrPlaceholderHost(hostPortUri.Host))
+            {
+                var hasExplicitPort = pubRaw.Contains(':', StringComparison.Ordinal)
+                    && !IPAddress.TryParse(pubRaw.Trim('[', ']'), out _);
+                var effectivePort = hasExplicitPort ? hostPortUri.Port : defaultPort;
+                if (effectivePort is >= 1 and <= 65535)
+                {
+                    configuredPublic = (Uri.UriSchemeHttp, hostPortUri.Host.Trim('[', ']'), effectivePort);
+                }
+            }
+        }
+
+        // Detect local Tailscale IPv4 address (never trust arbitrary *.ts.net request headers).
+        var rawTailscaleIp = (detectTailscaleIp ?? TailscaleHelper.DetectLocalTailscaleIpv4)?.Invoke()?.Trim().Trim('[', ']');
+        var tailscaleIp = IsSafeHost(rawTailscaleIp) && !IsLoopbackAnyOrPlaceholderHost(rawTailscaleIp) && IPAddress.TryParse(rawTailscaleIp, out _)
+            ? rawTailscaleIp
+            : null;
+
+        // 1. Mirror the request Host ONLY when it is well-formed, non-loopback, and matches a verified host
+        //    (configured PublicAddress host, detected local Tailscale IP, or a verified private local interface IP).
         var reqScheme = string.Equals(context.Request.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
             ? Uri.UriSchemeHttps
             : Uri.UriSchemeHttp;
         var reqHost = context.Request.Host.Host?.Trim().Trim('[', ']') ?? string.Empty;
-
-        // 1. Caller reached us over a Tailscale host (*.ts.net or 100.64.0.0/10): mirror that mesh address.
-        if (TailscaleHelper.IsTailscaleHost(reqHost))
+        if (IsSafeHost(reqHost) && !IsLoopbackAnyOrPlaceholderHost(reqHost))
         {
-            var port = context.Request.Host.Port
-                ?? (string.Equals(reqScheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
-                    ? -1
-                    : (options.WebPort is > 0 and not 80 ? options.WebPort : -1));
-            var baseUri = new UriBuilder(reqScheme, reqHost, port).Uri.GetLeftPart(UriPartial.Authority);
-            return AppendPath(baseUri);
-        }
-
-        // 2. Host has a local Tailscale IPv4 address: prefer it over loopback/localhost.
-        var tailscaleIp = (detectTailscaleIp ?? TailscaleHelper.DetectLocalTailscaleIpv4)?.Invoke()?.Trim();
-        if (!IsLoopbackOrPlaceholder(tailscaleIp))
-        {
-            var baseUri = new UriBuilder(Uri.UriSchemeHttp, tailscaleIp!, options.WebPort > 0 ? options.WebPort : 8080)
-                .Uri.GetLeftPart(UriPartial.Authority);
-            return AppendPath(baseUri);
-        }
-
-        // 3. Configured non-loopback PublicAddress.
-        var pubRaw = hostSettings?.PublicAddress?.Trim();
-        if (!string.IsNullOrWhiteSpace(pubRaw) && !IsLoopbackOrPlaceholder(pubRaw))
-        {
-            if (Uri.TryCreate(pubRaw, UriKind.Absolute, out var pubUri)
-                && (pubUri.Scheme == Uri.UriSchemeHttp || pubUri.Scheme == Uri.UriSchemeHttps)
-                && !IsLoopbackOrPlaceholder(pubUri.Host))
+            var matchesConfigured = configuredPublic is { } pub
+                && string.Equals(reqHost, pub.Host, StringComparison.OrdinalIgnoreCase);
+            var matchesTailscale = tailscaleIp is not null
+                && string.Equals(reqHost, tailscaleIp, StringComparison.OrdinalIgnoreCase);
+            var matchesLocalNic = false;
+            if (!matchesConfigured && !matchesTailscale && IPAddress.TryParse(reqHost, out var reqIp))
             {
-                return AppendPath(pubUri.GetLeftPart(UriPartial.Authority));
+                var normalizedReqIp = reqIp.IsIPv4MappedToIPv6 ? reqIp.MapToIPv4() : reqIp;
+                var localIps = (getLocalInterfaceIps ?? TailscaleHelper.GetLocalPrivateInterfaceAddresses)();
+                matchesLocalNic = localIps.Any(lip =>
+                {
+                    var normLip = lip.IsIPv4MappedToIPv6 ? lip.MapToIPv4() : lip;
+                    return normLip.Equals(normalizedReqIp);
+                });
             }
 
-            if (Uri.TryCreate($"http://{pubRaw}", UriKind.Absolute, out var hostPortUri)
-                && !IsLoopbackOrPlaceholder(hostPortUri.Host))
+            if (matchesConfigured || matchesTailscale || matchesLocalNic)
             {
-                var hasExplicitPort = pubRaw.Contains(':', StringComparison.Ordinal)
-                    && !System.Net.IPAddress.TryParse(pubRaw.Trim('[', ']'), out _);
-                var effectivePort = hasExplicitPort
-                    ? hostPortUri.Port
-                    : (options.WebPort > 0 ? options.WebPort : 8080);
-                var baseUri = new UriBuilder(Uri.UriSchemeHttp, hostPortUri.Host.Trim('[', ']'), effectivePort)
-                    .Uri.GetLeftPart(UriPartial.Authority);
-                return AppendPath(baseUri);
+                var reqPort = context.Request.Host.Port
+                    ?? (string.Equals(reqScheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
+                        ? -1
+                        : (options.WebPort is > 0 and not 80 ? options.WebPort : -1));
+                if (TryBuildAuthority(reqScheme, reqHost, reqPort, out var mirroredAuthority))
+                {
+                    return AppendPath(mirroredAuthority);
+                }
             }
         }
 
-        // 4. Non-loopback request host (e.g. private LAN / WireGuard / custom internal DNS).
-        if (!IsLoopbackOrPlaceholder(reqHost))
+        // 2. Prefer configured non-loopback PublicAddress.
+        if (configuredPublic is { } cfg && TryBuildAuthority(cfg.Scheme, cfg.Host, cfg.Port, out var cfgAuthority))
         {
-            var port = context.Request.Host.Port ?? -1;
-            var baseUri = new UriBuilder(reqScheme, reqHost, port).Uri.GetLeftPart(UriPartial.Authority);
-            return AppendPath(baseUri);
+            return AppendPath(cfgAuthority);
         }
 
-        // 5. Fallback only when no non-loopback host or Tailscale address is available.
+        // 3. Prefer detected local Tailscale IPv4 address.
+        if (tailscaleIp is not null && TryBuildAuthority(Uri.UriSchemeHttp, tailscaleIp, defaultPort, out var tsAuthority))
+        {
+            return AppendPath(tsAuthority);
+        }
+
+        // 4. Fallback only when no verified non-loopback host or Tailscale address is available (keep loopback intact).
         return launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
     }
 
@@ -645,7 +732,7 @@ internal static class ControlV2Endpoints
             var disk = ControlOperations.GetDiskUsage(saveDir, maint.LowDiskWarningMb);
             var incidents = CrashWatchStore.ListIncidents(saveDir);
             var backups = BuildBackupsResponse(saveDir);
-            var (onlineByRealm, maintenanceActive, weekendBoostActive) = await FetchRealmSnapshotSummaryAsync(http, options, hostSettings, launcher, ctx.RequestAborted).ConfigureAwait(false);
+            var (onlineByRealm, maintenanceActive, weekendBoostActive) = await FetchRealmSnapshotSummaryAsync(http, options, hostSettings, launcher, logger, ctx.RequestAborted).ConfigureAwait(false);
             var realmRows = BuildFourRealmStatuses(options, hostSettings, launcher, readiness, onlineByRealm);
             var updateStatus = await updater.StatusAsync(check: false, ctx.RequestAborted).ConfigureAwait(false);
             var rawAdminPath = getWebsiteAdminPath is not null
@@ -709,14 +796,17 @@ internal static class ControlV2Endpoints
                         req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
                     }
 
-                    using var resp = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
+                    using var callCts = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+                    callCts.CancelAfter(TimeSpan.FromSeconds(8));
+                    using var resp = await http.SendAsync(req, callCts.Token).ConfigureAwait(false);
                     if (!resp.IsSuccessStatusCode)
                     {
+                        logger.LogDebug("v2 players snapshot returned HTTP {StatusCode} for realm {Realm}.", (int)resp.StatusCode, realm);
                         continue;
                     }
 
-                    await using var stream = await resp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
-                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                    await using var stream = await resp.Content.ReadAsStreamAsync(callCts.Token).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: callCts.Token).ConfigureAwait(false);
                     if (doc.RootElement.TryGetProperty("players", out var playersEl) && playersEl.ValueKind == JsonValueKind.Array)
                     {
                         foreach (var p in playersEl.EnumerateArray())
@@ -729,8 +819,12 @@ internal static class ControlV2Endpoints
                         }
                     }
                 }
-                catch
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
                 {
+                    if (!ctx.RequestAborted.IsCancellationRequested)
+                    {
+                        logger.LogWarning(ex, "v2 players snapshot failed for realm {Realm}.", realm);
+                    }
                 }
             }
 
@@ -771,6 +865,19 @@ internal static class ControlV2Endpoints
                         "invalid_log_file",
                         "Invalid log file name.",
                         "Tên tệp nhật ký không hợp lệ.");
+                }
+
+                if (realm != "all")
+                {
+                    var descriptor = HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm);
+                    if (!IsLogFileForRealm(trimmedFile, descriptor.LogFileName))
+                    {
+                        return BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_log_file",
+                            "The requested log file does not belong to the selected realm.",
+                            "Tệp nhật ký không thuộc máy chủ đã chọn.");
+                    }
                 }
 
                 targetFile = trimmedFile;
@@ -887,7 +994,10 @@ internal static class ControlV2Endpoints
             var hostSettings = LoadHostSettings();
             if (!IsRestartConfirmed(body, ResolveHostLabel(hostSettings)))
             {
-                return ConfirmationRequiredResult("Confirm restart by setting confirm=true or typing the machine name.", "Xác nhận khởi động lại bằng confirm=true hoặc nhập tên máy chủ.");
+                return ConfirmationRequiredResult(
+                    "Confirm restart by setting confirm=true or typing the machine name or configured PublicAddress.",
+                    "Xác nhận khởi động lại bằng confirm=true hoặc nhập tên máy chủ hoặc PublicAddress đã cấu hình.",
+                    new Dictionary<string, object?> { ["acceptsPublicAddress"] = true });
             }
 
             if (launcher is null)
@@ -1065,10 +1175,13 @@ internal static class ControlV2Endpoints
             if (!IsEmergencyLockConfirmed(body, ResolveHostLabel(hostSettings)))
             {
                 return ConfirmationRequiredResult(
-                    "Type the machine name to confirm emergency lock.",
-                    "Nhập tên máy chủ để xác nhận khóa khẩn cấp.",
-                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name" });
+                    "Type the machine name or configured PublicAddress to confirm emergency lock.",
+                    "Nhập tên máy chủ hoặc PublicAddress đã cấu hình để xác nhận khóa khẩn cấp.",
+                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name", ["acceptsPublicAddress"] = true });
             }
+
+            // Cancel any pending scheduled restart so it cannot bring locked realms back online.
+            HostRestartCountdown.Cancel();
 
             var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher);
             var maintenanceSet = new List<string>();
@@ -1123,17 +1236,32 @@ internal static class ControlV2Endpoints
                     }
                 }
             }
-
-            HostRecentEvents.Record("Emergency lock activated via /api/control/v2/emergency-lock.", options.SettingsFilePath);
-            return Results.Ok(new
+            else
             {
-                apiVersion = ApiVersion,
-                locked = true,
-                databaseKeptUp = true,
-                maintenanceRealms = maintenanceSet,
-                stoppedRealms,
-                errors = stopErrors,
-            });
+                stopErrors.Add("launcher: disabled");
+            }
+
+            using var dbProbeCts = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+            var dbPort = hostSettings?.DatabasePort is > 0 ? hostSettings.DatabasePort : options.DatabasePort;
+            var databaseKeptUp = await ControlEndpoints.ProbeTcpAsync("127.0.0.1", dbPort, TimeSpan.FromSeconds(1), dbProbeCts.Token).ConfigureAwait(false);
+            var locked = launcher is not null && stopErrors.Count == 0;
+
+            HostRecentEvents.Record(
+                locked
+                    ? "Emergency lock activated via /api/control/v2/emergency-lock."
+                    : "Emergency lock attempted via /api/control/v2/emergency-lock with errors.",
+                options.SettingsFilePath);
+            return Results.Json(
+                new
+                {
+                    apiVersion = ApiVersion,
+                    locked,
+                    databaseKeptUp,
+                    maintenanceRealms = maintenanceSet,
+                    stoppedRealms,
+                    errors = stopErrors,
+                },
+                statusCode: locked ? StatusCodes.Status200OK : StatusCodes.Status500InternalServerError);
         });
 
         app.MapGet("/api/control/v2/update", async (HttpContext ctx) =>
@@ -1166,6 +1294,9 @@ internal static class ControlV2Endpoints
             }
 
             var (notesEn, notesVi) = ResolveUpdateNotes(status.Notes, status.Latest, stateLatest, stateNotesEn, stateNotesVi);
+            var safeMessage = string.Equals(status.State, "failed", StringComparison.OrdinalIgnoreCase)
+                ? "The update failed; nothing was changed. Check host logs for details."
+                : status.Message;
             return Results.Ok(new
             {
                 apiVersion = ApiVersion,
@@ -1176,7 +1307,7 @@ internal static class ControlV2Endpoints
                 notesVi,
                 state = status.State,
                 percent = status.Percent,
-                message = status.Message,
+                message = safeMessage,
                 offerSigned = status.OfferSigned,
             });
         });
@@ -1207,7 +1338,7 @@ internal static class ControlV2Endpoints
             });
             if (!ok)
             {
-                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
+                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress;
                 if (restoreBlocked)
                 {
                     return BuildErrorResult(
@@ -1215,6 +1346,15 @@ internal static class ControlV2Endpoints
                         "restore_in_progress",
                         "Cannot start an update while a backup restore is in progress.",
                         "Không thể bắt đầu cập nhật trong khi đang khôi phục bản sao lưu.");
+                }
+
+                if (ControlOperations.IsBackupInProgress)
+                {
+                    return BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "backup_in_progress",
+                        "Cannot start an update while a backup is in progress.",
+                        "Không thể bắt đầu cập nhật trong khi đang sao lưu.");
                 }
 
                 if (updater.IsBusy)
@@ -1263,7 +1403,7 @@ internal static class ControlV2Endpoints
                     "Không thể tạo bản sao lưu trong khi đang cập nhật.");
             }
 
-            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress)
             {
                 return BuildErrorResult(
                     StatusCodes.Status409Conflict,
@@ -1272,33 +1412,78 @@ internal static class ControlV2Endpoints
                     "Không thể tạo bản sao lưu trong khi đang khôi phục.");
             }
 
+            if (!ControlOperations.TryBeginBackup(out var backupLease))
+            {
+                return ControlOperations.IsRestoreInProgress
+                    ? BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "restore_in_progress",
+                        "Cannot create a backup while a restore is in progress.",
+                        "Không thể tạo bản sao lưu trong khi đang khôi phục.")
+                    : BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "backup_in_progress",
+                        "Another backup is already in progress.",
+                        "Đang có một tiến trình sao lưu khác.");
+            }
+
             Directory.CreateDirectory(saveDir);
             var dumpPath = Path.Combine(saveDir, $"backup-db.v2-{Guid.NewGuid():N}.sql.tmp");
             try
             {
-                var dumped = false;
-                if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                using (backupLease)
                 {
-                    dumped = await ControlEndpoints.DumpDatabaseAsync(
-                        dumpPath,
-                        () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
-                        logger).ConfigureAwait(false);
-                }
-                else
-                {
-                    ControlEndpoints.TryDeleteFile(dumpPath);
-                }
+                    if (updater.IsBusy)
+                    {
+                        return BuildErrorResult(
+                            StatusCodes.Status409Conflict,
+                            "update_in_progress",
+                            "Cannot create a backup while an update is in progress.",
+                            "Không thể tạo bản sao lưu trong khi đang cập nhật.");
+                    }
 
-                var cfg = MaintenanceSettings.Load(saveDir);
-                var databaseDump = dumped && File.Exists(dumpPath);
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
-                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(
-                    databaseDump
-                        ? $"Manual backup completed via v2 API ({backup.FileName}, DB dump included)."
-                        : $"Manual backup completed via v2 API ({backup.FileName}, config only).",
-                    options.SettingsFilePath);
-                return Results.Ok(new { apiVersion = ApiVersion, ok = true, backup, summary, databaseDump });
+                    if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+                    {
+                        return BuildErrorResult(
+                            StatusCodes.Status409Conflict,
+                            "restore_in_progress",
+                            "Cannot create a backup while a restore is in progress.",
+                            "Không thể tạo bản sao lưu trong khi đang khôi phục.");
+                    }
+
+                    var dumped = false;
+                    if (launcher is not null && await ControlEndpoints.ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                    {
+                        dumped = await ControlEndpoints.DumpDatabaseAsync(
+                            dumpPath,
+                            () => ControlEndpoints.RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                            logger).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        ControlEndpoints.TryDeleteFile(dumpPath);
+                    }
+
+                    var cfg = MaintenanceSettings.Load(saveDir);
+                    var databaseDump = dumped && File.Exists(dumpPath);
+                    var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                    var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                    HostRecentEvents.Record(
+                        databaseDump
+                            ? $"Manual backup completed via v2 API ({backup.FileName}, DB dump included)."
+                            : $"Manual backup completed via v2 API ({backup.FileName}, config only).",
+                        options.SettingsFilePath);
+                    return Results.Ok(new { apiVersion = ApiVersion, ok = true, backup, summary, databaseDump });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogInformation("v2 backup cancelled by caller.");
+                return BuildErrorResult(
+                    StatusCodes.Status499ClientClosedRequest,
+                    "operation_failed",
+                    "Backup was cancelled.",
+                    "Đã hủy sao lưu.");
             }
             catch (Exception ex)
             {
@@ -1367,9 +1552,9 @@ internal static class ControlV2Endpoints
             if (!IsRestoreConfirmed(body, body.FileName!, ResolveHostLabel(hostSettings)))
             {
                 return ConfirmationRequiredResult(
-                    "Type the machine name to confirm restore.",
-                    "Nhập tên máy chủ để xác nhận khôi phục.",
-                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name" });
+                    "Type the machine name or configured PublicAddress to confirm restore.",
+                    "Nhập tên máy chủ hoặc PublicAddress đã cấu hình để xác nhận khôi phục.",
+                    new Dictionary<string, object?> { ["requiredConfirmation"] = "machine_name", ["acceptsPublicAddress"] = true });
             }
 
             if (updater.IsBusy)
@@ -1381,13 +1566,38 @@ internal static class ControlV2Endpoints
                     "Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
             }
 
-            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress)
             {
                 return BuildErrorResult(
                     StatusCodes.Status409Conflict,
                     "restore_in_progress",
                     "Another backup restore is already in progress.",
                     "Đang có một tiến trình khôi phục bản sao lưu khác.");
+            }
+
+            if (!ControlOperations.TryBeginRestore(out var restoreLease))
+            {
+                return ControlOperations.IsBackupInProgress
+                    ? BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "backup_in_progress",
+                        "Cannot restore a backup while a backup is in progress.",
+                        "Không thể khôi phục bản sao lưu trong khi đang sao lưu.")
+                    : BuildErrorResult(
+                        StatusCodes.Status409Conflict,
+                        "restore_in_progress",
+                        "Another backup restore is already in progress.",
+                        "Đang có một tiến trình khôi phục bản sao lưu khác.");
+            }
+
+            using var restoreScope = restoreLease;
+            if (updater.IsBusy)
+            {
+                return BuildErrorResult(
+                    StatusCodes.Status409Conflict,
+                    "update_in_progress",
+                    "Cannot restore a backup while an update is in progress.",
+                    "Không thể khôi phục bản sao lưu trong khi đang cập nhật.");
             }
 
             InstallIdChoice choice;
@@ -1550,6 +1760,32 @@ internal static class ControlV2Endpoints
         IReadOnlyDictionary<string, object?>? details = null)
         => BuildErrorResult(StatusCodes.Status400BadRequest, "confirmation_required", message, messageVi, details);
 
+    private static (string ErrorCode, string? MessageEn, string? MessageVi, string? SanitizedError) SanitizeOperationOutcome(ControlOperationResult op)
+    {
+        if (op.Ok || string.Equals(op.State, "done", StringComparison.Ordinal) || string.Equals(op.State, "accepted", StringComparison.Ordinal))
+        {
+            return (string.Empty, op.MessageEn, op.MessageVi, op.Error);
+        }
+
+        return op.MessageKey switch
+        {
+            "launcherDisabled" => ("launcher_disabled", op.MessageEn ?? "Launcher is disabled.", op.MessageVi ?? "Trình khởi chạy đang bị tắt.", "launcher_disabled"),
+            "unknownRealm" => ("invalid_realm", op.MessageEn ?? "Unknown realm key.", op.MessageVi ?? "Mã máy chủ không hợp lệ.", "invalid_realm"),
+            "operationNotFound" => ("operation_not_found", op.MessageEn ?? "Operation not found.", op.MessageVi ?? "Không tìm thấy thao tác.", "operation_not_found"),
+            "updateInProgress" or "restoreBlockedByUpdate" => ("update_in_progress", "Cannot complete operation while an update is in progress.", "Không thể hoàn tất thao tác trong khi đang cập nhật.", "update_in_progress"),
+            "restoreInProgress" => ("restore_in_progress", "Another backup restore is already in progress.", "Đang có một tiến trình khôi phục bản sao lưu khác.", "restore_in_progress"),
+            "backupInProgress" => ("backup_in_progress", "Another backup is already in progress.", "Đang có một tiến trình sao lưu khác.", "backup_in_progress"),
+            "installIdChoiceRequired" => ("install_id_choice_required", "Choose whether to take the backup's install ID or keep this folder's install ID.", "Hãy chọn dùng mã cài đặt của bản sao lưu hoặc giữ mã cài đặt hiện tại.", "install_id_choice_required"),
+            "restoreMissingRealms" => ("restore_missing_realms", "The backup is missing one or more enabled realm databases.", "Bản sao lưu thiếu cơ sở dữ liệu của một hoặc nhiều máy chủ đang bật.", "restore_missing_realms"),
+            "cancelled" => ("operation_failed", "Operation was cancelled.", "Thao tác đã bị hủy.", "cancelled"),
+            "gracefulStopFailed" => ("operation_failed", "The realm did not exit cleanly; keeping process handle and database running.", "Máy chủ chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.", "gracefulStopFailed"),
+            "processStillRunning" => ("operation_failed", "The realm process did not exit.", "Tiến trình máy chủ chưa thoát.", "processStillRunning"),
+            "seasonDisabled" or "arenaRequiresBoth" or "operationInProgress" or "saveRestorePending"
+                => ("operation_failed", op.MessageEn ?? "The operation could not be completed.", op.MessageVi ?? "Không thể hoàn tất thao tác.", op.MessageKey),
+            _ => ("operation_failed", "The operation could not be completed.", "Không thể hoàn tất thao tác.", "operationFailed"),
+        };
+    }
+
     private static IResult ToOperationV2Result(ControlOperationResult op)
     {
         if (string.Equals(op.State, "done", StringComparison.Ordinal))
@@ -1562,25 +1798,15 @@ internal static class ControlV2Endpoints
             return Results.Accepted($"/api/control/v2/operations/{op.OperationId}", BuildOperationResponse(op));
         }
 
-        var errorCode = op.MessageKey switch
-        {
-            "launcherDisabled" => "launcher_disabled",
-            "unknownRealm" => "invalid_realm",
-            "operationNotFound" => "operation_not_found",
-            "updateInProgress" or "restoreBlockedByUpdate" => "update_in_progress",
-            "restoreInProgress" => "restore_in_progress",
-            "installIdChoiceRequired" => "install_id_choice_required",
-            "restoreMissingRealms" => "restore_missing_realms",
-            _ => "operation_failed",
-        };
+        var (errorCode, msgEn, msgVi, _) = SanitizeOperationOutcome(op);
         var statusCode = op.HttpStatusCode is >= 400 and <= 599
             ? op.HttpStatusCode
             : StatusCodes.Status409Conflict;
         return BuildErrorResult(
             statusCode,
             errorCode,
-            op.MessageEn ?? "The operation could not be completed.",
-            op.MessageVi ?? "Không thể hoàn tất thao tác.",
+            msgEn ?? "The operation could not be completed.",
+            msgVi ?? "Không thể hoàn tất thao tác.",
             new Dictionary<string, object?>
             {
                 ["operationId"] = op.OperationId,
@@ -1648,11 +1874,21 @@ internal static class ControlV2Endpoints
         }
     }
 
-    private static List<(string Realm, string BaseUrl)> ResolveAdminTargetsByRealm(
+    internal static List<(string Realm, string BaseUrl)> ResolveAdminTargetsByRealm(
         LauncherOptions options,
         HostSettings? hostSettings,
         GameLauncher? launcher)
     {
+        static string UrlAt(string baseUrl, int offset, int? overridePort)
+        {
+            var basePort = overridePort is > 0
+                ? overridePort.Value
+                : (Uri.TryCreate(baseUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+            var targetPort = Math.Clamp(basePort + offset, 1, 65535);
+            return new UriBuilder(baseUrl) { Port = targetPort }.Uri.ToString().TrimEnd('/');
+        }
+
+        var liveAdminPort = hostSettings?.AdminPort is > 0 ? hostSettings.AdminPort : (int?)null;
         var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
         var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
         var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
@@ -1661,22 +1897,22 @@ internal static class ControlV2Endpoints
         var list = new List<(string Realm, string BaseUrl)>();
         if (s6On)
         {
-            list.Add((HnmoSeasonInstance.SeasonSix, options.AdminUrl));
+            list.Add((HnmoSeasonInstance.SeasonSix, liveAdminPort is not null ? UrlAt(options.AdminUrl, 0, liveAdminPort) : options.AdminUrl));
         }
 
         if (s9On)
         {
-            list.Add((HnmoSeasonInstance.SeasonNine, options.SeasonNineAdminUrl));
+            list.Add((HnmoSeasonInstance.SeasonNine, liveAdminPort is not null ? UrlAt(options.AdminUrl, 1, liveAdminPort) : options.SeasonNineAdminUrl));
         }
 
         if (arenaOn)
         {
-            list.Add((HnmoSeasonInstance.Arena, options.ArenaAdminUrl));
+            list.Add((HnmoSeasonInstance.Arena, liveAdminPort is not null ? UrlAt(options.AdminUrl, 2, liveAdminPort) : options.ArenaAdminUrl));
         }
 
         if (classicOn)
         {
-            list.Add((HnmoSeasonInstance.Classic, options.ClassicAdminUrl));
+            list.Add((HnmoSeasonInstance.Classic, liveAdminPort is not null ? UrlAt(options.AdminUrl, 3, liveAdminPort) : options.ClassicAdminUrl));
         }
 
         return list;
@@ -1687,6 +1923,7 @@ internal static class ControlV2Endpoints
         LauncherOptions options,
         HostSettings? hostSettings,
         GameLauncher? launcher,
+        ILogger logger,
         CancellationToken cancellationToken)
     {
         var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -1702,14 +1939,17 @@ internal static class ControlV2Endpoints
                     req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
                 }
 
-                using var resp = await http.SendAsync(req, cancellationToken).ConfigureAwait(false);
+                using var callCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                callCts.CancelAfter(TimeSpan.FromSeconds(8));
+                using var resp = await http.SendAsync(req, callCts.Token).ConfigureAwait(false);
                 if (!resp.IsSuccessStatusCode)
                 {
+                    logger.LogDebug("v2 status snapshot returned HTTP {StatusCode} for realm {Realm}.", (int)resp.StatusCode, realm);
                     continue;
                 }
 
-                await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await using var stream = await resp.Content.ReadAsStreamAsync(callCts.Token).ConfigureAwait(false);
+                using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: callCts.Token).ConfigureAwait(false);
                 if (doc.RootElement.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
                 {
                     counts[realm] = oc;
@@ -1725,23 +1965,29 @@ internal static class ControlV2Endpoints
                     weekendBoost = true;
                 }
             }
-            catch
+            catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
             {
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    logger.LogWarning(ex, "v2 status snapshot failed for realm {Realm}.", realm);
+                }
             }
         }
 
         return (counts, maintenance, weekendBoost);
     }
 
-    private static List<ControlV2RealmStatus> BuildFourRealmStatuses(
+    internal static List<ControlV2RealmStatus> BuildFourRealmStatuses(
         LauncherOptions options,
         HostSettings? hostSettings,
         GameLauncher? launcher,
         RealmReadiness? readiness,
         IReadOnlyDictionary<string, int> onlineByRealm)
     {
-        var baseConnectPort = hostSettings?.ConnectServerPort ?? options.ConnectServerPort;
-        var baseAdminPort = hostSettings?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        var rawConnectPort = hostSettings?.ConnectServerPort ?? options.ConnectServerPort;
+        var baseConnectPort = rawConnectPort > 0 ? rawConnectPort : 44406;
+        var rawAdminPort = hostSettings?.AdminPort ?? (Uri.TryCreate(options.AdminUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
+        var baseAdminPort = rawAdminPort > 0 ? rawAdminPort : 8095;
         var s6On = hostSettings?.SeasonSixEnabled ?? launcher?.IsSeasonSixEnabled() ?? options.SeasonSixEnabled;
         var s9On = hostSettings?.SeasonNineEnabled ?? launcher?.IsSeasonNineEnabled() ?? options.SeasonNineEnabled;
         var arenaOn = (hostSettings?.ArenaEnabled ?? launcher?.IsArenaEnabled() ?? options.ArenaEnabled) && s6On && s9On;
@@ -1789,8 +2035,8 @@ internal static class ControlV2Endpoints
                 desktopReady,
                 state,
                 online,
-                baseConnectPort + descriptor.ConnectPortOffset,
-                baseAdminPort + descriptor.AdminPortOffset));
+                Math.Clamp(baseConnectPort + descriptor.ConnectPortOffset, 1, 65535),
+                Math.Clamp(baseAdminPort + descriptor.AdminPortOffset, 1, 65535)));
         }
 
         return rows;

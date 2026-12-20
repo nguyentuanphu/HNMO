@@ -48,9 +48,9 @@ internal static class ControlAccessPolicy
 
     private static readonly string[] ForwardingHeaders =
     [
-        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
+        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Prefix",
         "X-Original-For", "X-Original-Host", "X-Original-Proto",
-        "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
+        "Forwarded", "X-Real-IP", "X-Client-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
     ];
 
     /// <summary>
@@ -62,7 +62,7 @@ internal static class ControlAccessPolicy
         var rawEnv = envOverride ?? Environment.GetEnvironmentVariable(ManagementPortEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(rawEnv))
         {
-            return int.TryParse(rawEnv.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            return int.TryParse(rawEnv.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
                 && parsed is >= 0 and <= 65535
                     ? parsed
                     : -1;
@@ -257,101 +257,87 @@ internal static class ControlAccessPolicy
         }
     }
 
+    /// <summary>
+    /// Computes the Kestrel listener URLs when a dedicated management listener port is configured.
+    /// Binds <c>0.0.0.0</c> only when at least one valid private peer/proxy allowlist entry is configured;
+    /// otherwise binds loopback. Avoids adding a conflicting loopback listener if an existing URL already
+    /// binds the same port with a wildcard host or identical address.
+    /// </summary>
+    public static (IReadOnlyList<string> Urls, bool AddedManagementListener, bool WildcardConflictWarning) ResolveManagementListenerUrls(
+        string baseUrlsSource,
+        int managementControlPort,
+        int webPort,
+        HostSettings? settings)
+    {
+        var combinedUrls = baseUrlsSource
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        if (managementControlPort <= 0 || managementControlPort == webPort)
+        {
+            return (combinedUrls, false, false);
+        }
+
+        var hasRemoteMgmtAllowlist = (settings?.ManagementAllowedPeers.Any(s => TryParsePrivateProxyNetwork(s, out _)) ?? false)
+            || (settings?.TrustedControlProxies.Any(s => TryParsePrivateProxyNetwork(s, out _)) ?? false);
+        var mgmtBindHost = hasRemoteMgmtAllowlist ? "0.0.0.0" : "127.0.0.1";
+        var mgmtUrl = $"http://{mgmtBindHost}:{managementControlPort}";
+
+        var alreadyBoundWildcardOnPort = false;
+        var alreadyBoundSameOnPort = false;
+        foreach (var existing in combinedUrls)
+        {
+            var normalized = existing
+                .Replace("://*:", "://localhost:", StringComparison.Ordinal)
+                .Replace("://+:", "://localhost:", StringComparison.Ordinal)
+                .Replace("://0.0.0.0:", "://localhost:", StringComparison.Ordinal)
+                .Replace("://[::]:", "://localhost:", StringComparison.Ordinal);
+            if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) || uri.Port != managementControlPort)
+            {
+                continue;
+            }
+
+            if (existing.Contains("://*:", StringComparison.Ordinal)
+                || existing.Contains("://+:", StringComparison.Ordinal)
+                || existing.Contains("://0.0.0.0:", StringComparison.Ordinal)
+                || existing.Contains("://[::]:", StringComparison.Ordinal))
+            {
+                alreadyBoundWildcardOnPort = true;
+            }
+            else if (string.Equals(existing, mgmtUrl, StringComparison.OrdinalIgnoreCase))
+            {
+                alreadyBoundSameOnPort = true;
+            }
+        }
+
+        if (alreadyBoundSameOnPort || alreadyBoundWildcardOnPort)
+        {
+            return (combinedUrls, false, alreadyBoundWildcardOnPort && !hasRemoteMgmtAllowlist);
+        }
+
+        combinedUrls.Add(mgmtUrl);
+        return (combinedUrls, true, false);
+    }
+
+    /// <summary>
+    /// Enforces route isolation on a dedicated management listener port: only <c>/api/control/*</c> paths are served.
+    /// </summary>
+    public static bool IsPathAllowedOnManagementListener(HttpContext context, int managementControlPort, int webPort)
+    {
+        if (managementControlPort <= 0 || managementControlPort == webPort)
+        {
+            return true;
+        }
+
+        if (context.Connection.LocalPort != managementControlPort)
+        {
+            return true;
+        }
+
+        return context.Request.Path.StartsWithSegments("/api/control", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool TryParsePrivateProxyNetwork(string? raw, out IPNetwork network)
-    {
-        network = default;
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return false;
-        }
-
-        var trimmed = raw.Trim();
-        if (trimmed.Contains('/', StringComparison.Ordinal))
-        {
-            if (!IPNetwork.TryParse(trimmed, out var parsed))
-            {
-                return false;
-            }
-
-            IPAddress baseIp;
-            int prefixLength;
-            if (parsed.BaseAddress.IsIPv4MappedToIPv6)
-            {
-                // A mapped IPv6 prefix shorter than /96 spans beyond the IPv4 space (::ffff:0.0.0.0/96).
-                if (parsed.PrefixLength < 96)
-                {
-                    return false;
-                }
-
-                baseIp = parsed.BaseAddress.MapToIPv4();
-                prefixLength = parsed.PrefixLength - 96;
-            }
-            else
-            {
-                baseIp = parsed.BaseAddress;
-                prefixLength = parsed.PrefixLength;
-            }
-
-            var maxPrefix = baseIp.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
-            // Never allow catch-all or broad public CIDRs (must be private/loopback/CGNAT/ULA and reasonably narrow).
-            if (prefixLength <= 0 || prefixLength > maxPrefix || !IsPrivateOrLoopbackAddress(baseIp))
-            {
-                return false;
-            }
-
-            if (baseIp.AddressFamily == AddressFamily.InterNetwork && prefixLength < 8)
-            {
-                return false;
-            }
-
-            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength < 7)
-            {
-                return false;
-            }
-
-            network = new IPNetwork(baseIp, prefixLength);
-            return true;
-        }
-
-        if (!IPAddress.TryParse(trimmed, out var single))
-        {
-            return false;
-        }
-
-        var normalizedSingle = single.IsIPv4MappedToIPv6 ? single.MapToIPv4() : single;
-        if (!IsPrivateOrLoopbackAddress(normalizedSingle))
-        {
-            return false;
-        }
-
-        network = new IPNetwork(normalizedSingle, normalizedSingle.AddressFamily == AddressFamily.InterNetwork ? 32 : 128);
-        return true;
-    }
-
-    private static bool IsPrivateOrLoopbackAddress(IPAddress ip)
-    {
-        if (IPAddress.IsLoopback(ip) || TailscaleHelper.IsTailscaleIpv4(ip))
-        {
-            return true;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = ip.GetAddressBytes();
-            return b[0] == 10
-                || (b[0] == 172 && b[1] is >= 16 and <= 31)
-                || (b[0] == 192 && b[1] == 168);
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            var b = ip.GetAddressBytes();
-            // Unique Local Address fc00::/7.
-            return (b[0] & 0xFE) == 0xFC;
-        }
-
-        return false;
-    }
+        => HostSettingsValidator.TryParsePrivateNetwork(raw, out network);
 
     private static bool HasAnyForwardingHeader(HttpContext context)
     {

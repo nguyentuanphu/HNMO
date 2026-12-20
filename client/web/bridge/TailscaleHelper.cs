@@ -5,6 +5,7 @@
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using HNMO.Interfaces;
 using Microsoft.AspNetCore.Http;
 using QRCoder;
 
@@ -16,25 +17,36 @@ namespace HNMO.Web;
 internal static class TailscaleHelper
 {
     public static bool IsTailscaleIpv4(IPAddress? address)
+        => HostSettingsValidator.IsTailscaleIpv4(address);
+
+    public static IReadOnlyList<IPAddress> GetLocalPrivateInterfaceAddresses()
     {
-        if (address is null)
+        var results = new List<IPAddress>();
+        try
         {
-            return false;
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                {
+                    continue;
+                }
+
+                foreach (var unicast in ni.GetIPProperties().UnicastAddresses)
+                {
+                    var ip = unicast.Address.IsIPv4MappedToIPv6 ? unicast.Address.MapToIPv4() : unicast.Address;
+                    if (!IPAddress.IsLoopback(ip) && HostSettingsValidator.IsPrivateOrLoopbackAddress(ip))
+                    {
+                        results.Add(ip);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Ignore enumeration failures in restricted environments.
         }
 
-        if (address.IsIPv4MappedToIPv6)
-        {
-            address = address.MapToIPv4();
-        }
-
-        if (address.AddressFamily != AddressFamily.InterNetwork)
-        {
-            return false;
-        }
-
-        var bytes = address.GetAddressBytes();
-        // Tailscale CGNAT range: 100.64.0.0/10 (100.64.0.0 - 100.127.255.255).
-        return bytes[0] == 100 && (bytes[1] & 0xC0) == 64;
+        return results;
     }
 
     public static bool IsTailscaleHost(string? host)

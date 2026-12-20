@@ -361,6 +361,11 @@ internal sealed class HnmoUpdater
                 return (false, "Cannot start an update while a backup restore is in progress. Try again once the restore completes. / Không thể cập nhật trong khi đang khôi phục bản sao lưu.");
             }
 
+            if (ControlOperations.IsBackupInProgress)
+            {
+                return (false, "Cannot start an update while a backup is in progress. Try again once the backup completes. / Không thể cập nhật trong khi đang sao lưu.");
+            }
+
             if (!IsNewer(this._latest, this.CurrentVersion)
                 || this._authorizedFiles is not { Count: > 0 }
                 || this._filesUrl is null
@@ -985,14 +990,15 @@ internal sealed class HnmoUpdater
         }
         catch (Exception ex)
         {
+            const string safeDownloadFailure = "The update download failed; nothing was changed.";
             this._logger.LogWarning(ex, "HNMO update download failed; nothing was changed.");
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeDownloadFailure;
             }
 
-            return (false, ex.Message);
+            return (false, safeDownloadFailure);
         }
     }
 
@@ -1204,7 +1210,7 @@ internal sealed class HnmoUpdater
             var runner = Path.Combine(this._saveDir, "updates", "runner");
             if (UpdateApplier.IsRunnerInUse(plan.Root))
             {
-                throw new InvalidOperationException("The installer of the last update is still finishing: try again in a minute.");
+                throw new UserFacingUpdateException("The installer of the last update is still finishing: try again in a minute.");
             }
 
             if (Directory.Exists(runner))
@@ -1214,7 +1220,7 @@ internal sealed class HnmoUpdater
 
             if (this.IsBackupRestoreActive())
             {
-                throw new InvalidOperationException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
+                throw new UserFacingUpdateException("Cannot install an update while a backup restore is in progress. Nothing was changed. / Không thể cài đặt bản cập nhật khi đang khôi phục bản sao lưu.");
             }
 
             CopyFolder(AppContext.BaseDirectory, runner);
@@ -1233,10 +1239,13 @@ internal sealed class HnmoUpdater
         {
             this._logger.LogError(ex, "HNMO update failed before installing; nothing was changed.");
             UpdateApplier.AppendUpdateLog(this._saveDir, $"The update failed before installing; nothing was changed: {ex.Message}");
+            var safeMessage = ex is UserFacingUpdateException
+                ? ex.Message
+                : "The update failed before installing; nothing was changed. See save/logs/update.log for details.";
             lock (this._gate)
             {
                 this._state = "failed";
-                this._message = ex.Message;
+                this._message = safeMessage;
             }
         }
     }
@@ -1251,7 +1260,8 @@ internal sealed class HnmoUpdater
             var text = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                throw new InvalidOperationException($"The save game couldn't be backed up: {text}");
+                this._logger.LogWarning("Pre-update backup failed with HTTP {StatusCode}: {Body}", (int)response.StatusCode, text);
+                throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.");
             }
 
             // SF1: without a backup holding the database (pg_dump failed, or the database didn't answer) nothing is installed:
@@ -1260,24 +1270,27 @@ internal sealed class HnmoUpdater
             var name = document.RootElement.TryGetProperty("backup", out var backup) && backup.TryGetProperty("fileName", out var n) ? n.GetString() : null;
             if (string.IsNullOrEmpty(name))
             {
-                throw new InvalidOperationException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
+                throw new UserFacingUpdateException("The update didn't start: the save game backup before it wasn't made (no backup file). Nothing was changed. See save/logs/launcher.log, then try again.");
             }
 
             if (!document.RootElement.TryGetProperty("databaseDump", out var dump) || dump.ValueKind != JsonValueKind.True)
             {
-                throw new InvalidOperationException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
+                throw new UserFacingUpdateException($"The update didn't start: the backup before it ({name}) holds no copy of the database (the database didn't answer, or pg_dump failed). Nothing was changed. Start HNMO fully, then try again.");
             }
 
             return name;
         }
         catch (HttpRequestException ex)
         {
-            throw new InvalidOperationException($"The save game couldn't be backed up: {ex.Message}", ex);
+            this._logger.LogWarning(ex, "Pre-update backup HTTP request failed.");
+            throw new UserFacingUpdateException("The save game couldn't be backed up. Nothing was changed. See save/logs/launcher.log, then try again.");
         }
     }
 
+    private sealed class UserFacingUpdateException(string message) : InvalidOperationException(message);
+
     private bool IsBackupRestoreActive() =>
-        GameLauncher.IsAnyRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
+        GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress || (this._isRestoreBlocked?.Invoke() ?? false);
 
     /// <summary>Whether a file exists with the size (when known) and SHA-256 of a manifest entry.</summary>
     /// <param name="path">The file.</param>

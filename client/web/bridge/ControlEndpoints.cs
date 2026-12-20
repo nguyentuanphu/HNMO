@@ -405,15 +405,45 @@ internal static class ControlEndpoints
 
         int ResolveManagementPort() => ControlAccessPolicy.ResolveManagementControlPort(LoadLiveHostSettings());
 
-        bool AuthorizeAdmin(HttpContext ctx) =>
-            ControlAccessPolicy.Authorize(
+        IResult? RequireControlAdmin(HttpContext ctx)
+        {
+            var access = ControlAccessPolicy.Authorize(
                 ctx,
                 options.HostSetupToken,
                 pairedDevices,
                 LoadTrustedProxies(),
                 ControlDeviceRole.Administrator,
                 LoadManagementAllowedPeers(),
-                ResolveManagementPort()).Allowed;
+                ResolveManagementPort());
+            if (access.Allowed)
+            {
+                return null;
+            }
+
+            return access.DenyReason switch
+            {
+                ControlAccessDenyReason.Unauthorized => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status401Unauthorized,
+                    "unauthorized",
+                    "Authentication is required.",
+                    "Cần xác thực thiết bị để truy cập."),
+                ControlAccessDenyReason.InsufficientRole => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "insufficient_role",
+                    "This action requires the Administrator role.",
+                    "Thao tác này yêu cầu quyền Administrator.",
+                    new Dictionary<string, object?>
+                    {
+                        ["requiredRole"] = nameof(ControlDeviceRole.Administrator),
+                        ["actualRole"] = access.Role?.ToString() ?? string.Empty,
+                    }),
+                _ => ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status403Forbidden,
+                    "forbidden_peer",
+                    "Requests must originate from loopback, an allowlisted management peer, a verified Tailscale peer, or a trusted private proxy.",
+                    "Yêu cầu phải đến từ máy chủ cục bộ, thiết bị quản lý được phép, thiết bị Tailscale hợp lệ hoặc proxy riêng đáng tin cậy."),
+            };
+        }
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
@@ -1278,45 +1308,85 @@ internal static class ControlEndpoints
         app.Lifetime.ApplicationStarted.Register(() => activeHubLink.Start(TimeSpan.FromHours(6), app.Lifetime.ApplicationStopping, initialDelay: TimeSpan.FromMinutes(5)));
         app.MapPost("/api/control/pairing/start", async (HttpContext ctx) =>
         {
-            if (!AuthorizeAdmin(ctx))
+            if (RequireControlAdmin(ctx) is { } denied)
             {
-                return Forbidden();
+                return denied;
             }
 
             const int MaxPairingBodyBytes = 4 * 1024;
             var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
             if (bodyTooLarge)
             {
-                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status413PayloadTooLarge,
+                    "payload_too_large",
+                    "Request body exceeds the 4 KB limit.",
+                    "Nội dung yêu cầu vượt quá giới hạn 4 KB.",
+                    new Dictionary<string, object?> { ["maxBytes"] = MaxPairingBodyBytes });
             }
 
             string? role = null;
             int? ttlSeconds = null;
             try
             {
-                if (bodyBytes.Length > 0)
+                if (bodyBytes.Length > 0 && !bodyBytes.All(b => b is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))
                 {
                     using var doc = JsonDocument.Parse(bodyBytes);
-                    if (doc.RootElement.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == JsonValueKind.String)
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
                     {
+                        return ControlV2Endpoints.BuildErrorResult(
+                            StatusCodes.Status400BadRequest,
+                            "invalid_json",
+                            "Request body must be a valid JSON object.",
+                            "Nội dung yêu cầu phải là JSON hợp lệ.");
+                    }
+
+                    if (doc.RootElement.TryGetProperty("role", out var roleEl) && roleEl.ValueKind != JsonValueKind.Null)
+                    {
+                        if (roleEl.ValueKind != JsonValueKind.String)
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_json",
+                                "role must be a string.",
+                                "Trường role phải là chuỗi văn bản.");
+                        }
+
                         role = roleEl.GetString();
                     }
 
-                    if (doc.RootElement.TryGetProperty("ttlSeconds", out var ttlEl) && ttlEl.TryGetInt32(out var secs))
+                    if (doc.RootElement.TryGetProperty("ttlSeconds", out var ttlEl) && ttlEl.ValueKind != JsonValueKind.Null)
                     {
+                        if (ttlEl.ValueKind != JsonValueKind.Number || !ttlEl.TryGetInt32(out var secs))
+                        {
+                            return ControlV2Endpoints.BuildErrorResult(
+                                StatusCodes.Status400BadRequest,
+                                "invalid_json",
+                                "ttlSeconds must be an integer.",
+                                "Trường ttlSeconds phải là số nguyên.");
+                        }
+
                         ttlSeconds = secs;
                     }
                 }
             }
             catch (JsonException)
             {
-                return Results.BadRequest(new { error = "invalid_json" });
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_json",
+                    "Request body must be a valid JSON object.",
+                    "Nội dung yêu cầu phải là JSON hợp lệ.");
             }
 
             var effectiveRole = string.IsNullOrWhiteSpace(role) ? nameof(ControlDeviceRole.Viewer) : role!;
             if (!PairedDeviceStore.TryParseRole(effectiveRole, out _, out var canonicalRole))
             {
-                return Results.BadRequest(new { error = "invalid_role" });
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status400BadRequest,
+                    "invalid_role",
+                    "Role must be Viewer, Operator, or Administrator.",
+                    "Vai trò phải là Viewer, Operator hoặc Administrator.");
             }
 
             TimeSpan? ttl = ttlSeconds is > 0 ? TimeSpan.FromSeconds(Math.Min(ttlSeconds.Value, 900)) : null;
@@ -1380,6 +1450,17 @@ internal static class ControlEndpoints
                     new Dictionary<string, object?> { ["maxBytes"] = MaxPairingRedeemBodyBytes });
             }
 
+            // Enforce per-IP rate limit before consuming the global quota so one noisy peer cannot starve others.
+            var rateKey = ResolvePairingRedeemRateKey(ctx);
+            if (!pairedDevices.TryConsumeRedeemAttemptForPeer(rateKey))
+            {
+                return ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status429TooManyRequests,
+                    "rate_limited",
+                    "Too many pairing attempts from this peer. Please wait and try again.",
+                    "Quá nhiều lượt thử ghép nối từ thiết bị này. Vui lòng chờ rồi thử lại.");
+            }
+
             if (!TryConsumeGlobalRedeemAttempt())
             {
                 return ControlV2Endpoints.BuildErrorResult(
@@ -1431,8 +1512,7 @@ internal static class ControlEndpoints
                     "Nội dung yêu cầu phải là JSON hợp lệ.");
             }
 
-            var rateKey = ResolvePairingRedeemRateKey(ctx);
-            var redeemed = pairedDevices.RedeemPairing(code, name, rateKey);
+            var redeemed = pairedDevices.RedeemPairing(code, name, rateKey, rateLimitAlreadyChecked: true);
             return redeemed.Status switch
             {
                 PairingRedeemStatus.Ok when redeemed.Device is { } d => Results.Ok(new
@@ -1468,9 +1548,9 @@ internal static class ControlEndpoints
 
         app.MapGet("/api/control/devices", (HttpContext ctx) =>
         {
-            if (!AuthorizeAdmin(ctx))
+            if (RequireControlAdmin(ctx) is { } denied)
             {
-                return Forbidden();
+                return denied;
             }
 
             return Results.Ok(new { devices = pairedDevices.ListDevices() });
@@ -1478,14 +1558,18 @@ internal static class ControlEndpoints
 
         app.MapPost("/api/control/devices/{deviceId}/revoke", (HttpContext ctx, string deviceId) =>
         {
-            if (!AuthorizeAdmin(ctx))
+            if (RequireControlAdmin(ctx) is { } denied)
             {
-                return Forbidden();
+                return denied;
             }
 
             return pairedDevices.RevokeDevice(deviceId)
                 ? Results.Ok(new { revoked = true, deviceId })
-                : Results.NotFound(new { error = "device_not_found" });
+                : ControlV2Endpoints.BuildErrorResult(
+                    StatusCodes.Status404NotFound,
+                    "device_not_found",
+                    "Paired device not found.",
+                    "Không tìm thấy thiết bị đã ghép nối.");
         });
 
         ControlV2Endpoints.Map(
@@ -1538,10 +1622,18 @@ internal static class ControlEndpoints
             if (!ok)
             {
                 logger.LogWarning("Could not start the update: {Reason}", message);
-                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress;
-                return restoreBlocked
-                    ? Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" })
-                    : Results.BadRequest(new { message, messageKey = "updateFailed" });
+                var restoreBlocked = (launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress;
+                if (restoreBlocked)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = "restoreInProgress" });
+                }
+
+                if (ControlOperations.IsBackupInProgress)
+                {
+                    return Results.Conflict(new { ok = false, message, messageKey = "backupInProgress" });
+                }
+
+                return Results.BadRequest(new { message, messageKey = "updateFailed" });
             }
 
             return Results.Ok(new { ok, message });
@@ -1743,29 +1835,52 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress || ControlOperations.IsRestoreInProgress)
+            {
+                return Results.Conflict(new { ok = false, messageKey = "restoreInProgress", message = "Cannot create a backup while a restore is in progress." });
+            }
+
+            if (!ControlOperations.TryBeginBackup(out var backupLease))
+            {
+                return Results.Conflict(new { ok = false, messageKey = ControlOperations.IsRestoreInProgress ? "restoreInProgress" : "backupInProgress", message = "Another backup or restore operation is already in progress." });
+            }
+
             Directory.CreateDirectory(saveDir);
-            var dumpPath = Path.Combine(saveDir, "backup-db.sql.tmp");
+            var dumpPath = Path.Combine(saveDir, $"backup-db-{Guid.NewGuid():N}.sql.tmp");
             try
             {
-                var dumped = false;
-                if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                using (backupLease)
                 {
-                    dumped = await DumpDatabaseAsync(
-                        dumpPath,
-                        () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
-                        logger).ConfigureAwait(false);
-                }
-                else
-                {
-                    TryDeleteFile(dumpPath); // a stale file from a crash is no dump of now
-                }
+                    if ((launcher?.IsRestoreInProgress ?? false) || GameLauncher.IsAnyRestoreInProgress)
+                    {
+                        return Results.Conflict(new { ok = false, messageKey = "restoreInProgress", message = "Cannot create a backup while a restore is in progress." });
+                    }
 
-                var cfg = MaintenanceSettings.Load(saveDir);
-                var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
-                var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
-                var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-                HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
-                return Results.Ok(new { backup, summary, databaseDump });
+                    var dumped = false;
+                    if (launcher is not null && await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                    {
+                        dumped = await DumpDatabaseAsync(
+                            dumpPath,
+                            () => RunPgDumpAsync(launcher.PostgresToolPath("pg_dump"), options.DatabasePort, options.DatabasePassword, dumpPath, ctx.RequestAborted),
+                            logger).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        TryDeleteFile(dumpPath); // a stale file from a crash is no dump of now
+                    }
+
+                    var cfg = MaintenanceSettings.Load(saveDir);
+                    var databaseDump = dumped && File.Exists(dumpPath); // the updater starts no update without it (SF1)
+                    var backup = ControlOperations.CreateBackupZip(saveDir, databaseDump ? dumpPath : null);
+                    var summary = ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
+                    HostRecentEvents.Record(databaseDump ? $"Manual backup completed ({backup.FileName}, DB dump included)." : $"Manual backup completed ({backup.FileName}, config only).", options.SettingsFilePath);
+                    return Results.Ok(new { backup, summary, databaseDump });
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                logger.LogInformation("Backup cancelled by caller.");
+                return Results.StatusCode(StatusCodes.Status499ClientClosedRequest);
             }
             catch (Exception ex)
             {
@@ -1774,10 +1889,7 @@ internal static class ControlEndpoints
             }
             finally
             {
-                if (File.Exists(dumpPath))
-                {
-                    File.Delete(dumpPath);
-                }
+                TryDeleteFile(dumpPath);
             }
         });
 
@@ -1833,58 +1945,84 @@ internal static class ControlEndpoints
                     return Results.BadRequest(new { message = "installId must be takeBackup or keepThisFolder.", messageKey = "installIdChoiceInvalid" });
             }
 
+            if (!ControlOperations.TryBeginRestore(out var restoreLease))
+            {
+                var backupBusy = ControlOperations.IsBackupInProgress;
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    messageKey = backupBusy ? "backupInProgress" : "restoreInProgress",
+                    message = backupBusy
+                        ? "Cannot restore a backup while a backup is in progress."
+                        : "Another backup restore is already in progress.",
+                });
+            }
+
             try
             {
-                // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
-                // before the restore, which may take the backup's install id (an update waiting for its save game asks; SF2).
-                var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder;
-                if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
+                using (restoreLease)
                 {
-                    return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
-                }
-
-                // Do not bind stop/restore to ctx.RequestAborted after validation so a closed tab never aborts mid-restore.
-                bool dbRestored;
-                if (launcher is not null)
-                {
-                    var outcome = await launcher.ExecuteBackupRestoreAsync(
-                        saveDir,
-                        req.FileName,
-                        choice,
-                        allowDatabaseRestore: options.Enabled,
-                        CancellationToken.None,
-                        allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
-                    if (!outcome.Ok)
+                    if (updater.IsBusy || (launcher?.IsRestoreBlockedByUpdate(req.FileName, saveDir) ?? UpdateApplier.IsForwardUpdateActive(hnmoRoot, req.FileName)))
                     {
-                        return Results.Json(
-                            new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" },
-                            statusCode: outcome.StatusCode);
+                        return Results.Conflict(new
+                        {
+                            ok = false,
+                            messageKey = "restoreBlockedByUpdate",
+                            message = "Cannot restore a backup while an update is in progress. Wait for the update to finish and try again. / Không thể khôi phục bản sao lưu trong khi đang cập nhật.",
+                        });
                     }
 
-                    dbRestored = outcome.DbRestored;
-                }
-                else
-                {
-                    dbRestored = false;
-                    await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
-                        saveDir,
-                        req.FileName,
-                        choice,
-                        onOpenDatabaseSql: null).ConfigureAwait(false);
-                }
+                    // Asked before anything stops: a backup from another folder needs the host's choice of install id. Looked at
+                    // before the restore, which may take the backup's install id (an update waiting for its save game asks; SF2).
+                    var fromOtherFolder = ControlOperations.InspectBackupOrigin(saveDir, req.FileName).FromOtherFolder;
+                    if (choice == InstallIdChoice.NotGiven && fromOtherFolder)
+                    {
+                        return Results.Conflict(new { message = new InstallIdChoiceRequiredException().Message, messageKey = "installIdChoiceRequired", fromOtherFolder = true });
+                    }
 
-                logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
-                SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+                    // Do not bind stop/restore to ctx.RequestAborted after validation so a closed tab never aborts mid-restore.
+                    bool dbRestored;
+                    if (launcher is not null)
+                    {
+                        var outcome = await launcher.ExecuteBackupRestoreAsync(
+                            saveDir,
+                            req.FileName,
+                            choice,
+                            allowDatabaseRestore: options.Enabled,
+                            CancellationToken.None,
+                            allowMissingRealms: req.AllowMissingRealms).ConfigureAwait(false);
+                        if (!outcome.Ok)
+                        {
+                            return Results.Json(
+                                new { ok = false, message = outcome.Error, messageKey = outcome.ErrorKey ?? "restoreFailed" },
+                                statusCode: outcome.StatusCode);
+                        }
 
-                if (dbRestored)
-                {
-                    // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
-                    // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
-                    UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
+                        dbRestored = outcome.DbRestored;
+                    }
+                    else
+                    {
+                        dbRestored = false;
+                        await ControlOperations.RestoreBackupFilesAndStreamSqlAsync(
+                            saveDir,
+                            req.FileName,
+                            choice,
+                            onOpenDatabaseSql: null).ConfigureAwait(false);
+                    }
+
+                    logger.LogInformation("Restored {File} (install id choice: {Choice}, dbRestored: {DbRestored}).", req.FileName, choice, dbRestored);
+                    SyncLiveOptionsFromSavedSettings(saveDir, options, portalOptions);
+
+                    if (dbRestored)
+                    {
+                        // An update waiting for its save game from before takes this one only if it is that save game (SF2); then
+                        // its game server may start (nit a: marked here, so no Start runs it on the newer database before).
+                        UpdateApplier.SaveRestored(Path.GetFullPath(Path.Combine(contentRoot, "..")), req.FileName, fromOtherFolder);
+                    }
+
+                    HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
+                    return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
                 }
-
-                HostRecentEvents.Record(dbRestored ? $"Restored backup and database from {req.FileName}." : $"Restored configuration files from {req.FileName}.", options.SettingsFilePath);
-                return Results.Ok(new { ok = true, dbRestored, message = dbRestored ? "Backup and database restored. Start HNMO to play." : "Save files restored. Start HNMO to use the restored save." });
             }
             catch (Exception ex)
             {
@@ -2441,12 +2579,20 @@ internal static class ControlEndpoints
         return normalized.ToString();
     }
 
-    internal static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
+    internal static Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
+        => ProbeTcpAsync(host, port, TimeSpan.FromMilliseconds(500), cancellationToken);
+
+    internal static async Task<bool> ProbeTcpAsync(string host, int port, TimeSpan timeout, CancellationToken cancellationToken)
     {
+        if (port is < 1 or > 65535)
+        {
+            return false;
+        }
+
         try
         {
             using var client = new TcpClient();
-            await client.ConnectAsync(host, port, cancellationToken).AsTask().WaitAsync(TimeSpan.FromMilliseconds(500), cancellationToken).ConfigureAwait(false);
+            await client.ConnectAsync(host, port, cancellationToken).AsTask().WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
             return true;
         }
         catch
@@ -2656,11 +2802,45 @@ internal static class ControlEndpoints
         psi.ArgumentList.Add(database);
         psi.Environment["PGPASSWORD"] = password;
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException("pg_dump could not start.");
-        await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await proc.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            TryKillProcessTree(proc);
+            try
+            {
+                using var graceCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                await proc.WaitForExitAsync(graceCts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Best-effort wait so file handles are released before deleting the partial dump.
+            }
+
+            TryDeleteFile(outFile);
+            throw;
+        }
+
         if (proc.ExitCode != 0)
         {
             var err = await proc.StandardError.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
             throw new InvalidOperationException($"pg_dump failed ({database}): {err}");
+        }
+    }
+
+    private static void TryKillProcessTree(Process proc)
+    {
+        try
+        {
+            if (!proc.HasExited)
+            {
+                proc.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
         }
     }
 

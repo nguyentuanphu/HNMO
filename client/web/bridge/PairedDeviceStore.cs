@@ -156,14 +156,29 @@ internal sealed class PairedDeviceStore
         return new PairingStartResult(rawCode, canonical, expires);
     }
 
-    public PairingRedeemResult RedeemPairing(string? code, string? deviceName, string? rateLimitKey = null)
+    /// <summary>
+    /// Attempts to consume one per-peer pairing redeem rate-limit token before consuming the global cap.
+    /// </summary>
+    /// <param name="rateLimitKey">The peer rate-limit key (typically the direct socket IP).</param>
+    /// <returns><see langword="true"/> if allowed; <see langword="false"/> if rate-limited.</returns>
+    public bool TryConsumeRedeemAttemptForPeer(string? rateLimitKey)
+    {
+        var now = this._timeProvider.GetUtcNow();
+        var key = string.IsNullOrWhiteSpace(rateLimitKey) ? "global" : rateLimitKey.Trim();
+        lock (this._gate)
+        {
+            return this.TryConsumeRedeemAttempt(key, now);
+        }
+    }
+
+    public PairingRedeemResult RedeemPairing(string? code, string? deviceName, string? rateLimitKey = null, bool rateLimitAlreadyChecked = false)
     {
         var now = this._timeProvider.GetUtcNow();
         var key = string.IsNullOrWhiteSpace(rateLimitKey) ? "global" : rateLimitKey.Trim();
 
         lock (this._gate)
         {
-            if (!this.TryConsumeRedeemAttempt(key, now))
+            if (!rateLimitAlreadyChecked && !this.TryConsumeRedeemAttempt(key, now))
             {
                 return new PairingRedeemResult(PairingRedeemStatus.RateLimited);
             }

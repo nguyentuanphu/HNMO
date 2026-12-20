@@ -128,13 +128,14 @@ public sealed class ControlV2ContractTests
             backupsDir.Delete(recursive: true);
         }
 
-        // 5. All Batch 1 schemas and fixtures are valid JSON and pass schema validation.
+        // 5. All Batch 1 & Batch 2 schemas and fixtures are valid JSON and pass schema validation.
         string[] extraContracts =
         [
             "error",
             "operation",
             "backup-create",
             "update",
+            "update-trigger",
             "emergency-lock",
             "restore",
             "host-window",
@@ -144,6 +145,35 @@ public sealed class ControlV2ContractTests
             var schema = ReadJson(Path.Combine(contractsDir, $"{name}.schema.json"));
             var fixture = ReadJson(Path.Combine(contractsDir, $"{name}.fixture.json"));
             AssertMatchesSchema(schema, fixture, $"{name}.fixture");
+        }
+
+        // Verify host-window oneOf accepts countdown & cancel and rejects mixed/incomplete payloads.
+        var hostWindowSchema = ReadJson(Path.Combine(contractsDir, "host-window.schema.json"));
+        using (var countdownDoc = JsonDocument.Parse("""{"apiVersion":"v2","ok":true,"minutes":5,"scheduledRestart":{"active":true,"minutes":5,"targetUtc":"2026-12-20T00:05:00Z","remainingSeconds":300}}"""))
+        {
+            AssertMatchesSchema(hostWindowSchema, countdownDoc.RootElement, "host-window.countdown");
+        }
+
+        using (var cancelDoc = JsonDocument.Parse("""{"apiVersion":"v2","ok":true,"scheduledRestart":{"active":false,"minutes":null,"targetUtc":null,"remainingSeconds":null}}"""))
+        {
+            AssertMatchesSchema(hostWindowSchema, cancelDoc.RootElement, "host-window.cancel");
+        }
+
+        using (var badHostWindow = JsonDocument.Parse("""{"apiVersion":"v2","ok":true,"enabled":true,"minutes":5}"""))
+        {
+            Assert.That(ValidateSchema(hostWindowSchema, badHostWindow.RootElement, "$"), Is.Not.Empty);
+        }
+
+        using (var badScheduled = JsonDocument.Parse("""{"apiVersion":"v2","ok":true,"scheduledRestart":{"active":false}}"""))
+        {
+            Assert.That(ValidateSchema(hostWindowSchema, badScheduled.RootElement, "$"), Is.Not.Empty);
+        }
+
+        // Verify backup-create allows nullable databases array.
+        var backupCreateSchema = ReadJson(Path.Combine(contractsDir, "backup-create.schema.json"));
+        using (var nullDbsDoc = JsonDocument.Parse("""{"apiVersion":"v2","ok":true,"backup":{"fileName":"hnmo-backup-20261220-000000.zip","sizeBytes":10,"createdSydney":"2026-12-20 11:00:00","hasDatabaseDump":false,"databases":null},"summary":{"totalKept":1,"totalBytes":10,"removedCount":0},"databaseDump":false}"""))
+        {
+            AssertMatchesSchema(backupCreateSchema, nullDbsDoc.RootElement, "backup-create.null-dbs");
         }
 
         var errorSchema = ReadJson(Path.Combine(contractsDir, "error.schema.json"));
@@ -189,6 +219,12 @@ public sealed class ControlV2ContractTests
 
         // Confirmation guards: machine name or non-default configured host label only (no fixed words, no confirm:true alone, no fileName).
         Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "localhost" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "localhost:8080" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "http://localhost:8080" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "127.0.0.2" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "::ffff:127.0.0.1" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "0.0.0.0" }), Is.Null);
+        Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "::" }), Is.Null);
         Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "HNMO" }), Is.Null);
         Assert.That(ControlV2Endpoints.ResolveHostLabel(new HostSettings { PublicAddress = "play.example" }), Is.EqualTo("play.example"));
 
@@ -421,13 +457,17 @@ public sealed class ControlV2ContractTests
                 Assert.That((int)fixedWordLockResp.StatusCode, Is.EqualTo(400));
                 await AssertErrorEnvelopeAsync(fixedWordLockResp, "confirmation_required");
 
+                HostRestartCountdown.Start(5, (_, _) => Task.CompletedTask, _ => Task.CompletedTask);
                 var lockConfirm = JsonSerializer.Serialize(new { confirmText = Environment.MachineName });
                 using var lockResp = await client.PostAsync(
                     "/api/control/v2/emergency-lock",
                     new StringContent(lockConfirm, Encoding.UTF8, "application/json"));
-                Assert.That((int)lockResp.StatusCode, Is.EqualTo(200));
+                Assert.That((int)lockResp.StatusCode, Is.EqualTo(500));
+                Assert.That(HostRestartCountdown.StatusSnapshot().Active, Is.False);
                 using var lockDoc = JsonDocument.Parse(await lockResp.Content.ReadAsStringAsync());
                 AssertMatchesSchema(ReadJson(Path.Combine(FindContractsDir(), "emergency-lock.schema.json")), lockDoc.RootElement, "emergency-lock.http");
+                Assert.That(lockDoc.RootElement.GetProperty("locked").GetBoolean(), Is.False);
+                Assert.That(lockDoc.RootElement.GetProperty("databaseKeptUp").GetBoolean(), Is.False);
                 Assert.That(lockDoc.RootElement.GetProperty("maintenanceRealms").GetArrayLength(), Is.EqualTo(0));
                 Assert.That(
                     lockDoc.RootElement.GetProperty("errors").EnumerateArray().Select(e => e.GetString()).ToArray(),
@@ -871,17 +911,19 @@ public sealed class ControlV2ContractTests
                     Assert.That((int)resp.StatusCode, Is.EqualTo(401), $"Attempt {i} from same RawRemoteIp should be 401 invalid_pairing_code");
                 }
 
-                using (var limitedResp = await client.SendAsync(MakeRedeem("100.64.0.55", "10.0.0.99", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}")))
+                // Per-IP rejections must not consume global quota slots.
+                for (var extra = 0; extra < 5; extra++)
                 {
+                    using var limitedResp = await client.SendAsync(MakeRedeem("100.64.0.55", $"10.0.0.{90 + extra}", "{\"code\":\"BAD0-CODE\",\"name\":\"Probe\"}"));
                     Assert.That((int)limitedResp.StatusCode, Is.EqualTo(429));
                     await AssertErrorEnvelopeAsync(limitedResp, "rate_limited");
                 }
 
-                // 3. Global cap (20/min) triggers across distinct RawRemoteIp peers (11 already consumed above).
+                // 3. Global cap (20/min) triggers across distinct RawRemoteIp peers (only 10 consumed above).
                 File.WriteAllText(
                     settingsPath,
                     JsonSerializer.Serialize(new HostSettings { TrustedControlProxies = ["100.64.0.0/10"] }));
-                var consumed = PairedDeviceStore.MaxRedeemAttemptsPerWindow + 1;
+                var consumed = PairedDeviceStore.MaxRedeemAttemptsPerWindow;
                 var peerIdx = 60;
                 while (consumed < 20)
                 {
@@ -938,27 +980,49 @@ public sealed class ControlV2ContractTests
                 AdminUrl = "http://127.0.0.1:18095",
             };
 
-            // Direct helper checks for every priority tier (never loopback when any non-loopback host exists).
+            // Direct helper checks: configured PublicAddress and detected Tailscale IP win over spoofed request Host.
             var tsHostCtx = new DefaultHttpContext();
             tsHostCtx.Request.Scheme = "http";
-            tsHostCtx.Request.Host = new HostString("hnmo.my-tailnet.ts.net", 8080);
+            tsHostCtx.Request.Host = new HostString("evil.ts.net", 8080);
             Assert.That(
-                ControlV2Endpoints.ResolvePrivateAdminUrl(tsHostCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/my-admin", () => "100.64.10.20"),
-                Is.EqualTo("http://hnmo.my-tailnet.ts.net:8080/my-admin/"));
+                ControlV2Endpoints.ResolvePrivateAdminUrl(tsHostCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/my-admin", () => "100.64.10.20", () => []),
+                Is.EqualTo("http://100.64.10.20:8080/my-admin/"));
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(tsHostCtx, new HostSettings { PublicAddress = "play.example.com" }, options, null, "/my-admin", () => "100.64.10.20", () => []),
+                Is.EqualTo("http://play.example.com:8080/my-admin/"));
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(tsHostCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/my-admin", () => null, () => []),
+                Is.EqualTo(options.PrimaryAdminUrl));
+
+            // Malformed Host must not throw UriFormatException or leak websiteAdminPath.
+            var malformedCtx = new DefaultHttpContext();
+            malformedCtx.Request.Scheme = "http";
+            malformedCtx.Request.Host = new HostString("[bad:::/x");
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(malformedCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/secret-admin", () => null, () => []),
+                Is.EqualTo(options.PrimaryAdminUrl));
+
+            // Verified local interface IP matching request Host is mirrored safely.
+            var verifiedNicCtx = new DefaultHttpContext();
+            verifiedNicCtx.Request.Scheme = "http";
+            verifiedNicCtx.Request.Host = new HostString("192.168.10.5", 8080);
+            Assert.That(
+                ControlV2Endpoints.ResolvePrivateAdminUrl(verifiedNicCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "/my-admin", () => null, () => [IPAddress.Parse("192.168.10.5")]),
+                Is.EqualTo("http://192.168.10.5:8080/my-admin/"));
 
             var localCtx = new DefaultHttpContext();
             localCtx.Request.Scheme = "http";
             localCtx.Request.Host = new HostString("127.0.0.1", 8080);
             Assert.That(
-                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "my-admin", () => "100.64.10.20"),
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "localhost" }, options, null, "my-admin", () => "100.64.10.20", () => []),
                 Is.EqualTo("http://100.64.10.20:8080/my-admin/"));
 
             Assert.That(
-                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "play.example.com" }, options, null, "/my-admin/", () => null),
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "play.example.com" }, options, null, "/my-admin/", () => null, () => []),
                 Is.EqualTo("http://play.example.com:8080/my-admin/"));
 
             Assert.That(
-                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "https://play.example.com" }, options, null, "my-admin", () => null),
+                ControlV2Endpoints.ResolvePrivateAdminUrl(localCtx, new HostSettings { PublicAddress = "https://play.example.com" }, options, null, "my-admin", () => null, () => []),
                 Is.EqualTo("https://play.example.com/my-admin/"));
 
             // End-to-end GET /api/control/v2/status with snapshot flags + active countdown + Tailscale IP.
@@ -1194,6 +1258,228 @@ public sealed class ControlV2ContractTests
         }
     }
 
+    /// <summary>Verifies security review hardening for backup/restore coordination, error sanitization, live ports, logs realm scoping, and pairing/device envelopes.</summary>
+    [Test]
+    public async Task SecurityReviewFixes_BackupGatesSanitizationLivePortsLogsAndPairingEnvelopesAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-v2-secfixes-");
+        try
+        {
+            // 1. Live AdminPort + port clamping (#10, #11).
+            var options = new LauncherOptions
+            {
+                HostSetupToken = "test-secfix-token",
+                SavePath = dir.FullName,
+                SettingsFilePath = Path.Combine(dir.FullName, HostSettingsStore.FileName),
+                WebPort = 8080,
+                DatabasePort = 1,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+                AdminUrl = "http://127.0.0.1:18095",
+            };
+            var liveTargets = ControlV2Endpoints.ResolveAdminTargetsByRealm(
+                options,
+                new HostSettings { AdminPort = 19000, SeasonSixEnabled = true, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true },
+                launcher: null);
+            Assert.That(liveTargets.Select(t => t.BaseUrl), Is.EqualTo(new[]
+            {
+                "http://127.0.0.1:19000",
+                "http://127.0.0.1:19001",
+                "http://127.0.0.1:19002",
+                "http://127.0.0.1:19003",
+            }));
+            var clampedRealms = ControlV2Endpoints.BuildFourRealmStatuses(
+                options,
+                new HostSettings { ConnectServerPort = 65535, AdminPort = 65535 },
+                launcher: null,
+                readiness: null,
+                new Dictionary<string, int>());
+            Assert.That(clampedRealms.All(r => r.ConnectServerPort is >= 1 and <= 65535 && r.AdminPort is >= 1 and <= 65535), Is.True);
+
+            // 2. Sanitized unexpected operation failure never leaks raw ex.Message (#4).
+            var rawOp = new ControlOperationResult(
+                "op-err-1",
+                "restart",
+                "s6",
+                "failed",
+                false,
+                "secret-stack-trace-path-c:\\private",
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow,
+                HttpStatusCode: 500,
+                MessageKey: "operationFailed",
+                MessageEn: "secret-stack-trace-path-c:\\private",
+                MessageVi: "secret-stack-trace-path-c:\\private");
+            var sanitizedOp = ControlV2Endpoints.BuildOperationResponse(rawOp);
+            Assert.That(sanitizedOp.Error, Is.EqualTo("operationFailed"));
+            Assert.That(sanitizedOp.MessageEn, Is.EqualTo("The operation could not be completed."));
+            Assert.That(sanitizedOp.MessageVi, Is.EqualTo("Không thể hoàn tất thao tác."));
+            Assert.That(sanitizedOp.Message, Does.Not.Contain("secret-stack-trace"));
+
+            // 3. Same-second backup collision safety + backup/restore coordination lease (#2).
+            var ts = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+            var bak1 = ControlOperations.CreateBackupZip(dir.FullName, utcNow: ts);
+            var bak2 = ControlOperations.CreateBackupZip(dir.FullName, utcNow: ts);
+            Assert.That(bak1.FileName, Is.Not.EqualTo(bak2.FileName));
+            Assert.That(File.Exists(Path.Combine(dir.FullName, "backups", bak1.FileName)), Is.True);
+            Assert.That(File.Exists(Path.Combine(dir.FullName, "backups", bak2.FileName)), Is.True);
+
+            Assert.That(ControlOperations.TryBeginBackup(out var bakLease), Is.True);
+            try
+            {
+                Assert.That(ControlOperations.IsBackupInProgress, Is.True);
+                Assert.That(ControlOperations.TryBeginBackup(out _), Is.False);
+                Assert.That(ControlOperations.TryBeginRestore(out _), Is.False);
+
+                // Updater.Start refuses to start while a backup lease is held (#2).
+                var updateDir = Path.Combine(dir.FullName, "upd-check");
+                Directory.CreateDirectory(updateDir);
+                File.WriteAllText(Path.Combine(updateDir, "manifest.json"), "{\"version\":\"1.0.0\",\"files\":[]}");
+                var services = new ServiceCollection().AddHttpClient().BuildServiceProvider();
+                var gateUpdater = new HnmoUpdater(updateDir, dir.FullName, 8080, 18095, services.GetRequiredService<IHttpClientFactory>(), NullLogger.Instance);
+                var (updOk, updMsg) = gateUpdater.Start(() => Task.CompletedTask);
+                Assert.That(updOk, Is.False);
+                Assert.That(updMsg, Does.Contain("backup"));
+            }
+            finally
+            {
+                bakLease.Dispose();
+            }
+
+            Assert.That(ControlOperations.IsBackupInProgress, Is.False);
+
+            // 4. End-to-end HTTP checks: backup/restore 409 contention, cross-realm log file rejection (#13),
+            //    and pairing/devices v2 error envelopes + non-object/wrong-type JSON (#6).
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddHttpClient();
+            await using var app = builder.Build();
+            using var http = new HttpClient();
+            ControlEndpoints.Map(app, launcher: null, maintenance: null, options, dir.FullName, dir.FullName, http, NullLogger.Instance);
+            await app.StartAsync();
+            try
+            {
+                var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+                using var client = new HttpClient { BaseAddress = new Uri(address) };
+
+                // Unauthenticated pairing/start, devices, and revoke emit v2 401 unauthorized envelopes (never empty 403).
+                foreach (var (method, path) in new[]
+                {
+                    (HttpMethod.Post, "/api/control/pairing/start"),
+                    (HttpMethod.Get, "/api/control/devices"),
+                    (HttpMethod.Post, "/api/control/devices/dev-missing/revoke"),
+                })
+                {
+                    using var req = new HttpRequestMessage(method, path);
+                    using var resp = await client.SendAsync(req);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(401), $"{method} {path} must return 401 envelope");
+                    await AssertErrorEnvelopeAsync(resp, "unauthorized");
+                }
+
+                // Valid non-object / wrong-type JSON in pairing/start returns 400 invalid_json (never 500).
+                foreach (var badBody in new[] { "[]", "\"x\"", "null", "{\"ttlSeconds\":\"abc\"}", "{\"role\":123}" })
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/start")
+                    {
+                        Content = new StringContent(badBody, Encoding.UTF8, "application/json"),
+                    };
+                    req.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var resp = await client.SendAsync(req);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(400), $"pairing/start body {badBody} must return 400");
+                    await AssertErrorEnvelopeAsync(resp, "invalid_json");
+                }
+
+                using (var badRole = new HttpRequestMessage(HttpMethod.Post, "/api/control/pairing/start")
+                {
+                    Content = new StringContent("{\"role\":\"SuperAdmin\"}", Encoding.UTF8, "application/json"),
+                })
+                {
+                    badRole.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var resp = await client.SendAsync(badRole);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(resp, "invalid_role");
+                }
+
+                using (var missingDev = new HttpRequestMessage(HttpMethod.Post, "/api/control/devices/dev-missing/revoke"))
+                {
+                    missingDev.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var resp = await client.SendAsync(missingDev);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(404));
+                    await AssertErrorEnvelopeAsync(resp, "device_not_found");
+                }
+
+                // Cross-realm log file request returns 400 invalid_log_file (#13).
+                using (var crossLog = new HttpRequestMessage(HttpMethod.Get, "/api/control/v2/logs?realm=s6&file=server-s9.log"))
+                {
+                    crossLog.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var resp = await client.SendAsync(crossLog);
+                    Assert.That((int)resp.StatusCode, Is.EqualTo(400));
+                    await AssertErrorEnvelopeAsync(resp, "invalid_log_file");
+                }
+
+                // Active backup lease blocks POST /api/control/v2/backups and POST /api/control/v2/restore with 409 backup_in_progress.
+                Assert.That(ControlOperations.TryBeginBackup(out var heldLease), Is.True);
+                try
+                {
+                    using var bakBusyReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/v2/backups");
+                    bakBusyReq.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var bakBusyResp = await client.SendAsync(bakBusyReq);
+                    Assert.That((int)bakBusyResp.StatusCode, Is.EqualTo(409));
+                    await AssertErrorEnvelopeAsync(bakBusyResp, "backup_in_progress");
+
+                    using var resBusyReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/v2/restore")
+                    {
+                        Content = new StringContent(JsonSerializer.Serialize(new { fileName = bak1.FileName, confirmText = Environment.MachineName }), Encoding.UTF8, "application/json"),
+                    };
+                    resBusyReq.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var resBusyResp = await client.SendAsync(resBusyReq);
+                    Assert.That((int)resBusyResp.StatusCode, Is.EqualTo(409));
+                    await AssertErrorEnvelopeAsync(resBusyResp, "backup_in_progress");
+                }
+                finally
+                {
+                    heldLease.Dispose();
+                }
+
+                // Confirmation error details advertise acceptsPublicAddress (#14).
+                using (var confErrReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/v2/emergency-lock")
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                })
+                {
+                    confErrReq.Headers.Add(HostSetupSecret.HeaderName, options.HostSetupToken);
+                    using var confErrResp = await client.SendAsync(confErrReq);
+                    Assert.That((int)confErrResp.StatusCode, Is.EqualTo(400));
+                    var err = await AssertErrorEnvelopeAsync(confErrResp, "confirmation_required");
+                    Assert.That(err.GetProperty("details").GetProperty("acceptsPublicAddress").GetBoolean(), Is.True);
+                    Assert.That(err.GetProperty("message").GetString(), Does.Contain("PublicAddress"));
+                }
+            }
+            finally
+            {
+                await app.StopAsync();
+            }
+        }
+        finally
+        {
+            for (var attempt = 0; attempt < 20 && dir.Exists; attempt++)
+            {
+                try
+                {
+                    dir.Delete(recursive: true);
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 19)
+                {
+                    await Task.Delay(50);
+                }
+            }
+        }
+    }
+
     private static async Task<JsonElement> AssertErrorEnvelopeAsync(HttpResponseMessage response, string expectedCode)
     {
         var raw = await response.Content.ReadAsStringAsync();
@@ -1234,13 +1520,44 @@ public sealed class ControlV2ContractTests
 
     private static void AssertMatchesSchema(JsonElement schema, JsonElement payload, string label)
     {
-        var errors = ValidateSchema(schema, payload, "$");
+        var errors = ValidateSchema(schema, payload, "$", schema);
         Assert.That(errors, Is.Empty, $"{label} failed JSON Schema validation:\n{string.Join("\n", errors)}");
     }
 
-    private static List<string> ValidateSchema(JsonElement schema, JsonElement value, string path)
+    private static List<string> ValidateSchema(JsonElement schema, JsonElement value, string path, JsonElement? rootSchema = null)
     {
+        var effectiveRoot = rootSchema ?? schema;
         var errors = new List<string>();
+
+        if (schema.TryGetProperty("$ref", out var refProp) && refProp.ValueKind == JsonValueKind.String)
+        {
+            var refStr = refProp.GetString() ?? string.Empty;
+            if (refStr.StartsWith("#/$defs/", StringComparison.Ordinal)
+                && effectiveRoot.TryGetProperty("$defs", out var defs)
+                && defs.TryGetProperty(refStr["#/$defs/".Length..], out var resolved))
+            {
+                return ValidateSchema(resolved, value, path, effectiveRoot);
+            }
+        }
+
+        if (schema.TryGetProperty("oneOf", out var oneOfProp) && oneOfProp.ValueKind == JsonValueKind.Array)
+        {
+            var matches = 0;
+            foreach (var branch in oneOfProp.EnumerateArray())
+            {
+                if (ValidateSchema(branch, value, path, effectiveRoot).Count == 0)
+                {
+                    matches++;
+                }
+            }
+
+            if (matches != 1)
+            {
+                errors.Add($"{path}: expected exactly 1 oneOf branch match, got {matches}");
+            }
+
+            return errors;
+        }
 
         if (schema.TryGetProperty("const", out var constVal) && !JsonValuesEqual(constVal, value))
         {
@@ -1322,7 +1639,7 @@ public sealed class ControlV2ContractTests
                 var idx = 0;
                 foreach (var item in value.EnumerateArray())
                 {
-                    errors.AddRange(ValidateSchema(itemsSchema, item, $"{path}[{idx}]"));
+                    errors.AddRange(ValidateSchema(itemsSchema, item, $"{path}[{idx}]", effectiveRoot));
                     idx++;
                 }
             }
@@ -1348,7 +1665,7 @@ public sealed class ControlV2ContractTests
             {
                 if (hasProps && propsSchema.TryGetProperty(prop.Name, out var propSchema))
                 {
-                    errors.AddRange(ValidateSchema(propSchema, prop.Value, $"{path}.{prop.Name}"));
+                    errors.AddRange(ValidateSchema(propSchema, prop.Value, $"{path}.{prop.Name}", effectiveRoot));
                 }
                 else if (hasAdditional && additionalProp.ValueKind == JsonValueKind.False)
                 {
@@ -1356,7 +1673,7 @@ public sealed class ControlV2ContractTests
                 }
                 else if (hasAdditional && additionalProp.ValueKind == JsonValueKind.Object)
                 {
-                    errors.AddRange(ValidateSchema(additionalProp, prop.Value, $"{path}.{prop.Name}"));
+                    errors.AddRange(ValidateSchema(additionalProp, prop.Value, $"{path}.{prop.Name}", effectiveRoot));
                 }
             }
         }
