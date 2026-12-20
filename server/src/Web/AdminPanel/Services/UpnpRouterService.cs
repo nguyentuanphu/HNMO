@@ -15,30 +15,31 @@ using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Interfaces;
 
-/// <summary>Single router UPnP port mapping entry returned by Bridge <c>/api/control/upnp/*</c>.</summary>
+/// <summary>Single router UPnP port mapping entry matching Bridge <c>/api/control/upnp/*</c> camelCase JSON.</summary>
 public sealed record UpnpPortMappingSnapshot(
-    string Protocol,
     int InternalPort,
     int ExternalPort,
-    string Realm,
-    string Description,
-    string Status,
-    string? Error,
-    int LeaseSeconds,
-    DateTimeOffset? MappedAtUtc);
+    string Protocol,
+    string Role,
+    string RealmKey,
+    bool Mapped,
+    int LeaseDurationSeconds,
+    DateTimeOffset? ExpiresAtUtc,
+    string? ErrorCode,
+    string? ErrorDetail);
 
 /// <summary>Router UPnP status snapshot matching Bridge <c>/api/control/upnp/status</c> camelCase JSON.</summary>
 public sealed record UpnpStatusSnapshot(
     bool Enabled,
-    bool Supported,
-    bool Discovering,
+    string State,
+    string ActiveProtocol,
     string? GatewayAddress,
-    string? ExternalIp,
-    bool IncludeWebPort,
-    bool IncludeGamePorts,
-    bool AcknowledgeIpExposure,
-    DateTimeOffset? LastUpdatedUtc,
-    string? Error,
+    string? ExternalIpAddress,
+    bool IsCgnatOrDoubleNat,
+    DateTimeOffset? LastSyncUtc,
+    string? ErrorCode,
+    string? MessageEn,
+    string? MessageVi,
     IReadOnlyList<UpnpPortMappingSnapshot> Mappings);
 
 /// <summary>Options payload posted to Bridge <c>POST /api/control/upnp/apply</c>.</summary>
@@ -46,7 +47,8 @@ public sealed record UpnpApplyOptions(
     bool Enabled,
     bool IncludeWebPort,
     bool IncludeGamePorts,
-    bool AcknowledgeIpExposure);
+    bool AcknowledgeIpExposure,
+    int LeaseDurationSeconds = 3600);
 
 /// <summary>Result wrapper returned by <see cref="IUpnpRouterService"/> operations.</summary>
 public sealed record UpnpActionResult(
@@ -108,12 +110,14 @@ public sealed class UpnpRouterService : IUpnpRouterService
     public Task<UpnpActionResult> ApplyAsync(UpnpApplyOptions options, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
+        var leaseDurationSeconds = options.LeaseDurationSeconds > 0 ? options.LeaseDurationSeconds : 3600;
         var json = JsonSerializer.Serialize(new
         {
             enabled = options.Enabled,
             includeWebPort = options.IncludeWebPort,
             includeGamePorts = options.IncludeGamePorts,
             acknowledgeIpExposure = options.AcknowledgeIpExposure,
+            leaseDurationSeconds,
         });
         return this.SendAsync(HttpMethod.Post, "/api/control/upnp/apply", json, cancellationToken);
     }
@@ -182,18 +186,65 @@ public sealed class UpnpRouterService : IUpnpRouterService
             var root = doc.RootElement;
             if (!resp.IsSuccessStatusCode)
             {
-                var statusObj = root.TryGetProperty("status", out var sEl) && sEl.ValueKind == JsonValueKind.Object
-                    ? ParseStatus(sEl)
-                    : null;
-                var err = GetString(root, "error") ?? GetString(root, "message")
-                    ?? L("UPnP operation failed.", "Thao tác UPnP thất bại.");
+                UpnpStatusSnapshot? statusObj = null;
+                string? err = null;
+                if (root.ValueKind == JsonValueKind.Object)
+                {
+                    if (root.TryGetProperty("status", out var sEl) && sEl.ValueKind == JsonValueKind.Object)
+                    {
+                        statusObj = ParseStatus(sEl);
+                    }
+                    else if (root.TryGetProperty("state", out _))
+                    {
+                        statusObj = ParseStatus(root);
+                    }
+
+                    err = GetLocalizedMessage(root)
+                        ?? GetString(root, "error")
+                        ?? GetString(root, "message")
+                        ?? GetLocalizedMessage(statusObj)
+                        ?? GetString(root, "errorCode");
+                }
+
+                err ??= L("UPnP operation failed.", "Thao tác UPnP thất bại.");
                 return new UpnpActionResult(false, false, (int)resp.StatusCode, err, statusObj);
             }
 
-            var parsed = ParseStatus(root.TryGetProperty("status", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object ? wrapped : root);
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                var mappings = ParseMappingsArray(root);
+                var arrayStatus = new UpnpStatusSnapshot(
+                    Enabled: false,
+                    State: "Disabled",
+                    ActiveProtocol: "None",
+                    GatewayAddress: null,
+                    ExternalIpAddress: null,
+                    IsCgnatOrDoubleNat: false,
+                    LastSyncUtc: null,
+                    ErrorCode: null,
+                    MessageEn: null,
+                    MessageVi: null,
+                    Mappings: mappings);
+                return new UpnpActionResult(true, false, (int)resp.StatusCode, null, arrayStatus);
+            }
+
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return new UpnpActionResult(
+                    Ok: false,
+                    NotAvailable: false,
+                    StatusCode: (int)resp.StatusCode,
+                    Error: L("UPnP response format was unexpected.", "Định dạng phản hồi UPnP không hợp lệ."),
+                    Status: null);
+            }
+
+            var targetObj = root.TryGetProperty("status", out var wrapped) && wrapped.ValueKind == JsonValueKind.Object
+                ? wrapped
+                : root;
+            var parsed = ParseStatus(targetObj);
             return new UpnpActionResult(true, false, (int)resp.StatusCode, null, parsed);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
         {
             return new UpnpActionResult(
                 Ok: false,
@@ -206,53 +257,149 @@ public sealed class UpnpRouterService : IUpnpRouterService
 
     private static UpnpStatusSnapshot ParseStatus(JsonElement root)
     {
-        var mappings = new List<UpnpPortMappingSnapshot>();
-        if (root.TryGetProperty("mappings", out var mArr) && mArr.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in mArr.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.Object)
-                {
-                    mappings.Add(ParseMapping(item));
-                }
-            }
-        }
-        else if (root.TryGetProperty("ports", out var pArr) && pArr.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in pArr.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.Object)
-                {
-                    mappings.Add(ParseMapping(item));
-                }
-            }
-        }
+        var mappings = root.TryGetProperty("mappings", out var mArr) && mArr.ValueKind == JsonValueKind.Array
+            ? ParseMappingsArray(mArr)
+            : [];
 
         return new UpnpStatusSnapshot(
             Enabled: GetBool(root, "enabled"),
-            Supported: !root.TryGetProperty("supported", out var sup) || sup.ValueKind != JsonValueKind.False,
-            Discovering: GetBool(root, "discovering"),
+            State: ParseState(root),
+            ActiveProtocol: ParseActiveProtocol(root),
             GatewayAddress: GetString(root, "gatewayAddress"),
-            ExternalIp: GetString(root, "externalIp"),
-            IncludeWebPort: !root.TryGetProperty("includeWebPort", out var iwp) || iwp.ValueKind != JsonValueKind.False,
-            IncludeGamePorts: !root.TryGetProperty("includeGamePorts", out var igp) || igp.ValueKind != JsonValueKind.False,
-            AcknowledgeIpExposure: GetBool(root, "acknowledgeIpExposure"),
-            LastUpdatedUtc: GetDateTimeOffset(root, "lastUpdatedUtc"),
-            Error: GetString(root, "error"),
+            ExternalIpAddress: GetString(root, "externalIpAddress"),
+            IsCgnatOrDoubleNat: GetBool(root, "isCgnatOrDoubleNat"),
+            LastSyncUtc: GetDateTimeOffset(root, "lastSyncUtc"),
+            ErrorCode: GetString(root, "errorCode"),
+            MessageEn: GetString(root, "messageEn"),
+            MessageVi: GetString(root, "messageVi"),
             Mappings: mappings);
+    }
+
+    private static List<UpnpPortMappingSnapshot> ParseMappingsArray(JsonElement arr)
+    {
+        var mappings = new List<UpnpPortMappingSnapshot>();
+        foreach (var item in arr.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.Object)
+            {
+                mappings.Add(ParseMapping(item));
+            }
+        }
+
+        return mappings;
     }
 
     private static UpnpPortMappingSnapshot ParseMapping(JsonElement el)
         => new(
+            InternalPort: GetInt(el, "internalPort") ?? 0,
+            ExternalPort: GetInt(el, "externalPort") ?? 0,
             Protocol: GetString(el, "protocol") ?? "TCP",
-            InternalPort: GetInt(el, "internalPort") ?? GetInt(el, "port") ?? 0,
-            ExternalPort: GetInt(el, "externalPort") ?? GetInt(el, "port") ?? 0,
-            Realm: GetString(el, "realm") ?? GetString(el, "season") ?? string.Empty,
-            Description: GetString(el, "description") ?? string.Empty,
-            Status: GetString(el, "status") ?? "pending",
-            Error: GetString(el, "error"),
-            LeaseSeconds: GetInt(el, "leaseSeconds") ?? 0,
-            MappedAtUtc: GetDateTimeOffset(el, "mappedAtUtc"));
+            Role: GetString(el, "role") ?? string.Empty,
+            RealmKey: GetString(el, "realmKey") ?? string.Empty,
+            Mapped: GetBool(el, "mapped"),
+            LeaseDurationSeconds: GetInt(el, "leaseDurationSeconds") ?? 0,
+            ExpiresAtUtc: GetDateTimeOffset(el, "expiresAtUtc"),
+            ErrorCode: GetString(el, "errorCode"),
+            ErrorDetail: GetString(el, "errorDetail"));
+
+    private static string ParseState(JsonElement root)
+    {
+        if (!root.TryGetProperty("state", out var prop))
+        {
+            return "Disabled";
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var num))
+        {
+            return num switch
+            {
+                0 => "Disabled",
+                1 => "Discovering",
+                2 => "Active",
+                3 => "Partial",
+                4 => "Unavailable",
+                5 => "Error",
+                _ => "Disabled",
+            };
+        }
+
+        if (prop.ValueKind == JsonValueKind.String)
+        {
+            var raw = prop.GetString()?.Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                return "Disabled";
+            }
+
+            return raw.ToLowerInvariant() switch
+            {
+                "0" or "disabled" => "Disabled",
+                "1" or "discovering" => "Discovering",
+                "2" or "active" => "Active",
+                "3" or "partial" => "Partial",
+                "4" or "unavailable" => "Unavailable",
+                "5" or "error" => "Error",
+                _ => raw,
+            };
+        }
+
+        return "Disabled";
+    }
+
+    private static string ParseActiveProtocol(JsonElement root)
+    {
+        if (!root.TryGetProperty("activeProtocol", out var prop))
+        {
+            return "None";
+        }
+
+        if (prop.ValueKind == JsonValueKind.Number && prop.TryGetInt32(out var num))
+        {
+            return num switch
+            {
+                0 => "None",
+                1 => "UpnpIgdV1",
+                2 => "UpnpIgdV2",
+                3 => "NatPmp",
+                4 => "Pcp",
+                _ => "None",
+            };
+        }
+
+        if (prop.ValueKind == JsonValueKind.String)
+        {
+            var raw = prop.GetString()?.Trim();
+            if (string.IsNullOrEmpty(raw))
+            {
+                return "None";
+            }
+
+            var normalized = raw.Replace("_", string.Empty, StringComparison.Ordinal)
+                .Replace("-", string.Empty, StringComparison.Ordinal)
+                .ToLowerInvariant();
+            return normalized switch
+            {
+                "0" or "none" => "None",
+                "1" or "upnpigdv1" => "UpnpIgdV1",
+                "2" or "upnpigdv2" => "UpnpIgdV2",
+                "3" or "natpmp" => "NatPmp",
+                "4" or "pcp" => "Pcp",
+                _ => raw,
+            };
+        }
+
+        return "None";
+    }
+
+    private static string? GetLocalizedMessage(JsonElement el)
+    {
+        var en = GetString(el, "messageEn");
+        var vi = GetString(el, "messageVi");
+        return IsVi() ? (vi ?? en) : (en ?? vi);
+    }
+
+    private static string? GetLocalizedMessage(UpnpStatusSnapshot? status)
+        => status is null ? null : (IsVi() ? (status.MessageVi ?? status.MessageEn) : (status.MessageEn ?? status.MessageVi));
 
     private static bool TryGetBridgeEndpoint(out int port, out string token)
     {
@@ -279,6 +426,9 @@ public sealed class UpnpRouterService : IUpnpRouterService
             ? parsed
             : null;
 
+    private static bool IsVi()
+        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     private static string L(string en, string vi)
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+        => IsVi() ? vi : en;
 }

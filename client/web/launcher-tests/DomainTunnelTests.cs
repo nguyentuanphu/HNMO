@@ -878,7 +878,7 @@ public sealed class DomainTunnelTests
             Assert.That(capturedHubBody, Does.Not.Contain("\"adminPort\""));
             Assert.That(capturedHubBody, Does.Not.Contain("\"databasePort\""));
 
-            foreach (var code in new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable })
+            foreach (var code in new[] { HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden, HttpStatusCode.RequestEntityTooLarge, HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable })
             {
                 var errReport = await TunnelEndpoints.CheckInternetFromHubAsync(
                     launcherOpts,
@@ -890,8 +890,52 @@ public sealed class DomainTunnelTests
                         Content = new StringContent("""{"error":"err"}""", Encoding.UTF8, "application/json"),
                     })).ConfigureAwait(false);
                 Assert.That(errReport.AllPassed, Is.False);
+                Assert.That(errReport.HubReachable, Is.True, $"HTTP {(int)code} answered by Hub should mark HubReachable=true.");
                 Assert.That(errReport.SummaryVi, Is.Not.Empty);
             }
+
+            foreach (var errCode in new[] { "invalid-port", "invalid-domain", "arbitrary-ports-forbidden", "caller-ip-forbidden", "invalid-requester-ip" })
+            {
+                var badReqReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                    launcherOpts,
+                    reachSettings,
+                    this._saveDir!,
+                    CancellationToken.None,
+                    () => new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    {
+                        Content = new StringContent($$"""{"error":"{{errCode}}"}""", Encoding.UTF8, "application/json"),
+                    })).ConfigureAwait(false);
+                Assert.That(badReqReport.AllPassed, Is.False);
+                Assert.That(badReqReport.HubReachable, Is.True);
+                Assert.That(badReqReport.SummaryEn, Does.Contain(errCode));
+                Assert.That(badReqReport.SummaryVi, Does.Contain(errCode));
+            }
+
+            var tooLargeReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                launcherOpts,
+                reachSettings,
+                this._saveDir!,
+                CancellationToken.None,
+                () => new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge)
+                {
+                    Content = new StringContent(string.Empty),
+                })).ConfigureAwait(false);
+            Assert.That(tooLargeReport.HubReachable, Is.True);
+            Assert.That(tooLargeReport.SummaryEn, Does.Contain("413"));
+            Assert.That(tooLargeReport.SummaryVi, Does.Contain("413"));
+
+            var notLinkedReport = await TunnelEndpoints.CheckInternetFromHubAsync(
+                launcherOpts,
+                reachSettings,
+                this._saveDir!,
+                CancellationToken.None,
+                () => new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent("""{"error":"not-linked"}""", Encoding.UTF8, "application/json"),
+                })).ConfigureAwait(false);
+            Assert.That(notLinkedReport.HubReachable, Is.True);
+            Assert.That(notLinkedReport.SummaryEn, Does.Contain("not-linked"));
+            Assert.That(notLinkedReport.SummaryVi, Does.Contain("not-linked"));
 
             var offlineReport = await TunnelEndpoints.CheckInternetFromHubAsync(
                 launcherOpts,
@@ -901,6 +945,49 @@ public sealed class DomainTunnelTests
                 () => new StubHttpHandler(_ => throw new HttpRequestException("Offline"))).ConfigureAwait(false);
             Assert.That(offlineReport.HubReachable, Is.False);
             Assert.That(offlineReport.SummaryEn, Does.Contain("offline"));
+
+            // Invalid PublicDomainUrl override returns 400 instead of falling back to settings.PublicDomainUrl
+            var hostSecret = "host-secret-" + Guid.NewGuid().ToString("N");
+            var endpointOpts = new LauncherOptions { WebPort = 8080, HostSetupToken = hostSecret };
+            using var endpointTunnel = new CloudflaredTunnelService(
+                this._tempRoot!,
+                NullLogger.Instance,
+                isAutoTunnelAllowed: () => true,
+                saveDir: this._saveDir!,
+                settingsProvider: () => reachSettings);
+            var builder = WebApplication.CreateBuilder();
+            builder.Logging.ClearProviders();
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Services.AddRateLimiter(BridgeRateLimiter.Configure);
+            await using var app = builder.Build();
+            app.UseRateLimiter();
+            TunnelEndpoints.Map(
+                app,
+                endpointOpts,
+                endpointTunnel,
+                () => reachSettings,
+                this._saveDir!,
+                hubHttpHandlerFactory: () => new StubHttpHandler(_ => throw new InvalidOperationException("Hub must not be called for invalid override.")));
+            await app.StartAsync().ConfigureAwait(false);
+            try
+            {
+                var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+                using var http = new HttpClient { BaseAddress = new Uri(baseUrl) };
+                http.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, hostSecret);
+                foreach (var badDomain in new[] { "http://plain.example.com", "https://play.example.com:8443", "https://203.0.113.10", "not a url" })
+                {
+                    using var resp = await http.PostAsync(
+                        "/api/control/domain-tunnel/check-internet",
+                        new StringContent(JsonSerializer.Serialize(new { publicDomainUrl = badDomain }), Encoding.UTF8, "application/json")).ConfigureAwait(false);
+                    var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest), $"{badDomain}: {body}");
+                    Assert.That(body, Does.Contain("HTTPS").And.Contain("port").And.Contain("IP"));
+                }
+            }
+            finally
+            {
+                await app.StopAsync().ConfigureAwait(false);
+            }
         }
         finally
         {

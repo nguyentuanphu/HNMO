@@ -625,6 +625,33 @@
                     <button type="button" class="btn btn-sm btn-outline-danger" id="btn-upnp-clear" disabled="@(!this.IsHostComputer || this._upnpBusy)" @onclick="this.ClearUpnpAsync">@L("Clear UPnP mappings", "Đóng toàn bộ cổng UPnP")</button>
                 </div>
 
+                @if (this._upnpStatus is { } upnpMeta)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2 small mb-2" id="domain-upnp-status-meta">
+                        <span class="badge @(upnpMeta.State is "Active" ? "text-bg-success" : upnpMeta.State is "Partial" or "Discovering" ? "text-bg-warning" : upnpMeta.State is "Error" or "Unavailable" ? "text-bg-danger" : "text-bg-secondary")" id="domain-upnp-state-badge">@FormatUpnpState(upnpMeta.State)</span>
+                        @if (!string.IsNullOrWhiteSpace(upnpMeta.ActiveProtocol) && !string.Equals(upnpMeta.ActiveProtocol, "None", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <span class="badge text-bg-light border text-dark" id="domain-upnp-protocol-badge">@upnpMeta.ActiveProtocol</span>
+                        }
+                        @if (upnpMeta.IsCgnatOrDoubleNat)
+                        {
+                            <span class="badge text-bg-warning" id="domain-upnp-cgnat-badge">@L("CGNAT / Double NAT detected", "Phát hiện CGNAT / NAT kép")</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(upnpMeta.GatewayAddress))
+                        {
+                            <span class="text-muted">@L("Gateway:", "Router:") <code>@upnpMeta.GatewayAddress</code></span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(upnpMeta.ExternalIpAddress))
+                        {
+                            <span class="text-muted">@L("External IP:", "IP ngoài:") <code>@upnpMeta.ExternalIpAddress</code></span>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(L(upnpMeta.MessageEn ?? string.Empty, upnpMeta.MessageVi ?? string.Empty)))
+                    {
+                        <div class="small text-muted mb-3" id="domain-upnp-status-message">@L(upnpMeta.MessageEn ?? upnpMeta.MessageVi ?? string.Empty, upnpMeta.MessageVi ?? upnpMeta.MessageEn ?? string.Empty)</div>
+                    }
+                }
+
                 @if (this._upnpStatus is { Mappings.Count: > 0 } upnpSt)
                 {
                     <div class="table-responsive mb-3">
@@ -633,7 +660,7 @@
                                 <tr>
                                     <th>@L("Realm", "Cụm")</th>
                                     <th>@L("Port", "Cổng")</th>
-                                    <th>@L("Description", "Mô tả")</th>
+                                    <th>@L("Role", "Vai trò")</th>
                                     <th>@L("Status", "Trạng thái")</th>
                                 </tr>
                             </thead>
@@ -641,10 +668,24 @@
                                 @foreach (var m in upnpSt.Mappings)
                                 {
                                     <tr>
-                                        <td>@m.Realm</td>
+                                        <td>@m.RealmKey</td>
                                         <td><code>@m.Protocol @m.ExternalPort → @m.InternalPort</code></td>
-                                        <td>@m.Description</td>
-                                        <td><span class="badge @(m.Status is "mapped" or "open" or "active" ? "text-bg-success" : m.Status == "error" ? "text-bg-danger" : "text-bg-secondary")">@m.Status</span></td>
+                                        <td>@m.Role</td>
+                                        <td>
+                                            @if (m.Mapped)
+                                            {
+                                                <span class="badge text-bg-success">@L("Mapped", "Đã mở")</span>
+                                            }
+                                            else if (!string.IsNullOrWhiteSpace(m.ErrorCode) || !string.IsNullOrWhiteSpace(m.ErrorDetail))
+                                            {
+                                                <span class="badge text-bg-danger">@L("Error", "Lỗi")</span>
+                                                <div class="small text-danger">@(m.ErrorDetail ?? m.ErrorCode)</div>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge text-bg-secondary">@L("Pending", "Chưa mở")</span>
+                                            }
+                                        </td>
                                     </tr>
                                 }
                             </tbody>
@@ -654,7 +695,7 @@
 
                 <div class="small text-muted" id="domain-upnp-manual">
                     <strong>@L("Manual router forwarding fallback:", "Hướng dẫn mở cổng thủ công trên router (nếu UPnP tắt):")</strong>
-                    @L($"Forward TCP Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 per enabled realm), Game 45901+/55901+, and Chat 45980+ to this computer's LAN IP.", $"Mở TCP cổng Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 theo cụm đang bật), Game 45901+/55901+ và Chat 45980+ trỏ về IP LAN của máy chủ này.")
+                    @L($"Forward TCP Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 per enabled realm), Game 45901–45906 (+100/+200/+300 per enabled realm), and Chat 45980 (+100/+200/+300 per enabled realm) to this computer's LAN IP.", $"Mở TCP cổng Web {this._settings?.WebPort ?? 8080}, Connect {this._settings?.ConnectServerPort ?? 44406} (+100/+200/+300 theo cụm đang bật), Game 45901–45906 (+100/+200/+300 theo cụm đang bật) và Chat 45980 (+100/+200/+300 theo cụm đang bật) trỏ về IP LAN của máy chủ này.")
                 </div>
             </div>
         </details>
@@ -664,5 +705,5 @@
 @* Desktop TCP ports notice *@
 <div class="alert alert-info" id="domain-tcp-ports-notice" role="note">
     <strong>@L("Desktop client TCP ports note:", "Lưu ý cổng TCP cho bản tải PC:")</strong>
-    @L("Desktop players can view the realm list (/data/seasons.json) and download hnmo-server.json through the Cloudflare HTTPS tunnel, while raw TCP game ports (44405–44706, 45901+/55901+, 55980/45980) still require open game ports on your router/firewall, launcher WSS relay forwarding, or a VPS/TCP option.", "Người chơi dùng client PC có thể xem danh sách cụm (/data/seasons.json) và tải hnmo-server.json qua tunnel HTTPS của Cloudflare, nhưng các cổng TCP vào game (44405–44706, 45901+/55901+, 55980/45980) vẫn cần mở cổng trên router/firewall, chuyển tiếp WSS qua launcher hoặc dùng VPS/TCP.")
+    @L("Desktop players can view the realm list (/data/seasons.json) and download hnmo-server.json through the Cloudflare HTTPS tunnel, while raw TCP game ports (44405–44706, 45901–45906 and 45980 plus +100/+200/+300 per enabled realm) still require open game ports on your router/firewall, launcher WSS relay forwarding, or a VPS/TCP option.", "Người chơi dùng client PC có thể xem danh sách cụm (/data/seasons.json) và tải hnmo-server.json qua tunnel HTTPS của Cloudflare, nhưng các cổng TCP vào game (44405–44706, 45901–45906 và 45980 cộng +100/+200/+300 theo cụm đang bật) vẫn cần mở cổng trên router/firewall, chuyển tiếp WSS qua launcher hoặc dùng VPS/TCP.")
 </div>

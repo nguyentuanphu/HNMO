@@ -499,10 +499,19 @@ internal static class TunnelEndpoints
             if (!string.IsNullOrWhiteSpace(body?.PublicDomainUrl))
             {
                 var normalized = HostSettings.NormalizePublicDomainUrl(body.PublicDomainUrl);
-                if (normalized.Length > 0)
+                if (normalized.Length == 0
+                    || !Uri.TryCreate(normalized, UriKind.Absolute, out var domainUri)
+                    || !domainUri.IsDefaultPort
+                    || IPAddress.TryParse(domainUri.Host.Trim('[', ']'), out _))
                 {
-                    settings.PublicDomainUrl = normalized;
+                    return Results.BadRequest(new
+                    {
+                        error = "PublicDomainUrl must be a valid HTTPS domain name without a port number or IP address (for example https://mu.example.com).",
+                        errorVi = "PublicDomainUrl phải là tên miền HTTPS hợp lệ, không kèm số cổng hoặc địa chỉ IP (ví dụ https://mu.example.com).",
+                    });
                 }
+
+                settings.PublicDomainUrl = normalized;
             }
 
             if (body?.PublicAddress is not null)
@@ -737,7 +746,7 @@ internal static class TunnelEndpoints
                 var (errEn, errVi) = DescribeHubReachabilityHttpError((int)resp.StatusCode, body);
                 return new InternetReachabilityReport(
                     AllPassed: false,
-                    HubReachable: (int)resp.StatusCode is 401 or 403 or 429,
+                    HubReachable: (int)resp.StatusCode is 400 or 401 or 403 or 413 or 429 or 503,
                     ObservedIp: null,
                     PublicDomainUrl: normalizedDomain.Length > 0 ? normalizedDomain : null,
                     CheckedAtUtc: DateTimeOffset.UtcNow,
@@ -853,23 +862,60 @@ internal static class TunnelEndpoints
     private static (string En, string Vi) DescribeHubReachabilityHttpError(int statusCode, string rawBody)
     {
         var code = string.Empty;
-        try
+        if (!string.IsNullOrWhiteSpace(rawBody))
         {
-            using var doc = JsonDocument.Parse(rawBody);
-            code = ReadStr(doc.RootElement, "error") ?? ReadStr(doc.RootElement, "code") ?? string.Empty;
+            try
+            {
+                using var doc = JsonDocument.Parse(rawBody);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                {
+                    code = ReadStr(doc.RootElement, "error") ?? ReadStr(doc.RootElement, "code") ?? string.Empty;
+                }
+            }
+            catch (JsonException)
+            {
+            }
         }
-        catch (JsonException)
+
+        if (string.Equals(code, "not-linked", StringComparison.OrdinalIgnoreCase))
         {
+            return (
+                $"This host is not linked to an HNMO Hub account yet ({statusCode}: not-linked). Link your Hub account in AdminPanel first.",
+                $"Máy chủ này chưa liên kết tài khoản HNMO Hub ({statusCode}: not-linked). Hãy liên kết tài khoản Hub trong AdminPanel trước.");
         }
 
         return statusCode switch
         {
+            400 => code.ToLowerInvariant() switch
+            {
+                "invalid-port" => (
+                    "One or more requested ports are invalid (400: invalid-port). Check your web, ConnectServer (44405–44499), and game ports.",
+                    "Một hoặc nhiều cổng kiểm tra không hợp lệ (400: invalid-port). Hãy kiểm tra cổng web, ConnectServer (44405–44499) và cổng game."),
+                "invalid-domain" => (
+                    "Domain was rejected by HNMO Hub (400: invalid-domain). Use a valid HTTPS domain name without a port number or IP address.",
+                    "Tên miền không hợp lệ với HNMO Hub (400: invalid-domain). Hãy dùng tên miền HTTPS hợp lệ, không kèm số cổng hoặc địa chỉ IP."),
+                "arbitrary-ports-forbidden" => (
+                    "HNMO Hub only probes standard HNMO realm ports (400: arbitrary-ports-forbidden).",
+                    "HNMO Hub chỉ kiểm tra các cổng cụm HNMO chuẩn (400: arbitrary-ports-forbidden)."),
+                "caller-ip-forbidden" => (
+                    "HNMO Hub refused to probe this caller IP address (400: caller-ip-forbidden).",
+                    "HNMO Hub từ chối kiểm tra địa chỉ IP nguồn này (400: caller-ip-forbidden)."),
+                "invalid-requester-ip" => (
+                    "HNMO Hub could not determine a valid public caller IP (400: invalid-requester-ip).",
+                    "HNMO Hub không xác định được địa chỉ IP công khai hợp lệ (400: invalid-requester-ip)."),
+                _ => (
+                    $"Invalid reachability check request rejected by HNMO Hub (400{(code.Length > 0 ? $": {code}" : string.Empty)}). Ensure your domain uses HTTPS without a port number or IP address.",
+                    $"Yêu cầu kiểm tra từ HNMO Hub không hợp lệ (400{(code.Length > 0 ? $": {code}" : string.Empty)}). Đảm bảo tên miền dùng HTTPS, không kèm số cổng hoặc địa chỉ IP."),
+            },
             401 => (
                 $"Host proof required by HNMO Hub ({(code.Length > 0 ? code : "proof-required")}). Link your Hub account in AdminPanel first.",
                 $"HNMO Hub yêu cầu chứng thực máy chủ ({(code.Length > 0 ? code : "proof-required")}). Hãy liên kết tài khoản Hub trước."),
             403 => (
                 $"Domain or host link was rejected by HNMO Hub ({(code.Length > 0 ? code : "domain-target-forbidden")}). Verify DNS or re-link your Hub account.",
                 $"Tên miền hoặc liên kết máy chủ bị HNMO Hub từ chối ({(code.Length > 0 ? code : "domain-target-forbidden")}). Hãy kiểm tra DNS hoặc liên kết lại tài khoản Hub."),
+            413 => (
+                "Reachability check request was too large for HNMO Hub (413).",
+                "Yêu cầu kiểm tra gửi tới HNMO Hub quá lớn (413)."),
             429 => (
                 "Too many Internet checks right now (429 rate limit). Please wait a minute and try again.",
                 "Bạn kiểm tra từ Internet quá nhiều lần (429). Vui lòng đợi một phút rồi thử lại."),

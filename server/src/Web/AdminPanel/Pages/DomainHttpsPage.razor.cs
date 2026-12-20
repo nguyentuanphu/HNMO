@@ -115,7 +115,7 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         this._settings = this.SettingsService.Load();
         this._confirmTcpGameAddress = this._settings.GameAddress?.Trim() ?? string.Empty;
         await this.RefreshStatusAsync().ConfigureAwait(true);
-        await this.RefreshUpnpAsync().ConfigureAwait(true);
+        await this.LoadUpnpStatusAsync().ConfigureAwait(true);
     }
 
     private static string L(string en, string vi) =>
@@ -631,7 +631,17 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
         }
     }
 
-    private async Task RefreshUpnpAsync()
+    private static string FormatUpnpState(string state) => state switch
+    {
+        "Active" => L("Active", "Đang hoạt động"),
+        "Partial" => L("Partial", "Mở một phần"),
+        "Discovering" => L("Discovering", "Đang dò tìm"),
+        "Unavailable" => L("Unavailable", "Không khả dụng"),
+        "Error" => L("Error", "Lỗi"),
+        _ => L("Disabled", "Đã tắt"),
+    };
+
+    private async Task LoadUpnpStatusAsync()
     {
         if (this.UpnpRouterService is not { } upnp)
         {
@@ -646,9 +656,32 @@ public partial class DomainHttpsPage : ComponentBase, IDisposable
             {
                 this._upnpStatus = st;
                 this._upnpEnabled = st.Enabled;
-                this._upnpIncludeWebPort = st.IncludeWebPort;
-                this._upnpIncludeGamePorts = st.IncludeGamePorts;
-                this._upnpAckIpExposure = st.AcknowledgeIpExposure;
+            }
+        }
+        catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            this._upnpBusy = false;
+        }
+    }
+
+    private async Task RefreshUpnpAsync()
+    {
+        if (!this.IsHostComputer || this._upnpBusy || this.UpnpRouterService is not { } upnp)
+        {
+            return;
+        }
+
+        this._upnpBusy = true;
+        try
+        {
+            this._upnpResult = await upnp.RefreshAsync(this._closing.Token).ConfigureAwait(true);
+            if (this._upnpResult.Status is { } st)
+            {
+                this._upnpStatus = st;
+                this._upnpEnabled = st.Enabled;
             }
         }
         catch (OperationCanceledException) when (this._closing.IsCancellationRequested)
