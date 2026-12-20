@@ -7,16 +7,39 @@ namespace HNMO.Persistence.EntityFramework;
 using System.Threading;
 using Npgsql;
 
-/// <summary>The shared login tickets in the shared (Season 6.3) database: an unlogged table of hashes.</summary>
+/// <summary>The shared login tickets in the shared database: a replication-safe logged table of hashes.</summary>
 /// <param name="connectionString">The connection string of the shared database.</param>
 public sealed class PostgresSharedLoginTicketStore(string connectionString) : ISharedLoginTicketStore
 {
-    private const string CreateTable = """
-        CREATE UNLOGGED TABLE IF NOT EXISTS public.hnmo_login_ticket (hash text PRIMARY KEY, login_name text NOT NULL, expires_at timestamptz NOT NULL);
+    /// <summary>DDL statement creating the replication-safe logged <c>public.hnmo_login_ticket</c> table.</summary>
+    internal const string CreateTableSql = """
+        CREATE TABLE IF NOT EXISTS public.hnmo_login_ticket (hash text PRIMARY KEY, login_name text NOT NULL, expires_at timestamptz NOT NULL);
         """;
 
     private readonly SemaphoreSlim _tableInitLock = new(1, 1);
     private volatile bool _tableReady;
+
+    /// <summary>Ensures the login ticket table exists under the database-wide bootstrap advisory lock.</summary>
+    /// <param name="connectionString">The target shared database connection string.</param>
+    /// <param name="withBootstrapLockAsync">Advisory-lock wrapper (defaults to <see cref="PostgresBootstrap.WithDatabaseBootstrapLockAsync"/>).</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing table initialization.</returns>
+    internal static Task EnsureTableWithBootstrapLockAsync(
+        string connectionString,
+        Func<string, Func<NpgsqlConnection, Task>, CancellationToken, Task>? withBootstrapLockAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        var lockRunner = withBootstrapLockAsync ?? PostgresBootstrap.WithDatabaseBootstrapLockAsync;
+        return lockRunner(
+            connectionString,
+            async conn =>
+            {
+                await using var create = conn.CreateCommand();
+                create.CommandText = CreateTableSql;
+                await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            },
+            cancellationToken);
+    }
 
     /// <inheritdoc />
     public async ValueTask AddAsync(string hash, string loginName, DateTimeOffset expiresAtUtc, CancellationToken cancellationToken = default)
@@ -51,8 +74,6 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
 
     private async ValueTask<NpgsqlConnection> OpenAsync(CancellationToken cancellationToken)
     {
-        var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         if (!this._tableReady)
         {
             await this._tableInitLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -60,9 +81,7 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
             {
                 if (!this._tableReady)
                 {
-                    await using var create = connection.CreateCommand();
-                    create.CommandText = CreateTable;
-                    await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                    await EnsureTableWithBootstrapLockAsync(connectionString, cancellationToken: cancellationToken).ConfigureAwait(false);
                     this._tableReady = true;
                 }
             }
@@ -72,6 +91,8 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
             }
         }
 
+        var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return connection;
     }
 }

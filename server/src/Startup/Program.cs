@@ -763,17 +763,80 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             bufferSize > 0 ? bufferSize : LiveCapturedConnection.DefaultMaximumPacketCount);
     }
 
+    /// <summary>Environment variable enabling non-interactive automatic database schema and mandatory configuration updates.</summary>
+    internal const string AutoUpdateSchemaEnvVar = "HNMO_AUTO_UPDATE_SCHEMA";
+
+    /// <summary>Decision for how startup handles pending database schema or mandatory configuration updates.</summary>
+    internal enum SchemaUpdateDecision
+    {
+        /// <summary>Apply updates automatically without prompting.</summary>
+        ApplyAutomatically,
+
+        /// <summary>Prompt the operator interactively on standard input.</summary>
+        PromptUser,
+
+        /// <summary>Refuse to block on standard input in headless/non-interactive mode.</summary>
+        RefuseNonInteractive,
+    }
+
+    /// <summary>
+    /// Evaluates whether pending schema/configuration updates should run automatically, prompt interactively,
+    /// or fail closed without blocking in headless/non-interactive deployments.
+    /// </summary>
+    /// <param name="autoUpdateConfig">Whether <see cref="SystemConfiguration.AutoUpdateSchema"/> is enabled.</param>
+    /// <param name="autoUpdateDbSetting">Whether the persisted database setting requests auto-update.</param>
+    /// <param name="autoUpdateEnvVar">The value of <see cref="AutoUpdateSchemaEnvVar"/>.</param>
+    /// <param name="isInputRedirected">Whether standard input is redirected (non-interactive).</param>
+    /// <param name="hostMode">The active host mode.</param>
+    /// <returns>The startup update decision.</returns>
+    internal static SchemaUpdateDecision EvaluateSchemaUpdateAction(
+        bool autoUpdateConfig,
+        bool autoUpdateDbSetting,
+        string? autoUpdateEnvVar,
+        bool isInputRedirected,
+        HnmoHostMode hostMode)
+    {
+        var envEnabled = !string.IsNullOrWhiteSpace(autoUpdateEnvVar)
+            && (string.Equals(autoUpdateEnvVar.Trim(), "1", StringComparison.Ordinal)
+                || string.Equals(autoUpdateEnvVar.Trim(), "true", StringComparison.OrdinalIgnoreCase));
+        if (autoUpdateConfig || autoUpdateDbSetting || envEnabled)
+        {
+            return SchemaUpdateDecision.ApplyAutomatically;
+        }
+
+        if (isInputRedirected || hostMode != HnmoHostMode.AllInOne)
+        {
+            return SchemaUpdateDecision.RefuseNonInteractive;
+        }
+
+        return SchemaUpdateDecision.PromptUser;
+    }
+
+    /// <summary>
+    /// Determines the startup update action for pending database schema and mandatory configuration updates.
+    /// </summary>
+    /// <param name="contextProvider">The context provider.</param>
+    /// <returns>The evaluated <see cref="SchemaUpdateDecision"/>.</returns>
+    private static async Task<SchemaUpdateDecision> ResolveSchemaUpdateDecisionAsync(IMigratableDatabaseContextProvider contextProvider)
+    {
+        var autoConfig = _systemConfiguration?.AutoUpdateSchema is true;
+        var autoDb = !autoConfig && await contextProvider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false);
+        return EvaluateSchemaUpdateAction(
+            autoConfig,
+            autoDb,
+            Environment.GetEnvironmentVariable(AutoUpdateSchemaEnvVar),
+            Console.IsInputRedirected,
+            HostMode);
+    }
+
     /// <summary>
     /// Determines whether the database schema and the mandatory configuration updates are applied
     /// at start without asking the user.
     /// </summary>
     /// <param name="contextProvider">The context provider.</param>
-    /// <returns><c>true</c>, if <see cref="SystemConfiguration.AutoUpdateSchema"/> is set.</returns>
+    /// <returns><c>true</c>, if auto-update is enabled.</returns>
     private static async Task<bool> ShouldUpdateAutomaticallyAsync(IMigratableDatabaseContextProvider contextProvider)
-    {
-        return _systemConfiguration?.AutoUpdateSchema is true
-               || await contextProvider.ShouldDoAutoSchemaUpdateAsync().ConfigureAwait(false);
-    }
+        => await ResolveSchemaUpdateDecisionAsync(contextProvider).ConfigureAwait(false) == SchemaUpdateDecision.ApplyAutomatically;
 
     /// <summary>
     /// Creates a plugin manager with the configuration update plugins, which are active according to their plugin configurations.
@@ -1563,32 +1626,35 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             return;
         }
 
-        // The configuration contexts may only read: the ports change with the database's own role, in one transaction.
-        await using var connection = new Npgsql.NpgsqlConnection(connectionString);
-        await connection.OpenAsync().ConfigureAwait(false);
-        await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = """
-            SELECT count(*) FROM config."ConnectServerDefinition" WHERE "ClientListenerPort" = @port;
-            """;
-        command.Parameters.AddWithValue("port", DefaultConnectServerPort);
-        if (Convert.ToInt64(await command.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 0)
-        {
-            return;
-        }
+        // The configuration contexts may only read: the ports change with the database's own role, under the bootstrap lock.
+        await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            connectionString,
+            async connection =>
+            {
+                await using var transaction = await connection.BeginTransactionAsync().ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = """
+                    SELECT count(*) FROM config."ConnectServerDefinition" WHERE "ClientListenerPort" = @port;
+                    """;
+                command.Parameters.AddWithValue("port", DefaultConnectServerPort);
+                if (Convert.ToInt64(await command.ExecuteScalarAsync().ConfigureAwait(false), System.Globalization.CultureInfo.InvariantCulture) == 0)
+                {
+                    return;
+                }
 
-        command.Parameters.Clear();
-        var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
-        command.Parameters.AddWithValue("offset", offset);
-        command.CommandText = """
-            UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
-            UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
-            UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
-            """;
-        await command.ExecuteNonQueryAsync().ConfigureAwait(false);
-        await transaction.CommitAsync().ConfigureAwait(false);
-        this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+                command.Parameters.Clear();
+                var offset = HnmoSeasonInstance.PortOffsetFor(HnmoSeasonInstance.Current);
+                command.Parameters.AddWithValue("offset", offset);
+                command.CommandText = """
+                    UPDATE config."ConnectServerDefinition" SET "ClientListenerPort" = "ClientListenerPort" + @offset;
+                    UPDATE config."GameServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+                    UPDATE config."ChatServerEndpoint" SET "NetworkPort" = "NetworkPort" + @offset;
+                    """;
+                await command.ExecuteNonQueryAsync().ConfigureAwait(false);
+                await transaction.CommitAsync().ConfigureAwait(false);
+                this._logger.Information("{Season}: its servers listen {Offset} ports above Season 6.3's (connect server {Port}, or the host settings' connect server port plus the same offset).", SeasonLabel, offset, DefaultConnectServerPort + offset);
+            }).ConfigureAwait(false);
     }
 
     private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
@@ -1628,15 +1694,20 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             this._logger.Information("Standalone shared host mode: applying schema migrations without world seeding.");
             if (PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } sharedConn)
             {
-                await using (var dataContext = new EntityDataContext())
-                {
-                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
-                }
+                await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                    sharedConn,
+                    async _ =>
+                    {
+                        await using (var dataContext = new EntityDataContext())
+                        {
+                            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                        }
 
-                await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
-                {
-                    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
-                }
+                        await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
+                        {
+                            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
+                        }
+                    }).ConfigureAwait(false);
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConn));
@@ -1677,8 +1748,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                         : "Building the schema on the empty existing database (no drop/create)...");
             using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
-            await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
-            if (PersistenceContextProvider.ResolveConnectionString() is { } initConnString)
+            var initLockConn = PersistenceContextProvider.ResolveConnectionString();
+            if (!string.IsNullOrWhiteSpace(initLockConn))
+            {
+                await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                    initLockConn,
+                    _ => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts)).ConfigureAwait(false);
+            }
+            else
+            {
+                await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
+            }
+
+            if (initLockConn is { Length: > 0 } initConnString)
             {
                 await PostgresBootstrap.EnsureSharedSchemaAsync(initConnString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false);
@@ -1692,11 +1774,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
         if (!await contextProvider.IsDatabaseUpToDateAsync().ConfigureAwait(false))
         {
-            if (await ShouldUpdateAutomaticallyAsync(contextProvider).ConfigureAwait(false))
+            var updateDecision = await ResolveSchemaUpdateDecisionAsync(contextProvider).ConfigureAwait(false);
+            if (updateDecision == SchemaUpdateDecision.ApplyAutomatically)
             {
                 Console.WriteLine("The database schema needs to be updated before the server can be started. Updating...");
                 await contextProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
                 Console.WriteLine("The database schema has been successfully updated.");
+            }
+            else if (updateDecision == SchemaUpdateDecision.RefuseNonInteractive)
+            {
+                throw new StartupCancelledException(
+                    $"Database schema update required in non-interactive mode. Set {AutoUpdateSchemaEnvVar}=1 to apply automatically.");
             }
             else
             {
@@ -1714,8 +1802,19 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }
         }
 
-        await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
-        if (PersistenceContextProvider.ResolveConnectionString() is { } connString)
+        var configLockConn = PersistenceContextProvider.ResolveConnectionString();
+        if (!string.IsNullOrWhiteSpace(configLockConn))
+        {
+            await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                configLockConn,
+                _ => this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory)).ConfigureAwait(false);
+        }
+        else
+        {
+            await this.ApplyMandatoryConfigurationUpdatesAsync(contextProvider, loggerFactory).ConfigureAwait(false);
+        }
+
+        if (configLockConn is { Length: > 0 } connString)
         {
             await PostgresBootstrap.EnsureSharedSchemaAsync(connString, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
             await HNMO.Interfaces.ItemTraceRegistry.LoadAdminMadeFlagsAsync().ConfigureAwait(false); // the trace tables exist now
@@ -1757,9 +1856,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             Console.WriteLine($"  - {update.Name}");
         }
 
-        if (await ShouldUpdateAutomaticallyAsync(contextProvider).ConfigureAwait(false))
+        var configUpdateDecision = await ResolveSchemaUpdateDecisionAsync(contextProvider).ConfigureAwait(false);
+        if (configUpdateDecision == SchemaUpdateDecision.ApplyAutomatically)
         {
             Console.WriteLine("Updating...");
+        }
+        else if (configUpdateDecision == SchemaUpdateDecision.RefuseNonInteractive)
+        {
+            throw new StartupCancelledException(
+                $"Mandatory configuration updates required in non-interactive mode. Set {AutoUpdateSchemaEnvVar}=1 to apply automatically.");
         }
         else
         {
