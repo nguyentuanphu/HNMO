@@ -5,6 +5,7 @@
 namespace HNMO.Web.AdminPanel.Services;
 
 using System.Globalization;
+using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
@@ -231,6 +232,38 @@ public static class AdminPanelEdgeProtection
     }
 
     /// <summary>
+    /// Resolves configured <c>HostSettings.TrustedControlProxies</c> from configuration or the host settings store
+    /// without creating a settings file on disk when none exists.
+    /// </summary>
+    /// <param name="services">Optional request service provider.</param>
+    /// <returns>The configured trusted proxy entries, or <see langword="null"/> when none are available.</returns>
+    public static IReadOnlyList<string>? ResolveTrustedControlProxies(IServiceProvider? services)
+    {
+        var config = services?.GetService<IConfiguration>();
+        var fromConfig = config?.GetSection("HostSettings:TrustedControlProxies").Get<string[]>();
+        if (fromConfig is not null)
+        {
+            return fromConfig;
+        }
+
+        var settingsService = services?.GetService<IHostSettingsService>();
+        if (settingsService is HostSettingsService defaultSvc)
+        {
+            return File.Exists(defaultSvc.SettingsFilePath)
+                ? HostSettingsStore.TryLoad(defaultSvc.SettingsFilePath)?.TrustedControlProxies
+                : null;
+        }
+
+        if (settingsService is not null)
+        {
+            return settingsService.Load()?.TrustedControlProxies;
+        }
+
+        var defaultPath = HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        return File.Exists(defaultPath) ? HostSettingsStore.TryLoad(defaultPath)?.TrustedControlProxies : null;
+    }
+
+    /// <summary>
     /// Validates and parses a private-network proxy IP or CIDR entry, rejecting catch-all and public ranges.
     /// </summary>
     /// <param name="raw">Raw IP or CIDR string.</param>
@@ -252,23 +285,42 @@ public static class AdminPanelEdgeProtection
                 return false;
             }
 
-            var baseIp = parsed.BaseAddress.IsIPv4MappedToIPv6 ? parsed.BaseAddress.MapToIPv4() : parsed.BaseAddress;
-            if (parsed.PrefixLength == 0 || !IsPrivateOrLoopbackProxyAddress(baseIp))
+            IPAddress baseIp;
+            int prefixLength;
+            if (parsed.BaseAddress.IsIPv4MappedToIPv6)
+            {
+                // A mapped IPv6 prefix shorter than /96 spans beyond the IPv4 space (::ffff:0.0.0.0/96).
+                if (parsed.PrefixLength < 96)
+                {
+                    return false;
+                }
+
+                baseIp = parsed.BaseAddress.MapToIPv4();
+                prefixLength = parsed.PrefixLength - 96;
+            }
+            else
+            {
+                baseIp = parsed.BaseAddress;
+                prefixLength = parsed.PrefixLength;
+            }
+
+            var maxPrefix = baseIp.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
+            if (prefixLength <= 0 || prefixLength > maxPrefix || !IsPrivateOrLoopbackProxyAddress(baseIp))
             {
                 return false;
             }
 
-            if (baseIp.AddressFamily == AddressFamily.InterNetwork && parsed.PrefixLength < 8)
+            if (baseIp.AddressFamily == AddressFamily.InterNetwork && prefixLength < 8)
             {
                 return false;
             }
 
-            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && parsed.PrefixLength < 7)
+            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength < 7)
             {
                 return false;
             }
 
-            network = new System.Net.IPNetwork(baseIp, parsed.PrefixLength);
+            network = new System.Net.IPNetwork(baseIp, prefixLength);
             return true;
         }
 

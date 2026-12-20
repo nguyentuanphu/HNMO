@@ -7,6 +7,7 @@ namespace HNMO.Interfaces;
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 
 /// <summary>
@@ -71,10 +72,20 @@ public static class SharedStateFile
         var temporary = $"{stateFile}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
         try
         {
-            File.WriteAllText(temporary, text);
             if (restrictOwnerOnly)
             {
-                OwnerOnlyFilePermissions.RestrictFile(temporary);
+                using var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(temporary);
+                using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                {
+                    writer.Write(text);
+                    writer.Flush();
+                }
+
+                fs.Flush(flushToDisk: true);
+            }
+            else
+            {
+                File.WriteAllText(temporary, text);
             }
 
             for (var attempt = 0; ; attempt++)

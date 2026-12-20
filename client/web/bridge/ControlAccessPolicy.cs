@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
 namespace HNMO.Web;
@@ -24,9 +25,17 @@ internal sealed record ControlAccessResult(
 /// </summary>
 internal static class ControlAccessPolicy
 {
+    /// <summary>
+    /// <see cref="HttpContext.Items"/> key populated before <c>UseForwardedHeaders</c> so access checks always inspect
+    /// the direct socket peer IP rather than a rewritten forwarded client address.
+    /// </summary>
+    public const string RawRemoteIpItemKey = "HNMO.RawRemoteIpAddress";
+
     private static readonly string[] ForwardingHeaders =
     [
-        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
+        "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto",
+        "X-Original-For", "X-Original-Host", "X-Original-Proto",
+        "Forwarded", "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "Via",
     ];
 
     public static ControlAccessResult Authorize(
@@ -66,7 +75,9 @@ internal static class ControlAccessPolicy
 
     public static bool IsPrivateNetworkPeer(HttpContext context, IReadOnlyCollection<string>? trustedProxies)
     {
-        var remoteIp = context.Connection.RemoteIpAddress;
+        var remoteIp = context.Items.TryGetValue(RawRemoteIpItemKey, out var rawObj) && rawObj is IPAddress rawIp
+            ? rawIp
+            : context.Connection.RemoteIpAddress;
         if (remoteIp is null)
         {
             return false;
@@ -127,6 +138,40 @@ internal static class ControlAccessPolicy
         return false;
     }
 
+    /// <summary>
+    /// Adds validated private-network entries from <c>HostSettings.TrustedControlProxies</c> to
+    /// <paramref name="options"/>, rejecting catch-all and public ranges and normalizing IPv4-mapped IPv6 CIDRs.
+    /// </summary>
+    public static void ApplyTrustedControlProxies(ForwardedHeadersOptions options, IEnumerable<string>? trustedProxies)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (trustedProxies is null)
+        {
+            return;
+        }
+
+        foreach (var raw in trustedProxies)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var trimmed = raw.Trim();
+            if (trimmed.Contains('/', StringComparison.Ordinal))
+            {
+                if (TryParsePrivateProxyNetwork(trimmed, out var network))
+                {
+                    options.KnownIPNetworks.Add(network);
+                }
+            }
+            else if (TryParsePrivateProxyNetwork(trimmed, out var singleNet))
+            {
+                options.KnownProxies.Add(singleNet.BaseAddress);
+            }
+        }
+    }
+
     public static bool TryParsePrivateProxyNetwork(string? raw, out IPNetwork network)
     {
         network = default;
@@ -143,24 +188,43 @@ internal static class ControlAccessPolicy
                 return false;
             }
 
-            var baseIp = parsed.BaseAddress.IsIPv4MappedToIPv6 ? parsed.BaseAddress.MapToIPv4() : parsed.BaseAddress;
+            IPAddress baseIp;
+            int prefixLength;
+            if (parsed.BaseAddress.IsIPv4MappedToIPv6)
+            {
+                // A mapped IPv6 prefix shorter than /96 spans beyond the IPv4 space (::ffff:0.0.0.0/96).
+                if (parsed.PrefixLength < 96)
+                {
+                    return false;
+                }
+
+                baseIp = parsed.BaseAddress.MapToIPv4();
+                prefixLength = parsed.PrefixLength - 96;
+            }
+            else
+            {
+                baseIp = parsed.BaseAddress;
+                prefixLength = parsed.PrefixLength;
+            }
+
+            var maxPrefix = baseIp.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
             // Never allow catch-all or broad public CIDRs (must be private/loopback/CGNAT/ULA and reasonably narrow).
-            if (parsed.PrefixLength == 0 || !IsPrivateOrLoopbackAddress(baseIp))
+            if (prefixLength <= 0 || prefixLength > maxPrefix || !IsPrivateOrLoopbackAddress(baseIp))
             {
                 return false;
             }
 
-            if (baseIp.AddressFamily == AddressFamily.InterNetwork && parsed.PrefixLength < 8)
+            if (baseIp.AddressFamily == AddressFamily.InterNetwork && prefixLength < 8)
             {
                 return false;
             }
 
-            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && parsed.PrefixLength < 7)
+            if (baseIp.AddressFamily == AddressFamily.InterNetworkV6 && prefixLength < 7)
             {
                 return false;
             }
 
-            network = new IPNetwork(baseIp, parsed.PrefixLength);
+            network = new IPNetwork(baseIp, prefixLength);
             return true;
         }
 

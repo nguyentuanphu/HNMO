@@ -118,19 +118,13 @@ internal static class WebsiteKeyFile
             var tempPath = Path.Combine(dir, $".{Path.GetFileName(path)}.{Guid.NewGuid():N}.tmp");
             try
             {
-                using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var fs = HNMO.Web.OwnerOnlyPermissions.CreateOwnerOnlyFile(tempPath))
                 {
-                    if (!OperatingSystem.IsWindows())
-                    {
-                        File.SetUnixFileMode(tempPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                    }
-
                     var bytes = Encoding.UTF8.GetBytes(content);
                     fs.Write(bytes, 0, bytes.Length);
                     fs.Flush(flushToDisk: true);
                 }
 
-                HNMO.Web.OwnerOnlyPermissions.RestrictFile(tempPath);
                 File.Move(tempPath, path, overwrite: true);
                 HNMO.Web.OwnerOnlyPermissions.RestrictFile(path);
                 return true;

@@ -52,9 +52,12 @@ internal static class TailscaleHelper
 
         return trimmed.EndsWith(".ts.net", StringComparison.OrdinalIgnoreCase)
             && trimmed.Length > ".ts.net".Length
+            && !trimmed.StartsWith('.')
+            && !trimmed.Contains("..", StringComparison.Ordinal)
             && !trimmed.Contains('/', StringComparison.Ordinal)
             && !trimmed.Contains('\\', StringComparison.Ordinal)
-            && !trimmed.Any(char.IsWhiteSpace);
+            && !trimmed.Any(char.IsWhiteSpace)
+            && Uri.CheckHostName(trimmed) == UriHostNameType.Dns;
     }
 
     public static bool IsRelayOriginAllowed(HttpContext context)

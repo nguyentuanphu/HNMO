@@ -147,6 +147,22 @@ internal static class ControlV2Endpoints
         return result;
     }
 
+    public static bool IsSafeLogFileName(string? fileName)
+        => RollingLogWriter.IsSafeLogFileName(fileName?.Trim());
+
+    public static bool IsLogFileForRealm(string fileName, string realmLogFileName)
+    {
+        if (string.Equals(fileName, realmLogFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var baseName = Path.GetFileNameWithoutExtension(realmLogFileName);
+        return !string.IsNullOrEmpty(baseName)
+            && fileName.StartsWith(baseName + ".", StringComparison.OrdinalIgnoreCase)
+            && fileName.EndsWith(".log.gz", StringComparison.OrdinalIgnoreCase);
+    }
+
     public static bool IsSafeBackupFileName(string? fileName)
     {
         if (string.IsNullOrWhiteSpace(fileName) || fileName.Length > 200)
@@ -298,7 +314,7 @@ internal static class ControlV2Endpoints
 
             var payload = BuildStatusResponse(
                 version: updateStatus.Current,
-                adminUrl: options.AdminUrl,
+                adminUrl: launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl,
                 healthy: healthy,
                 uptimeSeconds: uptime,
                 disk: new ControlV2DiskSummary(disk.FreeDriveBytes, disk.TotalDriveBytes, disk.SaveBytes, disk.IsLowDisk),
@@ -397,7 +413,13 @@ internal static class ControlV2Endpoints
             string targetFile;
             if (!string.IsNullOrWhiteSpace(file))
             {
-                targetFile = file.Trim();
+                var trimmedFile = file.Trim();
+                if (!IsSafeLogFileName(trimmedFile))
+                {
+                    return Results.BadRequest(new { error = "invalid_log_file" });
+                }
+
+                targetFile = trimmedFile;
             }
             else if (realm == "all")
             {
@@ -411,7 +433,7 @@ internal static class ControlV2Endpoints
 
             var filteredFiles = realm == "all"
                 ? allFiles
-                : allFiles.Where(f => string.Equals(f.FileName, HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm).LogFileName, StringComparison.OrdinalIgnoreCase)).ToList();
+                : allFiles.Where(f => IsLogFileForRealm(f.FileName, HnmoSeasonInstance.AllSeasons.First(s => s.Key == realm).LogFileName)).ToList();
 
             var lines = RollingLogWriter.SearchLines(logDir, targetFile, q, maxLines);
             return Results.Ok(BuildLogsResponse(realm, filteredFiles, lines));
@@ -434,6 +456,7 @@ internal static class ControlV2Endpoints
 
             var targets = ResolveAdminTargetsByRealm(options, hostSettings, launcher);
             var maintenanceSet = new List<string>();
+            var stopErrors = new List<string>();
             foreach (var (realm, baseUrl) in targets)
             {
                 try
@@ -447,22 +470,31 @@ internal static class ControlV2Endpoints
                         req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
                     }
 
-                    using var _ = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
-                    maintenanceSet.Add(realm);
+                    // Decouple emergency-lock propagation from caller disconnect while keeping each call bounded.
+                    using var callCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                    using var resp = await http.SendAsync(req, callCts.Token).ConfigureAwait(false);
+                    if (resp.IsSuccessStatusCode)
+                    {
+                        maintenanceSet.Add(realm);
+                    }
+                    else
+                    {
+                        stopErrors.Add($"{realm}: maintenance HTTP {(int)resp.StatusCode}");
+                    }
                 }
-                catch
+                catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidOperationException)
                 {
+                    stopErrors.Add($"{realm}: maintenance failed ({ex.Message})");
                 }
             }
 
             var stoppedRealms = new List<string>();
-            var stopErrors = new List<string>();
             if (launcher is not null)
             {
                 // Stop game server realms cleanly while keeping PostgreSQL and the Bridge alive.
                 foreach (var season in HnmoSeasonInstance.AllSeasons)
                 {
-                    var (ok, err) = await launcher.StopRealmDetailedAsync(season.Key, ctx.RequestAborted).ConfigureAwait(false);
+                    var (ok, err) = await launcher.StopRealmDetailedAsync(season.Key, CancellationToken.None).ConfigureAwait(false);
                     if (ok)
                     {
                         stoppedRealms.Add(season.Key);

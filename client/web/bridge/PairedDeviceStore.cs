@@ -198,8 +198,6 @@ internal sealed class PairedDeviceStore
                     else if (matched is null)
                     {
                         matched = entry;
-                        this._pending.RemoveAt(i);
-                        i--;
                     }
                 }
             }
@@ -221,7 +219,9 @@ internal sealed class PairedDeviceStore
                 CreatedUtc = now,
             };
 
+            // Read existing records before consuming the pairing code or writing, so IO/JSON errors never wipe devices.
             var records = this.ReadRecordsLocked();
+            this._pending.RemoveAll(p => ConstantTimeEqualsHex(p.CodeHash, presentedHash));
             records.Add(device);
             this.WriteRecordsLocked(records);
 
@@ -286,7 +286,17 @@ internal sealed class PairedDeviceStore
 
         lock (this._gate)
         {
-            var records = this.ReadRecordsLocked();
+            List<PairedDeviceRecord> records;
+            try
+            {
+                records = this.ReadRecordsLocked();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Fail closed on read/corruption errors without overwriting existing paired device records.
+                return null;
+            }
+
             PairedDeviceRecord? matched = null;
             foreach (var record in records)
             {
@@ -440,19 +450,23 @@ internal sealed class PairedDeviceStore
 
     private List<PairedDeviceRecord> ReadRecordsLocked()
     {
-        try
-        {
-            if (!File.Exists(this._filePath))
-            {
-                return [];
-            }
-
-            var json = File.ReadAllText(this._filePath, Encoding.UTF8);
-            return JsonSerializer.Deserialize<List<PairedDeviceRecord>>(json, JsonOptions) ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        if (!File.Exists(this._filePath))
         {
             return [];
+        }
+
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                var json = File.ReadAllText(this._filePath, Encoding.UTF8);
+                return JsonSerializer.Deserialize<List<PairedDeviceRecord>>(json, JsonOptions)
+                    ?? throw new JsonException($"Paired device store at '{this._filePath}' deserialized to null.");
+            }
+            catch (IOException) when (attempt < 4)
+            {
+                Thread.Sleep((attempt + 1) * 10);
+            }
         }
     }
 

@@ -40,6 +40,21 @@ public sealed class OwnerOnlyPermissionsTests
             var settingsPath = Path.Combine(dir.FullName, HostSettingsStore.FileName);
             HostSettingsStore.Save(settingsPath, new HostSettings { DatabasePassword = "synthetic-db-password" });
             AssertRestrictedFile(settingsPath);
+
+            var statePath = Path.Combine(dir.FullName, "shared-state.json");
+            SharedStateFile.Replace(statePath, "{\"secret\":\"example\"}", restrictOwnerOnly: true);
+            AssertRestrictedFile(statePath);
+
+            var createdPath = Path.Combine(dir.FullName, "created-owner-only.txt");
+            using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(createdPath))
+            {
+                AssertRestrictedFile(createdPath);
+                var data = "pre-write-acl"u8;
+                fs.Write(data);
+            }
+
+            AssertRestrictedFile(createdPath);
+            Assert.Throws<IOException>(() => OwnerOnlyFilePermissions.CreateOwnerOnlyFile(createdPath));
         }
         finally
         {

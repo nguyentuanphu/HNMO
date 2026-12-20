@@ -6,8 +6,10 @@ namespace HNMO.Launcher.Tests;
 
 using System.IO;
 using System.Net;
+using System.Net.Http;
 using HNMO.Interfaces;
 using HNMO.Web;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using NUnit.Framework;
 
@@ -86,6 +88,142 @@ public sealed class ControlAccessPolicyTests
         finally
         {
             dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies X-Original-* forwarding headers are rejected by both <see cref="HostOnly"/> and <see cref="ControlAccessPolicy"/>.</summary>
+    [Test]
+    public void ForwardingHeaders_RejectXOriginalHeaders()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-cap-xorig-");
+        try
+        {
+            var store = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            var adminToken = store.RedeemPairing(store.StartPairing("Administrator").Code, "Admin", "100.64.0.4").Device!.Token;
+
+            foreach (var header in new[] { "X-Original-For", "X-Original-Host", "X-Original-Proto" })
+            {
+                var loopback = MakeContext("127.0.0.1", "127.0.0.1:8080", hostToken: HostToken);
+                loopback.Request.Headers[header] = "203.0.113.10";
+                Assert.That(HostOnly.IsHostRequest(loopback), Is.False, $"HostOnly must reject {header}");
+                Assert.That(ControlAccessPolicy.Authorize(loopback, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.False, $"ControlAccessPolicy must reject loopback token with {header}");
+
+                var ts = MakeContext("100.64.0.22", "hnmo.my-tailnet.ts.net:8080", bearer: adminToken);
+                ts.Request.Headers[header] = "127.0.0.1";
+                Assert.That(ControlAccessPolicy.Authorize(ts, HostToken, store, null, ControlDeviceRole.Viewer).Allowed, Is.False, $"ControlAccessPolicy must reject untrusted Tailscale peer with {header}");
+            }
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies <see cref="ControlAccessPolicy.RawRemoteIpItemKey"/> preserves the socket peer after <c>UseForwardedHeaders</c> rewrites <c>RemoteIpAddress</c>.</summary>
+    [Test]
+    public void RawRemoteIpItemKey_PreservesSocketPeerAfterForwardedHeadersRewrite()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-cap-raw-");
+        try
+        {
+            var store = new PairedDeviceStore(Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName));
+            var adminToken = store.RedeemPairing(store.StartPairing("Administrator").Code, "Admin", "100.64.0.4").Device!.Token;
+            string[] trusted = ["100.64.0.55/32"];
+
+            // Trusted proxy rewritten by UseForwardedHeaders to the client's public IP + X-Original-For.
+            var proxied = MakeContext("203.0.113.42", "panel.internal.example", bearer: adminToken);
+            proxied.Items[ControlAccessPolicy.RawRemoteIpItemKey] = IPAddress.Parse("100.64.0.55");
+            proxied.Request.Headers["X-Original-For"] = "100.64.0.55";
+            Assert.That(ControlAccessPolicy.Authorize(proxied, HostToken, store, trusted, ControlDeviceRole.Administrator).Allowed, Is.True);
+
+            // Rewritten RemoteIpAddress claiming 127.0.0.1 must still fail HostOnly when RawRemoteIpItemKey is non-loopback.
+            var spoofedLocal = MakeContext("127.0.0.1", "127.0.0.1:8080", hostToken: HostToken);
+            spoofedLocal.Items[ControlAccessPolicy.RawRemoteIpItemKey] = IPAddress.Parse("100.64.0.55");
+            Assert.That(HostOnly.IsHostRequest(spoofedLocal), Is.False);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies IPv4-mapped IPv6 CIDRs normalize without throwing <see cref="ArgumentOutOfRangeException"/>.</summary>
+    [Test]
+    public void TryParsePrivateProxyNetwork_NormalizesIpv4MappedIpv6CidrsWithoutCrashing()
+    {
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:10.0.0.0/104", out var net10), Is.True);
+        Assert.That(net10.BaseAddress, Is.EqualTo(IPAddress.Parse("10.0.0.0")));
+        Assert.That(net10.PrefixLength, Is.EqualTo(8));
+        Assert.That(net10.Contains(IPAddress.Parse("10.20.30.40")), Is.True);
+
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:100.64.0.0/106", out var netCgnat), Is.True);
+        Assert.That(netCgnat.BaseAddress, Is.EqualTo(IPAddress.Parse("100.64.0.0")));
+        Assert.That(netCgnat.PrefixLength, Is.EqualTo(10));
+
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:10.0.0.5/128", out var single), Is.True);
+        Assert.That(single.BaseAddress, Is.EqualTo(IPAddress.Parse("10.0.0.5")));
+        Assert.That(single.PrefixLength, Is.EqualTo(32));
+
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:10.0.0.0/80", out _), Is.False);
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:0.0.0.0/96", out _), Is.False);
+        Assert.That(ControlAccessPolicy.TryParsePrivateProxyNetwork("::ffff:203.0.113.0/120", out _), Is.False);
+
+        var opts = new ForwardedHeadersOptions();
+        ControlAccessPolicy.ApplyTrustedControlProxies(opts, ["::ffff:10.0.0.0/104", "100.64.0.55", "0.0.0.0/0", "203.0.113.0/24"]);
+        Assert.That(opts.KnownIPNetworks.Any(n => n.BaseAddress.Equals(IPAddress.Parse("10.0.0.0")) && n.PrefixLength == 8), Is.True);
+        Assert.That(opts.KnownProxies, Does.Contain(IPAddress.Parse("100.64.0.55")));
+        Assert.That(opts.KnownIPNetworks.Any(n => n.PrefixLength == 0 || n.BaseAddress.Equals(IPAddress.Parse("203.0.113.0"))), Is.False);
+    }
+
+    /// <summary>Verifies <see cref="AdminGateway.ApplyForwardingHeaders"/> strips spoofable forwarding and <c>X-Original-*</c> headers.</summary>
+    [Test]
+    public void AdminGateway_ApplyForwardingHeaders_StripsSpoofedHeaders()
+    {
+        var ctx = new DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = IPAddress.Parse("100.64.0.44");
+        ctx.Request.Scheme = "https";
+        ctx.Request.Host = new HostString("panel.example.test");
+
+        using var proxyRequest = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:8095/");
+        foreach (var header in new[]
+        {
+            "X-Forwarded-For",
+            "X-Forwarded-Host",
+            "X-Forwarded-Proto",
+            "Forwarded",
+            "X-Original-For",
+            "X-Original-Host",
+            "X-Original-Proto",
+            "X-Original-Custom",
+            "X-Real-IP",
+            "CF-Connecting-IP",
+            "True-Client-IP",
+            "Via",
+        })
+        {
+            proxyRequest.Headers.TryAddWithoutValidation(header, "spoofed-value");
+        }
+
+        AdminGateway.ApplyForwardingHeaders(ctx, proxyRequest);
+
+        Assert.That(proxyRequest.Headers.Host, Is.EqualTo("panel.example.test"));
+        Assert.That(proxyRequest.Headers.GetValues("X-Forwarded-For"), Is.EqualTo(new[] { "100.64.0.44" }));
+        Assert.That(proxyRequest.Headers.GetValues("X-Forwarded-Proto"), Is.EqualTo(new[] { "https" }));
+        foreach (var stripped in new[]
+        {
+            "X-Forwarded-Host",
+            "Forwarded",
+            "X-Original-For",
+            "X-Original-Host",
+            "X-Original-Proto",
+            "X-Original-Custom",
+            "X-Real-IP",
+            "CF-Connecting-IP",
+            "True-Client-IP",
+            "Via",
+        })
+        {
+            Assert.That(proxyRequest.Headers.Contains(stripped), Is.False, $"Header '{stripped}' must be stripped");
         }
     }
 

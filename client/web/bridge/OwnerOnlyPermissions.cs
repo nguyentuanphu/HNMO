@@ -4,6 +4,7 @@
 
 using System;
 using System.Diagnostics;
+using System.IO;
 using HNMO.Interfaces;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +17,13 @@ namespace HNMO.Web;
 /// </summary>
 internal static class OwnerOnlyPermissions
 {
+    public static FileStream CreateOwnerOnlyFile(string filePath, ILogger? logger = null)
+        => OwnerOnlyFilePermissions.CreateOwnerOnlyFile(filePath, ex =>
+        {
+            logger?.LogWarning(ex, "OwnerOnlyPermissions failed to restrict file permissions on '{Path}'.", filePath);
+            Trace.TraceWarning($"[HNMO OwnerOnlyPermissions] Failed to restrict file permissions on '{filePath}': {ex.GetType().Name}: {ex.Message}");
+        });
+
     public static void RestrictFile(string filePath, ILogger? logger = null)
         => OwnerOnlyFilePermissions.RestrictFile(filePath, ex =>
         {

@@ -570,6 +570,18 @@ if (trustCloudflare)
     }
 }
 
+HNMO.Web.ControlAccessPolicy.ApplyTrustedControlProxies(forwardedHeaders, hostSettings?.TrustedControlProxies);
+
+// Capture the direct socket peer IP before UseForwardedHeaders rewrites Connection.RemoteIpAddress.
+app.Use((context, next) =>
+{
+    if (context.Connection.RemoteIpAddress is { } rawRemoteIp)
+    {
+        context.Items[HNMO.Web.ControlAccessPolicy.RawRemoteIpItemKey] = rawRemoteIp;
+    }
+
+    return next(context);
+});
 app.UseForwardedHeaders(forwardedHeaders);
 app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(20) });
 

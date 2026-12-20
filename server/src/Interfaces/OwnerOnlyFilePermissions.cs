@@ -25,6 +25,31 @@ public static class OwnerOnlyFilePermissions
     public const UnixFileMode OwnerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     /// <summary>
+    /// Creates a new file with owner-only permissions applied at creation time (Unix <c>0600</c> via
+    /// <see cref="FileStreamOptions.UnixCreateMode"/>; Windows protected owner + <c>SYSTEM</c> ACL passed
+    /// to <c>CreateFile</c>, falling back to immediate pre-write ACL restriction if unsupported).
+    /// </summary>
+    /// <param name="filePath">Target file path (must not already exist).</param>
+    /// <param name="onError">Optional callback invoked if the OS rejects a fallback ACL change.</param>
+    /// <returns>An open writable <see cref="FileStream"/> positioned at byte 0.</returns>
+    public static FileStream CreateOwnerOnlyFile(string filePath, Action<Exception>? onError = null)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return CreateWindowsOwnerOnlyFile(filePath, onError);
+        }
+
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+            UnixCreateMode = OwnerOnlyFileMode,
+        };
+        return new FileStream(filePath, options);
+    }
+
+    /// <summary>
     /// Restricts permissions on <paramref name="filePath"/> to the owner and <c>SYSTEM</c> (Windows)
     /// or <c>0600</c> (Unix).
     /// </summary>
@@ -84,6 +109,44 @@ public static class OwnerOnlyFilePermissions
             else
             {
                 Trace.TraceWarning($"[HNMO OwnerOnlyFilePermissions] Failed to restrict directory permissions on '{directoryPath}': {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static FileStream CreateWindowsOwnerOnlyFile(string filePath, Action<Exception>? onError)
+    {
+        var ownerSid = WindowsIdentity.GetCurrent().User;
+        if (ownerSid is null)
+        {
+            return new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        }
+
+        try
+        {
+            var security = new FileSecurity();
+            ClearAndGrantOwnerAndSystem(security, ownerSid, InheritanceFlags.None);
+            return new FileInfo(filePath).Create(
+                FileMode.CreateNew,
+                FileSystemRights.Write,
+                FileShare.None,
+                bufferSize: 4096,
+                FileOptions.None,
+                security);
+        }
+        catch (Exception ex) when (ex is PlatformNotSupportedException or IdentityNotMappedException or UnauthorizedAccessException)
+        {
+            // Fall back to CreateNew + immediate pre-write ACL restriction if the filesystem rejects create-time ACLs.
+            var fs = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            try
+            {
+                RestrictFile(filePath, onError);
+                return fs;
+            }
+            catch
+            {
+                fs.Dispose();
+                throw;
             }
         }
     }

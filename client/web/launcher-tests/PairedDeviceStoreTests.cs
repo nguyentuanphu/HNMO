@@ -106,6 +106,71 @@ public sealed class PairedDeviceStoreTests
         }
     }
 
+    /// <summary>Verifies corrupt JSON throws on listing/mutating calls and fails closed on Authenticate without overwriting.</summary>
+    [Test]
+    public void ReadRecordsLocked_DoesNotSilentlyWipeOnCorruptJson()
+    {
+        var dir = Directory.CreateTempSubdirectory("hnmo-paired-corrupt-");
+        try
+        {
+            const string Corrupted = "{not-valid-json";
+            var path = Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName);
+            var clock = new FakeClock(new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero));
+            var store = new PairedDeviceStore(path, clock);
+            var pair = store.StartPairing("Viewer");
+            var existing = store.RedeemPairing(pair.Code, "Existing", "100.64.0.2").Device!;
+            Assert.That(store.Authenticate(existing.Token), Is.Not.Null);
+
+            // Corrupt JSON must surface on mutating/listing calls and fail closed on Authenticate without overwriting.
+            File.WriteAllText(path, Corrupted);
+            var retryPair = store.StartPairing("Operator");
+            Assert.Throws<System.Text.Json.JsonException>(() => store.ListDevices());
+            Assert.Throws<System.Text.Json.JsonException>(() => store.RevokeDevice(existing.DeviceId));
+            Assert.Throws<System.Text.Json.JsonException>(() => store.RedeemPairing(retryPair.Code, "NewDev", "100.64.0.3"));
+            Assert.That(store.Authenticate(existing.Token), Is.Null);
+            Assert.That(File.ReadAllText(path), Is.EqualTo(Corrupted));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Verifies transient IO locking throws instead of silently wiping existing records.</summary>
+    [Test]
+    public void ReadRecordsLocked_ThrowsOnIoExceptionWithoutLosingRecords()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Pass("Exclusive FileShare.None locking test targets Windows.");
+        }
+
+        var dir = Directory.CreateTempSubdirectory("hnmo-paired-io-");
+        try
+        {
+            var path = Path.Combine(dir.FullName, ControlOperations.PairedDevicesFileName);
+            var store = new PairedDeviceStore(path);
+            var existing = store.RedeemPairing(store.StartPairing("Operator").Code, "KeptDevice", "100.64.0.2").Device!;
+            var nextPair = store.StartPairing("Viewer");
+
+            using (var lockStream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Throws<IOException>(() => store.ListDevices());
+                Assert.Throws<IOException>(() => store.RevokeDevice(existing.DeviceId));
+                Assert.Throws<IOException>(() => store.RedeemPairing(nextPair.Code, "Blocked", "100.64.0.3"));
+                Assert.That(store.Authenticate(existing.Token), Is.Null);
+            }
+
+            // Original record must still be intact once the lock clears.
+            Assert.That(store.ListDevices().Select(d => d.DeviceId), Is.EqualTo(new[] { existing.DeviceId }));
+            Assert.That(store.Authenticate(existing.Token), Is.Not.Null);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
     private sealed class FakeClock(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;

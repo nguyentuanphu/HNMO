@@ -268,8 +268,17 @@ public static class HostSettingsStore
             try
             {
                 var json = JsonSerializer.Serialize(settings, JsonOptions);
-                File.WriteAllText(tempPath, json);
-                OwnerOnlyFilePermissions.RestrictFile(tempPath);
+                using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(tempPath))
+                {
+                    using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                    {
+                        writer.Write(json);
+                        writer.Flush();
+                    }
+
+                    fs.Flush(flushToDisk: true);
+                }
+
                 for (var attempt = 0; attempt < 12; attempt++)
                 {
                     try
@@ -738,13 +747,13 @@ public static class HostSettingsStore
             var generated = RandomNumberGenerator.GetBytes(32);
             try
             {
-                using (var fs = new FileStream(keyPath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(keyPath))
                 {
                     var ascii = Encoding.ASCII.GetBytes(Convert.ToHexString(generated).ToLowerInvariant());
                     fs.Write(ascii, 0, ascii.Length);
+                    fs.Flush(flushToDisk: true);
                 }
 
-                OwnerOnlyFilePermissions.RestrictFile(keyPath);
                 return generated;
             }
             catch (IOException) when (File.Exists(keyPath))
@@ -825,16 +834,42 @@ public static class HostSettingsStore
             Seasons = normalized,
             Hmac = ComputeHmacHex(loadedKey, AdmissionSealHmacDomain, CurrentGrandfatherSchemaVersion, normalized),
         };
+        var tmp = $"{sealPath}.{Guid.NewGuid():N}.tmp";
         try
         {
-            var tmp = $"{sealPath}.{Guid.NewGuid():N}.tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(seal, JsonOptions));
+            using (var fs = OwnerOnlyFilePermissions.CreateOwnerOnlyFile(tmp))
+            {
+                using (var writer = new StreamWriter(fs, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
+                {
+                    writer.Write(JsonSerializer.Serialize(seal, JsonOptions));
+                    writer.Flush();
+                }
+
+                fs.Flush(flushToDisk: true);
+            }
+
             File.Move(tmp, sealPath, overwrite: false);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return File.Exists(sealPath);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tmp))
+                {
+                    File.Delete(tmp);
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
         }
     }
 }

@@ -9,6 +9,8 @@ using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Focused tests for CIDR <c>KnownIPNetworks</c> validation, Tailscale MagicDNS HTTPS callback origins,
@@ -73,6 +75,57 @@ public sealed class AdminProxyAndTailscaleOriginTests
         var viaPublic = MakeContext("203.0.113.55", "hnmo-host.tailnet.ts.net", scheme: "http", forwardedProto: "https");
         Assert.That(AdminRequestOrigin.IsEffectiveHttps(viaPublic, trusted), Is.False);
         Assert.That(HostComputerRequest.IsFromHostComputer(viaPublic), Is.False);
+    }
+
+    /// <summary>Verifies IPv4-mapped IPv6 CIDRs normalize safely without throwing <see cref="ArgumentOutOfRangeException"/>.</summary>
+    [Test]
+    public void TryParseTrustedPrivateProxyNetwork_NormalizesIpv4MappedIpv6CidrsWithoutCrashing()
+    {
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:10.0.0.0/104", out var net10), Is.True);
+        Assert.That(net10.BaseAddress, Is.EqualTo(IPAddress.Parse("10.0.0.0")));
+        Assert.That(net10.PrefixLength, Is.EqualTo(8));
+        Assert.That(net10.Contains(IPAddress.Parse("10.1.2.3")), Is.True);
+
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:100.64.0.0/106", out var netCgnat), Is.True);
+        Assert.That(netCgnat.BaseAddress, Is.EqualTo(IPAddress.Parse("100.64.0.0")));
+        Assert.That(netCgnat.PrefixLength, Is.EqualTo(10));
+
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:192.168.1.5/128", out var single), Is.True);
+        Assert.That(single.BaseAddress, Is.EqualTo(IPAddress.Parse("192.168.1.5")));
+        Assert.That(single.PrefixLength, Is.EqualTo(32));
+
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:10.0.0.0/80", out _), Is.False);
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:0.0.0.0/96", out _), Is.False);
+        Assert.That(AdminPanelEdgeProtection.TryParseTrustedPrivateProxyNetwork("::ffff:203.0.113.0/120", out _), Is.False);
+    }
+
+    /// <summary>Verifies cookie helpers resolve <c>HostSettings:TrustedControlProxies</c> from request services for the <c>Secure</c> attribute.</summary>
+    [Test]
+    public void TrustedBrowserService_UsesTrustedControlProxiesFromRequestServices()
+    {
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["HostSettings:TrustedControlProxies:0"] = "100.64.0.55/32",
+            })
+            .Build();
+        var services = new ServiceCollection()
+            .AddSingleton<IConfiguration>(config)
+            .BuildServiceProvider();
+
+        Assert.DoesNotThrow(() => AdminPanelEdgeProtection.ResolveTrustedControlProxies(null));
+
+        var viaTrusted = MakeContext("100.64.0.55", "hnmo-host.tailnet.ts.net", scheme: "http", forwardedProto: "https");
+        viaTrusted.RequestServices = services;
+        TrustedBrowserService.SetCookie(viaTrusted, "trust-value");
+        var trustedCookie = viaTrusted.Response.Headers.SetCookie.ToString();
+        Assert.That(trustedCookie, Does.Contain("secure").IgnoreCase);
+
+        var viaUntrusted = MakeContext("203.0.113.55", "hnmo-host.tailnet.ts.net", scheme: "http", forwardedProto: "https");
+        viaUntrusted.RequestServices = services;
+        TrustedBrowserService.SetCookie(viaUntrusted, "trust-value");
+        var untrustedCookie = viaUntrusted.Response.Headers.SetCookie.ToString();
+        Assert.That(untrustedCookie, Does.Not.Contain("; secure").IgnoreCase);
     }
 
     private static DefaultHttpContext MakeContext(string remoteIp, string host, string scheme, string? forwardedProto = null)

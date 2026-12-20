@@ -1270,13 +1270,20 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
+            const int MaxPairingBodyBytes = 4 * 1024;
+            var (bodyTooLarge, bodyBytes) = await ReadBoundedRequestBodyAsync(ctx.Request, MaxPairingBodyBytes, ctx.RequestAborted).ConfigureAwait(false);
+            if (bodyTooLarge)
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+
             string? role = null;
             int? ttlSeconds = null;
             try
             {
-                if (ctx.Request.ContentLength is > 0)
+                if (bodyBytes.Length > 0)
                 {
-                    using var doc = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
+                    using var doc = JsonDocument.Parse(bodyBytes);
                     if (doc.RootElement.TryGetProperty("role", out var roleEl) && roleEl.ValueKind == JsonValueKind.String)
                     {
                         role = roleEl.GetString();
@@ -2776,6 +2783,37 @@ internal static class ControlEndpoints
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
             throw new InvalidOperationException("Administrator permission prompt was cancelled.", ex);
+        }
+    }
+
+    internal static async Task<(bool TooLarge, byte[] Body)> ReadBoundedRequestBodyAsync(
+        HttpRequest request,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        if (request.ContentLength is { } contentLength && contentLength > maxBytes)
+        {
+            return (true, []);
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[Math.Min(1024, maxBytes + 1)];
+        while (true)
+        {
+            var remaining = maxBytes - (int)buffer.Length + 1;
+            var toRead = Math.Min(chunk.Length, remaining);
+            var read = await request.Body.ReadAsync(chunk.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
+            if (read == 0)
+            {
+                return (false, buffer.ToArray());
+            }
+
+            if (buffer.Length + read > maxBytes)
+            {
+                return (true, []);
+            }
+
+            buffer.Write(chunk, 0, read);
         }
     }
 
