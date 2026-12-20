@@ -27,6 +27,7 @@ public sealed class DbSafetyBatch1Tests
     private string _tempDir = string.Empty;
     private string? _previousKeyFileOverride;
     private string? _previousEnvOverride;
+    private bool _previousIgnoreEnv;
 
     /// <summary>Creates an isolated temp directory and clears static key overrides.</summary>
     [SetUp]
@@ -36,8 +37,10 @@ public sealed class DbSafetyBatch1Tests
         Directory.CreateDirectory(this._tempDir);
         this._previousKeyFileOverride = BackupCrypto.KeyFilePathOverrideForTests;
         this._previousEnvOverride = BackupCrypto.EnvKeyOverrideForTests;
+        this._previousIgnoreEnv = BackupCrypto.IgnoreEnvForTests;
         BackupCrypto.KeyFilePathOverrideForTests = Path.Combine(this._tempDir, "external", "backup-key");
-        BackupCrypto.EnvKeyOverrideForTests = string.Empty;
+        BackupCrypto.IgnoreEnvForTests = true;
+        BackupCrypto.EnvKeyOverrideForTests = null;
     }
 
     /// <summary>Restores static overrides and removes temp files.</summary>
@@ -46,6 +49,7 @@ public sealed class DbSafetyBatch1Tests
     {
         BackupCrypto.KeyFilePathOverrideForTests = this._previousKeyFileOverride;
         BackupCrypto.EnvKeyOverrideForTests = this._previousEnvOverride;
+        BackupCrypto.IgnoreEnvForTests = this._previousIgnoreEnv;
         if (Directory.Exists(this._tempDir))
         {
             Directory.Delete(this._tempDir, recursive: true);
@@ -87,6 +91,12 @@ public sealed class DbSafetyBatch1Tests
     {
         Assert.That(BackupCrypto.TryResolveKey(), Is.Null);
 
+        BackupCrypto.EnvKeyOverrideForTests = string.Empty;
+        Assert.That(BackupCrypto.TryResolveKey, Throws.TypeOf<InvalidOperationException>(), "empty HNMO_BACKUP_KEY must fail closed");
+
+        BackupCrypto.EnvKeyOverrideForTests = "   \t ";
+        Assert.That(BackupCrypto.TryResolveKey, Throws.TypeOf<InvalidOperationException>(), "whitespace-only HNMO_BACKUP_KEY must fail closed");
+
         BackupCrypto.EnvKeyOverrideForTests = "not-valid-base64!!!";
         Assert.That(BackupCrypto.TryResolveKey, Throws.TypeOf<InvalidOperationException>());
 
@@ -97,7 +107,7 @@ public sealed class DbSafetyBatch1Tests
         BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(envKey);
         Assert.That(BackupCrypto.TryResolveKey(), Is.EqualTo(envKey));
 
-        BackupCrypto.EnvKeyOverrideForTests = string.Empty;
+        BackupCrypto.EnvKeyOverrideForTests = null;
         var generated = BackupCrypto.ResolveOrCreateKey();
         Assert.That(generated, Has.Length.EqualTo(BackupCrypto.KeySizeBytes));
         Assert.That(File.Exists(BackupCrypto.KeyFilePathOverrideForTests!), Is.True);
@@ -114,7 +124,7 @@ public sealed class DbSafetyBatch1Tests
         var sqlPath = Path.Combine(this._tempDir, "dump.sql");
         File.WriteAllText(sqlPath, "-- HNMO_DB_BEGIN hnmo\nSELECT 1;");
 
-        var backup = ControlOperations.CreateBackupZip(saveDir, sqlPath, utcNow: new DateTimeOffset(2026, 12, 20, 1, 0, 0, TimeSpan.Zero), encrypt: true);
+        var backup = ControlOperations.CreateBackupZip(saveDir, sqlPath, utcNow: new DateTimeOffset(2026, 12, 20, 1, 0, 0, TimeSpan.Zero));
         var zipPath = Path.Combine(saveDir, "backups", backup.FileName);
 
         Assert.That(backup.IsEncrypted, Is.True);
@@ -151,7 +161,7 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"ok\":true}"));
     }
 
-    /// <summary>Verifies DatabasePassword and DB credential fields are redacted from backups and live password is preserved on restore.</summary>
+    /// <summary>Verifies broadened DB credential redaction, JsonArray restore, inline URI/KV redaction, and malformed JSON fail-closed.</summary>
     [Test]
     public void BackupRedactsDatabaseCredentialsAndRestorePreservesLivePassword()
     {
@@ -164,15 +174,27 @@ public sealed class DbSafetyBatch1Tests
             {
               "WebPort": 8080,
               "DatabaseHost": "localhost",
+              "PostgresPath": "../postgres/bin",
               "DatabasePassword": "synthetic-live-password",
+              "PostgresPassword": "pg-secret-value",
+              "DatabaseUrl": "postgresql://appuser:uri-secret@db.internal.example:5432/hnmo",
+              "AdminPassword": "non-db-admin-field",
+              "ConnectionStrings": {
+                "Primary": "Host=localhost;Password=cs-secret"
+              },
               "Nested": {
                 "ConnectionString": "Host=localhost;Password=inner-secret"
-              }
+              },
+              "Endpoints": [
+                { "GameConnectionString": "Host=localhost;Pwd=arr-secret" },
+                "postgres://svc:inline-arr-secret@127.0.0.1:5432/hnmo"
+              ],
+              "ExtensionNote": "DSN=Host=127.0.0.1;Password=ext-kv-secret;Database=hnmo"
             }
             """);
 
         Assert.That(ControlOperations.IsRedactedInBackup(HostSettingsStore.FileName), Is.True);
-        var backup = ControlOperations.CreateBackupZip(saveDir);
+        var backup = ControlOperations.CreateBackupZip(saveDir, databaseDumpSqlPath: null, utcNow: null, encrypt: false);
         var zipPath = Path.Combine(saveDir, "backups", backup.FileName);
 
         using (var zip = ZipFile.OpenRead(zipPath))
@@ -182,23 +204,46 @@ public sealed class DbSafetyBatch1Tests
             using var reader = new StreamReader(entry!.Open());
             var archivedJson = reader.ReadToEnd();
             Assert.That(archivedJson, Does.Not.Contain("synthetic-live-password"));
+            Assert.That(archivedJson, Does.Not.Contain("pg-secret-value"));
+            Assert.That(archivedJson, Does.Not.Contain("uri-secret"));
+            Assert.That(archivedJson, Does.Not.Contain("cs-secret"));
             Assert.That(archivedJson, Does.Not.Contain("inner-secret"));
+            Assert.That(archivedJson, Does.Not.Contain("arr-secret"));
+            Assert.That(archivedJson, Does.Not.Contain("inline-arr-secret"));
+            Assert.That(archivedJson, Does.Not.Contain("ext-kv-secret"));
             using var doc = JsonDocument.Parse(archivedJson);
             Assert.That(doc.RootElement.GetProperty("DatabasePassword").GetString(), Is.Empty);
+            Assert.That(doc.RootElement.GetProperty("PostgresPassword").GetString(), Is.Empty);
+            Assert.That(doc.RootElement.GetProperty("DatabaseUrl").GetString(), Is.Empty);
+            Assert.That(doc.RootElement.GetProperty("PostgresPath").GetString(), Is.EqualTo("../postgres/bin"));
+            Assert.That(doc.RootElement.GetProperty("AdminPassword").GetString(), Is.EqualTo("non-db-admin-field"));
+            Assert.That(doc.RootElement.GetProperty("ConnectionStrings").GetProperty("Primary").GetString(), Is.Empty);
             Assert.That(doc.RootElement.GetProperty("WebPort").GetInt32(), Is.EqualTo(8080));
             Assert.That(doc.RootElement.GetProperty("Nested").GetProperty("ConnectionString").GetString(), Is.Empty);
+            Assert.That(doc.RootElement.GetProperty("Endpoints")[0].GetProperty("GameConnectionString").GetString(), Is.Empty);
+            Assert.That(doc.RootElement.GetProperty("Endpoints")[1].GetString(), Is.EqualTo("postgres://svc:@127.0.0.1:5432/hnmo"));
+            Assert.That(doc.RootElement.GetProperty("ExtensionNote").GetString(), Is.EqualTo("DSN=Host=127.0.0.1;Password=;Database=hnmo"));
         }
 
-        // Restoring over a live install preserves the live DB password.
+        // Restoring over a live install preserves the live DB passwords, including inside JsonArray and inline strings.
         File.WriteAllText(
             settingsPath,
             """
             {
               "WebPort": 9090,
               "DatabasePassword": "live-current-password",
+              "PostgresPassword": "live-pg-password",
+              "ConnectionStrings": {
+                "Primary": "Host=localhost;Password=live-cs"
+              },
               "Nested": {
                 "ConnectionString": "Host=localhost;Password=live-inner"
-              }
+              },
+              "Endpoints": [
+                { "GameConnectionString": "Host=localhost;Pwd=live-arr" },
+                "postgres://svc:live-inline-arr@127.0.0.1:5432/hnmo"
+              ],
+              "ExtensionNote": "DSN=Host=127.0.0.1;Password=live-ext-kv;Database=hnmo"
             }
             """);
         ControlOperations.RestoreBackupZip(saveDir, backup.FileName);
@@ -206,8 +251,40 @@ public sealed class DbSafetyBatch1Tests
         {
             Assert.That(doc.RootElement.GetProperty("WebPort").GetInt32(), Is.EqualTo(8080));
             Assert.That(doc.RootElement.GetProperty("DatabasePassword").GetString(), Is.EqualTo("live-current-password"));
+            Assert.That(doc.RootElement.GetProperty("PostgresPassword").GetString(), Is.EqualTo("live-pg-password"));
+            Assert.That(doc.RootElement.GetProperty("ConnectionStrings").GetProperty("Primary").GetString(), Is.EqualTo("Host=localhost;Password=live-cs"));
             Assert.That(doc.RootElement.GetProperty("Nested").GetProperty("ConnectionString").GetString(), Is.EqualTo("Host=localhost;Password=live-inner"));
+            Assert.That(doc.RootElement.GetProperty("Endpoints")[0].GetProperty("GameConnectionString").GetString(), Is.EqualTo("Host=localhost;Pwd=live-arr"));
+            Assert.That(doc.RootElement.GetProperty("Endpoints")[1].GetString(), Is.EqualTo("postgres://svc:live-inline-arr@127.0.0.1:5432/hnmo"));
+            Assert.That(doc.RootElement.GetProperty("ExtensionNote").GetString(), Is.EqualTo("DSN=Host=127.0.0.1;Password=live-ext-kv;Database=hnmo"));
         }
+
+        // Malformed backup hnmo-settings.json must fail closed and leave live settings untouched.
+        var badName = "malformed-settings.zip";
+        var badBytes = "{not-valid-json"u8.ToArray();
+        using (var badZip = ZipFile.Open(Path.Combine(saveDir, "backups", badName), ZipArchiveMode.Create))
+        {
+            using (var s = badZip.CreateEntry($"save/{HostSettingsStore.FileName}").Open())
+            {
+                s.Write(badBytes);
+            }
+
+            using (var s = badZip.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                JsonSerializer.Serialize(
+                    s,
+                    new BackupContents(
+                        BackupContents.CurrentFormatVersion,
+                        [],
+                        new Dictionary<string, string>
+                        {
+                            [$"save/{HostSettingsStore.FileName}"] = Convert.ToHexStringLower(SHA256.HashData(badBytes)),
+                        }));
+            }
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, badName), Throws.TypeOf<InvalidDataException>());
+        Assert.That(File.ReadAllText(settingsPath), Does.Contain("live-current-password"));
 
         // Restoring onto a fresh folder succeeds with empty DatabasePassword.
         var freshSave = Path.Combine(this._tempDir, "fresh", "save");
@@ -220,7 +297,7 @@ public sealed class DbSafetyBatch1Tests
         }
     }
 
-    /// <summary>Verifies format v2 SHA-256 checksums reject tampered entries before touching save/ and format v1 remains readable.</summary>
+    /// <summary>Verifies format v2 SHA-256 checks reject tampered, missing-manifest, oversized-manifest, duplicate, and unverified legacy archives by default.</summary>
     [Test]
     public void BackupRejectsTamperedSha256BeforeMutatingAndReadsLegacyFormat1()
     {
@@ -230,7 +307,7 @@ public sealed class DbSafetyBatch1Tests
         var sqlPath = Path.Combine(this._tempDir, "dump.sql");
         File.WriteAllText(sqlPath, "SELECT 1;");
 
-        var backup = ControlOperations.CreateBackupZip(saveDir, sqlPath);
+        var backup = ControlOperations.CreateBackupZip(saveDir, sqlPath, utcNow: null, encrypt: false);
         var zipPath = Path.Combine(saveDir, "backups", backup.FileName);
 
         // Tamper database.sql inside the zip.
@@ -245,7 +322,65 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, backup.FileName), Throws.TypeOf<InvalidDataException>().With.Message.Contain("database.sql"));
         Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"untouched\":true}"));
 
-        // Legacy format 1 backup remains readable and flagged IsLegacyFormat=true.
+        // Deleting backup-contents.json must fail closed by default.
+        var noManifestName = "no-manifest.zip";
+        using (var noManifest = ZipFile.Open(Path.Combine(saveDir, "backups", noManifestName), ZipArchiveMode.Create))
+        {
+            using var w = new StreamWriter(noManifest.CreateEntry("save/hnmo-state.json").Open());
+            w.Write("{\"evil\":true}");
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, noManifestName), Throws.TypeOf<InvalidDataException>().With.Message.Contain("backup-contents.json"));
+
+        // Oversized backup-contents.json (> 4 MiB) must throw InvalidDataException instead of skipping verification.
+        var oversizedName = "oversized-manifest.zip";
+        using (var oversized = ZipFile.Open(Path.Combine(saveDir, "backups", oversizedName), ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(oversized.CreateEntry("save/hnmo-state.json").Open()))
+            {
+                w.Write("{\"oversized\":true}");
+            }
+
+            using (var s = oversized.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                s.Write(new byte[(4 * 1024 * 1024) + 16]);
+            }
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, oversizedName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>());
+
+        // Case-insensitive duplicate entry must be rejected.
+        var dupName = "dup-case.zip";
+        var dupBytes = "{}"u8.ToArray();
+        using (var dup = ZipFile.Open(Path.Combine(saveDir, "backups", dupName), ZipArchiveMode.Create))
+        {
+            using (var s = dup.CreateEntry("save/a.json").Open())
+            {
+                s.Write(dupBytes);
+            }
+
+            using (var s = dup.CreateEntry("SAVE/a.json").Open())
+            {
+                s.Write(dupBytes);
+            }
+
+            using (var s = dup.CreateEntry(ControlOperations.BackupContentsEntryName).Open())
+            {
+                JsonSerializer.Serialize(
+                    s,
+                    new BackupContents(
+                        BackupContents.CurrentFormatVersion,
+                        [],
+                        new Dictionary<string, string>
+                        {
+                            ["save/a.json"] = Convert.ToHexStringLower(SHA256.HashData(dupBytes)),
+                        }));
+            }
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, dupName), Throws.TypeOf<InvalidDataException>().With.Message.Contain("duplicate"));
+
+        // Legacy format 1 backup is rejected by default and accepted only with explicit allowLegacyUnverified: true.
         var legacyName = "legacy-v1.zip";
         using (var legacy = ZipFile.Open(Path.Combine(saveDir, "backups", legacyName), ZipArchiveMode.Create))
         {
@@ -265,7 +400,8 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(legacyInfo.HasChecksums, Is.False);
         Assert.That(legacyInfo.IsEncrypted, Is.False);
 
-        ControlOperations.RestoreBackupZip(saveDir, legacyName);
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, legacyName), Throws.TypeOf<InvalidDataException>());
+        ControlOperations.RestoreBackupZip(saveDir, legacyName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true);
         Assert.That(File.ReadAllText(Path.Combine(saveDir, "hnmo-state.json")), Is.EqualTo("{\"legacy\":true}"));
     }
 
@@ -326,6 +462,53 @@ public sealed class DbSafetyBatch1Tests
         var reason = await service.GetRestoreBlockingReasonAsync(tamperedZipStream).ConfigureAwait(false);
         Assert.That(reason, Does.Contain("SHA-256 mismatch"));
         Assert.That(tamperedZipStream.Position, Is.Zero);
+
+        // Unhashed extra .bin entry must be rejected.
+        using var unhashedZipStream = new MemoryStream();
+        unhashedZipStream.Write(plainZipStream.ToArray());
+        unhashedZipStream.Position = 0;
+        using (var zip = new ZipArchive(unhashedZipStream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var s = zip.CreateEntry("data.Injected.bin").Open();
+            s.Write("extra"u8.ToArray());
+        }
+
+        unhashedZipStream.Position = 0;
+        var unhashedReason = await service.GetRestoreBlockingReasonAsync(unhashedZipStream).ConfigureAwait(false);
+        Assert.That(unhashedReason, Does.Contain("unhashed table entry"));
+
+        // Non-seekable stream must be rejected explicitly.
+        using var nonSeekable = new NonSeekableReadStream(plainZipStream.ToArray());
+        Assert.ThrowsAsync<ArgumentException>(async () => await service.GetRestoreBlockingReasonAsync(nonSeekable).ConfigureAwait(false));
+
+        // Legacy format 2 without SHA-256 checksums is rejected by default and accepted only with allowLegacyUnverified: true.
+        using var legacyZip = new MemoryStream();
+        using (var zip = new ZipArchive(legacyZip, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var s = zip.CreateEntry("data.Sample.bin").Open())
+            {
+                s.Write("old"u8.ToArray());
+            }
+
+            using (var s = zip.CreateEntry("manifest.json").Open())
+            {
+                JsonSerializer.Serialize(
+                    s,
+                    new
+                    {
+                        FormatVersion = 2,
+                        CreatedAt = DateTime.UtcNow,
+                        Migrations = Array.Empty<string>(),
+                        AdminPanelMigrations = Array.Empty<string>(),
+                        Tables = new[] { "data.Sample" },
+                    });
+            }
+        }
+
+        legacyZip.Position = 0;
+        Assert.That(await service.GetRestoreBlockingReasonAsync(legacyZip).ConfigureAwait(false), Does.Contain("legacy unverified"));
+        legacyZip.Position = 0;
+        Assert.That(await service.GetRestoreBlockingReasonAsync(legacyZip, encryptionKey: null, allowLegacyUnverified: true).ConfigureAwait(false), Is.Null);
     }
 
     /// <summary>Verifies identifier validation, quoting, bounded temp names, and live-drop guard in DatabaseSnapshotSwapPlan.</summary>
@@ -380,14 +563,23 @@ public sealed class DbSafetyBatch1Tests
                 "populate:hnmo__restore_run01",
                 "lock:enter",
                 "exists:hnmo",
+                "allow-conn:hnmo__restore_run01=false",
                 "terminate:hnmo__restore_run01",
+                "allow-conn:hnmo=false",
                 "terminate:hnmo",
                 "rename:hnmo->hnmo__prev_run01",
                 "rename:hnmo__restore_run01->hnmo",
+                "allow-conn:hnmo=true",
                 "terminate:hnmo__prev_run01",
                 "drop:hnmo__prev_run01",
                 "lock:exit",
             }));
+
+        // Maintenance database "postgres" must never be targeted for swap.
+        var maint = new FakeSwapExecutor(liveExists: true);
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await DatabaseSnapshotSwapPlan.ExecuteSwapAsync(maint, "postgres", "runm", (_, _) => Task.CompletedTask).ConfigureAwait(false));
+        Assert.That(maint.Steps, Is.Empty);
 
         // Failure before swap drops restoreDb and never touches live.
         var failPopulate = new FakeSwapExecutor(liveExists: true);
@@ -421,14 +613,23 @@ public sealed class DbSafetyBatch1Tests
             "create:hnmo__restore_run03",
             "populate:hnmo__restore_run03",
             "exists:hnmo",
+            "allow-conn:hnmo__restore_run03=false",
             "terminate:hnmo__restore_run03",
+            "allow-conn:hnmo=false",
             "terminate:hnmo",
             "rename:hnmo->hnmo__prev_run03",
             "terminate:hnmo__prev_run03",
             "rename:hnmo__prev_run03->hnmo",
+            "allow-conn:hnmo=true",
             "terminate:hnmo__restore_run03",
             "drop:hnmo__restore_run03",
         }));
+
+        // Double failure (promote + rollback rename) must name prevDb clearly.
+        var failBoth = new FakeSwapExecutor(liveExists: true) { FailOnRenameFrom = "hnmo__restore_run05", FailOnRollbackFrom = "hnmo__prev_run05" };
+        var doubleEx = Assert.ThrowsAsync<AggregateException>(async () =>
+            await DatabaseSnapshotSwapPlan.ExecuteSwapAsync(failBoth, "hnmo", "run05", (_, _) => Task.CompletedTask).ConfigureAwait(false));
+        Assert.That(doubleEx!.Message, Does.Contain("hnmo__prev_run05"));
 
         // First install where live DB does not exist yet.
         var fresh = new FakeSwapExecutor(liveExists: false);
@@ -437,8 +638,10 @@ public sealed class DbSafetyBatch1Tests
         {
             "create:hnmo__restore_run04",
             "exists:hnmo",
+            "allow-conn:hnmo__restore_run04=false",
             "terminate:hnmo__restore_run04",
             "rename:hnmo__restore_run04->hnmo",
+            "allow-conn:hnmo=true",
         }));
     }
 
@@ -469,6 +672,27 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(DatabaseMigrationLockKey.Compute("Host=127.0.0.1;Port=5432;Database=hnmo_s9"), Is.Not.EqualTo(baseline));
         Assert.That(DatabaseMigrationLockKey.Compute("Host=db.internal.example;Port=5432;Database=hnmo"), Is.Not.EqualTo(baseline));
         Assert.That(DatabaseMigrationLockKey.Compute(hosts[0], "other-purpose"), Is.Not.EqualTo(baseline));
+
+        // Multi-host order independence and per-host port parsing.
+        Assert.That(
+            DatabaseMigrationLockKey.Compute("Host=b.internal.example:5433,a.internal.example:5432;Database=hnmo"),
+            Is.EqualTo(DatabaseMigrationLockKey.Compute("Host=a.internal.example:5432,b.internal.example:5433;Database=hnmo")));
+
+        // Unix socket path trailing slash trimmed while preserving case sensitivity.
+        Assert.That(
+            DatabaseMigrationLockKey.Compute("Host=/var/run/postgresql/;Port=5432;Database=hnmo"),
+            Is.EqualTo(DatabaseMigrationLockKey.Compute("Host=/var/run/postgresql;Port=5432;Database=hnmo")));
+        Assert.That(
+            DatabaseMigrationLockKey.Compute("Host=/var/run/PostgreSQL;Port=5432;Database=hnmo"),
+            Is.Not.EqualTo(DatabaseMigrationLockKey.Compute("Host=/var/run/postgresql;Port=5432;Database=hnmo")));
+
+        // Empty Database falls back to Username.
+        Assert.That(
+            DatabaseMigrationLockKey.Compute("Host=127.0.0.1;Port=5432;Username=hnmo_app"),
+            Is.EqualTo(DatabaseMigrationLockKey.Compute("Host=127.0.0.1;Port=5432;Database=hnmo_app")));
+
+        // Purpose must not contain ':'.
+        Assert.That(() => DatabaseMigrationLockKey.Compute(hosts[0], "bad:purpose"), Throws.TypeOf<ArgumentException>());
     }
 
     /// <summary>Verifies constant-time security code comparison handles equality, mismatch, case, length, and null/empty.</summary>
@@ -503,9 +727,14 @@ public sealed class DbSafetyBatch1Tests
         Assert.That(v1, Does.Not.Contain("synthetic-role-pw"));
         Assert.That(v1, Does.Not.Contain("'"));
         Assert.That(v1, Is.Not.EqualTo(v2), "each generated verifier must use a fresh random salt");
+
+        // RFC 4013 SASLprep: fullwidth 'A' (\uFF21) + NBSP (\u00A0) + soft hyphen (\u00AD) + 'B' normalizes to "A B".
+        var unicodeVerifier = ScramSha256Verifier.CreateVerifier("\uFF21\u00A0\u00ADB", salt, 4096);
+        var asciiVerifier = ScramSha256Verifier.CreateVerifier("A B", salt, 4096);
+        Assert.That(unicodeVerifier, Is.EqualTo(asciiVerifier));
     }
 
-    /// <summary>Verifies WebhookSecretProtection accepts legacy plaintext and fails closed on protected payloads when no protector is active.</summary>
+    /// <summary>Verifies WebhookSecretProtection accepts legacy plaintext, rejects protected payloads, and fails closed when protecting without a protector.</summary>
     [Test]
     public void WebhookSecretProtectionFailsClosedWithoutProtector()
     {
@@ -513,11 +742,16 @@ public sealed class DbSafetyBatch1Tests
         try
         {
             WebhookSecretProtection.Configure(null);
-            Assert.That(WebhookSecretProtection.TryUnprotect("legacy-plain-secret", out var plain), Is.True);
+            Assert.That(WebhookSecretProtection.TryUnprotect("legacy-plain-secret", WebhookSecretProtection.DiscordWebhookContext, out var plain), Is.True);
             Assert.That(plain, Is.EqualTo("legacy-plain-secret"));
 
-            Assert.That(WebhookSecretProtection.TryUnprotect("dp:v1:opaque-ciphertext", out var rejected), Is.False);
+            Assert.That(WebhookSecretProtection.TryUnprotect("dp:v1:opaque-ciphertext", WebhookSecretProtection.DiscordWebhookContext, out var rejected), Is.False);
             Assert.That(rejected, Is.Empty);
+
+            Assert.That(() => WebhookSecretProtection.Protect("new-secret", WebhookSecretProtection.DiscordWebhookContext), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(() => WebhookSecretProtection.Protect("dp:v1:untrusted-input", WebhookSecretProtection.DiscordWebhookContext), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(() => WebhookSecretProtection.ProtectIfLegacyOrKeepStored("legacy-plain-secret", WebhookSecretProtection.DiscordWebhookContext), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(WebhookSecretProtection.ProtectIfLegacyOrKeepStored("dp:v1:existing-cipher", WebhookSecretProtection.DiscordWebhookContext), Is.EqualTo("dp:v1:existing-cipher"));
         }
         finally
         {
@@ -525,11 +759,18 @@ public sealed class DbSafetyBatch1Tests
         }
     }
 
+    private sealed class NonSeekableReadStream(byte[] data) : MemoryStream(data, writable: false)
+    {
+        public override bool CanSeek => false;
+    }
+
     private sealed class FakeSwapExecutor(bool liveExists) : ISnapshotSwapExecutor
     {
         public System.Collections.Generic.List<string> Steps { get; } = [];
 
         public string? FailOnRenameFrom { get; init; }
+
+        public string? FailOnRollbackFrom { get; init; }
 
         public Task<bool> DatabaseExistsAsync(string databaseName, CancellationToken cancellationToken)
         {
@@ -543,6 +784,12 @@ public sealed class DbSafetyBatch1Tests
             return Task.CompletedTask;
         }
 
+        public Task SetAllowConnectionsAsync(string databaseName, bool allowConnections, CancellationToken cancellationToken)
+        {
+            this.Steps.Add($"allow-conn:{databaseName}={(allowConnections ? "true" : "false")}");
+            return Task.CompletedTask;
+        }
+
         public Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken)
         {
             this.Steps.Add($"terminate:{databaseName}");
@@ -551,7 +798,8 @@ public sealed class DbSafetyBatch1Tests
 
         public Task RenameDatabaseAsync(string fromDatabase, string toDatabase, CancellationToken cancellationToken)
         {
-            if (string.Equals(fromDatabase, this.FailOnRenameFrom, StringComparison.Ordinal))
+            if (string.Equals(fromDatabase, this.FailOnRenameFrom, StringComparison.Ordinal)
+                || string.Equals(fromDatabase, this.FailOnRollbackFrom, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"simulated rename failure from {fromDatabase}");
             }

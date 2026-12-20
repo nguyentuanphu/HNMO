@@ -50,7 +50,7 @@ public sealed class WebhookSecretProtectorTests
         }
     }
 
-    /// <summary>Verifies protect/unprotect round-trip, idempotency, legacy plaintext reads, tamper rejection, and wrong key ring.</summary>
+    /// <summary>Verifies protect/unprotect round-trip, cross-context transplant rejection, dp:v1: re-encryption, legacy reads, tamper rejection, and wrong key ring.</summary>
     [Test]
     public void ProtectsRoundTripsAcceptsLegacyAndRejectsTamperOrWrongKey()
     {
@@ -58,36 +58,48 @@ public sealed class WebhookSecretProtectorTests
         var otherKeyProtector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
 
         const string secret = "https://hooks.example/services/synthetic-token-123";
-        var protectedValue = protector.Protect(secret);
+        var protectedValue = protector.Protect(secret, WebhookSecretProtection.DiscordWebhookContext);
 
         Assert.That(protectedValue, Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
         Assert.That(protectedValue, Does.Not.Contain("synthetic-token-123"));
         Assert.That(protector.IsProtected(protectedValue), Is.True);
-        Assert.That(protector.Protect(protectedValue), Is.EqualTo(protectedValue), "protect must be idempotent");
-        Assert.That(protector.Unprotect(protectedValue), Is.EqualTo(secret));
-        Assert.That(protector.TryUnprotect(protectedValue, out var recovered), Is.True);
+        Assert.That(protector.Unprotect(protectedValue, WebhookSecretProtection.DiscordWebhookContext), Is.EqualTo(secret));
+        Assert.That(protector.TryUnprotect(protectedValue, WebhookSecretProtection.DiscordWebhookContext, out var recovered), Is.True);
         Assert.That(recovered, Is.EqualTo(secret));
 
-        Assert.That(protector.Protect("   "), Is.Empty);
+        // Cross-context ciphertext transplant must fail closed.
+        Assert.That(() => protector.Unprotect(protectedValue, WebhookSecretProtection.DiscordBotTokenContext), Throws.InstanceOf<CryptographicException>());
+        Assert.That(protector.TryUnprotect(protectedValue, WebhookSecretProtection.DiscordBotTokenContext, out var wrongCtx), Is.False);
+        Assert.That(wrongCtx, Is.Empty);
+        Assert.That(protector.TryUnprotect(protectedValue, WebhookSecretProtection.BankTopUpCassoContext, out _), Is.False);
+
+        // External input starting with dp:v1: must ALWAYS be encrypted rather than stored verbatim.
+        const string spoofedPrefixedInput = "dp:v1:forged-or-transplanted-payload";
+        var wrapped = protector.Protect(spoofedPrefixedInput, WebhookSecretProtection.DiscordWebhookContext);
+        Assert.That(wrapped, Is.Not.EqualTo(spoofedPrefixedInput));
+        Assert.That(wrapped, Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
+        Assert.That(protector.Unprotect(wrapped, WebhookSecretProtection.DiscordWebhookContext), Is.EqualTo(spoofedPrefixedInput));
+
+        Assert.That(protector.Protect("   ", WebhookSecretProtection.DiscordWebhookContext), Is.Empty);
 
         // Legacy plaintext read.
-        Assert.That(protector.Unprotect("legacy-plain-webhook"), Is.EqualTo("legacy-plain-webhook"));
-        Assert.That(protector.TryUnprotect("legacy-plain-webhook", out var legacy), Is.True);
+        Assert.That(protector.Unprotect("legacy-plain-webhook", WebhookSecretProtection.DiscordWebhookContext), Is.EqualTo("legacy-plain-webhook"));
+        Assert.That(protector.TryUnprotect("legacy-plain-webhook", WebhookSecretProtection.DiscordWebhookContext, out var legacy), Is.True);
         Assert.That(legacy, Is.EqualTo("legacy-plain-webhook"));
 
         // Tampered payload fails closed.
         var tampered = protectedValue[..^2] + (protectedValue.EndsWith("AA", StringComparison.Ordinal) ? "BB" : "AA");
-        Assert.That(() => protector.Unprotect(tampered), Throws.InstanceOf<CryptographicException>());
-        Assert.That(protector.TryUnprotect(tampered, out var tamperedOut), Is.False);
+        Assert.That(() => protector.Unprotect(tampered, WebhookSecretProtection.DiscordWebhookContext), Throws.InstanceOf<CryptographicException>());
+        Assert.That(protector.TryUnprotect(tampered, WebhookSecretProtection.DiscordWebhookContext, out var tamperedOut), Is.False);
         Assert.That(tamperedOut, Is.Empty);
 
         // Wrong key ring fails closed.
-        Assert.That(() => otherKeyProtector.Unprotect(protectedValue), Throws.InstanceOf<CryptographicException>());
-        Assert.That(otherKeyProtector.TryUnprotect(protectedValue, out var wrongKeyOut), Is.False);
+        Assert.That(() => otherKeyProtector.Unprotect(protectedValue, WebhookSecretProtection.DiscordWebhookContext), Throws.InstanceOf<CryptographicException>());
+        Assert.That(otherKeyProtector.TryUnprotect(protectedValue, WebhookSecretProtection.DiscordWebhookContext, out var wrongKeyOut), Is.False);
         Assert.That(wrongKeyOut, Is.Empty);
     }
 
-    /// <summary>Verifies DiscordConfigurationService protects webhooks and bot token on disk while decrypting on load.</summary>
+    /// <summary>Verifies DiscordConfigurationService protects secrets with sub-purposes, preserves undecryptable ciphertext on unrelated saves, and fails closed without a protector.</summary>
     [Test]
     public async Task DiscordConfigurationServiceProtectsSecretsAtRestAndReadsLegacyAsync()
     {
@@ -95,11 +107,24 @@ public sealed class WebhookSecretProtectorTests
         await File.WriteAllTextAsync(filePath, """{"Discord":{"Language":"en","Webhooks":{"Events":"https://hooks.example/legacy"}}}""").ConfigureAwait(false);
 
         var config = new ConfigurationBuilder().AddJsonFile(filePath, optional: false, reloadOnChange: false).Build();
+        var noProtectorService = new DiscordConfigurationService(filePath, config);
+        var legacyLoaded = await noProtectorService.LoadAsync().ConfigureAwait(false);
+        Assert.That(legacyLoaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://hooks.example/legacy"));
+
+        // Saving editable secrets without a protector must fail closed instead of storing plaintext.
+        var previousCurrent = WebhookSecretProtection.Current;
+        try
+        {
+            WebhookSecretProtection.Configure(null);
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await noProtectorService.SaveAsync(legacyLoaded).ConfigureAwait(false));
+        }
+        finally
+        {
+            WebhookSecretProtection.Configure(previousCurrent);
+        }
+
         var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
         var service = new DiscordConfigurationService(filePath, config, protector);
-
-        var legacyLoaded = await service.LoadAsync().ConfigureAwait(false);
-        Assert.That(legacyLoaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://hooks.example/legacy"));
 
         legacyLoaded.Webhooks[DiscordChannelCategory.Events] = "https://hooks.example/new-secret-webhook";
         legacyLoaded.Bot.Token = "synthetic-bot-token-value";
@@ -113,9 +138,21 @@ public sealed class WebhookSecretProtectorTests
         var reloaded = await service.LoadAsync().ConfigureAwait(false);
         Assert.That(reloaded.Webhooks[DiscordChannelCategory.Events], Is.EqualTo("https://hooks.example/new-secret-webhook"));
         Assert.That(reloaded.Bot.Token, Is.EqualTo("synthetic-bot-token-value"));
+
+        // Key rotation / undecryptable ciphertext must be preserved across unrelated saves instead of wiped.
+        var rotatedProtector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        var rotatedService = new DiscordConfigurationService(filePath, config, rotatedProtector);
+        var beforeSave = JsonDocument.Parse(await File.ReadAllTextAsync(filePath).ConfigureAwait(false)).RootElement
+            .GetProperty("Discord").GetProperty("Webhooks").GetProperty("Events").GetString();
+        var loadedWithRotated = await rotatedService.LoadAsync().ConfigureAwait(false);
+        loadedWithRotated.Language = "de";
+        await rotatedService.SaveAsync(loadedWithRotated).ConfigureAwait(false);
+        var afterSave = JsonDocument.Parse(await File.ReadAllTextAsync(filePath).ConfigureAwait(false)).RootElement
+            .GetProperty("Discord").GetProperty("Webhooks").GetProperty("Events").GetString();
+        Assert.That(afterSave, Is.EqualTo(beforeSave));
     }
 
-    /// <summary>Verifies EscrowDirectVndEngine stores protected webhook secrets, verifies HMAC transparently, and never exposes ciphertext.</summary>
+    /// <summary>Verifies EscrowDirectVndEngine binds secrets to contract ID, encrypts dp:v1: inputs, verifies HMAC transparently, and never exposes ciphertext.</summary>
     [Test]
     public void EscrowDirectVndEngineProtectsSecretVerifiesSignatureAndMasksCiphertext()
     {
@@ -154,6 +191,35 @@ public sealed class WebhookSecretProtectorTests
         Assert.That(created!.DirectVnd!.WebhookSecret, Does.StartWith(WebhookSecretProtection.ProtectedPrefix));
         Assert.That(File.ReadAllText(storeFile), Does.Not.Contain("per-seller-hmac-secret"));
 
+        // Ciphertext from this contract must NOT decrypt under another contract ID.
+        Assert.That(
+            protector.TryUnprotect(created.DirectVnd.WebhookSecret, WebhookSecretProtection.EscrowContractContext("DV-OTHER"), out _),
+            Is.False);
+
+        // Untrusted dp:v1: prefix supplied by a player must be encrypted rather than stored verbatim.
+        var (spoofErr, spoofed) = engine.CreateDirectVndContract(
+            "seller2",
+            "S2",
+            string.Empty,
+            [new EscrowItemSnapshot { Group = 0, Number = 22, Level = 13, NameEn = "Sword" }],
+            0,
+            null,
+            100_000,
+            "970407",
+            "SyntheticBank",
+            "123456789",
+            "TEST SELLER",
+            0,
+            created.DirectVnd.WebhookSecret,
+            12,
+            confirmHighValue: true,
+            now);
+        Assert.That(spoofErr, Is.EqualTo("Ok"));
+        Assert.That(spoofed!.DirectVnd!.WebhookSecret, Is.Not.EqualTo(created.DirectVnd.WebhookSecret));
+        Assert.That(
+            protector.Unprotect(spoofed.DirectVnd.WebhookSecret, WebhookSecretProtection.EscrowContractContext(spoofed.ContractId)),
+            Is.EqualTo(created.DirectVnd.WebhookSecret));
+
         // Without protector, raw ciphertext is masked as "****" instead of leaked.
         var withoutProtector = EscrowDirectVndEngine.ProjectForViewer(created, "seller1", isAdmin: false, redactForList: false, secretProtector: null);
         Assert.That(withoutProtector.DirectVnd!.WebhookSecret, Is.EqualTo("****"));
@@ -174,7 +240,7 @@ public sealed class WebhookSecretProtectorTests
         Assert.That(completed!.DirectVnd!.WebhookVerified, Is.True);
     }
 
-    /// <summary>Verifies TopUpController validates encrypted webhook tokens and rejects tampered ciphertext with 401.</summary>
+    /// <summary>Verifies TopUpController validates encrypted webhook tokens and rejects cross-context or tampered ciphertext with 401.</summary>
     [Test]
     public async Task TopUpControllerUnprotectsTokensAndRejectsTamperedCiphertextAsync()
     {
@@ -187,8 +253,8 @@ public sealed class WebhookSecretProtectorTests
             row.IsActive = true;
             row.CustomConfiguration = JsonSerializer.Serialize(new BankTopUpConfiguration
             {
-                CassoSecureToken = protector.Protect("casso-secret-key"),
-                SepayApiKey = protector.Protect("sepay-api-key"),
+                CassoSecureToken = protector.Protect("casso-secret-key", WebhookSecretProtection.BankTopUpCassoContext),
+                SepayApiKey = protector.Protect("sepay-api-key", WebhookSecretProtection.BankTopUpSepayContext),
             });
             await ctx.SaveChangesAsync().ConfigureAwait(false);
         }
@@ -206,6 +272,19 @@ public sealed class WebhookSecretProtectorTests
         var body = JsonDocument.Parse("""{"data":[]}""").RootElement;
         var okResult = await controller.CassoAsync(body).ConfigureAwait(false);
         Assert.That(okResult, Is.InstanceOf<OkObjectResult>());
+
+        // Cross-context transplant (SePay ciphertext placed in CassoSecureToken) must return 401.
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = (await ctx.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).First(r => r.TypeId == typeof(BankTopUpPlugIn).GUID);
+            row.CustomConfiguration = JsonSerializer.Serialize(new BankTopUpConfiguration
+            {
+                CassoSecureToken = protector.Protect("casso-secret-key", WebhookSecretProtection.BankTopUpSepayContext),
+            });
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        Assert.That(await controller.CassoAsync(body).ConfigureAwait(false), Is.InstanceOf<UnauthorizedObjectResult>());
 
         // Tampered encrypted token must return 401.
         using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))

@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests;
 
 using System.IO;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Configuration;
 using HNMO.Discord;
 using HNMO.Web.AdminPanel.Services;
@@ -35,6 +36,7 @@ public class DiscordConfigurationServiceTests
         """;
 
     private string _filePath = string.Empty;
+    private WebhookSecretProtector _protector = null!;
 
     /// <summary>
     /// Creates the configuration file.
@@ -44,6 +46,7 @@ public class DiscordConfigurationServiceTests
     {
         this._filePath = Path.GetTempFileName();
         File.WriteAllText(this._filePath, ConfigurationJson);
+        this._protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
     }
 
     /// <summary>
@@ -116,7 +119,7 @@ public class DiscordConfigurationServiceTests
                 ["Discord:EventAnnouncingServerIds:0"] = "1",
             })
             .Build();
-        var service = new DiscordConfigurationService(this._filePath, configuration);
+        var service = new DiscordConfigurationService(this._filePath, configuration, this._protector);
 
         Assert.That(service.IsDefinedElsewhere("Bot:Token"), Is.True);
         Assert.That(service.IsDefinedElsewhere("Webhooks:Notices"), Is.True);
@@ -140,7 +143,7 @@ public class DiscordConfigurationServiceTests
                 ["Discord:Webhooks:Notices"] = "https://discord.example/environment-secret",
                 ["Discord:Bot:ChatBridge:AllowedDiscordServerIds:0"] = "99",
             }).Build();
-        var service = new DiscordConfigurationService(this._filePath, configuration);
+        var service = new DiscordConfigurationService(this._filePath, configuration, this._protector);
         var editable = await service.LoadForEditingAsync().ConfigureAwait(false);
         Assert.That(editable.Language, Is.EqualTo("en"));
         Assert.That(editable.Bot.Token, Is.EqualTo("environment-secret"));
@@ -158,6 +161,6 @@ public class DiscordConfigurationServiceTests
 
     private DiscordConfigurationService CreateService()
     {
-        return new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build());
+        return new DiscordConfigurationService(this._filePath, new ConfigurationBuilder().AddJsonFile(this._filePath).Build(), this._protector);
     }
 }

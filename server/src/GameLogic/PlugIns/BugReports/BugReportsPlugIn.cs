@@ -255,7 +255,7 @@ public sealed class BugReportsPlugIn : IFeaturePlugIn, IPlayerStateChangedPlugIn
             return (false, "It is already waiting for the weekly report.");
         }
 
-        if (WebhookSecretProtection.TryUnprotect(settings.DeveloperWebhookUrl, out var developerWebhookUrl)
+        if (WebhookSecretProtection.TryUnprotect(settings.DeveloperWebhookUrl, WebhookSecretProtection.BugReportsWebhookContext, out var developerWebhookUrl)
             && BugReportForwarder.IsDiscordWebhook(developerWebhookUrl))
         {
             await BugReportForwarder.SendAsync(developerWebhookUrl, report, licensee, settings.ShareCharacterNames).ConfigureAwait(false);

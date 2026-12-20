@@ -22,6 +22,9 @@ internal interface ISnapshotSwapExecutor
     /// <summary>Creates an empty database.</summary>
     Task CreateDatabaseAsync(string databaseName, CancellationToken cancellationToken);
 
+    /// <summary>Enables or disables new incoming connections to <paramref name="databaseName"/>.</summary>
+    Task SetAllowConnectionsAsync(string databaseName, bool allowConnections, CancellationToken cancellationToken);
+
     /// <summary>Terminates active backend sessions connected to <paramref name="databaseName"/>.</summary>
     Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken);
 
@@ -38,6 +41,9 @@ internal interface ISnapshotSwapExecutor
 /// </summary>
 internal static class DatabaseSnapshotSwapPlan
 {
+    /// <summary>PostgreSQL maintenance database that may never be targeted as a live swap database.</summary>
+    public const string MaintenanceDatabase = "postgres";
+
     private const int MaxPostgresIdentifierLength = 63;
 
     /// <summary>Validates a PostgreSQL database name against a strict safe identifier pattern.</summary>
@@ -136,6 +142,16 @@ internal static class DatabaseSnapshotSwapPlan
         return $"CREATE DATABASE {QuoteIdentifier(valid)};";
     }
 
+    /// <summary>Builds an <c>ALTER DATABASE ... ALLOW_CONNECTIONS ...</c> SQL statement with quoted identifier.</summary>
+    /// <param name="databaseName">Validated database name.</param>
+    /// <param name="allowConnections">Whether new connections should be permitted.</param>
+    /// <returns>SQL statement.</returns>
+    public static string BuildSetAllowConnectionsSql(string databaseName, bool allowConnections)
+    {
+        var valid = ValidateDatabaseName(databaseName);
+        return $"ALTER DATABASE {QuoteIdentifier(valid)} WITH ALLOW_CONNECTIONS {(allowConnections ? "true" : "false")};";
+    }
+
     /// <summary>Builds a parameterized SQL statement terminating sessions connected to <c>@db</c>.</summary>
     /// <returns>Parameterized SQL text.</returns>
     public static string BuildTerminateConnectionsSql()
@@ -205,6 +221,11 @@ internal static class DatabaseSnapshotSwapPlan
         ArgumentNullException.ThrowIfNull(populateAndVerifyTempDbAsync);
 
         var validLive = ValidateDatabaseName(liveDatabase);
+        if (string.Equals(validLive, MaintenanceDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Refusing to swap maintenance database '{MaintenanceDatabase}'.");
+        }
+
         var (restoreDb, prevDb) = BuildTempDatabaseNames(validLive, runId);
         var restoreCreated = false;
         var restorePromoted = false;
@@ -219,12 +240,16 @@ internal static class DatabaseSnapshotSwapPlan
             async Task SwapAsync()
             {
                 var liveExists = await executor.DatabaseExistsAsync(validLive, cancellationToken).ConfigureAwait(false);
+                var liveConnectionsDisabled = false;
                 var liveRenamed = false;
                 try
                 {
+                    await executor.SetAllowConnectionsAsync(restoreDb, false, cancellationToken).ConfigureAwait(false);
                     await executor.TerminateConnectionsAsync(restoreDb, cancellationToken).ConfigureAwait(false);
                     if (liveExists)
                     {
+                        await executor.SetAllowConnectionsAsync(validLive, false, cancellationToken).ConfigureAwait(false);
+                        liveConnectionsDisabled = true;
                         await executor.TerminateConnectionsAsync(validLive, cancellationToken).ConfigureAwait(false);
                         await executor.RenameDatabaseAsync(validLive, prevDb, cancellationToken).ConfigureAwait(false);
                         liveRenamed = true;
@@ -232,13 +257,36 @@ internal static class DatabaseSnapshotSwapPlan
 
                     await executor.RenameDatabaseAsync(restoreDb, validLive, cancellationToken).ConfigureAwait(false);
                     restorePromoted = true;
+                    await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
                 }
-                catch
+                catch (Exception originalEx)
                 {
                     if (liveRenamed && !restorePromoted)
                     {
-                        await executor.TerminateConnectionsAsync(prevDb, CancellationToken.None).ConfigureAwait(false);
-                        await executor.RenameDatabaseAsync(prevDb, validLive, CancellationToken.None).ConfigureAwait(false);
+                        try
+                        {
+                            await executor.TerminateConnectionsAsync(prevDb, CancellationToken.None).ConfigureAwait(false);
+                            await executor.RenameDatabaseAsync(prevDb, validLive, CancellationToken.None).ConfigureAwait(false);
+                            await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch (Exception rollbackEx)
+                        {
+                            throw new AggregateException(
+                                $"Snapshot swap failed and automatic rollback of '{prevDb}' back to '{validLive}' also failed. Manual recovery is required for '{prevDb}'.",
+                                originalEx,
+                                rollbackEx);
+                        }
+                    }
+                    else if (liveConnectionsDisabled && !liveRenamed)
+                    {
+                        try
+                        {
+                            await executor.SetAllowConnectionsAsync(validLive, true, CancellationToken.None).ConfigureAwait(false);
+                        }
+                        catch
+                        {
+                            // Preserve the original swap error.
+                        }
                     }
 
                     throw;

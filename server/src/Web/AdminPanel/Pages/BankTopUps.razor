@@ -99,11 +99,35 @@ else
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small" for="bank-casso">@L("Casso secure token (optional, confirms by itself)", "Casso secure token (không bắt buộc, tự xác nhận)")</label>
-                                <input type="password" class="form-control form-control-sm" id="bank-casso" autocomplete="off" @bind="this._config.CassoSecureToken" />
+                                <div class="input-group input-group-sm">
+                                    <input type="password" class="form-control" id="bank-casso" autocomplete="off"
+                                           placeholder="@(this._hasCassoToken && !this._removeCassoToken ? L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : string.Empty)"
+                                           @bind="this._newCassoToken" />
+                                    @if (this._hasCassoToken && !this._removeCassoToken)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger" id="bank-casso-remove" @onclick="this.StageRemoveCassoToken">@L("Remove", "Xoá")</button>
+                                    }
+                                </div>
+                                @if (this._removeCassoToken)
+                                {
+                                    <div class="form-text text-warning">@L("Will be removed when you click Save.", "Sẽ bị xoá khi bạn bấm Lưu.")</div>
+                                }
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label small" for="bank-sepay">@L("SePay API key (optional, confirms by itself)", "SePay API key (không bắt buộc, tự xác nhận)")</label>
-                                <input type="password" class="form-control form-control-sm" id="bank-sepay" autocomplete="off" @bind="this._config.SepayApiKey" />
+                                <div class="input-group input-group-sm">
+                                    <input type="password" class="form-control" id="bank-sepay" autocomplete="off"
+                                           placeholder="@(this._hasSepayKey && !this._removeSepayKey ? L("Saved (leave blank to keep)", "Đã lưu (để trống để giữ nguyên)") : string.Empty)"
+                                           @bind="this._newSepayKey" />
+                                    @if (this._hasSepayKey && !this._removeSepayKey)
+                                    {
+                                        <button type="button" class="btn btn-outline-danger" id="bank-sepay-remove" @onclick="this.StageRemoveSepayKey">@L("Remove", "Xoá")</button>
+                                    }
+                                </div>
+                                @if (this._removeSepayKey)
+                                {
+                                    <div class="form-text text-warning">@L("Will be removed when you click Save.", "Sẽ bị xoá khi bạn bấm Lưu.")</div>
+                                }
                             </div>
                         </div>
                         @foreach (var error in this._errors)

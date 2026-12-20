@@ -109,7 +109,7 @@ public sealed class EventAlertsPlugIn :
         }
 
         var discordOk = false;
-        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.DiscordWebhookUrl, out var discordWebhookUrl))
+        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.DiscordWebhookUrl, HNMO.Interfaces.WebhookSecretProtection.EventAlertsWebhookContext, out var discordWebhookUrl))
         {
             logger?.LogWarning("Event alert Discord webhook URL could not be decrypted and was skipped.");
         }

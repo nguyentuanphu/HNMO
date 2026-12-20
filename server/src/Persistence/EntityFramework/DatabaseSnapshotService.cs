@@ -39,7 +39,8 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     private const int CurrentFormatVersion = 3;
 
     private const string TableEntryExtension = ".bin";
-    private const string MaintenanceDatabase = "postgres";
+    private const string MaintenanceDatabase = DatabaseSnapshotSwapPlan.MaintenanceDatabase;
+    private const long MaxManifestBytes = 4 * 1024 * 1024;
 
     private static readonly string[] IncludedSchemas =
     [
@@ -52,27 +53,55 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
     /// <inheritdoc />
     public Task CreateSnapshotAsync(Stream outputStream, CancellationToken cancellationToken = default) =>
-        this.CreateSnapshotAsync(outputStream, encryptionKey: null, cancellationToken);
+        this.CreateSnapshotAsync(outputStream, encryptionKey: null, allowUnencrypted: false, cancellationToken);
 
     /// <summary>
-    /// Creates a database snapshot with format 3 per-table SHA-256 checksums and optional AES-256-GCM encryption
-    /// using <paramref name="encryptionKey"/> (or the external key configured via <see cref="BackupCrypto"/>).
+    /// Creates a database snapshot with format 3 per-table SHA-256 checksums and AES-256-GCM encryption
+    /// using <paramref name="encryptionKey"/> (or resolving/creating the external key via <see cref="BackupCrypto.ResolveOrCreateKey"/>).
     /// </summary>
     /// <param name="outputStream">Target output stream.</param>
     /// <param name="encryptionKey">Optional explicit 32-byte key (never stored inside the archive).</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public async Task CreateSnapshotAsync(Stream outputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
+    public Task CreateSnapshotAsync(Stream outputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default) =>
+        this.CreateSnapshotAsync(outputStream, encryptionKey, allowUnencrypted: false, cancellationToken);
+
+    /// <summary>
+    /// Creates a database snapshot with format 3 per-table SHA-256 checksums and AES-256-GCM encryption.
+    /// Passing <paramref name="allowUnencrypted"/> as <see langword="true"/> (with <paramref name="encryptionKey"/> set to
+    /// <see langword="null"/>) explicitly writes an unencrypted snapshot (intended only for tests or explicit plaintext exports).
+    /// </summary>
+    /// <param name="outputStream">Target output stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte key (never stored inside the archive).</param>
+    /// <param name="allowUnencrypted">Explicit opt-out permitting plaintext output when <paramref name="encryptionKey"/> is <see langword="null"/>.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public async Task CreateSnapshotAsync(Stream outputStream, byte[]? encryptionKey, bool allowUnencrypted, CancellationToken cancellationToken = default)
     {
-        var effectiveKey = encryptionKey is not null ? (byte[])encryptionKey.Clone() : BackupCrypto.TryResolveKey();
+        var effectiveKey = encryptionKey is not null
+            ? (byte[])encryptionKey.Clone()
+            : (allowUnencrypted ? null : BackupCrypto.ResolveOrCreateKey());
+        byte[]? plaintext = null;
+        byte[]? encrypted = null;
         try
         {
             if (effectiveKey is not null)
             {
                 using var memory = new MemoryStream();
-                await this.WriteSnapshotArchiveAsync(memory, cancellationToken).ConfigureAwait(false);
-                var encrypted = BackupCrypto.Encrypt(memory.ToArray(), effectiveKey, BackupCrypto.DatabaseSnapshotContext);
-                await outputStream.WriteAsync(encrypted, cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await this.WriteSnapshotArchiveAsync(memory, cancellationToken).ConfigureAwait(false);
+                    plaintext = memory.ToArray();
+                    encrypted = BackupCrypto.Encrypt(plaintext, effectiveKey, BackupCrypto.DatabaseSnapshotContext);
+                    await outputStream.WriteAsync(encrypted, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (memory.TryGetBuffer(out var seg) && seg.Array is not null)
+                    {
+                        CryptographicOperations.ZeroMemory(seg.Array.AsSpan(seg.Offset, seg.Count));
+                    }
+                }
             }
             else
             {
@@ -81,6 +110,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         }
         finally
         {
+            if (plaintext is not null)
+            {
+                CryptographicOperations.ZeroMemory(plaintext);
+            }
+
+            if (encrypted is not null)
+            {
+                CryptographicOperations.ZeroMemory(encrypted);
+            }
+
             if (effectiveKey is not null)
             {
                 CryptographicOperations.ZeroMemory(effectiveKey);
@@ -90,15 +129,30 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
     /// <inheritdoc />
     public ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, CancellationToken cancellationToken = default) =>
-        this.GetRestoreBlockingReasonAsync(inputStream, encryptionKey: null, cancellationToken);
+        this.GetRestoreBlockingReasonAsync(inputStream, encryptionKey: null, allowLegacyUnverified: false, cancellationToken);
 
     /// <summary>Checks whether a snapshot stream can be restored, decrypting with an optional explicit external key.</summary>
     /// <param name="inputStream">Seekable snapshot stream.</param>
     /// <param name="encryptionKey">Optional explicit 32-byte key.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A blocking reason, or <see langword="null"/> if valid and compatible.</returns>
-    public async ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
+    public ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default) =>
+        this.GetRestoreBlockingReasonAsync(inputStream, encryptionKey, allowLegacyUnverified: false, cancellationToken);
+
+    /// <summary>Checks whether a snapshot stream can be restored, decrypting with an optional explicit external key and optional legacy opt-in.</summary>
+    /// <param name="inputStream">Seekable snapshot stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte key.</param>
+    /// <param name="allowLegacyUnverified">When <see langword="true"/>, permits legacy format 2 snapshots lacking SHA-256 checksums.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A blocking reason, or <see langword="null"/> if valid and compatible.</returns>
+    public async ValueTask<string?> GetRestoreBlockingReasonAsync(Stream inputStream, byte[]? encryptionKey, bool allowLegacyUnverified, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(inputStream);
+        if (!inputStream.CanSeek)
+        {
+            throw new ArgumentException("Snapshot stream must be seekable to detect encryption.", nameof(inputStream));
+        }
+
         var previousPosition = inputStream.Position;
         try
         {
@@ -118,7 +172,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                 return $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion} (or legacy {LegacyFormatVersion}).";
             }
 
-            if (await VerifyTableChecksumsAsync(archive, manifest, cancellationToken).ConfigureAwait(false) is { } checksumError)
+            if (await VerifyTableChecksumsAsync(archive, manifest, allowLegacyUnverified, cancellationToken).ConfigureAwait(false) is { } checksumError)
             {
                 return checksumError;
             }
@@ -126,9 +180,9 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             return GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
                    ?? GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database");
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException ex)
         {
-            return "The selected file is no zip archive.";
+            return ex.Message.Length > 0 ? ex.Message : "The selected file is no zip archive.";
         }
         finally
         {
@@ -138,19 +192,38 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
     /// <inheritdoc />
     public Task RestoreSnapshotAsync(Stream inputStream, CancellationToken cancellationToken = default) =>
-        this.RestoreSnapshotAsync(inputStream, encryptionKey: null, cancellationToken);
+        this.RestoreSnapshotAsync(inputStream, encryptionKey: null, allowLegacyUnverified: false, cancellationToken);
 
     /// <summary>
-    /// Restores a snapshot (format 3 or legacy format 2, optionally AES-256-GCM encrypted) into a temporary
+    /// Restores a snapshot (format 3, optionally AES-256-GCM encrypted) into a temporary
     /// database, verifies checksums, schema, and data, and atomically swaps it into place without dropping
     /// the live database first.
     /// </summary>
-    /// <param name="inputStream">Snapshot input stream.</param>
+    /// <param name="inputStream">Seekable snapshot input stream.</param>
     /// <param name="encryptionKey">Optional explicit 32-byte external key.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public async Task RestoreSnapshotAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default)
+    public Task RestoreSnapshotAsync(Stream inputStream, byte[]? encryptionKey, CancellationToken cancellationToken = default) =>
+        this.RestoreSnapshotAsync(inputStream, encryptionKey, allowLegacyUnverified: false, cancellationToken);
+
+    /// <summary>
+    /// Restores a snapshot (format 3, or legacy format 2 only when <paramref name="allowLegacyUnverified"/> is <see langword="true"/>)
+    /// into a temporary database, verifies checksums, schema, and data, and atomically swaps it into place without dropping
+    /// the live database first.
+    /// </summary>
+    /// <param name="inputStream">Seekable snapshot input stream.</param>
+    /// <param name="encryptionKey">Optional explicit 32-byte external key.</param>
+    /// <param name="allowLegacyUnverified">When <see langword="true"/>, permits legacy format 2 snapshots lacking SHA-256 checksums.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    public async Task RestoreSnapshotAsync(Stream inputStream, byte[]? encryptionKey, bool allowLegacyUnverified, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(inputStream);
+        if (!inputStream.CanSeek)
+        {
+            throw new ArgumentException("Snapshot stream must be seekable to detect encryption.", nameof(inputStream));
+        }
+
         using var archive = OpenSnapshotArchive(inputStream, encryptionKey, out var openError)
             ?? throw new InvalidOperationException(openError ?? "The snapshot archive could not be opened.");
         var manifest = await ReadManifestAsync(archive, cancellationToken).ConfigureAwait(false)
@@ -162,7 +235,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                 $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion} (or legacy {LegacyFormatVersion}).");
         }
 
-        if (await VerifyTableChecksumsAsync(archive, manifest, cancellationToken).ConfigureAwait(false) is { } checksumError)
+        if (await VerifyTableChecksumsAsync(archive, manifest, allowLegacyUnverified, cancellationToken).ConfigureAwait(false) is { } checksumError)
         {
             throw new InvalidDataException(checksumError);
         }
@@ -183,6 +256,10 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         var liveBuilder = new NpgsqlConnectionStringBuilder(liveConnectionString);
         var liveDatabase = DatabaseSnapshotSwapPlan.ValidateDatabaseName(
             liveBuilder.Database ?? throw new InvalidOperationException("Configured connection string names no database."));
+        if (string.Equals(liveDatabase, MaintenanceDatabase, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Refusing to restore snapshot over maintenance database '{MaintenanceDatabase}'.");
+        }
         var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(liveConnectionString)
         {
             Database = MaintenanceDatabase,
@@ -304,7 +381,12 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     private static ZipArchive? OpenSnapshotArchive(Stream inputStream, byte[]? encryptionKey, out string? error)
     {
         error = null;
-        if (!inputStream.CanSeek || !BackupCrypto.IsEncryptedStream(inputStream))
+        if (!inputStream.CanSeek)
+        {
+            throw new ArgumentException("Snapshot stream must be seekable to detect encryption.", nameof(inputStream));
+        }
+
+        if (!BackupCrypto.IsEncryptedStream(inputStream))
         {
             return new ZipArchive(inputStream, ZipArchiveMode.Read, leaveOpen: true);
         }
@@ -326,12 +408,35 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             return null;
         }
 
+        byte[]? envelope = null;
+        byte[]? decrypted = null;
         try
         {
             using var buffer = new MemoryStream();
-            inputStream.CopyTo(buffer);
-            var decrypted = BackupCrypto.Decrypt(buffer.ToArray(), effectiveKey, BackupCrypto.DatabaseSnapshotContext);
-            return new ZipArchive(new MemoryStream(decrypted, writable: false), ZipArchiveMode.Read, leaveOpen: false);
+            try
+            {
+                inputStream.CopyTo(buffer);
+                envelope = buffer.ToArray();
+                decrypted = BackupCrypto.Decrypt(envelope, effectiveKey, BackupCrypto.DatabaseSnapshotContext);
+                var decryptedStream = new ZeroingMemoryStream(decrypted);
+                decrypted = null;
+                try
+                {
+                    return new ZipArchive(decryptedStream, ZipArchiveMode.Read, leaveOpen: false);
+                }
+                catch
+                {
+                    decryptedStream.Dispose();
+                    throw;
+                }
+            }
+            finally
+            {
+                if (buffer.TryGetBuffer(out var seg) && seg.Array is not null)
+                {
+                    CryptographicOperations.ZeroMemory(seg.Array.AsSpan(seg.Offset, seg.Count));
+                }
+            }
         }
         catch (Exception ex) when (ex is CryptographicException or InvalidDataException)
         {
@@ -340,16 +445,42 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         }
         finally
         {
+            if (envelope is not null)
+            {
+                CryptographicOperations.ZeroMemory(envelope);
+            }
+
+            if (decrypted is not null)
+            {
+                CryptographicOperations.ZeroMemory(decrypted);
+            }
+
             CryptographicOperations.ZeroMemory(effectiveKey);
         }
     }
 
-    private static async ValueTask<string?> VerifyTableChecksumsAsync(ZipArchive archive, SnapshotManifest manifest, CancellationToken cancellationToken)
+    private sealed class ZeroingMemoryStream(byte[] buffer) : MemoryStream(buffer, writable: false)
+    {
+        private byte[]? _buffer = buffer;
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            if (this._buffer is { } buf)
+            {
+                CryptographicOperations.ZeroMemory(buf);
+                this._buffer = null;
+            }
+        }
+    }
+
+    private static async ValueTask<string?> VerifyTableChecksumsAsync(ZipArchive archive, SnapshotManifest manifest, bool allowLegacyUnverified, CancellationToken cancellationToken)
     {
         if (manifest.FormatVersion == LegacyFormatVersion && manifest.TableSha256 is null)
         {
-            // Legacy format 2 snapshot without SHA-256 checksums: allowed for backward compatibility.
-            return null;
+            return allowLegacyUnverified
+                ? null
+                : $"The snapshot uses legacy unverified format {LegacyFormatVersion} without required SHA-256 checksums.";
         }
 
         if (manifest.TableSha256 is null)
@@ -357,15 +488,46 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             return $"The snapshot manifest (format {manifest.FormatVersion}) is missing required SHA-256 checksums.";
         }
 
+        var entriesByName = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in archive.Entries)
+        {
+            if (string.IsNullOrEmpty(entry.Name) || entry.FullName.Equals(ManifestEntryName, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!entriesByName.TryAdd(entry.FullName, entry))
+            {
+                return $"The snapshot archive contains duplicate entry '{entry.FullName}'.";
+            }
+        }
+
+        var expectedByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (entryName, expectedHex) in manifest.TableSha256)
+        {
+            if (!expectedByName.TryAdd(entryName, expectedHex))
+            {
+                return $"The snapshot manifest contains duplicate checksum entry '{entryName}'.";
+            }
+        }
+
+        var seenTables = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var coveredEntries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var tableName in manifest.Tables)
         {
+            if (!seenTables.Add(tableName))
+            {
+                return $"The snapshot manifest lists duplicate table '{tableName}'.";
+            }
+
             var entryName = $"{tableName}{TableEntryExtension}";
-            if (!manifest.TableSha256.TryGetValue(entryName, out var expectedHex) || string.IsNullOrWhiteSpace(expectedHex))
+            coveredEntries.Add(entryName);
+            if (!expectedByName.TryGetValue(entryName, out var expectedHex) || string.IsNullOrWhiteSpace(expectedHex))
             {
                 return $"The snapshot manifest is missing a SHA-256 checksum for table '{tableName}'.";
             }
 
-            if (archive.GetEntry(entryName) is not { } entry)
+            if (!entriesByName.TryGetValue(entryName, out var entry))
             {
                 return $"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.";
             }
@@ -386,6 +548,14 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             if (expectedBytes.Length != 32 || !CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
             {
                 return $"Snapshot integrity check failed: SHA-256 mismatch for table '{tableName}'.";
+            }
+        }
+
+        foreach (var entryName in entriesByName.Keys)
+        {
+            if (entryName.EndsWith(TableEntryExtension, StringComparison.OrdinalIgnoreCase) && !coveredEntries.Contains(entryName))
+            {
+                return $"Snapshot integrity check failed: unhashed table entry '{entryName}' is not listed in the manifest.";
             }
         }
 
@@ -525,6 +695,15 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        public async Task SetAllowConnectionsAsync(string databaseName, bool allowConnections, CancellationToken cancellationToken)
+        {
+            await using var conn = new NpgsqlConnection(maintenanceConnectionString);
+            await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = DatabaseSnapshotSwapPlan.BuildSetAllowConnectionsSql(databaseName, allowConnections);
+            await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         public async Task TerminateConnectionsAsync(string databaseName, CancellationToken cancellationToken)
         {
             await using var conn = new NpgsqlConnection(maintenanceConnectionString);
@@ -587,8 +766,27 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             return null;
         }
 
+        if (entry.Length > MaxManifestBytes)
+        {
+            throw new InvalidDataException($"Snapshot manifest '{ManifestEntryName}' exceeds the maximum allowed size of {MaxManifestBytes} bytes.");
+        }
+
         await using var stream = entry.Open();
-        return await JsonSerializer.DeserializeAsync<SnapshotManifest>(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+        using var bounded = new MemoryStream();
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+        {
+            if (bounded.Length + read > MaxManifestBytes)
+            {
+                throw new InvalidDataException($"Snapshot manifest '{ManifestEntryName}' exceeds the maximum allowed size of {MaxManifestBytes} bytes.");
+            }
+
+            await bounded.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+        }
+
+        bounded.Position = 0;
+        return await JsonSerializer.DeserializeAsync<SnapshotManifest>(bounded, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     private static async ValueTask<System.Collections.Generic.List<TableName>> GetTableNamesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)

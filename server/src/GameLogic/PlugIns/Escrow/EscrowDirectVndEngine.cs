@@ -154,6 +154,7 @@ public sealed class EscrowDirectVndEngine
     }
 
     private static string ProjectWebhookSecret(
+        string contractId,
         string storedSecret,
         bool showSecret,
         bool redactForList,
@@ -164,7 +165,7 @@ public sealed class EscrowDirectVndEngine
             return string.Empty;
         }
 
-        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(storedSecret, out var plain, secretProtector))
+        if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(storedSecret, HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(contractId), out var plain, secretProtector))
         {
             return "****";
         }
@@ -248,7 +249,7 @@ public sealed class EscrowDirectVndEngine
                 BankAccountNumber = showBankDetails ? contract.DirectVnd.BankAccountNumber : string.Empty,
                 BankAccountName = showBankDetails ? contract.DirectVnd.BankAccountName : string.Empty,
                 PaymentReference = showBankDetails ? contract.DirectVnd.PaymentReference : string.Empty,
-                WebhookSecret = ProjectWebhookSecret(contract.DirectVnd.WebhookSecret, showSecret, redactForList, secretProtector),
+                WebhookSecret = ProjectWebhookSecret(contract.ContractId, contract.DirectVnd.WebhookSecret, showSecret, redactForList, secretProtector),
                 WebhookVerified = contract.DirectVnd.WebhookVerified,
                 WebhookNote = contract.DirectVnd.WebhookNote,
                 SellerBondCurrency = contract.DirectVnd.SellerBondCurrency,
@@ -379,9 +380,10 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("TooManyOpenContracts", (EscrowContract?)null));
             }
 
+            var contractId = "DV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
             var contract = new EscrowContract
             {
-                ContractId = "DV-" + Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
+                ContractId = contractId,
                 Mode = ModeName,
                 Status = EscrowContractStatus.Open,
                 CreatedAtUtc = utcNow,
@@ -407,7 +409,10 @@ public sealed class EscrowDirectVndEngine
                     BankAccountNumber = bankAccountNumber.Trim(),
                     BankAccountName = bankAccountName.Trim(),
                     PaymentReference = GeneratePaymentReference(),
-                    WebhookSecret = HNMO.Interfaces.WebhookSecretProtection.ProtectOrKeep(webhookSecret, this._secretProtector),
+                    WebhookSecret = HNMO.Interfaces.WebhookSecretProtection.Protect(
+                        webhookSecret,
+                        HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(contractId),
+                        this._secretProtector),
                     SellerBondCurrency = this._cfg.DirectVndServiceFeeCurrency,
                     SellerBondCoins = sellerBondCoins,
                     ServiceFeeCurrency = this._cfg.DirectVndServiceFeeCurrency,
@@ -783,7 +788,7 @@ public sealed class EscrowDirectVndEngine
                 return (false, ("ReplayDetected", (EscrowContract?)null));
             }
 
-            if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(c.DirectVnd.WebhookSecret, out var plainWebhookSecret, this._secretProtector))
+            if (!HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(c.DirectVnd.WebhookSecret, HNMO.Interfaces.WebhookSecretProtection.EscrowContractContext(c.ContractId), out var plainWebhookSecret, this._secretProtector))
             {
                 return (false, ("InvalidSignature", (EscrowContract?)null));
             }

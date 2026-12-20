@@ -134,7 +134,7 @@ public class TopUpController : Controller
         var config = await this.ReadAsync().ConfigureAwait(false);
         var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
         if (config is null
-            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.CassoSecureToken, out var cassoToken, protector)
+            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.CassoSecureToken, HNMO.Interfaces.WebhookSecretProtection.BankTopUpCassoContext, out var cassoToken, protector)
             || !SameSecret(this.Request.Headers["secure-token"].ToString(), cassoToken))
         {
             return this.Unauthorized(new { success = false });
@@ -190,7 +190,7 @@ public class TopUpController : Controller
         var key = authorization.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) ? authorization[scheme.Length..].Trim() : string.Empty;
         var protector = this.HttpContext.RequestServices.GetService(typeof(HNMO.Interfaces.IWebhookSecretProtector)) as HNMO.Interfaces.IWebhookSecretProtector;
         if (config is null
-            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.SepayApiKey, out var sepayKey, protector)
+            || !HNMO.Interfaces.WebhookSecretProtection.TryUnprotect(config.SepayApiKey, HNMO.Interfaces.WebhookSecretProtection.BankTopUpSepayContext, out var sepayKey, protector)
             || !SameSecret(key, sepayKey))
         {
             return this.Unauthorized(new { success = false });

@@ -27,8 +27,29 @@ public static class SecurityCodeComparer
             return false;
         }
 
-        var providedHash = SHA256.HashData(Encoding.UTF8.GetBytes(provided));
-        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
-        return CryptographicOperations.FixedTimeEquals(providedHash, expectedHash);
+        var providedBytes = Encoding.UTF8.GetBytes(provided);
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        byte[]? providedHash = null;
+        byte[]? expectedHash = null;
+        try
+        {
+            providedHash = SHA256.HashData(providedBytes);
+            expectedHash = SHA256.HashData(expectedBytes);
+            return CryptographicOperations.FixedTimeEquals(providedHash, expectedHash);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(providedBytes);
+            CryptographicOperations.ZeroMemory(expectedBytes);
+            if (providedHash is not null)
+            {
+                CryptographicOperations.ZeroMemory(providedHash);
+            }
+
+            if (expectedHash is not null)
+            {
+                CryptographicOperations.ZeroMemory(expectedHash);
+            }
+        }
     }
 }
