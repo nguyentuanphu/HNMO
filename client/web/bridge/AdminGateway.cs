@@ -113,9 +113,10 @@ internal sealed class AdminGateway(
     private static bool IsPublicApiBlockedBehindGateway(PathString innerPath) =>
         innerPath.StartsWithSegments("/api/website", StringComparison.OrdinalIgnoreCase)
         || innerPath.StartsWithSegments("/api/topup", StringComparison.OrdinalIgnoreCase)
+        || innerPath.StartsWithSegments("/internal", StringComparison.OrdinalIgnoreCase)
         || innerPath.Equals("/api/game-name", StringComparison.OrdinalIgnoreCase);
 
-    // Resolves Season 6.3's dedicated AdminPanel URL (AdminPort + 4 in standalone split mode, AdminPort + 0 in legacy mode).
+    // Resolves Season 6.3's dedicated AdminPanel URL (AdminPort + 4 in standalone split mode; null in legacy mode).
     internal static string? ResolveSeasonSixAdminUrl(HostSettings? live, string baseAdminUrl, bool fallbackEnabled = false, bool fallbackStandaloneSharedHost = false)
     {
         var enabled = live?.SeasonSixEnabled ?? fallbackEnabled;
@@ -125,6 +126,11 @@ internal sealed class AdminGateway(
         }
 
         var standaloneSharedHost = live?.StandaloneSharedHostMode ?? fallbackStandaloneSharedHost;
+        if (!standaloneSharedHost)
+        {
+            return null;
+        }
+
         var offset = HnmoSeasonInstance.AdminPortOffsetFor(HnmoSeasonInstance.SeasonSix, standaloneSharedHost);
         var builder = new UriBuilder(baseAdminUrl);
         var basePort = live is { AdminPort: > 0 } ? live.AdminPort : builder.Port;

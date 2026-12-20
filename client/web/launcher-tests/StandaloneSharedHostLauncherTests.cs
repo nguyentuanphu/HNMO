@@ -88,7 +88,7 @@ public class StandaloneSharedHostLauncherTests
     public void EnvironmentBuildersEmitExpectedHostAndRealmVariables()
     {
         var sharedEnv = GameLauncher.BuildSharedHostEnvironment("test-host-token", "hnmo");
-        var realmEnv = GameLauncher.BuildRealmProcessEnvironment("s9", "http://127.0.0.1:8095/", "test-host-token", splitSeasonSixDatabase: true);
+        var realmEnv = GameLauncher.BuildRealmProcessEnvironment("s9", "http://127.0.0.1:8095/", "test-host-token", splitSeasonSixDatabase: true, sharedHostDatabaseName: "hnmo_custom");
 
         Assert.Multiple(() =>
         {
@@ -101,6 +101,7 @@ public class StandaloneSharedHostLauncherTests
             Assert.That(realmEnv["HNMO_SHARED_HOST_URL"], Is.EqualTo("http://127.0.0.1:8095"));
             Assert.That(realmEnv["HNMO_HOST_SETUP_TOKEN"], Is.EqualTo("test-host-token"));
             Assert.That(realmEnv["HNMO_SPLIT_S6_DB"], Is.EqualTo("1"));
+            Assert.That(realmEnv["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo_custom"));
         });
     }
 
@@ -293,6 +294,52 @@ public class StandaloneSharedHostLauncherTests
             Assert.That(splitResolver(HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8099"));
             Assert.That(legacyResolver(HnmoSeasonInstance.SeasonSix), Is.EqualTo("http://127.0.0.1:8095"));
         });
+    }
+
+    [Test]
+    public void StandaloneLifecycleHelpersAndSecondarySnapshotsMatchSplitSemantics()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-an6-snap-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var standaloneLauncher = new GameLauncher(
+                new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", StandaloneSharedHostMode = true, SeasonSixEnabled = true },
+                tempDir,
+                new StubLifetime(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+            var legacyLauncher = new GameLauncher(
+                new LauncherOptions { AdminUrl = "http://127.0.0.1:8095", StandaloneSharedHostMode = false, SeasonSixEnabled = true },
+                tempDir,
+                new StubLifetime(),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<GameLauncher>.Instance);
+
+            var standaloneSeasons = standaloneLauncher.SecondaryStatusSnapshots()
+                .Select(s => (string)s.GetType().GetProperty("season")!.GetValue(s)!)
+                .ToList();
+            var legacySeasons = legacyLauncher.SecondaryStatusSnapshots()
+                .Select(s => (string)s.GetType().GetProperty("season")!.GetValue(s)!)
+                .ToList();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(GameLauncher.ResolveRestartWaitConnectPort(standaloneSharedHost: true, 44406), Is.EqualTo(0));
+                Assert.That(GameLauncher.ResolveRestartWaitConnectPort(standaloneSharedHost: false, 44506), Is.EqualTo(44506));
+                Assert.That(GameLauncher.ShouldUsePrimaryStopWait(isS6: true, standaloneSharedHost: true), Is.False);
+                Assert.That(GameLauncher.ShouldUsePrimaryStopWait(isS6: true, standaloneSharedHost: false), Is.True);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: true, HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: false, HnmoSeasonInstance.SeasonSix), Is.False);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: true, HnmoSeasonInstance.SeasonNine), Is.True);
+                Assert.That(GameLauncher.PrimaryDisplayName(standaloneSharedHost: true), Is.EqualTo("Shared Host"));
+                Assert.That(GameLauncher.PrimaryDisplayName(standaloneSharedHost: false), Is.EqualTo("Season 6.3"));
+                Assert.That(standaloneSeasons, Does.Contain(HnmoSeasonInstance.SeasonSix));
+                Assert.That(legacySeasons, Does.Not.Contain(HnmoSeasonInstance.SeasonSix));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 
     private sealed class StubLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime

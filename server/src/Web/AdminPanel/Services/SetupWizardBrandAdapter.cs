@@ -29,6 +29,7 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
     private readonly IPersistenceContextProvider? _persistence;
     private readonly IDataSource<GameConfiguration>? _configurations;
     private readonly PluginWriteOperations? _pluginOperations;
+    private readonly AdminWriteSettings? _writeSettings;
     private readonly ILogger<SetupWizardBrandAdapter> _logger;
 
     /// <summary>Initializes a new instance of the <see cref="SetupWizardBrandAdapter"/> class.</summary>
@@ -36,15 +37,18 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
     /// <param name="configurations">Optional cached game configuration source.</param>
     /// <param name="pluginOperations">Optional audited plug-in write operations.</param>
     /// <param name="logger">Optional logger.</param>
+    /// <param name="writeSettings">Optional admin write settings carrying the active host mode.</param>
     public SetupWizardBrandAdapter(
         IPersistenceContextProvider? persistence = null,
         IDataSource<GameConfiguration>? configurations = null,
         PluginWriteOperations? pluginOperations = null,
-        ILogger<SetupWizardBrandAdapter>? logger = null)
+        ILogger<SetupWizardBrandAdapter>? logger = null,
+        AdminWriteSettings? writeSettings = null)
     {
         this._persistence = persistence;
         this._configurations = configurations;
         this._pluginOperations = pluginOperations;
+        this._writeSettings = writeSettings;
         this._logger = logger ?? NullLogger<SetupWizardBrandAdapter>.Instance;
     }
 
@@ -128,6 +132,9 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
         try
         {
             var pluginId = typeof(GameNamePlugIn).GUID;
+            var hostMode = this._writeSettings?.HostMode ?? ResolveHostModeFromEnvironment();
+            SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, hostMode);
+
             var (exists, _, saved) = await PlugInSettings.ReadStoredAsync<GameNameConfiguration>(
                 this._persistence,
                 typeof(GameNamePlugIn),
@@ -165,6 +172,16 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
 
                     await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                     await this._configurations.InvalidateAsync().ConfigureAwait(false);
+                    try
+                    {
+                        await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, true, json, cancellationToken: cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        this._logger.LogCritical(ex, "RECONCILIATION REQUIRED — SetupWizardBrandAdapter committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.", pluginId);
+                        throw;
+                    }
+
                     savedOk = true;
                 }
             }
@@ -216,4 +233,9 @@ public sealed class SetupWizardBrandAdapter : ISetupWizardBrandAdapter
 
     private static bool HasDisallowedSyntax(string value, bool disallowBackslash) =>
         value.Any(c => char.IsControl(c) || c == '<' || c == '>' || (disallowBackslash && c == '\\'));
+
+    private static HnmoHostMode ResolveHostModeFromEnvironment()
+        => HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var mode)
+            ? mode
+            : HnmoHostMode.AllInOne;
 }

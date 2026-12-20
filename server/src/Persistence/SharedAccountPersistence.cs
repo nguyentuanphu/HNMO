@@ -70,7 +70,7 @@ public static class SharedPersistenceResolver
 
         if (SharedAccountStore.Current is IPersistenceContextProvider sharedProvider)
         {
-            return new PersistenceAdapter(sharedProvider, fallbackRows);
+            return new PersistenceAdapter(sharedProvider, fallbackRows, isSeparateDatabase: !ReferenceEquals(sharedProvider, realmPersistence));
         }
 
         if (HnmoSeasonInstance.UsesSeparateSharedDatabase())
@@ -78,7 +78,7 @@ public static class SharedPersistenceResolver
             throw new InvalidOperationException("Shared account store is unavailable for a realm using a separate shared database; refusing fallback to realm database.");
         }
 
-        return new PersistenceAdapter(realmPersistence, fallbackRows);
+        return new PersistenceAdapter(realmPersistence, fallbackRows, isSeparateDatabase: false);
     }
 
     /// <summary>
@@ -283,11 +283,13 @@ public static class SharedPersistenceResolver
         return sharedPersistence is not PersistenceAdapter adapter || !ReferenceEquals(adapter.Inner, realmPersistence);
     }
 
-    private sealed class PersistenceAdapter(IPersistenceContextProvider inner, IHnmoPlayerStateRowBackend? rows) : ISharedPersistenceContextProvider
+    private sealed class PersistenceAdapter(IPersistenceContextProvider inner, IHnmoPlayerStateRowBackend? rows, bool isSeparateDatabase) : ISharedPersistenceContextProvider
     {
         internal IPersistenceContextProvider Inner => inner;
 
         public IHnmoPlayerStateRowBackend? RowBackend => rows;
+
+        public bool IsSeparateDatabase => isSeparateDatabase;
 
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
     }
