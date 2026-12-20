@@ -197,6 +197,22 @@ public class StartingPageTests
         }
     }
 
+    [Test]
+    public void AdminAppRazorStripsHostFragmentInHeadBeforeBlazorLoads()
+    {
+        var appRazor = File.ReadAllText(FindRepoFile("server", "src", "Web", "AdminPanel", "Components", "App.razor"));
+        var headStart = appRazor.IndexOf("<head>", StringComparison.Ordinal);
+        var headEnd = appRazor.IndexOf("</head>", StringComparison.Ordinal);
+        var blazorScript = appRazor.IndexOf("blazor.web.js", StringComparison.Ordinal);
+        Assert.That(headStart, Is.GreaterThanOrEqualTo(0));
+        Assert.That(headEnd, Is.GreaterThan(headStart));
+        Assert.That(blazorScript, Is.GreaterThan(headEnd));
+
+        var head = appRazor[headStart..headEnd];
+        Assert.That(head, Does.Contain("location.hash.startsWith('#host=')"));
+        Assert.That(head, Does.Contain("history.replaceState(null, '', location.pathname + location.search)"));
+    }
+
     private static string FindRepoFile(params string[] parts)
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)

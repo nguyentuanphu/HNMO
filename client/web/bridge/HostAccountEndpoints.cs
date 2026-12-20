@@ -287,8 +287,8 @@ internal static class HostAccountEndpoints
                 var needsFirstAccount = document.RootElement.GetProperty("needsFirstAccount").GetBoolean();
                 if (!hostAccountReady && databaseReady && !needsFirstAccount)
                 {
-                    // K1: an install from before K1 already has its host account. Note it once, so a later start with the
-                    // admin panel down still shows the Control tools and not the first-run progress.
+                    // A3: an install from before host-account-ready.json already has its host account. Note it once, so later
+                    // starts clear firstRun and /control redirects to /server-control when the admin panel is up (or serves control-recovery.html when down).
                     await TryWriteHostAccountReadyAsync(hostAccountReadyPath, app.Logger, ctx.RequestAborted).ConfigureAwait(false);
                     hostAccountReady = IsHostAccountReady();
                 }
