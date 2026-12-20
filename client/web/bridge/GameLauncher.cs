@@ -286,6 +286,30 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static bool CanStartGameListeners(LauncherOptions options, HostSettings? live = null)
         => HostLeaseRules.CanStartGameListeners(ResolveNodeRole(options, live));
 
+    internal static (int StatusCode, string Status, string Role, bool Database) EvaluatePublicReadiness(
+        HnmoNodeRole role,
+        bool databaseReachable,
+        bool realmsReady)
+    {
+        var roleName = role.ToString().ToLowerInvariant();
+        if (role == HnmoNodeRole.Standby)
+        {
+            return (StatusCodes.Status503ServiceUnavailable, "standby", roleName, databaseReachable);
+        }
+
+        if (role == HnmoNodeRole.Draining)
+        {
+            return (StatusCodes.Status503ServiceUnavailable, "draining", roleName, databaseReachable);
+        }
+
+        if (!databaseReachable || !realmsReady)
+        {
+            return (StatusCodes.Status503ServiceUnavailable, "unready", roleName, databaseReachable);
+        }
+
+        return (StatusCodes.Status200OK, "ready", roleName, true);
+    }
+
     internal static string ResolveDatabaseHost(LauncherOptions options) =>
         !string.IsNullOrWhiteSpace(options.DatabaseHost) ? options.DatabaseHost.Trim() : "127.0.0.1";
 

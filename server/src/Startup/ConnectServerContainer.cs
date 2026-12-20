@@ -27,7 +27,10 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     private readonly ConnectServerFactory _connectServerFactory;
     private readonly IList<IConnectServer> _connectServers = new List<IConnectServer>();
     private readonly Dictionary<GameClientDefinition, MulticastConnectionServerStateObserver> _observers = new();
+    private readonly ILogger<ConnectServerContainer> _logger;
     private readonly Lock _syncRoot = new();
+    private CancellationTokenSource? _reaperCts;
+    private Task? _reaperTask;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ConnectServerContainer" /> class.
@@ -42,6 +45,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     {
         this._servers = servers;
         this._persistenceContextProvider = persistenceContextProvider;
+        this._logger = logger;
         this._connectServerFactory = connectServerFactory;
     }
 
@@ -148,8 +152,29 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         return storedPort;
     }
 
+    /// <summary>
+    /// Expires stale remote game server registrations across the given ConnectServer instances.
+    /// </summary>
+    /// <param name="connectServers">ConnectServer instances to sweep.</param>
+    /// <param name="ttl">Maximum silence duration before expiry.</param>
+    /// <param name="nowUtc">Current UTC timestamp.</param>
+    /// <returns>Total stale registrations removed.</returns>
+    internal static int ReapStaleGameServers(IEnumerable<IConnectServer> connectServers, TimeSpan ttl, DateTime nowUtc)
+    {
+        var totalRemoved = 0;
+        foreach (var server in connectServers)
+        {
+            if (server is HNMO.ConnectServer.ConnectServer concrete)
+            {
+                totalRemoved += concrete.ExpireStaleGameServers(ttl, nowUtc);
+            }
+        }
+
+        return totalRemoved;
+    }
+
     /// <inheritdoc />
-    protected override Task StartListenersAsync(CancellationToken cancellationToken)
+    protected override async Task StartListenersAsync(CancellationToken cancellationToken)
     {
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
@@ -157,7 +182,8 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
             snapshot = this._connectServers.ToList();
         }
 
-        return Task.WhenAll(snapshot.Select(server => server.StartAsync(cancellationToken)));
+        await Task.WhenAll(snapshot.Select(server => server.StartAsync(cancellationToken))).ConfigureAwait(false);
+        this.StartStaleRegistrationReaper();
     }
 
     /// <inheritdoc />
@@ -192,6 +218,7 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
     protected override async Task StopInnerAsync(CancellationToken cancellationToken)
     {
         LicensedPlayerLimit.MaximumChanged -= this.OnLicensedMaximumChanged;
+        await this.StopStaleRegistrationReaperAsync().ConfigureAwait(false);
         List<IConnectServer> snapshot;
         lock (this._syncRoot)
         {
@@ -264,6 +291,69 @@ public class ConnectServerContainer : ServerContainerBase, IEnumerable<IConnectS
         foreach (var connectServer in snapshot)
         {
             connectServer.RefreshServerLoads();
+        }
+    }
+
+    private void StartStaleRegistrationReaper()
+    {
+        if (this._reaperTask is not null)
+        {
+            return;
+        }
+
+        var leaseTtl = HNMO.Web.AdminPanel.API.InternalConnectServerController.DefaultLeaseTtl;
+        var interval = TimeSpan.FromSeconds(Math.Max(5, leaseTtl.TotalSeconds / 3));
+        var cts = new CancellationTokenSource();
+        this._reaperCts = cts;
+        this._reaperTask = Task.Run(() => this.RunStaleRegistrationReaperAsync(interval, leaseTtl, cts.Token), CancellationToken.None);
+    }
+
+    private async Task RunStaleRegistrationReaperAsync(TimeSpan interval, TimeSpan leaseTtl, CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(interval);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+            {
+                List<IConnectServer> snapshot;
+                lock (this._syncRoot)
+                {
+                    snapshot = this._connectServers.ToList();
+                }
+
+                var removed = ReapStaleGameServers(snapshot, leaseTtl, DateTime.UtcNow);
+                if (removed > 0)
+                {
+                    this._logger.LogInformation("Expired {Count} stale game server registration(s) from ConnectServer.", removed);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+
+    private async Task StopStaleRegistrationReaperAsync()
+    {
+        var cts = Interlocked.Exchange(ref this._reaperCts, null);
+        var task = Interlocked.Exchange(ref this._reaperTask, null);
+        if (cts is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await cts.CancelAsync().ConfigureAwait(false);
+            if (task is not null)
+            {
+                await task.ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            cts.Dispose();
         }
     }
 }

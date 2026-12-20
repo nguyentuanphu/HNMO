@@ -623,6 +623,18 @@ AdminGateway.Use(app, new AdminGateway(
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
+app.MapGet("/health/ready", async (HttpContext ctx) =>
+{
+    ctx.Response.Headers.CacheControl = "no-store";
+    var live = LoadLiveSettings();
+    var role = GameLauncher.ResolveNodeRole(launcherOptions, live);
+    var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : GameLauncher.ResolveDatabaseHost(launcherOptions);
+    var dbPort = live?.DatabasePort ?? launcherOptions.DatabasePort;
+    var dbReachable = await GameLauncher.IsTcpOpenAsync(dbHost, dbPort, ctx.RequestAborted, timeoutMs: 1000).ConfigureAwait(false);
+    var realmsReady = realmReadiness.All().Any(r => r.WebReady);
+    var (statusCode, status, roleName, database) = GameLauncher.EvaluatePublicReadiness(role, dbReachable, realmsReady);
+    return Results.Json(new { status, role = roleName, database }, statusCode: statusCode);
+});
 
 // The website's "Download HNMO": the newest release's link as the HNMO developer published it on the hub (owner,
 // 2026-11-21: no HNMO folder points at where HNMO is built); the home page while none is published.
