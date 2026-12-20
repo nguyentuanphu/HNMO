@@ -385,6 +385,7 @@ public partial class Login : IAsyncDisposable
 
         // Without a page to return to everyone starts on the Dashboard; an Administrator sees the host section on it
         // at the top (the Host page was merged into the Dashboard, #506 Phase 2, i045).
+        // Per owner rule K1 (11 Dec), /finish-setup is never forced on login — it opens only from the Dashboard checklist.
         this.NavigationManager.NavigateTo(returnUrl, forceLoad: returnUrl.Length > 0);
     }
 

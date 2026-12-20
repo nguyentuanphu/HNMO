@@ -48,10 +48,13 @@ public static partial class DeveloperHub
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
     private static readonly Lock StateLock = new();
     private static readonly Dictionary<string, (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures)> LastVerifiedKillsByStore = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, PersistedPolicySnapshot> LastVerifiedPoliciesByStore = new(StringComparer.OrdinalIgnoreCase);
     private static int _peakPlayers;
     private static int _errors;
     private static DeveloperHubState? _memoryState;
     private static byte[]? _testFeaturePolicyPublicKeyPem;
+    private static long _policyCacheEpoch;
+    private static CachedFeaturePolicyEvaluation? _cachedFeaturePolicy;
 
     /// <summary>Occurs outside internal state locks when a newly verified <c>featurePolicy</c> updates runtime feature gates or kill-switches.</summary>
     public static event EventHandler<HNMO.Integrity.EffectiveFeaturePolicyState>? FeaturePolicyChanged;
@@ -202,6 +205,9 @@ public static partial class DeveloperHub
             {
                 RememberVerifiedKillsLocked(file, state);
             }
+
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
         }
 
         if (policyUpdated)
@@ -322,6 +328,8 @@ public static partial class DeveloperHub
             lock (StateLock)
             {
                 RememberVerifiedKillsLocked(StateFile, state);
+                Interlocked.Increment(ref _policyCacheEpoch);
+                _cachedFeaturePolicy = null;
             }
 
             if (acceptedClaims is not null)
@@ -337,7 +345,7 @@ public static partial class DeveloperHub
         }
     }
 
-    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (missing keeps free features enabled; expired keeps kill-switches; tamper fails closed).</summary>
+    /// <summary>Returns whether a catalog/commercial feature is currently allowed by the persisted signed Hub policy (all non-valid/missing/expired/tampered policies keep gates off while retaining verified kill-switches).</summary>
     /// <param name="featureId">Feature identifier (for example <c>scale-bots</c> or <c>payments-vip</c>).</param>
     /// <param name="nowUtc">Current UTC timestamp (optional, defaults to <see cref="DateTime.UtcNow"/>).</param>
     /// <param name="overridePublicKeyPem">Optional public key override for tests.</param>
@@ -351,16 +359,123 @@ public static partial class DeveloperHub
     /// <returns>Safe non-throwing runtime policy state.</returns>
     public static HNMO.Integrity.EffectiveFeaturePolicyState EvaluateFeaturePolicy(DateTime? nowUtc = null, byte[]? overridePublicKeyPem = null)
     {
+        var useSharedCache = nowUtc is null && overridePublicKeyPem is null;
+        var utc = DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
+        var utcOffset = new DateTimeOffset(utc, TimeSpan.Zero);
+        var overridePem = overridePublicKeyPem ?? Volatile.Read(ref _testFeaturePolicyPublicKeyPem);
+
         DeveloperHubState state;
-        bool isCorrupt;
+        bool isCorrupt = false;
         (IReadOnlyList<string> GlobalDisable, IReadOnlyList<string> DisabledFeatures) cachedKills;
+        string? file;
+        string machineId;
+        string legacyMachineId;
+        long epochBefore;
+        bool fileExists = false;
+        byte[]? fileBytes = null;
+        bool fileReadSucceeded = false;
+
         lock (StateLock)
         {
-            _ = TryReadState(out state, out isCorrupt);
-            LastVerifiedKillsByStore.TryGetValue(StateKeyOf(StateFile), out cachedKills);
+            file = StateFile;
+            machineId = MachineId;
+            legacyMachineId = LegacyMachineId;
+            epochBefore = Volatile.Read(ref _policyCacheEpoch);
+
+            if (file is null)
+            {
+                if (useSharedCache
+                    && _cachedFeaturePolicy is { StateFile: null } cached
+                    && cached.Epoch == epochBefore
+                    && utcOffset <= cached.ValidUntilUtc
+                    && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(cached.TestKeyPem, overridePem))
+                {
+                    return cached.State;
+                }
+
+                state = _memoryState ??= new DeveloperHubState();
+            }
+            else
+            {
+                try
+                {
+                    fileExists = File.Exists(file);
+                    if (fileExists)
+                    {
+                        fileBytes = File.ReadAllBytes(file);
+                    }
+
+                    fileReadSucceeded = true;
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && utcOffset <= cached.ValidUntilUtc
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && cached.FileExists == fileExists
+                        && (!fileExists || (cached.FileBytes is not null && fileBytes.AsSpan().SequenceEqual(cached.FileBytes)))
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem))
+                    {
+                        return cached.State;
+                    }
+
+                    if (!fileExists)
+                    {
+                        var key = StateKeyOf(file);
+                        LastVerifiedKillsByStore.Remove(key);
+                        LastVerifiedPoliciesByStore.Remove(key);
+                        state = new DeveloperHubState();
+                    }
+                    else
+                    {
+                        try
+                        {
+                            ReadOnlySpan<byte> utf8 = fileBytes;
+                            if (utf8.StartsWith("\xEF\xBB\xBF"u8))
+                            {
+                                utf8 = utf8[3..];
+                            }
+
+                            state = JsonSerializer.Deserialize<DeveloperHubState>(utf8) ?? new DeveloperHubState();
+                            if (state.FeaturePolicy is null)
+                            {
+                                LastVerifiedPoliciesByStore.Remove(StateKeyOf(file));
+                            }
+                        }
+                        catch (JsonException)
+                        {
+                            isCorrupt = true;
+                            state = new DeveloperHubState();
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    fileReadSucceeded = false;
+                    if (useSharedCache
+                        && _cachedFeaturePolicy is { } cached
+                        && cached.Epoch == epochBefore
+                        && utcOffset <= cached.ValidUntilUtc
+                        && string.Equals(cached.StateFile, file, StringComparison.Ordinal)
+                        && string.Equals(cached.MachineId, machineId, StringComparison.Ordinal)
+                        && string.Equals(cached.LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                        && ReferenceEquals(cached.TestKeyPem, overridePem))
+                    {
+                        return cached.State;
+                    }
+
+                    state = LastVerifiedPoliciesByStore.TryGetValue(StateKeyOf(file), out var snapshot)
+                        ? snapshot.ToState()
+                        : new DeveloperHubState();
+                }
+            }
+
+            LastVerifiedKillsByStore.TryGetValue(StateKeyOf(file), out cachedKills);
         }
 
-        var utc = DateTime.SpecifyKind(nowUtc ?? DateTime.UtcNow, DateTimeKind.Utc);
         var clockHw = DateTimeOffset.TryParse(
             state.FeaturePolicyClockHighWaterUtc,
             System.Globalization.CultureInfo.InvariantCulture,
@@ -372,11 +487,11 @@ public static partial class DeveloperHub
         var mergedDisabled = MergeFeatureLists(state.LastVerifiedDisabledFeatures, cachedKills.DisabledFeatures);
         var effective = HNMO.Integrity.SignedFeaturePolicyEvaluator.EvaluateEffective(
             state.FeaturePolicy,
-            MachineId,
-            new DateTimeOffset(utc, TimeSpan.Zero),
+            machineId,
+            utcOffset,
             clockHw,
-            LegacyMachineId,
-            overridePublicKeyPem ?? Volatile.Read(ref _testFeaturePolicyPublicKeyPem),
+            legacyMachineId,
+            overridePem,
             state.FeaturePolicyRevision,
             mergedGlobal,
             mergedDisabled,
@@ -386,7 +501,47 @@ public static partial class DeveloperHub
         {
             lock (StateLock)
             {
-                LastVerifiedKillsByStore[StateKeyOf(StateFile)] = (effective.GlobalDisable, effective.DisabledFeatures);
+                var key = StateKeyOf(file);
+                LastVerifiedKillsByStore[key] = (effective.GlobalDisable, effective.DisabledFeatures);
+                if (state.FeaturePolicy is not null)
+                {
+                    LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+                }
+
+                if (!useSharedCache)
+                {
+                    Interlocked.Increment(ref _policyCacheEpoch);
+                    _cachedFeaturePolicy = null;
+                }
+            }
+        }
+
+        if (useSharedCache && (file is null || fileReadSucceeded))
+        {
+            var maxValidUntil = utcOffset.AddMilliseconds(500);
+            var validUntil = effective.Status == HNMO.Security.Core.FeaturePolicyStatus.Valid && effective.ExpiresAt is { } exp
+                ? (exp <= utcOffset ? utcOffset.AddTicks(-1) : (exp <= maxValidUntil ? exp.AddTicks(-1) : maxValidUntil))
+                : maxValidUntil;
+
+            lock (StateLock)
+            {
+                if (Volatile.Read(ref _policyCacheEpoch) == epochBefore
+                    && string.Equals(StateFile, file, StringComparison.Ordinal)
+                    && string.Equals(MachineId, machineId, StringComparison.Ordinal)
+                    && string.Equals(LegacyMachineId, legacyMachineId, StringComparison.Ordinal)
+                    && ReferenceEquals(Volatile.Read(ref _testFeaturePolicyPublicKeyPem), overridePem))
+                {
+                    _cachedFeaturePolicy = new CachedFeaturePolicyEvaluation(
+                        epochBefore,
+                        file,
+                        fileExists,
+                        fileBytes,
+                        machineId,
+                        legacyMachineId,
+                        overridePem,
+                        validUntil,
+                        effective);
+                }
             }
         }
 
@@ -860,7 +1015,10 @@ public static partial class DeveloperHub
         {
             _memoryState = null;
             LastVerifiedKillsByStore.Clear();
+            LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
         }
 
         ResetPackagesCache();
@@ -869,7 +1027,14 @@ public static partial class DeveloperHub
     /// <summary>For tests: sets an override SPKI Ed25519 public key PEM for Hub feature policy verification.</summary>
     /// <param name="publicKeyPem">SPKI PEM bytes, or <see langword="null"/> to restore the embedded key.</param>
     internal static void SetTestFeaturePolicyPublicKeyPem(byte[]? publicKeyPem)
-        => Volatile.Write(ref _testFeaturePolicyPublicKeyPem, publicKeyPem);
+    {
+        lock (StateLock)
+        {
+            Volatile.Write(ref _testFeaturePolicyPublicKeyPem, publicKeyPem);
+            Interlocked.Increment(ref _policyCacheEpoch);
+            _cachedFeaturePolicy = null;
+        }
+    }
 
     private static string StateKeyOf(string? file) => file is null ? "<memory>" : Path.GetFullPath(file);
 
@@ -883,6 +1048,15 @@ public static partial class DeveloperHub
         else
         {
             LastVerifiedKillsByStore.Remove(key);
+        }
+
+        if (state.FeaturePolicy is not null)
+        {
+            LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
+        }
+        else if (state.FeaturePolicyRevision == 0 && state.LastVerifiedGlobalDisable.Count == 0 && state.LastVerifiedDisabledFeatures.Count == 0)
+        {
+            LastVerifiedPoliciesByStore.Remove(key);
         }
     }
 
@@ -1091,5 +1265,42 @@ public static partial class DeveloperHub
             ChangeState(s => s.FirstHubUnreachableUtc ??= now);
             return (false, 0, null, $"The hub can't be reached: {ex.Message}", $"Không kết nối được hub: {ex.Message}", null);
         }
+    }
+
+    private sealed record CachedFeaturePolicyEvaluation(
+        long Epoch,
+        string? StateFile,
+        bool FileExists,
+        byte[]? FileBytes,
+        string MachineId,
+        string LegacyMachineId,
+        byte[]? TestKeyPem,
+        DateTimeOffset ValidUntilUtc,
+        HNMO.Integrity.EffectiveFeaturePolicyState State);
+
+    private sealed record PersistedPolicySnapshot(
+        JsonObject? FeaturePolicy,
+        long FeaturePolicyRevision,
+        string? FeaturePolicyClockHighWaterUtc,
+        IReadOnlyList<string> LastVerifiedGlobalDisable,
+        IReadOnlyList<string> LastVerifiedDisabledFeatures)
+    {
+        public static PersistedPolicySnapshot FromState(DeveloperHubState state)
+            => new(
+                state.FeaturePolicy?.DeepClone().AsObject(),
+                state.FeaturePolicyRevision,
+                state.FeaturePolicyClockHighWaterUtc,
+                [.. state.LastVerifiedGlobalDisable],
+                [.. state.LastVerifiedDisabledFeatures]);
+
+        public DeveloperHubState ToState()
+            => new()
+            {
+                FeaturePolicy = this.FeaturePolicy?.DeepClone().AsObject(),
+                FeaturePolicyRevision = this.FeaturePolicyRevision,
+                FeaturePolicyClockHighWaterUtc = this.FeaturePolicyClockHighWaterUtc,
+                LastVerifiedGlobalDisable = [.. this.LastVerifiedGlobalDisable],
+                LastVerifiedDisabledFeatures = [.. this.LastVerifiedDisabledFeatures],
+            };
     }
 }

@@ -110,7 +110,7 @@ run_publish() {
   printf '%s' "$scenario" > "$dir/scenario.json"
   python3 "$dir/../fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
-  OUT="$(env HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
+  OUT="$(env GITHUB_ACTIONS="" HUB_URL="http://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "$@" "$tools/hnmo/publish-latest.sh" 1.0.2 2>&1)"; RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   REQUESTS="$(wc -l < "$dir/requests.log" 2>/dev/null || echo 0)"; LOG="$dir/requests.log"
 }
@@ -751,7 +751,7 @@ run_macos_hub_mirror() {
   python3 "$tmp/fake-hub.py" "$dir/scenario.json" "$dir/requests.log" "$KEY" "$dir/port" & local pid=$!
   for _ in $(seq 1 50); do [ -s "$dir/port" ] && break; sleep 0.1; done
   local loop_scheme="http"
-  HUB_OUT="$(env GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
+  HUB_OUT="$(env GITHUB_ACTIONS="" GITHUB_OUTPUT="$dir/github-output.txt" HUB_URL="${loop_scheme}://127.0.0.1:$(cat "$dir/port")" RELEASE_PUBLISH_KEY="$KEY" PUBLISH_BASE_WAIT=0 PUBLISH_MAX_WAIT=1 "${hub_envs[@]}" "$tools/hnmo/publish-latest-macos.sh" "$build_tag" "$build_sha" "$manifest_arg" 2>&1)"; HUB_RC=$?
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   gh_out_raw="$(python3 - "$dir/github-output.txt" <<'PY'
 import sys
@@ -837,6 +837,9 @@ check "macos build 1 accepted: exact manifest digest echoed" "$GH_OUT_DIGEST" "$
 check "macos build 1 accepted: request signed with macosManifestSha256 and commitSha" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "True True True"
 check "macos build 1 accepted: gh release upload called once" "$MIRROR_RC:$GH_UPLOADS" "0:1"
 contains "macos build 1 accepted: uses --clobber on hnmo-latest" "$GH_UPLOAD_LINE" "^release upload hnmo-latest .*HNMO-macos\.zip --clobber$"
+lacks "macos build 1: key is not printed" "$HUB_OUT" "$KEY"
+lacks "macos build 1: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos build 1: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_macos_hub_mirror build2_mismatch '[{"status":409,"body":{"error":"not-uploaded","reason":"manifest-mismatch"}}]' 1.0.8 "$MAC_SHA_NEW" "$MAN_V2" -- "FAKE_GH_REF_SHA=$MAC_SHA_NEW"
 check "macos build 2 same version conflict (manifest-mismatch): fails clearly (12)" "$HUB_RC:$GH_OUT_ACCEPTED" "12:false"
@@ -953,6 +956,10 @@ check "oidc issuer unavailable without fallback key: exit 13" "$RC" 13
 run_macos_hub_mirror oidc_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "RELEASE_PUBLISH_KEY=" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc without key: hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc without key: Bearer JWT sent without timestamp/signature" "$(python3 -c 'import json,sys; r=json.loads(sys.argv[1]); print(r["authMode"], r["good"], not r["hasTimestamp"], not r["hasSignature"], r["aud"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "oidc True True True https://hnmo.au True True"
+lacks "macos oidc without key: request token never printed" "$HUB_OUT" "req-tok-mac"
+lacks "macos oidc without key: jwt signature never printed" "$HUB_OUT" "fakesig"
+lacks "macos oidc without key: add-mask not emitted outside GitHub Actions" "$HUB_OUT" "::add-mask::"
+lacks "macos oidc without key: hub url not leaked" "$HUB_OUT" "127.0.0.1"
 
 run_publish oidc_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-403" PUBLISH_ATTEMPTS=1
 check "oidc 403 with key: falls back to hmac and exits 0" "$RC:$REQUESTS" "0:2"
@@ -969,6 +976,21 @@ check "oidc 403 without key (negative control): exits 13 without retry" "$RC:$RE
 run_macos_hub_mirror oidc_macos_403_fallback '[{"status":403,"body":{"error":"forbidden"}},{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-403" "PUBLISH_ATTEMPTS=1" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
 check "macos oidc 403 fallback (workflow_dispatch): hub_accepted=true and uploads once" "$HUB_RC:$GH_OUT_ACCEPTED:$MIRROR_RC:$GH_UPLOADS" "0:true:0:1"
 check "macos oidc 403 fallback: first oidc then hmac" "$(python3 -c 'import json,sys; rows=[json.loads(l) for l in sys.argv[1].splitlines() if l.strip()]; print([(r["authMode"], r["good"], r["macosManifestSha256"]==sys.argv[2], r["commitSha"]==sys.argv[3]) for r in rows])' "$HUB_REQ_LINE" "$LOCAL_DIGEST" "$MAC_SHA_OLD")" "[('oidc', True, True, True), ('hmac', True, True, True)]"
+
+run_publish gha_mask_hmac '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true
+check "publish-latest GITHUB_ACTIONS=true hmac: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true hmac: masks key" "$OUT" "::add-mask::$KEY"
+
+run_publish gha_mask_oidc '[{"status":200,"body":{"ok":true,"tag":"1.0.2","changed":true}}]' GITHUB_ACTIONS=true RELEASE_PUBLISH_KEY="" ACTIONS_ID_TOKEN_REQUEST_URL="$OIDC_URL" ACTIONS_ID_TOKEN_REQUEST_TOKEN="req-tok-gha" OIDC_AUDIENCE="https://hnmo.au"
+check "publish-latest GITHUB_ACTIONS=true oidc: exit 0" "$RC" 0
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks request token" "$OUT" "::add-mask::req-tok-gha"
+contains "publish-latest GITHUB_ACTIONS=true oidc: masks oidc jwt" "$OUT" "::add-mask::eyJ"
+
+run_macos_hub_mirror gha_mask_macos '[{"status":200,"body":{"ok":true,"tag":"1.0.8","changed":true,"macosManifestSha256":"__DIGEST__","commitSha":"__COMMIT_SHA__"}}]' 1.0.8 "$MAC_SHA_OLD" "$MAN_V1" "GITHUB_ACTIONS=true" "ACTIONS_ID_TOKEN_REQUEST_URL=$OIDC_URL" "ACTIONS_ID_TOKEN_REQUEST_TOKEN=req-tok-mac-gha" "OIDC_AUDIENCE=https://hnmo.au" -- "FAKE_GH_REF_SHA=$MAC_SHA_OLD"
+check "publish-latest-macos GITHUB_ACTIONS=true: hub_accepted=true" "$HUB_RC:$GH_OUT_ACCEPTED" "0:true"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks publish key" "$HUB_OUT" "::add-mask::$KEY"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks request token" "$HUB_OUT" "::add-mask::req-tok-mac-gha"
+contains "publish-latest-macos GITHUB_ACTIONS=true: masks hub url" "$HUB_OUT" "::add-mask::http://127.0.0.1:"
 
 kill "$oidc_pid" 2>/dev/null; wait "$oidc_pid" 2>/dev/null || true
 

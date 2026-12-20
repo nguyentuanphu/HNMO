@@ -68,7 +68,7 @@ public:
     void SetLauncherInfoHooksForTesting(GameLogic::SeasonNine::HttpGetFn fetcher,
                                         std::function<void(std::string_view)> onHostTitle);
 
-    /// Handles a realm tab click ("s6", "s9", "classic", "arena") from RmlUi.
+    /// Handles a realm tab click ("s6", "s9", "arena", "classic") from RmlUi.
     void RmlClickSelectRealm(const Rml::String& realmKey);
     /// Refreshes discovery/website metadata and switches ConnectServer to `realmKey` if active.
     bool SwitchRealmByKey(std::string_view realmKey);
@@ -89,6 +89,7 @@ public:
 
 private:
     void SelectGroup(int nBtnPos);
+    void SyncHostWorldNamesFromCache();
     void SyncRmlModel();
 
     // Shared by RmlClickSelectServer() and SelectServer(). Returns false (and

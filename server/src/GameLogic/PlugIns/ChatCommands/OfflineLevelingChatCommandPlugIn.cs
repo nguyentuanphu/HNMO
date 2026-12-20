@@ -41,8 +41,8 @@ public sealed class OfflineLevelingChatCommandPlugIn : IChatCommandPlugIn
     {
         if (!HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
         {
-            var vietnamese = player.Culture.TwoLetterISOLanguageName == "vi";
-            await player.ShowBlueMessageAsync(vietnamese
+            var isVi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+            await player.ShowBlueMessageAsync(isVi
                 ? "Tính năng cày cấp offline (/offlevel) hiện đang tắt trên máy chủ này."
                 : "Offline leveling (/offlevel) is disabled on this server.").ConfigureAwait(false);
             return;

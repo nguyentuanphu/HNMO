@@ -12,17 +12,20 @@ using HNMO.Security.Core;
 
 /// <summary>
 /// Safe runtime feature-policy evaluation and state update helpers shared by server Hub sync and launcher update check.
-/// Ensures unlinked servers (<see cref="FeaturePolicyStatus.Missing"/> with no persisted history) keep free features enabled,
-/// signature-and-machine-verified <see cref="FeaturePolicyStatus.Expired"/> policies preserve kill-switches and gate flags,
-/// and tampered or rolled-back policies retain last-verified kill-switches while failing closed on commercial gates.
+/// Unlinked servers (<see cref="FeaturePolicyStatus.Missing"/>) and any non-<see cref="FeaturePolicyStatus.Valid"/> state
+/// (<see cref="FeaturePolicyStatus.Expired"/>, <see cref="FeaturePolicyStatus.InvalidSignature"/>,
+/// <see cref="FeaturePolicyStatus.MachineMismatch"/>, <see cref="FeaturePolicyStatus.ClockRollback"/>,
+/// <see cref="FeaturePolicyStatus.Malformed"/>, etc.) keep <c>EnforceFeatureGates = false</c> so bad, corrupt,
+/// mismatched, or expired policies never turn features or realms off; only explicitly verified kill-switches
+/// (<see cref="FeaturePolicyClaims.GlobalDisable"/>, <see cref="FeaturePolicyClaims.DisabledFeatures"/>) are preserved.
 /// </summary>
 public static class SignedFeaturePolicyEvaluator
 {
     /// <summary>
     /// Evaluates a verified or failed policy validation result into an effective runtime state.
-    /// Only unlinked <see cref="FeaturePolicyStatus.Missing"/> disables gating; expired verified policies preserve
-    /// <see cref="FeaturePolicyClaims.GlobalDisable"/>, <see cref="FeaturePolicyClaims.DisabledFeatures"/>, and
-    /// <see cref="FeaturePolicyClaims.EnforceFeatureGates"/>, while tamper/rollback fail closed.
+    /// Every status other than <see cref="FeaturePolicyStatus.Valid"/> returns <c>EnforceFeatureGates = false</c>;
+    /// only signature-and-machine-verified kill-switches (<see cref="FeaturePolicyClaims.GlobalDisable"/> and
+    /// <see cref="FeaturePolicyClaims.DisabledFeatures"/>) are preserved.
     /// </summary>
     /// <param name="result">Verification result from <see cref="FeaturePolicyVerifier"/>.</param>
     /// <returns>Safe non-throwing effective policy state.</returns>
@@ -76,22 +79,22 @@ public static class SignedFeaturePolicyEvaluator
                 return new EffectiveFeaturePolicyState(
                     Status: FeaturePolicyStatus.StaleRevision,
                     IsVerified: false,
-                    EnforceFeatureGates: true,
+                    EnforceFeatureGates: false,
                     GlobalDisable: retainedGlobal,
                     EnabledFeatures: [],
                     DisabledFeatures: retainedDisabled,
                     Revision: 0,
                     IssuedAt: null,
                     ExpiresAt: null,
-                    Message: $"Persisted expired policy revision {expiredClaims.Revision} is older than persisted revision {persistedRevision}; enforcing fail-closed fallback.");
+                    Message: $"Persisted expired policy revision {expiredClaims.Revision} is older than persisted revision {persistedRevision}; keeping feature gates off while retaining verified kill-switches.");
             }
 
-            // Signature, outer envelope, and machine binding verified even past TTL: preserve Hub kills and gating flag,
-            // while clearing EnabledFeatures so expired commercial grants do not stay unlocked indefinitely when gated.
+            // Signature, outer envelope, and machine binding verified even past TTL: preserve explicit verified Hub kills
+            // only, while keeping EnforceFeatureGates off and clearing expired EnabledFeatures so expiry never locks hosts out.
             return new EffectiveFeaturePolicyState(
                 Status: FeaturePolicyStatus.Expired,
                 IsVerified: false,
-                EnforceFeatureGates: expiredClaims.EnforceFeatureGates,
+                EnforceFeatureGates: false,
                 GlobalDisable: expiredClaims.GlobalDisable,
                 EnabledFeatures: [],
                 DisabledFeatures: expiredClaims.DisabledFeatures,
@@ -123,7 +126,7 @@ public static class SignedFeaturePolicyEvaluator
         return new EffectiveFeaturePolicyState(
             Status: result.Status,
             IsVerified: false,
-            EnforceFeatureGates: true,
+            EnforceFeatureGates: false,
             GlobalDisable: retainedGlobal,
             EnabledFeatures: [],
             DisabledFeatures: retainedDisabled,
@@ -135,8 +138,8 @@ public static class SignedFeaturePolicyEvaluator
 
     /// <summary>
     /// Evaluates a signed <c>featurePolicy</c> JSON object against embedded Hub licence public keys and persisted
-    /// anti-replay / anti-clock-rollback watermarks. Missing policies on never-linked hosts keep free features enabled;
-    /// expired signature/machine-verified policies preserve kill-switches; tamper/rollback fail closed.
+    /// anti-replay / anti-clock-rollback watermarks. All non-<see cref="FeaturePolicyStatus.Valid"/> statuses return
+    /// <c>EnforceFeatureGates = false</c> while preserving only verified kill-switches.
     /// </summary>
     /// <param name="policyNode">Stored <c>featurePolicy</c> JSON node, or <see langword="null"/> when missing.</param>
     /// <param name="machineId">Current machine id.</param>
@@ -202,7 +205,7 @@ public static class SignedFeaturePolicyEvaluator
                 new FeaturePolicyValidationResult(
                     FeaturePolicyStatus.Malformed,
                     false,
-                    "Persisted developer-hub state is corrupted or tampered; enforcing fail-closed feature gates."),
+                    "Persisted developer-hub state is corrupted or tampered; keeping feature gates off while retaining verified kill-switches."),
                 lastVerifiedGlobalDisable,
                 lastVerifiedDisabledFeatures,
                 persistedRevision,
@@ -212,7 +215,7 @@ public static class SignedFeaturePolicyEvaluator
         if (policyNode is null)
         {
             var missingMessage = hasHistory
-                ? "Persisted signed feature policy was removed after previous verification; enforcing fail-closed fallback."
+                ? "Persisted signed feature policy was removed after previous verification; keeping feature gates off while retaining verified kill-switches."
                 : "No signed feature policy persisted; keeping free features enabled.";
             return ToEffectiveState(
                 new FeaturePolicyValidationResult(
