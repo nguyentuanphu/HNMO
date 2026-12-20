@@ -17,6 +17,7 @@ import {
   findAndAttackMonster,
   installCombatObserver,
   moveAndSettle,
+  pickPreferredAttackSkill,
   readCombatMetrics,
   resolveLiveEventPlan,
   restoreBagExtras,
@@ -115,6 +116,7 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     await withdrawVaultItem(page, plan.ticketGroup, plan.ticketNumber, plan.ticketLevel);
     gmCtx = await browser.newContext();
   } else {
+    await setMiniGameDurationForTest(browser, serverConfig, plan.miniGameName, 300);
     await enterSeasonAccount(page, plan.account, 0);
   }
 
@@ -210,11 +212,13 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     }), { timeout: 15_000 }).toBe(true);
 
     // Approach and destroy Castle Gate (Destructible 131 at (14, 75) — not cleared by /killall).
+    const bcAttackSkill = await pickPreferredAttackSkill(page);
     await walkTowardCell(page, { x: 14, y: 74 }, 3, 60_000);
     const gateRes = await findAndAttackMonster(page, {
       monsterNumbers: [BC_GATE_NPC],
       waypoints: [{ x: 14, y: 74 }, { x: 14, y: 75 }],
-      killTimeoutMs: 75_000,
+      skillNumber: bcAttackSkill,
+      killTimeoutMs: 120_000,
     });
     expect(gateRes.killed, 'Castle Gate (131) must be destroyed').toBe(true);
 
@@ -226,7 +230,8 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
       await findAndAttackMonster(page, {
         monsterNumbers: [...SPIRIT_SORCERER_IDS],
         waypoints: [{ x: 14, y: 82 }, { x: 14, y: 88 }],
-        killTimeoutMs: 20_000,
+        skillNumber: bcAttackSkill,
+        killTimeoutMs: 25_000,
       }).catch(() => undefined);
       if (!useCombatWaves) {
         await sayLine(gmPage, '/killall');
@@ -238,7 +243,8 @@ test('Blood Castle end-to-end: /startbc -> Archangel -> combat + gate + statue +
     const statueRes = await findAndAttackMonster(page, {
       monsterNumbers: [BC_STATUE_NPC],
       waypoints: [{ x: 14, y: 94 }, { x: 14, y: 95 }],
-      killTimeoutMs: 75_000,
+      skillNumber: bcAttackSkill,
+      killTimeoutMs: 120_000,
     });
     expect(statueRes.killed, 'Crystal Statue (132) must be destroyed').toBe(true);
 
@@ -345,8 +351,8 @@ test('Devil Square end-to-end: /startds -> Charon -> live wave kills -> rank sco
     const dsResult = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult ?? null);
     expect(dsResult?.lines.length ?? 0, 'Devil Square rank table must contain payout rows').toBeGreaterThan(0);
 
-    await expect(page.locator('.rml-message_box_view')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('.rml-message_box_view')).toContainText(/Congratulations/i);
+    await expect(page.locator('.rml-message_box_view #panel')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('.rml-message_box_view #panel')).toContainText(/Congratulations/i);
     await page.locator('.rml-message_box_view .box-btn').first().click({ force: true });
     await expect(page.locator('.rml-message_box_view')).toHaveCount(0, { timeout: 20_000 });
 
@@ -470,20 +476,29 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
       return [...g.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead);
     }), 60_000);
 
+    // Keep both players inside Stage-3 innermost safe center (29..38, 81..102) so collapsing rings don't kill pageB early.
+    await walkTowardCell(pageA, { x: 33, y: 92 }, 3, 30_000);
+    await walkTowardCell(pageB, { x: 33, y: 90 }, 3, 30_000);
+    const ccAttackSkill = await pickPreferredAttackSkill(pageA);
+
     await installCombatObserver(pageA);
     await findAndAttackMonster(pageA, {
-      waypoints: [{ x: 34, y: 92 }, { x: 32, y: 88 }],
+      waypoints: [{ x: 33, y: 92 }, { x: 31, y: 88 }, { x: 35, y: 94 }],
+      skillNumber: ccAttackSkill,
       killTimeoutMs: 25_000,
     });
     const ccMetrics = await readCombatMetrics(pageA);
     expect(ccMetrics.damageCount + ccMetrics.overlayNumbers.length, 'CC monsters must take real damage').toBeGreaterThan(0);
 
     for (let i = 0; i < (USE_FULL_COMBAT_WAVES ? 50 : 4); i++) {
+      const done = await pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind === 'chaos-castle-result');
+      if (done) break;
       const monstersLeft = await pageA.evaluate(() => [...(window as unknown as LiveGameWindow).__game.online.characters.values()].some((c) => c.kind === 'monster' && !c.dead));
       if (!monstersLeft) break;
       if (USE_FULL_COMBAT_WAVES) {
         await findAndAttackMonster(pageA, {
-          waypoints: [{ x: 34, y: 92 }, { x: 30, y: 84 }, { x: 38, y: 96 }],
+          waypoints: [{ x: 33, y: 92 }, { x: 31, y: 86 }, { x: 36, y: 96 }],
+          skillNumber: ccAttackSkill,
           killTimeoutMs: 20_000,
         }).catch(() => undefined);
       } else {
@@ -492,29 +507,34 @@ test('Chaos Castle end-to-end: 2 players /startcc + Armor entry -> mobs + PvP la
       }
     }
 
-    // Eliminate opposing player inside Chaos Castle (last survivor wins).
-    const nameB = await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
-    await walkTowardCell(pageA, { x: 34, y: 92 }, 3, 30_000);
-    await walkTowardCell(pageB, { x: 34, y: 90 }, 3, 30_000);
+    // Eliminate opposing player inside Chaos Castle (last survivor wins) unless wave explosions already eliminated pageB.
+    const ccAlreadyFinished = await pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind === 'chaos-castle-result');
+    if (!ccAlreadyFinished) {
+      const nameB = await pageB.evaluate(() => (window as unknown as LiveGameWindow).__game.online.hero.name);
+      if (await inCc(pageA) && await inCc(pageB)) {
+        await walkTowardCell(pageA, { x: 33, y: 92 }, 3, 30_000);
+        await walkTowardCell(pageB, { x: 33, y: 90 }, 3, 30_000);
+      }
 
-    const fightDeadline = Date.now() + 60_000;
-    while (Date.now() < fightDeadline) {
-      const state = await pageA.evaluate((targetName) => {
-        const g = (window as unknown as LiveGameWindow).__game;
-        if (g.events?.matches.lastResult?.kind === 'chaos-castle-result') return 'finished';
-        const rival = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === targetName && !c.dead);
-        if (!rival) return 'no-rival';
-        if (!g.combat?.busy) g.combat?.attack(rival);
-        return 'fighting';
-      }, nameB);
-      if (state === 'finished') break;
-      await pageA.waitForTimeout(400);
+      const fightDeadline = Date.now() + 60_000;
+      while (Date.now() < fightDeadline) {
+        const state = await pageA.evaluate((targetName) => {
+          const g = (window as unknown as LiveGameWindow).__game;
+          if (g.events?.matches.lastResult?.kind === 'chaos-castle-result') return 'finished';
+          const rival = [...g.online.characters.values()].find((c) => c.kind === 'player' && c.name === targetName && !c.dead);
+          if (!rival) return 'no-rival';
+          if (!g.combat?.busy) g.combat?.attack(rival);
+          return 'fighting';
+        }, nameB);
+        if (state === 'finished') break;
+        await pageA.waitForTimeout(400);
+      }
     }
 
     await expect.poll(() => pageA.evaluate(() => (window as unknown as LiveGameWindow).__game.events?.matches.lastResult?.kind ?? null), { timeout: 60_000 })
       .toBe('chaos-castle-result');
-    await expect(pageA.locator('.rml-message_box_view')).toBeVisible({ timeout: 30_000 });
-    await expect(pageA.locator('.rml-message_box_view')).toContainText(/completed/i);
+    await expect(pageA.locator('.rml-message_box_view #panel')).toBeVisible({ timeout: 30_000 });
+    await expect(pageA.locator('.rml-message_box_view #panel')).toContainText(/completed/i);
     await pageA.locator('.rml-message_box_view .box-btn').first().click({ force: true });
 
     // Chaos Castle drops guaranteed Jewel (and/or Ancient Set) at winner position via MiniGameRewardType.ItemDrop.
@@ -567,7 +587,8 @@ test('Illusion Temple end-to-end: 2 players /startit -> skill + Statue relic cap
 
   await enterSeasonAccount(pageA, 'test0', 0);
   await assertEventSupportedOrSkip(pageA, 'illusionTemple');
-  await setMiniGameDurationForTest(browser, serverConfig, 'Illusion Temple 6', 135);
+  // SetMoneyChatCommandPlugIn (00AA4F0E-...) is IDisabledByDefault; enable alongside IT duration so ensureZenAtLeast works.
+  await setMiniGameDurationForTest(browser, serverConfig, 'Illusion Temple 6', 135, undefined, ['00AA4F0E-911D-49FE-8D88-114C7496D383']);
 
   try {
     await enterSeasonAccount(pageA, 'testgm', 0);

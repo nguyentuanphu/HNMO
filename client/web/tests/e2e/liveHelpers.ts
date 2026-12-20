@@ -193,6 +193,7 @@ export interface LiveGameState {
   chat: {
     entries: { kind: string; text: string }[];
     submitText?(rawText: string, channel?: number, whisperTo?: string): boolean;
+    setWhisperTarget?(name: string): void;
   };
   social?: {
     whisperTo(name: string): void;
@@ -692,14 +693,27 @@ export async function readCombatMetrics(page: Page): Promise<CombatQaMetrics> {
   });
 }
 
+export async function pickPreferredAttackSkill(
+  page: Page,
+  preferred: readonly number[] = [43, 41, 42, 703, 701],
+): Promise<number | undefined> {
+  return page.evaluate((ids) => {
+    const g = (window as unknown as LiveGameWindow).__game;
+    const learned = [...(g.skills?.skills.values() ?? [])].filter((id) => id > 0);
+    return ids.find((id) => learned.includes(id) && g.combat?.castable(id));
+  }, [...preferred]);
+}
+
 /** Finds and attacks a living monster (or specific monster numbers), searching patrol waypoints if needed. */
 export async function findAndAttackMonster(
   page: Page,
   options: {
     waypoints?: readonly LiveCell[];
     monsterNumbers?: readonly number[];
+    excludeMonsterNumbers?: readonly number[];
     skillNumber?: number;
     killTimeoutMs?: number;
+    spawnWaitMs?: number;
     excludeMonsters?: boolean;
   } = {},
 ): Promise<{ id: number; killed: boolean; sawHpDrop: boolean }> {
@@ -713,16 +727,20 @@ export async function findAndAttackMonster(
   let wayIdx = 0;
 
   let chosen: { id: number; initialHealth: number } | null = null;
-  const pickNearest = () => page.evaluate((nums) => {
+  const pickNearest = () => page.evaluate(({ nums, excludes }) => {
     const g = (window as unknown as LiveGameWindow).__game;
     const hero = g.online.hero.cell;
     const candidates = [...g.online.characters.values()]
-      .filter((c) => !c.dead && c.kind !== 'player' && (nums ? (c.monsterNumber !== null && nums.includes(c.monsterNumber)) : c.kind === 'monster'))
+      .filter((c) => {
+        if (c.dead || c.kind === 'player') return false;
+        if (excludes && c.monsterNumber !== null && excludes.includes(c.monsterNumber)) return false;
+        return nums ? (c.monsterNumber !== null && nums.includes(c.monsterNumber)) : c.kind === 'monster';
+      })
       .sort((a, b) => Math.hypot(a.cell.x - hero.x, a.cell.y - hero.y) - Math.hypot(b.cell.x - hero.x, b.cell.y - hero.y));
     const pick = candidates[0];
     if (!pick) return null;
     return { id: pick.id, initialHealth: pick.healthStatus };
-  }, options.monsterNumbers ?? null);
+  }, { nums: options.monsterNumbers ?? null, excludes: options.excludeMonsterNumbers ?? null });
 
   for (let attempt = 0; attempt < waypoints.length * 2 && !chosen; attempt++) {
     chosen = await pickNearest();
@@ -733,10 +751,11 @@ export async function findAndAttackMonster(
 
   // GM /spawn or newly entering waves resolve AddNpcs asynchronously while the GLB model loads.
   if (!chosen) {
+    const waitMs = options.spawnWaitMs ?? (options.monsterNumbers?.length ? 35_000 : 18_000);
     await expect.poll(async () => {
       chosen = await pickNearest();
       return chosen !== null;
-    }, { timeout: 12_000, intervals: [300, 600, 1_000] }).toBe(true).catch(() => undefined);
+    }, { timeout: waitMs, intervals: [300, 600, 1_000] }).toBe(true).catch(() => undefined);
   }
 
   expect(chosen, 'expected a live monster target within patrol range').not.toBeNull();
@@ -880,6 +899,11 @@ export async function countChatMatches(page: Page, pattern: RegExp): Promise<{ c
   }, [pattern.source, pattern.flags] as const);
 }
 
+/** True when Playwright has authenticated host admin credentials (required by K3 host-only CashShop coin grants). */
+export function hasAuthenticatedHostAdmin(): boolean {
+  return Boolean(process.env.ADMIN_USER?.trim() && process.env.ADMIN_PASSWORD?.trim());
+}
+
 /** Grants CashShop WCoinC to a demo account via the Admin Panel when its balance is too low. */
 export async function ensureDemoWCoinBalance(browser: Browser, loginName: string, minimumWCoinC: number): Promise<void> {
   await withAdminPage(browser, async (admin) => {
@@ -903,6 +927,7 @@ export async function setMiniGameDurationForTest(
   gameSearchText: string,
   durationSeconds: number,
   enterDurationSeconds?: number,
+  enablePlugInIds: readonly string[] = [],
 ): Promise<void> {
   const targetUrl = await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, '/edit-config-grid/HNMO.DataModel.Configuration.MiniGameDefinition/', '.col-search input[type="search"]');
@@ -918,6 +943,7 @@ export async function setMiniGameDurationForTest(
   let origUnit = 'min';
   let origEnterAmount = '5';
   let origEnterUnit = 'min';
+  const origPlugInStates: Array<{ id: string; wasActive: boolean }> = [];
 
   await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, `${targetUrl}/hide-collections`, '#GameDuration');
@@ -926,6 +952,13 @@ export async function setMiniGameDurationForTest(
     if (enterDurationSeconds !== undefined) {
       origEnterAmount = await admin.locator('#EnterDuration').inputValue();
       origEnterUnit = await admin.locator('#EnterDuration-unit').inputValue();
+    }
+    for (const pluginId of enablePlugInIds) {
+      await openAdmin(admin, `/plugins?${new URLSearchParams({ id: pluginId })}`, 'article.content table');
+      const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${pluginId}" i]`) }).first();
+      await expect(row).toBeVisible({ timeout: 20_000 });
+      const wasActive = await row.locator('button.btn-warning').isVisible().catch(() => false);
+      origPlugInStates.push({ id: pluginId, wasActive });
     }
   });
 
@@ -941,6 +974,15 @@ export async function setMiniGameDurationForTest(
         await admin.locator('#EnterDuration').dispatchEvent('change');
       }
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+      for (const state of origPlugInStates) {
+        await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        await expect(row).toBeVisible({ timeout: 20_000 });
+        if (!state.wasActive && await row.locator('button.btn-warning').isVisible().catch(() => false)) {
+          await row.locator('button.btn-warning').click();
+          await expect(row.locator('button.btn-success')).toBeVisible({ timeout: 15_000 });
+        }
+      }
     });
   });
 
@@ -956,6 +998,16 @@ export async function setMiniGameDurationForTest(
         await admin.locator('#EnterDuration').dispatchEvent('change');
       }
       await saveAdmin(admin, 'button[type="submit"]', /saved/i);
+      for (const state of origPlugInStates) {
+        if (state.wasActive) continue;
+        await openAdmin(admin, `/plugins?${new URLSearchParams({ id: state.id })}`, 'article.content table');
+        const row = admin.locator('tr').filter({ has: admin.locator(`td[title="${state.id}" i]`) }).first();
+        await expect(row).toBeVisible({ timeout: 20_000 });
+        if (await row.locator('button.btn-success').isVisible().catch(() => false)) {
+          await row.locator('button.btn-success').click();
+          await expect(row.locator('button.btn-warning')).toBeVisible({ timeout: 15_000 });
+        }
+      }
     });
   });
 }

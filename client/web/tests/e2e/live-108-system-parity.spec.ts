@@ -12,8 +12,10 @@ import {
   ensureDemoWCoinBalance,
   enterSeasonAccount,
   findAndAttackMonster,
+  hasAuthenticatedHostAdmin,
   installCombatObserver,
   moveAndSettle,
+  pickPreferredAttackSkill,
   readCombatMetrics,
   restoreBagExtras,
   sayLine,
@@ -125,15 +127,22 @@ test('AutoPlay fresh-hero defaults OFF and Window 1 single-panel invariants', as
   if (compat.seasonColumn !== 'classic' && compat.seasonColumn !== 'arena') {
     await page.keyboard.press('z');
     const win = page.locator('.rml-mu_helper_config');
-    await expect(win.locator('#panel')).toBeVisible({ timeout: 60_000 });
-    for (let i = 0; i < 5; i++) {
-      await expect(win.locator(`#tab_${i}`)).toBeVisible();
+    const panel = win.locator('#panel');
+    await expect(panel).toBeVisible({ timeout: 60_000 });
+    await expect(panel).toHaveClass(/\bhnmo-onepage-panel\b/);
+    const onePage = win.locator('#hnmo_autoplay_onepage');
+    await expect(onePage).toBeVisible();
+    await expect(win.locator('#tab_0')).toBeHidden();
+    await expect(win.locator('#tab_4')).toBeHidden();
+    await expect(page.locator('.rml-mu_helper_detail')).toBeHidden();
+    for (const sec of ['combat', 'buffs', 'recovery', 'loot', 'patrol', 'stats']) {
+      await expect(onePage.locator(`[data-ap-section="${sec}"]`)).toHaveCount(1);
     }
     await expect(page.locator('.auto-play-extras')).toHaveCount(0);
     await expect(page.locator('#hnmo-ultimate-autoplay-panel')).toHaveCount(0);
 
-    await win.locator('#tab_4').click();
-    await expect(win.locator('#tab_4')).toHaveClass(/\bactive\b/);
+    await onePage.locator('[data-ap-toggle-sec="stats"]').click();
+    await expect(onePage.locator('#uap-reset-stats')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(win).toHaveCount(0, { timeout: 20_000 });
   }
@@ -162,12 +171,15 @@ test('Golden Invasion live QA: timetable API + GM /spawn Golden Budge Dragon (43
     await installCombatObserver(page);
 
     const expBefore = await page.evaluate(() => (window as unknown as LiveGameWindow).__game.stats?.experience ?? 0);
+    const attackSkill = await pickPreferredAttackSkill(page);
     await sayLine(page, `/spawn ${GOLDEN_BUDGE_DRAGON}`);
 
     const dragonKill = await findAndAttackMonster(page, {
       monsterNumbers: [GOLDEN_BUDGE_DRAGON],
       waypoints: [{ x: 192, y: 129 }],
-      killTimeoutMs: 45_000,
+      skillNumber: attackSkill,
+      spawnWaitMs: 35_000,
+      killTimeoutMs: 60_000,
     });
     expect(dragonKill.killed, 'Golden Budge Dragon (43) must die in live combat').toBe(true);
     expect(dragonKill.sawHpDrop, 'Golden Budge Dragon (43) must register HP reduction before kill').toBe(true);
@@ -184,7 +196,9 @@ test('Golden Invasion live QA: timetable API + GM /spawn Golden Budge Dragon (43
       const goblinKill = await findAndAttackMonster(page, {
         monsterNumbers: [GOLDEN_GOBLIN],
         waypoints: [{ x: 192, y: 129 }],
-        killTimeoutMs: 45_000,
+        skillNumber: attackSkill,
+        spawnWaitMs: 35_000,
+        killTimeoutMs: 60_000,
       });
       expect(goblinKill.killed, 'Golden Goblin (78) must die in live combat').toBe(true);
     }
@@ -225,11 +239,14 @@ test('VIP AdminPanel -> Web purchase/status -> Game Alt+U parity & audit trail',
     });
   }
 
-  await ensureDemoWCoinBalance(browser, 'test2', 5_000);
+  const canGrantCoins = hasAuthenticatedHostAdmin();
+  if (canGrantCoins) {
+    await ensureDemoWCoinBalance(browser, 'test2', 5_000);
+  }
   const portalStatus = await page.request.get('/portal/status')
     .then((r) => (r.ok() ? (r.json() as Promise<{ ready?: boolean }>) : null))
     .catch(() => null);
-  if (portalStatus?.ready) {
+  if (portalStatus?.ready && canGrantCoins) {
     await signInAccountPortal(page, 'test2', 'test2');
 
     const vipTab = page.locator('#accountNav [data-account-section="vip"]');
@@ -323,6 +340,7 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
 
   // 2. Verify AdminPanel Escrow + TradeCredit defaults (compliance-gated OFF) and CashShop grant traceability.
   await configureEscrowForTest(browser, serverConfig);
+  const canGrantCoins = hasAuthenticatedHostAdmin();
   const uniqueGrantTag = `ParityLedger-${Date.now()}`;
   await withAdminPage(browser, async (admin) => {
     await openAdmin(admin, '/escrow-contracts', '#escrow-trade-credit-config');
@@ -331,12 +349,14 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
     await expect(admin.locator('#escrow-contracts-table')).toBeVisible();
     await expect(admin.locator('#escrow-fee-breakdown-card')).toBeVisible();
 
-    await openAdmin(admin, '/accounts/test2/cash-shop', '#amount');
-    await admin.selectOption('#mode', 'false');
-    await admin.selectOption('#coinType', 'WCoinC');
-    await admin.fill('#amount', '125');
-    await admin.fill('#reason', uniqueGrantTag);
-    await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
+    if (canGrantCoins) {
+      await openAdmin(admin, '/accounts/test2/cash-shop', '#amount');
+      await admin.selectOption('#mode', 'false');
+      await admin.selectOption('#coinType', 'WCoinC');
+      await admin.fill('#amount', '125');
+      await admin.fill('#reason', uniqueGrantTag);
+      await saveAdmin(admin, 'button[type="submit"]', /added to |balance of .* is set to |balance of .* already is |Đã cộng .* cho |Đã đặt số dư |Số dư .* đã là /i);
+    }
 
     await openAdmin(admin, '/gift-box', '#gb-audience');
     await expect(admin.locator('#gb-title-en')).toBeVisible();
@@ -347,8 +367,10 @@ test('Escrow + TradeCredit + Admin CashShop/GiftBox -> Website #txHistory parity
   if (portalStatus?.ready) {
     await signInAccountPortal(page, 'test2', 'test2');
     await page.locator('#accountNav [data-account-section="coins"]').click();
-    await expect(page.locator('#account-coins')).toContainText(uniqueGrantTag, { timeout: 20_000 });
-    await expect(page.locator('#account-coins')).toContainText('125');
+    if (canGrantCoins) {
+      await expect(page.locator('#account-coins')).toContainText(uniqueGrantTag, { timeout: 20_000 });
+      await expect(page.locator('#account-coins')).toContainText('125');
+    }
 
     const historyTab = page.locator('#accountNav [data-account-section="history"]');
     if (await historyTab.isVisible().catch(() => false)) {

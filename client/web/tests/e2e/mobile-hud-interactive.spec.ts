@@ -485,7 +485,7 @@ test('Classic 0.97d Mobile HUD enforces disabled CashShop X alongside /website/s
     ? ((await seasonsRes.json()) as { classic?: unknown; realms?: Record<string, { state?: string; ready?: boolean }> })
     : {};
   const hasClassicRealm = Boolean(seasonsJson.classic)
-    || Boolean(seasonsJson.realms?.classic && seasonsJson.realms.classic.state !== 'Off')
+    || Boolean(seasonsJson.realms?.classic && seasonsJson.realms.classic.state?.trim().toLowerCase() !== 'off')
     || process.env.HNMO_SEASON_COLUMN?.trim().toLowerCase() === 'classic';
   test.skip(!hasClassicRealm, 'Target host does not expose a Classic (0.97d) realm.');
 
