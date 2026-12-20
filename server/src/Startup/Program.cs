@@ -1468,6 +1468,42 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
         else
         {
+            if (HostMode != HnmoHostMode.Shared
+                && HnmoSeasonInstance.Current == HnmoSeasonInstance.SeasonSix
+                && HnmoSeasonInstance.IsSplitSeasonSixEnabled()
+                && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } realmConn)
+            {
+                var sharedConn = ConnectionConfigurator.SharedDatabaseConnectionString(
+                    realmConn,
+                    ConnectionConfigurator.HostSetsPoolSize<EntityDataContext>());
+                var migrationResult = await SplitSeasonSixMigrator.MigrateIfNeededAsync(
+                    new SplitSeasonSixMigrationOptions(
+                        SourceConnectionString: sharedConn,
+                        TargetConnectionString: realmConn,
+                        SplitEnabled: true,
+                        IsSeasonSixRealm: true,
+                        CopyChatLog: true,
+                        SaveDirectory: HnmoSaveFolder.Default.Directory,
+                        Logger: loggerFactory.CreateLogger(typeof(SplitSeasonSixMigrator)))).ConfigureAwait(false);
+                if (migrationResult.Outcome == SplitMigrationOutcome.Migrated)
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}) completed: {Tables} table(s), {Rows} row(s), state file copied: {StateCopied}.",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.TablesCopied,
+                        migrationResult.RowsCopied,
+                        migrationResult.StateFileCopied);
+                }
+                else
+                {
+                    this._logger.Information(
+                        "Split Season 6.3 migration ({MigrationId}): {Outcome} ({Detail}).",
+                        SplitSeasonSixMigrator.MigrationId,
+                        migrationResult.Outcome,
+                        migrationResult.Detail);
+                }
+            }
+
             var reinit = args.Contains("-reinit", StringComparer.OrdinalIgnoreCase);
             var initWorld = args.Contains("--init-world", StringComparer.OrdinalIgnoreCase);
             contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);

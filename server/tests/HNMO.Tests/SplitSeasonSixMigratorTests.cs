@@ -1,0 +1,217 @@
+// <copyright file="SplitSeasonSixMigratorTests.cs" company="HNMO">
+// Licensed under the MIT License. See LICENSE file in the project root for full license information.
+// </copyright>
+
+namespace HNMO.Tests;
+
+using System;
+using System.IO;
+using System.Text.Json.Nodes;
+using HNMO.Persistence.EntityFramework;
+
+/// <summary>
+/// Pure unit tests for <see cref="SplitSeasonSixMigrator"/> helpers, classification rules,
+/// advisory lock separation, and <c>hnmo-state.json</c> splitting.
+/// </summary>
+[TestFixture]
+public class SplitSeasonSixMigratorTests
+{
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.EvaluateSkipConditions"/> covers every skip and proceed branch.</summary>
+    /// <param name="splitEnabled">Whether split mode is enabled.</param>
+    /// <param name="isSeasonSixRealm">Whether running as the Season 6.3 realm.</param>
+    /// <param name="sourceHasLegacyWorld">Whether source has a legacy seeded world.</param>
+    /// <param name="markerStatus">Existing ledger status or null.</param>
+    /// <param name="expected">Expected <see cref="SplitSkipReason"/>.</param>
+    [TestCase(false, true, true, null, SplitSkipReason.SplitDisabled)]
+    [TestCase(false, true, true, SplitSeasonSixMigrator.StatusCompleted, SplitSkipReason.SplitDisabled)]
+    [TestCase(true, false, true, null, SplitSkipReason.NotSeasonSixRealm)]
+    [TestCase(true, false, false, null, SplitSkipReason.NotSeasonSixRealm)]
+    [TestCase(true, true, false, null, SplitSkipReason.NoLegacyWorld)]
+    [TestCase(true, true, false, SplitSeasonSixMigrator.StatusRolledBack, SplitSkipReason.NoLegacyWorld)]
+    [TestCase(true, true, true, SplitSeasonSixMigrator.StatusCompleted, SplitSkipReason.AlreadyCompleted)]
+    [TestCase(true, true, false, SplitSeasonSixMigrator.StatusCompleted, SplitSkipReason.AlreadyCompleted)]
+    [TestCase(true, true, true, null, SplitSkipReason.None)]
+    [TestCase(true, true, true, SplitSeasonSixMigrator.StatusRolledBack, SplitSkipReason.None)]
+    [TestCase(true, true, true, SplitSeasonSixMigrator.StatusInProgress, SplitSkipReason.None)]
+    [TestCase(true, true, false, SplitSeasonSixMigrator.StatusInProgress, SplitSkipReason.None)]
+    [TestCase(true, true, true, SplitSeasonSixMigrator.StatusFailed, SplitSkipReason.None)]
+    [TestCase(true, true, false, SplitSeasonSixMigrator.StatusFailed, SplitSkipReason.None)]
+    public void EvaluateSkipConditionsMatchesPolicy(
+        bool splitEnabled,
+        bool isSeasonSixRealm,
+        bool sourceHasLegacyWorld,
+        string? markerStatus,
+        SplitSkipReason expected)
+    {
+        Assert.That(
+            SplitSeasonSixMigrator.EvaluateSkipConditions(splitEnabled, isSeasonSixRealm, sourceHasLegacyWorld, markerStatus),
+            Is.EqualTo(expected));
+    }
+
+    /// <summary>Verifies shared-only feature keys are recognized accurately and realm features are preserved.</summary>
+    /// <param name="feature">The feature key to classify.</param>
+    /// <param name="expectedSharedOnly">Whether the key is shared-only.</param>
+    [TestCase("accounts.softDelete", true)]
+    [TestCase("accounts.purgedTombstones", true)]
+    [TestCase("accounts.lastLogin", true)]
+    [TestCase("bootstrap.nameDuplicates", true)]
+    [TestCase("accountSafety.login", true)]
+    [TestCase("activityLog.entry", false)]
+    [TestCase("vip.dailyClaim", false)]
+    [TestCase("Accounts.SoftDelete", false)]
+    [TestCase("", false)]
+    [TestCase(null, false)]
+    public void IsSharedOnlyFeatureClassifiesKeysCorrectly(string? feature, bool expectedSharedOnly)
+    {
+        Assert.That(SplitSeasonSixMigrator.IsSharedOnlyFeature(feature), Is.EqualTo(expectedSharedOnly));
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.BuildCopyFilterSql"/> returns exact filters for special tables and null otherwise.</summary>
+    [Test]
+    public void BuildCopyFilterSqlProducesExpectedPredicates()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                SplitSeasonSixMigrator.BuildCopyFilterSql("data", "CashShopCoinGrant"),
+                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND "Reference" LIKE 'vipdaily:%'"""));
+
+            var pfsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "player_feature_state");
+            var afsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "archived_feature_state");
+            Assert.That(pfsFilter, Is.Not.Null);
+            Assert.That(afsFilter, Is.EqualTo(pfsFilter));
+            Assert.That(pfsFilter, Does.StartWith("WHERE feature NOT IN ("));
+            foreach (var excluded in SplitSeasonSixMigrator.SharedOnlyFeatures)
+            {
+                Assert.That(pfsFilter, Does.Contain($"'{excluded}'"));
+            }
+
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("data", "Account"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("data", "AccountExternalLink"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("data", "AssetOperation"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("data", "GiftItemTag"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("data", "GmCommandLog"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "chat_log"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "item_origin"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("config", "GameConfiguration"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("guild", "Guild"), Is.Null);
+            Assert.That(SplitSeasonSixMigrator.BuildCopyFilterSql("friend", "Friend"), Is.Null);
+        });
+    }
+
+    /// <summary>Verifies table copy classification excludes shared-only tables and respects <c>copyChatLog</c>.</summary>
+    /// <param name="schema">Schema name.</param>
+    /// <param name="table">Table name.</param>
+    /// <param name="copyChatLog">Whether <c>hnmo.chat_log</c> copy is enabled.</param>
+    /// <param name="expected">Expected inclusion.</param>
+    [TestCase("admin", "AdminUser", true, false)]
+    [TestCase("admin", "__EFMigrationsHistory", true, false)]
+    [TestCase("public", "__EFMigrationsHistory", true, false)]
+    [TestCase("public", "hnmo_login_ticket", true, false)]
+    [TestCase("hnmo", "shared_plugin_setting", true, false)]
+    [TestCase("hnmo", "hnmo_split_migration", true, false)]
+    [TestCase("hnmo", "hnmo_split_migration_check", true, false)]
+    [TestCase("hnmo", "unknown_future_table", true, false)]
+    [TestCase("data", "HnmoArenaAccount", true, false)]
+    [TestCase("data", "HnmoArenaSchedule", true, false)]
+    [TestCase("data", "HnmoArenaGuildXp", true, false)]
+    [TestCase("data", "HnmoArenaFuture", true, false)]
+    [TestCase("data", "HnmoOnlinePlayer", true, false)]
+    [TestCase("data", "HnmoLicensedLogin", true, false)]
+    [TestCase("data", "HnmoCrossWhisper", true, false)]
+    [TestCase("data", "Account", true, true)]
+    [TestCase("data", "AccountExternalLink", true, true)]
+    [TestCase("data", "CashShopCoinGrant", true, true)]
+    [TestCase("data", "AssetOperation", true, true)]
+    [TestCase("data", "GiftItemTag", true, true)]
+    [TestCase("data", "GmCommandLog", true, true)]
+    [TestCase("config", "GameConfiguration", true, true)]
+    [TestCase("guild", "Guild", true, true)]
+    [TestCase("friend", "Friend", true, true)]
+    [TestCase("hnmo", "player_feature_state", true, true)]
+    [TestCase("hnmo", "archived_feature_state", true, true)]
+    [TestCase("hnmo", "item_origin", true, true)]
+    [TestCase("hnmo", "item_trace_event", true, true)]
+    [TestCase("hnmo", "item_trace_meta", true, true)]
+    [TestCase("hnmo", "chat_log", true, true)]
+    [TestCase("hnmo", "chat_log", false, false)]
+    public void ShouldCopyTableClassifiesTablesCorrectly(string schema, string table, bool copyChatLog, bool expected)
+    {
+        Assert.That(SplitSeasonSixMigrator.ShouldCopyTable(schema, table, copyChatLog), Is.EqualTo(expected));
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.AdvisoryLockPurpose"/> and derived lock key differ from bootstrap and k4-baseline.</summary>
+    [Test]
+    public void AdvisoryLockPurposeAndKeyAreDistinct()
+    {
+        const string connStr = "Host=localhost;Port=55432;Database=hnmo;Username=postgres;Password=admin";
+        var splitKey = PostgresBootstrap.ComputeAdvisoryLockKey(connStr, SplitSeasonSixMigrator.AdvisoryLockPurpose);
+        var bootstrapKey = PostgresBootstrap.ComputeAdvisoryLockKey(connStr, "bootstrap");
+        var baselineKey = PostgresBootstrap.ComputeAdvisoryLockKey(connStr, "k4-baseline");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SplitSeasonSixMigrator.MigrationId, Is.EqualTo("hnmo->hnmo_s6:v1"));
+            Assert.That(SplitSeasonSixMigrator.AdvisoryLockPurpose, Is.EqualTo("split-s6-migration"));
+            Assert.That(splitKey, Is.Not.EqualTo(bootstrapKey));
+            Assert.That(splitKey, Is.Not.EqualTo(baselineKey));
+            Assert.That(splitKey, Is.EqualTo(PostgresBootstrap.ComputeAdvisoryLockKey("Host=LOCALHOST;Port=55432;Database=HNMO;", SplitSeasonSixMigrator.AdvisoryLockPurpose)));
+        });
+    }
+
+    /// <summary>Verifies <see cref="SplitSeasonSixMigrator.SplitStateFile(string)"/> copies without deleting source, removes <c>s9Events</c>, and is idempotent.</summary>
+    [Test]
+    public void SplitStateFileCopiesExcludesS9EventsAndIsIdempotent()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "hnmo-split-state-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var sourcePath = Path.Combine(tempRoot, "hnmo-state.json");
+            var targetPath = Path.Combine(tempRoot, "s6", "hnmo-state.json");
+
+            Assert.That(SplitSeasonSixMigrator.SplitStateFile(tempRoot), Is.False, "Missing source returns false.");
+
+            const string originalJson = """
+                {
+                  "events": { "bloodCastle": true },
+                  "s9Events": { "acheronGuardian": true },
+                  "market": { "listings": 3 }
+                }
+                """;
+            File.WriteAllText(sourcePath, originalJson);
+
+            var firstCopy = SplitSeasonSixMigrator.SplitStateFile(tempRoot);
+            Assert.Multiple(() =>
+            {
+                Assert.That(firstCopy, Is.True);
+                Assert.That(File.Exists(sourcePath), Is.True, "Source state file must never be deleted.");
+                Assert.That(File.Exists(targetPath), Is.True);
+
+                var sourceObj = JsonNode.Parse(File.ReadAllText(sourcePath))!.AsObject();
+                Assert.That(sourceObj.ContainsKey("s9Events"), Is.True, "Source must remain unmodified.");
+
+                var targetObj = JsonNode.Parse(File.ReadAllText(targetPath))!.AsObject();
+                Assert.That(targetObj.ContainsKey("s9Events"), Is.False, "s9Events must be excluded from s6 state file.");
+                Assert.That(targetObj.ContainsKey("events"), Is.True);
+                Assert.That(targetObj.ContainsKey("market"), Is.True);
+            });
+
+            // Mutate target and confirm second call is idempotent and does not overwrite.
+            File.WriteAllText(targetPath, """{ "preserved": true }""");
+            var secondCopy = SplitSeasonSixMigrator.SplitStateFile(tempRoot);
+            Assert.Multiple(() =>
+            {
+                Assert.That(secondCopy, Is.False);
+                Assert.That(File.ReadAllText(targetPath), Does.Contain("preserved"));
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+}
