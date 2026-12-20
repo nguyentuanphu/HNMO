@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HNMO.ClientLauncher.MacOs.SettingsWindow"
+        Width="480" Height="470"
+        MinWidth="440" MinHeight="430"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#111613"
+        Foreground="#ECEFEA"
+        Title="Options">
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
+      <Button x:Name="CancelButton" Classes="secondary" MinWidth="96" HorizontalContentAlignment="Center" />
+      <Button x:Name="SaveButton" Classes="goldCta" MinWidth="128" Height="36" HorizontalContentAlignment="Center" />
+    </StackPanel>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="12">
+        <Border x:Name="ReadOnlyWarningBanner" IsVisible="False"
+                Background="#2A2018" BorderBrush="#D96B5E" BorderThickness="1" CornerRadius="8" Padding="10">
+          <TextBlock x:Name="ReadOnlyWarningText" TextWrapping="Wrap" Foreground="#F6C8C1" FontSize="12" />
+        </Border>
+
+        <Grid ColumnDefinitions="160,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+          <TextBlock x:Name="ResolutionLabel" Grid.Row="0" Grid.Column="0" VerticalAlignment="Center" Foreground="#98A29A" />
+          <ComboBox x:Name="ResolutionCombo" Grid.Row="0" Grid.Column="1" HorizontalAlignment="Stretch" />
+
+          <TextBlock x:Name="WindowModeLabel" Grid.Row="1" Grid.Column="0" VerticalAlignment="Center" Foreground="#98A29A" />
+          <CheckBox x:Name="WindowedCheckBox" Grid.Row="1" Grid.Column="1" />
+
+          <TextBlock x:Name="GraphicsLabel" Grid.Row="2" Grid.Column="0" VerticalAlignment="Center" Foreground="#98A29A" />
+          <ComboBox x:Name="GraphicsCombo" Grid.Row="2" Grid.Column="1" HorizontalAlignment="Stretch" />
+
+          <TextBlock x:Name="LanguageLabel" Grid.Row="3" Grid.Column="0" VerticalAlignment="Center" Foreground="#98A29A" />
+          <ComboBox x:Name="LanguageCombo" Grid.Row="3" Grid.Column="1" HorizontalAlignment="Stretch" />
+        </Grid>
+
+        <Border Background="#191F1B" BorderBrush="#303B32" BorderThickness="1" CornerRadius="10" Padding="12">
+          <StackPanel Spacing="8">
+            <CheckBox x:Name="SoundCheckBox" />
+            <CheckBox x:Name="MusicCheckBox" />
+            <Grid ColumnDefinitions="140,*,36" ColumnSpacing="8">
+              <TextBlock x:Name="VolumeLabel" Grid.Column="0" VerticalAlignment="Center" Foreground="#98A29A" />
+              <Slider x:Name="VolumeSlider" Grid.Column="1" Minimum="0" Maximum="10" TickFrequency="1" IsSnapToTickEnabled="True" />
+              <TextBlock x:Name="VolumeValueText" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right" Foreground="#F1C67E" FontWeight="SemiBold" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Spacing="4">
+          <TextBlock x:Name="ClientFolderLabel" Foreground="#98A29A" FontSize="12" />
+          <TextBox x:Name="ClientFolderBox" IsReadOnly="True" Background="#191F1B" BorderBrush="#303B32" Foreground="#98A29A" FontSize="12" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </DockPanel>
+</Window>
