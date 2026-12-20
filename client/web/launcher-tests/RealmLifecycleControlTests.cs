@@ -23,6 +23,8 @@ namespace HNMO.Launcher.Tests;
 [NonParallelizable]
 public sealed class RealmLifecycleControlTests
 {
+    private TimeSpan _savedGracefulSaveTimeout;
+    private TimeSpan _savedGracefulStopTimeout;
     private TimeSpan _savedGracefulShutdownTimeout;
     private TimeSpan _savedProcessKillWaitTimeout;
     private TimeSpan _savedControlSyncWaitTimeout;
@@ -31,6 +33,8 @@ public sealed class RealmLifecycleControlTests
     [SetUp]
     public void SetUp()
     {
+        this._savedGracefulSaveTimeout = GameLauncher.GracefulSaveTimeout;
+        this._savedGracefulStopTimeout = GameLauncher.GracefulStopTimeout;
         this._savedGracefulShutdownTimeout = GameLauncher.GracefulShutdownTimeout;
         this._savedProcessKillWaitTimeout = GameLauncher.ProcessKillWaitTimeout;
         this._savedControlSyncWaitTimeout = GameLauncher.ControlSyncWaitTimeout;
@@ -44,6 +48,8 @@ public sealed class RealmLifecycleControlTests
     [TearDown]
     public void TearDown()
     {
+        GameLauncher.GracefulSaveTimeout = this._savedGracefulSaveTimeout;
+        GameLauncher.GracefulStopTimeout = this._savedGracefulStopTimeout;
         GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
         GameLauncher.ProcessKillWaitTimeout = this._savedProcessKillWaitTimeout;
         GameLauncher.ControlSyncWaitTimeout = this._savedControlSyncWaitTimeout;
@@ -550,6 +556,129 @@ public sealed class RealmLifecycleControlTests
         Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
     }
 
+    [Test]
+    public async Task SlowSaveOverFiveSeconds_UsesProductionDefaultsAndIsNotForceKilledAsync()
+    {
+        GameLauncher.GracefulSaveTimeout = this._savedGracefulSaveTimeout;
+        GameLauncher.GracefulStopTimeout = this._savedGracefulStopTimeout;
+        GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
+
+        Assert.That(GameLauncher.GracefulSaveTimeout, Is.EqualTo(TimeSpan.FromSeconds(60)));
+        Assert.That(GameLauncher.GracefulStopTimeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
+        Assert.That(GameLauncher.GracefulShutdownTimeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
+
+        var logger = new CapturingLogger<GameLauncher>();
+        await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+        Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+        var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+        env.SetDirective("s6", "update-notice-delay-ms", "5000");
+        env.SetDirective("s6", "save-delay-ms", "6000");
+
+        var shutdownOutcome = await env.Launcher.RequestShutdownStopAsync(CancellationToken.None).ConfigureAwait(false);
+        Assert.That(shutdownOutcome.State, Is.EqualTo("done"), shutdownOutcome.Error);
+        Assert.That(shutdownOutcome.Ok, Is.True, shutdownOutcome.Error);
+        Assert.That(shutdownOutcome.RealmsSaved, Is.True, shutdownOutcome.Error);
+        Assert.That(shutdownOutcome.ForceKilledRealms, Is.Empty);
+        Assert.That(logger.Warnings, Is.Empty);
+
+        var events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+        Assert.That(events, Does.Contain($"SAVED:{s6Pid}").And.Contain($"EXITED:{s6Pid}:0"));
+
+        var lastShutdown = GameLauncher.TryReadLastShutdown(env.SaveDir);
+        Assert.That(lastShutdown, Is.Not.Null);
+        Assert.That(lastShutdown!.Ok, Is.True);
+        Assert.That(lastShutdown.RealmsSaved, Is.True);
+        Assert.That(lastShutdown.ForceKilledRealms, Is.Empty);
+    }
+
+    [Test]
+    public async Task GracefulStopTimeoutLogs_IdentifyExactTimedOutStepAsync()
+    {
+        // Step 1: update-notice (save-players) request times out.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(350);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            env.SetDirective("s6", "update-notice-delay-ms", "2000");
+
+            var outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(outcome.MessageEn, Does.Contain("save-players request timed out"));
+            Assert.That(logger.Warnings, Has.Some.Contains("save-players request timed out"));
+        }
+
+        // Step 2: /api/internal/shutdown (shutdown-and-save) request times out.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromMilliseconds(350);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromSeconds(5);
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            env.SetDirective("s6", "save-delay-ms", "2000");
+
+            var outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(outcome.MessageEn, Does.Contain("shutdown-and-save request timed out"));
+            Assert.That(logger.Warnings, Has.Some.Contains("shutdown-and-save request timed out"));
+        }
+
+        // Step 3: process exit wait times out after shutdown was accepted.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(5);
+            GameLauncher.GracefulStopTimeout = TimeSpan.FromMilliseconds(350);
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+            env.SetDirective("s6", "hang-on-shutdown", string.Empty);
+
+            var outcome = await env.Launcher.StopRealmOutcomeAsync("s6").ConfigureAwait(false);
+            Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Failed));
+            Assert.That(outcome.MessageEn, Does.Contain("did not stop gracefully within").And.Contain("process exit wait timed out"));
+            Assert.That(logger.Warnings, Has.Some.Contains("did not stop gracefully within").And.Contains("process exit wait timed out"));
+        }
+    }
+
+    private sealed class CapturingLogger<T> : Microsoft.Extensions.Logging.ILogger<T>
+    {
+        private readonly object _gate = new();
+        private readonly List<string> _warnings = [];
+
+        public IReadOnlyList<string> Warnings
+        {
+            get
+            {
+                lock (this._gate)
+                {
+                    return this._warnings.ToArray();
+                }
+            }
+        }
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= Microsoft.Extensions.Logging.LogLevel.Warning)
+            {
+                var message = formatter(state, exception);
+                lock (this._gate)
+                {
+                    this._warnings.Add(message);
+                }
+            }
+        }
+    }
+
     private static bool ProcessAlive(int pid)
     {
         try
@@ -824,7 +953,8 @@ public sealed class RealmLifecycleControlTests
             bool s9DataAvailable = true,
             string? realPostgresBinDir = null,
             bool hubLinked = true,
-            bool classicEnabled = false)
+            bool classicEnabled = false,
+            Microsoft.Extensions.Logging.ILogger<GameLauncher>? logger = null)
         {
             var rootDir = Path.Combine(Path.GetTempPath(), $"hnmo-i264-{Guid.NewGuid():N}");
             var saveDir = Path.Combine(rootDir, "save");
@@ -882,7 +1012,7 @@ public sealed class RealmLifecycleControlTests
                 SeasonNineDataAvailable = s9DataAvailable,
             };
 
-            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var launcher = new GameLauncher(options, rootDir, new StubLifetime(), logger ?? NullLogger<GameLauncher>.Instance);
             if (hubLinked)
             {
                 launcher.OverrideHubLinkReaderForTest = static () => new HNMO.Interfaces.HostHubLinkStatus(true, "hub@example.test", "test-hub", ["google"], DateTimeOffset.UtcNow, "ok");

@@ -147,14 +147,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
-    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DefaultProcessKillWaitTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultEndpointWaitWindow = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan DefaultControlSyncWaitTimeout = TimeSpan.FromSeconds(15);
 
+    internal static TimeSpan GracefulSaveTimeout { get; set; } = DefaultGracefulSaveTimeout;
     internal static TimeSpan GracefulStopTimeout { get; set; } = DefaultGracefulStopTimeout;
     internal static TimeSpan GracefulShutdownTimeout { get; set; } = DefaultGracefulShutdownTimeout;
     internal static TimeSpan ProcessKillWaitTimeout { get; set; } = DefaultProcessKillWaitTimeout;
@@ -3871,11 +3873,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         logger.LogInformation("Saving players and stopping {Name} gracefully...", name);
         var adminBase = adminUrl.TrimEnd('/');
+        var saveTimeout = GracefulSaveTimeout;
         string? failureReason = null;
         var shutdownAccepted = false;
 
         if (options.HostSetupToken.Length > 0)
         {
+            using var saveStepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            saveStepCts.CancelAfter(saveTimeout);
             try
             {
                 using var noticeReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
@@ -3883,7 +3888,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
                 };
                 noticeReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, cancellationToken).ConfigureAwait(false);
+                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, saveStepCts.Token).ConfigureAwait(false);
                 if (!noticeResp.IsSuccessStatusCode)
                 {
                     failureReason = $"{name} save-players request returned HTTP {(int)noticeResp.StatusCode}.";
@@ -3893,6 +3898,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 throw;
             }
+            catch (OperationCanceledException) when (saveStepCts.IsCancellationRequested)
+            {
+                failureReason = $"{name} save-players request timed out after {saveTimeout.TotalSeconds:0.#}s.";
+            }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
             {
                 failureReason = $"{name} save-players request failed ({ex.Message}).";
@@ -3901,27 +3910,57 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (!string.IsNullOrEmpty(shutdownToken))
         {
+            using var shutdownStepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            shutdownStepCts.CancelAfter(saveTimeout);
             try
             {
                 using var shutdownReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
                 shutdownReq.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
-                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, cancellationToken).ConfigureAwait(false);
+                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, shutdownStepCts.Token).ConfigureAwait(false);
                 if (shutdownResp.IsSuccessStatusCode)
                 {
                     shutdownAccepted = true;
                 }
                 else
                 {
-                    failureReason ??= $"{name} shutdown request returned HTTP {(int)shutdownResp.StatusCode}.";
+                    var shutdownErr = $"{name} shutdown-and-save request returned HTTP {(int)shutdownResp.StatusCode}.";
+                    if (failureReason is null)
+                    {
+                        failureReason = shutdownErr;
+                    }
+                    else
+                    {
+                        logger.LogWarning("{Reason}", shutdownErr);
+                    }
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
+            catch (OperationCanceledException) when (shutdownStepCts.IsCancellationRequested)
+            {
+                var shutdownErr = $"{name} shutdown-and-save request timed out after {saveTimeout.TotalSeconds:0.#}s.";
+                if (failureReason is null)
+                {
+                    failureReason = shutdownErr;
+                }
+                else
+                {
+                    logger.LogWarning("{Reason}", shutdownErr);
+                }
+            }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
             {
-                failureReason ??= $"{name} shutdown request failed ({ex.Message}).";
+                var shutdownErr = $"{name} shutdown-and-save request failed ({ex.Message}).";
+                if (failureReason is null)
+                {
+                    failureReason = shutdownErr;
+                }
+                else
+                {
+                    logger.LogWarning("{Reason}", shutdownErr);
+                }
             }
         }
         else
@@ -3952,7 +3991,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
         }
 
-        var cause = failureReason ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s.";
+        var cause = failureReason ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s (process exit wait timed out after shutdown was accepted).";
         logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
 
         var ranForceKill = false;

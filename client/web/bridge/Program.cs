@@ -417,7 +417,7 @@ builder.Services.AddSingleton(services => new ControlMaintenanceService(services
 builder.Services.AddHostedService(services => services.GetRequiredService<ControlMaintenanceService>());
 builder.Host.UseWindowsService();
 
-builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromSeconds(30));
+builder.Host.ConfigureHostOptions(host => host.ShutdownTimeout = TimeSpan.FromMinutes(3));
 builder.Services.AddHttpClient();
 // Update downloads (Updater.cs) follow no redirect: the hub's download token is never sent to another address.
 builder.Services.AddHttpClient(HnmoUpdater.DownloadClientName)

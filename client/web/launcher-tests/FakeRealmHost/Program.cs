@@ -222,6 +222,11 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                 }
                 else if (requestLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (ReadIntDirective("update-notice-delay-ms", 0) is > 0 and var noticeDelay)
+                    {
+                        await Task.Delay(noticeDelay).ConfigureAwait(false);
+                    }
+
                     statusLine = "HTTP/1.1 200 OK";
                     body = "{\"ok\":true}";
                 }
