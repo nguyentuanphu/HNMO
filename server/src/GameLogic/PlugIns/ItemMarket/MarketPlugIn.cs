@@ -737,7 +737,8 @@ public sealed class MarketPlugIn :
                         fee,
                         CashShopBalanceReason.MarketAccess,
                         "HNMO Item Market",
-                        "market-access-refund"))
+                        "market-access-refund",
+                        logger: player.Logger))
                 {
                     player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", fee, cfg.AccessFeeCoinType, login);
                 }
@@ -876,7 +877,8 @@ public sealed class MarketPlugIn :
                     price,
                     CashShopBalanceReason.MarketPurchase,
                     "HNMO Item Market",
-                    "market-purchase-refund"))
+                    "market-purchase-refund",
+                    logger: player.Logger))
             {
                 player.Logger.LogError("Market: couldn't restore {Amount} {CoinType} directly to {Player}; queued as a pending grant.", price, coinType, player);
             }

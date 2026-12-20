@@ -268,9 +268,9 @@ public sealed class MultiVaultPlugIn :
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogWarning(ex, "Multi-vault: the purchase of {Login} couldn't be saved.", login);
+                player.Logger.LogWarning(ex, "Multi-vault: persistence conflict saving purchase for {Login}.", login);
                 saved = false;
             }
 
@@ -284,7 +284,8 @@ public sealed class MultiVaultPlugIn :
                         cfg.PurchaseExtraVaultCost,
                         CashShopBalanceReason.ExtraVault,
                         "Multi-vault",
-                        "multivault-refund"))
+                        "multivault-refund",
+                        logger: player.Logger))
                 {
                     player.Logger.LogError("Multi-vault: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", cfg.PurchaseExtraVaultCost, cfg.PurchaseCoinType, login);
                 }

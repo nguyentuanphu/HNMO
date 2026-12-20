@@ -34,6 +34,16 @@ public class BuyRequestAction
             return;
         }
 
+        if (ReferenceEquals(player, requestedPlayer)
+            || (player.Account is { } buyerAccount
+                && requestedPlayer.Account is { } sellerAccount
+                && (ReferenceEquals(buyerAccount, sellerAccount)
+                    || (buyerAccount.GetId() != Guid.Empty && buyerAccount.GetId() == sellerAccount.GetId()))))
+        {
+            await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+            return;
+        }
+
         if (player.BackupInventory is not null || requestedPlayer.BackupInventory is not null)
         {
             // A trade or a crafting window of the buyer or the seller is open: a cancel (or a disconnect)
@@ -332,7 +342,17 @@ public class BuyRequestAction
             return false;
         }
 
-        await itemContext.SaveChangesAsync().ConfigureAwait(false);
+        if (!await itemContext.SaveChangesAsync().ConfigureAwait(false))
+        {
+            purchase.Buyer.Logger.LogCritical(
+                "The non-Zen sale ({Kind}, {Amount}) of {Item} from {Seller} to {Buyer} returned false from SaveChangesAsync; manual reconciliation may be required.",
+                purchase.Price.Kind,
+                purchase.Price.Amount,
+                item,
+                purchase.Seller.Name,
+                purchase.Buyer.Name);
+        }
+
         return true;
     }
 
@@ -360,9 +380,12 @@ public class BuyRequestAction
         }
 
         seller.PersistenceContext.Attach(item);
-        seller.TryRemoveMoney(price.Amount);
-        buyer.TryAddMoney(price.Amount);
-        await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        if (price.Kind == ShopPriceKind.Zen)
+        {
+            seller.TryRemoveMoney(price.Amount);
+            buyer.TryAddMoney(price.Amount);
+            await buyer.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
+        }
     }
 
     private async ValueTask ShowPaymentFailedAsync(Player player, Player seller, ShopPrice price, ShopPaymentResult paymentResult)

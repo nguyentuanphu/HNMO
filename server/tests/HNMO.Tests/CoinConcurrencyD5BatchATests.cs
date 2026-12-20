@@ -4,17 +4,23 @@
 
 namespace HNMO.Tests;
 
+using System.Reflection;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Entities;
 using HNMO.GameLogic;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.CashShop;
+using HNMO.GameLogic.PlayerActions.PlayerStore;
 using HNMO.GameLogic.PlayerShopCurrencies;
 using HNMO.GameLogic.PlugIns.Escrow;
 using HNMO.GameLogic.PlugIns.ResetOptions;
+using HNMO.GameLogic.Views.Inventory;
 using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.InMemory;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 /// <summary>
@@ -283,6 +289,401 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(ResetApplier.TryTakeCoins(account, exactPlan), Is.True);
         Assert.That(account.WCoinC, Is.Zero);
     }
+
+    /// <summary>
+    /// H1: verifies <see cref="PlayerContext.TryAdjustAccountCoinsAsync"/> refuses non-zero updates when any
+    /// tracked coin property has uncommitted edits, and <see cref="PlayerContext.SyncTrackedAccountCoins"/>
+    /// never overwrites modified properties (preventing wiped debits / free VIP grants).
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PlayerContextRefusesDirtyCoinEditsAndPreservesModifiedPropertiesAsync()
+    {
+        using var database = new EntityDataContext();
+        using var context = new PlayerContext(database, null!, NullLogger<PlayerContext>.Instance);
+        var accountId = Guid.NewGuid();
+        var account = new HNMO.Persistence.EntityFramework.Model.Account
+        {
+            Id = accountId,
+            WCoinC = 100,
+            WCoinP = 20,
+            GoblinPoints = 5,
+        };
+        database.Add(account);
+        database.Entry(account).State = EntityState.Unchanged;
+
+        // Simulate uncommitted VIP debit on WCoinC.
+        account.WCoinC = 50;
+        database.ChangeTracker.DetectChanges();
+
+        Assert.That(context.HasModifiedAccountCoins(accountId), Is.True);
+        Assert.That(await context.TryAdjustAccountCoinsAsync(accountId, 0, 0, 10).ConfigureAwait(false), Is.Null);
+        Assert.That(account.WCoinC, Is.EqualTo(50));
+        Assert.That(database.Entry(account).Property(a => a.WCoinC).IsModified, Is.True);
+
+        // Defense-in-depth: SyncTrackedAccountCoins must skip modified WCoinC while syncing clean properties.
+        context.SyncTrackedAccountCoins(accountId, new CoinBalances(100, 20, 15));
+        var entry = database.Entry(account);
+        Assert.That(entry.Property(a => a.WCoinC).CurrentValue, Is.EqualTo(50));
+        Assert.That(entry.Property(a => a.WCoinC).OriginalValue, Is.EqualTo(100));
+        Assert.That(entry.Property(a => a.WCoinC).IsModified, Is.True);
+        Assert.That(entry.Property(a => a.GoblinPoints).CurrentValue, Is.EqualTo(15));
+        Assert.That(entry.Property(a => a.GoblinPoints).OriginalValue, Is.EqualTo(15));
+        Assert.That(entry.Property(a => a.GoblinPoints).IsModified, Is.False);
+    }
+
+    /// <summary>
+    /// M1: verifies <see cref="PlayerContext.TryAdjustAccountCoinsAsync"/> and
+    /// <see cref="PlayerInMemoryContext.TryAdjustAccountCoinsAsync"/> return <c>null</c> when saves are blocked.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task TryAdjustAccountCoinsAsyncRefusesWhenSavesBlockedAsync()
+    {
+        using var database = new EntityDataContext();
+        using var efContext = new PlayerContext(database, null!, NullLogger<PlayerContext>.Instance);
+        efContext.BlockSaves();
+        Assert.That(await efContext.TryAdjustAccountCoinsAsync(Guid.NewGuid(), 0, 0, 10).ConfigureAwait(false), Is.Null);
+
+        var provider = new InMemoryPersistenceContextProvider();
+        var accountId = await CreateStoredAccountAsync(provider, wCoinC: 100, wCoinP: 0, goblinPoints: 0).ConfigureAwait(false);
+        using var memContext = provider.CreateNewPlayerContext(new GameConfiguration());
+        ((ISaveBlockingContext)memContext).BlockSaves();
+        Assert.That(await memContext.TryAdjustAccountCoinsAsync(accountId, 0, 0, 10).ConfigureAwait(false), Is.Null);
+
+        using var verify = provider.CreateNewPlayerContext(new GameConfiguration());
+        Assert.That(await verify.TryAdjustAccountCoinsAsync(accountId, 0, 0, 0).ConfigureAwait(false), Is.EqualTo(new CoinBalances(100, 0, 0)));
+    }
+
+    /// <summary>
+    /// H1 + M1 + M4: verifies <see cref="GoblinPointsForPlayTimePlugIn"/> skips blocked players, defers when
+    /// dirty coin edits exist, skips missing accounts without inserting FK-violating grants, clamps stale
+    /// in-memory balances to persisted headroom, and logs an error if receipt save returns <c>false</c>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task GoblinPointsForPlayTimeHardeningCoversDirtyMissingHeadroomAndReceiptFailureAsync()
+    {
+        // 1. Dirty coin edit defers to pending grant without calling SaveProgressAsync or TryAdjustAccountCoinsAsync.
+        var dirtyPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        dirtyPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        dirtyPlayer.Attributes![Stats.Level] = 10;
+        var dirtyAccount = dirtyPlayer.PersistenceContext.CreateNew<Account>();
+        dirtyAccount.WCoinC = 100;
+        Assert.That(await dirtyPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        var dirtyId = dirtyAccount.GetId();
+        dirtyAccount.WCoinC = 50; // uncommitted debit
+        dirtyPlayer.Account = dirtyAccount;
+        await dirtyPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await dirtyPlayer.GameContext.AddPlayerAsync(dirtyPlayer).ConfigureAwait(false);
+        var adjustCalled = false;
+        var saveCalled = false;
+        SaveOutcomeProxy.Install(
+            dirtyPlayer,
+            hasModifiedCoins: id => id == dirtyId,
+            onAdjust: () => adjustCalled = true,
+            onSave: () =>
+            {
+                saveCalled = true;
+                return null;
+            });
+        var plugIn = new GoblinPointsForPlayTimePlugIn { Configuration = new GoblinPointsForPlayTimeConfiguration { Interval = TimeSpan.Zero, Points = 10 } };
+        await plugIn.ExecuteTaskAsync((GameContext)dirtyPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(adjustCalled, Is.False);
+        Assert.That(saveCalled, Is.False);
+        Assert.That(dirtyAccount.WCoinC, Is.EqualTo(50));
+        var deferredGrants = await dirtyPlayer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(dirtyId).ConfigureAwait(false);
+        Assert.That(deferredGrants.Single().Amount, Is.EqualTo(10));
+
+        // 2. Missing non-empty account ID skips without inserting a FK-violating grant.
+        var missingPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        missingPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        missingPlayer.Attributes![Stats.Level] = 10;
+        var missingId = Guid.NewGuid();
+        missingPlayer.Account = CreateMockAccount(missingId, wCoinC: 0);
+        await missingPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await missingPlayer.GameContext.AddPlayerAsync(missingPlayer).ConfigureAwait(false);
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)missingPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(await missingPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(missingId, 0, 10).ConfigureAwait(false), Is.Empty);
+
+        // 3. Stale in-memory GoblinPoints clamped to DB headroom on overflow fallback.
+        var stalePlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        stalePlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        stalePlayer.Attributes![Stats.Level] = 10;
+        var storedStale = stalePlayer.PersistenceContext.CreateNew<Account>();
+        storedStale.GoblinPoints = int.MaxValue - 2;
+        var staleId = storedStale.GetId();
+        Assert.That(await stalePlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        var staleProxy = CreateMockAccount(staleId, wCoinC: 0);
+        staleProxy.GoblinPoints = 0; // stale local view
+        stalePlayer.Account = staleProxy;
+        await stalePlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await stalePlayer.GameContext.AddPlayerAsync(stalePlayer).ConfigureAwait(false);
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)stalePlayer.GameContext).ConfigureAwait(false);
+        var staleHistory = await stalePlayer.PersistenceContext.GetCashShopCoinHistoryAsync(staleId, 0, 10).ConfigureAwait(false);
+        Assert.That(staleHistory.Single().Amount, Is.EqualTo(2));
+
+        // 4. SavesDisabled skips entirely without adjusting coins.
+        var blockedPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        blockedPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        blockedPlayer.Attributes![Stats.Level] = 10;
+        var blockedAccount = blockedPlayer.PersistenceContext.CreateNew<Account>();
+        blockedAccount.GoblinPoints = 0;
+        var blockedId = blockedAccount.GetId();
+        Assert.That(await blockedPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        blockedPlayer.Account = blockedAccount;
+        await blockedPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await blockedPlayer.GameContext.AddPlayerAsync(blockedPlayer).ConfigureAwait(false);
+        blockedPlayer.DisableSavesForTests();
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)blockedPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(blockedAccount.GoblinPoints, Is.Zero);
+        Assert.That(await blockedPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(blockedId, 0, 10).ConfigureAwait(false), Is.Empty);
+
+        // 5. Receipt SaveProgressAsync returning false after successful atomic credit logs an explicit error.
+        var receiptFailPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        receiptFailPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
+        receiptFailPlayer.Attributes![Stats.Level] = 10;
+        var rfAccount = receiptFailPlayer.PersistenceContext.CreateNew<Account>();
+        rfAccount.GoblinPoints = 0;
+        var rfId = rfAccount.GetId();
+        Assert.That(await receiptFailPlayer.PersistenceContext.SaveChangesAsync().ConfigureAwait(false), Is.True);
+        receiptFailPlayer.Account = rfAccount;
+        await receiptFailPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
+        await receiptFailPlayer.GameContext.AddPlayerAsync(receiptFailPlayer).ConfigureAwait(false);
+        SaveOutcomeProxy.Install(receiptFailPlayer, onSave: () => ValueTask.FromResult(false));
+        var logger = new CapturingLogger();
+        SetLogger(receiptFailPlayer, logger);
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)receiptFailPlayer.GameContext).ConfigureAwait(false);
+        Assert.That(rfAccount.GoblinPoints, Is.EqualTo(10));
+        Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Error && e.Message.Contains("balance receipt", StringComparison.OrdinalIgnoreCase)), Is.True);
+        Assert.That(rfId, Is.Not.EqualTo(Guid.Empty));
+    }
+
+    /// <summary>
+    /// H2: verifies an unknown-outcome exception during personal-store save propagates without restoring buyer
+    /// coins or queueing a refund grant, while <see cref="PersistenceConflictException"/> rolls back cleanly.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PersonalStoreSaveOutcomeDistinguishesUnknownExceptionFromPreCommitConflictAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sellerId = Guid.NewGuid();
+        var buyerId = Guid.NewGuid();
+        seller.Account = CreateMockAccount(sellerId, wCoinC: 5);
+        buyer.Account = CreateMockAccount(buyerId, wCoinC: 100);
+        SaveOutcomeProxy.Install(buyer, onSave: () => ValueTask.FromException<bool>(new InvalidOperationException("connection dropped")));
+
+        var exchange = new AccountCoinShopCurrencyExchange();
+        using var itemContext = gameContext.PersistenceContextProvider.CreateNewTradeContext();
+        var purchase = new ShopPurchase(buyer, seller, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), itemContext);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await exchange.TryPayAsync(purchase).ConfigureAwait(false));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(70), "unknown commit outcome must not restore buyer coins");
+        var pendingRefunds = await buyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(buyerId).ConfigureAwait(false);
+        Assert.That(pendingRefunds, Is.Empty, "unknown commit outcome must not queue a refund grant");
+
+        // Pre-commit PersistenceConflictException rolls back buyer coins and removes both grants.
+        var seller2 = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var seller2Id = Guid.NewGuid();
+        seller2.Account = CreateMockAccount(seller2Id, wCoinC: 5);
+        var buyer2 = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var buyer2Id = Guid.NewGuid();
+        buyer2.Account = CreateMockAccount(buyer2Id, wCoinC: 100);
+        SaveOutcomeProxy.Install(buyer2, onSave: () => ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))));
+        var conflictPurchase = new ShopPurchase(buyer2, seller2, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), itemContext);
+
+        Assert.That(await exchange.TryPayAsync(conflictPurchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
+        Assert.That(buyer2.Account.WCoinC, Is.EqualTo(100));
+        Assert.That(await buyer2.PersistenceContext.GetCashShopCoinHistoryAsync(buyer2Id, 0, 10).ConfigureAwait(false), Is.Empty);
+        Assert.That(await buyer2.PersistenceContext.GetCashShopCoinHistoryAsync(seller2Id, 0, 10).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// M3 + L5: verifies deterministic <c>playerstore:{opId:N}</c> seller grant references prevent duplicate
+    /// payments, self-buy is rejected, and <see cref="AccountCoinShopCurrencyExchange.CheckFunds"/> rejects non-positive prices.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PersonalStoreUsesDeterministicReferenceRejectsSelfBuyAndNonPositivePriceAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sellerId = Guid.NewGuid();
+        var buyerId = Guid.NewGuid();
+        seller.Account = CreateMockAccount(sellerId, wCoinC: 5);
+        buyer.Account = CreateMockAccount(buyerId, wCoinC: 100);
+
+        var exchange = new AccountCoinShopCurrencyExchange();
+        Assert.That(exchange.CheckFunds(buyer, new ShopPrice(0, CoinType: CashShopCoinType.WCoinC)), Is.EqualTo(ShopPaymentResult.Failed));
+        Assert.That(exchange.CheckFunds(buyer, new ShopPrice(-5, CoinType: CashShopCoinType.WCoinC)), Is.EqualTo(ShopPaymentResult.Failed));
+
+        // Self-buy rejected in both exchange and BuyRequestAction.
+        using var itemContext = gameContext.PersistenceContextProvider.CreateNewTradeContext();
+        Assert.That(await exchange.TryPayAsync(new ShopPurchase(buyer, buyer, new ShopPrice(10, CoinType: CashShopCoinType.WCoinC), itemContext)).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
+        var sameAccountClone = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        sameAccountClone.Account = CreateMockAccount(buyerId, wCoinC: 100);
+        Assert.That(await exchange.TryPayAsync(new ShopPurchase(buyer, sameAccountClone, new ShopPrice(10, CoinType: CashShopCoinType.WCoinC), itemContext)).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
+        await new BuyRequestAction().BuyItemAsync(buyer, sameAccountClone, 204).ConfigureAwait(false);
+        Mock.Get(buyer.ViewPlugIns.GetPlugIn<IPlayerShopBuyRequestResultPlugIn>()!).Verify(v => v.ShowResultAsync(sameAccountClone, ItemBuyResult.ItemBlock, null), Times.Once);
+
+        // Deterministic operation ID prevents duplicate seller grants on retry.
+        // Hold seller's lock so the background ApplyPendingCashShopCoinGrantsAsync runs after inspection.
+        var opId = Guid.NewGuid();
+        var purchase = new ShopPurchase(buyer, seller, new ShopPrice(25, CoinType: CashShopCoinType.WCoinC), itemContext) { OperationId = opId };
+        await seller.RunPersistenceExclusiveAsync(async () =>
+        {
+            Assert.That(await exchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Success));
+            Assert.That(await exchange.TryPayAsync(purchase).ConfigureAwait(false), Is.EqualTo(ShopPaymentResult.Failed));
+            Assert.That(buyer.Account.WCoinC, Is.EqualTo(75));
+            var grants = await buyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(sellerId).ConfigureAwait(false);
+            Assert.That(grants, Has.Count.EqualTo(1));
+            Assert.That(grants[0].Reference, Is.EqualTo($"playerstore:{opId:N}"));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// M2: verifies <see cref="CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins"/> logs an explicit error
+    /// when <c>context</c> is <c>null</c> and overflow prevents restoring coins directly.
+    /// </summary>
+    [Test]
+    public void TryRestoreOrQueueCashShopCoinsLogsErrorWhenContextIsNull()
+    {
+        var account = CreateMockAccount(Guid.NewGuid(), wCoinC: int.MaxValue);
+        var logger = new CapturingLogger();
+
+        var restored = CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+            context: null,
+            account,
+            CashShopCoinType.WCoinC,
+            50,
+            CashShopBalanceReason.Escrow,
+            "test",
+            "test-refund",
+            logger: logger);
+
+        Assert.That(restored, Is.False);
+        Assert.That(account.WCoinC, Is.EqualTo(int.MaxValue));
+        Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Error), Is.True);
+    }
+
+    /// <summary>
+    /// L4: verifies <see cref="PlayerInMemoryContext.GetAccountIdByLoginNameAsync"/> fails closed on duplicate
+    /// case-insensitive login names.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task GetAccountIdByLoginNameAsyncFailsClosedOnDuplicateCaseInsensitiveLoginsAsync()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var ctx = provider.CreateNewPlayerContext(new GameConfiguration());
+        var first = ctx.CreateNew<Account>();
+        first.LoginName = "Hero";
+        var second = ctx.CreateNew<Account>();
+        second.LoginName = "hero";
+        Assert.That(await ctx.SaveChangesAsync().ConfigureAwait(false), Is.True);
+
+        Assert.That(await ctx.GetAccountIdByLoginNameAsync("Hero").ConfigureAwait(false), Is.Null);
+        Assert.That(await ctx.GetAccountIdByLoginNameAsync("hero").ConfigureAwait(false), Is.Null);
+    }
+
+    /// <summary>
+    /// L5: verifies <see cref="EscrowContractsPlugIn.RefundAccountCoinsAsync"/> does not delete the debit
+    /// receipt when called with a negative amount.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task EscrowRefundKeepsReceiptWhenAmountIsNegativeAsync()
+    {
+        var player = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
+        var accountId = Guid.NewGuid();
+        player.Account = CreateMockAccount(accountId, wCoinC: 100);
+        Assert.That(EscrowContractsPlugIn.TryDebitAccountCoins(player, CashShopCoinType.WCoinC, 25, out var receipt, "Seller"), Is.True);
+        Assert.That(receipt, Is.Not.Null);
+
+        await EscrowContractsPlugIn.RefundAccountCoinsAsync(player, CashShopCoinType.WCoinC, -5, receipt, "Seller").ConfigureAwait(false);
+
+        Assert.That(player.Account.WCoinC, Is.EqualTo(75));
+        var history = await player.PersistenceContext.GetCashShopCoinHistoryAsync(accountId, 0, 10).ConfigureAwait(false);
+        Assert.That(history.Single().Amount, Is.EqualTo(-25));
+    }
+
+    /// <summary>
+    /// Intercepts player persistence save/coin calls for deterministic fault injection in unit tests.
+    /// </summary>
+    internal class SaveOutcomeProxy : DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private Func<ValueTask<bool>?>? _onSave;
+        private Func<Guid, bool>? _hasModifiedCoins;
+        private Action? _onAdjust;
+
+        public static void Install(
+            Player player,
+            Func<ValueTask<bool>?>? onSave = null,
+            Func<Guid, bool>? hasModifiedCoins = null,
+            Action? onAdjust = null)
+        {
+            var proxy = Create<IPlayerContext, SaveOutcomeProxy>();
+            var handler = (SaveOutcomeProxy)(object)proxy;
+            handler._inner = player.PersistenceContext;
+            handler._onSave = onSave;
+            handler._hasModifiedCoins = hasModifiedCoins;
+            handler._onAdjust = onAdjust;
+            typeof(Player).GetField($"<{nameof(Player.PersistenceContext)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(player, proxy);
+        }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IPlayerContext.HasModifiedAccountCoins) && this._hasModifiedCoins is not null)
+            {
+                return this._hasModifiedCoins((Guid)args![0]!);
+            }
+
+            if (targetMethod.Name == nameof(IPlayerContext.TryAdjustAccountCoinsAsync))
+            {
+                this._onAdjust?.Invoke();
+            }
+
+            if (targetMethod.Name == nameof(IContext.SaveChangesAsync) && this._onSave?.Invoke() is { } result)
+            {
+                return result;
+            }
+
+            try
+            {
+                return targetMethod.Invoke(this._inner, args);
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is { } inner)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(inner);
+                throw;
+            }
+        }
+    }
+
+    private sealed class CapturingLogger : ILogger<Player>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Entries.Add((logLevel, formatter(state, exception)));
+    }
+
+    private static void SetLogger(Player player, ILogger<Player> logger)
+        => typeof(Player).GetField($"<{nameof(Player.Logger)}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(player, logger);
 
     private static Account CreateMockAccount(Guid accountId, int wCoinC = 0)
     {

@@ -9,6 +9,8 @@ using System.Runtime.InteropServices;
 using HNMO.GameLogic.Attributes;
 using HNMO.GameLogic.Offline;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.GiftBox;
+using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 
@@ -107,6 +109,11 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
             var credit = 0;
             var credited = await player.RunPersistenceExclusiveAsync(async () =>
             {
+                if (player.SavesDisabled || player.PersistenceContext is ISaveBlockingContext { SavesBlocked: true })
+                {
+                    return false;
+                }
+
                 credit = (int)Math.Min(points, Math.Max(0L, (long)int.MaxValue - account.GoblinPoints));
                 if (credit <= 0)
                 {
@@ -114,7 +121,11 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                 }
 
                 var accountId = account.GetId();
-                if (SharedAccountStore.Current is null && accountId != Guid.Empty)
+                var hasDirtyCoinEdits = accountId != Guid.Empty
+                    && (player.PersistenceContext.HasModifiedAccountCoins(accountId)
+                        || VipWallet.HasUnconfirmed(player.PersistenceContext)
+                        || GiftBoxCollection.HasUnconfirmed(player.PersistenceContext));
+                if (SharedAccountStore.Current is null && accountId != Guid.Empty && !hasDirtyCoinEdits)
                 {
                     var updated = await player.PersistenceContext
                         .TryAdjustAccountCoinsAsync(accountId, 0, 0, credit)
@@ -123,9 +134,41 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                     {
                         account.GoblinPoints = balances.GoblinPoints;
                         CashShopBalanceReceipt.Record(player.PersistenceContext, account, CashShopCoinType.GoblinPoints, credit, CashShopBalanceReason.PlayTime);
-                        await player.SaveProgressAsync().ConfigureAwait(false);
+                        if (!await player.SaveProgressAsync().ConfigureAwait(false))
+                        {
+                            player.Logger.LogError(
+                                "Play time credited {Credit} Goblin Points to account {AccountId} ({Player}), but saving the balance receipt returned false.",
+                                credit,
+                                accountId,
+                                player);
+                        }
+
                         return true;
                     }
+
+                    // Distinguish cap saturation from a missing or blocked account so we never insert a
+                    // FK-violating grant for a missing account or overflow the persisted balance.
+                    var dbBalances = await player.PersistenceContext
+                        .TryAdjustAccountCoinsAsync(accountId, 0, 0, 0)
+                        .ConfigureAwait(false);
+                    if (dbBalances is not { } current)
+                    {
+                        player.Logger.LogWarning(
+                            "Play time skipped Goblin Points credit for account {AccountId} ({Player}): account is missing, blocked, or out of range.",
+                            accountId,
+                            player);
+                        return false;
+                    }
+
+                    credit = (int)Math.Min(credit, Math.Max(0L, (long)int.MaxValue - current.GoblinPoints));
+                    if (credit <= 0)
+                    {
+                        return false;
+                    }
+
+                    hasDirtyCoinEdits = player.PersistenceContext.HasModifiedAccountCoins(accountId)
+                        || VipWallet.HasUnconfirmed(player.PersistenceContext)
+                        || GiftBoxCollection.HasUnconfirmed(player.PersistenceContext);
                 }
 
                 var grant = CashShopCoinExtensions.CreatePendingCoinGrant(
@@ -136,6 +179,12 @@ public class GoblinPointsForPlayTimePlugIn : IPeriodicTaskPlugIn, ISupportCustom
                     CashShopBalanceReason.PlayTime,
                     GrantedBy,
                     "playtime");
+                if (hasDirtyCoinEdits)
+                {
+                    // Defer persistence while uncommitted coin edits or unconfirmed wallet/gift-box ops exist.
+                    return false;
+                }
+
                 if (!await player.SaveProgressAsync().ConfigureAwait(false))
                 {
                     await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, grant).ConfigureAwait(false);

@@ -118,8 +118,10 @@ public static class CashShopCoinExtensions
         CashShopBalanceReason reason,
         string grantedBy,
         string referencePrefix,
-        string? otherCharacter = null)
+        string? otherCharacter = null,
+        string? exactReference = null)
     {
+        ArgumentNullException.ThrowIfNull(context);
         if (!Enum.IsDefined(coinType) || !Enum.IsDefined(reason) || amount <= 0)
         {
             throw new ArgumentException("Invalid pending coin grant currency, reason, or amount.");
@@ -132,7 +134,7 @@ public static class CashShopCoinExtensions
         grant.CreatedAt = DateTime.UtcNow;
         grant.AppliedAt = null;
         grant.GrantedBy = grantedBy;
-        grant.Reference = $"{referencePrefix}:{Guid.NewGuid():N}";
+        grant.Reference = string.IsNullOrWhiteSpace(exactReference) ? $"{referencePrefix}:{Guid.NewGuid():N}" : exactReference;
         grant.Reason = CashShopBalanceReceipt.Describe(reason, otherCharacter);
         return grant;
     }
@@ -149,7 +151,9 @@ public static class CashShopCoinExtensions
         CashShopBalanceReason reason,
         string grantedBy,
         string referencePrefix,
-        string? otherCharacter = null)
+        string? otherCharacter = null,
+        ILogger? logger = null,
+        string? exactReference = null)
     {
         if (amount <= 0)
         {
@@ -161,11 +165,18 @@ public static class CashShopCoinExtensions
             return true;
         }
 
-        if (context is not null)
+        if (context is null)
         {
-            CreatePendingCoinGrant(context, account.GetId(), coinType, amount, reason, grantedBy, referencePrefix, otherCharacter);
+            logger?.LogError(
+                "Could not restore {Amount} {CoinType} to account {AccountId} without exceeding int.MaxValue, and no persistence context was provided to queue a pending refund grant ({ReferencePrefix}).",
+                amount,
+                coinType,
+                account.GetId(),
+                referencePrefix);
+            return false;
         }
 
+        CreatePendingCoinGrant(context, account.GetId(), coinType, amount, reason, grantedBy, referencePrefix, otherCharacter, exactReference);
         return false;
     }
 

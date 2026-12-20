@@ -218,7 +218,8 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
                         kind.UnlockPrice,
                         CashShopBalanceReason.StackUnlock,
                         "Item stacks",
-                        "itemstack-refund"))
+                        "itemstack-refund",
+                        logger: player.Logger))
                 {
                     player.Logger.LogError("Item stacks: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", kind.UnlockPrice, cfg.UnlockCoinType, login);
                 }

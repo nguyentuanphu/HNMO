@@ -751,15 +751,15 @@ public sealed class VipWallet(VipConfiguration configuration, VipStateStore stor
         tracked.Remove(operationId);
         if (proof.Intent.Plan.Price > 0 && !account.TryAddCashShopCoins(proof.Intent.Plan.CoinType, proof.Intent.Plan.Price))
         {
-            var overflowGrant = context.CreateNew<CashShopCoinGrant>();
-            overflowGrant.AccountId = account.GetId();
-            overflowGrant.CoinType = proof.Intent.Plan.CoinType;
-            overflowGrant.Amount = proof.Intent.Plan.Price;
-            overflowGrant.CreatedAt = DateTime.UtcNow;
-            overflowGrant.AppliedAt = null;
-            overflowGrant.GrantedBy = "VIP wallet";
-            overflowGrant.Reference = $"vip-refund:{operationId:N}";
-            overflowGrant.Reason = $"VIP refund ({operationId:N})";
+            CashShopCoinExtensions.CreatePendingCoinGrant(
+                context,
+                account.GetId(),
+                proof.Intent.Plan.CoinType,
+                proof.Intent.Plan.Price,
+                CashShopBalanceReason.VipRefund,
+                "VIP wallet",
+                "vip-refund",
+                exactReference: $"vip-refund:{operationId:N}");
         }
 
         var createdIds = proof.GrantIds.ToHashSet();

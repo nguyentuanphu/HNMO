@@ -667,8 +667,15 @@ public sealed class EscrowContractsPlugIn :
         Player player,
         CashShopCoinType coinType,
         int amount,
-        CashShopCoinGrant? receipt)
+        CashShopCoinGrant? receipt,
+        string? otherCharacter = null)
     {
+        if (amount < 0)
+        {
+            player.Logger.LogWarning("Escrow: refused negative coin refund {Amount} {CoinType} for {Player}.", amount, coinType, player);
+            return;
+        }
+
         if (player.Account is { } account && amount > 0)
         {
             if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
@@ -678,7 +685,9 @@ public sealed class EscrowContractsPlugIn :
                     amount,
                     CashShopBalanceReason.Escrow,
                     GrantedBy,
-                    "escrow-refund"))
+                    "escrow-refund",
+                    otherCharacter,
+                    player.Logger))
             {
                 player.Logger.LogError(
                     "Escrow: could not restore {Amount} {CoinType} directly to {Player} without exceeding int.MaxValue; queued as a pending coin grant.",
@@ -1129,7 +1138,7 @@ public sealed class EscrowContractsPlugIn :
                     await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
                 }
 
-                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt).ConfigureAwait(false);
+                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt, string.IsNullOrWhiteSpace(targetBuyer) ? charName : targetBuyer).ConfigureAwait(false);
                 sellerCoinReceipt = null;
                 await this.SendStateAsync(player, true, "The items couldn't be placed in escrow; they stay in your bag.", "Không thể ký gửi vật phẩm; chúng vẫn ở trong túi đồ.", true).ConfigureAwait(false);
                 return;
@@ -1151,7 +1160,7 @@ public sealed class EscrowContractsPlugIn :
                     await HeldItems.ReleaseAsync(player, back).ConfigureAwait(false);
                 }
 
-                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt).ConfigureAwait(false);
+                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt, string.IsNullOrWhiteSpace(targetBuyer) ? charName : targetBuyer).ConfigureAwait(false);
                 sellerCoinReceipt = null;
                 await this.SendStateAsync(player, true, "Insufficient Zen in inventory.", "Không đủ Zen trong túi đồ.", true).ConfigureAwait(false);
                 return;
@@ -1184,7 +1193,7 @@ public sealed class EscrowContractsPlugIn :
                     await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
                 }
 
-                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt).ConfigureAwait(false);
+                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt, string.IsNullOrWhiteSpace(targetBuyer) ? charName : targetBuyer).ConfigureAwait(false);
                 sellerCoinReceipt = null;
                 if (jewelStatus == AssetCommitStatus.Refused)
                 {
@@ -1261,7 +1270,7 @@ public sealed class EscrowContractsPlugIn :
                 await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
             }
 
-            await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt).ConfigureAwait(false);
+            await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt, string.IsNullOrWhiteSpace(targetBuyer) ? charName : targetBuyer).ConfigureAwait(false);
             sellerCoinReceipt = null;
             await RefundJewelsToBankAsync(player, $"create-rollback:{opScope}", jewelsList).ConfigureAwait(false);
 
@@ -1277,9 +1286,9 @@ public sealed class EscrowContractsPlugIn :
         {
             saved = await player.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (PersistenceConflictException ex)
         {
-            player.Logger.LogWarning(ex, "Escrow: the seller {Login} couldn't be saved after creating {ContractId}.", login, created.ContractId);
+            player.Logger.LogWarning(ex, "Escrow: persistence conflict saving seller {Login} after creating {ContractId}.", login, created.ContractId);
             saved = false;
         }
 
@@ -1300,7 +1309,7 @@ public sealed class EscrowContractsPlugIn :
                     await player.InvokeViewPlugInAsync<IUpdateMoneyPlugIn>(p => p.UpdateMoneyAsync()).ConfigureAwait(false);
                 }
 
-                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt).ConfigureAwait(false);
+                await RefundAccountCoinsAsync(player, coinType, sellerCoinDebit, sellerCoinReceipt, string.IsNullOrWhiteSpace(targetBuyer) ? charName : targetBuyer).ConfigureAwait(false);
                 sellerCoinReceipt = null;
                 await RefundJewelsToBankAsync(player, $"create-rollback:{opScope}", jewelsList).ConfigureAwait(false);
                 await this.SendStateAsync(player, true, "The escrow couldn't be saved; nothing was placed in escrow. Please try again.", "Không lưu được hợp đồng ký gửi; chưa có gì được ký gửi. Vui lòng thử lại.", true).ConfigureAwait(false);
@@ -1396,21 +1405,23 @@ public sealed class EscrowContractsPlugIn :
 
         if (reserved.BuyerTotalDebit > 0)
         {
-            var saved = false;
+            bool saved;
             try
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogWarning(ex, "Escrow: saving buyer coin debit failed for Direct VND reservation {ContractId}.", reserved.ContractId);
+                player.Logger.LogWarning(ex, "Escrow: persistence conflict saving buyer coin debit for Direct VND reservation {ContractId}.", reserved.ContractId);
+                saved = false;
             }
 
             if (!saved)
             {
-                if (direct.ReleaseReservationOnSaveFailure(reserved.ContractId, login))
+                if (direct.ReleaseReservationOnSaveFailure(reserved.ContractId, login)
+                    && reserved.BuyerTotalDebit <= int.MaxValue)
                 {
-                    await RefundAccountCoinsAsync(player, coinType, (int)Math.Min(int.MaxValue, reserved.BuyerTotalDebit), buyerFeeReceipt).ConfigureAwait(false);
+                    await RefundAccountCoinsAsync(player, coinType, (int)reserved.BuyerTotalDebit, buyerFeeReceipt, contractId).ConfigureAwait(false);
                 }
 
                 await this.SendStateAsync(player, true, "Could not save your coin balance; reservation cancelled.", "Không lưu được số dư xu; đã hủy giữ hợp đồng.", true).ConfigureAwait(false);
@@ -1921,7 +1932,8 @@ public sealed class EscrowContractsPlugIn :
                     contractId,
                     confirmHighValue,
                     now,
-                    c => TryDebitAccountCoins(player, coinType, (int)Math.Min(int.MaxValue, c.BuyerTotalDebit), out _, c.SellerCharacter),
+                    c => c.BuyerTotalDebit is >= 0 and <= int.MaxValue
+                        && TryDebitAccountCoins(player, coinType, (int)c.BuyerTotalDebit, out _, c.SellerCharacter),
                     attemptScope);
             }
         }

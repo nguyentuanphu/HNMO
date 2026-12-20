@@ -5,10 +5,12 @@
 namespace HNMO.Persistence.EntityFramework;
 
 using System.Data;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using HNMO.Persistence.EntityFramework.Model;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 
@@ -17,6 +19,8 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
 {
+    private readonly ILogger _logger;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerContext" /> class.
     /// </summary>
@@ -26,6 +30,7 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
     public PlayerContext(DbContext context, IContextAwareRepositoryProvider repositoryProvider, ILogger<PlayerContext> logger)
         : base(context, repositoryProvider, null, logger)
     {
+        this._logger = logger;
     }
 
     /// <inheritdoc/>
@@ -639,9 +644,16 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
             var matches = await this.Context.Set<Account>()
                 .Where(account => account.LoginName.ToLower() == lowered)
                 .Select(account => new { account.Id, account.LoginName })
+                .Take(2)
                 .ToListAsync(cancellationToken)
                 .ConfigureAwait(false);
-            return (matches.FirstOrDefault(a => a.LoginName == loginName) ?? matches.FirstOrDefault())?.Id;
+            if (matches.Count > 1)
+            {
+                this._logger.LogWarning("Refused ambiguous case-insensitive login lookup: multiple accounts matched.");
+                return null;
+            }
+
+            return matches.Count == 1 ? matches[0].Id : null;
         }
     }
 
@@ -906,6 +918,18 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         """;
 
     /// <inheritdoc />
+    public bool HasModifiedAccountCoins(Guid accountId)
+    {
+        if (accountId == Guid.Empty)
+        {
+            return false;
+        }
+
+        var entry = this.FindTrackedAccountEntry(accountId);
+        return entry is not null && HasModifiedAccountCoins(entry);
+    }
+
+    /// <inheritdoc />
     public async ValueTask<CoinBalances?> TryAdjustAccountCoinsAsync(
         Guid accountId,
         int deltaC,
@@ -919,12 +943,25 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         }
 
         using var l = await this.LockAsync(cancellationToken).ConfigureAwait(false);
+        if (this.SavesBlocked)
+        {
+            this._logger.LogWarning("Refused TryAdjustAccountCoinsAsync for account {AccountId}: context saves are blocked.", accountId);
+            return null;
+        }
+
         var isNoOp = deltaC == 0 && deltaP == 0 && deltaG == 0;
+        if (!isNoOp && this.FindTrackedAccountEntry(accountId) is { } trackedEntry && HasModifiedAccountCoins(trackedEntry))
+        {
+            this._logger.LogWarning("Refused TryAdjustAccountCoinsAsync for account {AccountId}: tracked entity has uncommitted coin modifications.", accountId);
+            return null;
+        }
+
         var connection = this.Context.Database.GetDbConnection();
-        var opened = connection.State != ConnectionState.Open;
-        if (opened)
+        var opened = false;
+        if (connection.State != ConnectionState.Open)
         {
             await this.Context.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            opened = true;
         }
 
         try
@@ -979,10 +1016,18 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
         command.Parameters.Add(parameter);
     }
 
-    private void SyncTrackedAccountCoins(Guid accountId, CoinBalances balances)
-    {
-        var entry = this.Context.ChangeTracker.Entries<Account>()
+    private static bool HasModifiedAccountCoins(EntityEntry<Account> entry)
+        => entry.Property(a => a.WCoinC).IsModified
+           || entry.Property(a => a.WCoinP).IsModified
+           || entry.Property(a => a.GoblinPoints).IsModified;
+
+    private EntityEntry<Account>? FindTrackedAccountEntry(Guid accountId)
+        => this.Context.ChangeTracker.Entries<Account>()
             .FirstOrDefault(e => e.Entity.Id == accountId && e.State is not EntityState.Detached and not EntityState.Added and not EntityState.Deleted);
+
+    internal void SyncTrackedAccountCoins(Guid accountId, CoinBalances balances)
+    {
+        var entry = this.FindTrackedAccountEntry(accountId);
         if (entry is null)
         {
             return;
@@ -990,20 +1035,27 @@ internal class PlayerContext : CachingEntityFrameworkContext, IPlayerContext
 
         // Keep both current and original values aligned with the committed DB row so a later unrelated
         // SaveChangesAsync() does not overwrite concurrent coin changes back to stale values.
-        var cProp = entry.Property(a => a.WCoinC);
-        cProp.CurrentValue = balances.WCoinC;
-        cProp.OriginalValue = balances.WCoinC;
-        cProp.IsModified = false;
+        // Never overwrite a property carrying uncommitted edits (defense-in-depth).
+        this.SyncCoinProperty(accountId, entry.Property(a => a.WCoinC), balances.WCoinC);
+        this.SyncCoinProperty(accountId, entry.Property(a => a.WCoinP), balances.WCoinP);
+        this.SyncCoinProperty(accountId, entry.Property(a => a.GoblinPoints), balances.GoblinPoints);
+    }
 
-        var pProp = entry.Property(a => a.WCoinP);
-        pProp.CurrentValue = balances.WCoinP;
-        pProp.OriginalValue = balances.WCoinP;
-        pProp.IsModified = false;
+    private void SyncCoinProperty(Guid accountId, PropertyEntry<Account, int> property, int committedValue)
+    {
+        Debug.Assert(!property.IsModified, $"Refusing to overwrite modified coin property {property.Metadata.Name}.");
+        if (property.IsModified)
+        {
+            this._logger.LogWarning(
+                "Skipped syncing coin property {PropertyName} for account {AccountId}: uncommitted local modification detected.",
+                property.Metadata.Name,
+                accountId);
+            return;
+        }
 
-        var gProp = entry.Property(a => a.GoblinPoints);
-        gProp.CurrentValue = balances.GoblinPoints;
-        gProp.OriginalValue = balances.GoblinPoints;
-        gProp.IsModified = false;
+        property.CurrentValue = committedValue;
+        property.OriginalValue = committedValue;
+        property.IsModified = false;
     }
 
     /// <inheritdoc />

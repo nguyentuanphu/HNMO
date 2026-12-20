@@ -4,7 +4,6 @@
 
 namespace HNMO.Persistence.InMemory;
 
-using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,9 +15,11 @@ using Nito.AsyncEx;
 /// </summary>
 public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
 {
-    // All contexts of one in-memory database share this lock.
+    private const int AccountCoinLockStripeCount = 64;
+
+    // All contexts of one in-memory database share this lock / fixed-size lock stripe table.
     private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock> LinkLocks = new();
-    private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, ConcurrentDictionary<Guid, AsyncLock>> AccountCoinLocks = new();
+    private static readonly ConditionalWeakTable<InMemoryRepositoryProvider, AsyncLock[]> AccountCoinLocks = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PlayerInMemoryContext"/> class.
@@ -432,8 +433,9 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .GetAllAsync(cancellationToken)
             .ConfigureAwait(false))
             .Where(account => string.Equals(account.LoginName, loginName, StringComparison.OrdinalIgnoreCase))
+            .Take(2)
             .ToList();
-        return (accounts.FirstOrDefault(account => account.LoginName == loginName) ?? accounts.FirstOrDefault())?.Id;
+        return accounts.Count == 1 ? accounts[0].Id : null;
     }
 
     /// <inheritdoc />
@@ -670,14 +672,19 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
         int deltaG,
         CancellationToken cancellationToken = default)
     {
-        if (accountId == Guid.Empty)
+        if (accountId == Guid.Empty || this.SavesBlocked)
         {
             return null;
         }
 
-        var locks = AccountCoinLocks.GetValue(this.Provider, static _ => new ConcurrentDictionary<Guid, AsyncLock>());
-        var gate = locks.GetOrAdd(accountId, static _ => new AsyncLock());
+        var stripes = AccountCoinLocks.GetValue(this.Provider, CreateCoinLockStripes);
+        var gate = stripes[(uint)accountId.GetHashCode() % AccountCoinLockStripeCount];
         using var l = await gate.LockAsync(cancellationToken).ConfigureAwait(false);
+        if (this.SavesBlocked)
+        {
+            return null;
+        }
+
         var account = await this.Provider.GetRepository<Account>().GetByIdAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (account is null)
         {
@@ -712,6 +719,17 @@ public class PlayerInMemoryContext : InMemoryContext, IPlayerContext
             .GetAllAsync(cancellationToken)
             .ConfigureAwait(false);
         return abuses.FirstOrDefault(abuse => abuse.KillerId == killerId && abuse.VictimId == victimId);
+    }
+
+    private static AsyncLock[] CreateCoinLockStripes(InMemoryRepositoryProvider _)
+    {
+        var stripes = new AsyncLock[AccountCoinLockStripeCount];
+        for (var i = 0; i < stripes.Length; i++)
+        {
+            stripes[i] = new AsyncLock();
+        }
+
+        return stripes;
     }
 
     private static float GetValue(DataModel.Entities.Character character, Guid attributeId)

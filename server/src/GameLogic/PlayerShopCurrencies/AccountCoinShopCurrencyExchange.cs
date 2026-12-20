@@ -25,7 +25,7 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
     /// <inheritdoc />
     public ShopPaymentResult CheckFunds(Player buyer, ShopPrice price)
     {
-        if (price.CoinType is not { } coinType || buyer.Account is not { } account)
+        if (price.CoinType is not { } coinType || price.Amount <= 0 || buyer.Account is not { } account)
         {
             return ShopPaymentResult.Failed;
         }
@@ -38,9 +38,20 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
     {
         if (purchase.Price.CoinType is not { } coinType
             || purchase.Price.Amount <= 0
+            || purchase.OperationId == Guid.Empty
             || purchase.Buyer.Account is not { } buyerAccount
-            || purchase.Seller.Account is not { } sellerAccount)
+            || purchase.Seller.Account is not { } sellerAccount
+            || ReferenceEquals(purchase.Buyer, purchase.Seller)
+            || ReferenceEquals(buyerAccount, sellerAccount)
+            || (buyerAccount.GetId() != Guid.Empty && buyerAccount.GetId() == sellerAccount.GetId()))
         {
+            return ShopPaymentResult.Failed;
+        }
+
+        var sellerRef = $"playerstore:{purchase.OperationId:N}";
+        if (await purchase.Buyer.PersistenceContext.GetCashShopCoinGrantByReferenceAsync(sellerRef).ConfigureAwait(false) is not null)
+        {
+            purchase.Buyer.Logger.LogWarning("Refused duplicate player store coin payment {Reference} from {buyer} to {seller}.", sellerRef, purchase.Buyer, purchase.Seller);
             return ShopPaymentResult.Failed;
         }
 
@@ -72,15 +83,16 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
             CashShopBalanceReason.PlayerStoreSale,
             GrantedBy,
             "playerstore",
-            purchase.Buyer.SelectedCharacter?.Name);
+            purchase.Buyer.SelectedCharacter?.Name,
+            sellerRef);
         bool saved;
         try
         {
             saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (PersistenceConflictException ex)
         {
-            purchase.Buyer.Logger.LogError(ex, "Couldn't save the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
+            purchase.Buyer.Logger.LogWarning(ex, "Persistence conflict saving the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
             saved = false;
         }
 
@@ -94,7 +106,9 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
                     CashShopBalanceReason.PlayerStorePurchase,
                     GrantedBy,
                     "playerstore-refund",
-                    purchase.Seller.SelectedCharacter?.Name))
+                    purchase.Seller.SelectedCharacter?.Name,
+                    purchase.Buyer.Logger,
+                    $"playerstore-refund:{purchase.OperationId:N}"))
             {
                 purchase.Buyer.Logger.LogError("Couldn't restore {price} {coinType} directly to {buyer} after a failed personal store save; queued as a pending grant.", purchase.Price.Amount, coinType, purchase.Buyer);
             }
