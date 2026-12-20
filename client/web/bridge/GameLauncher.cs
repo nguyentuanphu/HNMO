@@ -45,6 +45,8 @@ internal sealed class LauncherOptions
 
     public bool NoBrowser { get; set; }
 
+    public bool HeadlessNoBrowser { get; set; }
+
     public string? SettingsFilePath { get; set; }
 
     public int WebPort { get; set; } = 8080;
@@ -2862,13 +2864,28 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal Func<string?, ILogger?, bool> OpenBrowserForTest { get; set; } = OpenBrowser;
 
-    internal bool ShouldOpenBrowserOnStart => !options.NoBrowser && !string.IsNullOrEmpty(options.OpenBrowserUrl);
-
-    internal static bool ShouldSuppressBrowser(string[] args, string? noBrowserEnv)
+    internal bool ShouldOpenBrowserOnStart
     {
-        if (args.Any(arg =>
-            string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(arg, "--no-browser", StringComparison.OrdinalIgnoreCase)))
+        get
+        {
+            if (options.HeadlessNoBrowser)
+            {
+                return false;
+            }
+
+            if (options.NoBrowser)
+            {
+                // Tray passes --no-browser: still open the first-run account page once until host-account-ready.json exists.
+                return !this.HasHostAccountReady();
+            }
+
+            return !string.IsNullOrEmpty(options.OpenBrowserUrl);
+        }
+    }
+
+    internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
+    {
+        if (args.Any(arg => string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
@@ -4287,9 +4304,25 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     internal async Task<bool> OpenReadyBrowserIfNeededAsync(bool openControlOnFailure, bool firstRun, string? target)
-        => !openControlOnFailure
-            || await this.EarlyOpenSucceededAsync().ConfigureAwait(false)
-            || (this.ShouldOpenBrowserOnStart && this.OpenBrowserForTest(firstRun ? this.WithHostSecret(target) : target, logger));
+    {
+        if (!openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (!this.ShouldOpenBrowserOnStart)
+        {
+            return false;
+        }
+
+        var trayFirstRunControl = options.NoBrowser && !this.HasHostAccountReady();
+        var url = trayFirstRunControl
+            ? this.WithHostSecret($"http://localhost:{options.WebPort}/control")
+            : firstRun
+                ? this.WithHostSecret(target)
+                : target;
+        return this.OpenBrowserForTest(url, logger);
+    }
 
     /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
     internal static IReadOnlyList<string> ReadyLines(bool firstRun, string controlUrl, string? playUrl, string adminUrl, bool browserOpened)
