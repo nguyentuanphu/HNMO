@@ -333,6 +333,109 @@ public class I301Al4LauncherSplitTests
         });
     }
 
+    /// <summary>
+    /// Verifies AN-6 <see cref="GameLauncher.BuildLaunchProcessPlan"/> schedules the <c>Shared</c> host first
+    /// followed by all four split realms (<c>s6</c> at <c>+4</c>/<c>hnmo_s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).
+    /// </summary>
+    [Test]
+    public void BuildLaunchProcessPlan_FullSplitProducesSharedHostPlusFourRealmsWithExactPortsAndDbs()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-al4-plan-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var options = new LauncherOptions
+            {
+                AdminUrl = "http://127.0.0.1:8095",
+                ConnectServerPort = 44406,
+                HostSetupToken = "al4-plan-token",
+                StandaloneSharedHostMode = true,
+            };
+            var launcher = new GameLauncher(options, tempDir, new StubLifetime(), NullLogger<GameLauncher>.Instance);
+            var plan = launcher.BuildLaunchProcessPlan(new HostSettings
+            {
+                StandaloneSharedHostMode = true,
+                AdminPort = 8095,
+                ConnectServerPort = 44406,
+                DatabaseName = "hnmo",
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
+            });
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(plan.StartsSharedHostFirst, Is.True);
+                Assert.That(plan.SharedHostAdminUrl, Is.EqualTo("http://127.0.0.1:8095"));
+                Assert.That(plan.SharedHostConnectPort, Is.EqualTo(44406));
+                Assert.That(plan.SharedHostEnvironment!["HNMO_HOST_MODE"], Is.EqualTo("shared"));
+                Assert.That(plan.SharedHostEnvironment["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo"));
+
+                Assert.That(plan.Realms.Select(r => r.Season), Is.EqualTo(new[]
+                {
+                    HnmoSeasonInstance.SeasonSix,
+                    HnmoSeasonInstance.SeasonNine,
+                    HnmoSeasonInstance.Arena,
+                    HnmoSeasonInstance.Classic,
+                }));
+
+                Assert.That(plan.Realms[0].AdminUrl, Is.EqualTo("http://127.0.0.1:8099"));
+                Assert.That(plan.Realms[0].ConnectPort, Is.EqualTo(44406));
+                Assert.That(plan.Realms[0].DatabaseName, Is.EqualTo("hnmo_s6"));
+                Assert.That(plan.Realms[0].Environment["HNMO_SPLIT_S6_DB"], Is.EqualTo("1"));
+
+                Assert.That(plan.Realms[1].AdminUrl, Is.EqualTo("http://127.0.0.1:8096"));
+                Assert.That(plan.Realms[1].ConnectPort, Is.EqualTo(44506));
+                Assert.That(plan.Realms[1].DatabaseName, Is.EqualTo("hnmo_s9"));
+
+                Assert.That(plan.Realms[2].AdminUrl, Is.EqualTo("http://127.0.0.1:8097"));
+                Assert.That(plan.Realms[2].ConnectPort, Is.EqualTo(44606));
+                Assert.That(plan.Realms[2].DatabaseName, Is.EqualTo("hnmo_arena"));
+
+                Assert.That(plan.Realms[3].AdminUrl, Is.EqualTo("http://127.0.0.1:8098"));
+                Assert.That(plan.Realms[3].ConnectPort, Is.EqualTo(44706));
+                Assert.That(plan.Realms[3].DatabaseName, Is.EqualTo("hnmo_classic"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Verifies AN-6 <see cref="GameLauncher.ShouldPassInitWorld"/> and <see cref="GameLauncher.ResolveServerInvocation"/>
+    /// pass <c>--init-world</c> only on newly created realm DBs (suppressing it for split <c>s6</c> when migrating legacy data).
+    /// </summary>
+    [Test]
+    public void ShouldPassInitWorldAndInvocation_EnforceSplitSeasonSixLegacyWorldPolicy()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-al4-inv-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var (_, noInitArgs, _) = GameLauncher.ResolveServerInvocation(tempDir, "HNMO.Startup", null, initWorld: false);
+            var (_, initArgs, _) = GameLauncher.ResolveServerInvocation(tempDir, "HNMO.Startup", null, initWorld: true);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(GameLauncher.ShouldPassInitWorld("s6", databaseCreated: true, standaloneSharedHost: true, sourceHasLegacyWorld: false), Is.True);
+                Assert.That(GameLauncher.ShouldPassInitWorld("s6", databaseCreated: true, standaloneSharedHost: true, sourceHasLegacyWorld: true), Is.False);
+                Assert.That(GameLauncher.ShouldPassInitWorld("s6", databaseCreated: false, standaloneSharedHost: true, sourceHasLegacyWorld: false), Is.False);
+                Assert.That(GameLauncher.ShouldPassInitWorld("s9", databaseCreated: true, standaloneSharedHost: true, sourceHasLegacyWorld: true), Is.True);
+                Assert.That(GameLauncher.ShouldPassInitWorld("arena", databaseCreated: true, standaloneSharedHost: true, sourceHasLegacyWorld: false), Is.True);
+                Assert.That(GameLauncher.ShouldPassInitWorld("classic", databaseCreated: true, standaloneSharedHost: true, sourceHasLegacyWorld: false), Is.True);
+                Assert.That(noInitArgs, Does.Not.Contain("--init-world"));
+                Assert.That(initArgs, Does.Contain("--init-world"));
+            });
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static DefaultHttpContext CreateHttpContext(string path, string query = "")
     {
         var context = new DefaultHttpContext();
@@ -379,5 +482,18 @@ public class I301Al4LauncherSplitTests
             {
                 Content = new StringContent("""{"adminPath":"adminpanel"}""", Encoding.UTF8, "application/json"),
             });
+    }
+
+    private sealed class StubLifetime : Microsoft.Extensions.Hosting.IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication()
+        {
+        }
     }
 }

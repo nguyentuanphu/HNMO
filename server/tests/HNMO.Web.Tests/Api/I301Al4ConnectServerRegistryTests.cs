@@ -7,9 +7,12 @@ namespace HNMO.Web.Tests.Api;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.PlugIns;
@@ -26,13 +29,23 @@ using HNMO.GameLogic.PlugIns.TopUpMilestones;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.API;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Tests.AdminAuth;
+using HNMO.Web.Tests.Mcp;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 
 /// <summary>
@@ -360,6 +373,202 @@ public class I301Al4ConnectServerRegistryTests
         {
             Assert.That(SharedPersistenceResolver.IsSeparateProvider(persistence, sameDb.Object), Is.False);
             Assert.That(SharedPersistenceResolver.IsSeparateProvider(persistence, separateDb.Object), Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Verifies AN-6 <see cref="InternalConnectServerController"/> collision-free registration across
+    /// <c>s6</c>, <c>s9</c>, <c>arena</c>, and <c>classic</c> when every realm reports the same <c>ServerId = 0</c>
+    /// with distinct <c>(Realm, ClientKey)</c> scopes through <c>ConnectServerObserverAdapter</c>.
+    /// </summary>
+    [Test]
+    public void InternalConnectServerController_FourRealmsSharingServerIdZeroAllocateDistinctSlots()
+    {
+        var registered = new ConcurrentDictionary<ushort, (ServerInfo Info, IPEndPoint EndPoint)>();
+        var connectServer = new Mock<IConnectServer>();
+        connectServer.Setup(cs => cs.RegisterGameServer(It.IsAny<ServerInfo>(), It.IsAny<IPEndPoint>()))
+            .Callback((ServerInfo info, IPEndPoint ep) => registered[info.Id] = (info, ep));
+        connectServer.Setup(cs => cs.CurrentConnectionsChanged(It.IsAny<ushort>(), It.IsAny<int>()))
+            .Callback((ushort id, int count) =>
+            {
+                if (registered.TryGetValue(id, out var existing))
+                {
+                    existing.Info.CurrentConnections = count;
+                }
+            });
+        connectServer.Setup(cs => cs.UnregisterGameServer(It.IsAny<ushort>()))
+            .Callback((ushort id) => registered.TryRemove(id, out _));
+
+        var controller = CreateAdapterController(connectServer.Object, IPAddress.Loopback, ValidToken);
+        var realms = new (string Realm, string ClientKey, int Port)[]
+        {
+            ("s6", "s6.e3", 55901),
+            ("s9", "s106.e3", 56001),
+            ("arena", "s106.e3", 56101),
+            ("classic", "s0.e97", 56201),
+        };
+
+        var effectiveIds = new List<ushort>();
+        foreach (var (realm, clientKey, port) in realms)
+        {
+            var result = controller.Register(new ConnectServerRegisterRequest(
+                0,
+                $"Realm {realm}",
+                1,
+                100,
+                "203.0.113.10",
+                port,
+                realm,
+                clientKey)) as OkObjectResult;
+            Assert.That(result, Is.Not.Null);
+            var response = (ConnectServerRegisterResponse)result!.Value!;
+            effectiveIds.Add(response.ServerId);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(effectiveIds.Distinct().Count(), Is.EqualTo(4), "Each (Realm, ClientKey, ServerId) tuple must get its own slot.");
+            Assert.That(registered, Has.Count.EqualTo(4));
+        });
+
+        AssertStatusCode(controller.Heartbeat(new ConnectServerHeartbeatRequest(0, 17, 150, "classic", "s0.e97")), StatusCodes.Status200OK);
+        Assert.That(registered[effectiveIds[3]].Info.CurrentConnections, Is.EqualTo(17));
+        Assert.That(registered[effectiveIds[0]].Info.CurrentConnections, Is.EqualTo(1));
+
+        AssertStatusCode(controller.Unregister(new ConnectServerUnregisterRequest(0, "arena", "s106.e3")), StatusCodes.Status200OK);
+        Assert.Multiple(() =>
+        {
+            Assert.That(registered, Has.Count.EqualTo(3));
+            Assert.That(registered.ContainsKey(effectiveIds[2]), Is.False);
+            Assert.That(registered.ContainsKey(effectiveIds[0]), Is.True);
+        });
+    }
+
+    /// <summary>
+    /// Verifies AN-6 <see cref="WebsitePrefixMiddleware.UseWebsitePrefix"/> accepts <c>/s6</c> alongside
+    /// <c>/s9</c>, <c>/arena</c>, and <c>/classic</c> on loopback non-setup requests while rejecting unknown subpaths.
+    /// </summary>
+    /// <param name="prefix">Forwarded prefix header value.</param>
+    /// <param name="expectedStatus">Expected HTTP status code.</param>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [TestCase("/adminpanel/s6", StatusCodes.Status200OK)]
+    [TestCase("/adminpanel/s9", StatusCodes.Status200OK)]
+    [TestCase("/adminpanel/arena", StatusCodes.Status200OK)]
+    [TestCase("/adminpanel/classic", StatusCodes.Status200OK)]
+    [TestCase("/adminpanel/s6/nested", StatusCodes.Status400BadRequest)]
+    [TestCase("/adminpanel/s10", StatusCodes.Status400BadRequest)]
+    public async Task WebsitePrefixMiddleware_ValidatesSplitSeasonSubpathsAsync(string prefix, int expectedStatus)
+    {
+        var users = new InMemoryAdminUserRepository();
+        await users.AddAsync(new AdminUser
+        {
+            Id = Guid.NewGuid(),
+            LoginName = "al4admin",
+            NormalizedLoginName = "AL4ADMIN",
+            Roles = AdminRoles.Administrator,
+        }).ConfigureAwait(false);
+        var bootstrap = new BootstrapAdminUserProvider(
+            Options.Create(new AdminPanelAuthOptions()),
+            new BCryptPasswordHasher(),
+            new AdminUserSecretProtector(new EphemeralDataProtectionProvider(), NullLogger<AdminUserSecretProtector>.Instance),
+            NullLogger<BootstrapAdminUserProvider>.Instance);
+        var setupMode = new AdminPanelSetupMode(
+            users,
+            new InMemoryApiKeyRepository(),
+            bootstrap,
+            NullLogger<AdminPanelSetupMode>.Instance);
+
+        var services = new ServiceCollection();
+        services.AddSingleton(setupMode);
+        using var provider = services.BuildServiceProvider();
+
+        var builder = new ApplicationBuilder(provider);
+        builder.UseWebsitePrefix();
+        builder.Run(ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        });
+        var app = builder.Build();
+
+        var context = new DefaultHttpContext { RequestServices = provider };
+        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Request.Headers[WebsitePrefixMiddleware.HeaderName] = prefix;
+
+        await app(context).ConfigureAwait(false);
+        Assert.That(context.Response.StatusCode, Is.EqualTo(expectedStatus));
+        if (expectedStatus == StatusCodes.Status200OK)
+        {
+            Assert.That(context.Request.PathBase.Value, Is.EqualTo(prefix));
+        }
+    }
+
+    /// <summary>
+    /// Verifies AN-4 <see cref="SharedPlugInSettingsAccess"/> blocks shared GUID writes in <see cref="HnmoHostMode.Realm"/>,
+    /// routes shared upserts/reads through <see cref="ISharedPlugInSettingsStore"/>, and refreshes
+    /// <see cref="GameNameController"/> on configuration changes.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task SharedPlugInSettingsAccess_EnforcesRealmWriteGateAndUpdatesGameNameControllerAsync()
+    {
+        var shared = new InMemorySharedPlugInSettingsStore();
+        using var scope = SharedPlugInSettingsRegistry.UseTemporarily(shared);
+
+        var gameNameGuid = typeof(GameNamePlugIn).GUID;
+        var forbidden = Assert.Throws<AdminOperationException>(() => SharedPlugInSettingsAccess.EnsureWriteAllowed(gameNameGuid, HnmoHostMode.Realm));
+        Assert.That(forbidden!.Kind, Is.EqualTo(AdminOperationErrorKind.Forbidden));
+        Assert.DoesNotThrow(() => SharedPlugInSettingsAccess.EnsureWriteAllowed(typeof(MarketPlugIn).GUID, HnmoHostMode.Realm));
+        Assert.DoesNotThrow(() => SharedPlugInSettingsAccess.EnsureWriteAllowed(gameNameGuid, HnmoHostMode.Shared));
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        GameConfiguration gameConfig;
+        using (var setup = persistence.CreateNewContext())
+        {
+            gameConfig = setup.CreateNew<GameConfiguration>();
+            var localRow = setup.CreateNew<PlugInConfiguration>();
+            localRow.TypeId = gameNameGuid;
+            localRow.IsActive = true;
+            localRow.CustomConfiguration = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Stale Realm Name" });
+            gameConfig.PlugInConfigurations.Add(localRow);
+            await setup.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        await SharedPlugInSettingsAccess.UpsertIfSharedAsync(
+            gameNameGuid,
+            true,
+            JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared AN4 Initial" }),
+            shared).ConfigureAwait(false);
+
+        var raw = await SharedPlugInSettingsAccess.ReadRawAsync(persistence, gameNameGuid, shared).ConfigureAwait(false);
+        Assert.That(raw.CustomConfiguration, Does.Contain("Shared AN4 Initial"));
+
+        // Exercise PluginWriteOperations to update the shared store and invalidate GameNameController's 10s static cache.
+        var dataSource = new Mock<IDataSource<GameConfiguration>>();
+        dataSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var manager = new PlugInManager([], NullLoggerFactory.Instance, null, null);
+        var writes = new PluginWriteOperations(
+            persistence,
+            dataSource.Object,
+            manager,
+            AdminOperationTestServices.CreateExecutor(),
+            new AdminChangeConfirmation(TimeProvider.System),
+            new AdminWriteSettings { ReadOnly = false, HostMode = HnmoHostMode.Shared });
+
+        var updatedJson = JsonSerializer.Serialize(new GameNameConfiguration { Name = "Shared AN4 Updated", DiscordLink = "https://discord.gg/al4" });
+        var preview = await writes.UpdateConfigurationAsync(gameNameGuid, updatedJson, false, null, default).ConfigureAwait(false);
+        await writes.UpdateConfigurationAsync(gameNameGuid, updatedJson, true, preview["confirmationToken"]!.GetValue<string>(), default).ConfigureAwait(false);
+
+        var controller = new GameNameController(persistence)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+        var jsonResult = await controller.GetGameNameAsync().ConfigureAwait(false) as JsonResult;
+        var payload = JsonSerializer.SerializeToElement(jsonResult!.Value);
+        Assert.Multiple(() =>
+        {
+            Assert.That(payload.GetProperty("name").GetString(), Is.EqualTo("Shared AN4 Updated"));
+            Assert.That(payload.GetProperty("links").GetProperty("discord").GetString(), Is.EqualTo("https://discord.gg/al4"));
         });
     }
 

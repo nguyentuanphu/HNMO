@@ -910,6 +910,124 @@ public class I301Al4FullSplitMatrixTests
         });
     }
 
+    /// <summary>
+    /// Verifies AN-3/AN-6 <see cref="SplitSeasonSixMigrator"/> predicates: <c>CashShopCoinGrant</c>
+    /// matches both <c>vipdaily:%</c> and <c>vip-daily:%</c>, shared-only tables are excluded,
+    /// and <see cref="SplitSeasonSixMigrator.EvaluateSkipConditions"/> preserves idempotent skip branches.
+    /// </summary>
+    [Test]
+    public void SplitSeasonSixMigrator_FilterPredicatesAndSkipMatrixMatchPolicy()
+    {
+        var coinFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("data", "CashShopCoinGrant");
+        var pfsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "player_feature_state");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(
+                coinFilter,
+                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:%')"""));
+            Assert.That(pfsFilter, Does.StartWith("WHERE feature NOT IN ("));
+            Assert.That(pfsFilter, Does.Contain("'accounts.softDelete'"));
+
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(false, true, true, null),
+                Is.EqualTo(SplitSkipReason.SplitDisabled));
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(true, false, true, null),
+                Is.EqualTo(SplitSkipReason.NotSeasonSixRealm));
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, false, null),
+                Is.EqualTo(SplitSkipReason.NoLegacyWorld));
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, true, SplitSeasonSixMigrator.StatusCompleted),
+                Is.EqualTo(SplitSkipReason.AlreadyCompleted));
+            Assert.That(
+                SplitSeasonSixMigrator.EvaluateSkipConditions(true, true, true, null),
+                Is.EqualTo(SplitSkipReason.None));
+
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "shared_plugin_setting", true), Is.False);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "hnmo_split_migration", true), Is.False);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("admin", "AdminUser", true), Is.False);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("data", "HnmoArenaAccount", true), Is.False);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("data", "Account", true), Is.True);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "player_feature_state", true), Is.True);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "chat_log", true), Is.True);
+            Assert.That(SplitSeasonSixMigrator.ShouldCopyTable("hnmo", "chat_log", false), Is.False);
+        });
+    }
+
+    /// <summary>
+    /// Verifies AN-6 scoped <see cref="RemoteConnectServerStateObserver"/> instances across distinct
+    /// <c>(Realm, ClientKey)</c> scopes (<c>s6</c>/<c>s6.e3</c> and <c>classic</c>/<c>s0.e97</c>) do not collide
+    /// on <c>ServerId = 1</c> and preserve their scope when re-registering after a 404 heartbeat.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RemoteConnectServerStateObserver_ScopedRealmsDoNotCollideOnSameServerIdAndPreserveScopeOn404Async()
+    {
+        Environment.SetEnvironmentVariable(HostSetupEndpoints.TokenVariableName, TestHostToken);
+        var connectServer = CreateConnectServer();
+        var recordedPaths = new ConcurrentQueue<string>();
+        var handler = new InProcessControllerHandler(connectServer, recordedPaths);
+
+        await using var s6Observer = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5095"),
+            TestHostToken,
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            requestTimeout: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromSeconds(30),
+            realm: "s6",
+            clientKey: ConnectServerClientKeys.Format(6, 3));
+
+        await using var classicObserver = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5095"),
+            TestHostToken,
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            requestTimeout: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromSeconds(30),
+            realm: "classic",
+            clientKey: ConnectServerClientKeys.Format(0, 97));
+
+        s6Observer.RegisterGameServer(new ServerInfo(1, "Split S6", 3, 100), new IPEndPoint(IPAddress.Parse("203.0.113.11"), 55901));
+        Assert.That(await WaitForAsync(() => connectServer.ConnectInfos.Count == 1, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+        var s6Slot = connectServer.RegisteredGameServers.Single().ServerId;
+
+        classicObserver.RegisterGameServer(new ServerInfo(1, "Split Classic", 5, 100), new IPEndPoint(IPAddress.Parse("203.0.113.12"), 56201));
+        Assert.That(await WaitForAsync(() => connectServer.ConnectInfos.Count == 2, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+        var classicSlot = connectServer.RegisteredGameServers.Select(s => s.ServerId).Single(id => id != s6Slot);
+        Assert.That(s6Slot, Is.Not.EqualTo(classicSlot));
+
+        s6Observer.CurrentConnectionsChanged(1, 14);
+        classicObserver.CurrentConnectionsChanged(1, 9);
+        Assert.That(
+            await WaitForAsync(
+                () => connectServer.RegisteredGameServers.Sum(s => s.CurrentConnections) == 23,
+                TimeSpan.FromSeconds(2)).ConfigureAwait(false),
+            Is.True);
+
+        // Renew only classicSlot, then expire s6Slot.
+        var s6Seen = connectServer.GetLastSeenUtc(s6Slot)!.Value;
+        Assert.That(connectServer.RecordHeartbeat(classicSlot, 9, s6Seen.AddSeconds(25)), Is.True);
+        Assert.That(connectServer.ExpireStaleGameServers(TimeSpan.FromSeconds(30), s6Seen.AddSeconds(40)), Is.EqualTo(1));
+        Assert.That(connectServer.ConnectInfos.ContainsKey(s6Slot), Is.False);
+        Assert.That(connectServer.ConnectInfos.ContainsKey(classicSlot), Is.True);
+
+        // Sending heartbeats on s6Observer hits 404 and re-registers without overwriting classicSlot.
+        await s6Observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        Assert.Multiple(() =>
+        {
+            Assert.That(connectServer.ConnectInfos, Has.Count.EqualTo(2));
+            Assert.That(connectServer.ConnectInfos.ContainsKey(classicSlot), Is.True);
+            Assert.That(connectServer.RegisteredGameServers.Sum(s => s.CurrentConnections), Is.EqualTo(23));
+        });
+
+        classicObserver.UnregisterGameServer(1);
+        Assert.That(await WaitForAsync(() => connectServer.ConnectInfos.Count == 1, TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+        Assert.That(connectServer.ConnectInfos.ContainsKey(classicSlot), Is.False);
+    }
+
     private static string? ResolvePostgresTestConnectionString()
     {
         var raw = Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES");
