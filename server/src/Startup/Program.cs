@@ -2036,20 +2036,49 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return services;
     }
 
-    private sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
+    internal sealed class ContainerBackedConnectServerRegistry(ConnectServerContainer container) : IRemoteConnectServerRegistry
     {
         public ConnectServerRegisterResponse Register(ConnectServerRegisterRequest request)
         {
-            var registry = container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()
-                ?? throw new InvalidOperationException("No active ConnectServer is available to accept registrations.");
-            return registry.Register(request);
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            if (targets.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"No active ConnectServer listener matches realm '{request.Realm ?? "(any)"}' and client '{request.ClientKey ?? "(any)"}'.");
+            }
+
+            ConnectServerRegisterResponse? first = null;
+            foreach (var target in targets)
+            {
+                first ??= target.Register(request);
+            }
+
+            return first!;
         }
 
         public bool Heartbeat(ConnectServerHeartbeatRequest request)
-            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Heartbeat(request) ?? false;
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var updated = false;
+            foreach (var target in targets)
+            {
+                updated |= target.Heartbeat(request);
+            }
+
+            return updated;
+        }
 
         public bool Unregister(ConnectServerUnregisterRequest request)
-            => container.OfType<IRemoteConnectServerRegistry>().FirstOrDefault()?.Unregister(request) ?? false;
+        {
+            var targets = container.ResolveRegistries(request.Realm, request.ClientKey);
+            var removed = false;
+            foreach (var target in targets)
+            {
+                removed |= target.Unregister(request);
+            }
+
+            return removed;
+        }
     }
 
     private static async Task<IReadOnlySet<string>?> LoadHostAdminLoginNamesAsync()

@@ -279,7 +279,7 @@ public static class SplitSeasonSixMigrator
         if (string.Equals(schema, "data", StringComparison.Ordinal)
             && string.Equals(table, "CashShopCoinGrant", StringComparison.Ordinal))
         {
-            return """WHERE "AppliedAt" IS NULL AND "Reference" LIKE 'vipdaily:%'""";
+            return """WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:%')""";
         }
 
         if (string.Equals(schema, "hnmo", StringComparison.Ordinal)

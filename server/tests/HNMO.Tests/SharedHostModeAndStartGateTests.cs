@@ -332,6 +332,147 @@ public class SharedHostModeAndStartGateTests
         }
     }
 
+    /// <summary>Verifies S6, S9, and Classic server 0 coexist on a shared ConnectServer without overwriting or unregistering each other.</summary>
+    [Test]
+    public void ConnectServerCoexistsAcrossRealmsSharingServerIdZero()
+    {
+        var connectServer = CreateConnectServer();
+
+        var s6 = connectServer.Register(new ConnectServerRegisterRequest(0, "S6 GS0", 3, 100, "203.0.113.10", 55901, Realm: "s6", ClientKey: "s106.e3"));
+        var s9 = connectServer.Register(new ConnectServerRegisterRequest(0, "S9 GS0", 5, 100, "203.0.113.10", 56001, Realm: "s9", ClientKey: "s106.e3"));
+        var classic = connectServer.Register(new ConnectServerRegisterRequest(0, "Classic GS0", 7, 100, "203.0.113.10", 56201, Realm: "classic", ClientKey: "s0.e97"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(new[] { s6.ServerId, s9.ServerId, classic.ServerId }.Distinct().Count(), Is.EqualTo(3));
+            Assert.That(connectServer.RegisteredGameServers.Count(), Is.EqualTo(3));
+            Assert.That(connectServer.ConnectInfos.Count, Is.EqualTo(3));
+
+            // Untagged unregister must never remove a scoped realm registration.
+            Assert.That(connectServer.Unregister(new ConnectServerUnregisterRequest(0)), Is.False);
+
+            // Heartbeat for Classic updates only Classic.
+            Assert.That(connectServer.Heartbeat(new ConnectServerHeartbeatRequest(0, 20, 150, Realm: "classic", ClientKey: "s0.e97")), Is.True);
+            Assert.That(connectServer.CurrentGameServerConnections, Is.EqualTo(28));
+
+            // Unregistering S9 leaves S6 and Classic intact.
+            Assert.That(connectServer.Unregister(new ConnectServerUnregisterRequest(0, Realm: "s9", ClientKey: "s106.e3")), Is.True);
+            Assert.That(connectServer.RegisteredGameServers.Count(), Is.EqualTo(2));
+            Assert.That(connectServer.Heartbeat(new ConnectServerHeartbeatRequest(0, 4, Realm: "s6", ClientKey: "s106.e3")), Is.True);
+            Assert.That(connectServer.Heartbeat(new ConnectServerHeartbeatRequest(0, 21, Realm: "classic", ClientKey: "s0.e97")), Is.True);
+            Assert.That(connectServer.Heartbeat(new ConnectServerHeartbeatRequest(0, 9, Realm: "s9", ClientKey: "s106.e3")), Is.False);
+        });
+    }
+
+    /// <summary>Verifies Shared Host synthesizes per-client listeners (including Classic 0.97d on 44705) and routes each registration strictly to its matching listener.</summary>
+    [Test]
+    public void ConnectServerContainerRoutesPerClientDefinitionIncludingClassic097d()
+    {
+        var settings = new HostSettings
+        {
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+            ArenaEnabled = true,
+            ClassicEnabled = true,
+        };
+        var defs = ConnectServerContainer.BuildSharedHostDefinitions(settings, []);
+        var byKey = defs.ToDictionary(d => (d.Realm, ConnectServerClientKeys.For(d.Definition.Client)), d => d.Definition.ClientListenerPort);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(byKey[("s6", "s6.e3")], Is.EqualTo(44405));
+            Assert.That(byKey[("s6", "s106.e3")], Is.EqualTo(44406));
+            Assert.That(byKey[("s9", "s6.e3")], Is.EqualTo(44505));
+            Assert.That(byKey[("s9", "s106.e3")], Is.EqualTo(44506));
+            Assert.That(byKey[("arena", "s6.e3")], Is.EqualTo(44605));
+            Assert.That(byKey[("arena", "s106.e3")], Is.EqualTo(44606));
+            Assert.That(byKey[("classic", "s0.e97")], Is.EqualTo(44705));
+            Assert.That(byKey[("classic", "s106.e3")], Is.EqualTo(44706));
+        });
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        var plugIns = new PlugInManager(null, new NullLoggerFactory(), null, null);
+        var setup = new SetupService(persistence, plugIns);
+        using var container = new ConnectServerContainer([], persistence, NullLogger<ConnectServerContainer>.Instance, new ConnectServerFactory(new NullLoggerFactory()), setup);
+        var s6Web = CreateConnectServer(season: 106, episode: 3);
+        var s9Web = CreateConnectServer(season: 106, episode: 3);
+        var classicDesktop = CreateConnectServer(season: 0, episode: 97);
+        var classicWeb = CreateConnectServer(season: 106, episode: 3);
+        container.RegisterRouteForTest(s6Web, "s6", "s106.e3");
+        container.RegisterRouteForTest(s9Web, "s9", "s106.e3");
+        container.RegisterRouteForTest(classicDesktop, "classic", "s0.e97");
+        container.RegisterRouteForTest(classicWeb, "classic", "s106.e3");
+
+        IRemoteConnectServerRegistry router = new Program.ContainerBackedConnectServerRegistry(container);
+        router.Register(new ConnectServerRegisterRequest(0, "S6 GS0", 1, 100, "203.0.113.10", 55901, Realm: "s6", ClientKey: "s106.e3"));
+        router.Register(new ConnectServerRegisterRequest(0, "S9 GS0", 2, 100, "203.0.113.10", 56001, Realm: "s9", ClientKey: "s106.e3"));
+        router.Register(new ConnectServerRegisterRequest(0, "Classic 0.97d GS0", 3, 100, "203.0.113.10", 56201, Realm: "classic", ClientKey: "s0.e97"));
+        router.Register(new ConnectServerRegisterRequest(0, "Classic Web GS0", 4, 100, "203.0.113.10", 56202, Realm: "classic", ClientKey: "s106.e3"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(s6Web.RegisteredGameServers.Select(s => s.EndPoint.Port), Is.EqualTo(new[] { 55901 }));
+            Assert.That(s9Web.RegisteredGameServers.Select(s => s.EndPoint.Port), Is.EqualTo(new[] { 56001 }));
+            Assert.That(classicDesktop.RegisteredGameServers.Select(s => s.EndPoint.Port), Is.EqualTo(new[] { 56201 }));
+            Assert.That(classicWeb.RegisteredGameServers.Select(s => s.EndPoint.Port), Is.EqualTo(new[] { 56202 }));
+
+            // Unregistering S9 does not affect S6 or Classic listeners.
+            Assert.That(router.Unregister(new ConnectServerUnregisterRequest(0, Realm: "s9", ClientKey: "s106.e3")), Is.True);
+            Assert.That(s9Web.RegisteredGameServers, Is.Empty);
+            Assert.That(s6Web.RegisteredGameServers.Count(), Is.EqualTo(1));
+            Assert.That(classicDesktop.RegisteredGameServers.Count(), Is.EqualTo(1));
+            Assert.That(classicWeb.RegisteredGameServers.Count(), Is.EqualTo(1));
+
+            // Unknown client key fails closed instead of polluting S6.
+            Assert.Throws<InvalidOperationException>(() =>
+                router.Register(new ConnectServerRegisterRequest(0, "Bad", 1, 100, "203.0.113.10", 56999, Realm: "classic", ClientKey: "s99.e99")));
+        });
+    }
+
+    /// <summary>Verifies <see cref="RemoteConnectServerStateObserver"/> sends realm and clientKey on register, heartbeat, and unregister.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RemoteObserverIncludesRealmAndClientKeyInPayloadsAsync()
+    {
+        var payloads = new System.Collections.Concurrent.ConcurrentQueue<(string Path, string Body)>();
+        var handler = new ScriptedHttpHandler((req, _) =>
+        {
+            var body = req.Content is not null ? req.Content.ReadAsStringAsync().GetAwaiter().GetResult() : string.Empty;
+            payloads.Enqueue((req.RequestUri!.AbsolutePath, body));
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        await using (var observer = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5000"),
+            TestToken,
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            requestTimeout: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromSeconds(30),
+            realm: "classic",
+            clientKey: "s0.e97"))
+        {
+            observer.RegisterGameServer(new ServerInfo(0, "Classic GS0", 2, 100), new IPEndPoint(IPAddress.Parse("203.0.113.3"), 56201));
+            Assert.That(await WaitForAsync(() => payloads.Any(p => p.Path.EndsWith("/register", StringComparison.Ordinal)), TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+            observer.CurrentConnectionsChanged(0, 9);
+            Assert.That(await WaitForAsync(() => payloads.Any(p => p.Path.EndsWith("/heartbeat", StringComparison.Ordinal)), TimeSpan.FromSeconds(2)).ConfigureAwait(false), Is.True);
+        }
+
+        var snapshot = payloads.ToArray();
+        Assert.Multiple(() =>
+        {
+            foreach (var path in new[] { "/internal/connect-server/register", "/internal/connect-server/heartbeat", "/internal/connect-server/unregister" })
+            {
+                var entry = snapshot.FirstOrDefault(p => p.Path == path);
+                Assert.That(entry.Body, Is.Not.Null.And.Not.Empty, $"Expected payload for {path}.");
+                using var doc = JsonDocument.Parse(entry.Body);
+                Assert.That(doc.RootElement.GetProperty("realm").GetString(), Is.EqualTo("classic"));
+                Assert.That(doc.RootElement.GetProperty("clientKey").GetString(), Is.EqualTo("s0.e97"));
+            }
+        });
+    }
+
     private static async Task<bool> WaitForAsync(Func<bool> condition, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
@@ -348,11 +489,11 @@ public class SharedHostModeAndStartGateTests
         return condition();
     }
 
-    private static ConnectServer CreateConnectServer()
+    private static ConnectServer CreateConnectServer(byte season = 6, byte episode = 3)
     {
         var client = new Mock<IGameClientVersion>();
-        client.SetupGet(c => c.Season).Returns((byte)6);
-        client.SetupGet(c => c.Episode).Returns((byte)3);
+        client.SetupGet(c => c.Season).Returns(season);
+        client.SetupGet(c => c.Episode).Returns(episode);
         client.SetupGet(c => c.Description).Returns("Test");
 
         var settings = new Mock<IConnectServerSettings>();

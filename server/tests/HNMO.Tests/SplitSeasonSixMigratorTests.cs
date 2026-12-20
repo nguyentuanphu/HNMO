@@ -74,7 +74,7 @@ public class SplitSeasonSixMigratorTests
         {
             Assert.That(
                 SplitSeasonSixMigrator.BuildCopyFilterSql("data", "CashShopCoinGrant"),
-                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND "Reference" LIKE 'vipdaily:%'"""));
+                Is.EqualTo("""WHERE "AppliedAt" IS NULL AND ("Reference" LIKE 'vipdaily:%' OR "Reference" LIKE 'vip-daily:%')"""));
 
             var pfsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "player_feature_state");
             var afsFilter = SplitSeasonSixMigrator.BuildCopyFilterSql("hnmo", "archived_feature_state");
