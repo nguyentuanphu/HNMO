@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinator, IDisposable
 {
     private readonly IHostLeaseStore _store;
+    private readonly string _roleKey;
     private readonly Func<string> _nodeIdProvider;
     private readonly Func<HnmoNodeRole> _configuredRoleProvider;
     private readonly Func<CancellationToken, Task> _startListenersAsync;
@@ -26,11 +27,14 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
     private readonly ILogger<HostLeaseHostedService> _logger;
     private readonly TimeSpan _ttl;
     private readonly TimeSpan _renewInterval;
+    private readonly TimeSpan _expirySafetyMargin;
+    private readonly TimeProvider _timeProvider;
     private readonly bool _enforceInitialAcquire;
     private readonly Action<HnmoNodeRole>? _onRoleChanged;
     private readonly SemaphoreSlim _transitionLock = new(1, 1);
 
     private HostLeaseStatusSnapshot _snapshot;
+    private long? _leaseAttemptTimestamp;
     private bool _startupAcquired;
     private CancellationTokenSource? _loopCts;
     private Task? _loopTask;
@@ -49,6 +53,9 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
     /// <param name="renewInterval">Optional renewal interval (defaults to one-third of <paramref name="leaseTtl"/>).</param>
     /// <param name="enforceInitialAcquire">Whether startup must acquire a lease from <paramref name="store"/> before allowing listeners.</param>
     /// <param name="onRoleChanged">Optional callback notified whenever the authoritative node role changes.</param>
+    /// <param name="roleKey">Optional scoped lease role key (defaults to <see cref="HostLeaseRules.PrimaryRoleKey"/>).</param>
+    /// <param name="timeProvider">Optional monotonic clock provider used for lease-expiry fencing.</param>
+    /// <param name="expirySafetyMargin">Optional safety margin subtracted from <paramref name="leaseTtl"/> when checking monotonic expiry.</param>
     public HostLeaseHostedService(
         IHostLeaseStore store,
         Func<string> nodeIdProvider,
@@ -59,7 +66,10 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         TimeSpan? leaseTtl = null,
         TimeSpan? renewInterval = null,
         bool enforceInitialAcquire = true,
-        Action<HnmoNodeRole>? onRoleChanged = null)
+        Action<HnmoNodeRole>? onRoleChanged = null,
+        string? roleKey = null,
+        TimeProvider? timeProvider = null,
+        TimeSpan? expirySafetyMargin = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(nodeIdProvider);
@@ -69,6 +79,7 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         ArgumentNullException.ThrowIfNull(logger);
 
         this._store = store;
+        this._roleKey = string.IsNullOrWhiteSpace(roleKey) ? HostLeaseRules.PrimaryRoleKey : roleKey.Trim();
         this._nodeIdProvider = nodeIdProvider;
         this._configuredRoleProvider = configuredRoleProvider;
         this._startListenersAsync = startListenersAsync;
@@ -76,6 +87,10 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         this._logger = logger;
         this._ttl = leaseTtl ?? HostLeaseRules.DefaultLeaseTtl;
         this._renewInterval = renewInterval ?? TimeSpan.FromSeconds(Math.Max(1, this._ttl.TotalSeconds / 3));
+        this._timeProvider = timeProvider ?? TimeProvider.System;
+        var defaultMargin = TimeSpan.FromSeconds(Math.Min(2, Math.Max(0.25, this._ttl.TotalSeconds * 0.1)));
+        var resolvedMargin = expirySafetyMargin ?? defaultMargin;
+        this._expirySafetyMargin = resolvedMargin < TimeSpan.Zero ? TimeSpan.Zero : (resolvedMargin >= this._ttl ? TimeSpan.Zero : resolvedMargin);
         this._enforceInitialAcquire = enforceInitialAcquire;
         this._onRoleChanged = onRoleChanged;
         this._snapshot = new HostLeaseStatusSnapshot(
@@ -84,8 +99,12 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
             LeaseHeld: false,
             FenceEpoch: null,
             Lease: null,
-            Reason: "initializing");
+            Reason: "initializing",
+            RoleKey: this._roleKey);
     }
+
+    /// <summary>Gets the scoped lease role key managed by this service.</summary>
+    internal string RoleKey => this._roleKey;
 
     /// <summary>
     /// Performs the initial startup lease check/acquisition idempotently before server containers bind listeners.
@@ -108,34 +127,40 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
 
             if (!HostLeaseRules.CanStartGameListeners(configuredRole))
             {
-                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, configuredRole, false, null, null, "configured_non_active"), configuredRole);
+                this._leaseAttemptTimestamp = null;
+                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, configuredRole, false, null, null, "configured_non_active", this._roleKey), configuredRole);
                 return;
             }
 
             if (!this._enforceInitialAcquire)
             {
-                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, false, null, null, "single_node_local"), HnmoNodeRole.Active);
+                this._leaseAttemptTimestamp = null;
+                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, false, null, null, "single_node_local", this._roleKey), HnmoNodeRole.Active);
                 return;
             }
 
             try
             {
-                var decision = await this._store.TryAcquireAsync(HostLeaseRules.PrimaryRoleKey, nodeId, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+                var attemptTimestamp = this._timeProvider.GetTimestamp();
+                var decision = await this._store.TryAcquireAsync(this._roleKey, nodeId, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
                 if (decision.Granted && decision.Lease is { } lease)
                 {
-                    this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, true, lease.FenceEpoch, lease, decision.Reason), HnmoNodeRole.Active);
-                    this._logger.LogInformation("Acquired active host lease for node {NodeId} (epoch {Epoch}).", nodeId, lease.FenceEpoch);
+                    this._leaseAttemptTimestamp = attemptTimestamp;
+                    this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, true, lease.FenceEpoch, lease, decision.Reason, this._roleKey), HnmoNodeRole.Active);
+                    this._logger.LogInformation("Acquired active host lease {RoleKey} for node {NodeId} (epoch {Epoch}).", this._roleKey, nodeId, lease.FenceEpoch);
                 }
                 else
                 {
-                    this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, decision.Lease, decision.Reason), HnmoNodeRole.Standby);
-                    this._logger.LogWarning("Host lease denied on startup for node {NodeId} ({Reason}); staying in standby with listeners closed.", nodeId, decision.Reason);
+                    this._leaseAttemptTimestamp = null;
+                    this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, decision.Lease, decision.Reason, this._roleKey), HnmoNodeRole.Standby);
+                    this._logger.LogWarning("Host lease {RoleKey} denied on startup for node {NodeId} ({Reason}); staying in standby with listeners closed.", this._roleKey, nodeId, decision.Reason);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, "lease_acquire_error"), HnmoNodeRole.Standby);
-                this._logger.LogError(ex, "Failed to acquire active host lease on startup for node {NodeId}; failing closed to standby.", nodeId);
+                this._leaseAttemptTimestamp = null;
+                this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, "lease_acquire_error", this._roleKey), HnmoNodeRole.Standby);
+                this._logger.LogError(ex, "Failed to acquire active host lease {RoleKey} on startup for node {NodeId}; failing closed to standby.", this._roleKey, nodeId);
             }
         }
         finally
@@ -179,19 +204,20 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         try
         {
             var current = Volatile.Read(ref this._snapshot);
-            if (current.LeaseHeld)
+            if (current.LeaseHeld && current.FenceEpoch is { } expectedEpoch)
             {
                 try
                 {
-                    await this._store.BeginDrainAsync(HostLeaseRules.PrimaryRoleKey, current.NodeId, cancellationToken).ConfigureAwait(false);
-                    await this._store.ReleaseAsync(HostLeaseRules.PrimaryRoleKey, current.NodeId, cancellationToken).ConfigureAwait(false);
+                    await this._store.BeginDrainAsync(this._roleKey, current.NodeId, expectedEpoch, cancellationToken).ConfigureAwait(false);
+                    await this._store.ReleaseAsync(this._roleKey, current.NodeId, expectedEpoch, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    this._logger.LogWarning(ex, "Failed to release host lease cleanly during shutdown for node {NodeId}.", current.NodeId);
+                    this._logger.LogWarning(ex, "Failed to release host lease {RoleKey} cleanly during shutdown for node {NodeId}.", this._roleKey, current.NodeId);
                 }
 
-                this.UpdateSnapshot(new HostLeaseStatusSnapshot(current.NodeId, HnmoNodeRole.Standby, false, null, null, "released_on_shutdown"), HnmoNodeRole.Standby);
+                this._leaseAttemptTimestamp = null;
+                this.UpdateSnapshot(new HostLeaseStatusSnapshot(current.NodeId, HnmoNodeRole.Standby, false, null, null, "released_on_shutdown", this._roleKey), HnmoNodeRole.Standby);
             }
         }
         finally
@@ -212,7 +238,8 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         {
             var nodeId = this._nodeIdProvider();
             var current = Volatile.Read(ref this._snapshot);
-            var decision = await this._store.TryPromoteAsync(HostLeaseRules.PrimaryRoleKey, nodeId, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            var attemptTimestamp = this._timeProvider.GetTimestamp();
+            var decision = await this._store.TryPromoteAsync(this._roleKey, nodeId, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
             if (!decision.Granted || decision.Lease is null)
             {
                 var deniedSnapshot = current with
@@ -220,13 +247,15 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
                     NodeId = nodeId,
                     Lease = decision.Lease ?? current.Lease,
                     Reason = decision.Reason,
+                    RoleKey = this._roleKey,
                 };
                 Volatile.Write(ref this._snapshot, deniedSnapshot);
-                this._logger.LogWarning("Rejected promote request for node {NodeId}: {Reason}.", nodeId, decision.Reason);
+                this._logger.LogWarning("Rejected promote request for lease {RoleKey} on node {NodeId}: {Reason}.", this._roleKey, nodeId, decision.Reason);
                 return new HostLeaseActionResult(false, StatusCodes.Status409Conflict, decision.Reason, deniedSnapshot);
             }
 
-            var activeSnapshot = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, true, decision.Lease.FenceEpoch, decision.Lease, decision.Reason);
+            this._leaseAttemptTimestamp = attemptTimestamp;
+            var activeSnapshot = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Active, true, decision.Lease.FenceEpoch, decision.Lease, decision.Reason, this._roleKey);
             this.UpdateSnapshot(activeSnapshot, HnmoNodeRole.Active);
             try
             {
@@ -234,22 +263,32 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
             }
             catch (Exception ex)
             {
-                this._logger.LogError(ex, "Failed to start listeners after acquiring lease for node {NodeId}; releasing lease.", nodeId);
+                this._logger.LogError(ex, "Failed to start listeners after acquiring lease {RoleKey} for node {NodeId}; stopping partial listeners and releasing lease.", this._roleKey, nodeId);
                 try
                 {
-                    await this._store.ReleaseAsync(HostLeaseRules.PrimaryRoleKey, nodeId, CancellationToken.None).ConfigureAwait(false);
+                    await this._stopListenersAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception stopEx)
+                {
+                    this._logger.LogWarning(stopEx, "Failed to stop partially started listeners after promote failure for node {NodeId}.", nodeId);
+                }
+
+                try
+                {
+                    await this._store.ReleaseAsync(this._roleKey, nodeId, decision.Lease.FenceEpoch, CancellationToken.None).ConfigureAwait(false);
                 }
                 catch (Exception releaseEx)
                 {
-                    this._logger.LogWarning(releaseEx, "Failed to release lease after listener start error for node {NodeId}.", nodeId);
+                    this._logger.LogWarning(releaseEx, "Failed to release lease {RoleKey} after listener start error for node {NodeId}.", this._roleKey, nodeId);
                 }
 
-                var reverted = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, "listener_start_failed");
+                this._leaseAttemptTimestamp = null;
+                var reverted = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, "listener_start_failed", this._roleKey);
                 this.UpdateSnapshot(reverted, HnmoNodeRole.Standby);
                 throw;
             }
 
-            this._logger.LogInformation("Promoted node {NodeId} to active (epoch {Epoch}).", nodeId, decision.Lease.FenceEpoch);
+            this._logger.LogInformation("Promoted node {NodeId} to active on lease {RoleKey} (epoch {Epoch}).", nodeId, this._roleKey, decision.Lease.FenceEpoch);
             return new HostLeaseActionResult(true, StatusCodes.Status200OK, decision.Reason, activeSnapshot);
         }
         finally
@@ -265,32 +304,54 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
         try
         {
             var nodeId = this._nodeIdProvider();
-            this.UpdateSnapshot(Volatile.Read(ref this._snapshot) with { NodeId = nodeId, Role = HnmoNodeRole.Draining, Reason = "draining" }, HnmoNodeRole.Draining);
+            var current = Volatile.Read(ref this._snapshot);
+            var heldEpoch = current.LeaseHeld ? current.FenceEpoch : null;
+            this.UpdateSnapshot(current with { NodeId = nodeId, Role = HnmoNodeRole.Draining, Reason = "draining", RoleKey = this._roleKey }, HnmoNodeRole.Draining);
 
-            try
+            if (heldEpoch is { } drainEpoch)
             {
-                await this._store.BeginDrainAsync(HostLeaseRules.PrimaryRoleKey, nodeId, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                this._logger.LogWarning(ex, "Could not mark lease draining for node {NodeId}; continuing listener shutdown.", nodeId);
+                try
+                {
+                    await this._store.BeginDrainAsync(this._roleKey, nodeId, drainEpoch, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    this._logger.LogWarning(ex, "Could not mark lease {RoleKey} draining for node {NodeId}; continuing listener shutdown.", this._roleKey, nodeId);
+                }
             }
 
             await this._stopListenersAsync(cancellationToken).ConfigureAwait(false);
 
-            try
+            var released = heldEpoch is null;
+            if (heldEpoch is { } releaseEpoch)
             {
-                await this._store.ReleaseAsync(HostLeaseRules.PrimaryRoleKey, nodeId, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                this._logger.LogWarning(ex, "Could not release host lease for node {NodeId} after stopping listeners.", nodeId);
+                try
+                {
+                    released = await this._store.ReleaseAsync(this._roleKey, nodeId, releaseEpoch, cancellationToken).ConfigureAwait(false);
+                    if (!released)
+                    {
+                        this._logger.LogWarning("Lease {RoleKey} release returned false for node {NodeId} (epoch {Epoch}).", this._roleKey, nodeId, releaseEpoch);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    released = false;
+                    this._logger.LogWarning(ex, "Could not release host lease {RoleKey} for node {NodeId} after stopping listeners.", this._roleKey, nodeId);
+                }
             }
 
-            var standbySnapshot = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, "released");
+            this._leaseAttemptTimestamp = null;
+            var reason = released ? "released" : "release_failed";
+            var standbySnapshot = new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, null, reason, this._roleKey);
             this.UpdateSnapshot(standbySnapshot, HnmoNodeRole.Standby);
-            this._logger.LogInformation("Demoted node {NodeId} to standby; listeners stopped and lease released.", nodeId);
-            return new HostLeaseActionResult(true, StatusCodes.Status200OK, "released", standbySnapshot);
+            if (released)
+            {
+                this._logger.LogInformation("Demoted node {NodeId} to standby on lease {RoleKey}; listeners stopped and lease released.", nodeId, this._roleKey);
+                return new HostLeaseActionResult(true, StatusCodes.Status200OK, reason, standbySnapshot);
+            }
+
+            this._logger.LogWarning("Demoted node {NodeId} locally to standby on lease {RoleKey}, but lease release failed.", nodeId, this._roleKey);
+            return new HostLeaseActionResult(false, StatusCodes.Status503ServiceUnavailable, reason, standbySnapshot);
         }
         finally
         {
@@ -314,27 +375,34 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
 
             try
             {
-                var decision = await this._store.TryRenewAsync(HostLeaseRules.PrimaryRoleKey, current.NodeId, expectedEpoch, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+                // Start the monotonic renewal clock BEFORE the RPC so network RTT counts against our budget.
+                var attemptTimestamp = this._timeProvider.GetTimestamp();
+                var decision = await this._store.TryRenewAsync(this._roleKey, current.NodeId, expectedEpoch, this._ttl, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
                 if (decision.Granted && decision.Lease is { } renewed)
                 {
-                    Volatile.Write(ref this._snapshot, current with { Lease = renewed, Reason = decision.Reason });
+                    this._leaseAttemptTimestamp = attemptTimestamp;
+                    Volatile.Write(ref this._snapshot, current with { Lease = renewed, Reason = decision.Reason, RoleKey = this._roleKey });
                     return true;
                 }
 
-                this._logger.LogError("Lost host lease for node {NodeId} ({Reason}); stopping listeners to prevent split-brain.", current.NodeId, decision.Reason);
+                this._logger.LogError("Lost host lease {RoleKey} for node {NodeId} ({Reason}); stopping listeners to prevent split-brain.", this._roleKey, current.NodeId, decision.Reason);
                 await this.FenceToStandbyUnlockedAsync(current.NodeId, decision.Lease, decision.Reason, cancellationToken).ConfigureAwait(false);
                 return false;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                if (current.Lease is { } lastLease && DateTimeOffset.UtcNow >= lastLease.LeaseUntilUtc)
+                var elapsed = this._leaseAttemptTimestamp is { } grantedTs
+                    ? this._timeProvider.GetElapsedTime(grantedTs)
+                    : TimeSpan.MaxValue;
+                var effectiveBudget = this._ttl - this._expirySafetyMargin;
+                if (elapsed >= effectiveBudget)
                 {
-                    this._logger.LogError(ex, "Host lease renewal failed past expiry for node {NodeId}; stopping listeners to prevent split-brain.", current.NodeId);
-                    await this.FenceToStandbyUnlockedAsync(current.NodeId, lastLease, "renew_failed_expired", cancellationToken).ConfigureAwait(false);
+                    this._logger.LogError(ex, "Host lease {RoleKey} renewal failed past monotonic expiry budget ({Elapsed} >= {Budget}) for node {NodeId}; stopping listeners to prevent split-brain.", this._roleKey, elapsed, effectiveBudget, current.NodeId);
+                    await this.FenceToStandbyUnlockedAsync(current.NodeId, current.Lease, "renew_failed_expired", cancellationToken).ConfigureAwait(false);
                 }
                 else
                 {
-                    this._logger.LogWarning(ex, "Transient host lease renewal failure for node {NodeId}; will retry before expiry.", current.NodeId);
+                    this._logger.LogWarning(ex, "Transient host lease {RoleKey} renewal failure for node {NodeId} ({Elapsed} elapsed of {Budget} budget); will retry before expiry.", this._roleKey, current.NodeId, elapsed, effectiveBudget);
                 }
 
                 return false;
@@ -401,17 +469,18 @@ public sealed class HostLeaseHostedService : IHostedService, IHostLeaseCoordinat
 
     private async Task FenceToStandbyUnlockedAsync(string nodeId, HostLeaseRecord? lease, string reason, CancellationToken cancellationToken)
     {
-        this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Draining, false, null, lease, reason), HnmoNodeRole.Draining);
+        this._leaseAttemptTimestamp = null;
+        this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Draining, false, null, lease, reason, this._roleKey), HnmoNodeRole.Draining);
         try
         {
             await this._stopListenersAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            this._logger.LogError(ex, "Error while stopping listeners after losing host lease for node {NodeId}.", nodeId);
+            this._logger.LogError(ex, "Error while stopping listeners after losing host lease {RoleKey} for node {NodeId}.", this._roleKey, nodeId);
         }
 
-        this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, lease, reason), HnmoNodeRole.Standby);
+        this.UpdateSnapshot(new HostLeaseStatusSnapshot(nodeId, HnmoNodeRole.Standby, false, null, lease, reason, this._roleKey), HnmoNodeRole.Standby);
     }
 
     private void UpdateSnapshot(HostLeaseStatusSnapshot snapshot, HnmoNodeRole role)

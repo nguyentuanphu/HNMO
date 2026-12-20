@@ -460,7 +460,9 @@ internal static class ControlEndpoints
                     : (launcher?.IsClassicEnabled() ?? options.ClassicEnabled)
                         ? HnmoSeasonInstance.Classic
                         : HnmoSeasonInstance.SeasonSix;
-            var dbUp = await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var liveStatusSettings = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+            var statusDb = GameLauncher.ResolveDatabaseSettings(options, liveStatusSettings);
+            var dbUp = await ProbeTcpAsync(statusDb.Host, statusDb.Port, ctx.RequestAborted).ConfigureAwait(false);
             var gameUp = await ProbeTcpAsync("127.0.0.1", primaryConnectPort, ctx.RequestAborted).ConfigureAwait(false);
             var adminUp = await ProbeHttpAsync(http, primaryAdminUrl, ctx.RequestAborted).ConfigureAwait(false);
             var settings = MaintenanceSettings.Load(saveDir);
@@ -872,7 +874,8 @@ internal static class ControlEndpoints
             var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
             var settings = MaintenanceSettings.Load(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
-            var dbUp = await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var diagDb = GameLauncher.ResolveDatabaseSettings(options, hostSettings);
+            var dbUp = await ProbeTcpAsync(diagDb.Host, diagDb.Port, ctx.RequestAborted).ConfigureAwait(false);
             var primaryHostSeason = s6On
                 ? HnmoSeasonInstance.SeasonSix
                 : s9On
@@ -1495,20 +1498,22 @@ internal static class ControlEndpoints
             try
             {
                 var dumped = false;
-                if (launcher is not null && await ProbeTcpAsync(GameLauncher.ResolveDatabaseHost(options), options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false))
+                var liveBackupSettings = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HostSettingsStore.TryLoad(options.SettingsFilePath);
+                var backupDb = GameLauncher.ResolveDatabaseSettings(options, liveBackupSettings);
+                if (launcher is not null && await ProbeTcpAsync(backupDb.Host, backupDb.Port, ctx.RequestAborted).ConfigureAwait(false))
                 {
                     dumped = await DumpDatabaseAsync(
                         dumpPath,
                         () => RunPgDumpAsync(
                             launcher.PostgresToolPath("pg_dump"),
-                            options.DatabasePort,
-                            options.DatabasePassword,
+                            backupDb.Port,
+                            backupDb.Password,
                             dumpPath,
                             ctx.RequestAborted,
-                            GameLauncher.ResolveDatabaseHost(options),
-                            GameLauncher.ResolveDatabaseUser(options),
-                            options.DatabaseSslMode,
-                            options.DatabaseRootCertPath),
+                            backupDb.Host,
+                            backupDb.User,
+                            backupDb.SslMode,
+                            backupDb.RootCertPath),
                         logger).ConfigureAwait(false);
                 }
                 else
@@ -2025,8 +2030,9 @@ internal static class ControlEndpoints
             ctx.Response.Headers.CacheControl = "no-store";
             var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
             var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
+            var fallbackRoleKey = GameLauncher.ResolvePrimaryRoleKey(options, live);
             var fallbackRole = GameLauncher.ResolveNodeRole(options, live);
-            var fallbackNodeId = GameLauncher.ResolveNodeId(options, live);
+            var fallbackNodeId = GameLauncher.ResolveNodeId(options, live, fallbackRoleKey);
 
             var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
                 http,
@@ -2043,6 +2049,7 @@ internal static class ControlEndpoints
                     var root = doc.RootElement;
                     return Results.Ok(new
                     {
+                        roleKey = root.TryGetProperty("roleKey", out var rk) ? rk.GetString() : fallbackRoleKey,
                         nodeId = root.TryGetProperty("nodeId", out var nid) ? nid.GetString() : fallbackNodeId,
                         role = root.TryGetProperty("role", out var rl) ? rl.GetString() : fallbackRole.ToString().ToLowerInvariant(),
                         canStartListeners = root.TryGetProperty("canStartListeners", out var csl) && csl.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -2065,6 +2072,7 @@ internal static class ControlEndpoints
 
             return Results.Ok(new
             {
+                roleKey = fallbackRoleKey,
                 nodeId = fallbackNodeId,
                 role = fallbackRole.ToString().ToLowerInvariant(),
                 canStartListeners = HostLeaseRules.CanStartGameListeners(fallbackRole),
@@ -2097,10 +2105,15 @@ internal static class ControlEndpoints
 
                 if (req?.Confirm is not true)
                 {
-                    return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to promote this node.", messageKey = "haConfirmRequired" });
+                    return Results.BadRequest(new
+                    {
+                        error = "Explicit confirmation (confirm: true) is required to promote this node. / Cần xác nhận rõ ràng (confirm: true) để nâng cấp nút này.",
+                        messageKey = "haConfirmRequired",
+                    });
                 }
 
                 var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+                var roleKey = GameLauncher.ResolvePrimaryRoleKey(options, live);
                 var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
                 var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
                     http,
@@ -2115,9 +2128,7 @@ internal static class ControlEndpoints
                     if (statusCode is < 200 or >= 300)
                     {
                         // Do NOT mutate local settings or options when lease acquisition is rejected (e.g. 409 held_by_other).
-                        return !string.IsNullOrWhiteSpace(body)
-                            ? Results.Content(body, "application/json", statusCode: statusCode)
-                            : Results.StatusCode(statusCode);
+                        return SanitizeHaProxyResponse(body, statusCode, roleKey, GameLauncher.ResolveNodeId(options, live, roleKey));
                     }
 
                     if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
@@ -2128,23 +2139,24 @@ internal static class ControlEndpoints
 
                     options.NodeRole = "active";
                     return !string.IsNullOrWhiteSpace(body)
-                        ? Results.Content(body, "application/json", statusCode: StatusCodes.Status200OK)
+                        ? SanitizeHaProxyResponse(body, StatusCodes.Status200OK, roleKey, GameLauncher.ResolveNodeId(options, live, roleKey))
                         : Results.Ok(new
                         {
                             ok = true,
-                            nodeId = GameLauncher.ResolveNodeId(options, live),
+                            roleKey,
+                            nodeId = GameLauncher.ResolveNodeId(options, live, roleKey),
                             role = "active",
                             canStartListeners = true,
                         });
                 }
 
-                if (GameLauncher.IsExternalDatabase(options))
+                if (GameLauncher.IsExternalDatabase(options, live))
                 {
                     return Results.Json(
                         new
                         {
                             ok = false,
-                            error = "Cannot promote while the server process is unreachable to verify the external database lease.",
+                            error = "Cannot promote while the server process is unreachable to verify the external database lease. / Không thể nâng cấp khi không liên lạc được tiến trình máy chủ để xác minh lease PostgreSQL ngoài.",
                             messageKey = "haLeaseUnreachable",
                         },
                         statusCode: StatusCodes.Status503ServiceUnavailable);
@@ -2160,7 +2172,8 @@ internal static class ControlEndpoints
                 return Results.Ok(new
                 {
                     ok = true,
-                    nodeId = GameLauncher.ResolveNodeId(options, live),
+                    roleKey,
+                    nodeId = GameLauncher.ResolveNodeId(options, live, roleKey),
                     role = "active",
                     canStartListeners = true,
                     leaseVerified = false,
@@ -2170,7 +2183,13 @@ internal static class ControlEndpoints
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "HA promote failed.");
-                return Results.Conflict(new { ok = false, error = ex.Message, messageKey = "haOperationFailed" });
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    reason = "ha_operation_failed",
+                    error = "The high-availability operation failed. Check server logs for details. / Thao tác HA thất bại. Vui lòng kiểm tra nhật ký máy chủ.",
+                    messageKey = "haOperationFailed",
+                });
             }
         });
 
@@ -2195,10 +2214,15 @@ internal static class ControlEndpoints
 
                 if (req?.Confirm is not true)
                 {
-                    return Results.BadRequest(new { error = "Explicit confirmation (confirm: true) is required to demote this node.", messageKey = "haConfirmRequired" });
+                    return Results.BadRequest(new
+                    {
+                        error = "Explicit confirmation (confirm: true) is required to demote this node. / Cần xác nhận rõ ràng (confirm: true) để hạ cấp nút này.",
+                        messageKey = "haConfirmRequired",
+                    });
                 }
 
                 var live = HostSettingsStore.TryLoad(options.SettingsFilePath ?? string.Empty);
+                var roleKey = GameLauncher.ResolvePrimaryRoleKey(options, live);
                 var primaryAdmin = launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl;
                 var (reachable, statusCode, body) = await CallInternalHostLeaseAsync(
                     http,
@@ -2210,9 +2234,7 @@ internal static class ControlEndpoints
 
                 if (reachable && statusCode is < 200 or >= 300)
                 {
-                    return !string.IsNullOrWhiteSpace(body)
-                        ? Results.Content(body, "application/json", statusCode: statusCode)
-                        : Results.StatusCode(statusCode);
+                    return SanitizeHaProxyResponse(body, statusCode, roleKey, GameLauncher.ResolveNodeId(options, live, roleKey));
                 }
 
                 if (live is not null && !string.IsNullOrWhiteSpace(options.SettingsFilePath))
@@ -2232,7 +2254,8 @@ internal static class ControlEndpoints
                     return Results.Ok(new
                     {
                         ok = true,
-                        nodeId = GameLauncher.ResolveNodeId(options, live),
+                        roleKey,
+                        nodeId = GameLauncher.ResolveNodeId(options, live, roleKey),
                         role = "standby",
                         canStartListeners = false,
                         leaseReleased = false,
@@ -2241,11 +2264,12 @@ internal static class ControlEndpoints
                 }
 
                 return !string.IsNullOrWhiteSpace(body)
-                    ? Results.Content(body, "application/json", statusCode: StatusCodes.Status200OK)
+                    ? SanitizeHaProxyResponse(body, StatusCodes.Status200OK, roleKey, GameLauncher.ResolveNodeId(options, live, roleKey))
                     : Results.Ok(new
                     {
                         ok = true,
-                        nodeId = GameLauncher.ResolveNodeId(options, live),
+                        roleKey,
+                        nodeId = GameLauncher.ResolveNodeId(options, live, roleKey),
                         role = "standby",
                         canStartListeners = false,
                     });
@@ -2253,7 +2277,13 @@ internal static class ControlEndpoints
             catch (InvalidOperationException ex)
             {
                 logger.LogWarning(ex, "HA demote failed.");
-                return Results.Conflict(new { ok = false, error = ex.Message, messageKey = "haOperationFailed" });
+                return Results.Conflict(new
+                {
+                    ok = false,
+                    reason = "ha_operation_failed",
+                    error = "The high-availability operation failed. Check server logs for details. / Thao tác HA thất bại. Vui lòng kiểm tra nhật ký máy chủ.",
+                    messageKey = "haOperationFailed",
+                });
             }
         });
 
@@ -2509,9 +2539,14 @@ internal static class ControlEndpoints
                 options.DatabaseUser = dbUser;
             }
 
-            if (root.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String && dpw.GetString() is { Length: > 0 } dbPassword)
+            if (root.TryGetProperty("DatabasePassword", out var dpw) && dpw.ValueKind == JsonValueKind.String)
             {
-                options.DatabasePassword = dbPassword;
+                options.DatabasePassword = dpw.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("StandaloneSharedHostMode", out var shm) && shm.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                options.StandaloneSharedHostMode = shm.GetBoolean();
             }
 
             if (root.TryGetProperty("DatabaseSslMode", out var dssl) && dssl.ValueKind == JsonValueKind.String)
@@ -3008,6 +3043,78 @@ internal static class ControlEndpoints
             return (false, 0, string.Empty);
         }
     }
+
+    /// <summary>
+    /// Projects only fixed allowlisted HA fields from the internal server response so raw exception text
+    /// or unexpected fields can never leak through bridge HA endpoints.
+    /// </summary>
+    internal static IResult SanitizeHaProxyResponse(string body, int statusCode, string fallbackRoleKey, string fallbackNodeId)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return statusCode is >= 200 and < 300
+                ? Results.Ok(new { ok = true, roleKey = fallbackRoleKey, nodeId = fallbackNodeId })
+                : Results.Json(
+                    new
+                    {
+                        ok = false,
+                        reason = "ha_operation_failed",
+                        error = "The high-availability operation failed. Check server logs for details. / Thao tác HA thất bại. Vui lòng kiểm tra nhật ký máy chủ.",
+                    },
+                    statusCode: statusCode);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var ok = root.TryGetProperty("ok", out var okEl) && okEl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                ? okEl.GetBoolean()
+                : statusCode is >= 200 and < 300;
+            var reason = root.TryGetProperty("reason", out var rEl) && rEl.ValueKind == JsonValueKind.String
+                ? rEl.GetString()
+                : (ok ? null : "ha_operation_failed");
+            var safeError = ok ? null : MapSafeHaErrorMessage(reason);
+            return Results.Json(
+                new
+                {
+                    ok,
+                    roleKey = root.TryGetProperty("roleKey", out var rk) && rk.ValueKind == JsonValueKind.String ? rk.GetString() : fallbackRoleKey,
+                    nodeId = root.TryGetProperty("nodeId", out var nid) && nid.ValueKind == JsonValueKind.String ? nid.GetString() : fallbackNodeId,
+                    role = root.TryGetProperty("role", out var rl) && rl.ValueKind == JsonValueKind.String ? rl.GetString() : null,
+                    canStartListeners = root.TryGetProperty("canStartListeners", out var csl) && csl.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? csl.GetBoolean()
+                        : (bool?)null,
+                    leaseHeld = root.TryGetProperty("leaseHeld", out var lh) && lh.ValueKind is JsonValueKind.True or JsonValueKind.False
+                        ? lh.GetBoolean()
+                        : (bool?)null,
+                    fenceEpoch = root.TryGetProperty("fenceEpoch", out var fe) && fe.TryGetInt64(out var epoch) ? epoch : (long?)null,
+                    lease = root.TryGetProperty("lease", out var leaseEl) ? leaseEl.Clone() : (JsonElement?)null,
+                    reason,
+                    error = safeError,
+                },
+                statusCode: statusCode);
+        }
+        catch (JsonException)
+        {
+            return Results.Json(
+                new
+                {
+                    ok = statusCode is >= 200 and < 300,
+                    reason = "ha_operation_failed",
+                    error = "The high-availability operation failed. Check server logs for details. / Thao tác HA thất bại. Vui lòng kiểm tra nhật ký máy chủ.",
+                },
+                statusCode: statusCode);
+        }
+    }
+
+    private static string MapSafeHaErrorMessage(string? reason) => reason switch
+    {
+        "held_by_other" => "Another node currently holds the active lease. / Một nút khác hiện đang giữ lease hoạt động.",
+        "ha_coordinator_unavailable" => "Host lease coordinator is not available. / Bộ điều phối lease máy chủ hiện chưa sẵn sàng.",
+        "release_failed" => "Listeners stopped locally, but releasing the database lease failed. / Đã dừng lắng nghe cục bộ nhưng không thể giải phóng lease trong cơ sở dữ liệu.",
+        _ => "The high-availability operation failed. Check server logs for details. / Thao tác HA thất bại. Vui lòng kiểm tra nhật ký máy chủ.",
+    };
 
     private sealed record HaActionRequest(bool Confirm);
 }

@@ -68,7 +68,7 @@ internal sealed class LicencePickupService : BackgroundService
     internal async Task RunOnceAsync(DateTime nowUtc)
     {
         var installedByHub = false;
-        if (this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.ReadState().Purchase is not null)
+        if (Program.CanStartGameListenersForCurrentRole() && this._isPrimaryHub() && DeveloperHub.Url.Length > 0 && DeveloperHub.ReadState().Purchase is not null)
         {
             var licence = await DeveloperHub.PollPurchaseAsync(nowUtc).ConfigureAwait(false);
             if (licence is not null)

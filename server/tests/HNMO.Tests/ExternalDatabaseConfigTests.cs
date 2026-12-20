@@ -113,6 +113,33 @@ public sealed class ExternalDatabaseConfigTests
 
         var newlineCert = new HostSettings { DatabaseMode = "external", DatabaseHost = "10.0.0.5", DatabaseRootCertPath = "/etc/ca.pem\nrm" };
         Assert.That(HostSettingsValidator.Validate(newlineCert), Has.Some.Contains("DatabaseRootCertPath"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath("/etc/ssl/certs/ca.crt"), Is.True);
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath("relative/ca.pem"), Is.False);
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath("/etc/ssl/certs/ca.txt"), Is.False);
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath(@"\\server\share\ca.pem"), Is.False);
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath("/etc/passwd"), Is.False);
+            Assert.That(HostSettingsValidator.IsValidDatabaseRootCertPath("/proc/self/environ"), Is.False);
+        });
+    }
+
+    /// <summary>Verifies remote PostgreSQL hosts default to <see cref="SslMode.Require"/> unless SSL mode is explicitly specified.</summary>
+    [Test]
+    public void ApplyOverrides_DefaultsRemoteHostToRequireTlsUnlessExplicitlyDisabled()
+    {
+        const string input = "Host=localhost;Port=5432;Database=hnmo;Username=u;Password=p;";
+        var remoteDefault = new NpgsqlConnectionStringBuilder(DatabaseConnectionStringHelper.ApplyOverrides(input, host: "pg.remote.internal"));
+        var remoteDisabled = new NpgsqlConnectionStringBuilder(DatabaseConnectionStringHelper.ApplyOverrides(input, host: "pg.remote.internal", sslModeRaw: "Disable"));
+        var remoteExplicit = new NpgsqlConnectionStringBuilder(DatabaseConnectionStringHelper.ApplyOverrides("Host=pg.remote.internal;Port=5432;Database=hnmo;Username=u;Password=p;SSL Mode=Prefer;"));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(remoteDefault.SslMode, Is.EqualTo(SslMode.Require));
+            Assert.That(remoteDisabled.SslMode, Is.EqualTo(SslMode.Disable));
+            Assert.That(remoteExplicit.SslMode, Is.EqualTo(SslMode.Prefer));
+        });
     }
 
     /// <summary>Verifies <see cref="DatabaseConnectionStringHelper.TryParseSslMode"/> handles both Npgsql and libpq spellings.</summary>

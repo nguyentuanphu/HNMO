@@ -28,6 +28,7 @@ internal static class DatabaseRestoreCoordinator
     private static readonly HashSet<string> AllowedDatabaseNames = new(StringComparer.Ordinal)
     {
         MainDatabaseName,
+        "hnmo_s6",
         "hnmo_s9",
         "hnmo_arena",
         "hnmo_classic",
@@ -101,7 +102,7 @@ internal static class DatabaseRestoreCoordinator
             port,
             password,
             "postgres",
-            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
+            ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", "SELECT datname FROM pg_database WHERE datistemplate = false AND datname IN ('hnmo', 'hnmo_s6', 'hnmo_s9', 'hnmo_arena', 'hnmo_classic', 'classic') ORDER BY CASE WHEN datname = 'hnmo' THEN 0 ELSE 1 END, datname;"],
             cancellationToken,
             host,
             username,

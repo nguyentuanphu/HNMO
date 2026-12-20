@@ -479,10 +479,29 @@ public static class HostSettingsValidator
             return false;
         }
 
-        var host = uri.Host.Trim('[', ']');
+        var host = uri.Host.Trim('[', ']').TrimEnd('.');
         if (string.IsNullOrWhiteSpace(host)
             || string.Equals(host, "metadata.google.internal", StringComparison.OrdinalIgnoreCase)
             || string.Equals(host, "metadata.azure.com", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Reject trailing-dot bypasses of raw authority host and non-canonical numeric IPv4 notations
+        // (e.g. decimal 2130706433, hex 0x7f000001, octal 0177.0.0.1, short 127.1) before URI normalization.
+        if (TryExtractRawAuthorityHost(trimmed, out var rawHost))
+        {
+            var normalizedRawHost = rawHost.Trim('[', ']').TrimEnd('.');
+            if (System.Net.IPAddress.TryParse(normalizedRawHost, out var rawIp)
+                && rawIp.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                && !string.Equals(rawIp.ToString(), normalizedRawHost, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        // Block *.localhost subdomains unconditionally so they can never bypass loopback gating.
+        if (host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -493,6 +512,11 @@ public static class HostSettingsValidator
             if (ip.IsIPv4MappedToIPv6)
             {
                 ip = ip.MapToIPv4();
+            }
+            else if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                && !string.Equals(ip.ToString(), host, StringComparison.Ordinal))
+            {
+                return false;
             }
 
             if (System.Net.IPAddress.IsLoopback(ip))
@@ -554,9 +578,45 @@ public static class HostSettingsValidator
         return false;
     }
 
-    /// <summary>Validates <see cref="HostSettings.DatabaseRootCertPath"/> (rejects newlines, control chars, and <c>..</c> segments).</summary>
+    /// <summary>Extracts the raw host portion from an absolute URL authority before <see cref="Uri"/> canonicalizes numeric IPv4 forms.</summary>
+    private static bool TryExtractRawAuthorityHost(string trimmedUrl, out string rawHost)
+    {
+        rawHost = string.Empty;
+        var schemeEnd = trimmedUrl.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return false;
+        }
+
+        var authorityStart = schemeEnd + 3;
+        var authorityEnd = trimmedUrl.IndexOfAny(['/', '?', '#'], authorityStart);
+        var authority = authorityEnd >= 0 ? trimmedUrl[authorityStart..authorityEnd] : trimmedUrl[authorityStart..];
+        var atIdx = authority.LastIndexOf('@');
+        if (atIdx >= 0)
+        {
+            authority = authority[(atIdx + 1)..];
+        }
+
+        if (authority.StartsWith('['))
+        {
+            var closeBracket = authority.IndexOf(']');
+            if (closeBracket < 0)
+            {
+                return false;
+            }
+
+            rawHost = authority[..(closeBracket + 1)];
+            return true;
+        }
+
+        var colonIdx = authority.IndexOf(':');
+        rawHost = colonIdx >= 0 ? authority[..colonIdx] : authority;
+        return rawHost.Length > 0;
+    }
+
+    /// <summary>Validates <see cref="HostSettings.DatabaseRootCertPath"/> (rejects traversal, control chars, UNC paths, sensitive system dirs, and non-certificate extensions).</summary>
     /// <param name="value">The certificate path.</param>
-    /// <returns><c>true</c> if empty or syntactically safe.</returns>
+    /// <returns><c>true</c> if empty or a safe absolute CA certificate file path.</returns>
     public static bool IsValidDatabaseRootCertPath(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -565,13 +625,44 @@ public static class HostSettingsValidator
         }
 
         var trimmed = value.Trim();
-        if (trimmed.Any(c => char.IsControl(c) || c == '\0'))
+        if (trimmed.Any(c => char.IsControl(c) || c == '\0' || c == ';' || c == '"' || c == '\''))
+        {
+            return false;
+        }
+
+        // Reject UNC network paths.
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
         {
             return false;
         }
 
         var segments = trimmed.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
-        return !segments.Any(s => string.Equals(s, "..", StringComparison.Ordinal));
+        if (segments.Any(s => string.Equals(s, "..", StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        if (!Path.IsPathRooted(trimmed))
+        {
+            return false;
+        }
+
+        var normalized = trimmed.Replace('\\', '/');
+        if (normalized.StartsWith("/proc/", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("/sys/", StringComparison.OrdinalIgnoreCase)
+            || normalized.StartsWith("/dev/", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("/etc/passwd", StringComparison.OrdinalIgnoreCase)
+            || normalized.Equals("/etc/shadow", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("/windows/system32/config/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var extension = Path.GetExtension(trimmed);
+        return extension.Equals(".pem", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".crt", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".cer", StringComparison.OrdinalIgnoreCase)
+            || extension.Equals(".der", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Validates <see cref="HostSettings.AdminGoogleClientId"/>.</summary>

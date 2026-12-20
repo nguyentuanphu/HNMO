@@ -93,4 +93,50 @@ public sealed class ExternalDatabaseLauncherTests
             Assert.That(env["HNMO_SHARED_DB_NAME"], Is.EqualTo("hnmo_global"));
         });
     }
+
+    /// <summary>Verifies clearing SSL mode, root cert, and password in live settings removes stale env vars and overrides cached options.</summary>
+    [Test]
+    public void ApplyDatabaseEnvironment_ClearsSslVarsAndHonorsClearedLivePassword()
+    {
+        var options = new LauncherOptions
+        {
+            DatabaseMode = "external",
+            DatabaseHost = "old-db.internal",
+            DatabasePort = 5432,
+            DatabaseUser = "old_user",
+            DatabasePassword = "old_password",
+            DatabaseSslMode = "VerifyFull",
+            DatabaseRootCertPath = "/etc/ssl/old.pem",
+        };
+        var live = new HostSettings
+        {
+            DatabaseMode = "local",
+            DatabaseHost = "127.0.0.1",
+            DatabasePort = 55432,
+            DatabaseUser = "postgres",
+            DatabasePassword = string.Empty,
+            DatabaseSslMode = string.Empty,
+            DatabaseRootCertPath = string.Empty,
+        };
+
+        var env = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["DB_SSL_MODE"] = "VerifyFull",
+            ["PGSSLMODE"] = "verify-full",
+            ["DB_SSL_ROOT_CERT"] = "/etc/ssl/old.pem",
+            ["PGSSLROOTCERT"] = "/etc/ssl/old.pem",
+        };
+
+        GameLauncher.ApplyDatabaseEnvironment(env, options, live);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(GameLauncher.IsExternalDatabase(options, live), Is.False);
+            Assert.That(env["DB_ADMIN_PW"], Is.EqualTo(string.Empty));
+            Assert.That(env.ContainsKey("DB_SSL_MODE"), Is.False);
+            Assert.That(env.ContainsKey("PGSSLMODE"), Is.False);
+            Assert.That(env.ContainsKey("DB_SSL_ROOT_CERT"), Is.False);
+            Assert.That(env.ContainsKey("PGSSLROOTCERT"), Is.False);
+        });
+    }
 }

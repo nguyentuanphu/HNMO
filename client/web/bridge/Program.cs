@@ -623,6 +623,22 @@ AdminGateway.Use(app, new AdminGateway(
     ResolvePrimaryAdminUrl));
 
 app.MapGet("/health", () => "ok");
+var liveNodeRoleCache = new LiveNodeRoleCache(TimeSpan.FromSeconds(1));
+var haStatusHttpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+Task<HnmoNodeRole> ResolveEffectiveNodeRoleAsync(HostSettings? live, CancellationToken ct) =>
+    liveNodeRoleCache.ResolveRoleAsync(
+        GameLauncher.ShouldUseLiveHaStatus(launcherOptions, live),
+        () => GameLauncher.ResolveNodeRole(launcherOptions, live),
+        probeCt => ControlEndpoints.CallInternalHostLeaseAsync(
+            haStatusHttpClient,
+            HttpMethod.Get,
+            $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/internal/ha/status",
+            launcherOptions.HostSetupToken,
+            TimeSpan.FromMilliseconds(1500),
+            probeCt),
+        DateTimeOffset.UtcNow,
+        ct);
+
 var publicReadinessCache = new PublicReadinessCache(TimeSpan.FromSeconds(2));
 app.MapGet("/health/ready", async (HttpContext ctx) =>
 {
@@ -631,10 +647,9 @@ app.MapGet("/health/ready", async (HttpContext ctx) =>
         async ct =>
         {
             var live = LoadLiveSettings();
-            var role = GameLauncher.ResolveNodeRole(launcherOptions, live);
-            var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : GameLauncher.ResolveDatabaseHost(launcherOptions);
-            var dbPort = live?.DatabasePort ?? launcherOptions.DatabasePort;
-            var dbReachable = await GameLauncher.IsTcpOpenAsync(dbHost, dbPort, ct, timeoutMs: 1000).ConfigureAwait(false);
+            var role = await ResolveEffectiveNodeRoleAsync(live, ct).ConfigureAwait(false);
+            var db = GameLauncher.ResolveDatabaseSettings(launcherOptions, live);
+            var dbReachable = await GameLauncher.IsTcpOpenAsync(db.Host, db.Port, ct, timeoutMs: 1000).ConfigureAwait(false);
             var realmsReady = realmReadiness.All().Any(r => r.WebReady);
             return GameLauncher.EvaluatePublicReadiness(role, dbReachable, realmsReady);
         },
@@ -1144,7 +1159,7 @@ app.Logger.LogInformation(
 
 app.Map("/relay", async context =>
 {
-    var relayRole = GameLauncher.ResolveNodeRole(launcherOptions, LoadLiveSettings());
+    var relayRole = await ResolveEffectiveNodeRoleAsync(LoadLiveSettings(), context.RequestAborted).ConfigureAwait(false);
     if (!HostLeaseRules.CanStartGameListeners(relayRole))
     {
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;

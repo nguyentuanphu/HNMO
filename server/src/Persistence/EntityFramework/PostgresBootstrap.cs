@@ -227,6 +227,104 @@ public static class PostgresBootstrap
         }
     }
 
+    /// <summary>
+    /// Holds a maintenance-database advisory lock keyed for <paramref name="connectionString"/> across an optional
+    /// drop/recreate phase, then acquires the target database bootstrap advisory lock before running
+    /// <paramref name="migrateAndInitializeAsync"/>. Using a separate maintenance-DB connection ensures dropping the
+    /// target database never destroys the session holding the outer lock, while strict <c>maintenance -&gt; target</c>
+    /// ordering prevents deadlocks with <see cref="WithDatabaseBootstrapLockAsync"/>.
+    /// </summary>
+    /// <param name="connectionString">The target database connection string.</param>
+    /// <param name="beforeTargetExistsAsync">Optional destructive drop/prepare step executed while holding the outer maintenance lock.</param>
+    /// <param name="migrateAndInitializeAsync">Migration and initialization action executed while holding both locks.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the locked recreate-and-initialize sequence.</returns>
+    public static async Task WithDatabaseRecreateBootstrapLockAsync(
+        string connectionString,
+        Func<Task>? beforeTargetExistsAsync,
+        Func<NpgsqlConnection, Task> migrateAndInitializeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        ArgumentNullException.ThrowIfNull(migrateAndInitializeAsync);
+
+        var key = ComputeAdvisoryLockKey(connectionString);
+        var maintBuilder = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            Database = MaintenanceDatabase,
+        };
+
+        await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await using var maintConn = new NpgsqlConnection(maintBuilder.ToString());
+            await maintConn.OpenAsync(cancellationToken).ConfigureAwait(false);
+            await using (var lockCmd = maintConn.CreateCommand())
+            {
+                lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
+                lockCmd.Parameters.AddWithValue("key", key);
+                await lockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            try
+            {
+                if (beforeTargetExistsAsync is not null)
+                {
+                    await beforeTargetExistsAsync().ConfigureAwait(false);
+                }
+
+                await using var targetConn = await OpenCreatingDatabaseAsync(
+                    connectionString,
+                    static (c, ct) => c.OpenAsync(ct),
+                    CreateDatabaseAsync,
+                    cancellationToken).ConfigureAwait(false);
+                await using (var targetLockCmd = targetConn.CreateCommand())
+                {
+                    targetLockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
+                    targetLockCmd.Parameters.AddWithValue("key", key);
+                    await targetLockCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                }
+
+                try
+                {
+                    await migrateAndInitializeAsync(targetConn).ConfigureAwait(false);
+                }
+                finally
+                {
+                    try
+                    {
+                        await using var targetUnlockCmd = targetConn.CreateCommand();
+                        targetUnlockCmd.CommandText = "SELECT pg_advisory_unlock(@key);";
+                        targetUnlockCmd.Parameters.AddWithValue("key", key);
+                        await targetUnlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                    }
+                    catch (NpgsqlException)
+                    {
+                        // Closing the connection releases the session advisory lock automatically.
+                    }
+                }
+            }
+            finally
+            {
+                try
+                {
+                    await using var unlockCmd = maintConn.CreateCommand();
+                    unlockCmd.CommandText = "SELECT pg_advisory_unlock(@key);";
+                    unlockCmd.Parameters.AddWithValue("key", key);
+                    await unlockCmd.ExecuteNonQueryAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (NpgsqlException)
+                {
+                    // Closing the connection releases the session advisory lock automatically.
+                }
+            }
+        }
+        finally
+        {
+            ProcessGate.Release();
+        }
+    }
+
     /// <summary>Ensures the shared <c>hnmo</c> schema, feature tables, indexes, and role grants exist.</summary>
     /// <param name="connectionString">The Npgsql connection string.</param>
     public static void EnsureSharedSchema(string connectionString)

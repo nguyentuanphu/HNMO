@@ -178,6 +178,9 @@ public sealed class HostSettings
 
     /// <summary>
     /// Gets or sets the database host mode: <c>local</c> (default, launcher-managed PostgreSQL) or <c>external</c> (host-managed PostgreSQL).
+    /// Environment-only deployments may alternatively configure <c>DB_HOST</c>, <c>DB_PORT</c>, <c>DB_NAME</c>, <c>DB_ADMIN_USER</c>,
+    /// <c>DB_ADMIN_PW</c>, <c>DB_SSL_MODE</c>/<c>PGSSLMODE</c>, <c>DB_SSL_ROOT_CERT</c>/<c>PGSSLROOTCERT</c>,
+    /// <c>HNMO_SHARED_DB_NAME</c>, <c>HNMO_HA_LEASE=1</c>, and <c>HNMO_DATA_PROTECTION_DB=1</c>.
     /// </summary>
     public string DatabaseMode { get; set; } = "local";
 
@@ -233,7 +236,6 @@ public sealed class HostSettings
     }
 
     /// <summary>
-    /// <summary>
     /// JSON property name for the standalone Classic realm switch.
     /// </summary>
     public const string ClassicEnabledKey = "ClassicEnabled";
@@ -257,12 +259,11 @@ public sealed class HostSettings
     [JsonIgnore]
     public HnmoNodeRole ParsedNodeRole => HostLeaseRules.TryParseNodeRole(this.NodeRole, out var parsed) ? parsed : HnmoNodeRole.Active;
 
-    /// <summary>Resolves a stable non-empty node identifier (configured <see cref="NodeId"/> or sanitized machine name).</summary>
+    /// <summary>Resolves a stable non-empty node identifier (configured <see cref="NodeId"/> or sanitized machine name), optionally qualified by <paramref name="roleKey"/>.</summary>
+    /// <param name="roleKey">Optional scoped lease role key (<c>shared</c>, <c>realm:s6</c>, etc.) to prevent sibling-process collisions.</param>
     /// <returns>The node identifier.</returns>
-    public string ResolveNodeId()
-        => !string.IsNullOrWhiteSpace(this.NodeId)
-            ? this.NodeId.Trim()
-            : Environment.MachineName;
+    public string ResolveNodeId(string? roleKey = null)
+        => HostLeaseRules.ResolveNodeId(this.NodeId, roleKey);
 
     /// <summary>
     /// Gets or sets a value indicating whether Season 6.3 game servers are enabled for players.

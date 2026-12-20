@@ -114,9 +114,14 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
                 {
                     await using var installationContext = new EntityDataContext();
                     await installationContext.Database.MigrateAsync().ConfigureAwait(false);
+                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            await MigrateAdminPanelUnderLockAsync(
+                ConnectionConfigurator.GetConnectionString<AdminAuth.AdminPanelContext>(),
+                static async () =>
+                {
                     await using var adminContext = new AdminAuth.AdminPanelContext();
                     await adminContext.Database.MigrateAsync().ConfigureAwait(false);
-                    await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
                 }).ConfigureAwait(false);
             await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
                 connString,
@@ -127,6 +132,39 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
             await using var installationContext = new EntityDataContext();
             await installationContext.Database.MigrateAsync().ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Resolves the connection string configured for <see cref="AdminAuth.AdminPanelContext"/>.</summary>
+    /// <returns>The connection string, or <see langword="null"/> if unavailable.</returns>
+    public static string? ResolveAdminPanelConnectionString()
+        => ConnectionConfigurator.IsInitialized
+            ? ConnectionConfigurator.GetConnectionString<AdminAuth.AdminPanelContext>()
+            : null;
+
+    /// <summary>
+    /// Migrates <see cref="AdminAuth.AdminPanelContext"/> while holding a bootstrap advisory lock scoped to
+    /// <paramref name="adminConnectionString"/> (the base <c>hnmo</c> database), never the realm database.
+    /// Must be called outside any outer <see cref="PostgresBootstrap.WithDatabaseBootstrapLockAsync"/> scope.
+    /// </summary>
+    /// <param name="adminConnectionString">The connection string for <see cref="AdminAuth.AdminPanelContext"/>.</param>
+    /// <param name="migrateAsync">Delegate running <c>adminContext.Database.MigrateAsync()</c>.</param>
+    /// <param name="lockRunner">Optional lock runner override for tests.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>A task representing the locked migration.</returns>
+    public static Task MigrateAdminPanelUnderLockAsync(
+        string? adminConnectionString,
+        Func<Task> migrateAsync,
+        Func<string, Func<NpgsqlConnection, Task>, CancellationToken, Task>? lockRunner = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(migrateAsync);
+        if (string.IsNullOrWhiteSpace(adminConnectionString))
+        {
+            return migrateAsync();
+        }
+
+        var runner = lockRunner ?? PostgresBootstrap.WithDatabaseBootstrapLockAsync;
+        return runner(adminConnectionString, _ => migrateAsync(), cancellationToken);
     }
 
     /// <summary>
@@ -320,30 +358,88 @@ public class PersistenceContextProvider : IMigratableDatabaseContextProvider
     /// not permitted to create or drop databases.
     /// </param>
     /// <returns>The disposable that should be disposed of when the data creation process is finished.</returns>
-    public async Task<IDisposable> ReCreateDatabaseAsync(bool dropExistingDatabase = true)
+    public Task<IDisposable> ReCreateDatabaseAsync(bool dropExistingDatabase = true)
+        => this.ReCreateDatabaseAndInitializeAsync(dropExistingDatabase, initializeDataAsync: null);
+
+    /// <summary>
+    /// Recreates the database (optionally dropping it) and runs <paramref name="initializeDataAsync"/> under a single
+    /// bootstrap advisory lock sequence so no concurrent node can race between drop, migrate, and seed.
+    /// </summary>
+    /// <param name="dropExistingDatabase">Whether to drop an existing database before migrating.</param>
+    /// <param name="initializeDataAsync">Optional data initialization delegate executed while holding the lock.</param>
+    /// <returns>The disposable restoring change listeners after initialization finishes.</returns>
+    public async Task<IDisposable> ReCreateDatabaseAndInitializeAsync(bool dropExistingDatabase, Func<Task>? initializeDataAsync)
     {
         var changePublisher = this._changeListener;
         this._changeListener = null;
         try
         {
-            if (dropExistingDatabase)
+            var connString = ResolveConnectionString();
+            if (!string.IsNullOrWhiteSpace(connString))
             {
-                PostgresBootstrap.ResetCacheForTests();
-                try
+                await PostgresBootstrap.WithDatabaseRecreateBootstrapLockAsync(
+                    connString,
+                    dropExistingDatabase
+                        ? async () =>
+                        {
+                            PostgresBootstrap.ResetCacheForTests();
+                            try
+                            {
+                                await using var installationContext = new EntityDataContext();
+                                await installationContext.Database.EnsureDeletedAsync().ConfigureAwait(false);
+                            }
+                            catch (NpgsqlException)
+                            {
+                                // That's expected for a fresh database
+                            }
+                        }
+                        : null,
+                    async conn =>
+                    {
+                        await using var installationContext = new EntityDataContext();
+                        await installationContext.Database.MigrateAsync().ConfigureAwait(false);
+                        await PostgresBootstrap.EnsureSharedSchemaUnlockedAsync(conn, connString, this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+                        this.ResetCache();
+                        if (initializeDataAsync is not null)
+                        {
+                            await initializeDataAsync().ConfigureAwait(false);
+                        }
+                    }).ConfigureAwait(false);
+
+                await MigrateAdminPanelUnderLockAsync(
+                    ConnectionConfigurator.GetConnectionString<AdminAuth.AdminPanelContext>(),
+                    static async () =>
+                    {
+                        await using var adminContext = new AdminAuth.AdminPanelContext();
+                        await adminContext.Database.MigrateAsync().ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                await PostgresBootstrap.EnsureCaseInsensitiveNameIndexesAsync(
+                    connString,
+                    this._loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
+            }
+            else
+            {
+                if (dropExistingDatabase)
                 {
-                    await using var installationContext = new EntityDataContext();
-                    await installationContext.Database.EnsureDeletedAsync().ConfigureAwait(false);
+                    PostgresBootstrap.ResetCacheForTests();
+                    try
+                    {
+                        await using var installationContext = new EntityDataContext();
+                        await installationContext.Database.EnsureDeletedAsync().ConfigureAwait(false);
+                    }
+                    catch (NpgsqlException)
+                    {
+                        // That's expected for a fresh database
+                    }
                 }
-                catch (NpgsqlException)
+
+                await this.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+                this.ResetCache();
+                if (initializeDataAsync is not null)
                 {
-                    // That's expected for a fresh database
+                    await initializeDataAsync().ConfigureAwait(false);
                 }
             }
-
-            await this.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
-
-            // We create a new repository provider so that the previously loaded data is not effective anymore.
-            this.ResetCache();
         }
         catch
         {

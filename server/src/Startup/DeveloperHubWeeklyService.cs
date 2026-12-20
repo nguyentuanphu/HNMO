@@ -99,6 +99,12 @@ internal sealed class DeveloperHubWeeklyService : BackgroundService
 
     private async Task RunOnceAsync()
     {
+        // Skip telemetry and hub licence checks on standby/draining nodes so only the active node reports.
+        if (!Program.CanStartGameListenersForCurrentRole())
+        {
+            return;
+        }
+
         // Re-evaluate primary hub dynamically on every tick so disabling S6 at runtime promotes S9 without restart (N5).
         if (!this._isPrimaryHub() || DeveloperHub.Url.Length == 0)
         {

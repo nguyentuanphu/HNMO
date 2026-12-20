@@ -50,19 +50,31 @@ public abstract class ServerContainerBase : IHostedService
     /// Restarts all servers of this container.
     /// </summary>
     /// <param name="onDatabaseInit">If set to <c>true</c>, this method is called during a database initialization.</param>
-    public virtual async ValueTask RestartAllAsync(bool onDatabaseInit)
+    public virtual ValueTask RestartAllAsync(bool onDatabaseInit)
+        => this.RestartAllAsync(onDatabaseInit, default);
+
+    /// <summary>
+    /// Restarts all servers of this container while honoring <paramref name="cancellationToken"/>.
+    /// </summary>
+    /// <param name="onDatabaseInit">If set to <c>true</c>, this method is called during a database initialization.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    public virtual async ValueTask RestartAllAsync(bool onDatabaseInit, CancellationToken cancellationToken)
     {
-        if (!await this._restartGate.WaitAsync(0).ConfigureAwait(false))
+        if (!await this._restartGate.WaitAsync(0, cancellationToken).ConfigureAwait(false))
         {
             throw new RestartInProgressException();
         }
 
         try
         {
-            await this.StopAsync(default).ConfigureAwait(false);
-            await this.BeforeStartAsync(onDatabaseInit, default).ConfigureAwait(false);
-            await this.StartAsync(default).ConfigureAwait(false);
-            await this.StartListenersAsync(default).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await this.StopAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await this.BeforeStartAsync(onDatabaseInit, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await this.StartAsync(cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            await this.StartListenersAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {

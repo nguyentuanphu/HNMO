@@ -15,6 +15,12 @@ using Npgsql;
 /// PostgreSQL-backed store for ASP.NET Core DataProtection XML keys in the logged
 /// <c>hnmo.data_protection_keys</c> table so active/standby nodes sharing PostgreSQL share one key ring.
 /// </summary>
+/// <remarks>
+/// Key ring XML documents are persisted unencrypted (plaintext XML) unless ASP.NET Core key encryption at rest
+/// is configured separately. Operators should enable database encryption at rest (disk, volume, or managed DB
+/// encryption) and grant least-privilege access on <c>hnmo.data_protection_keys</c> (<c>SELECT</c>/<c>INSERT</c>
+/// only to the server application role).
+/// </remarks>
 /// <param name="connectionString">The shared PostgreSQL connection string.</param>
 public sealed class PostgresDataProtectionKeyStore(string connectionString) : IDataProtectionKeyStore
 {
@@ -103,6 +109,40 @@ public sealed class PostgresDataProtectionKeyStore(string connectionString) : ID
         cmd.ExecuteNonQuery();
     }
 
+    private static void EnsureTableWithBootstrapLockSync(string connectionString)
+    {
+        var key = PostgresBootstrap.ComputeAdvisoryLockKey(connectionString);
+        using var conn = new NpgsqlConnection(connectionString);
+        conn.Open();
+        using (var lockCmd = conn.CreateCommand())
+        {
+            lockCmd.CommandText = "SELECT pg_advisory_lock(@key);";
+            lockCmd.Parameters.AddWithValue("key", key);
+            lockCmd.ExecuteNonQuery();
+        }
+
+        try
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = CreateTableSql;
+            cmd.ExecuteNonQuery();
+        }
+        finally
+        {
+            try
+            {
+                using var unlockCmd = conn.CreateCommand();
+                unlockCmd.CommandText = "SELECT pg_advisory_unlock(@key);";
+                unlockCmd.Parameters.AddWithValue("key", key);
+                unlockCmd.ExecuteNonQuery();
+            }
+            catch (NpgsqlException)
+            {
+                // Closing the connection releases the session advisory lock automatically.
+            }
+        }
+    }
+
     private NpgsqlConnection Open()
     {
         if (!this._tableReady)
@@ -112,7 +152,7 @@ public sealed class PostgresDataProtectionKeyStore(string connectionString) : ID
             {
                 if (!this._tableReady)
                 {
-                    EnsureTableWithBootstrapLockAsync(connectionString).GetAwaiter().GetResult();
+                    EnsureTableWithBootstrapLockSync(connectionString);
                     this._tableReady = true;
                 }
             }

@@ -23,6 +23,8 @@ public sealed class ReplicationAndBootstrapLockTests
         {
             Assert.That(PostgresSharedLoginTicketStore.CreateTableSql, Does.Contain("CREATE TABLE IF NOT EXISTS public.hnmo_login_ticket"));
             Assert.That(PostgresSharedLoginTicketStore.CreateTableSql, Does.Not.Contain("UNLOGGED").IgnoreCase);
+            Assert.That(PostgresSharedLoginTicketStore.EnsureLoggedSql, Does.Contain("relpersistence = 'u'"));
+            Assert.That(PostgresSharedLoginTicketStore.EnsureLoggedSql, Does.Contain("ALTER TABLE public.hnmo_login_ticket SET LOGGED"));
         });
     }
 

@@ -72,18 +72,20 @@ internal sealed class ControlMaintenanceService(
                 var dumped = false;
                 if (launcher is not null)
                 {
+                    var live = string.IsNullOrWhiteSpace(options.SettingsFilePath) ? null : HNMO.Interfaces.HostSettingsStore.TryLoad(options.SettingsFilePath);
+                    var db = GameLauncher.ResolveDatabaseSettings(options, live);
                     dumped = await ControlEndpoints.DumpDatabaseAsync(
                         dumpPath,
                         () => ControlEndpoints.RunPgDumpAsync(
                             launcher.PostgresToolPath("pg_dump"),
-                            options.DatabasePort,
-                            options.DatabasePassword,
+                            db.Port,
+                            db.Password,
                             dumpPath,
                             cancellationToken,
-                            GameLauncher.ResolveDatabaseHost(options),
-                            GameLauncher.ResolveDatabaseUser(options),
-                            options.DatabaseSslMode,
-                            options.DatabaseRootCertPath),
+                            db.Host,
+                            db.User,
+                            db.SslMode,
+                            db.RootCertPath),
                         logger).ConfigureAwait(false);
                 }
                 else

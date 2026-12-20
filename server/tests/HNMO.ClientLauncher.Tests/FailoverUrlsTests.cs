@@ -61,7 +61,14 @@ public sealed class FailoverUrlsTests
                 "https://[::ffff:169.254.169.254]",
                 "https://[fc00::1]",
                 "https://metadata.google.internal",
+                "https://metadata.google.internal.",
+                "http://sub.localhost:8080",
+                "https://2130706433",
+                "https://0x7f000001",
+                "https://127.1",
+                "https://0177.0.0.1",
                 "https://0.0.0.0",
+                "https://localhost.",
                 "http://127.0.0.1:8080",
                 "http://localhost:8080",
             ],
@@ -71,6 +78,7 @@ public sealed class FailoverUrlsTests
         Assert.That(entry.BuildCandidateBaseUrls(allowLoopbackHttp: true), Is.EqualTo(new[]
         {
             "https://primary.example",
+            "https://localhost.",
             "http://127.0.0.1:8080",
             "http://localhost:8080",
         }));

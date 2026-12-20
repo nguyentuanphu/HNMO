@@ -363,12 +363,12 @@ public class ConnectServer : IConnectServer, HNMO.Interfaces.IConnectServer, ICo
         }
 
         var serverInfo = new ServerInfo(request.ServerId, request.Description, request.CurrentConnections, request.MaximumConnections);
+        this.RegisterGameServer(serverInfo, endPoint);
         lock (this._registrationLock)
         {
             this._remoteServerIds.Add(request.ServerId);
         }
 
-        this.RegisterGameServer(serverInfo, endPoint);
         var registeredAt = this.GetLastSeenUtc(request.ServerId) ?? DateTime.UtcNow;
         return new ConnectServerRegisterResponse(true, request.ServerId, registeredAt, (int)DefaultLeaseTtl.TotalSeconds);
     }

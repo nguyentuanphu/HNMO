@@ -16,10 +16,28 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
         CREATE TABLE IF NOT EXISTS public.hnmo_login_ticket (hash text PRIMARY KEY, login_name text NOT NULL, expires_at timestamptz NOT NULL);
         """;
 
+    /// <summary>Upgrades pre-existing <c>UNLOGGED</c> login ticket tables to <c>LOGGED</c> so replicas receive tickets safely.</summary>
+    internal const string EnsureLoggedSql = """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE n.nspname = 'public'
+                  AND c.relname = 'hnmo_login_ticket'
+                  AND c.relpersistence = 'u'
+            ) THEN
+                ALTER TABLE public.hnmo_login_ticket SET LOGGED;
+            END IF;
+        END
+        $$;
+        """;
+
     private readonly SemaphoreSlim _tableInitLock = new(1, 1);
     private volatile bool _tableReady;
 
-    /// <summary>Ensures the login ticket table exists under the database-wide bootstrap advisory lock.</summary>
+    /// <summary>Ensures the login ticket table exists and is <c>LOGGED</c> under the database-wide bootstrap advisory lock.</summary>
     /// <param name="connectionString">The target shared database connection string.</param>
     /// <param name="withBootstrapLockAsync">Advisory-lock wrapper (defaults to <see cref="PostgresBootstrap.WithDatabaseBootstrapLockAsync"/>).</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -37,6 +55,10 @@ public sealed class PostgresSharedLoginTicketStore(string connectionString) : IS
                 await using var create = conn.CreateCommand();
                 create.CommandText = CreateTableSql;
                 await create.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+
+                await using var ensureLogged = conn.CreateCommand();
+                ensureLogged.CommandText = EnsureLoggedSql;
+                await ensureLogged.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
             },
             cancellationToken);
     }

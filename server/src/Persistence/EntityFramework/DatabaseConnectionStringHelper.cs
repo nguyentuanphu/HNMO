@@ -11,7 +11,10 @@ using Npgsql;
 /// Shared helper to apply PostgreSQL connection environment variables (<c>DB_HOST</c>, <c>DB_PORT</c>, <c>DB_NAME</c>,
 /// <c>DB_ADMIN_USER</c>, <c>DB_ADMIN_PW</c>, <c>DB_SSL_MODE</c>/<c>PGSSLMODE</c>, and <c>DB_SSL_ROOT_CERT</c>/<c>PGSSLROOTCERT</c>)
 /// to a connection string using <see cref="NpgsqlConnectionStringBuilder"/>.
-/// When variables are unset or empty, existing values remain unchanged.
+/// Environment-only external DB deployments may also set <c>HNMO_SHARED_DB_NAME</c>, <c>HNMO_HA_LEASE=1</c>,
+/// and <c>HNMO_DATA_PROTECTION_DB=1</c> without persisting credentials to <c>hnmo-settings.json</c>.
+/// When connecting to a non-loopback host without an explicit SSL mode, TLS defaults to <see cref="SslMode.Require"/>
+/// unless <c>Disable</c> or another mode is explicitly configured.
 /// </summary>
 public static class DatabaseConnectionStringHelper
 {
@@ -133,9 +136,17 @@ public static class DatabaseConnectionStringHelper
             changed = true;
         }
 
+        var hasExplicitSslMode = HasExplicitSslMode(connectionString);
         if (TryParseSslMode(sslModeRaw, out var sslMode))
         {
             builder.SslMode = sslMode;
+            hasExplicitSslMode = true;
+            changed = true;
+        }
+        else if (!hasExplicitSslMode && IsNonLoopbackHost(builder.Host))
+        {
+            // Default remote/external PostgreSQL connections to Require TLS unless explicitly overridden (e.g. Disable).
+            builder.SslMode = SslMode.Require;
             changed = true;
         }
 
@@ -146,6 +157,68 @@ public static class DatabaseConnectionStringHelper
         }
 
         return changed ? builder.ToString() : connectionString;
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="connectionString"/> explicitly specifies an SSL Mode keyword.</summary>
+    /// <param name="connectionString">The raw connection string.</param>
+    /// <returns><see langword="true"/> when <c>SSL Mode</c>/<c>SslMode</c> is present.</returns>
+    internal static bool HasExplicitSslMode(string connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return false;
+        }
+
+        // Use DbConnectionStringBuilder (not NpgsqlConnectionStringBuilder) so we detect only keys
+        // explicitly present in the raw connection string rather than Npgsql's pre-populated defaults.
+        var raw = new System.Data.Common.DbConnectionStringBuilder
+        {
+            ConnectionString = connectionString,
+        };
+        return raw.ContainsKey("SSL Mode") || raw.ContainsKey("SslMode") || raw.ContainsKey("sslmode");
+    }
+
+    /// <summary>Returns <see langword="true"/> when <paramref name="host"/> is non-empty and not a loopback host (<c>localhost</c>, <c>127.0.0.1</c>, <c>::1</c>).</summary>
+    /// <param name="host">The PostgreSQL host name or address.</param>
+    /// <returns><see langword="true"/> for remote hosts.</returns>
+    internal static bool IsNonLoopbackHost(string? host)
+    {
+        if (string.IsNullOrWhiteSpace(host))
+        {
+            return false;
+        }
+
+        // Handle comma-separated multi-host connection strings: treat as remote if any host is non-loopback.
+        foreach (var entry in host.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var normalized = entry.Trim('[', ']').TrimEnd('.');
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                continue;
+            }
+
+            if (string.Equals(normalized, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (System.Net.IPAddress.TryParse(normalized, out var ip))
+            {
+                if (ip.IsIPv4MappedToIPv6)
+                {
+                    ip = ip.MapToIPv4();
+                }
+
+                if (System.Net.IPAddress.IsLoopback(ip))
+                {
+                    continue;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Parses a PostgreSQL SSL mode string into an <see cref="SslMode"/> value.</summary>

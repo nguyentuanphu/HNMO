@@ -1019,29 +1019,23 @@ internal sealed class Program : IDisposable, IAsyncDisposable
 
             if (!string.IsNullOrWhiteSpace(baseConn))
             {
+                var leaseRoleKey = HostLeaseRules.ResolveRoleKey(HostMode, HnmoSeasonInstance.Current);
+                var sharedHostUrl = Environment.GetEnvironmentVariable(GameServerContainer.SharedHostUrlEnvVar);
                 var leaseStore = new PostgresHostLeaseStore(ConnectionConfigurator.SharedDatabaseConnectionString(baseConn, hostSetsPoolSize));
                 var enforceInitialLease = dpHostSettings?.IsExternalDatabase == true
                     || string.Equals(Environment.GetEnvironmentVariable("HNMO_HA_LEASE"), "1", StringComparison.Ordinal)
                     || (dpHostSettings is not null && dpHostSettings.ParsedNodeRole != HnmoNodeRole.Active);
                 builder.Services.AddSingleton(sp => new HostLeaseHostedService(
                     leaseStore,
-                    () => (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? dpHostSettings)?.ResolveNodeId() ?? Environment.MachineName,
+                    () => (HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory)) ?? dpHostSettings)?.ResolveNodeId(leaseRoleKey)
+                        ?? HostLeaseRules.ResolveNodeId(null, leaseRoleKey),
                     () => HostSettingsStore.TryLoad(HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory))?.ParsedNodeRole ?? dpHostSettings?.ParsedNodeRole ?? HnmoNodeRole.Active,
-                    async _ =>
-                    {
-                        await sp.GetRequiredService<ConnectServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
-                        await sp.GetRequiredService<ChatServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
-                        await sp.GetRequiredService<GameServerContainer>().RestartAllAsync(onDatabaseInit: false).ConfigureAwait(false);
-                    },
-                    async ct =>
-                    {
-                        await sp.GetRequiredService<GameServerContainer>().StopAsync(ct).ConfigureAwait(false);
-                        await sp.GetRequiredService<ChatServerContainer>().StopAsync(ct).ConfigureAwait(false);
-                        await sp.GetRequiredService<ConnectServerContainer>().StopAsync(ct).ConfigureAwait(false);
-                    },
+                    ct => StartHostLeaseListenersAsync(sp, HostMode, sharedHostUrl, ct),
+                    ct => StopHostLeaseListenersAsync(sp, HostMode, sharedHostUrl, ct),
                     sp.GetRequiredService<ILogger<HostLeaseHostedService>>(),
                     enforceInitialAcquire: enforceInitialLease,
-                    onRoleChanged: role => AuthoritativeNodeRole = role));
+                    onRoleChanged: role => AuthoritativeNodeRole = role,
+                    roleKey: leaseRoleKey));
                 builder.Services.AddSingleton<IHostLeaseCoordinator>(sp => sp.GetRequiredService<HostLeaseHostedService>());
                 builder.Services.AddHostedService(sp => sp.GetRequiredService<HostLeaseHostedService>());
             }
@@ -1088,7 +1082,8 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     args,
                     s.GetService<ILoggerFactory>() ?? throw new InvalidOperationException($"{nameof(ILoggerFactory)} not registered."),
                     s.GetService<IConfigurationChangeListener>() ?? throw new InvalidOperationException($"{nameof(IConfigurationChangeListener)} not registered."),
-                    s.GetService<IConfigurationChangePublisher>() ?? throw new InvalidOperationException($"{nameof(IConfigurationChangePublisher)} not registered."))
+                    s.GetService<IConfigurationChangePublisher>() ?? throw new InvalidOperationException($"{nameof(IConfigurationChangePublisher)} not registered."),
+                    s.GetService<HostLeaseHostedService>())
                     .WaitAndUnwrapException())
             .AddSingleton<IPersistenceContextProvider>(s => s.GetService<IMigratableDatabaseContextProvider>()!)
             .AddSingleton<Lazy<IPersistenceContextProvider>>(s => new(() => s.GetService<IMigratableDatabaseContextProvider>()!))
@@ -1101,6 +1096,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddSingleton<ConnectServerFactory>()
             .AddSingleton<ConnectServerContainer>()
             .AddSingleton<IConnectServerInstanceManager>(provider => provider.GetService<ConnectServerContainer>()!)
+            .AddSingleton<ChatServerContainer>()
             .AddSingleton<GameServerContainer>()
             .AddSingleton<IGameServerInstanceManager>(provider => provider.GetService<GameServerContainer>()!)
             .AddSingleton<IEventPublisher>(provider => provider.GetRequiredService<GameServerContainer>().EventPublisher)
@@ -1334,7 +1330,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     {
         public async Task UpdatePasswordAsync(HostSettings settings, string newPassword, CancellationToken cancellationToken = default)
         {
-            var builder = new Npgsql.NpgsqlConnectionStringBuilder
+            var baseBuilder = new Npgsql.NpgsqlConnectionStringBuilder
             {
                 Host = settings.DatabaseHost,
                 Port = settings.DatabasePort,
@@ -1343,8 +1339,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                 Password = settings.DatabasePassword,
                 Timeout = 5,
             };
+            var connString = DatabaseConnectionStringHelper.ApplyOverrides(
+                baseBuilder.ToString(),
+                sslModeRaw: settings.DatabaseSslMode,
+                rootCertificate: settings.DatabaseRootCertPath);
 
-            await using var conn = new Npgsql.NpgsqlConnection(builder.ToString());
+            await using var conn = new Npgsql.NpgsqlConnection(connString);
             await conn.OpenAsync(cancellationToken).ConfigureAwait(false);
             var safeUser = settings.DatabaseUser.Replace("\"", "\"\"", StringComparison.Ordinal);
             var safePassword = newPassword.Replace("'", "''", StringComparison.Ordinal);
@@ -1577,7 +1577,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         return parameter.Substring(parameter.IndexOf(':') + 1);
     }
 
-    private async Task<IMigratableDatabaseContextProvider> DeterminePersistenceContextProviderAsync(string[] args, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener, IConfigurationChangePublisher changePublisher)
+    private async Task<IMigratableDatabaseContextProvider> DeterminePersistenceContextProviderAsync(
+        string[] args,
+        ILoggerFactory loggerFactory,
+        IConfigurationChangeListener changeListener,
+        IConfigurationChangePublisher changePublisher,
+        HostLeaseHostedService? hostLeaseService = null)
     {
         var version = this.GetVersionParameter(args);
 
@@ -1619,13 +1624,47 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             var reinit = args.Contains("-reinit", StringComparer.OrdinalIgnoreCase);
             var initWorld = args.Contains("--init-world", StringComparer.OrdinalIgnoreCase);
-            contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener).ConfigureAwait(false);
-            await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
-            await this.UseSharedAccountsAsync(loggerFactory, cancellationToken: CancellationToken.None).ConfigureAwait(false);
-            await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
-            if (this._hostLeaseService is { } hostLease)
+
+            // Evaluate node role and acquire the active lease BEFORE running any mutating database startup steps
+            // so a standby/draining node never drops, migrates, or alters a shared/replicated database.
+            var effectiveLease = hostLeaseService ?? this._hostLeaseService;
+            if (effectiveLease is not null)
             {
-                await hostLease.AcquireOnStartupAsync(CancellationToken.None).ConfigureAwait(false);
+                await effectiveLease.AcquireOnStartupAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+
+            var currentRole = ResolveCurrentNodeRole();
+            var canMutateDatabase = ShouldRunMutatingDatabaseStartup(currentRole);
+            if (!canMutateDatabase && (reinit || initWorld))
+            {
+                throw new StartupCancelledException(
+                    $"Refusing '-reinit' / '--init-world' while node role is '{currentRole.ToString().ToLowerInvariant()}'. Promote this node to 'active' first.");
+            }
+
+            contextProvider = await this.PrepareRepositoryProviderAsync(reinit, initWorld, version, loggerFactory, changeListener, skipMigrations: !canMutateDatabase).ConfigureAwait(false);
+            if (canMutateDatabase)
+            {
+                await this.MoveSeasonNinePortsAsync().ConfigureAwait(false);
+            }
+
+            await this.UseSharedAccountsAsync(loggerFactory, skipMigrations: !canMutateDatabase, cancellationToken: CancellationToken.None).ConfigureAwait(false);
+            if (canMutateDatabase)
+            {
+                await this.RecoverSharedCoinsAsync(contextProvider).ConfigureAwait(false);
+            }
+            else
+            {
+                this._logger.Information("Node role is {Role}; skipped mutating startup steps (migrations, port shift, shared schema DDL, coin recovery).", currentRole);
+                try
+                {
+                    await this.ReadSystemConfigurationAsync(contextProvider).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    this._logger.Warning(ex, "Node role is {Role}; SystemConfiguration could not be read yet (database may not be initialized).", currentRole);
+                }
+
+                return contextProvider;
             }
         }
 
@@ -1673,7 +1712,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// A Season 9 or Arena program takes logins and coins from the shared (Season 6.3) database (owner's decisions,
     /// 2026-11-19 and 2026-11-20).
     /// </summary>
-    private async Task UseSharedAccountsAsync(ILoggerFactory loggerFactory, CancellationToken cancellationToken)
+    private async Task UseSharedAccountsAsync(ILoggerFactory loggerFactory, bool skipMigrations, CancellationToken cancellationToken)
     {
         if (PersistenceContextProvider.ResolveConnectionString() is not { Length: > 0 } connectionString)
         {
@@ -1711,7 +1750,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         var sharedStore = new PostgresSharedAccountStore(builder.ToString(), loggerFactory);
-        await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+        if (!skipMigrations)
+        {
+            await sharedStore.EnsureSharedSchemaMigratedAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         SharedAccountStore.Current = sharedStore;
         this._logger.Information("{Season}: accounts and coins are shared via database {Database}.", SeasonLabel, builder.Database);
     }
@@ -1792,7 +1835,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             }).ConfigureAwait(false);
     }
 
-    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener)
+    private async Task<IMigratableDatabaseContextProvider> PrepareRepositoryProviderAsync(bool reinit, bool explicitInitWorld, string version, ILoggerFactory loggerFactory, IConfigurationChangeListener changeListener, bool skipMigrations = false)
     {
         var contextProvider = new PersistenceContextProvider(loggerFactory, changeListener);
         contextProvider.EnableHnmoRowPersistence();
@@ -1816,6 +1859,17 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = entry => batchSink.Enqueue(entry);
         }
 
+        if (skipMigrations)
+        {
+            if (HostMode == HnmoHostMode.Shared && PersistenceContextProvider.ResolveConnectionString() is { Length: > 0 } sharedConnReadOnly)
+            {
+                SharedPlugInSettingsRegistry.Configure(new PostgresSharedPlugInSettingsStore(sharedConnReadOnly));
+            }
+
+            this._logger.Information("Standby/draining node: skipping database recreation, migrations, and mandatory configuration updates.");
+            return contextProvider;
+        }
+
         var databaseExists = await contextProvider.DatabaseExistsAsync().ConfigureAwait(false);
         var configurationExists = databaseExists && await contextProvider.ConfigurationExistsAsync().ConfigureAwait(false);
         var seedStatus = await PersistenceContextProvider.CheckWorldSeededAsync(
@@ -1833,15 +1887,15 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     sharedConn,
                     async _ =>
                     {
-                        await using (var dataContext = new EntityDataContext())
-                        {
-                            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
-                        }
-
-                        await using (var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext())
-                        {
-                            await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
-                        }
+                        await using var dataContext = new EntityDataContext();
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(dataContext.Database).ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                await PersistenceContextProvider.MigrateAdminPanelUnderLockAsync(
+                    PersistenceContextProvider.ResolveAdminPanelConnectionString(),
+                    static async () =>
+                    {
+                        await using var adminContext = new HNMO.Persistence.EntityFramework.AdminAuth.AdminPanelContext();
+                        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(adminContext.Database).ConfigureAwait(false);
                     }).ConfigureAwait(false);
 
                 await PostgresBootstrap.EnsureSharedSchemaAsync(sharedConn, loggerFactory.CreateLogger(typeof(PostgresBootstrap))).ConfigureAwait(false);
@@ -1881,19 +1935,11 @@ internal sealed class Program : IDisposable, IAsyncDisposable
                     : databaseExists
                         ? "Populating game configuration on the existing shared database (keeping existing accounts)..."
                         : "Building the schema on the empty existing database (no drop/create)...");
-            using var update = await contextProvider.ReCreateDatabaseAsync(dropExistingDatabase: dropDatabase).ConfigureAwait(false);
             var createTestAccounts = ShouldCreateTestAccounts([], Environment.GetEnvironmentVariable(TestAccountsEnvVar));
             var initLockConn = PersistenceContextProvider.ResolveConnectionString();
-            if (!string.IsNullOrWhiteSpace(initLockConn))
-            {
-                await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
-                    initLockConn,
-                    _ => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts)).ConfigureAwait(false);
-            }
-            else
-            {
-                await this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts).ConfigureAwait(false);
-            }
+            using var update = await contextProvider.ReCreateDatabaseAndInitializeAsync(
+                dropExistingDatabase: dropDatabase,
+                initializeDataAsync: () => this.InitializeDataAsync(version, loggerFactory, contextProvider, createTestAccounts)).ConfigureAwait(false);
 
             if (initLockConn is { Length: > 0 } initConnString)
             {
@@ -2166,6 +2212,119 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="mode">The active host mode.</param>
     /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
     /// <returns>The updated service collection.</returns>
+    /// <summary>Returns whether mutating startup DB operations (drop, migrate, seed, port shift, coin recovery) may execute for <paramref name="role"/>.</summary>
+    /// <param name="role">Effective node role after initial lease evaluation.</param>
+    /// <returns><see langword="true"/> only when <paramref name="role"/> is <see cref="HnmoNodeRole.Active"/>.</returns>
+    internal static bool ShouldRunMutatingDatabaseStartup(HnmoNodeRole role)
+        => HostLeaseRules.CanStartGameListeners(role);
+
+    /// <summary>
+    /// Starts the registered server container listeners in dependency order for <paramref name="mode"/>,
+    /// honoring <paramref name="cancellationToken"/> and skipping <see cref="ConnectServerContainer"/> in
+    /// <see cref="HnmoHostMode.Realm"/> mode when <paramref name="sharedHostUrl"/> is configured.
+    /// </summary>
+    /// <param name="services">Service provider.</param>
+    /// <param name="mode">Active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    internal static async Task StartHostLeaseListenersAsync(
+        IServiceProvider services,
+        HnmoHostMode mode,
+        string? sharedHostUrl,
+        CancellationToken cancellationToken)
+    {
+        var skipConnectServer = mode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(sharedHostUrl);
+        if (!skipConnectServer && services.GetService<ConnectServerContainer>() is { } connectServer)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await connectServer.RestartAllAsync(onDatabaseInit: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (mode == HnmoHostMode.Shared)
+        {
+            return;
+        }
+
+        if (services.GetService<ChatServerContainer>() is { } chatServer)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await chatServer.RestartAllAsync(onDatabaseInit: false, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (services.GetService<GameServerContainer>() is { } gameServer)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await gameServer.RestartAllAsync(onDatabaseInit: false, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Stops the registered server container listeners in reverse dependency order for <paramref name="mode"/>,
+    /// attempting every stop even if an earlier container throws so partial listeners are never left open.
+    /// </summary>
+    /// <param name="services">Service provider.</param>
+    /// <param name="mode">Active host mode.</param>
+    /// <param name="sharedHostUrl">Optional loopback Shared Host URL (<c>HNMO_SHARED_HOST_URL</c>).</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    internal static async Task StopHostLeaseListenersAsync(
+        IServiceProvider services,
+        HnmoHostMode mode,
+        string? sharedHostUrl,
+        CancellationToken cancellationToken)
+    {
+        var skipConnectServer = mode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(sharedHostUrl);
+        List<Exception>? errors = null;
+
+        if (mode != HnmoHostMode.Shared)
+        {
+            if (services.GetService<GameServerContainer>() is { } gameServer)
+            {
+                try
+                {
+                    await gameServer.StopAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    (errors ??= []).Add(ex);
+                }
+            }
+
+            if (services.GetService<ChatServerContainer>() is { } chatServer)
+            {
+                try
+                {
+                    await chatServer.StopAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    (errors ??= []).Add(ex);
+                }
+            }
+        }
+
+        if (!skipConnectServer && services.GetService<ConnectServerContainer>() is { } connectServer)
+        {
+            try
+            {
+                await connectServer.StopAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                (errors ??= []).Add(ex);
+            }
+        }
+
+        if (errors is { Count: 1 })
+        {
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(errors[0]).Throw();
+        }
+
+        if (errors is { Count: > 1 })
+        {
+            throw new AggregateException("One or more server containers failed to stop.", errors);
+        }
+    }
+
     internal static IServiceCollection RegisterHostedServerContainers(IServiceCollection services, HnmoHostMode mode, string? sharedHostUrl = null)
     {
         if (mode == HnmoHostMode.Shared)
@@ -2175,7 +2334,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         }
 
         services
-            .AddHostedService<ChatServerContainer>()
+            .AddHostedService(provider => provider.GetRequiredService<ChatServerContainer>())
             .AddHostedService(provider => provider.GetRequiredService<GameServerContainer>());
         if (!(mode == HnmoHostMode.Realm && !string.IsNullOrWhiteSpace(sharedHostUrl)))
         {

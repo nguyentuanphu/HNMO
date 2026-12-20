@@ -267,8 +267,48 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 : connectPort;
     }
 
-    internal static bool IsExternalDatabase(LauncherOptions options) =>
-        string.Equals(options.DatabaseMode?.Trim(), "external", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsExternalDatabase(LauncherOptions options, HostSettings? live = null) =>
+        string.Equals((live?.DatabaseMode ?? options.DatabaseMode)?.Trim(), "external", StringComparison.OrdinalIgnoreCase);
+
+    internal static (bool IsExternal, string Host, int Port, string User, string Password, string SslMode, string RootCertPath, string SharedDbName) ResolveDatabaseSettings(LauncherOptions options, HostSettings? live = null)
+    {
+        var isExternal = IsExternalDatabase(options, live);
+        var host = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : ResolveDatabaseHost(options);
+        var port = live?.DatabasePort is > 0 ? live.DatabasePort : options.DatabasePort;
+        var user = !string.IsNullOrWhiteSpace(live?.DatabaseUser) ? live.DatabaseUser.Trim() : ResolveDatabaseUser(options);
+        // When live settings exist, respect intentionally cleared password/TLS fields instead of reviving stale startup values.
+        var password = live is not null ? (live.DatabasePassword ?? string.Empty) : (options.DatabasePassword ?? string.Empty);
+        var sslMode = live is not null ? (live.DatabaseSslMode?.Trim() ?? string.Empty) : (options.DatabaseSslMode?.Trim() ?? string.Empty);
+        var rootCertPath = live is not null ? (live.DatabaseRootCertPath?.Trim() ?? string.Empty) : (options.DatabaseRootCertPath?.Trim() ?? string.Empty);
+        var sharedDb = live?.ResolveSharedHostDatabaseName()
+            ?? (!string.IsNullOrWhiteSpace(options.SharedHostDatabaseName) ? options.SharedHostDatabaseName.Trim() : "hnmo");
+        return (isExternal, host, port, user, password, sslMode, rootCertPath, sharedDb);
+    }
+
+    internal static bool ShouldUseLiveHaStatus(LauncherOptions options, HostSettings? live = null)
+        => IsExternalDatabase(options, live)
+           || string.Equals(Environment.GetEnvironmentVariable("HNMO_HA_LEASE"), "1", StringComparison.Ordinal);
+
+    internal static string ResolvePrimaryRoleKey(LauncherOptions options, HostSettings? live = null)
+    {
+        var standalone = live?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
+        if (standalone)
+        {
+            return HostLeaseRules.ResolveRoleKey(HnmoHostMode.Shared, HnmoSeasonInstance.SeasonSix);
+        }
+
+        var s6 = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
+        var s9 = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var classic = live?.ClassicEnabled ?? options.ClassicEnabled;
+        var primarySeason = s6
+            ? HnmoSeasonInstance.SeasonSix
+            : s9
+                ? HnmoSeasonInstance.SeasonNine
+                : classic
+                    ? HnmoSeasonInstance.Classic
+                    : HnmoSeasonInstance.SeasonSix;
+        return HostLeaseRules.ResolveRoleKey(HnmoHostMode.AllInOne, primarySeason);
+    }
 
     internal static HnmoNodeRole ResolveNodeRole(LauncherOptions options, HostSettings? live = null)
     {
@@ -276,12 +316,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return HostLeaseRules.TryParseNodeRole(raw, out var role) ? role : HnmoNodeRole.Active;
     }
 
-    internal static string ResolveNodeId(LauncherOptions options, HostSettings? live = null)
-        => !string.IsNullOrWhiteSpace(live?.NodeId)
+    internal static string ResolveNodeId(LauncherOptions options, HostSettings? live = null, string? roleKey = null)
+    {
+        var configured = !string.IsNullOrWhiteSpace(live?.NodeId)
             ? live.NodeId.Trim()
             : !string.IsNullOrWhiteSpace(options.NodeId)
                 ? options.NodeId.Trim()
-                : Environment.MachineName;
+                : null;
+        return HostLeaseRules.ResolveNodeId(configured, roleKey);
+    }
 
     internal static bool CanStartGameListeners(LauncherOptions options, HostSettings? live = null)
         => HostLeaseRules.CanStartGameListeners(ResolveNodeRole(options, live));
@@ -343,31 +386,34 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal static void ApplyDatabaseEnvironment(IDictionary<string, string?> environment, LauncherOptions options, HostSettings? live = null)
     {
-        var dbHost = !string.IsNullOrWhiteSpace(live?.DatabaseHost) ? live.DatabaseHost.Trim() : ResolveDatabaseHost(options);
-        var dbPort = live?.DatabasePort ?? options.DatabasePort;
-        var dbUser = !string.IsNullOrWhiteSpace(live?.DatabaseUser) ? live.DatabaseUser.Trim() : ResolveDatabaseUser(options);
-        var dbPassword = live?.DatabasePassword ?? options.DatabasePassword;
-        var dbSslMode = !string.IsNullOrWhiteSpace(live?.DatabaseSslMode) ? live.DatabaseSslMode.Trim() : options.DatabaseSslMode?.Trim();
-        var dbRootCert = !string.IsNullOrWhiteSpace(live?.DatabaseRootCertPath) ? live.DatabaseRootCertPath.Trim() : options.DatabaseRootCertPath?.Trim();
-        var sharedDb = live?.ResolveSharedHostDatabaseName()
-            ?? (!string.IsNullOrWhiteSpace(options.SharedHostDatabaseName) ? options.SharedHostDatabaseName.Trim() : "hnmo");
+        var db = ResolveDatabaseSettings(options, live);
 
-        environment["DB_HOST"] = dbHost;
-        environment["DB_PORT"] = dbPort.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        environment["DB_ADMIN_USER"] = dbUser;
-        environment["DB_ADMIN_PW"] = dbPassword;
-        environment["HNMO_SHARED_DB_NAME"] = sharedDb;
+        environment["DB_HOST"] = db.Host;
+        environment["DB_PORT"] = db.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        environment["DB_ADMIN_USER"] = db.User;
+        environment["DB_ADMIN_PW"] = db.Password;
+        environment["HNMO_SHARED_DB_NAME"] = db.SharedDbName;
 
-        if (!string.IsNullOrWhiteSpace(dbSslMode))
+        if (!string.IsNullOrWhiteSpace(db.SslMode))
         {
-            environment["DB_SSL_MODE"] = dbSslMode;
-            environment["PGSSLMODE"] = ResolvePgSslMode(dbSslMode);
+            environment["DB_SSL_MODE"] = db.SslMode;
+            environment["PGSSLMODE"] = ResolvePgSslMode(db.SslMode);
+        }
+        else
+        {
+            environment.Remove("DB_SSL_MODE");
+            environment.Remove("PGSSLMODE");
         }
 
-        if (!string.IsNullOrWhiteSpace(dbRootCert))
+        if (!string.IsNullOrWhiteSpace(db.RootCertPath))
         {
-            environment["DB_SSL_ROOT_CERT"] = dbRootCert;
-            environment["PGSSLROOTCERT"] = dbRootCert;
+            environment["DB_SSL_ROOT_CERT"] = db.RootCertPath;
+            environment["PGSSLROOTCERT"] = db.RootCertPath;
+        }
+        else
+        {
+            environment.Remove("DB_SSL_ROOT_CERT");
+            environment.Remove("PGSSLROOTCERT");
         }
     }
 
@@ -2152,13 +2198,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task EnsureDatabaseRunningUnlockedAsync(CancellationToken cancellationToken)
     {
-        if (IsExternalDatabase(options))
+        var db = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+        if (db.IsExternal)
         {
-            var host = ResolveDatabaseHost(options);
-            var reachable = await IsTcpOpenAsync(host, options.DatabasePort, cancellationToken).ConfigureAwait(false);
+            var reachable = await IsTcpOpenAsync(db.Host, db.Port, cancellationToken, timeoutMs: 1000).ConfigureAwait(false);
             if (!reachable)
             {
-                throw new InvalidOperationException($"External PostgreSQL at {host}:{options.DatabasePort} is unreachable.");
+                throw new InvalidOperationException($"External PostgreSQL at {db.Host}:{db.Port} is unreachable.");
             }
 
             this._databaseStarted = true;
@@ -2211,12 +2257,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     public async Task RunVacuumAnalyzeAsync(CancellationToken cancellationToken)
     {
         var psql = this.PostgresTool("psql");
-        var dbHost = ResolveDatabaseHost(options);
-        var dbUser = ResolveDatabaseUser(options);
-        var databases = await DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+        var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+        var databases = await DatabaseRestoreCoordinator.DiscoverHnmoDatabasesAsync(psql, dbSettings.Port, dbSettings.Password, cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
         foreach (var db in databases)
         {
-            await DatabaseRestoreCoordinator.RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+            await DatabaseRestoreCoordinator.RunPsqlAsync(psql, dbSettings.Port, dbSettings.Password, db, ["-v", "ON_ERROR_STOP=1", "-c", "VACUUM ANALYZE;"], cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
         }
     }
 
@@ -2399,8 +2444,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     Error: new InstallIdChoiceRequiredException().Message);
             }
 
+            var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
             var hasDatabaseSql = allowDatabaseRestore && ControlOperations.BackupArchiveContainsDatabaseSql(fullSaveDir, fileName);
-            if (hasDatabaseSql && IsExternalDatabase(options))
+            if (hasDatabaseSql && dbSettings.IsExternal)
             {
                 return new RestoreExecutionOutcome(
                     false,
@@ -2434,18 +2480,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 hasDatabaseSql ? this.PostgresTool("psql") : null,
                 hasDatabaseSql ? this.PostgresTool("pg_dump") : null,
                 ct => this.EnsureDatabaseRunningUnlockedAsync(ct),
-                options.DatabasePort,
-                options.DatabasePassword,
+                dbSettings.Port,
+                dbSettings.Password,
                 p => OwnerOnlyPermissions.RestrictDirectory(p, logger),
                 p => OwnerOnlyPermissions.RestrictFile(p, logger),
                 runId => Volatile.Write(ref this._activeRestoreRunId, runId),
                 logger,
                 CancellationToken.None,
                 allowMissingRealms: allowMissingRealms,
-                databaseHost: ResolveDatabaseHost(options),
-                databaseUsername: ResolveDatabaseUser(options),
-                sslMode: options.DatabaseSslMode,
-                rootCertPath: options.DatabaseRootCertPath).ConfigureAwait(false);
+                databaseHost: dbSettings.Host,
+                databaseUsername: dbSettings.User,
+                sslMode: dbSettings.SslMode,
+                rootCertPath: dbSettings.RootCertPath).ConfigureAwait(false);
 
             return new RestoreExecutionOutcome(true, dbRestored, StatusCodes.Status200OK, null, null);
         }
@@ -2552,7 +2598,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
 
-            if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0) && IsExternalDatabase(options))
+            var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+            if (allowDatabaseRestore && (dbFiles.Count > 0 || newlyCreatedDbs.Count > 0) && dbSettings.IsExternal)
             {
                 return new RestoreExecutionOutcome(
                     false,
@@ -2590,16 +2637,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 await this.EnsureDatabaseRunningUnlockedAsync(CancellationToken.None).ConfigureAwait(false);
                 var psql = this.PostgresTool("psql");
-                var dbHost = ResolveDatabaseHost(options);
-                var dbUser = ResolveDatabaseUser(options);
                 foreach (var created in newlyCreatedDbs)
                 {
-                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, created, CancellationToken.None, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, dbSettings.Port, dbSettings.Password, created, CancellationToken.None, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                 }
 
                 foreach (var (db, file) in dbFiles)
                 {
-                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, file, CancellationToken.None, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+                    await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, dbSettings.Port, dbSettings.Password, db, file, CancellationToken.None, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                     dbRestored = true;
                 }
             }
@@ -2636,7 +2681,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     public async Task RestoreDatabaseSqlAsync(Func<Stream> openSqlStream, CancellationToken cancellationToken)
     {
-        DatabaseRestoreCoordinator.EnsureLocalDatabaseRestoreAllowed(IsExternalDatabase(options));
+        var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+        DatabaseRestoreCoordinator.EnsureLocalDatabaseRestoreAllowed(dbSettings.IsExternal);
         IReadOnlyList<string>? sectionDatabases;
         await using (var scanStream = openSqlStream())
         {
@@ -2662,7 +2708,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var psql = this.PostgresTool("psql");
             var pgDump = this.PostgresTool("pg_dump");
 
-            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, options.DatabasePort, options.DatabasePassword, cancellationToken, ResolveDatabaseHost(options), ResolveDatabaseUser(options)).ConfigureAwait(false);
+            var existingDbs = await DatabaseRestoreCoordinator.DiscoverExistingAllowlistedDatabasesAsync(psql, dbSettings.Port, dbSettings.Password, cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
             var existingSet = new HashSet<string>(existingDbs, StringComparer.Ordinal);
 
             var runDir = ControlOperations.CreateRestoreSnapshotRunDirectory(
@@ -2688,7 +2734,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     foreach (var db in toSnapshot)
                     {
                         var snapPath = Path.Combine(dbSnapDir, $"{db}.sql.gz");
-                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, options.DatabasePort, options.DatabasePassword, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger), ResolveDatabaseHost(options), ResolveDatabaseUser(options), options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RunPgDumpCompressedToFileAsync(pgDump, dbSettings.Port, dbSettings.Password, db, snapPath, cancellationToken, logger, p => OwnerOnlyPermissions.RestrictFile(p, logger), dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                         snapshotPaths[db] = snapPath;
                     }
                 }
@@ -2712,14 +2758,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     openSqlStream,
                     isMultiSection,
                     psql,
-                    options.DatabasePort,
-                    options.DatabasePassword,
+                    dbSettings.Port,
+                    dbSettings.Password,
                     existingSet,
                     mutatedExisting,
                     createdNew,
                     cancellationToken,
-                    ResolveDatabaseHost(options),
-                    ResolveDatabaseUser(options)).ConfigureAwait(false);
+                    dbSettings.Host,
+                    dbSettings.User,
+                    dbSettings.SslMode,
+                    dbSettings.RootCertPath).ConfigureAwait(false);
 
                 restoreSucceeded = true;
                 ControlOperations.WriteRestoreSnapshotManifest(
@@ -2743,7 +2791,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     try
                     {
-                        await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, options.DatabasePort, options.DatabasePassword, createdNew[i], CancellationToken.None).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.DropDatabaseIfExistsAsync(psql, dbSettings.Port, dbSettings.Password, createdNew[i], CancellationToken.None, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -2761,7 +2809,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                     try
                     {
-                        await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, options.DatabasePort, options.DatabasePassword, db, snapPath, CancellationToken.None).ConfigureAwait(false);
+                        await DatabaseRestoreCoordinator.RestoreSingleDatabaseFromCompressedFileAsync(psql, dbSettings.Port, dbSettings.Password, db, snapPath, CancellationToken.None, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                     }
                     catch (Exception ex)
                     {
@@ -3599,7 +3647,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        if (stopDatabase && !IsExternalDatabase(options) && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
+        if (stopDatabase && !IsExternalDatabase(options, LoadLiveHostSettings(options)) && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
         {
             var alivePrimary = this._server is { HasExited: false };
             var aliveSecondary = this._secondary.FirstOrDefault(s => s.Process is { HasExited: false });
@@ -4012,7 +4060,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private (bool Ok, string? Error) StopDatabase(string mode)
     {
-        if (IsExternalDatabase(options))
+        if (IsExternalDatabase(options, LoadLiveHostSettings(options)))
         {
             return (true, null);
         }
@@ -4433,7 +4481,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     private async Task StartDatabaseAsync(CancellationToken cancellationToken)
     {
-        if (IsExternalDatabase(options))
+        if (IsExternalDatabase(options, LoadLiveHostSettings(options)))
         {
             this._databaseStarted = true;
             return;
@@ -4711,7 +4759,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         try
         {
             var psql = this.PostgresTool("psql");
-            var shown = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken, ResolveDatabaseHost(options), ResolveDatabaseUser(options), options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+            var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+            var shown = await RunPsqlAsync(psql, dbSettings.Port, dbSettings.Password, "postgres", ["-t", "-A", "-c", "SHOW max_connections;"], cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
             return int.TryParse(shown.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) ? value : null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
@@ -4751,10 +4800,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return settings;
     }
 
-    /// <summary>The database a season's program uses in the launcher's save game database: hnmo, hnmo_s9 or hnmo_arena.</summary>
+    /// <summary>The database a season's program uses in the launcher's save game database: hnmo (or hnmo_s6 when split), hnmo_s9, hnmo_arena, or hnmo_classic.</summary>
     /// <param name="season">The season key (HnmoSeasonInstance).</param>
+    /// <param name="splitSeasonSix">Whether Season 6.3 uses its own split database (<c>hnmo_s6</c>).</param>
     /// <returns>The database name.</returns>
-    internal static string SeasonDatabaseName(string season) => HnmoSeasonInstance.DatabaseNameFor(season, MainDatabaseName);
+    internal static string SeasonDatabaseName(string season, bool splitSeasonSix = false)
+        => HnmoSeasonInstance.DatabaseNameFor(season, MainDatabaseName, splitSeasonSix);
 
     // The launcher creates the empty database through the maintenance database, so the game server's first probes
     // find it (no 'FATAL: database "hnmo" does not exist' lines in PostgreSQL's log). The server keeps the empty
@@ -4770,12 +4821,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             try
             {
                 var psql = this.PostgresTool("psql");
-                var dbHost = ResolveDatabaseHost(options);
-                var dbUser = ResolveDatabaseUser(options);
-                var found = await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+                var dbSettings = ResolveDatabaseSettings(options, LoadLiveHostSettings(options));
+                var found = await RunPsqlAsync(psql, dbSettings.Port, dbSettings.Password, "postgres", ["-v", "ON_ERROR_STOP=1", "-t", "-A", "-c", $"SELECT 1 FROM pg_database WHERE datname = '{database}';"], cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                 if (found.Trim() != "1")
                 {
-                    await RunPsqlAsync(psql, options.DatabasePort, options.DatabasePassword, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken, dbHost, dbUser, options.DatabaseSslMode, options.DatabaseRootCertPath).ConfigureAwait(false);
+                    await RunPsqlAsync(psql, dbSettings.Port, dbSettings.Password, "postgres", ["-v", "ON_ERROR_STOP=1", "-c", $"CREATE DATABASE {database};"], cancellationToken, dbSettings.Host, dbSettings.User, dbSettings.SslMode, dbSettings.RootCertPath).ConfigureAwait(false);
                     logger.LogInformation("The {Database} database is created (empty; the game server builds its tables).", database);
                 }
 
@@ -5245,11 +5295,13 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 }
 
                 await this.EnsureDatabaseRunningUnlockedAsync(linked.Token).ConfigureAwait(false);
+                var liveForSecondary = LoadLiveHostSettings(options);
+                var splitSeasonSix = liveForSecondary?.StandaloneSharedHostMode ?? options.StandaloneSharedHostMode;
                 if (this._databaseStarted)
                 {
-                    // A fresh save folder has only Season 6.3's database: make the season's own (hnmo_s9, hnmo_arena) too,
+                    // A fresh save folder has only Season 6.3's database: make the season's own (hnmo_s6, hnmo_s9, hnmo_arena, hnmo_classic) too,
                     // so its first probes find it. The server would create it as well (PostgresBootstrap).
-                    await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season), linked.Token).ConfigureAwait(false);
+                    await this.EnsureDatabaseExistsAsync(SeasonDatabaseName(secondary.Season, splitSeasonSix), linked.Token).ConfigureAwait(false);
                 }
 
                 if (!this.HasServerBinary())
@@ -5291,9 +5343,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
                 }
 
-                if (options.StandaloneSharedHostMode)
+                if (splitSeasonSix)
                 {
-                    foreach (var pair in BuildRealmProcessEnvironment(secondary.Season, ResolveHostAdminUrl(options, LoadLiveHostSettings(options)), options.HostSetupToken, splitSeasonSixDatabase: true))
+                    foreach (var pair in BuildRealmProcessEnvironment(secondary.Season, ResolveHostAdminUrl(options, liveForSecondary), options.HostSetupToken, splitSeasonSixDatabase: true))
                     {
                         start.Environment[pair.Key] = pair.Value;
                     }
@@ -6199,37 +6251,194 @@ internal sealed class ControlOperationState(string operationId, string action, s
 /// <summary>
 /// Thread-safe, single-flight short-TTL cache protecting <c>GET /health/ready</c>
 /// from flooding PostgreSQL with unauthenticated TCP connect probes.
+/// Uses an immutable entry reference with <see cref="Volatile"/> operations to avoid torn reads,
+/// and runs probes under an internal bounded timeout so one aborted caller never poisons concurrent readers.
 /// </summary>
-internal sealed class PublicReadinessCache(TimeSpan ttl)
+internal sealed class PublicReadinessCache(TimeSpan ttl, TimeSpan? probeTimeout = null)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private (DateTimeOffset ExpiresUtc, (int StatusCode, string Status, string Role, bool Database) Value)? _entry;
+    private readonly TimeSpan _probeTimeout = probeTimeout ?? TimeSpan.FromSeconds(3);
+    private CacheEntry? _entry;
+    private Task<CacheEntry>? _inFlight;
 
     public async Task<(int StatusCode, string Status, string Role, bool Database)> GetOrRefreshAsync(
         Func<CancellationToken, Task<(int StatusCode, string Status, string Role, bool Database)>> probeAsync,
         DateTimeOffset nowUtc,
         CancellationToken cancellationToken)
     {
-        if (this._entry is { } cached && nowUtc < cached.ExpiresUtc)
+        if (Volatile.Read(ref this._entry) is { } cached && nowUtc < cached.ExpiresUtc)
         {
             return cached.Value;
         }
 
+        Task<CacheEntry> inFlight;
         await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (this._entry is { } refreshed && nowUtc < refreshed.ExpiresUtc)
+            if (Volatile.Read(ref this._entry) is { } refreshed && nowUtc < refreshed.ExpiresUtc)
             {
                 return refreshed.Value;
             }
 
-            var value = await probeAsync(cancellationToken).ConfigureAwait(false);
-            this._entry = (nowUtc + ttl, value);
-            return value;
+            if (this._inFlight is { IsCompleted: false } existing)
+            {
+                inFlight = existing;
+            }
+            else
+            {
+                inFlight = this.RunSingleFlightProbeAsync(probeAsync, nowUtc);
+                this._inFlight = inFlight;
+            }
         }
         finally
         {
             this._gate.Release();
         }
+
+        var completed = await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return completed.Value;
     }
+
+    private async Task<CacheEntry> RunSingleFlightProbeAsync(
+        Func<CancellationToken, Task<(int StatusCode, string Status, string Role, bool Database)>> probeAsync,
+        DateTimeOffset nowUtc)
+    {
+        using var probeCts = new CancellationTokenSource(this._probeTimeout);
+        try
+        {
+            var value = await probeAsync(probeCts.Token).ConfigureAwait(false);
+            var entry = new CacheEntry(nowUtc + ttl, value);
+            Volatile.Write(ref this._entry, entry);
+            return entry;
+        }
+        finally
+        {
+            _ = Interlocked.Exchange(ref this._inFlight, null);
+        }
+    }
+
+    private sealed record CacheEntry(DateTimeOffset ExpiresUtc, (int StatusCode, string Status, string Role, bool Database) Value);
+}
+
+/// <summary>
+/// Short-TTL cache for live <c>GET /internal/ha/status</c> role lookups used by <c>/health/ready</c> and <c>/relay</c>
+/// so active/standby routing follows the server's live lease state rather than stale <c>hnmo-settings.json</c>.
+/// Fails closed to <see cref="HnmoNodeRole.Standby"/> when external DB lease mode is active and status is unreachable
+/// or the server reports <c>leaseHeld = false</c>.
+/// </summary>
+internal sealed class LiveNodeRoleCache(TimeSpan ttl, TimeSpan? probeTimeout = null)
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly TimeSpan _probeTimeout = probeTimeout ?? TimeSpan.FromMilliseconds(1500);
+    private CacheEntry? _entry;
+    private Task<CacheEntry>? _inFlight;
+
+    public static HnmoNodeRole EvaluateLiveStatusResponse(bool reachable, int statusCode, string body, bool requireLeaseHeld)
+    {
+        if (!reachable || statusCode is < 200 or >= 300 || string.IsNullOrWhiteSpace(body))
+        {
+            return HnmoNodeRole.Standby;
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            var rawRole = root.TryGetProperty("role", out var rl) ? rl.GetString() : null;
+            if (!HostLeaseRules.TryParseNodeRole(rawRole, out var role) || string.IsNullOrWhiteSpace(rawRole))
+            {
+                return HnmoNodeRole.Standby;
+            }
+
+            if (requireLeaseHeld && role == HnmoNodeRole.Active)
+            {
+                var leaseHeld = root.TryGetProperty("leaseHeld", out var lh) && lh.ValueKind == System.Text.Json.JsonValueKind.True;
+                if (!leaseHeld)
+                {
+                    return HnmoNodeRole.Standby;
+                }
+            }
+
+            return role;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return HnmoNodeRole.Standby;
+        }
+    }
+
+    public async Task<HnmoNodeRole> ResolveRoleAsync(
+        bool useLiveHaStatus,
+        Func<HnmoNodeRole> staticFallback,
+        Func<CancellationToken, Task<(bool Reachable, int StatusCode, string Body)>> fetchStatusAsync,
+        DateTimeOffset nowUtc,
+        CancellationToken cancellationToken)
+    {
+        if (!useLiveHaStatus)
+        {
+            return staticFallback();
+        }
+
+        if (Volatile.Read(ref this._entry) is { } cached && nowUtc < cached.ExpiresUtc)
+        {
+            return cached.Role;
+        }
+
+        Task<CacheEntry> inFlight;
+        await this._gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (Volatile.Read(ref this._entry) is { } refreshed && nowUtc < refreshed.ExpiresUtc)
+            {
+                return refreshed.Role;
+            }
+
+            if (this._inFlight is { IsCompleted: false } existing)
+            {
+                inFlight = existing;
+            }
+            else
+            {
+                inFlight = this.RunSingleFlightFetchAsync(fetchStatusAsync, nowUtc);
+                this._inFlight = inFlight;
+            }
+        }
+        finally
+        {
+            this._gate.Release();
+        }
+
+        var completed = await inFlight.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return completed.Role;
+    }
+
+    private async Task<CacheEntry> RunSingleFlightFetchAsync(
+        Func<CancellationToken, Task<(bool Reachable, int StatusCode, string Body)>> fetchStatusAsync,
+        DateTimeOffset nowUtc)
+    {
+        using var probeCts = new CancellationTokenSource(this._probeTimeout);
+        try
+        {
+            HnmoNodeRole role;
+            try
+            {
+                var (reachable, statusCode, body) = await fetchStatusAsync(probeCts.Token).ConfigureAwait(false);
+                role = EvaluateLiveStatusResponse(reachable, statusCode, body, requireLeaseHeld: true);
+            }
+            catch (OperationCanceledException)
+            {
+                role = HnmoNodeRole.Standby;
+            }
+
+            var entry = new CacheEntry(nowUtc + ttl, role);
+            Volatile.Write(ref this._entry, entry);
+            return entry;
+        }
+        finally
+        {
+            _ = Interlocked.Exchange(ref this._inFlight, null);
+        }
+    }
+
+    private sealed record CacheEntry(DateTimeOffset ExpiresUtc, HnmoNodeRole Role);
 }

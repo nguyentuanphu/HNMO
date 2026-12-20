@@ -48,6 +48,13 @@ internal sealed class ItemTraceScanService : BackgroundService
             var firstScanAt = DateTime.UtcNow + this.FirstScanWait;
             while (!stoppingToken.IsCancellationRequested)
             {
+                // Standby/draining nodes do not write item-trace baselines or run scheduled scans.
+                if (!Program.CanStartGameListenersForCurrentRole())
+                {
+                    await Task.Delay(this.UnavailableWait, stoppingToken).ConfigureAwait(false);
+                    continue;
+                }
+
                 // Checked every cycle: the database (and with it the scan) is configured after the host starts, and
                 // may change.
                 if (!ItemTraceScan.IsAvailable)

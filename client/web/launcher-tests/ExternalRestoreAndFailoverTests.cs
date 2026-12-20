@@ -24,4 +24,16 @@ public sealed class ExternalRestoreAndFailoverTests
         Assert.That(ex!.Message, Does.Contain("externalDatabaseRestoreRequiresExternalTool"));
         Assert.That(ex.Message, Does.Contain("PITR"));
     }
+
+    /// <summary>Verifies <c>hnmo_s6</c> is allowlisted for restore/discovery and resolved by <see cref="GameLauncher.SeasonDatabaseName"/>.</summary>
+    [Test]
+    public void DatabaseRestoreCoordinator_AllowsSplitSeasonSixDatabase()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(DatabaseRestoreCoordinator.IsSafeDatabaseIdentifier("hnmo_s6"), Is.True);
+            Assert.That(GameLauncher.SeasonDatabaseName(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, splitSeasonSix: false), Is.EqualTo("hnmo"));
+            Assert.That(GameLauncher.SeasonDatabaseName(HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, splitSeasonSix: true), Is.EqualTo("hnmo_s6"));
+        });
+    }
 }

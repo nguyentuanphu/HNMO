@@ -60,6 +60,39 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
         RETURNING role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status;
         """;
 
+    /// <summary>Renews an active lease row atomically, refusing to resurrect <c>draining</c>/<c>released</c> rows or mismatched epochs.</summary>
+    internal const string RenewActiveLeaseWithDbClockSql = """
+        UPDATE hnmo.host_lease
+        SET heartbeat_utc = clock_timestamp(),
+            lease_until_utc = clock_timestamp() + make_interval(secs => @ttlSeconds),
+            status = 'active'
+        WHERE role_key = @roleKey
+          AND holder_node_id = @holderNodeId
+          AND fence_epoch = @expectedEpoch
+          AND status = 'active'
+          AND lease_until_utc > clock_timestamp()
+        RETURNING role_key, holder_node_id, fence_epoch, heartbeat_utc, lease_until_utc, status;
+        """;
+
+    /// <summary>Marks an active lease row as <c>draining</c> only when holder and fencing epoch match.</summary>
+    internal const string BeginDrainSql = """
+        UPDATE hnmo.host_lease
+        SET status = 'draining'
+        WHERE role_key = @roleKey
+          AND holder_node_id = @nodeId
+          AND fence_epoch = @expectedEpoch
+          AND status = 'active';
+        """;
+
+    /// <summary>Releases a lease row only when holder and fencing epoch match.</summary>
+    internal const string ReleaseSql = """
+        UPDATE hnmo.host_lease
+        SET status = 'released', lease_until_utc = to_timestamp(0)
+        WHERE role_key = @roleKey
+          AND holder_node_id = @nodeId
+          AND fence_epoch = @expectedEpoch;
+        """;
+
     private readonly SemaphoreSlim _initLock = new(1, 1);
     private volatile bool _tableReady;
 
@@ -123,7 +156,12 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
             return new HostLeaseDecision(false, existing, reason);
         }
 
-        var updated = await UpdateWithDbClockAsync(conn, tx, roleKey, nodeId, existing!.FenceEpoch, ttl, "active", cancellationToken).ConfigureAwait(false);
+        var updated = await TryRenewActiveWithDbClockAsync(conn, tx, roleKey, nodeId, expectedEpoch, ttl, cancellationToken).ConfigureAwait(false);
+        if (updated is null)
+        {
+            return new HostLeaseDecision(false, existing, "lease_draining");
+        }
+
         await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
         return new HostLeaseDecision(true, updated, "renewed");
     }
@@ -133,32 +171,26 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
         => this.AcquireOrPromoteAsync(roleKey, nodeId, ttl, nowUtc, incrementEpochOnSameHolder: true, cancellationToken);
 
     /// <inheritdoc />
-    public async Task<bool> BeginDrainAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default)
+    public async Task<bool> BeginDrainAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default)
     {
         await using var conn = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            UPDATE hnmo.host_lease
-            SET status = 'draining'
-            WHERE role_key = @roleKey AND holder_node_id = @nodeId;
-            """;
+        cmd.CommandText = BeginDrainSql;
         cmd.Parameters.AddWithValue("roleKey", roleKey);
         cmd.Parameters.AddWithValue("nodeId", nodeId);
+        cmd.Parameters.AddWithValue("expectedEpoch", expectedEpoch);
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
     /// <inheritdoc />
-    public async Task<bool> ReleaseAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default)
+    public async Task<bool> ReleaseAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default)
     {
         await using var conn = await this.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            UPDATE hnmo.host_lease
-            SET status = 'released', lease_until_utc = to_timestamp(0)
-            WHERE role_key = @roleKey AND holder_node_id = @nodeId;
-            """;
+        cmd.CommandText = ReleaseSql;
         cmd.Parameters.AddWithValue("roleKey", roleKey);
         cmd.Parameters.AddWithValue("nodeId", nodeId);
+        cmd.Parameters.AddWithValue("expectedEpoch", expectedEpoch);
         return await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false) > 0;
     }
 
@@ -195,6 +227,26 @@ public sealed class PostgresHostLeaseStore(string connectionString) : IHostLease
         }
 
         return (null, DateTimeOffset.UtcNow);
+    }
+
+    private static async Task<HostLeaseRecord?> TryRenewActiveWithDbClockAsync(
+        NpgsqlConnection conn,
+        NpgsqlTransaction tx,
+        string roleKey,
+        string holderNodeId,
+        long expectedEpoch,
+        TimeSpan ttl,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = RenewActiveLeaseWithDbClockSql;
+        cmd.Parameters.AddWithValue("roleKey", roleKey);
+        cmd.Parameters.AddWithValue("holderNodeId", holderNodeId);
+        cmd.Parameters.AddWithValue("expectedEpoch", expectedEpoch);
+        cmd.Parameters.AddWithValue("ttlSeconds", ttl.TotalSeconds);
+        await using var reader = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        return await reader.ReadAsync(cancellationToken).ConfigureAwait(false) ? ReadLease(reader) : null;
     }
 
     private static async Task<HostLeaseRecord> UpdateWithDbClockAsync(

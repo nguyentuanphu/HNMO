@@ -95,6 +95,13 @@ public sealed class DataProtectionKeyStoreTests
             Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://[::ffff:169.254.169.254]"), Is.False);
             Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://[fc00::1]"), Is.False);
             Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://metadata.google.internal"), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://metadata.google.internal."), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://localhost."), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("http://sub.localhost:8080", allowLoopbackHttp: true), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://2130706433", allowLoopbackHttp: true), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://0x7f000001", allowLoopbackHttp: true), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://127.1", allowLoopbackHttp: true), Is.False);
+            Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://0177.0.0.1", allowLoopbackHttp: true), Is.False);
             Assert.That(HostSettingsValidator.IsValidFailoverUrl("https://0.0.0.0"), Is.False);
         });
     }

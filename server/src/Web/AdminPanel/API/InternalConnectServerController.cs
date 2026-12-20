@@ -15,6 +15,7 @@ using HNMO.Web.AdminPanel.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Loopback-only, host-token-authenticated internal endpoints allowing standalone realm processes
@@ -26,23 +27,30 @@ using Microsoft.AspNetCore.Mvc;
 [IgnoreAntiforgeryToken]
 public class InternalConnectServerController : ControllerBase
 {
+    private const string RegistryUnavailableError = "ConnectServer registry is not available. / Dịch vụ đăng ký ConnectServer hiện chưa sẵn sàng.";
+    private const string RegistrationFailedError = "ConnectServer registration failed. Check server logs for details. / Đăng ký ConnectServer thất bại. Vui lòng kiểm tra nhật ký máy chủ.";
+
     /// <summary>
     /// The default lease TTL in seconds reported to registering realm processes.
     /// </summary>
     public static readonly TimeSpan DefaultLeaseTtl = TimeSpan.FromSeconds(30);
 
     private readonly IRemoteConnectServerRegistry? _registry;
+    private readonly ILogger<InternalConnectServerController>? _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="InternalConnectServerController"/> class.
     /// </summary>
     /// <param name="registry">Optional remote ConnectServer registry implementation.</param>
     /// <param name="connectServer">Optional <see cref="IConnectServer"/> fallback wrapped when no dedicated registry is registered.</param>
+    /// <param name="logger">Optional logger recording registration failures server-side.</param>
     public InternalConnectServerController(
         IRemoteConnectServerRegistry? registry = null,
-        IConnectServer? connectServer = null)
+        IConnectServer? connectServer = null,
+        ILogger<InternalConnectServerController>? logger = null)
     {
         this._registry = registry ?? (connectServer is not null ? new ConnectServerObserverAdapter(connectServer) : null);
+        this._logger = logger;
     }
 
     /// <summary>
@@ -66,7 +74,7 @@ public class InternalConnectServerController : ControllerBase
 
         if (this._registry is null)
         {
-            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "ConnectServer registry is not available." });
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { reason = "connect_server_unavailable", error = RegistryUnavailableError });
         }
 
         try
@@ -76,7 +84,8 @@ public class InternalConnectServerController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
-            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = ex.Message });
+            this._logger?.LogWarning(ex, "Internal ConnectServer registration failed for server {ServerId}.", request?.ServerId);
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { reason = "connect_server_registration_failed", error = RegistrationFailedError });
         }
     }
 
@@ -101,7 +110,7 @@ public class InternalConnectServerController : ControllerBase
 
         if (this._registry is null)
         {
-            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "ConnectServer registry is not available." });
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { reason = "connect_server_unavailable", error = RegistryUnavailableError });
         }
 
         if (!this._registry.Heartbeat(request!))
@@ -133,7 +142,7 @@ public class InternalConnectServerController : ControllerBase
 
         if (this._registry is null)
         {
-            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "ConnectServer registry is not available." });
+            return this.StatusCode(StatusCodes.Status503ServiceUnavailable, new { reason = "connect_server_unavailable", error = RegistryUnavailableError });
         }
 
         if (!this._registry.Unregister(request!))
@@ -145,9 +154,17 @@ public class InternalConnectServerController : ControllerBase
     }
 
     private static bool TokenMatches(string? given, string expected)
-        => !string.IsNullOrEmpty(given)
-           && !string.IsNullOrEmpty(expected)
-           && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected));
+    {
+        if (string.IsNullOrEmpty(given) || string.IsNullOrEmpty(expected))
+        {
+            return false;
+        }
+
+        // Hash both sides to fixed-length SHA-256 digests so comparison does not leak token length.
+        var givenHash = SHA256.HashData(Encoding.UTF8.GetBytes(given));
+        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expected));
+        return CryptographicOperations.FixedTimeEquals(givenHash, expectedHash);
+    }
 
     private IActionResult? AuthorizeCaller()
     {

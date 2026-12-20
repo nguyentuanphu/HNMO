@@ -90,19 +90,21 @@ public interface IHostLeaseStore
     /// <returns>Decision indicating whether promotion succeeded with incremented fencing epoch.</returns>
     Task<HostLeaseDecision> TryPromoteAsync(string roleKey, string nodeId, TimeSpan ttl, DateTimeOffset nowUtc, CancellationToken cancellationToken = default);
 
-    /// <summary>Marks the caller's lease as draining prior to graceful shutdown or demotion.</summary>
+    /// <summary>Marks the caller's active lease as draining prior to graceful shutdown or demotion.</summary>
     /// <param name="roleKey">The logical role key.</param>
     /// <param name="nodeId">Caller node identifier.</param>
+    /// <param name="expectedEpoch">Expected fencing epoch held by the caller.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns><see langword="true"/> when the caller owned the lease and transitioned to draining.</returns>
-    Task<bool> BeginDrainAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default);
+    /// <returns><see langword="true"/> when the caller owned the active lease at <paramref name="expectedEpoch"/> and transitioned to draining.</returns>
+    Task<bool> BeginDrainAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default);
 
-    /// <summary>Releases the lease held by <paramref name="nodeId"/> so a standby can promote immediately.</summary>
+    /// <summary>Releases the lease held by <paramref name="nodeId"/> at <paramref name="expectedEpoch"/> so a standby can promote immediately.</summary>
     /// <param name="roleKey">The logical role key.</param>
     /// <param name="nodeId">Caller node identifier.</param>
+    /// <param name="expectedEpoch">Expected fencing epoch held by the caller.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns><see langword="true"/> when the lease was released.</returns>
-    Task<bool> ReleaseAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default);
+    Task<bool> ReleaseAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -110,11 +112,72 @@ public interface IHostLeaseStore
 /// </summary>
 public static class HostLeaseRules
 {
-    /// <summary>Default role key for the primary active HNMO host lease.</summary>
+    /// <summary>Default role key for the primary active HNMO host lease (<see cref="HnmoHostMode.AllInOne"/>).</summary>
     public const string PrimaryRoleKey = "primary";
+
+    /// <summary>Role key for the standalone Shared Host process (<see cref="HnmoHostMode.Shared"/>).</summary>
+    public const string SharedRoleKey = "shared";
 
     /// <summary>Default lease time-to-live.</summary>
     public static readonly TimeSpan DefaultLeaseTtl = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Resolves the lease <c>role_key</c> scoped to host mode and season so sibling split-realm processes
+    /// (<c>shared</c>, <c>realm:s6</c>, <c>realm:s9</c>, <c>realm:arena</c>, <c>realm:classic</c>) never
+    /// overwrite each other's leases while keeping <see cref="PrimaryRoleKey"/> for single-host <see cref="HnmoHostMode.AllInOne"/> Season 6.3.
+    /// </summary>
+    /// <param name="hostMode">The active host mode.</param>
+    /// <param name="season">Optional season identifier (<c>s6</c>, <c>s9</c>, <c>arena</c>, <c>classic</c>).</param>
+    /// <returns>The scoped lease role key.</returns>
+    public static string ResolveRoleKey(HnmoHostMode hostMode, string? season = null)
+    {
+        if (hostMode == HnmoHostMode.Shared)
+        {
+            return SharedRoleKey;
+        }
+
+        var canonical = HnmoSeasonInstance.TryParse(season, out var parsed)
+            ? parsed
+            : HnmoSeasonInstance.SeasonSix;
+
+        if (hostMode == HnmoHostMode.Realm)
+        {
+            return $"realm:{canonical}";
+        }
+
+        return canonical == HnmoSeasonInstance.SeasonSix
+            ? PrimaryRoleKey
+            : $"realm:{canonical}";
+    }
+
+    /// <summary>
+    /// Resolves a node identifier qualified by <paramref name="roleKey"/> for split-realm processes so sibling
+    /// processes on the same host do not collide on <c>Environment.MachineName</c> or a shared configured <c>NodeId</c>.
+    /// Keeps single-host <see cref="PrimaryRoleKey"/> identifiers unchanged.
+    /// </summary>
+    /// <param name="configuredNodeId">Optional configured node identifier from settings.</param>
+    /// <param name="roleKey">Optional scoped lease role key.</param>
+    /// <param name="machineNameFallback">Optional machine-name fallback (defaults to <see cref="Environment.MachineName"/>).</param>
+    /// <returns>The resolved non-empty node identifier.</returns>
+    public static string ResolveNodeId(string? configuredNodeId, string? roleKey = null, string? machineNameFallback = null)
+    {
+        var baseId = !string.IsNullOrWhiteSpace(configuredNodeId)
+            ? configuredNodeId.Trim()
+            : !string.IsNullOrWhiteSpace(machineNameFallback)
+                ? machineNameFallback.Trim()
+                : Environment.MachineName;
+
+        if (string.IsNullOrWhiteSpace(roleKey)
+            || string.Equals(roleKey.Trim(), PrimaryRoleKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return baseId;
+        }
+
+        var normalizedRoleKey = roleKey.Trim().ToLowerInvariant();
+        return baseId.EndsWith($":{normalizedRoleKey}", StringComparison.OrdinalIgnoreCase)
+            ? baseId
+            : $"{baseId}:{normalizedRoleKey}";
+    }
 
     /// <summary>Parses a node role string into <see cref="HnmoNodeRole"/> (defaulting empty to <see cref="HnmoNodeRole.Active"/>).</summary>
     /// <param name="raw">Raw role string (<c>active</c>, <c>standby</c>, or <c>draining</c>).</param>
@@ -220,6 +283,11 @@ public static class HostLeaseRules
             return "lease_released";
         }
 
+        if (string.Equals(existing.Status, "draining", StringComparison.OrdinalIgnoreCase))
+        {
+            return "lease_draining";
+        }
+
         if (existing.LeaseUntilUtc <= nowUtc)
         {
             return "lease_expired";
@@ -271,13 +339,15 @@ public static class HostLeaseRules
 /// <param name="FenceEpoch">Current fencing epoch held by this node, if any.</param>
 /// <param name="Lease">Latest observed lease record, if any.</param>
 /// <param name="Reason">Short machine-readable status/failure reason.</param>
+/// <param name="RoleKey">Scoped lease role key (<c>primary</c>, <c>shared</c>, <c>realm:s6</c>, etc.).</param>
 public sealed record HostLeaseStatusSnapshot(
     string NodeId,
     HnmoNodeRole Role,
     bool LeaseHeld,
     long? FenceEpoch,
     HostLeaseRecord? Lease,
-    string Reason);
+    string Reason,
+    string RoleKey = HostLeaseRules.PrimaryRoleKey);
 
 /// <summary>
 /// Result of a promote or demote request executed by <see cref="IHostLeaseCoordinator"/>.
@@ -362,12 +432,14 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
         => Task.FromResult(this.AcquireOrPromote(roleKey, nodeId, ttl, nowUtc, incrementEpochOnSameHolder: true));
 
     /// <inheritdoc />
-    public Task<bool> BeginDrainAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default)
+    public Task<bool> BeginDrainAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default)
     {
         lock (this._lock)
         {
             if (!this._leases.TryGetValue(roleKey, out var existing)
-                || !string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal))
+                || !string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal)
+                || existing.FenceEpoch != expectedEpoch
+                || !string.Equals(existing.Status, "active", StringComparison.OrdinalIgnoreCase))
             {
                 return Task.FromResult(false);
             }
@@ -378,12 +450,13 @@ public sealed class InMemoryHostLeaseStore : IHostLeaseStore
     }
 
     /// <inheritdoc />
-    public Task<bool> ReleaseAsync(string roleKey, string nodeId, CancellationToken cancellationToken = default)
+    public Task<bool> ReleaseAsync(string roleKey, string nodeId, long expectedEpoch, CancellationToken cancellationToken = default)
     {
         lock (this._lock)
         {
             if (!this._leases.TryGetValue(roleKey, out var existing)
-                || !string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal))
+                || !string.Equals(existing.HolderNodeId, nodeId, StringComparison.Ordinal)
+                || existing.FenceEpoch != expectedEpoch)
             {
                 return Task.FromResult(false);
             }
