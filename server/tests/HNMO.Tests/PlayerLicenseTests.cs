@@ -151,16 +151,13 @@ public class PlayerLicenseTests
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "a"), Is.True);
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "b"), Is.True);
             Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null, "within the limit");
-            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "c"), Is.True, "the third account starts the grace week");
-            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Not.Null);
+            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "c"), Is.False, "i312 H3: no over-limit grace period");
+            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null);
             Assert.That(LicensedPlayerLimit.TryAdmit(null!, "A"), Is.True, "the same account again");
-            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(3));
-
-            DeveloperHub.ChangeState(s => s.GraceStartedUtc = DateTime.UtcNow.AddDays(-DeveloperHub.GraceDays).AddMinutes(-1));
-            Assert.That(LicensedPlayerLimit.TryAdmit(null!, "d"), Is.False, "after the week, the maximum holds");
+            Assert.That(LicensedPlayerLimit.Count, Is.EqualTo(2));
 
             DeveloperHub.ClearGrace();
-            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null, "a licence ends it");
+            Assert.That(DeveloperHub.ReadState().GraceStartedUtc, Is.Null);
         }
         finally
         {

@@ -219,21 +219,14 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Whether one more player than allowed may come in now: the first time the limit is passed starts a week of grace
-    /// (remembered in the state), during which more may play; after it, not.
+    /// Over-limit grace is retired: always returns <see langword="false"/> so capacity limits apply immediately.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
-    /// <returns><c>true</c>, during the grace week.</returns>
+    /// <returns>Always <see langword="false"/>.</returns>
     public static bool AllowOverLimit(DateTime nowUtc)
     {
-        var started = ReadState().GraceStartedUtc;
-        if (started is null)
-        {
-            ChangeState(s => s.GraceStartedUtc ??= nowUtc);
-            return true;
-        }
-
-        return nowUtc < started.Value.AddDays(GraceDays);
+        _ = nowUtc;
+        return false;
     }
 
     /// <summary>Ends the grace (a valid licence was applied).</summary>
