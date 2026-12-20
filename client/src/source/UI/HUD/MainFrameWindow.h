@@ -210,6 +210,7 @@ namespace mu::ui::window
         bool m_bRmlPartyClicked = false;
         bool m_bRmlGuildClicked = false;
         bool m_bRmlCommandClicked = false;
+        int m_iLastCashShopTopVisible = -1;
 
         // The tile coordX/coordY were formatted for, so they're formatted only when the hero moves.
         int m_iCoordHeroX = -1;

@@ -16286,6 +16286,34 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string ClassicButton {
+            get {
+                return ResourceManager.GetString("ClassicButton", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicButtonHint {
+            get {
+                return ResourceManager.GetString("ClassicButtonHint", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicOff {
+            get {
+                return ResourceManager.GetString("ClassicOff", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ClassicEnabledHint {
+            get {
+                return ResourceManager.GetString("ClassicEnabledHint", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string SeasonsPageTitle {
             get {
                 return ResourceManager.GetString("SeasonsPageTitle", resourceCulture);
@@ -17018,101 +17046,46 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleNoticeAccountLink => ResourceManager.GetString("GoogleNoticeAccountLink", resourceCulture)!;
-        /// <summary>
-        ///   Looks up a localized string similar to Classic 0.97d.
-        /// </summary>
-        public static string ClassicButton {
-            get {
-                return ResourceManager.GetString("ClassicButton", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Classic 4-class progression (0.97d).
-        /// </summary>
-        public static string ClassicButtonHint {
-            get {
-                return ResourceManager.GetString("ClassicButtonHint", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Classic 0.97d is turned off.
-        /// </summary>
-        public static string ClassicOff {
-            get {
-                return ResourceManager.GetString("ClassicOff", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to When Season 6.3 is disabled, it stays in the background for the admin panel and shared services o....
-        /// </summary>
-        public static string SeasonsBackgroundOnlyNote {
-            get {
-                return ResourceManager.GetString("SeasonsBackgroundOnlyNote", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Background.
-        /// </summary>
-        public static string SeasonsBackgroundBadge {
-            get {
-                return ResourceManager.GetString("SeasonsBackgroundBadge", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to HNMO Hub (Google):.
-        /// </summary>
-        public static string SeasonsHubLinkBannerLabel {
-            get {
-                return ResourceManager.GetString("SeasonsHubLinkBannerLabel", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Linked — all 4 seasons unlocked free..
-        /// </summary>
-        public static string SeasonsHubLinkStatusLinked {
-            get {
-                return ResourceManager.GetString("SeasonsHubLinkStatusLinked", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Not linked — offline or unlinked hosts can run 1 playable season at a time. Sign in with Google v....
-        /// </summary>
-        public static string SeasonsHubLinkStatusUnlinked {
-            get {
-                return ResourceManager.GetString("SeasonsHubLinkStatusUnlinked", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Manage Hub link.
-        /// </summary>
-        public static string SeasonsHubLinkManageCta {
-            get {
-                return ResourceManager.GetString("SeasonsHubLinkManageCta", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Sign in with Google (HNMO Hub).
-        /// </summary>
-        public static string SeasonsHubLinkSignInCta {
-            get {
-                return ResourceManager.GetString("SeasonsHubLinkSignInCta", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Offline or unlinked limit: turn off other enabled seasons first or link your HNMO Hub (Google) ac....
-        /// </summary>
-        public static string SeasonsHubLimitToggleHint {
-            get {
-                return ResourceManager.GetString("SeasonsHubLimitToggleHint", resourceCulture);
-            }
-        }
-        /// <summary>
-        ///   Looks up a localized string similar to Arena requires both Season 6.3 and Season 9. Link your HNMO Hub (Google) account to unlock multi-....
-        /// </summary>
-        public static string SeasonsHubLimitArenaHint {
-            get {
-                return ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture);
-            }
-        }
+        /// <summary>Looks up a localized string.</summary>
+        public static string CashShopIssueInactiveItem => ResourceManager.GetString("CashShopIssueInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContentActivationClassicTitle => ResourceManager.GetString("ContentActivationClassicTitle", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string ContentActivationClassicDescription => ResourceManager.GetString("ContentActivationClassicDescription", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GiftCodesErrorInactiveItem => ResourceManager.GetString("GiftCodesErrorInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string OnboardingErrorInactiveItem => ResourceManager.GetString("OnboardingErrorInactiveItem", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsBackgroundOnlyNote => ResourceManager.GetString("SeasonsBackgroundOnlyNote", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsBackgroundBadge => ResourceManager.GetString("SeasonsBackgroundBadge", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkBannerLabel => ResourceManager.GetString("SeasonsHubLinkBannerLabel", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkStatusLinked => ResourceManager.GetString("SeasonsHubLinkStatusLinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkStatusUnlinked => ResourceManager.GetString("SeasonsHubLinkStatusUnlinked", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkManageCta => ResourceManager.GetString("SeasonsHubLinkManageCta", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLinkSignInCta => ResourceManager.GetString("SeasonsHubLinkSignInCta", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLimitToggleHint => ResourceManager.GetString("SeasonsHubLimitToggleHint", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string SeasonsHubLimitArenaHint => ResourceManager.GetString("SeasonsHubLimitArenaHint", resourceCulture)!;
     }
 }

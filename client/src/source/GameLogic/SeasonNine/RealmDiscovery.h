@@ -19,6 +19,7 @@ enum class RealmKey
 {
     SeasonSix,
     SeasonNine,
+    Classic,
     Arena,
 };
 
@@ -68,6 +69,7 @@ struct SeasonsDiscoveryResult
     std::string errorPath;
     RealmObservation s6;
     RealmObservation s9;
+    RealmObservation classic;
     RealmObservation arena;
 
     const RealmObservation& For(RealmKey key) const;
@@ -163,7 +165,7 @@ bool IsRealmSupportedOnDesktop(RealmKey realm);
 /// can't enter. Empty without a valid discovery.
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
 
-/// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine` when active).
+/// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine`, otherwise `Classic`).
 std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& discovery);
 
 /// The realm whose connect server listens on `connectPort` in a valid discovery (an active realm only), such as
@@ -171,8 +173,23 @@ std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& disc
 /// has that port, the realm is not supported on the desktop (the Arena), or the discovery is not valid.
 std::optional<RealmKey> FindRealmOfConnectPort(const SeasonsDiscoveryResult& discovery, uint16_t connectPort);
 
-/// Finds the world `season` (`s6`, `s9`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
+/// Finds the world `season` (`s6`, `s9`, `arena`, `classic`) owning `serverId` in a valid snapshot; returns `std::nullopt` otherwise.
 std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot& snapshot, int serverId);
+
+/// Canonical season key ("s6", "s9", "arena", "classic") for `realm`.
+std::string_view SeasonKeyForRealm(RealmKey realm);
+
+/// Website metadata endpoint path ("/website/data", "/website/data/s9", "/website/data/arena", "/website/data/classic") for `realm`.
+std::string_view WebsiteDataPathForRealm(RealmKey realm);
+
+/// Resolves the host-set world name in `locale` ("vi" prefers `nameVi` then `nameEn`; other locales use `nameEn`).
+std::string ResolveWebsiteWorldName(const WebsiteWorldInfo& world, std::string_view locale);
+
+/// Builds ConnectServer groupId -> host-set world name mappings from `snapshot` for `locale`, preferring worlds in
+/// `preferredSeason` when specified. Matched worlds with empty names map to empty string so callers use `DefaultServerGroupName`.
+std::map<int, std::string> BuildHostWorldGroupNames(const WebsiteDataSnapshot& snapshot,
+                                                    std::string_view locale,
+                                                    std::string_view preferredSeason = {});
 
 /// Refreshes `/data/seasons.json` and `/website/data*` for `targetRealm` atomically under a refresh token.
 /// A refused `endpoint` requests nothing and fails with `BadConfig`.

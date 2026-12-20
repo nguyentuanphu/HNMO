@@ -20,7 +20,7 @@ public class ChangeMuHelperStateAction
     {
         var configuration = player.GameContext.FeaturePlugIns.GetPlugIn<MuHelperFeaturePlugIn>()?.Configuration;
 
-        if (configuration is null)
+        if (configuration is not { Enabled: true })
         {
             await player.ShowLocalizedBlueMessageAsync(nameof(PlayerMessage.MuHelperIsDisabled)).ConfigureAwait(false);
             return;

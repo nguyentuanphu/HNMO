@@ -96,29 +96,36 @@
                     <a id="server-control-hub-link-cta" class="btn btn-sm btn-primary" href="login">@Resources.SeasonsHubLinkSignInCta</a>
                 </div>
             }
-            <div class="row g-3">
-                @foreach (var realm in this.GetRealms())
-                {
-                    <div class="col-md-4">
-                        <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between" data-realm="@realm.Season">
-                            <div>
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <strong>@realm.Name</strong>
-                                    <span class="badge @RealmBadgeClass(realm.State)" id="realm-status-@realm.Season">@RealmStateLabel(realm.State)</span>
-                                </div>
-                                @if (realm.ElapsedSeconds is { } elapsed && realm.State is "starting" or "restarting")
-                                {
-                                    <div class="small text-muted">@L($"Elapsed: {elapsed}s", $"Đã chạy: {elapsed}s")</div>
-                                }
-                                @if (realm.FirstStartNote)
-                                {
-                                    <div class="small text-info mt-1">@L("The first start of Season 9 takes a few minutes.", "Lần khởi động đầu tiên của Season 9 mất vài phút.")</div>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(realm.LastError))
-                                {
-                                    <div class="small text-danger mt-1">@realm.LastError</div>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
+            @{ var realms = this.GetRealms(); }
+            @if (realms.Count == 0)
+            {
+                <p class="text-muted mb-0" id="server-control-realms-empty">@L("No realms reported by the launcher.", "Trình khởi chạy chưa báo trạng thái cụm máy chủ nào.")</p>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var realm in realms)
+                    {
+                        <div class="col-md-4">
+                            <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between" data-realm="@realm.Season">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <strong>@realm.Name</strong>
+                                        <span class="badge @RealmBadgeClass(realm.State)" id="realm-status-@realm.Season">@RealmStateLabel(realm.State)</span>
+                                    </div>
+                                    @if (realm.ElapsedSeconds is { } elapsed && realm.State is "starting" or "restarting")
+                                    {
+                                        <div class="small text-muted">@L($"Elapsed: {elapsed}s", $"Đã chạy: {elapsed}s")</div>
+                                    }
+                                    @if (realm.FirstStartNote)
+                                    {
+                                        <div class="small text-info mt-1">@FirstStartNoteText(realm.Season)</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(realm.LastError))
+                                    {
+                                        <div class="small text-danger mt-1">@realm.LastError</div>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(realm.DownReason) && realm.LastError != realm.DownReason)
                                 {
                                     <div class="small text-danger mt-1">@FormatDownReason(realm.DownReason)</div>
                                 }
@@ -143,12 +150,13 @@
                                         disabled="@(this._busy || !this._status.LauncherEnabled || realm.State is "stopped" or "off")"
                                         @onclick='() => this.RealmActionAsync(realm.Season, "stop")'>
                                     @L("Stop", "Tắt")
-                                </button>
+                                    </button>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                }
-            </div>
+                    }
+                </div>
+            }
         </div>
     </section>
 
@@ -349,6 +357,14 @@
                     </table>
                 </div>
             }
+        </div>
+    </section>
+}
+else
+{
+    <section class="card mb-3" id="server-control-empty">
+        <div class="card-body">
+            <p class="text-muted mb-0">@L("Launcher status is not available here. Start HNMO from its launcher folder on the host computer to control Season 6.3, Season 9, Arena, and Classic 0.97d.", "Trạng thái trình khởi chạy không khả dụng tại đây. Hãy mở HNMO từ thư mục trình khởi chạy trên máy chủ để điều khiển Season 6.3, Season 9, Arena và Cổ điển 0.97d.")</p>
         </div>
     </section>
 }

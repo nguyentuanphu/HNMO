@@ -108,5 +108,5 @@ test('Themes, data-points, season link preservation & A5 phone QR checks', () =>
   const sessionSrc = fs.readFileSync(path.join(webRoot, 'src/websiteSession.ts'), 'utf8');
   assert.match(sessionSrc, /readLaunchParamsFromUrl\(location\.hash \?\? '', location\.search \?\? ''\)\.season/);
   assert.match(sessionSrc, /appendSeasonToUrl\('\/account\.html\?play=1', season\)/);
-  assert.match(sessionSrc, /hashParams\.set\('season', season\)/);
+  assert.match(sessionSrc, /hashParams\.set\('season',\s*(?:targetSeason|season)\)/);
 });

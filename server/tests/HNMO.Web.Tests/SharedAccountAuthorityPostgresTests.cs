@@ -108,7 +108,7 @@ public sealed class SharedAccountAuthorityPostgresTests
         var pwFile = Path.Combine(this._pgTempDir, "pw.txt");
         File.WriteAllText(pwFile, TestPassword);
 
-        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C", "--no-sync");
         var socketOpt = OperatingSystem.IsWindows() ? string.Empty : $" -k {dataDir}";
         var startOpts = $"-p {pgPort} -c listen_addresses=127.0.0.1 -c max_connections=200 -c max_prepared_transactions=64 -c fsync=off -c synchronous_commit=off -c full_page_writes=off{socketOpt}";
         RunTool(bin, "pg_ctl", "start", "-D", dataDir, "-l", Path.Combine(this._pgTempDir, "pg.log"), "-o", startOpts, "-w", "-t", "60");
@@ -186,6 +186,7 @@ public sealed class SharedAccountAuthorityPostgresTests
     [SetUp]
     public void CaptureState()
     {
+        ResetStaticPersistenceRegistries();
         this._previousSharedStore = SharedAccountStore.Current;
         SeasonSharedAccounts.Reset();
     }
@@ -204,6 +205,25 @@ public sealed class SharedAccountAuthorityPostgresTests
         SharedAccountStore.Current = this._previousSharedStore;
         SharedAccountHealth.RecordSuccess();
         SeasonSharedAccounts.Reset();
+        ResetStaticPersistenceRegistries();
+    }
+
+    /// <summary>
+    /// Clears static PostgreSQL row-store registries set by <see cref="PersistenceContextProvider.EnableHnmoRowPersistence"/>
+    /// so later test fixtures in the same process do not hit stale ephemeral PostgreSQL ports.
+    /// </summary>
+    internal static void ResetStaticPersistenceRegistries()
+    {
+        HnmoPlayerStateRowStoreRegistry.ResetForTests();
+        ItemSerials.Configure(null);
+        ItemTraceRegistry.ResetForTests();
+        ItemTraceRegistry.OnWriteProblem = null;
+        GiftItemRegistry.ResetForTests();
+        GmCommandLogRegistry.ResetForTests();
+        DbLogRetentionRegistry.Current = null;
+        ItemTraceScan.Configure(null);
+        HNMO.GameLogic.PlugIns.Chat.ChatLog.PersistentSink = null;
+        HNMO.GameLogic.PlugIns.GiftCodes.GiftCodesPlugIn.ClearKnownContexts();
     }
 
     /// <summary>
@@ -577,46 +597,146 @@ public sealed class SharedAccountAuthorityPostgresTests
     /// <summary>
     /// Change #506 (7815347054 item 3, Fail Closed): when the shared account is missing in the shared DB
     /// (whether absent everywhere or stale in the realm DB), BOTH password login AND ticket login on a
-    /// secondary realm must refuse with <see cref="LoginResult.InvalidPassword"/> ("account or password is incorrect"),
-    /// never falling back to a stale realm row and without raising a shared DB connection outage.
+    /// secondary realm (Season 9 / Arena / Classic) must refuse with <see cref="LoginResult.InvalidPassword"/>
+    /// ("account or password is incorrect"), never falling back to a stale realm row and without raising a
+    /// shared DB connection outage.
     /// </summary>
     /// <returns>The test task.</returns>
     [Test]
     public async Task OwnerFailClosed_MissingSharedAccount_RefusesPasswordAndTicketLoginsWithInvalidPasswordAsync()
     {
         var env = await this.CreateTwoDatabaseEnvAsync("missing").ConfigureAwait(false);
-        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(env.S9Conn));
-        var loginServer = new LoginServer();
+        var classicName = $"hnmo_auth_c_{Guid.NewGuid():N}"[..24];
+        this._createdDatabases.Add(classicName);
+        var classicConn = new NpgsqlConnectionStringBuilder(this._baseConnString) { Database = classicName, Pooling = false, CommandTimeout = 60 }.ConnectionString;
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{classicName}\"; SELECT 1;").ConfigureAwait(false);
+
+        PersistenceContextProvider classicProvider;
+        GameConfiguration classicConfig;
+        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(classicConn)))
+        {
+            classicProvider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            classicProvider.EnableHnmoRowPersistence();
+            await classicProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            classicConfig = await EnsureMinimalConfigAsync(classicProvider).ConfigureAwait(false);
+        }
+
+        // Seed stale accounts directly in S9 and Classic realm DBs only (shared hnmo has NO matching account), plus absent everywhere.
+        foreach (var (conn, provider, cfg, ghostName) in new[]
+        {
+            (env.S9Conn, env.S9Provider, env.S9Config, "ghosts9"),
+            (classicConn, classicProvider, classicConfig, "ghostcls"),
+        })
+        {
+            using var realmScope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(conn));
+            var realmLoginServer = new LoginServer();
+            var executor = AdminOperationTestServices.CreateExecutor("panel");
+            var writeOps = new AccountWriteOperations(provider, ConfigSource(cfg), realmLoginServer, executor);
+
+            await writeOps.CreateAsync(ghostName, "GhostPw1!", $"{ghostName}@test.local", CancellationToken.None).ConfigureAwait(false);
+            await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => provider.CreateNewPlayerContext(cfg), ghostName).ConfigureAwait(false);
+            await ExecuteNonQueryAsync(env.SharedConn, $"""DELETE FROM data."Account" WHERE lower("LoginName") = '{ghostName}';""").ConfigureAwait(false);
+
+            var ticketStore = new WebLoginTicketStore();
+            var (ghostTicket, _) = ticketStore.Issue(ghostName);
+            var (absentTicket, _) = ticketStore.Issue("nosuchusr");
+
+            // 1. Password login with missing shared account (both stale local copy and completely absent): InvalidPassword.
+            var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(provider, cfg, realmLoginServer, ghostName, "GhostPw1!").ConfigureAwait(false);
+            Assert.That(stalePwOk, Is.False);
+            Assert.That(stalePwRes, Is.EqualTo(LoginResult.InvalidPassword), $"Password login with missing shared account ({ghostName}) must return InvalidPassword.");
+
+            var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(provider, cfg, realmLoginServer, "nosuchusr", "AnyPw1!").ConfigureAwait(false);
+            Assert.That(absentPwOk, Is.False);
+            Assert.That(absentPwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login for absent shared account must return InvalidPassword.");
+
+            // 2. Ticket login with missing shared account (both stale local copy and completely absent): InvalidPassword.
+            var (staleTicketOk, _, staleTicketRes) = await this.AttemptTicketLoginAsync(provider, cfg, realmLoginServer, ghostName, ghostTicket, ticketStore).ConfigureAwait(false);
+            Assert.That(staleTicketOk, Is.False);
+            Assert.That(staleTicketRes, Is.EqualTo(LoginResult.InvalidPassword), $"Ticket login with missing shared account ({ghostName}) must return InvalidPassword.");
+
+            var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(provider, cfg, realmLoginServer, "nosuchusr", absentTicket, ticketStore).ConfigureAwait(false);
+            Assert.That(absentTicketOk, Is.False);
+            Assert.That(absentTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login for absent shared account must return InvalidPassword.");
+            Assert.That(SharedAccountHealth.CurrentOutage, Is.Null, "Healthy shared DB missing-account lookup must not report a DB connection outage.");
+        }
+    }
+
+    /// <summary>
+    /// Verifies that a Classic 0.97d secondary database shares canonical account creation, password reset, ban enforcement,
+    /// and outage fail-closed behavior with Season 6.3 / Season 9 via <see cref="SharedAccountStore"/>.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task ClassicSecondaryRealm_SharesAuthorityAndOutageFailClosedWithSharedDbAsync()
+    {
+        var env = await this.CreateTwoDatabaseEnvAsync("clsauth").ConfigureAwait(false);
+        var classicName = $"hnmo_cls_{Guid.NewGuid():N}"[..24];
+        this._createdDatabases.Add(classicName);
+        var classicConn = new NpgsqlConnectionStringBuilder(this._baseConnString) { Database = classicName, Pooling = false, CommandTimeout = 60 }.ConnectionString;
+        await ExecuteScalarAsync(this._maintenanceConnString, $"CREATE DATABASE \"{classicName}\"; SELECT 1;").ConfigureAwait(false);
+
+        PersistenceContextProvider classicProvider;
+        GameConfiguration classicConfig;
+        using (ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(classicConn)))
+        {
+            classicProvider = new PersistenceContextProvider(NullLoggerFactory.Instance, null);
+            classicProvider.EnableHnmoRowPersistence();
+            await classicProvider.ApplyAllPendingUpdatesAsync().ConfigureAwait(false);
+            classicConfig = await EnsureMinimalConfigAsync(classicProvider).ConfigureAwait(false);
+        }
+
+        using var scope = ConnectionConfigurator.UseTemporarily(new SingleDatabaseSettingProvider(classicConn));
         var executor = AdminOperationTestServices.CreateExecutor("panel");
-        var writeOps = new AccountWriteOperations(env.S9Provider, ConfigSource(env.S9Config), loginServer, executor);
+        var loginServer = new LoginServer();
+        var writeOps = new AccountWriteOperations(classicProvider, ConfigSource(classicConfig), loginServer, executor);
 
-        // Seed stale account directly in realm hnmo_s9 only (shared hnmo has NO matching account), plus an account absent everywhere.
-        await writeOps.CreateAsync("ghosts9", "GhostPw1!", "ghost@test.local", CancellationToken.None).ConfigureAwait(false);
-        await SeasonSharedAccounts.MirrorAsync(SharedAccountStore.Current, () => env.S9Provider.CreateNewPlayerContext(env.S9Config), "ghosts9").ConfigureAwait(false);
-        await ExecuteNonQueryAsync(env.SharedConn, """DELETE FROM data."Account" WHERE lower("LoginName") = 'ghosts9';""").ConfigureAwait(false);
+        await writeOps.CreateAsync("clshero", "ClsPw1!", "cls@test.local", CancellationToken.None).ConfigureAwait(false);
+        Assert.That(await CountAccountsAsync(env.SharedConn, "clshero").ConfigureAwait(false), Is.EqualTo(1));
 
-        var ticketStore = new WebLoginTicketStore();
-        var (ghostTicket, _) = ticketStore.Issue("ghosts9");
-        var (absentTicket, _) = ticketStore.Issue("nosuchuser");
+        // Login succeeds and mirrors into hnmo_classic.
+        var (ok, _, res) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
+        Assert.That(ok, Is.True);
+        Assert.That(res, Is.EqualTo(LoginResult.Ok));
+        Assert.That(await CountAccountsAsync(classicConn, "clshero").ConfigureAwait(false), Is.EqualTo(1));
 
-        // 1. Password login with missing shared account (both stale local copy and completely absent): InvalidPassword.
-        var (stalePwOk, _, stalePwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghosts9", "GhostPw1!").ConfigureAwait(false);
-        Assert.That(stalePwOk, Is.False);
-        Assert.That(stalePwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login with missing shared account must return InvalidPassword.");
+        // Shared outage refuses cached Classic login with ConnectionError; recovery restores Ok.
+        var closedPort = FindFreeTcpPort();
+        SharedAccountStore.Current = new PostgresSharedAccountStore(
+            new NpgsqlConnectionStringBuilder
+            {
+                Host = "127.0.0.1",
+                Port = closedPort,
+                Username = "postgres",
+                Password = TestPassword,
+                Database = "hnmo_down",
+                Timeout = 2,
+                CommandTimeout = 2,
+                Pooling = false,
+            }.ConnectionString,
+            NullLoggerFactory.Instance);
+        try
+        {
+            var ticketStore = new WebLoginTicketStore();
+            var (clsTicket, _) = ticketStore.Issue("clshero");
+            var (downPwOk, _, downPwRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
+            Assert.That(downPwOk, Is.False);
+            Assert.That(downPwRes, Is.EqualTo(LoginResult.ConnectionError));
 
-        var (absentPwOk, _, absentPwRes) = await this.AttemptPasswordLoginAsync(env.S9Provider, env.S9Config, loginServer, "nosuchuser", "AnyPw1!").ConfigureAwait(false);
-        Assert.That(absentPwOk, Is.False);
-        Assert.That(absentPwRes, Is.EqualTo(LoginResult.InvalidPassword), "Password login for absent shared account must return InvalidPassword.");
+            var (downTkOk, _, downTkRes) = await this.AttemptTicketLoginAsync(classicProvider, classicConfig, loginServer, "clshero", clsTicket, ticketStore).ConfigureAwait(false);
+            Assert.That(downTkOk, Is.False);
+            Assert.That(downTkRes, Is.EqualTo(LoginResult.ConnectionError));
 
-        // 2. Ticket login with missing shared account (both stale local copy and completely absent): InvalidPassword.
-        var (staleTicketOk, _, staleTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "ghosts9", ghostTicket, ticketStore).ConfigureAwait(false);
-        Assert.That(staleTicketOk, Is.False);
-        Assert.That(staleTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login with missing shared account must return InvalidPassword.");
-
-        var (absentTicketOk, _, absentTicketRes) = await this.AttemptTicketLoginAsync(env.S9Provider, env.S9Config, loginServer, "nosuchuser", absentTicket, ticketStore).ConfigureAwait(false);
-        Assert.That(absentTicketOk, Is.False);
-        Assert.That(absentTicketRes, Is.EqualTo(LoginResult.InvalidPassword), "Ticket login for absent shared account must return InvalidPassword.");
-        Assert.That(SharedAccountHealth.CurrentOutage, Is.Null, "Healthy shared DB missing-account lookup must not report a DB connection outage.");
+            SharedAccountStore.Current = env.SharedStore;
+            var (backOk, _, backRes) = await this.AttemptPasswordLoginAsync(classicProvider, classicConfig, loginServer, "clshero", "ClsPw1!").ConfigureAwait(false);
+            Assert.That(backOk, Is.True);
+            Assert.That(backRes, Is.EqualTo(LoginResult.Ok));
+        }
+        finally
+        {
+            SharedAccountStore.Current = env.SharedStore;
+            SharedAccountHealth.RecordSuccess();
+        }
     }
 
     /// <summary>
@@ -893,10 +1013,10 @@ public sealed class SharedAccountAuthorityPostgresTests
             RedirectStandardError = false,
             CreateNoWindow = true,
         }) ?? throw new InvalidOperationException($"Failed to start {exe}");
-        if (!process.WaitForExit(180_000))
+        if (!process.WaitForExit(300_000))
         {
             try { process.Kill(entireProcessTree: true); } catch { }
-            throw new TimeoutException($"{tool} timed out after 180s.");
+            throw new TimeoutException($"{tool} timed out after 300s.");
         }
 
         if (process.ExitCode != 0)

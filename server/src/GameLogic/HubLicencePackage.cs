@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic;
 
+using HNMO.Integrity;
+
 /// <summary>A licence package of the HNMO developer's hub (<c>GET /api/licence-packages</c>).</summary>
 /// <param name="Id">The package id.</param>
 /// <param name="Kind">plan, trial or addon.</param>
@@ -23,7 +25,7 @@ namespace HNMO.GameLogic;
 /// computer's id, upgrade the package to move up to; folders adds folders).</param>
 /// <param name="AddFolders">The folders a folders add-on adds (0 for any other package).</param>
 /// <param name="Features">Normalized feature or sub-feature identifiers unlocked or gated by this package.</param>
-/// <param name="IsFeatureDisabled">Whether one or more linked features of this package are currently disabled by Hub policy.</param>
+/// <param name="IsFeatureDisabled">Whether one or more linked features of this package are disabled/killed under current policy.</param>
 public sealed record HubLicencePackage(
     string Id,
     string Kind,
@@ -44,38 +46,90 @@ public sealed record HubLicencePackage(
     IReadOnlyList<string>? Features = null,
     bool IsFeatureDisabled = false)
 {
-    /// <summary>Determines whether any linked feature on this package is blocked by <paramref name="policy"/> kill-switches or gates.</summary>
-    /// <param name="policy">Effective Hub feature policy.</param>
-    /// <returns><see langword="true"/> when at least one linked feature is disallowed.</returns>
-    public bool HasDisabledFeature(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+    /// <summary>Returns all distinct canonical feature identifiers linked to this package.</summary>
+    /// <returns>Canonical feature identifiers.</returns>
+    public IReadOnlyList<string> GetEffectiveFeatures()
     {
-        ArgumentNullException.ThrowIfNull(policy);
-        return this.Features is { Count: > 0 } && this.Features.Any(f => !policy.IsFeatureAllowed(f));
-    }
-
-    /// <summary>Determines whether any linked feature on this package is explicitly killed by <c>globalDisable</c> or <c>disabledFeatures</c>.</summary>
-    /// <param name="policy">Effective Hub feature policy.</param>
-    /// <returns><see langword="true"/> when killed by Hub policy.</returns>
-    public bool HasKilledFeature(HNMO.Integrity.EffectiveFeaturePolicyState policy)
-    {
-        ArgumentNullException.ThrowIfNull(policy);
-        if (this.Features is not { Count: > 0 })
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (this.Features is not null)
         {
-            return false;
+            foreach (var raw in this.Features)
+            {
+                var normalized = FeatureGateCatalog.NormalizeFeatureId(raw);
+                if (normalized is not null && seen.Add(normalized))
+                {
+                    result.Add(normalized);
+                }
+            }
         }
 
-        // Evaluate against non-gating claims to check explicit global/host kills without rejecting commercial add-ons solely for EnforceFeatureGates=true.
-        var killCheck = new HNMO.Security.Core.FeaturePolicyClaims(
-            1,
-            string.Empty,
-            false,
-            policy.GlobalDisable,
-            policy.EnabledFeatures,
-            policy.DisabledFeatures,
-            policy.Revision,
-            policy.IssuedAt ?? DateTimeOffset.MinValue,
-            policy.ExpiresAt ?? DateTimeOffset.MaxValue);
-        return this.Features.Any(f => !killCheck.IsFeatureAllowed(f));
+        if (this.Addon.StartsWith("feature:", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(this.Addon["feature:".Length..]);
+            if (normalized is not null && seen.Add(normalized))
+            {
+                result.Add(normalized);
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>Determines whether any linked feature on this package is blocked by <paramref name="policy"/> kill-switches or commercial gates.</summary>
+    /// <param name="policy">Effective Hub feature policy.</param>
+    /// <returns><see langword="true"/> when at least one linked feature is disallowed.</returns>
+    public bool HasDisabledFeature(EffectiveFeaturePolicyState policy)
+    {
+        ArgumentNullException.ThrowIfNull(policy);
+        foreach (var feature in this.GetEffectiveFeatures())
+        {
+            if (!policy.IsFeatureAllowed(feature))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Determines whether any linked feature on this add-on is explicitly killed in <paramref name="policyState"/>.</summary>
+    /// <param name="policyState">The effective policy state.</param>
+    /// <returns><see langword="true"/> if any linked feature (or its parent group) appears in <c>GlobalDisable</c> or <c>DisabledFeatures</c>.</returns>
+    public bool HasKilledFeature(EffectiveFeaturePolicyState policyState)
+    {
+        ArgumentNullException.ThrowIfNull(policyState);
+        foreach (var feature in this.GetEffectiveFeatures())
+        {
+            if (ContainsFeatureOrParent(policyState.GlobalDisable, feature)
+                || ContainsFeatureOrParent(policyState.DisabledFeatures, feature))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ContainsFeatureOrParent(IReadOnlyList<string> list, string canonicalFeatureId)
+    {
+        FeatureGateCatalog.TryGetGroupId(canonicalFeatureId, out var groupId);
+        for (int i = 0; i < list.Count; i++)
+        {
+            var normalized = FeatureGateCatalog.NormalizeFeatureId(list[i]);
+            if (normalized is null)
+            {
+                continue;
+            }
+
+            if (string.Equals(normalized, canonicalFeatureId, StringComparison.Ordinal)
+                || (groupId.Length > 0 && string.Equals(normalized, groupId, StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

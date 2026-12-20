@@ -167,7 +167,7 @@ public static class HostSettingsStore
 
     /// <summary>
     /// Returns <c>true</c> when the existing settings file on disk still holds a legacy 1.0.7 configuration
-    /// with <c>ArenaEnabled = true</c> while Season 6.3 or Season 9 is disabled, meaning <c>LoadOrMigrate</c>
+    /// with <c>ArenaEnabled = true</c> while neither Classic nor both Season 6.3 and Season 9 are enabled, meaning <c>LoadOrMigrate</c>
     /// is holding Arena off in memory without silently rewriting the file on disk.
     /// </summary>
     /// <param name="settingsPath">Path to <c>hnmo-settings.json</c>.</param>
@@ -183,7 +183,7 @@ public static class HostSettingsStore
         {
             using var stream = new FileStream(settingsPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             var raw = JsonSerializer.Deserialize<HostSettings>(stream, JsonOptions);
-            return raw is not null && raw.ArenaEnabled && (!raw.SeasonSixEnabled || !raw.SeasonNineEnabled);
+            return raw is not null && raw.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(raw);
         }
         catch
         {
@@ -198,8 +198,8 @@ public static class HostSettingsStore
             return false;
         }
 
-        // Legacy 1.0.7 configs could persist ArenaEnabled=true before SeasonSixEnabled/SeasonNineEnabled existed or were enabled.
-        if (settings.ArenaEnabled && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        // Legacy 1.0.7 configs could persist ArenaEnabled=true without Classic or both SeasonSixEnabled/SeasonNineEnabled enabled.
+        if (settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings))
         {
             settings.ArenaEnabled = false;
             settings.ArenaAutoDisabledOnLoad = true;

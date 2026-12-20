@@ -13,6 +13,8 @@ using HNMO.Telemetry;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.OpenApi.Models;
 
 /// <summary>
@@ -41,13 +43,17 @@ public static class DaprService
         var services = builder.Services;
         services.AddControllers();
         services.AddDaprClient();
+        services.TryAddSingleton<DaprInternalTokenAuthorizationFilter>();
 
-        // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
-        services.AddEndpointsApiExplorer();
-        services.AddSwaggerGen(c =>
+        if (builder.Environment.IsDevelopment())
         {
-            c.SwaggerDoc("v1", new OpenApiInfo { Title = serviceName, Version = "v1" });
-        });
+            // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+            services.AddEndpointsApiExplorer();
+            services.AddSwaggerGen(c =>
+            {
+                c.SwaggerDoc("v1", new OpenApiInfo { Title = serviceName, Version = "v1" });
+            });
+        }
 
         services.AddSingleton<IDatabaseConnectionSettingProvider, SecretStoreDatabaseConnectionSettingsProvider>();
 

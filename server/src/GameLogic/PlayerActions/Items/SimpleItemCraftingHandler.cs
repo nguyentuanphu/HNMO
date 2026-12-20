@@ -133,7 +133,29 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
         // low rate minus them wrapped around to more than 100 (a sure success) instead of 0.
         successRate = (byte)Math.Clamp(rate, 0, 100);
 
+        if (!this.HasActiveResultItems(player))
+        {
+            return CraftingResult.IncorrectMixItems;
+        }
+
         return default;
+    }
+
+    /// <summary>
+    /// Determines whether this crafting recipe can produce at least one active result item in the current realm.
+    /// </summary>
+    /// <param name="player">The player performing the crafting.</param>
+    /// <returns><c>true</c> if active result items exist or no fixed result items are configured; otherwise, <c>false</c>.</returns>
+    protected virtual bool HasActiveResultItems(Player player)
+    {
+        if (this._settings.ResultItems.Count == 0)
+        {
+            return true;
+        }
+
+        return this._settings.ResultItemSelect == ResultItemSelection.All
+            ? this._settings.ResultItems.All(IsResultItemSelectable)
+            : this._settings.ResultItems.Any(IsResultItemSelectable);
     }
 
     /// <inheritdoc />
@@ -161,13 +183,19 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
     /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketSlot, byte successRate)
     {
+        var activeResults = this._settings.ResultItems.Where(IsResultItemSelectable).ToList();
         var resultItems = this._settings.ResultItemSelect == ResultItemSelection.All
-            ? this._settings.ResultItems
-            : this._settings.ResultItems.SelectRandom().GetAsEnumerable();
+            ? (IEnumerable<ItemCraftingResultItem>)activeResults
+            : activeResults.SelectRandom().GetAsEnumerable();
 
         var resultList = new List<Item>();
         foreach (var craftingResultItem in resultItems)
         {
+            if (craftingResultItem is null)
+            {
+                continue;
+            }
+
             if (craftingResultItem.Reference > 0
                 && requiredItems.FirstOrDefault(i => i.ItemRequirement.Reference == craftingResultItem.Reference) is { } referencedItem)
             {
@@ -182,10 +210,10 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
                 continue;
             }
 
-            if (craftingResultItem.ItemDefinition is null)
+            if (craftingResultItem.ItemDefinition is null || !craftingResultItem.ItemDefinition.IsActive)
             {
                 // Should never happen
-                player.Logger.LogWarning($"CraftingResultItem has no {nameof(ItemCraftingResultItem.Reference)} and no {nameof(ItemCraftingResultItem.ItemDefinition)}. It's ignored.");
+                player.Logger.LogWarning($"CraftingResultItem has no {nameof(ItemCraftingResultItem.Reference)} or an inactive {nameof(ItemCraftingResultItem.ItemDefinition)}. It's ignored.");
                 continue;
             }
 
@@ -194,6 +222,9 @@ public class SimpleItemCraftingHandler : BaseItemCraftingHandler
 
         return resultList;
     }
+
+    private static bool IsResultItemSelectable(ItemCraftingResultItem result) =>
+        result.Reference > 0 || result.ItemDefinition is { IsActive: true };
 
     /// <summary>
     /// Randomly adds an excellent option to the <paramref name="resultItem"/>.

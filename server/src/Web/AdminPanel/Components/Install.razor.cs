@@ -75,7 +75,9 @@ public sealed partial class Install
     protected override void OnParametersSet()
     {
         base.OnParametersSet();
-        this.SelectedVersion = this.SetupService.Versions.First();
+        this.SelectedVersion = HnmoSeasonInstance.IsClassic
+            ? this.SetupService.Versions.FirstOrDefault(v => string.Equals(v.Key, "0.97d", StringComparison.OrdinalIgnoreCase)) ?? this.SetupService.Versions.First()
+            : this.SetupService.Versions.First();
     }
 
     /// <summary>

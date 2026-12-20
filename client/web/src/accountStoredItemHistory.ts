@@ -1,4 +1,5 @@
 import { itemHistoryKind, renderItemHistoryEvents, type History } from './itemHistoryTimeline.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 export function appendStoredItemHistory(dialog: HTMLDialogElement, serial: string, language: 'en' | 'vi'): void {
   const copy = (en: string, vi: string) => language === 'vi' ? vi : en;
@@ -21,7 +22,7 @@ export function appendStoredItemHistory(dialog: HTMLDialogElement, serial: strin
     const { signal } = request;
     status.textContent = copy('Loading recorded activity…', 'Đang tải hoạt động đã ghi nhận…');
     load.disabled = true;
-    void fetch(`/website/tracker/item?${new URLSearchParams({ serial })}`, { cache: 'no-store', signal }).then(async response => {
+    void fetch(appendRequestedSeason(`/website/tracker/item?${new URLSearchParams({ serial })}`), { cache: 'no-store', signal }).then(async response => {
       if (!response.ok) throw new Error('Item history unavailable');
       const data = await response.json() as History;
       if (signal.aborted || !dialog.open || !dialog.isConnected) return;

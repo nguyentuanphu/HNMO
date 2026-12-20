@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Services;
 using System.Globalization;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
+using HNMO.GameLogic;
 using HNMO.GameLogic.CashShop;
 using HNMO.Web.AdminPanel.Properties;
 
@@ -15,6 +16,24 @@ using HNMO.Web.AdminPanel.Properties;
 /// </summary>
 public static class CashShopCatalogCheck
 {
+    /// <summary>
+    /// Determines whether Classic (<c>0.97d</c>) realm features are currently enabled by <see cref="IHubFeatureGate"/>
+    /// (<c>whitelabel-classic:classic</c>).
+    /// </summary>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><see langword="true"/> when Classic mode is allowed; otherwise <see langword="false"/>.</returns>
+    public static bool IsClassicModeAllowed(IHubFeatureGate? featureGate = null)
+        => (featureGate ?? HubFeatureGate.Default).IsRealmAllowed("classic");
+
+    /// <summary>
+    /// Determines whether the configuration represents a Classic <c>0.97d</c> realm AND Classic mode is enabled
+    /// under <see cref="IHubFeatureGate"/> (<c>whitelabel-classic:classic</c>).
+    /// </summary>
+    /// <param name="gameConfiguration">The game configuration.</param>
+    /// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
+    /// <returns><see langword="true"/> when Classic <c>0.97d</c> mode is both configured and enabled.</returns>
+    public static bool IsClassic097dAllowed(GameConfiguration? gameConfiguration, IHubFeatureGate? featureGate = null)
+        => IsClassic097dConfiguration(gameConfiguration) && IsClassicModeAllowed(featureGate);
     /// <summary>
     /// Determines whether the loaded configuration represents a Classic <c>0.97d</c> realm (bounded to
     /// <see cref="GameVersion.Version097d"/>) so post-<c>0.97d</c> items are excluded from the cash shop catalog.
@@ -146,6 +165,11 @@ public static class CashShopCatalogCheck
             }
             else
             {
+                if (!product.ItemDefinition.IsActive)
+                {
+                    issues.Add(string.Format(Resources.CashShopIssueInactiveItem, product.PriceSequence));
+                }
+
                 if (!IsItemAllowedInVersion(product.ItemDefinition, maxItemVersion))
                 {
                     var itemName = product.ItemDefinition.Name.ToString() is { Length: > 0 } localized

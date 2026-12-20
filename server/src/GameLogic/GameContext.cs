@@ -152,7 +152,9 @@ public class GameContext : AsyncDisposable, IGameContext
             var weakSelf = new WeakReference<GameContext>(this);
             this._offLevelGateChangedHandler = (_, _) =>
             {
-                if (weakSelf.TryGetTarget(out var ctx) && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
+                if (weakSelf.TryGetTarget(out var ctx)
+                    && Volatile.Read(ref ctx._managedResourcesDisposed) == 0
+                    && !HubFeatureGate.Default.IsFeatureAllowed("ultimate-autoplay:offlevel"))
                 {
                     _ = Task.Run(() => ctx.OfflinePlayerManager.StopDisallowedOffLevelSessionsAsync().AsTask());
                 }
@@ -632,17 +634,13 @@ public class GameContext : AsyncDisposable, IGameContext
         this.StopPeriodicTasks();
         if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
         {
+            this._configChangeHandlerRegistration?.Dispose();
+            this.DisposeFeatureGateSubscriptions();
             await this._recoverTimer.DisposeAsync().ConfigureAwait(false);
             await this._tasksTimer.DisposeAsync().ConfigureAwait(false);
-            this._configChangeHandlerRegistration?.Dispose();
-            this._featureGateSubscription?.Dispose();
-            if (this._offLevelGateChangedHandler is not null)
-            {
-                HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
-            }
-
             this.FlushPendingActivityLogsSafely();
         }
+
         await base.DisposeAsyncCore().ConfigureAwait(false);
     }
 
@@ -654,20 +652,24 @@ public class GameContext : AsyncDisposable, IGameContext
             this.StopPeriodicTasks();
             if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
             {
+                this._configChangeHandlerRegistration?.Dispose();
+                this.DisposeFeatureGateSubscriptions();
                 this._recoverTimer.Dispose();
                 this._tasksTimer.Dispose();
-                this._configChangeHandlerRegistration?.Dispose();
-                this._featureGateSubscription?.Dispose();
-                if (this._offLevelGateChangedHandler is not null)
-                {
-                    HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
-                }
-
                 this.FlushPendingActivityLogsSafely();
             }
         }
 
         base.Dispose(disposing);
+    }
+
+    private void DisposeFeatureGateSubscriptions()
+    {
+        this._featureGateSubscription?.Dispose();
+        if (this._offLevelGateChangedHandler is not null)
+        {
+            HubFeatureGate.Default.FeatureAvailabilityChanged -= this._offLevelGateChangedHandler;
+        }
     }
 
     private static void StopTimerSafely(Timer timer)

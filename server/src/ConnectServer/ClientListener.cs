@@ -38,8 +38,8 @@ internal class ClientListener
         this._loggerFactory = loggerFactory;
         this._connectServerSettings = connectServer.Settings;
         this._logger = this._loggerFactory.CreateLogger<ClientListener>();
-        this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory);
         this._preAuthIpGate = new PreAuthIpGate(preAuthGateOptions ?? ResolveDefaultPreAuthGateOptions());
+        this._packetHandler = new ClientPacketHandler(connectServer, loggerFactory, this._preAuthIpGate);
         this.Clients = new List<Client>();
         this.ClientSocketAcceptPlugins = new List<IAfterSocketAcceptPlugin>();
         this.ClientSocketDisconnectPlugins = new List<IAfterDisconnectPlugin>();
@@ -127,6 +127,7 @@ internal class ClientListener
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var listener = new Listener(port, null, null, this._loggerFactory, timeout);
+            listener.ClientAccepting += this.OnRawClientAcceptingAsync;
             listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
             listener.ClientAccepted += this.OnClientAcceptedAsync;
             try
@@ -200,6 +201,7 @@ internal class ClientListener
             bridgePort =>
             {
                 var listener = new Listener(bridgePort, null, null, this._loggerFactory, bridge: true, idleTimeout: timeout);
+                listener.ClientAccepting += this.OnRawClientAcceptingAsync;
                 listener.ClientEndpointAccepting += this.OnClientAcceptingAsync;
                 listener.ClientAccepted += this.OnClientAcceptedAsync;
                 return listener;
@@ -251,6 +253,21 @@ internal class ClientListener
                 ExemptIps = hostSettings.PreAuthExemptIps ?? [],
             };
         return PreAuthGateOptions.ApplyEnvironmentOverrides(baseOptions);
+    }
+
+    private ValueTask OnRawClientAcceptingAsync(ClientAcceptingEventArgs e)
+    {
+        for (var i = 0; i < this.ClientSocketAcceptPlugins.Count; ++i)
+        {
+            if (this.ClientSocketAcceptPlugins[i] is CheckMaximumConnectionsPlugin maxConnectionsPlugin
+                && !maxConnectionsPlugin.OnAfterSocketAccept(e))
+            {
+                e.Cancel = true;
+                break;
+            }
+        }
+
+        return ValueTask.CompletedTask;
     }
 
     private async ValueTask OnClientAcceptingAsync(ClientAcceptingEventArgs e)

@@ -538,7 +538,7 @@ public class QuestParityFollowupTests
             .Select(s => s.Key)
             .OrderBy(k => k, StringComparer.Ordinal)
             .ToList();
-        Assert.That(discoveredKeys, Is.EquivalentTo(new[] { "0.75", "0.95d", "season6" }));
+        Assert.That(discoveredKeys, Is.EquivalentTo(new[] { "0.75", "0.95d", "0.97d", "season6" }));
 
         foreach (var (realmLabel, initializer) in new (string, Func<IPersistenceContextProvider, IDataInitializationPlugIn>)[]
         {

@@ -15,6 +15,7 @@ using HNMO.Persistence.EntityFramework;
 using HNMO.PlugIns;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nito.AsyncEx.Synchronous;
@@ -177,8 +178,13 @@ public static class Extensions
     public static IServiceCollection PublishManageableServer<TServer>(this IServiceCollection services)
         where TServer : IManageableServer
     {
-        services.AddSingleton<IManageableServer>(s => s.GetService<TServer>()!)
-            .AddHostedService<ManagableServerStatePublisher>()
+        services.TryAddSingleton<DaprInternalTokenAuthorizationFilter>();
+        if (typeof(TServer) != typeof(IManageableServer))
+        {
+            services.AddSingleton<IManageableServer>(s => s.GetService<TServer>()!);
+        }
+
+        services.AddHostedService<ManagableServerStatePublisher>()
             .AddControllers().AddApplicationPart(typeof(ManageableServerController).Assembly);
 
         return services;
@@ -194,6 +200,7 @@ public static class Extensions
     public static IServiceCollection PublishManageableServers<TServers>(this IServiceCollection services)
         where TServers : class, IEnumerable<IManageableServer>
     {
+        services.TryAddSingleton<DaprInternalTokenAuthorizationFilter>();
         services.AddSingleton(s => new ManageableServerGroup(s.GetRequiredService<TServers>()))
             .AddHostedService<ManagableServerStatePublisher>()
             .AddControllers().AddApplicationPart(typeof(ManageableServerController).Assembly);

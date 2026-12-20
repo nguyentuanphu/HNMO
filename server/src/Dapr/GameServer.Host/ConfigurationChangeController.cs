@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [Route("")]
+[ServiceFilter(typeof(DaprAppTokenAuthorizationFilter))]
 public class ConfigurationChangeController : ControllerBase
 {
     private readonly IConfigurationChangeListener _changeListener;

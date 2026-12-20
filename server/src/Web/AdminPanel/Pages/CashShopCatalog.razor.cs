@@ -9,6 +9,7 @@ using System.Threading;
 using HNMO.DataModel.Configuration;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.GameLogic.CashShop;
+using HNMO.Interfaces;
 using HNMO.Persistence;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel.API;
@@ -74,6 +75,16 @@ public partial class CashShopCatalog : ComponentBase, IAsyncDisposable
     private ILogger<CashShopCatalog> Logger { get; set; } = null!;
 
     private GameVersion? MaxAllowedItemVersion => this._isClassic097d ? GameVersion.Version097d : null;
+
+    /// <summary>Gets or sets an optional override forcing Classic 0.97d catalog defaults in tests.</summary>
+    [Parameter]
+    public bool? ClassicModeOverride { get; set; }
+
+    private bool IsClassicMode =>
+        this.ClassicModeOverride
+        ?? (this._isClassic097d
+            || HNMO.GameLogic.PlugIns.ClassicRules.Active
+            || AdminPanelSeason.Of(this.ServiceProvider) == HnmoSeasonInstance.Classic);
 
     private IQueryable<CashShopPackage>? FilteredPackages => this._configuration?.Packages
         .Where(p => !this._onlyForSale || p.IsForSale)

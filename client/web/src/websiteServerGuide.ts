@@ -2,6 +2,7 @@ import { parseServerGuide, type ServerGuideFacts, type ServerGuideView, type Gui
 import { serverGuideCopy, type ServerGuideText } from './websiteServerGuideCopy.js';
 import { getHostTimeZone } from './hostTimeZone.js';
 import type { GuideCraft, GuideLoot } from './websiteServerGuideModels.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 const root = document.getElementById('server-guide');
 const selector = document.getElementById('server');
@@ -290,7 +291,7 @@ async function update(): Promise<void> {
   if (pending || !root) return;
   pending = true; render();
   try {
-    const response = await fetch('/website/server-guide', { signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(appendRequestedSeason('/website/server-guide'), { signal: AbortSignal.timeout(15_000) });
     if (!response.ok) throw new Error('server-guide-unavailable');
     const data: unknown = await response.json(); snapshot = parseServerGuide(data);
   } catch { snapshot = null; }

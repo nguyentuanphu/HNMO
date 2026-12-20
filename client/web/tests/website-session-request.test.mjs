@@ -23,3 +23,55 @@ test('malformed and non-object bodies remain errors for the server instead of be
   for (const value of ['[', 'null', '[]', '5']) assert.equal(websiteSessionBody(value), value);
   assert.equal(websiteSessionBody(undefined), undefined);
 });
+
+test('installSessionTransport preserves activePortalSeason query pinning for all seasons including s6', async () => {
+  const seenUrls = [];
+  const originalGlobals = {
+    window: globalThis.window,
+    location: globalThis.location,
+    sessionStorage: globalThis.sessionStorage,
+    localStorage: globalThis.localStorage,
+    Event: globalThis.Event,
+    BroadcastChannel: globalThis.BroadcastChannel,
+  };
+  globalThis.BroadcastChannel = undefined;
+  const fakeWindow = {
+    fetch: async (input) => {
+      seenUrls.push(String(input instanceof Request ? input.url : input));
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    },
+    dispatchEvent() {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  globalThis.window = fakeWindow;
+  globalThis.location = new URL('https://host.test/account.html?season=s6');
+  globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+  if (typeof globalThis.Event !== 'function') {
+    globalThis.Event = class FakeEvent { constructor(type) { this.type = type; } };
+  }
+  try {
+    const mod = await import(`../public/js/websiteSession.js?case=${Date.now()}`);
+    mod.installSessionTransport();
+
+    await fakeWindow.fetch('/portal/account/vip/state', { method: 'POST', body: '{}' });
+    mod.setWebsitePortalSeason('classic');
+    await fakeWindow.fetch('/portal/account/vip/state', { method: 'POST', body: '{}' });
+    mod.setWebsitePortalSeason('s6');
+    await fakeWindow.fetch('/portal/account/vip/purchase', { method: 'POST', body: '{}' });
+    await fakeWindow.fetch('/portal/account/vip/daily?season=season6.3', { method: 'POST', body: '{}' });
+
+    assert.equal(seenUrls[0], 'https://host.test/portal/account/vip/state?season=s6');
+    assert.equal(seenUrls[1], 'https://host.test/portal/account/vip/state?season=classic');
+    assert.equal(seenUrls[2], 'https://host.test/portal/account/vip/purchase?season=s6');
+    assert.equal(seenUrls[3], 'https://host.test/portal/account/vip/daily?season=season6.3');
+  } finally {
+    globalThis.window = originalGlobals.window;
+    globalThis.location = originalGlobals.location;
+    globalThis.sessionStorage = originalGlobals.sessionStorage;
+    globalThis.localStorage = originalGlobals.localStorage;
+    globalThis.Event = originalGlobals.Event;
+    globalThis.BroadcastChannel = originalGlobals.BroadcastChannel;
+  }
+});

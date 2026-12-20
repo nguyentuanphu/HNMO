@@ -9,7 +9,16 @@ using System.Net;
 using HNMO.Interfaces;
 using Yarp.ReverseProxy.Forwarder;
 
-internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forwarder, IHttpClientFactory clients, ILogger<AdminGateway> logger, Func<string?>? seasonNineUrl = null, Func<string?>? arenaUrl = null, Func<string?>? classicUrl = null, Func<string>? mainUrl = null, Func<string?>? seasonSixUrl = null)
+internal sealed class AdminGateway(
+    PortalOptions options,
+    IHttpForwarder forwarder,
+    IHttpClientFactory clients,
+    ILogger<AdminGateway> logger,
+    Func<string?>? seasonNineUrl = null,
+    Func<string?>? arenaUrl = null,
+    Func<string?>? classicUrl = null,
+    Func<string>? mainUrl = null,
+    Func<string?>? seasonSixUrl = null)
 {
     public const string PrefixHeader = "X-HNMO-Website-Prefix";
     private const string DefaultPath = "/adminpanel";
@@ -53,7 +62,13 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
                 return;
             }
 
-            foreach (var (segment, url) in new[] { ("/s6", gateway.SeasonSixUrl), ("/s9", gateway.SeasonNineUrl), ("/arena", gateway.ArenaUrl), ("/classic", gateway.ClassicUrl) })
+            foreach (var (segment, url) in new[]
+            {
+                ("/s6", gateway.SeasonSixUrl),
+                ("/s9", gateway.SeasonNineUrl),
+                ("/arena", gateway.ArenaUrl),
+                ("/classic", gateway.ClassicUrl),
+            })
             {
                 if (!rest.StartsWithSegments(segment, StringComparison.OrdinalIgnoreCase, out var inner))
                 {
@@ -140,13 +155,26 @@ internal sealed class AdminGateway(PortalOptions options, IHttpForwarder forward
         if (error != ForwarderError.None && !context.Response.HasStarted)
         {
             logger.LogWarning("The admin panel didn't answer through the website: {Error}", error);
-            if (path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
+            (string NameEn, string NameVi, bool IsSeasonSix)? startingRealm = null;
+            if (path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase))
             {
-                var isSeasonSix = path.EndsWith("/s6", StringComparison.OrdinalIgnoreCase);
-                var isArena = path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase);
-                var isClassic = path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase);
-                var realmName = isSeasonSix ? "Season 6.3" : isArena ? "Arena" : isClassic ? "Classic 0.97d" : "Season 9";
-                var realmNameVi = isSeasonSix ? "Season 6.3" : isArena ? "Đấu trường (Arena)" : isClassic ? "Classic 0.97d" : "Season 9";
+                startingRealm = ("Season 6.3", "Season 6.3", true);
+            }
+            else if (path.EndsWith("/s9", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Season 9", "Season 9", false);
+            }
+            else if (path.EndsWith("/arena", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Arena", "Đấu trường (Arena)", false);
+            }
+            else if (path.EndsWith("/classic", StringComparison.OrdinalIgnoreCase))
+            {
+                startingRealm = ("Classic 0.97d", "Cổ điển 0.97d", false);
+            }
+
+            if (startingRealm is var (realmName, realmNameVi, isSeasonSix))
+            {
                 var signInNote = isSeasonSix
                     ? "Sign in with the same host account once ready. / Đăng nhập bằng chính tài khoản chủ máy khi sẵn sàng."
                     : "Sign in with the same host account as Season 6.3 once ready. / Đăng nhập bằng chính tài khoản chủ máy của Season 6.3 khi sẵn sàng.";

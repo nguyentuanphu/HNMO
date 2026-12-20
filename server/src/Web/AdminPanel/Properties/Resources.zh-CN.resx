@@ -3115,15 +3115,6 @@
   <data name="GoogleSignInOfflineFallbackNote" xml:space="preserve">
     <value>如果无法连接 HNMO Hub 或处于离线状态，请在下方使用管理员用户名和密码登录。</value>
   </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>经典 0.97d</value>
-  </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>经典4职业进阶（0.97d）</value>
-  </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>经典 0.97d 已关闭</value>
-  </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>关闭 Season 6.3 后，仅在后台运行管理面板和共享服务（游戏端口关闭）。</value>
   </data>

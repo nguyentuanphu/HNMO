@@ -152,6 +152,7 @@ public partial class Licence : ComponentBase, IDisposable
     {
         "s9" => "Season 9",
         "arena" => "Arena",
+        "classic" => "Classic 0.97d",
         _ => "Season 6.3",
     };
 

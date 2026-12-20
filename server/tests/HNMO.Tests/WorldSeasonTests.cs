@@ -60,6 +60,7 @@ public sealed class WorldSeasonTests
         Assert.That(reopened.GetWorlds().Single(w => w.WorldId == "nine").Season, Is.EqualTo(WorldSeason.Season9));
         Assert.That(reopened.GetWorlds().Single(w => w.WorldId == "main").Season, Is.EqualTo(WorldSeason.Season6));
         Assert.That(File.ReadAllText(this._file), Does.Contain("\"Season9\""), "The file names the season, so it reads well and survives a renumbering.");
+        Assert.That((WorldSeason.Classic.ToKey(), WorldSeason.Classic.ToBadge(), WorldSeasonExtensions.ParseSeasonKey("classic")), Is.EqualTo(("classic", "Classic 0.97d", WorldSeason.Classic)));
     }
 
     /// <summary>A world made from a template plays the asked season, or the template's when none is asked.</summary>
