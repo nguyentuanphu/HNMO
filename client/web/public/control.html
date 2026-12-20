@@ -306,7 +306,6 @@
         <div><label data-i18n="lblAutoRestartCrash" data-copy-title="autoRestartHelp" title="Automatically restart the game server if it crashes unexpectedly">Auto-restart on crash</label><select id="cfgAutoRestart"><option value="true">ON</option><option value="false">OFF</option></select></div>
         <div><label data-i18n="lblMaxRestartsHour" data-copy-title="restartLimit" title="Maximum auto-restarts in a 60-minute window">Max crash restarts/hour</label><input id="cfgMaxRestarts" type="number" min="1" max="60" value="5" /></div>
         <div><label data-i18n="lblCrashDelay" data-copy-title="restartDelay" title="Base backoff delay before auto-restarting">Crash restart delay (sec)</label><input id="cfgCrashDelay" type="number" min="1" max="300" value="3" /></div>
-        <div><label data-i18n="lblCrashDiscord" data-copy-title="webhookHelp" title="Optional secret Discord webhook URL alerted when a crash happens">Crash Discord webhook (optional)</label><input id="cfgCrashDiscord" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." /></div>
       </div>
       <div class="row" style="margin-top:12px">
         <button type="button" id="btnSaveMaint" class="primary" data-i18n="btnSaveMaint">Save retention settings</button>
