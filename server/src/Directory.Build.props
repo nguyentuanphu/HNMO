@@ -44,6 +44,12 @@
         <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
         <GenerateDocumentationFile Condition="'$(GenerateDocumentationFile)' == ''">$([MSBuild]::ValueOrDefault('$(IsLocalDevBuild)', 'false'))</GenerateDocumentationFile>
         <NoWarn Condition="'$(GenerateDocumentationFile)' != 'true'">$(NoWarn);SA0001</NoWarn>
+        <HnmoPackagedBuild Condition="'$(HnmoPackagedBuild)' == ''">false</HnmoPackagedBuild>
+        <HnmoOfficialRelease Condition="'$(HnmoOfficialRelease)' == ''">false</HnmoOfficialRelease>
+        <_HnmoPackagedBuildFlag>false</_HnmoPackagedBuildFlag>
+        <_HnmoPackagedBuildFlag Condition="'$(HnmoPackagedBuild)' == 'true' or '$(HnmoPackagedBuild)' == '1'">true</_HnmoPackagedBuildFlag>
+        <_HnmoOfficialReleaseFlag>false</_HnmoOfficialReleaseFlag>
+        <_HnmoOfficialReleaseFlag Condition="'$(HnmoOfficialRelease)' == 'true' or '$(HnmoOfficialRelease)' == '1'">true</_HnmoOfficialReleaseFlag>
         <HnmoVersionFile>$([MSBuild]::GetPathOfFileAbove('VERSION', '$(MSBuildThisFileDirectory)..'))</HnmoVersionFile>
         <HnmoVersion Condition="'$(HnmoVersionFile)' != '' and Exists('$(HnmoVersionFile)')">$([System.IO.File]::ReadAllText('$(HnmoVersionFile)').Trim())</HnmoVersion>
         <HnmoVersion Condition="'$(HnmoVersion)' == ''">0.0.0</HnmoVersion>
@@ -53,7 +59,7 @@
             <HnmoVersionInfoFile>$(IntermediateOutputPath)HnmoVersion.g.cs</HnmoVersionInfoFile>
         </PropertyGroup>
         <WriteLinesToFile File="$(HnmoVersionInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
-            Lines="// Generated from the VERSION file.;[assembly: System.Reflection.AssemblyVersion(&quot;$(HnmoVersion).0&quot;)];[assembly: System.Reflection.AssemblyFileVersion(&quot;$(HnmoVersion).0&quot;)];[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(HnmoVersion)&quot;)]" />
+            Lines="// Generated from the VERSION file.;[assembly: System.Reflection.AssemblyVersion(&quot;$(HnmoVersion).0&quot;)];[assembly: System.Reflection.AssemblyFileVersion(&quot;$(HnmoVersion).0&quot;)];[assembly: System.Reflection.AssemblyInformationalVersion(&quot;$(HnmoVersion)&quot;)];[assembly: System.Reflection.AssemblyMetadata(&quot;HNMO.PackagedBuild&quot;, &quot;$(_HnmoPackagedBuildFlag)&quot;)]" />
         <ItemGroup>
             <Compile Include="$(HnmoVersionInfoFile)" />
             <FileWrites Include="$(HnmoVersionInfoFile)" />

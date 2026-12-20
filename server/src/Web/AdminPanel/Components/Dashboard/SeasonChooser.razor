@@ -27,12 +27,7 @@
                 HnmoSeasonInstance.Classic => Resources.ClassicButtonHint,
                 _ => Resources.SeasonSixButtonHint,
             };
-            var offHint = panel.Season switch
-            {
-                HnmoSeasonInstance.Arena => Resources.ArenaOff,
-                HnmoSeasonInstance.Classic => Resources.ClassicOff,
-                _ => Resources.SeasonNineOff,
-            };
+            var offHint = OffHint(panel.Season);
             if (panel.Url is null)
             {
                 <div class="season-button season-@panel.Season is-off" id="season-button-@panel.Season" aria-disabled="true">

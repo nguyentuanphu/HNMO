@@ -280,6 +280,7 @@ if (launcherOptions.Enabled || File.Exists(settingsPath))
     }
 }
 
+portalOptions.SettingsFilePath = launcherOptions.SettingsFilePath;
 portalOptions.ConnectServerPort = launcherOptions.PrimaryConnectServerPort;
 
 HostSettings? LoadLiveSettings() => File.Exists(settingsPath) ? HostSettingsStore.TryLoad(settingsPath) : null;
@@ -702,15 +703,20 @@ StartingPage.Map(
     startingLauncher,
     webRoot,
     () => launcherOptions.HostSetupToken,
-    () => StartingPage.NormalizeRealmName(gameInfo.Item1));
+    () => StartingPage.NormalizeRealmName(
+        HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
+            ? gameInfo.Item1
+            : HostBrandSettings.DefaultName));
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
     return Results.Redirect(StartingPage.ShouldRedirect(startingLauncher.Stage) ? StartingPage.PagePath : "/home.html");
 });
+var gameLogoUrl = string.Empty;
 async Task RefreshGameInfoAsync(HttpContext context)
 {
-    if (DateTime.UtcNow < gameInfo.Item3)
+    var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+    if (whiteLabelAllowed && DateTime.UtcNow < gameInfo.Item3)
     {
         return;
     }
@@ -718,24 +724,66 @@ async Task RefreshGameInfoAsync(HttpContext context)
     await gameInfoLock.WaitAsync(context.RequestAborted).ConfigureAwait(false);
     try
     {
+        whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+        if (!whiteLabelAllowed)
+        {
+            gameLogoUrl = string.Empty;
+            gameInfo = Tuple.Create(HostBrandSettings.DefaultName, new Dictionary<string, string>(), DateTime.MinValue);
+            return;
+        }
+
         if (DateTime.UtcNow < gameInfo.Item3)
         {
             return;
         }
 
-        var (name, links) = (gameInfo.Item1, gameInfo.Item2);
+        var localBrand = HostSettingsStore.TryLoad(settingsPath)?.Brand;
+        if (localBrand is not null && !string.IsNullOrWhiteSpace(localBrand.Name))
+        {
+            var localLinks = new Dictionary<string, string>();
+            void AddLink(string key, string raw)
+            {
+                var safe = HostBrandSettings.SanitizeHttpsLink(raw);
+                if (safe.Length > 0)
+                {
+                    localLinks[key] = safe;
+                }
+            }
+
+            AddLink("website", localBrand.WebsiteLink);
+            AddLink("zalo", localBrand.ZaloLink);
+            AddLink("discord", localBrand.DiscordLink);
+            AddLink("facebook", localBrand.FacebookLink);
+            gameLogoUrl = localBrand.EffectiveWebsiteLogoUrl;
+            gameInfo = Tuple.Create(localBrand.EffectiveName, localLinks, DateTime.UtcNow.AddSeconds(5));
+            return;
+        }
+
+        var (name, links, logoUrl) = (gameInfo.Item1, gameInfo.Item2, gameLogoUrl);
         try
         {
             using var document = System.Text.Json.JsonDocument.Parse(await gameNameClient.GetStringAsync(CurrentGameNameSource(), context.RequestAborted).ConfigureAwait(false));
             var root = document.RootElement;
-            if (root.TryGetProperty("name", out var value) && value.GetString() is { Length: > 0 } fetched) name = fetched.Trim();
+            if (root.TryGetProperty("name", out var value) && HostBrandSettings.SanitizeName(value.GetString()) is { Length: > 0 } fetched)
+            {
+                name = fetched;
+            }
+
+            if (root.TryGetProperty("logoUrl", out var logoEl) && logoEl.GetString() is { } fetchedLogo)
+            {
+                logoUrl = fetchedLogo.Trim();
+            }
+
             links = new Dictionary<string, string>();
             if (root.TryGetProperty("links", out var linkList) && linkList.ValueKind == System.Text.Json.JsonValueKind.Object)
             {
                 foreach (var link in linkList.EnumerateObject())
                 {
-                    // Only https links (the admin panel already checks; this keeps the page safe either way).
-                    if (link.Value.GetString() is { } url && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps) links[link.Name] = uri.AbsoluteUri;
+                    var safeUrl = HostBrandSettings.SanitizeHttpsLink(link.Value.GetString());
+                    if (safeUrl.Length > 0)
+                    {
+                        links[link.Name] = safeUrl;
+                    }
                 }
             }
         }
@@ -744,6 +792,7 @@ async Task RefreshGameInfoAsync(HttpContext context)
             // The admin panel is still starting or not reachable: keep what's known.
         }
 
+        gameLogoUrl = logoUrl;
         gameInfo = Tuple.Create(name, links, DateTime.UtcNow.AddSeconds(30));
     }
     finally
@@ -756,7 +805,7 @@ app.MapGet("/game-name.json", async (HttpContext context) =>
 {
     await RefreshGameInfoAsync(context).ConfigureAwait(false);
     context.Response.Headers.CacheControl = "no-cache";
-    return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2 });
+    return Results.Json(new { name = gameInfo.Item1, links = gameInfo.Item2, logoUrl = gameLogoUrl });
 }).RequireRateLimiting("website-read");
 IReadOnlyList<ClientDownloadSeason> BuildDownloadSeasons(ClientDownloadMetadata metadata, int basePort)
 {

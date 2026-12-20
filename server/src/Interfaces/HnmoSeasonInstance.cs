@@ -158,6 +158,16 @@ public static class HnmoSeasonInstance
             : throw new ArgumentException($"Unknown HNMO season instance '{value.Trim()}'. Supported values: 's6', 's9', 'arena', or 'classic'.", nameof(value));
     }
 
+    /// <summary>Computes the connect server port for <paramref name="season"/> from the base Season 6.3 connect port.</summary>
+    /// <param name="season">The season key.</param>
+    /// <param name="baseConnectPort">The base Season 6.3 connect port (default 44406).</param>
+    /// <returns>The resolved connect server port.</returns>
+    public static int ConnectPortFor(string? season, int baseConnectPort)
+    {
+        var normalizedBase = baseConnectPort is >= 1 and <= 65535 ? baseConnectPort : 44406;
+        var port = normalizedBase + PortOffsetFor(season);
+        return port <= 65535 ? port : normalizedBase;
+    }
     /// <summary>Returns whether <paramref name="season"/> is enabled for player gameplay in <paramref name="settings"/>.</summary>
     /// <param name="settings">The host settings.</param>
     /// <param name="season">The season key.</param>

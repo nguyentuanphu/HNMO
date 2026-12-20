@@ -16,6 +16,7 @@ interface RecoveryStrings {
   reasonPrefix: string;
   noLog: string;
   lang: string;
+  credit: string;
 }
 
 interface ControlStatus {
@@ -42,6 +43,7 @@ const strings: Record<'en' | 'vi', RecoveryStrings> = {
     reasonPrefix: 'Why: ',
     noLog: 'No log lines yet.',
     lang: 'Language',
+    credit: 'Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.',
   },
   vi: {
     title: 'Khôi phục trang quản trị',
@@ -57,6 +59,7 @@ const strings: Record<'en' | 'vi', RecoveryStrings> = {
     reasonPrefix: 'Lý do: ',
     noLog: 'Chưa có dòng nhật ký nào.',
     lang: 'Ngôn ngữ',
+    credit: 'Vận hành bởi HNMO, phát triển bởi HenryN · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.',
   },
 };
 
@@ -71,6 +74,7 @@ const statusEl = document.getElementById('status')!;
 const reason = document.getElementById('reason')!;
 const admin = document.getElementById('admin') as HTMLAnchorElement;
 const logView = document.getElementById('logView')!;
+const rescueFooter = document.getElementById('hnmo-dev-credit');
 let logVisible = false;
 
 function t(): RecoveryStrings {
@@ -99,6 +103,7 @@ async function refresh(): Promise<void> {
   showLog.textContent = logVisible ? copy.hideLog : copy.showLog;
   downloadLog.textContent = copy.downloadLog;
   admin.textContent = copy.open;
+  if (rescueFooter) rescueFooter.textContent = copy.credit;
   try {
     const response = await fetch('/api/control/status', { cache: 'no-store' });
     if (!response.ok) throw new Error();

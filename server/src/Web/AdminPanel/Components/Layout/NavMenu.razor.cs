@@ -39,11 +39,15 @@ public partial class NavMenu : IDisposable
 
     private AdminNavigationPreferences? _prefs;
 
+    private HostBrandState? _brandState;
+
     private IHubFeatureGate? _featureGate;
 
-    private string _gameName = HNMO.GameLogic.PlugIns.GameNameConfiguration.DefaultName;
+    private string _gameName = HNMO.Interfaces.HostBrandSettings.DefaultName;
 
     private string _brandInitial = "H";
+
+    private string _logoUrl = string.Empty;
 
     private const string PlayersGroupId = "players";
 
@@ -222,6 +226,11 @@ public partial class NavMenu : IDisposable
             this._prefs.Changed -= this.OnPreferencesChanged;
         }
 
+        if (this._brandState is not null)
+        {
+            this._brandState.Changed -= this.OnBrandStateChanged;
+        }
+
         this.SetupService.DatabaseInitialized -= this.OnDatabaseInitializedAsync;
         this.UpdateService.UpdatesInstalled -= this.OnUpdatesInstalledAsync;
         this.NavigationManager.LocationChanged -= this.OnLocationChanged;
@@ -236,9 +245,14 @@ public partial class NavMenu : IDisposable
     {
         this.IsNetworkAnalyzerAvailable = this.ServiceProvider.GetService(typeof(IPacketCaptureService)) is not null;
         this.Season = AdminPanelSeason.Of(this.ServiceProvider);
+        this._brandState = this.ServiceProvider.GetService<HostBrandState>();
+        if (this._brandState is not null)
+        {
+            this._brandState.Changed += this.OnBrandStateChanged;
+        }
+
         await this.LoadAllowedPoliciesAsync().ConfigureAwait(true);
-        this._gameName = await AdminHostBranding.ResolveHostNameAsync(this.ServiceProvider).ConfigureAwait(false);
-        this._brandInitial = this._gameName[0].ToString().ToUpperInvariant();
+        await this.RefreshHostBrandAsync().ConfigureAwait(true);
 
         await base.OnInitializedAsync().ConfigureAwait(false);
         this.SetupService.DatabaseInitialized += this.OnDatabaseInitializedAsync;
@@ -249,6 +263,32 @@ public partial class NavMenu : IDisposable
         {
             await this.LoadGameConfigurationAsync().ConfigureAwait(false);
             await this.CheckForUpdatesAsync().ConfigureAwait(false);
+        });
+    }
+
+    private async Task RefreshHostBrandAsync()
+    {
+        var snapshot = await HostBrandResolver.LoadAsync(
+            this.ServiceProvider.GetService<IHostSettingsService>(),
+            this.ServiceProvider.GetService<IPersistenceContextProvider>(),
+            this._brandState,
+            this.FeatureGate).ConfigureAwait(false);
+        this._gameName = snapshot.EffectiveName;
+        this._brandInitial = snapshot.Monogram;
+        this._logoUrl = snapshot.AdminLogoUrl;
+    }
+
+    private void OnBrandStateChanged()
+    {
+        if (this._isDisposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(async () =>
+        {
+            await this.RefreshHostBrandAsync().ConfigureAwait(true);
+            this.StateHasChanged();
         });
     }
 
@@ -394,7 +434,21 @@ public partial class NavMenu : IDisposable
 
     private void OnFeatureAvailabilityChanged(object? sender, EventArgs e)
     {
-        _ = this.RenderIfAliveAsync(static () => { });
+        if (this._isDisposed)
+        {
+            return;
+        }
+
+        _ = this.InvokeAsync(async () =>
+        {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
+            await this.RefreshHostBrandAsync().ConfigureAwait(true);
+            this.StateHasChanged();
+        });
     }
 
     private void ToggleNavMenu()

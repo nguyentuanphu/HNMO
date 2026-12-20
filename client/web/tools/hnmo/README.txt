@@ -142,10 +142,18 @@ PLAY WITH FRIENDS
 
   Friends elsewhere, without opening ports - Tailscale (free):
     1. The host and every friend install Tailscale (tailscale.com) and sign in.
-    2. The host shares this computer with each friend: Tailscale admin console,
-       Machines, the host's machine, "Share", and sends them the invite.
+    2. The host shares ONLY this game computer with each friend: Tailscale admin
+       console -> Machines -> this game computer -> "Share", and sends them the
+       invite link. Never use "Invite users" to add friends to your whole tailnet
+       (where your other management devices live).
     3. Friends open http://HOST-TAILSCALE-IP:8080/ (the host's 100.x.y.z address,
        shown in the Tailscale app).
+
+  VPS / public server (host has a public IP or domain):
+    Friends connect directly to your public website address and need NO Tailscale
+    at all. Set GameAddress in the admin panel (Host settings) if behind cloud
+    NAT, and open/forward TCP ports 8080 and 44406 (plus +100/+200/+300 for extra
+    realms).
 
 LICENSES
   HNMO: licenses/LICENSE.txt. Parts made by others: licenses/THIRD-PARTY-NOTICES.txt.

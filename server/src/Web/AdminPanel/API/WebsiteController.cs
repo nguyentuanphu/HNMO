@@ -22,7 +22,9 @@ using Microsoft.AspNetCore.Mvc;
 /// <param name="servers">The running game servers.</param>
 /// <param name="worldRegistry">Optional multi-world registry.</param>
 /// <param name="persistence">Optional persistence provider for host website metadata.</param>
-/// <param name="hostSettingsService">Optional host settings service for active season toggles and ports.</param>
+/// <param name="hostSettingsService">Optional host settings service for active season toggles, shared brand &amp; logo.</param>
+/// <param name="brandState">Optional shared brand cache.</param>
+/// <param name="featureGate">Optional Hub feature gate override (defaults to <see cref="HubFeatureGate.Default"/>).</param>
 [ApiController]
 [AllowAnonymous]
 [Route("api/website")]
@@ -30,8 +32,37 @@ public sealed class WebsiteController(
     IDictionary<int, IGameServer> servers,
     WorldRegistryService? worldRegistry = null,
     IPersistenceContextProvider? persistence = null,
-    IHostSettingsService? hostSettingsService = null) : ControllerBase
+    IHostSettingsService? hostSettingsService = null,
+    HostBrandState? brandState = null,
+    IHubFeatureGate? featureGate = null) : ControllerBase
 {
+    /// <summary>Serves the uploaded host brand logo bytes with validated raster MIME type and nosniff header.</summary>
+    /// <returns>The sanitized logo image, or 404 when white-labeling is disabled or no uploaded logo exists.</returns>
+    [HttpGet("brand-logo")]
+    public IActionResult GetBrandLogo()
+    {
+        if (!(featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId))
+        {
+            return this.NotFound();
+        }
+
+        var settingsPath = HostBrandResolver.ResolveSettingsPath(hostSettingsService);
+        var settings = HostSettingsStore.TryLoad(settingsPath);
+        var loaded = HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
+        if (loaded is null)
+        {
+            return this.NotFound();
+        }
+
+        if (this.Response is not null)
+        {
+            this.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            this.Response.Headers.CacheControl = "public, max-age=300";
+        }
+
+        return this.File(loaded.Value.Bytes, loaded.Value.ContentType);
+    }
+
     /// <summary>Determines whether a world summary currently represents an online world.</summary>
     /// <param name="world">The grouped world summary.</param>
     /// <returns><c>true</c> when the world is running and any matched in-process servers are started.</returns>
@@ -69,7 +100,6 @@ public sealed class WebsiteController(
 
         return matchingWorlds.Any(IsWorldOnline);
     }
-
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
     /// <returns>Grouped worlds list filtered to enabled playable seasons.</returns>
     [HttpGet("worlds")]
@@ -117,25 +147,33 @@ public sealed class WebsiteController(
         var playersOnline = registered.Sum(GetPublicPlayerCount);
 
         WebsiteConfiguration? siteConfig = null;
-        GameNameConfiguration? gameConfig = null;
         NewsConfiguration? newsConfig = null;
         var ct = this.HttpContext?.RequestAborted ?? CancellationToken.None;
         if (persistence is not null)
         {
             siteConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(WebsitePlugIn), () => new WebsiteConfiguration(), ct).ConfigureAwait(false);
-            gameConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(GameNamePlugIn), () => new GameNameConfiguration(), ct).ConfigureAwait(false);
             newsConfig = await PlugInSettings.ReadActiveAsync(persistence, typeof(NewsPlugIn), () => new NewsConfiguration(), ct).ConfigureAwait(false);
         }
 
-        var name = !string.IsNullOrWhiteSpace(gameConfig?.Name)
-            ? gameConfig!.Name.Trim()
-            : started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description ?? "HNMO Server";
-        var description = !string.IsNullOrWhiteSpace(gameConfig?.ShortDescription)
-            ? gameConfig!.ShortDescription.Trim()
-            : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
-                ? siteConfig!.ContentAboutEn!
-                : "MU Online Season 6.3 & Season 9";
-        var logoUrl = SafeLogoUrl(gameConfig?.LogoUrl);
+        var whiteLabelAllowed = (featureGate ?? HubFeatureGate.Default).IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
+        var snapshot = await HostBrandResolver.LoadAsync(hostSettingsService, persistence, brandState, featureGate, ct).ConfigureAwait(false);
+        var hasBrandName = !string.IsNullOrWhiteSpace(snapshot.Brand.Name);
+        var fallbackServerName = whiteLabelAllowed ? (started.FirstOrDefault()?.Description ?? registered.FirstOrDefault()?.Description) : null;
+        var name = !whiteLabelAllowed
+            ? HostBrandSettings.DefaultName
+            : (hasBrandName
+                ? snapshot.EffectiveName
+                : (fallbackServerName is { Length: > 0 } runningDesc
+                    ? HostBrandSettings.SanitizeName(runningDesc) is { Length: > 0 } cleanDesc ? cleanDesc : snapshot.EffectiveName
+                    : snapshot.EffectiveName));
+        var description = !whiteLabelAllowed
+            ? string.Empty
+            : (!string.IsNullOrWhiteSpace(snapshot.Brand.EffectiveShortDescription)
+                ? snapshot.Brand.EffectiveShortDescription
+                : !string.IsNullOrWhiteSpace(siteConfig?.ContentAboutEn)
+                    ? HostBrandSettings.SanitizeDescription(siteConfig!.ContentAboutEn!)
+                    : "MU Online Season 6.3 & Season 9");
+        var logoUrl = snapshot.WebsiteLogoUrl;
 
         string[] news = [];
         if (newsConfig is not null && (newsConfig.AllowWebsite || newsConfig.ShowLoginPanel))
@@ -238,7 +276,8 @@ public sealed class WebsiteController(
                 badge = "0.97d",
                 port = classicPort,
                 enabled = classicEnabled,
-                online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled),
+                online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled)
+                    || (classicEnabled && visibleWorlds.Any(w => string.Equals(w.WorldId, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w))),
                 descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
                 descriptionVi = "Máy chủ Cổ điển 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
             });
@@ -251,6 +290,7 @@ public sealed class WebsiteController(
             description,
             news,
             logoUrl,
+            accentColor = snapshot.Brand.AccentColor,
             status = started.Length > 0 ? "online" : "offline",
             maintenanceNote = string.Empty,
             playersOnline,
@@ -284,38 +324,6 @@ public sealed class WebsiteController(
             : server.ServerState == ServerState.Started
                 ? server.CurrentConnections
                 : 0;
-
-    private static string SafeLogoUrl(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return string.Empty;
-        }
-
-        var trimmed = raw.Trim();
-        if (trimmed.Length > 500
-            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-            || trimmed.Contains('\\', StringComparison.Ordinal))
-        {
-            return string.Empty;
-        }
-
-        if (trimmed.StartsWith("/", StringComparison.Ordinal))
-        {
-            return !trimmed.StartsWith("//", StringComparison.Ordinal) ? trimmed : string.Empty;
-        }
-
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) || !string.IsNullOrEmpty(uri.UserInfo))
-        {
-            return string.Empty;
-        }
-
-        var isLocalHttp = uri.Scheme == Uri.UriSchemeHttp
-            && (uri.IsLoopback || string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase));
-        return uri.Scheme == Uri.UriSchemeHttps || isLocalHttp
-            ? uri.AbsoluteUri
-            : string.Empty;
-    }
 
     /// <summary>Resolves the application version from <c>VERSION</c> or <c>version.json</c> above <paramref name="baseDirectory"/>.</summary>
     /// <param name="baseDirectory">Optional starting directory; defaults to the application base directory.</param>

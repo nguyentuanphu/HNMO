@@ -25,6 +25,20 @@
     pre { background: #0b0f14; border: 1px solid var(--border); border-radius: 8px; padding: 10px; white-space: pre-wrap; word-break: break-word; font-size: 0.82rem; }
     [hidden] { display: none !important; }
     p { margin: 12px 0 0; }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      margin-top: 16px !important;
+      padding: 6px 10px !important;
+      font: 500 0.78rem/1.5 system-ui, -apple-system, sans-serif !important;
+      text-align: center !important;
+      color: #e6edf5 !important;
+      background: #0b0f14 !important;
+      border: 1px solid #2a3648 !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body>
@@ -43,8 +57,8 @@
       <p class="muted" id="errLog"></p>
       <p><a class="btn primary" id="errLink" href="/control"></a></p>
     </div>
+    <footer id="hnmo-dev-credit" class="hnmo-dev-credit" style="display:block;visibility:visible;opacity:1;margin-top:16px;padding:6px 10px;font:500 0.78rem/1.5 system-ui,-apple-system,sans-serif;text-align:center;color:#e6edf5;background:#0b0f14;border:1px solid #2a3648;border-radius:6px;">Powered by HNMO, developed by HenryN · HNMO Developments only develops the software; this server is run by its host.</footer>
   </main>
-  <footer style="text-align:center;color:var(--muted);font-size:0.85rem">Powered by HNMO, developed by HenryN</footer>
   <script type="module" src="/js/startingPage.js"></script>
 </body>
 </html>

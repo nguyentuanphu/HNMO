@@ -12,8 +12,15 @@
 <nav class="hn-sidebar" aria-label="@L("Admin menu", "Menu quản trị")">
     <div class="top-row navbar navbar-dark">
         <NavLink class="navbar-brand hn-brand" href="" Match="NavLinkMatch.All" @onclick="() => NavigationHistory.Clear()">
-            <span class="hn-brand__mark" aria-hidden="true">@this._brandInitial</span>
-            <span class="hn-brand__text">@this._gameName <small>@Resources.NavAdmin</small></span>
+            @if (!string.IsNullOrEmpty(this._logoUrl))
+            {
+                <img class="hn-brand__logo" src="@this._logoUrl" alt="@this._gameName" width="28" height="28" style="object-fit:contain;border-radius:6px;" referrerpolicy="no-referrer" />
+            }
+            else
+            {
+                <span class="hn-brand__mark" aria-hidden="true">@this._brandInitial</span>
+            }
+            <span class="hn-brand__text">@this._gameName</span>
         </NavLink>
         <button class="navbar-toggler" aria-label="@Resources.NavToggleMenu" aria-expanded="@(this._collapseNavMenu ? "false" : "true")" @onclick="ToggleNavMenu">
             <span class="navbar-toggler-icon"></span>

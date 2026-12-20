@@ -359,13 +359,7 @@ public sealed class ClassicOnlyLifecycleTests
             ArenaEnabled = true,
             ClassicEnabled = true,
         };
-        var errorsClassicOnly = HostSettingsValidator.ValidateRealmCombination(arenaWithClassicOnly);
-        Assert.Multiple(() =>
-        {
-            Assert.That(errorsClassicOnly.Select(e => e.Key), Contains.Item("arenaRequiresBoth"));
-            Assert.That(errorsClassicOnly.Single(e => e.Key == "arenaRequiresBoth").MessageEn, Does.Contain("both Season 6.3 and Season 9"));
-            Assert.That(errorsClassicOnly.Single(e => e.Key == "arenaRequiresBoth").MessageVi, Does.Contain("cả Season 6.3 và Season 9"));
-        });
+        Assert.That(HostSettingsValidator.ValidateRealmCombination(arenaWithClassicOnly), Is.Empty);
 
         var arenaWithS6AndClassic = new HostSettings
         {
@@ -374,9 +368,22 @@ public sealed class ClassicOnlyLifecycleTests
             ArenaEnabled = true,
             ClassicEnabled = true,
         };
-        Assert.That(
-            HostSettingsValidator.ValidateRealmCombination(arenaWithS6AndClassic).Select(e => e.Key),
-            Contains.Item("arenaRequiresBoth"));
+        Assert.That(HostSettingsValidator.ValidateRealmCombination(arenaWithS6AndClassic), Is.Empty);
+
+        var arenaWithS6Only = new HostSettings
+        {
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = false,
+            ArenaEnabled = true,
+            ClassicEnabled = false,
+        };
+        var errorsS6Only = HostSettingsValidator.ValidateRealmCombination(arenaWithS6Only);
+        Assert.Multiple(() =>
+        {
+            Assert.That(errorsS6Only.Select(e => e.Key), Contains.Item("arenaRequiresBoth"));
+            Assert.That(errorsS6Only.Single(e => e.Key == "arenaRequiresBoth").MessageEn, Does.Contain("Classic or both Season 6.3 and Season 9"));
+            Assert.That(errorsS6Only.Single(e => e.Key == "arenaRequiresBoth").MessageVi, Does.Contain("Classic hoặc cả Season 6.3 và Season 9"));
+        });
     }
 
     [Test]
