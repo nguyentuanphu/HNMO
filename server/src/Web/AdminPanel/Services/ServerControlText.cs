@@ -8,20 +8,12 @@ using System.Globalization;
 
 internal static class ServerControlText
 {
-    public static string Title => Translate("Server control", "Điều khiển máy chủ", "Serversteuerung", "服务器控制");
+    public static string Title => L("Server control", "Điều khiển máy chủ");
 
-    public static string Help => Translate(
-        "Manage Season 6.3, Season 9, Arena, database, web game, logs, backups (restore asks first), startup/service and Stop HNMO right here.",
-        "Quản lý Season 6.3, Season 9, Arena, cơ sở dữ liệu, web game, nhật ký, sao lưu (khôi phục sẽ hỏi xác nhận), khởi động cùng máy và Tắt HNMO ngay tại đây.",
-        "Verwalten Sie Season 6.3, Season 9, Arena, Datenbank, Web-Spiel, Protokolle, Backups, Autostart und HNMO beenden direkt hier.",
-        "在此直接管理 Season 6.3、Season 9、Arena、数据库、网页游戏、日志、备份（恢复前会确认）、开机启动和关闭 HNMO。");
+    public static string Help => L(
+        "Manage Season 6.3, Season 9, Arena, Classic 0.97d, database, web game, logs, backups (restore asks first), startup/service and Stop HNMO right here.",
+        "Quản lý Season 6.3, Season 9, Arena, Classic 0.97d, cơ sở dữ liệu, web game, nhật ký, sao lưu (khôi phục sẽ hỏi xác nhận), khởi động cùng máy và Tắt HNMO ngay tại đây.");
 
-    private static string Translate(string en, string vi, string de, string zh) =>
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
-        {
-            "vi" => vi,
-            "de" => de,
-            "zh" => zh,
-            _ => en,
-        };
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 }

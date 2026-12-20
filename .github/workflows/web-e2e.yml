@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Reserve HNMO ports from Linux ephemeral range (i179)
         run: |
-          sudo sysctl -w net.ipv4.ip_local_reserved_ports=44405-44606,45901-45999,55901-55999
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=8095-8098,44405-44706,45901-46299,55901-56299
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'

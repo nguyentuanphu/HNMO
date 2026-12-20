@@ -1014,15 +1014,15 @@ bool CServerSelWin::SwitchRealmByKey(std::string_view realmKey)
         targetRealm = RealmKey::SeasonNine;
         fallbackPort = 44506;
     }
-    else if (realmKey == "arena")
-    {
-        targetRealm = RealmKey::Arena;
-        fallbackPort = 44606;
-    }
     else if (realmKey == "classic")
     {
         targetRealm = RealmKey::Classic;
         fallbackPort = 44706;
+    }
+    else if (realmKey == "arena")
+    {
+        targetRealm = RealmKey::Arena;
+        fallbackPort = 44606;
     }
     else
     {

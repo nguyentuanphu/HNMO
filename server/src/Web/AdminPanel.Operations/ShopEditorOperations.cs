@@ -66,10 +66,20 @@ public sealed class ShopEditorOperations(IDataSource<GameConfiguration> source, 
                 return summary;
             }
 
+            var existingInactive = storage.Items
+                .Where(existing => existing.Definition is { IsActive: false })
+                .Select(existing => (existing.ItemSlot, existing.Definition!.GetId()))
+                .ToHashSet();
+
             var items = draft.Items.Select(i => ShopItemDraft.Copy(i)).ToArray();
             foreach (var item in items)
             {
                 await ResolveAsync(context, item, cancellationToken).ConfigureAwait(false);
+                if (item.Definition is { IsActive: false } def
+                    && !existingInactive.Contains((item.ItemSlot, def.GetId())))
+                {
+                    throw new AdminOperationException("This item is inactive in the current realm and cannot be stocked.", AdminOperationErrorKind.InvalidInput);
+                }
             }
 
             var resolvedStorage = new ShopDraftStorage();

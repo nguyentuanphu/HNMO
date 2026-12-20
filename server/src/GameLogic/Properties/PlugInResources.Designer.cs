@@ -2131,6 +2131,24 @@ namespace HNMO.GameLogic.Properties {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Enabled.
+        /// </summary>
+        public static string MuHelperConfiguration_Enabled_Name {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_Enabled_Name", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Allow players to start MU Helper..
+        /// </summary>
+        public static string MuHelperConfiguration_Enabled_Description {
+            get {
+                return ResourceManager.GetString("MuHelperConfiguration_Enabled_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Maximum character level.
         /// </summary>
         public static string MuHelperConfiguration_MaxLevel_Name {

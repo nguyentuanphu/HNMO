@@ -1,6 +1,7 @@
 import { currentLanguage, onLanguageChange } from './i18n.js';
 import { loadGameName } from './gameName.js';
 import { getHostTimeZone } from './hostTimeZone.js';
+import { appendRequestedSeason } from './launchSeason.js';
 
 void loadGameName();
 
@@ -82,7 +83,7 @@ function render(): void {
 
 onLanguageChange(render);
 render();
-void fetch('/website/tracker/pvp', { cache: 'no-store' }).then(async response => {
+void fetch(appendRequestedSeason('/website/tracker/pvp'), { cache: 'no-store' }).then(async response => {
   if (!response.ok) throw new Error('PvP tracker unavailable');
   data = await response.json() as PvpData;
 }).catch(() => { failed = true; }).finally(render);

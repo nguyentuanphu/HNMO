@@ -27,7 +27,7 @@ test('loadItemCatalog merges /website/items overrides and renders EN/VI tooltips
   expect(guide.ok()).toBeTruthy();
   expect(await guide.text()).toContain('Custom items');
 
-  await page.route('**/website/items', async (route) => {
+  await page.route(/\/website\/items(\?|$)/, async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

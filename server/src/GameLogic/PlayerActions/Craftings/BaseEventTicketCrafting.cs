@@ -61,6 +61,12 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
             return this.IncorrectMixItemsResult;
         }
 
+        var resultDefinition = player.GameContext.Configuration.Items.FirstOrDefault(i => i.Name.ValueInNeutralLanguage == this._resultItemName);
+        if (resultDefinition is not { IsActive: true })
+        {
+            return this.IncorrectMixItemsResult;
+        }
+
         var item1 = player.TemporaryStorage!.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName1);
         var item2 = player.TemporaryStorage.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == this._requiredEventItemName2);
         var chaos = player.TemporaryStorage.Items.FirstOrDefault(item => item.Definition?.Name.ValueInNeutralLanguage == "Jewel of Chaos");
@@ -122,8 +128,14 @@ public abstract class BaseEventTicketCrafting : BaseItemCraftingHandler
     /// <inheritdoc />
     protected override async ValueTask<List<Item>> CreateOrModifyResultItemsAsync(IList<CraftingRequiredItemLink> requiredItems, Player player, byte socketIndex, byte successRate)
     {
+        var resultDefinition = player.GameContext.Configuration.Items.FirstOrDefault(i => i.IsActive && i.Name.ValueInNeutralLanguage == this._resultItemName);
+        if (resultDefinition is null)
+        {
+            return [];
+        }
+
         var item = player.PersistenceContext.CreateNew<Item>();
-        item.Definition = player.GameContext.Configuration.Items.First(i => i.Name.ValueInNeutralLanguage == this._resultItemName);
+        item.Definition = resultDefinition;
         item.Level = this.GetEventLevel(requiredItems);
         item.Durability = 1;
         if (player.TemporaryStorage is { } temporaryStorage)

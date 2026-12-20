@@ -167,7 +167,7 @@ public static class StarterKitWeapons
 
         var plan = new StarterWeaponPlan();
         var candidates = configuration.Items
-            .Where(i => i.Group <= LastWeaponGroup && !i.IsAmmunition)
+            .Where(i => i.IsActive && i.Group <= LastWeaponGroup && !i.IsAmmunition)
             .OrderBy(i => i.QualifiedCharacters.Count)
             .ThenBy(i => i.DropLevel)
             .ThenBy(i => i.Group)

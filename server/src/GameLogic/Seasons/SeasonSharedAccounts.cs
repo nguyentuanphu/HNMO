@@ -6,9 +6,9 @@ namespace HNMO.GameLogic.Seasons;
 
 using System.Collections.Concurrent;
 using System.Threading;
-using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.Vip;
 using HNMO.Persistence;
+using Microsoft.Extensions.Logging;
 
 /// <summary>Outcome of verifying and mirroring an account against the shared database.</summary>
 public enum SharedAccountMirrorStatus

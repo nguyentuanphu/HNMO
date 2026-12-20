@@ -153,7 +153,7 @@
                 </div>
                 <div class="form-check">
                     <input id="classic-enabled" type="checkbox" class="form-check-input" disabled="@this.IsSeasonSwitchDisabledByHubLimit(HNMO.Interfaces.HnmoSeasonInstance.Classic)" title="@this.SeasonSwitchTitle(HNMO.Interfaces.HnmoSeasonInstance.Classic)" @bind="this._settings.ClassicEnabled" />
-                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicButtonHint">@Resources.ClassicButton</label>
+                    <label class="form-check-label" for="classic-enabled" title="@Resources.ClassicEnabledHint">@Resources.ClassicButton</label>
                 </div>
                 @if (!this._isHubLinked)
                 {
