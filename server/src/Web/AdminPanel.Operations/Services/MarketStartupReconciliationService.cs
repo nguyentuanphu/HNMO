@@ -36,12 +36,6 @@ public sealed class MarketStartupReconciliationService(
 
         try
         {
-            var gameConfig = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
-            if (gameConfig is null)
-            {
-                return;
-            }
-
             var marketCfg = await ReadMarketConfigurationAsync(persistence, cancellationToken).ConfigureAwait(false);
             var resolvedPath = HnmoStateStore.ResolveStateFilePath(marketCfg.FileName);
             if (resolvedPath is null || !File.Exists(resolvedPath))
@@ -49,7 +43,20 @@ public sealed class MarketStartupReconciliationService(
                 return;
             }
 
-            var engine = new MarketEngine(marketCfg, MarketStore.Open(marketCfg.FileName), enabled: true);
+            var store = MarketStore.Open(marketCfg.FileName);
+            var hasPending = store.Read(d => d.PendingPurchases.Count > 0 || d.PendingCoinPayouts.Count > 0);
+            if (!hasPending)
+            {
+                return;
+            }
+
+            var gameConfig = await gameConfigurationSource.GetOwnerAsync(Guid.Empty, cancellationToken).ConfigureAwait(false);
+            if (gameConfig is null)
+            {
+                return;
+            }
+
+            var engine = new MarketEngine(marketCfg, store, enabled: true);
             await MarketReconciler.ReconcilePendingPurchasesAsync(
                 engine,
                 persistence,
