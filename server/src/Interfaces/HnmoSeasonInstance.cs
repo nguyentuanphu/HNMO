@@ -303,8 +303,31 @@ public static class HnmoSeasonInstance
     }
 
     /// <summary>
+    /// Returns whether the given enabled flags satisfy Arena's dependency rule:
+    /// Classic enabled, OR both Season 6.3 and Season 9 enabled.
+    /// </summary>
+    /// <param name="seasonSixEnabled">Whether Season 6.3 is enabled.</param>
+    /// <param name="seasonNineEnabled">Whether Season 9 is enabled.</param>
+    /// <param name="classicEnabled">Whether Classic 0.97d is enabled.</param>
+    /// <returns><c>true</c> if Arena's base season dependencies are enabled.</returns>
+    public static bool HasArenaDependencies(bool seasonSixEnabled, bool seasonNineEnabled, bool classicEnabled)
+        => classicEnabled || (seasonSixEnabled && seasonNineEnabled);
+
+    /// <summary>
+    /// Returns whether the configured seasons in <paramref name="settings"/> satisfy Arena's dependency rule:
+    /// Classic enabled, OR both Season 6.3 and Season 9 enabled.
+    /// </summary>
+    /// <param name="settings">Host settings.</param>
+    /// <returns><c>true</c> if Arena's base season dependencies are enabled.</returns>
+    public static bool HasArenaDependencies(HostSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        return HasArenaDependencies(settings.SeasonSixEnabled, settings.SeasonNineEnabled, settings.ClassicEnabled);
+    }
+
+    /// <summary>
     /// Returns whether <paramref name="season"/> should open its GameServer/ChatServer listeners and register playable
-    /// game servers on ConnectServer, enforcing enabled switches, Arena S6+S9 rule, and 1-season vs. Hub-linked/verified-grandfathered admission.
+    /// game servers on ConnectServer, enforcing enabled switches, Arena Classic or S6+S9 rule, and 1-season vs. Hub-linked/verified-grandfathered admission.
     /// </summary>
     /// <param name="settings">Host settings.</param>
     /// <param name="season">Season key (null defaults to <see cref="Current"/>).</param>
@@ -323,7 +346,7 @@ public static class HnmoSeasonInstance
             return false;
         }
 
-        if (canonical == Arena && (!settings.SeasonSixEnabled || !settings.SeasonNineEnabled))
+        if (canonical == Arena && !HasArenaDependencies(settings))
         {
             return false;
         }

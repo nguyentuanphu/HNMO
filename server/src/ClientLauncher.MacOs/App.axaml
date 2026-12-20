@@ -1,0 +1,41 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="HNMO.ClientLauncher.MacOs.App"
+             RequestedThemeVariant="Dark">
+  <Application.Styles>
+    <FluentTheme />
+    <Style Selector="Window">
+      <Setter Property="Background" Value="#111613" />
+      <Setter Property="Foreground" Value="#ECEFEA" />
+    </Style>
+    <Style Selector="Button.secondary">
+      <Setter Property="Background" Value="#232C25" />
+      <Setter Property="Foreground" Value="#ECEFEA" />
+      <Setter Property="BorderBrush" Value="#303B32" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="12,7" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.secondary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#2C372F" />
+      <Setter Property="BorderBrush" Value="#48594C" />
+    </Style>
+    <Style Selector="Button.goldCta">
+      <Setter Property="Background" Value="#F1C67E" />
+      <Setter Property="Foreground" Value="#1B1710" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.goldCta:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#F7D496" />
+      <Setter Property="Foreground" Value="#1B1710" />
+    </Style>
+    <Style Selector="Button.goldCta:disabled /template/ ContentPresenter">
+      <Setter Property="Background" Value="#7A6540" />
+      <Setter Property="Foreground" Value="#1B1710" />
+    </Style>
+  </Application.Styles>
+</Application>

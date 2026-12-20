@@ -33,13 +33,19 @@ WORKDIR /src/Startup
 RUN dotnet build "HNMO.Startup.csproj" \
     -c Release \
     -o /app/build \
-    -p:SkipTypeScript=true
+    -p:SkipTypeScript=true \
+    -p:DebugType=none \
+    -p:DebugSymbols=false \
+    -p:GenerateDocumentationFile=false
 
 FROM build AS publish
 RUN dotnet publish "HNMO.Startup.csproj" \
     -c Release \
     -o /app/publish \
-    -p:SkipTypeScript=true
+    -p:SkipTypeScript=true \
+    -p:DebugType=none \
+    -p:DebugSymbols=false \
+    -p:GenerateDocumentationFile=false
 
 FROM base AS final
 WORKDIR /app

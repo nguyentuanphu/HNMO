@@ -355,14 +355,18 @@ public class SeasonsPageTests
             cut.Find("#classic-enabled").Change(false);
             Assert.That(cut.FindAll("#seasons-errors"), Has.Count.EqualTo(1));
 
-            // Enabling Arena with Classic-only (S6/S9 off) must be refused in EN and VI.
+            // i306 (#712): Enabling Arena with Classic-only (S6/S9 off) is allowed when Hub-linked.
             cut.Find("#classic-enabled").Change(true);
             cut.Find("#arena-enabled").Change(true);
+            Assert.That(cut.FindAll("#seasons-errors"), Is.Empty);
+
+            // Disabling Classic so only S6/S9 are off must still refuse Arena without Classic or both S6+S9.
+            cut.Find("#classic-enabled").Change(false);
             var arenaErrors = cut.FindAll("#seasons-errors");
             Assert.That(arenaErrors, Has.Count.EqualTo(1));
             var expectedArenaMsg = cultureName == "vi"
-                ? "Đấu trường (Arena) yêu cầu bật cả Season 6.3 và Season 9."
-                : "Arena requires both Season 6.3 and Season 9 to be enabled.";
+                ? "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9."
+                : "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.";
             Assert.That(arenaErrors[0].TextContent, Does.Contain(expectedArenaMsg));
         }
         finally

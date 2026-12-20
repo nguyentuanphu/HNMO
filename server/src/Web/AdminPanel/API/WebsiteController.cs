@@ -173,8 +173,8 @@ public sealed class WebsiteController(
 
         var s6Enabled = effectiveSettings.SeasonSixEnabled;
         var s9Enabled = effectiveSettings.SeasonNineEnabled;
-        var arenaEnabled = effectiveSettings.ArenaEnabled && s6Enabled && s9Enabled;
         var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
+        var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
         var currentSeason = HnmoSeasonInstance.Current;
         var includeAllDefaultCatalog = configuredHostSettings is null;
         bool SeasonOnline(string key, bool enabled) =>

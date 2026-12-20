@@ -52,17 +52,21 @@ public sealed class SeasonArenaRuleTests
         }
     }
 
-    [TestCase(true, false, false, false, false, true)]
-    [TestCase(false, true, false, false, true, false)]
-    [TestCase(true, true, false, false, true, true)]
-    [TestCase(true, true, true, true, false, false)]
+    [TestCase(true, false, false, false, false, false, true, true)]
+    [TestCase(false, true, false, false, false, true, false, true)]
+    [TestCase(true, true, false, false, false, true, true, true)]
+    [TestCase(true, true, true, false, true, false, false, true)]
+    [TestCase(false, false, true, true, true, true, true, false)]
+    [TestCase(true, false, true, false, false, false, true, true)]
     public void RealmStartStopGuardsEnforceSeasonAndArenaRules(
         bool s6,
         bool s9,
         bool arena,
+        bool classic,
         bool expectedCanStartArena,
         bool expectedCanStopS6,
-        bool expectedCanStopS9)
+        bool expectedCanStopS9,
+        bool expectedCanStopClassic)
     {
         var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-track2-{Guid.NewGuid():N}");
         Directory.CreateDirectory(Path.Combine(tempDir, "save"));
@@ -74,6 +78,7 @@ public sealed class SeasonArenaRuleTests
                 SeasonSixEnabled = s6,
                 SeasonNineEnabled = s9,
                 ArenaEnabled = arena,
+                ClassicEnabled = classic,
             });
             var launcher = new GameLauncher(
                 new LauncherOptions
@@ -85,6 +90,7 @@ public sealed class SeasonArenaRuleTests
                     SeasonSixEnabled = s6,
                     SeasonNineEnabled = s9,
                     ArenaEnabled = arena,
+                    ClassicEnabled = classic,
                     AdminUrl = "http://127.0.0.1:8095",
                     ConnectServerPort = 44406,
                 },
@@ -94,11 +100,11 @@ public sealed class SeasonArenaRuleTests
 
             var startArena = launcher.CheckStartRealm(HnmoSeasonInstance.Arena);
             Assert.That(startArena.Allowed, Is.EqualTo(expectedCanStartArena));
-            if (!(s6 && s9))
+            if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
             {
                 Assert.That(startArena.MessageKey, Is.EqualTo("arenaRequiresBoth"));
-                Assert.That(startArena.MessageEn, Does.Contain("both Season 6.3 and Season 9"));
-                Assert.That(startArena.MessageVi, Does.Contain("cả Season 6.3 và Season 9"));
+                Assert.That(startArena.MessageEn, Does.Contain("Classic or both Season 6.3 and Season 9"));
+                Assert.That(startArena.MessageVi, Does.Contain("Classic hoặc cả Season 6.3 và Season 9"));
             }
             else if (!arena)
             {
@@ -108,9 +114,11 @@ public sealed class SeasonArenaRuleTests
             var stopS6 = launcher.CheckStopRealm(HnmoSeasonInstance.SeasonSix);
             var stopS9 = launcher.CheckStopRealm(HnmoSeasonInstance.SeasonNine);
             var stopArena = launcher.CheckStopRealm(HnmoSeasonInstance.Arena);
+            var stopClassic = launcher.CheckStopRealm(HnmoSeasonInstance.Classic);
             Assert.That(stopS6.Allowed, Is.EqualTo(expectedCanStopS6));
             Assert.That(stopS9.Allowed, Is.EqualTo(expectedCanStopS9));
             Assert.That(stopArena.Allowed, Is.True);
+            Assert.That(stopClassic.Allowed, Is.EqualTo(expectedCanStopClassic));
         }
         finally
         {
@@ -224,7 +232,7 @@ public sealed class SeasonArenaRuleTests
                 portalOptions,
                 new FixedClientFactory(upstream),
                 resolveSeasonNineApiBaseUrl: () => options.SeasonNineEnabled ? options.SeasonNineAdminUrl : null,
-                resolveArenaApiBaseUrl: () => options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled ? options.ArenaAdminUrl : null);
+                resolveArenaApiBaseUrl: () => options.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(options.SeasonSixEnabled, options.SeasonNineEnabled, options.ClassicEnabled) ? options.ArenaAdminUrl : null);
             ControlEndpoints.Map(app, launcher, null, options, tempDir, webRoot, upstream, NullLogger.Instance, portalOptions);
             await app.StartAsync().ConfigureAwait(false);
 

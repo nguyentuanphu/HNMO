@@ -5,6 +5,7 @@
 namespace HNMO.ConnectServer.PacketHandler;
 
 using HNMO.Interfaces;
+using HNMO.Network;
 using Microsoft.Extensions.Logging;
 using IConnectServer = HNMO.ConnectServer.IConnectServer;
 
@@ -15,6 +16,7 @@ internal class ServerListHandler : IPacketHandler<Client>
 {
     private readonly ILogger<ServerListHandler> _logger;
     private readonly IConnectServerSettings _connectServerSettings;
+    private readonly PreAuthIpGate? _preAuthIpGate;
     private readonly IDictionary<byte, IPacketHandler<Client>> _packetHandlers = new Dictionary<byte, IPacketHandler<Client>>();
 
     /// <summary>
@@ -22,11 +24,13 @@ internal class ServerListHandler : IPacketHandler<Client>
     /// </summary>
     /// <param name="connectServer">The connect server.</param>
     /// <param name="loggerFactory">The logger factory.</param>
-    public ServerListHandler(IConnectServer connectServer, ILoggerFactory loggerFactory)
+    /// <param name="preAuthIpGate">Optional pre-auth IP gate for malformed packet strikes.</param>
+    public ServerListHandler(IConnectServer connectServer, ILoggerFactory loggerFactory, PreAuthIpGate? preAuthIpGate = null)
     {
         this._logger = loggerFactory.CreateLogger<ServerListHandler>();
         this._connectServerSettings = connectServer.Settings;
-        this._packetHandlers.Add(0x03, new ServerInfoRequestHandler(connectServer, loggerFactory.CreateLogger<ServerInfoRequestHandler>()));
+        this._preAuthIpGate = preAuthIpGate;
+        this._packetHandlers.Add(0x03, new ServerInfoRequestHandler(connectServer, loggerFactory.CreateLogger<ServerInfoRequestHandler>(), preAuthIpGate));
         this._packetHandlers.Add(0x06, new ServerListRequestHandler(connectServer, loggerFactory.CreateLogger<ServerListRequestHandler>()));
 
         // old protocol:
@@ -36,6 +40,13 @@ internal class ServerListHandler : IPacketHandler<Client>
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Client client, Memory<byte> packet)
     {
+        if (packet.Length < 4)
+        {
+            this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+            await client.Connection.DisconnectAsync().ConfigureAwait(false);
+            return;
+        }
+
         var packetSubType = packet.Span[3];
         if (this._packetHandlers.TryGetValue(packetSubType, out var packetHandler))
         {
@@ -43,7 +54,8 @@ internal class ServerListHandler : IPacketHandler<Client>
         }
         else if (this._connectServerSettings.DisconnectOnUnknownPacket)
         {
-            this._logger.LogInformation("Client {0}:{1} will be disconnected because it sent an unknown packet: {2}", client.Address, client.Port, packet.ToArray().ToHexString());
+            this._preAuthIpGate?.RecordMalformedPacket(client.Connection, client.Connection.EndPoint);
+            this._logger.LogInformation("Client {Address}:{Port} will be disconnected because it sent an unknown F4 sub-packet (len={Length}, sub=0x{SubCode:X2}).", client.Address, client.Port, packet.Length, packetSubType);
             await client.Connection.DisconnectAsync().ConfigureAwait(false);
         }
         else

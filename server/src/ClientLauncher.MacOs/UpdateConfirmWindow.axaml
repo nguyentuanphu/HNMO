@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="HNMO.ClientLauncher.MacOs.UpdateConfirmWindow"
+        Width="440" Height="210"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="#111613"
+        Foreground="#ECEFEA">
+  <DockPanel Margin="20">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,16,0,0">
+      <Button x:Name="CancelButton" Classes="secondary" MinWidth="92" HorizontalContentAlignment="Center" />
+      <Button x:Name="UpdateButton" Classes="goldCta" MinWidth="136" Height="36" HorizontalContentAlignment="Center" />
+    </StackPanel>
+    <TextBlock x:Name="MessageLabel" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#ECEFEA" />
+  </DockPanel>
+</Window>

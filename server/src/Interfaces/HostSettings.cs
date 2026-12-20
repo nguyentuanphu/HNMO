@@ -217,7 +217,7 @@ public sealed class HostSettings
     /// <summary>
     /// Gets or sets a value indicating whether the launcher also starts the HNMO Arena program: battles across servers
     /// and seasons (its own database, ports 200 higher, admin panel two ports up; accounts shared).
-    /// Requires both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
+    /// Requires <see cref="ClassicEnabled"/>, or both <see cref="SeasonSixEnabled"/> and <see cref="SeasonNineEnabled"/>.
     /// </summary>
     public bool ArenaEnabled { get; set; }
 
@@ -257,8 +257,8 @@ public sealed class HostSettings
     public IDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
-    /// Season 6.3 or Season 9 was off so the UI can show a notice until the host explicitly saves.
+    /// Gets a value indicating whether legacy 1.0.7 settings loaded with <c>ArenaEnabled = true</c> while
+    /// neither Classic nor both Season 6.3 and Season 9 were enabled so the UI can show a notice until the host explicitly saves.
     /// </summary>
     [JsonIgnore]
     public bool ArenaAutoDisabledOnLoad { get; set; }

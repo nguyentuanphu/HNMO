@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.Mvc;
 /// </summary>
 [ApiController]
 [Route("manageable-servers/{serverId:int}")]
+[ServiceFilter(typeof(DaprInternalTokenAuthorizationFilter))]
 public class ManageableServerController : ControllerBase
 {
     /// <summary>
