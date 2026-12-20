@@ -62,14 +62,12 @@ public sealed class WebsiteController(
             .Where(w => string.Equals(w.Season, season, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (matchingWorlds.Any(IsWorldOnline))
+        if (string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase))
         {
-            return true;
+            return startedServers.Count > 0 && (matchingWorlds.Length == 0 || matchingWorlds.Any(IsWorldOnline));
         }
 
-        return string.Equals(currentProcessSeason, season, StringComparison.OrdinalIgnoreCase)
-            && startedServers.Count > 0
-            && matchingWorlds.Length == 0;
+        return matchingWorlds.Any(IsWorldOnline);
     }
 
     /// <summary>Reads configured worlds grouped with their sub-servers and Sydney opening times.</summary>
@@ -163,17 +161,29 @@ public sealed class WebsiteController(
         var s9Port = OffsetPort(s6Port, HnmoSeasonInstance.SeasonNinePortOffset, 44506);
         var arenaPort = OffsetPort(s6Port, HnmoSeasonInstance.ArenaPortOffset, 44606);
         var classicPort = OffsetPort(s6Port, HnmoSeasonInstance.ClassicPortOffset, 44706);
+        var connectPort = HnmoSeasonInstance.GetPrimarySeason(effectiveSettings) switch
+        {
+            HnmoSeasonInstance.SeasonNine => s9Port,
+            HnmoSeasonInstance.Arena => arenaPort,
+            HnmoSeasonInstance.Classic => classicPort,
+            _ => s6Port,
+        };
+        var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
+        var version = ReadAppVersion();
+
         var s6Enabled = effectiveSettings.SeasonSixEnabled;
         var s9Enabled = effectiveSettings.SeasonNineEnabled;
         var classicEnabled = HnmoSeasonInstance.SupportsClassicStandalone && effectiveSettings.ClassicEnabled;
         var arenaEnabled = effectiveSettings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
-        var connectPort = !s6Enabled && s9Enabled ? s9Port : (!s6Enabled && !s9Enabled && classicEnabled ? classicPort : s6Port);
-        var serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name))).ToLowerInvariant()[..16];
-        var version = ReadAppVersion();
-
         var currentSeason = HnmoSeasonInstance.Current;
-        var seasons = new List<object>(4);
         var includeAllDefaultCatalog = configuredHostSettings is null;
+        bool SeasonOnline(string key, bool enabled) =>
+            enabled
+            && (IsSeasonOnline(key, currentSeason, started, visibleWorlds)
+                || (registered.Length == 0 && visibleWorlds.Any(w => string.Equals(w.Season, key, StringComparison.OrdinalIgnoreCase) && IsWorldOnline(w)))
+                || (includeAllDefaultCatalog && key == HnmoSeasonInstance.SeasonSix && started.Length > 0 && visibleWorlds.Length == 0));
+
+        var seasons = new List<object>(4);
         if (includeAllDefaultCatalog || s6Enabled)
         {
             seasons.Add(new
@@ -182,8 +192,10 @@ public sealed class WebsiteController(
                 name = "Season 6.3",
                 badge = "S6.3",
                 port = s6Port,
-                online = IsSeasonOnline(HnmoSeasonInstance.SeasonSix, currentSeason, started, visibleWorlds)
-                    || (includeAllDefaultCatalog && started.Length > 0 && visibleWorlds.Length == 0),
+                enabled = s6Enabled,
+                online = SeasonOnline(HnmoSeasonInstance.SeasonSix, s6Enabled),
+                descriptionEn = "Season 6 Episode 3 with 6 classes and classic-modern progression.",
+                descriptionVi = "Season 6 Episode 3 với 6 lớp nhân vật và tiến trình cân bằng.",
             });
         }
 
@@ -195,7 +207,10 @@ public sealed class WebsiteController(
                 name = "Season 9",
                 badge = "S9",
                 port = s9Port,
-                online = IsSeasonOnline(HnmoSeasonInstance.SeasonNine, currentSeason, started, visibleWorlds),
+                enabled = s9Enabled,
+                online = SeasonOnline(HnmoSeasonInstance.SeasonNine, s9Enabled),
+                descriptionEn = "Extended endgame, Acheron, and Season 9 systems.",
+                descriptionVi = "Nội dung mở rộng, Acheron và hệ thống Season 9.",
             });
         }
 
@@ -207,7 +222,10 @@ public sealed class WebsiteController(
                 name = "Arena",
                 badge = "Arena",
                 port = arenaPort,
-                online = IsSeasonOnline(HnmoSeasonInstance.Arena, currentSeason, started, visibleWorlds),
+                enabled = arenaEnabled,
+                online = SeasonOnline(HnmoSeasonInstance.Arena, arenaEnabled),
+                descriptionEn = "Dedicated Arena battlegrounds.",
+                descriptionVi = "Đấu trường Arena chuyên biệt.",
             });
         }
 
@@ -219,7 +237,10 @@ public sealed class WebsiteController(
                 name = "Classic 0.97d",
                 badge = "0.97d",
                 port = classicPort,
-                online = IsSeasonOnline(HnmoSeasonInstance.Classic, currentSeason, started, visibleWorlds),
+                enabled = classicEnabled,
+                online = SeasonOnline(HnmoSeasonInstance.Classic, classicEnabled),
+                descriptionEn = "Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle & Devil Square.",
+                descriptionVi = "Máy chủ Cổ điển 0.97d: 4 lớp nhân vật (DW, DK, Elf, MG), Huyết Lâu & Quảng Trường Quỷ.",
             });
         }
 
@@ -363,7 +384,7 @@ public sealed class WebsiteController(
         }
 
         var nowUtc = DateTimeOffset.UtcNow;
-        var registry = worldRegistry ?? new WorldRegistryService();
+        var registry = worldRegistry ?? CreateDefaultWorldRegistry();
         var worlds = registry.BuildGroupedSnapshot(running.Cast<IGameServer>(), nowUtc, GetPublicPlayerCount);
         var worldByServerId = worlds
             .SelectMany(w => w.Servers.Select(s => (ServerId: s.Id, World: w)))

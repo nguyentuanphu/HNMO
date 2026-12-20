@@ -269,8 +269,9 @@ public class HostSettingsTests
     }
 
     /// <summary>
-    /// Verifies standalone Classic configurations round-trip via <see cref="HostSettings.ClassicEnabled"/> alongside
-    /// unrecognized extension JSON while still enforcing Arena S6+S9 and at-least-one-season rules.
+    /// Permits Classic-only configurations when <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/> is
+    /// <see langword="true"/>, preserves <see cref="HostSettings.ClassicEnabled"/> and unrecognized extension JSON
+    /// across save/load round-trips, and still enforces Arena S6+S9 and at-least-one-season rules.
     /// </summary>
     [Test]
     public void ClassicOnlyConfig_RefusedWithoutClassicRuntime_AllowedWhenCapabilityEnabled_PreservesJsonRoundTrip()
@@ -292,9 +293,12 @@ public class HostSettingsTests
         Assert.That(loaded, Is.Not.Null);
         Assert.That(HnmoSeasonInstance.SupportsClassicStandalone, Is.True);
         Assert.That(loaded!.ClassicEnabled, Is.True);
-        Assert.That(HostSettingsValidator.Validate(loaded), Is.Empty, "Standalone Classic is admitted on 1.0.8");
+        Assert.That(
+            HostSettingsValidator.Validate(loaded),
+            Is.Empty,
+            "Classic-only must be permitted once Classic runtime support is enabled.");
 
-        // Saving and reloading must preserve both ClassicEnabled and unknown extension properties intact.
+        // Saving and reloading must keep both strongly-typed ClassicEnabled and unknown extension properties intact.
         var roundTripPath = Path.Combine(this._tempDir, "hnmo-classic-roundtrip.json");
         HostSettingsStore.Save(roundTripPath, loaded!);
         var roundTripped = HostSettingsStore.TryLoad(roundTripPath);
@@ -340,6 +344,34 @@ public class HostSettingsTests
         var saved = HostSettingsStore.TryLoad(path);
         Assert.That(saved?.ArenaEnabled, Is.False);
         Assert.That(HostSettingsStore.HasPendingArenaAutoDisableNotice(path), Is.False, "N4: Pending notice clears after explicit save.");
+    }
+
+    /// <summary>
+    /// Verifies Classic-only primary helpers (<c>classic</c>, admin port <c>+3</c>, connect port <c>+300</c>),
+    /// <see cref="HnmoSeasonInstance.SupportsClassicStandalone"/>, and <see cref="HostSettingsValidator"/> Classic-only acceptance.
+    /// </summary>
+    [Test]
+    public void PrimarySeasonHelpersFollowSeasonSixNineAndClassicSwitches()
+    {
+        var classicOnly = new HostSettings
+        {
+            AdminPort = 8095,
+            ConnectServerPort = 44406,
+            SeasonSixEnabled = false,
+            SeasonNineEnabled = false,
+            ArenaEnabled = false,
+            ClassicEnabled = true,
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(HostSettingsValidator.Validate(classicOnly), Is.Empty);
+            Assert.That(classicOnly.GetPrimarySeason(), Is.EqualTo(HnmoSeasonInstance.Classic));
+            Assert.That(classicOnly.GetPrimaryAdminPort(), Is.EqualTo(8098));
+            Assert.That(classicOnly.GetPrimaryConnectServerPort(), Is.EqualTo(44706));
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.SeasonSix), Is.False);
+            Assert.That(HnmoSeasonInstance.IsEnabled(classicOnly, HnmoSeasonInstance.Classic), Is.True);
+        });
     }
 
     /// <summary>

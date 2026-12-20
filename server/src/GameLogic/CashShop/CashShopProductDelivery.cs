@@ -35,7 +35,7 @@ public static class CashShopProductDelivery
     /// </returns>
     public static ICashShopProductDeliveryPlugIn? GetDelivery(IGameContext gameContext, CashShopProduct product)
     {
-        if (product.ItemDefinition is not { } definition)
+        if (product.ItemDefinition is not { IsActive: true } definition)
         {
             return null;
         }

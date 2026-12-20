@@ -40,6 +40,7 @@
     private static string OffTitle(string season) => season switch
     {
         HnmoSeasonInstance.Arena => Resources.ArenaOff,
+        HnmoSeasonInstance.Classic => Resources.ClassicOff,
         HnmoSeasonInstance.SeasonSix => L("Off. Switch it on in Seasons settings.", "Đang tắt. Bật trong Các Season & Thế giới."),
         _ => Resources.SeasonNineOff,
     };

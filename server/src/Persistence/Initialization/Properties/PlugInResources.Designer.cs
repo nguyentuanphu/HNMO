@@ -347,6 +347,24 @@ namespace HNMO.Persistence.Initialization.Properties {
                 return ResourceManager.GetString("DataInitialization095d_Name", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Provides initial data for Classic MU Version 0.97d.
+        /// </summary>
+        public static string DataInitialization097d_Description {
+            get {
+                return ResourceManager.GetString("DataInitialization097d_Description", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Version 0.97d Classic Initialization.
+        /// </summary>
+        public static string DataInitialization097d_Name {
+            get {
+                return ResourceManager.GetString("DataInitialization097d_Name", resourceCulture);
+            }
+        }
         /// <summary>Gets the localized AddCrescentMoonSlashForDarkKnight_Name text.</summary>
         public static string AddCrescentMoonSlashForDarkKnight_Name => ResourceManager.GetString("AddCrescentMoonSlashForDarkKnight_Name", resourceCulture)!;
 

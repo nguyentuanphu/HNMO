@@ -28,6 +28,8 @@ public sealed class AccountWriteOperations(
     AdminOperationExecutor executor,
     ISharedPersistenceContextProvider? sharedPersistence = null)
 {
+    private static readonly SemaphoreSlim[] RegistrationLocks = Enumerable.Range(0, 64).Select(_ => new SemaphoreSlim(1, 1)).ToArray();
+
     private ISharedPersistenceContextProvider SharedPersistence => SharedPersistenceResolver.Resolve(persistence, sharedPersistence);
 
     /// <summary>Creates a normal account using the public registration API's validation.</summary>
@@ -56,42 +58,51 @@ public sealed class AccountWriteOperations(
                     return AdminReadResult.From(new { status = "already_exists", loginName });
                 }
 
-                var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
-                var bannedMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(loginName, config);
-                if (bannedMatch.IsMatched)
-                {
-                    throw new AdminOperationException($"That account name is reserved or restricted ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode}).", AdminOperationErrorKind.InvalidInput);
-                }
-
-                var shared = this.SharedPersistence;
-                using var context = shared.CreateNewPlayerContext(config);
-                if (await context.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
-                {
-                    return AdminReadResult.From(new { status = "already_exists", loginName });
-                }
-
-                var account = context.CreateNew<Account>();
-                account.LoginName = loginName;
-                account.EMail = email ?? string.Empty;
-                account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
-                account.State = AccountState.Normal;
-                account.RegistrationDate = DateTime.UtcNow;
+                var regLock = RegistrationLocks[Math.Abs(StringComparer.OrdinalIgnoreCase.GetHashCode(loginName)) & 63];
+                await regLock.WaitAsync(cancellationToken).ConfigureAwait(false);
                 try
                 {
-                    await SaveAsync(context, cancellationToken).ConfigureAwait(false);
-                }
-                catch
-                {
-                    using var check = shared.CreateNewPlayerContext(config);
-                    if (await check.GetAccountByLoginNameAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
+                    var config = await configurations.GetOwnerAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                    var bannedMatch = BannedWordsPlugIn.EvaluateForAdminOrRegistration(loginName, config);
+                    if (bannedMatch.IsMatched)
+                    {
+                        throw new AdminOperationException($"That account name is reserved or restricted ({bannedMatch.MatchedTerm}, {bannedMatch.MatchMode}).", AdminOperationErrorKind.InvalidInput);
+                    }
+
+                    var shared = this.SharedPersistence;
+                    using var context = shared.CreateNewPlayerContext(config);
+                    if (await ExistsAsync(shared, context, loginName, cancellationToken).ConfigureAwait(false))
                     {
                         return AdminReadResult.From(new { status = "already_exists", loginName });
                     }
 
-                    throw;
-                }
+                    var account = context.CreateNew<Account>();
+                    account.LoginName = loginName;
+                    account.EMail = email ?? string.Empty;
+                    account.PasswordHash = BCrypt.Net.BCrypt.HashPassword(password);
+                    account.State = AccountState.Normal;
+                    account.RegistrationDate = DateTime.UtcNow;
+                    try
+                    {
+                        await SaveAsync(context, cancellationToken).ConfigureAwait(false);
+                    }
+                    catch
+                    {
+                        using var check = shared.CreateNewPlayerContext(config);
+                        if (await ExistsAsync(shared, check, loginName, cancellationToken).ConfigureAwait(false))
+                        {
+                            return AdminReadResult.From(new { status = "already_exists", loginName });
+                        }
 
-                return AdminReadResult.From(new { status = "created", loginName });
+                        throw;
+                    }
+
+                    return AdminReadResult.From(new { status = "created", loginName });
+                }
+                finally
+                {
+                    regLock.Release();
+                }
             },
             cancellationToken);
 
@@ -428,7 +439,7 @@ public sealed class AccountWriteOperations(
         if (HNMO.Interfaces.HnmoSeasonInstance.IsSecondary
             || (host is not null && (host.SeasonNineEnabled || host.ArenaEnabled || host.ClassicEnabled)))
         {
-            throw new AdminOperationException("Permanent account purge is disabled while secondary realms (Season 9, Arena, or Classic) are enabled.", AdminOperationErrorKind.InvalidInput);
+            throw new AdminOperationException("Permanent account purge is disabled while a secondary realm (Season 9, Arena, or Classic 0.97d) is enabled.", AdminOperationErrorKind.InvalidInput);
         }
     }
 
@@ -440,6 +451,16 @@ public sealed class AccountWriteOperations(
         {
             throw new AdminOperationException($"An audit {nameof(reason)} of 1-1000 characters is required.", AdminOperationErrorKind.InvalidInput);
         }
+    }
+
+    private static async ValueTask<bool> ExistsAsync(ISharedPersistenceContextProvider shared, IPlayerContext context, string loginName, CancellationToken cancellationToken)
+    {
+        if (shared is ISharedAccountStore store && await store.FindAsync(loginName, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            return true;
+        }
+
+        return await context.AccountExistsIgnoreCaseAsync(loginName, cancellationToken).ConfigureAwait(false);
     }
 
     private static bool IsPrivileged(AccountState state) => state is not (AccountState.Normal or AccountState.Banned or AccountState.TemporarilyBanned);

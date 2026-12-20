@@ -114,6 +114,7 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
         await this.CreateChatServerDefinitionAsync().ConfigureAwait(false);
         this.GameConfigurationInitializer.Initialize();
         IntroducedGameVersions.Apply(this.GameConfiguration);
+        this.PostInitializeGameConfiguration();
 
         // After all items exist, for every version.
         ItemStatProfiles.Apply(this.Context, this.GameConfiguration);
@@ -216,6 +217,8 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
             {
                 plugInConfiguration.IsActive = false;
             }
+
+            this.ConfigurePlugIn(plugInType, plugInConfiguration, referenceHandler);
         });
 
         await this.AddAllUpdateEntriesAsync(plugInManager).ConfigureAwait(false);
@@ -227,6 +230,33 @@ public abstract class DataInitializationBase : IDataInitializationPlugIn
     /// Creates the game client definition.
     /// </summary>
     protected abstract void CreateGameClientDefinition();
+
+    /// <summary>
+    /// Optional hook invoked after <see cref="IntroducedGameVersions.Apply"/> to customize content activation or caps.
+    /// </summary>
+    protected virtual void PostInitializeGameConfiguration()
+    {
+    }
+
+    /// <summary>
+    /// Optional hook invoked when registering default plug-in configurations for this version.
+    /// </summary>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="plugInConfiguration">The created plug-in configuration.</param>
+    /// <param name="referenceHandler">The JSON reference handler for custom configuration serialization.</param>
+    protected virtual void ConfigurePlugIn(Type plugInType, PlugInConfiguration plugInConfiguration, ReferenceHandler referenceHandler)
+    {
+        this.ConfigurePlugIn(plugInType, plugInConfiguration);
+    }
+
+    /// <summary>
+    /// Optional hook invoked when registering default plug-in configurations for this version.
+    /// </summary>
+    /// <param name="plugInType">The plug-in type.</param>
+    /// <param name="plugInConfiguration">The created plug-in configuration.</param>
+    protected virtual void ConfigurePlugIn(Type plugInType, PlugInConfiguration plugInConfiguration)
+    {
+    }
 
     private PlayerShopCurrenciesConfiguration CreatePlayerShopCurrenciesConfiguration()
     {

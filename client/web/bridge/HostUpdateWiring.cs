@@ -74,7 +74,7 @@ internal static class HostUpdateWiring
 
             if (live?.ClassicEnabled ?? options.ClassicEnabled)
             {
-                urls.Add(At(3));
+                urls.Add(At(HNMO.Interfaces.HnmoSeasonInstance.AdminPortOffsetFor(HNMO.Interfaces.HnmoSeasonInstance.Classic)));
             }
 
             return urls;

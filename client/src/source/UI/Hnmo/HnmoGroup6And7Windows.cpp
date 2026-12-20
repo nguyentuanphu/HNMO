@@ -334,9 +334,13 @@ void CHnmoVipWindow::Close()
 void CHnmoVipWindow::Toggle()
 {
     if (m_Open)
+    {
         Close();
+    }
     else
+    {
         Open();
+    }
 }
 
 void CHnmoVipWindow::ResetSession()

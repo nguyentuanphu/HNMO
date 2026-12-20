@@ -92,6 +92,11 @@ public static class GameMasterActions
             return new(false, "The item or one of its options is outside its configured definition.");
         }
 
+        if (!definition.IsActive)
+        {
+            return new(false, "This item is inactive in the current realm configuration and cannot be created.");
+        }
+
         if (player.Inventory is not { } inventory)
         {
             return new(false, "The character has no live inventory.");

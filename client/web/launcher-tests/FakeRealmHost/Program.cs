@@ -83,8 +83,41 @@ if (adminPort > 0)
     adminListener.Start();
 }
 
-File.WriteAllText(Path.Combine(stateDir, $"{season}.pid"), Environment.ProcessId.ToString());
-File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}"]);
+void WriteTextAtomic(string path, string content)
+{
+    var temp = $"{path}.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+    File.WriteAllText(temp, content);
+    File.Move(temp, path, overwrite: true);
+}
+
+void AppendLinesShared(string path, IEnumerable<string> lines)
+{
+    for (var attempt = 0; attempt < 20; attempt++)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            using var writer = new StreamWriter(stream, Encoding.UTF8);
+            foreach (var line in lines)
+            {
+                writer.WriteLine(line);
+            }
+
+            return;
+        }
+        catch (IOException) when (attempt < 19)
+        {
+            Thread.Sleep(15);
+        }
+    }
+}
+
+WriteTextAtomic(Path.Combine(stateDir, $"{season}.pid"), Environment.ProcessId.ToString());
+AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"),
+[
+    $"STARTED:{Environment.ProcessId}:{connectPort}:{adminPort}",
+    $"PROGRAM_COUNT:{Environment.ProcessId}:{Environment.GetEnvironmentVariable("HNMO_DB_PROGRAM_COUNT") ?? "unset"}",
+]);
 
 using var shutdownCts = new CancellationTokenSource();
 var exitCode = 0;
@@ -165,7 +198,7 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
 
                             if (HasDirective("fail-save-exit"))
                             {
-                                File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_FAILED:{Environment.ProcessId}"]);
+                                AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVE_FAILED:{Environment.ProcessId}"]);
                                 exitCode = 9;
                                 statusLine = "HTTP/1.1 500 Internal Server Error";
                                 body = "{\"ok\":false}";
@@ -173,8 +206,8 @@ var acceptAdminTask = adminListener is null ? Task.CompletedTask : Task.Run(asyn
                             }
                             else
                             {
-                                File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVED:{Environment.ProcessId}"]);
-                                File.WriteAllText(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
+                                AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"SAVED:{Environment.ProcessId}"]);
+                                WriteTextAtomic(Path.Combine(stateDir, $"{season}.last-saved-pid"), Environment.ProcessId.ToString());
                                 statusLine = "HTTP/1.1 200 OK";
                                 body = "{\"ok\":true}";
                                 shutdownCts.Cancel();
@@ -227,7 +260,7 @@ catch (OperationCanceledException)
 try { connectListener.Stop(); } catch { }
 try { adminListener?.Stop(); } catch { }
 await Task.WhenAll(acceptConnectTask, acceptAdminTask).ConfigureAwait(false);
-File.AppendAllLines(Path.Combine(stateDir, $"{season}.events.log"), [$"EXITED:{Environment.ProcessId}:{exitCode}"]);
+AppendLinesShared(Path.Combine(stateDir, $"{season}.events.log"), [$"EXITED:{Environment.ProcessId}:{exitCode}"]);
 return exitCode;
 
 static async Task<int> RunFakePostgresToolAsync(string tool, string[] cliArgs)

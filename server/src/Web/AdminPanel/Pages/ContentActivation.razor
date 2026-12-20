@@ -5,13 +5,13 @@
 @using HNMO.Web.AdminPanel.Operations
 @using HNMO.Web.AdminPanel.Properties
 
-<AdminPageTitle>@Resources.ContentActivation</AdminPageTitle>
-<Breadcrumb IsFirstFromRoot="true" Caption="@Resources.ContentActivation" />
+<AdminPageTitle>@this.PageTitleText</AdminPageTitle>
+<Breadcrumb IsFirstFromRoot="true" Caption="@this.PageTitleText" />
 
-<h1>@Resources.ContentActivation</h1>
+<h1>@this.PageTitleText</h1>
 <PageHelp Text="@HelpResources.PageHelpTextContentActivation" />
 
-<p class="text-muted">@Resources.ContentActivationDescription</p>
+<p class="text-muted">@this.PageDescriptionText</p>
 
 @if (this._isLoading && this._entries is null)
 {
