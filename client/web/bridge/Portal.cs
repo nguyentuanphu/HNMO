@@ -351,7 +351,7 @@ internal sealed class Portal(
                     HNMO.Interfaces.HnmoSeasonInstance.SeasonNine => seasonNineApiBaseUrl ?? options.SeasonNineApiBaseUrl?.Invoke(),
                     HNMO.Interfaces.HnmoSeasonInstance.Arena => arenaApiBaseUrl ?? options.ArenaApiBaseUrl?.Invoke(),
                     HNMO.Interfaces.HnmoSeasonInstance.Classic => classicApiBaseUrl ?? options.ClassicApiBaseUrl?.Invoke(),
-                    HNMO.Interfaces.HnmoSeasonInstance.SeasonSix => options.EffectiveApiBaseUrl,
+                    HNMO.Interfaces.HnmoSeasonInstance.SeasonSix => options.ResolveApiBaseUrl is null ? options.EffectiveApiBaseUrl : null,
                     _ => null,
                 };
             if (string.IsNullOrWhiteSpace(resolved))
@@ -1018,6 +1018,7 @@ internal sealed class Portal(
             }
         }
 
+        var requestReadiness = context.RequestServices.GetService<RealmReadiness>();
         foreach (var baseUrl in candidates)
         {
             try
@@ -1027,7 +1028,7 @@ internal sealed class Portal(
                 if (response.StatusCode == HttpStatusCode.OK && body.StartsWith('{'))
                 {
                     context.Response.Headers.CacheControl = "no-store";
-                    var merged = this.MergeLauncherInfoJson(body);
+                    var merged = this.MergeLauncherInfoJson(body, requestReadiness);
                     return Results.Content(merged ?? body, "application/json", statusCode: 200);
                 }
             }
@@ -1039,7 +1040,7 @@ internal sealed class Portal(
             }
         }
 
-        if (this.TryBuildFallbackLauncherInfoJson() is { } fallbackJson)
+        if (this.TryBuildFallbackLauncherInfoJson(requestReadiness) is { } fallbackJson)
         {
             context.Response.Headers.CacheControl = "no-store";
             return Results.Content(fallbackJson, "application/json", statusCode: 200);
@@ -1048,9 +1049,9 @@ internal sealed class Portal(
         return Results.Json(new { error = "server" }, statusCode: 502);
     }
 
-    private string? TryBuildFallbackLauncherInfoJson()
+    private string? TryBuildFallbackLauncherInfoJson(RealmReadiness? requestReadiness = null)
     {
-        var effectiveReadiness = this.WebReadiness ?? readiness;
+        var effectiveReadiness = this.WebReadiness ?? readiness ?? requestReadiness;
         if (effectiveReadiness is null || !effectiveReadiness.All().Any(r => IsRealmReadyOnline(r)))
         {
             return null;
@@ -1074,10 +1075,10 @@ internal sealed class Portal(
         cached["maintenanceNote"] = string.Empty;
         cached["playersOnline"] = 0;
         cached["webPlayUrl"] ??= "/account.html#play";
-        return this.MergeLauncherInfoObject(cached);
+        return this.MergeLauncherInfoObject(cached, requestReadiness);
     }
 
-    private string? MergeLauncherInfoJson(string upstreamText)
+    private string? MergeLauncherInfoJson(string upstreamText, RealmReadiness? requestReadiness = null)
     {
         try
         {
@@ -1095,7 +1096,7 @@ internal sealed class Portal(
                 }
             }
 
-            return this.MergeLauncherInfoObject(payload);
+            return this.MergeLauncherInfoObject(payload, requestReadiness);
         }
         catch (JsonException)
         {
@@ -1103,7 +1104,7 @@ internal sealed class Portal(
         }
     }
 
-    private string MergeLauncherInfoObject(JsonObject payload)
+    private string MergeLauncherInfoObject(JsonObject payload, RealmReadiness? requestReadiness = null)
     {
         var upstreamVersion = payload["version"] is JsonValue uv && uv.TryGetValue<string>(out var uvStr) ? uvStr : null;
         payload["version"] = this.ResolveLauncherVersion(upstreamVersion);
@@ -1125,7 +1126,7 @@ internal sealed class Portal(
             }
         }
 
-        var effectiveReadiness = this.WebReadiness ?? readiness;
+        var effectiveReadiness = this.WebReadiness ?? readiness ?? requestReadiness;
         var readinessStates = effectiveReadiness?.All().ToDictionary(r => r.Realm, StringComparer.OrdinalIgnoreCase);
         var merged = new JsonArray();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1769,6 +1770,13 @@ internal sealed class Portal(
                 }
 
                 baseUrlOverride = s6Url;
+                return true;
+            }
+
+            if (options.ResolveApiBaseUrl is not null)
+            {
+                errorResult = Results.NotFound(new { error = "season-not-connected", season = HnmoSeasonInstance.SeasonSix });
+                return false;
             }
 
             return true;
