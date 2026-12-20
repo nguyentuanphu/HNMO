@@ -80,7 +80,7 @@ public class PostgresBootstrapCaseConflictTests
         var pwFile = Path.Combine(this._pgTempDir, "pw.txt");
         File.WriteAllText(pwFile, TestPassword);
 
-        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C");
+        RunTool(bin, "initdb", "-D", dataDir, "-U", "postgres", "--pwfile", pwFile, "-A", "scram-sha-256", "-E", "UTF8", "--locale=C", "--no-sync");
         var socketOpt = OperatingSystem.IsWindows() ? string.Empty : $" -k {dataDir}";
         var startOpts = $"-p {this._pgPort} -c listen_addresses=127.0.0.1 -c max_connections=200 -c fsync=off -c synchronous_commit=off -c full_page_writes=off{socketOpt}";
         RunTool(bin, "pg_ctl", "start", "-D", dataDir, "-l", Path.Combine(this._pgTempDir, "pg.log"), "-o", startOpts, "-w", "-t", "60");
@@ -392,10 +392,12 @@ public class PostgresBootstrapCaseConflictTests
     private static void RunTool(string binDir, string toolName, params string[] args)
     {
         var exe = Path.Combine(binDir, OperatingSystem.IsWindows() ? $"{toolName}.exe" : toolName);
+        // pg_ctl spawns long-lived postgres child processes that inherit redirected pipes on Windows.
+        var redirect = !string.Equals(toolName, "pg_ctl", StringComparison.OrdinalIgnoreCase);
         var psi = new ProcessStartInfo(exe)
         {
-            RedirectStandardOutput = false,
-            RedirectStandardError = false,
+            RedirectStandardOutput = redirect,
+            RedirectStandardError = redirect,
             UseShellExecute = false,
             CreateNoWindow = true,
         };
@@ -405,7 +407,9 @@ public class PostgresBootstrapCaseConflictTests
         }
 
         using var proc = Process.Start(psi) ?? throw new InvalidOperationException($"Failed to start {exe}.");
-        if (!proc.WaitForExit(180_000))
+        var stdout = redirect ? proc.StandardOutput.ReadToEndAsync() : Task.FromResult(string.Empty);
+        var stderr = redirect ? proc.StandardError.ReadToEndAsync() : Task.FromResult(string.Empty);
+        if (!proc.WaitForExit(300_000))
         {
             try
             {
@@ -415,12 +419,12 @@ public class PostgresBootstrapCaseConflictTests
             {
             }
 
-            throw new TimeoutException($"{toolName} timed out after 180s.");
+            throw new TimeoutException($"{toolName} timed out after 300s.");
         }
 
         if (proc.ExitCode != 0)
         {
-            throw new InvalidOperationException($"{toolName} exited {proc.ExitCode}.");
+            throw new InvalidOperationException($"{toolName} exited {proc.ExitCode}: {stdout.Result}\n{stderr.Result}");
         }
     }
 

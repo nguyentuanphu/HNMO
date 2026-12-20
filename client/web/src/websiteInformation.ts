@@ -1,3 +1,5 @@
+import { appendRequestedSeason } from './launchSeason.js';
+
 const labels = {
   roadmap: ['Roadmap', 'Lộ trình'],
   about: ['About', 'Giới thiệu'],
@@ -55,7 +57,7 @@ new MutationObserver(render).observe(document.documentElement, { attributes: tru
 render();
 
 if (root) {
-  void fetch('/website/content', { cache: 'no-store' }).then(async response => {
+  void fetch(appendRequestedSeason('/website/content'), { cache: 'no-store' }).then(async response => {
     if (!response.ok) throw new Error('Content request failed');
     content = await response.json() as Content;
   }).catch(() => { unavailable = true; }).finally(render);

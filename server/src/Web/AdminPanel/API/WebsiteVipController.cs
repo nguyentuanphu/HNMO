@@ -280,7 +280,7 @@ public sealed class WebsiteVipController(
                 }
             }
 
-            return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status).ConfigureAwait(false);
+            return await this.ReplyAsync(configuration, wallet, owned, current, null, daily.Status, cashShopOn: cashShopOn).ConfigureAwait(false);
         }
         catch (AccountLoginCaseConflictException ex)
         {
@@ -379,9 +379,20 @@ public sealed class WebsiteVipController(
         }
     }
 
-    private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null)
+    private async Task<IActionResult> ReplyAsync(VipConfiguration configuration, VipWallet wallet, IPlayerContext context, Account account, Guid? operation, string? status = null, VipRuleResult? rule = null, bool? cashShopOn = null)
     {
-        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime), operation, status, rule, realm, this._resolveTimeZone).ConfigureAwait(false);
+        bool coinRewardsAllowed;
+        if (cashShopOn is { } known)
+        {
+            coinRewardsAllowed = known;
+        }
+        else
+        {
+            var cancel = this.HttpContext?.RequestAborted ?? CancellationToken.None;
+            (_, coinRewardsAllowed, _) = await PlugInSettings.ReadStoredAsync<HNMO.GameLogic.CashShop.CashShopSettings>(persistence, typeof(HNMO.GameLogic.CashShop.CashShopFeaturePlugIn), cancel).ConfigureAwait(false);
+        }
+
+        var json = await VipStateWriter.WriteAsync(configuration, this._state, wallet, context, account, VipWallet.TruncateToMicrosecond(this._clock.GetUtcNow().UtcDateTime), operation, status, rule, realm, coinRewardsAllowed, this._resolveTimeZone).ConfigureAwait(false);
         return this.Content(json, "application/json");
     }
 }

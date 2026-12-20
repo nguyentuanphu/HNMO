@@ -465,4 +465,53 @@ public sealed class HostOverviewServiceTests
     {
         public HttpClient CreateClient(string name) => new();
     }
+
+    /// <summary>On Classic solo, LoadAsync probes ConnectServerPort + 300 and AdminPort + 3 and reports no Season 6.3 problem.</summary>
+    [Test]
+    public async Task LoadAsync_ClassicSoloProbes44706And8098AndReportsNoSeasonSixProblemAsync()
+    {
+        using var dbListener = new TcpListener(IPAddress.Loopback, 0);
+        dbListener.Start();
+        var dbPort = ((IPEndPoint)dbListener.LocalEndpoint).Port;
+
+        var (s6Port, classicListener) = AllocateClosedBasePortWithOpenOffset(HnmoSeasonInstance.ClassicPortOffset);
+        using var _ = classicListener;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-overview-classic-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, HostSettingsStore.FileName);
+            var settings = new HostSettings
+            {
+                DatabaseHost = "127.0.0.1",
+                DatabasePort = dbPort,
+                ConnectServerPort = s6Port,
+                AdminPort = 18095,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = false,
+                ClassicEnabled = true,
+            };
+            var addresses = HostAddresses.From(settings, null);
+            Assert.That(addresses.AdminUrl, Is.EqualTo("http://127.0.0.1:18098/"));
+
+            var service = new HostOverviewService(new StubHostSettingsService(settingsPath, settings), new StubHttpClientFactory());
+            var overview = await service.LoadAsync([], null, CancellationToken.None);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(overview.DatabaseUp, Is.True);
+                Assert.That(overview.ConnectServerUp, Is.True);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("Season 6.3", StringComparison.OrdinalIgnoreCase)), Is.False);
+                Assert.That(overview.Problems.Any(p => p.TextEn.Contains("connect server", StringComparison.OrdinalIgnoreCase)), Is.False);
+            });
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                try { Directory.Delete(tempDir, recursive: true); } catch { }
+            }
+        }
+    }
 }

@@ -165,6 +165,11 @@ public static class CashShopCatalogCheck
             }
             else
             {
+                if (!product.ItemDefinition.IsActive)
+                {
+                    issues.Add(string.Format(Resources.CashShopIssueInactiveItem, product.PriceSequence));
+                }
+
                 if (!IsItemAllowedInVersion(product.ItemDefinition, maxItemVersion))
                 {
                     var itemName = product.ItemDefinition.Name.ToString() is { Length: > 0 } localized

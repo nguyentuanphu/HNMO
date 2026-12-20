@@ -5202,6 +5202,18 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="AccountCaseConflictAccountsLabel" xml:space="preserve">
     <value>Clashing accounts to review manually:</value>
   </data>
+  <data name="ClassicButton" xml:space="preserve">
+    <value>Classic 0.97d</value>
+  </data>
+  <data name="ClassicButtonHint" xml:space="preserve">
+    <value>Independent Classic 0.97d realm: 4 classic classes (DW, DK, Elf, MG), Blood Castle 1-6, and Devil Square 1-4.</value>
+  </data>
+  <data name="ClassicOff" xml:space="preserve">
+    <value>Off: enable &quot;Classic 0.97d&quot; in Seasons settings and restart HNMO.</value>
+  </data>
+  <data name="ClassicEnabledHint" xml:space="preserve">
+    <value>The launcher also starts the Classic 0.97d realm (its own database, connect server port +300, admin panel three ports up; accounts and coins are shared while characters and VIP remain per-realm). Restart HNMO after changing it.</value>
+  </data>
   <data name="PageHelpTextBugReports" xml:space="preserve">
     <value>The bug reports players send from the game (🐞). Confirm, mark fixed, not a bug or a duplicate, and answer: the player sees it in the game. A confirmed bug gives the reward you set in Plugins (HNMO bug reports). "Send to the HNMO developer" sends the report (no login, e-mail or IP) to the HNMO developer, with the name of this server's plan.</value>
   </data>
@@ -5904,14 +5916,20 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="GoogleNoticeAccountLink" xml:space="preserve">
     <value>Account security</value>
   </data>
-  <data name="ClassicButton" xml:space="preserve">
-    <value>Classic 0.97d</value>
+  <data name="CashShopIssueInactiveItem" xml:space="preserve">
+    <value>Price option {0}: the item is inactive in this realm.</value>
   </data>
-  <data name="ClassicButtonHint" xml:space="preserve">
-    <value>Classic 4-class progression (0.97d)</value>
+  <data name="ContentActivationClassicTitle" xml:space="preserve">
+    <value>Classic content</value>
   </data>
-  <data name="ClassicOff" xml:space="preserve">
-    <value>Classic 0.97d is turned off</value>
+  <data name="ContentActivationClassicDescription" xml:space="preserve">
+    <value>Unknown-version and post-0.97d entries start off in Classic 0.97d. Switch individual entries back on below.</value>
+  </data>
+  <data name="GiftCodesErrorInactiveItem" xml:space="preserve">
+    <value>Item {0}:{1} is inactive in this realm.</value>
+  </data>
+  <data name="OnboardingErrorInactiveItem" xml:space="preserve">
+    <value>Starter kit or reward item {0}:{1} is inactive in this realm.</value>
   </data>
   <data name="SeasonsBackgroundOnlyNote" xml:space="preserve">
     <value>When Season 6.3 is disabled, it stays in the background for the admin panel and shared services only with game ports closed.</value>

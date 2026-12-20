@@ -11,6 +11,7 @@ interface WindowMenuRow {
 
 interface WindowMenuModel extends RmlModel {
   text_px: number;
+  compact: boolean;
   rows: WindowMenuRow[];
   windowmenu_select: (index: number) => void;
 }
@@ -52,12 +53,24 @@ export class WindowMenu {
   constructor(private readonly options: WindowMenuOptions) {
     this.model = {
       text_px: nativeTextPx(),
+      compact: false,
       rows: MENU_LABELS.map((label, index) => ({ label, index })),
       windowmenu_select: (index) => this.select(index),
     };
     prepareDocument('window_menu').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('resize', this.onResize);
     window.addEventListener('keydown', this.onKeyDown);
+  }
+
+  private showGens = true;
+
+  setShowGens(show: boolean): void {
+    if (this.showGens === show) return;
+    this.showGens = show;
+    const labels = show ? MENU_LABELS : MENU_LABELS.slice(0, 5);
+    this.model.compact = !show;
+    this.model.rows = labels.map((label, index) => ({ label, index }));
+    this.doc?.update();
   }
 
   get isOpen(): boolean {
@@ -125,7 +138,7 @@ export class WindowMenu {
       case 2: this.options.onGuild(); break;
       case 3: this.options.onMove(); break;
       case 4: this.options.onMap(); break;
-      case 5: this.options.onGens(); break;
+      case 5: if (this.showGens) this.options.onGens(); break;
       default:
     }
   }
@@ -174,6 +187,17 @@ export class SysMenu {
     };
     prepareDocument('sys_menu').catch((error: unknown) => console.warn('Interface', error));
     window.addEventListener('resize', this.onResize);
+  }
+
+  private showGens = true;
+
+  setShowGens(show: boolean): void {
+    if (this.showGens === show) return;
+    this.showGens = show;
+    const labels = show ? MENU_LABELS : MENU_LABELS.slice(0, 5);
+    this.model.compact = !show;
+    this.model.rows = labels.map((label, index) => ({ label, index }));
+    this.doc?.update();
   }
 
   get isOpen(): boolean {

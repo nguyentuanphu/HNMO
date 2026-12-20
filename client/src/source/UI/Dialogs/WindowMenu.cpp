@@ -29,6 +29,20 @@ const wchar_t* const* const kMenuLabels[] = {
 };
 static_assert(std::size(kMenuLabels) == CWindowMenu::MENU_MAX_INDEX, "one label per menu row");
 
+std::vector<WindowMenuRowEntry> StandardMenuRows()
+{
+    const bool gensEnabled = GameLogic::SeasonNine::ClientState().GensEnabled();
+    std::vector<WindowMenuRowEntry> rows;
+    rows.reserve(CWindowMenu::MENU_MAX_INDEX);
+    for (int i = 0; i < CWindowMenu::MENU_MAX_INDEX; ++i)
+    {
+        if (i == CWindowMenu::MENU_GENS && !gensEnabled)
+            continue;
+        rows.push_back({StringUtils::WideToNarrow(*kMenuLabels[i]), i});
+    }
+    return rows;
+}
+
 // The Season 9 rows of this Realm, with their labels and entries.
 std::vector<WindowMenuRowEntry> SeasonNineRows()
 {
@@ -186,6 +200,8 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
             g_pNewUISystem->Toggle(mu::ui::window::INTERFACE_MINI_MAP);
         break;
     case MENU_GENS:
+        if (!GameLogic::SeasonNine::ClientState().GensEnabled())
+            break;
         if (g_pNewUIGensRanking->SetGensInfo())
         {
             g_pNewUISystem->Show(mu::ui::window::INTERFACE_GENSRANKING);
@@ -212,6 +228,7 @@ void mu::ui::window::CWindowMenu::RunMenuEntry(int entry)
 void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, WindowMenuRmlModel& model)
 {
     c.Bind("text_px", &model.textPx);
+    c.Bind("compact", &model.compact);
 
     auto row = c.RegisterStruct<WindowMenuRowEntry>();
     row.RegisterMember("label", &WindowMenuRowEntry::label);
@@ -227,9 +244,8 @@ void mu::ui::window::CWindowMenu::BindRmlModel(Rml::DataModelConstructor& c, Win
                                 m_PendingEntry = arguments[0].Get<int>(-1);
                         });
 
-    model.rows.clear();
-    for (int i = 0; i < MENU_MAX_INDEX; ++i)
-        model.rows.push_back({StringUtils::WideToNarrow(*kMenuLabels[i]), i});
+    model.rows = StandardMenuRows();
+    model.compact = model.rows.size() < CWindowMenu::MENU_MAX_INDEX;
 }
 
 void mu::ui::window::CWindowMenu::BuildRmlUi()
@@ -248,7 +264,11 @@ void mu::ui::window::CWindowMenu::SyncRmlModel()
     if (!IsVisible())
         return;
 
-    // The Realm (and so the Season 9 rows) is known only after the character enters the world.
+    // The Realm (and so Gens/Season 9 rows) is known only after the character enters the world.
+    const auto rows = StandardMenuRows();
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::rows, "rows", rows);
+    SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::compact, "compact",
+              rows.size() < CWindowMenu::MENU_MAX_INDEX);
     SyncField(m_RmlView.Binder(), &WindowMenuRmlModel::s9Rows, "s9_rows", SeasonNineRows());
     SyncTransform();
 }

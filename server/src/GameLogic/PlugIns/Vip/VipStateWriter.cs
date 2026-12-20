@@ -25,6 +25,7 @@ public static class VipStateWriter
     /// <param name="status">The action outcome, if any.</param>
     /// <param name="rule">The quote refusal, if any.</param>
     /// <param name="realm">Optional explicit realm identifier; defaults to <see cref="SharedCoinRealm.Current"/>.</param>
+    /// <param name="coinRewardsAllowed">Whether this realm currently permits daily VIP coin rewards (hidden when Cash Shop is off).</param>
     /// <param name="resolveTimeZone">Optional host timezone resolver; defaults to <see cref="HostSettings.CurrentTimeZone"/>.</param>
     /// <returns>Safe JSON with no credential, private audit, account identifier or internal grant identifiers.</returns>
     public static async ValueTask<string> WriteAsync(
@@ -38,6 +39,7 @@ public static class VipStateWriter
         string? status = null,
         VipRuleResult? rule = null,
         string? realm = null,
+        bool coinRewardsAllowed = true,
         Func<TimeZoneInfo>? resolveTimeZone = null)
     {
         var effectiveRealm = SharedCoinRealm.Resolve(realm);
@@ -93,7 +95,7 @@ public static class VipStateWriter
                         offerToken = VipOfferToken.Create(account.GetId(), level, offer, plan.PreviousUntilUtc, effectiveRealm),
                         level.ExperiencePercent,
                         level.ZenPercent,
-                        level.DailyCoins,
+                        dailyCoins = coinRewardsAllowed ? level.DailyCoins : 0,
                         dailyCoinType = level.DailyCoinType.ToString(),
                     });
                 }
@@ -120,7 +122,7 @@ public static class VipStateWriter
                 untilUtc = active.Intent.Membership.UntilUtc,
                 active.Intent.ExperiencePercent,
                 active.Intent.ZenPercent,
-                active.Intent.DailyCoins,
+                dailyCoins = coinRewardsAllowed ? active.Intent.DailyCoins : 0,
                 dailyCoinType = active.Intent.DailyCoinType.ToString(),
             },
             legacyLevel = legacy > 0 && pending is null && !VipWallet.HasUnconfirmed(context) ? (float?)legacy : null,
@@ -133,7 +135,7 @@ public static class VipStateWriter
                 offerToken = VipOfferToken.FromIntent(pending),
                 realm = SharedCoinRealm.Resolve(pending.Realm ?? effectiveRealm),
             },
-            daily = new { available = active?.Intent.DailyCoins > 0 && !claimed, claimed },
+            daily = new { available = coinRewardsAllowed && active?.Intent.DailyCoins > 0 && !claimed, claimed },
             status,
             rule = rule?.ToString(),
         };

@@ -29,7 +29,7 @@ internal sealed class InventoryProductDelivery : ICashShopProductDeliveryPlugIn
     /// <inheritdoc />
     public async ValueTask<CashShopUseResult> DeliverAsync(Player player, CashShopProduct product)
     {
-        if (player.Inventory is not { } inventory || product.ItemDefinition is not { } definition)
+        if (player.Inventory is not { } inventory || product.ItemDefinition is not { IsActive: true } definition)
         {
             return CashShopUseResult.CannotUse;
         }

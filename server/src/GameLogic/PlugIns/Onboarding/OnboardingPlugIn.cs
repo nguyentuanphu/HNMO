@@ -410,9 +410,9 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
         foreach (var entry in reward.Items.Where(i => i.Count > 0))
         {
             var definition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == entry.Group && d.Number == entry.Number);
-            if (definition is null)
+            if (definition is null || !definition.IsActive)
             {
-                player.Logger.LogWarning("Onboarding: the reward item {Group} {Number} doesn't exist; it's left out.", entry.Group, entry.Number);
+                player.Logger.LogWarning("Onboarding: the reward item {Group} {Number} is unavailable in this realm; it's left out.", entry.Group, entry.Number);
                 continue;
             }
 
@@ -488,7 +488,8 @@ public class OnboardingPlugIn : IPeriodicTaskPlugIn, IAttackableGotKilledPlugIn,
     /// </summary>
     private static async ValueTask ApplyBuffAsync(Player player, OnboardingOwedReward reward)
     {
-        var effectDefinition = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.BuffItemGroup && d.Number == reward.BuffItemNumber)?.ConsumeEffect;
+        var buffItem = player.GameContext.Configuration.Items.FirstOrDefault(d => d.Group == reward.BuffItemGroup && d.Number == reward.BuffItemNumber);
+        var effectDefinition = buffItem is { IsActive: true } ? buffItem.ConsumeEffect : null;
         if (effectDefinition is null || player.Attributes is not { } attributes)
         {
             player.Logger.LogWarning("Onboarding: the item {Group} {Number} has no effect; the buff is left out.", reward.BuffItemGroup, reward.BuffItemNumber);

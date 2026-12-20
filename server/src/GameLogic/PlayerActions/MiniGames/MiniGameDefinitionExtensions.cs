@@ -37,7 +37,10 @@ public static class MiniGameDefinitionExtensions
     /// <returns><c>true</c> if the mini game is available; otherwise, <c>false</c>.</returns>
     public static bool IsAvailable(this MiniGameDefinition definition)
     {
-        return definition.IsActive && definition.Entrance?.Map is { IsActive: true };
+        return definition.IsActive
+            && PlugIns.ClassicRules.IsMiniGameAllowed(definition.Type, definition.GameLevel)
+            && definition.Entrance?.Map is { IsActive: true } entranceMap
+            && PlugIns.ClassicRules.IsMapAllowed(entranceMap.Number, entranceMap.Discriminator);
     }
 
     /// <summary>

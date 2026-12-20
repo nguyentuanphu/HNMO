@@ -17,6 +17,10 @@
 <PageHelp Text="@HelpResources.PageHelpTextCashShopCatalog" />
 <CashShopSwitch Switched="this.OnCashShopSwitchedAsync" />
 
+@if (this.IsClassicMode)
+{
+    <div class="alert alert-secondary" id="cash-shop-classic-notice" role="status">@L("Classic 0.97d turns the Cash Shop off by default so W Coin buys VIP only. Enable it above only for a custom catalog; only active Classic 0.97d items are eligible.", "Cổ điển 0.97d tắt Cash Shop mặc định để W Coin chỉ mua VIP. Chỉ bật công tắc phía trên nếu bạn muốn mở danh mục tùy chỉnh; chỉ vật phẩm Classic 0.97d đang bật mới hợp lệ.")</div>
+}
 
 <div class="alert alert-info">@Resources.CashShopCatalogDescription</div>
 
@@ -122,6 +126,10 @@ else if (this._selectedPackage is not { } package)
                 </TemplateColumn>
             </QuickGrid>
             </div>
+            @if (this.FilteredPackages?.Any() != true)
+            {
+                <p class="text-muted mt-2" id="cash-shop-empty">@L("No Cash Shop packages match the current filter.", "Không có gói Cash Shop nào khớp bộ lọc hiện tại.")</p>
+            }
             <LocalizedPaginator State="@this._pagination" />
 
             <div class="mt-3">

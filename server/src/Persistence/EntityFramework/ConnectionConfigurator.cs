@@ -153,25 +153,35 @@ public static class ConnectionConfigurator
     /// database: a pool of its own (<see cref="ConfigFileDatabaseConnectionStringProvider"/>).</param>
     /// <returns>The pool size.</returns>
     public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram)
+        => ShippedPoolSizeFor(contextType, secondaryProgram, DatabaseConnectionLimits.ActiveProgramCount);
+
+    /// <summary>
+    /// Gets the pool size of the specified context type for <paramref name="programCount"/> enabled server programs.
+    /// </summary>
+    /// <param name="contextType">The type of the context.</param>
+    /// <param name="secondaryProgram">Whether this is a secondary program (Season 9, Arena, or Classic 0.97d).</param>
+    /// <param name="programCount">Enabled server program count (1..4).</param>
+    /// <returns>The pool size.</returns>
+    public static int ShippedPoolSizeFor(Type contextType, bool secondaryProgram, int programCount)
     {
         if (contextType.IsAssignableTo(typeof(AccountContext)) || contextType.IsAssignableTo(typeof(TradeContext)))
         {
-            return DatabaseConnectionLimits.AccountPoolSize;
+            return DatabaseConnectionLimits.AccountPoolSizeFor(programCount);
         }
 
         if (contextType.IsAssignableTo(typeof(ConfigurationContext))
             || contextType.IsAssignableTo(typeof(FriendContext))
             || contextType.IsAssignableTo(typeof(GuildContext)))
         {
-            return DatabaseConnectionLimits.SmallPoolSize;
+            return DatabaseConnectionLimits.SmallPoolSizeFor(programCount);
         }
 
         if (secondaryProgram && contextType.Name == "AdminPanelContext")
         {
-            return DatabaseConnectionLimits.AdminCrossDatabasePoolSize;
+            return DatabaseConnectionLimits.AdminCrossDatabasePoolSizeFor(programCount);
         }
 
-        return DatabaseConnectionLimits.MainPoolSize;
+        return DatabaseConnectionLimits.MainPoolSizeFor(programCount);
     }
 
     /// <summary>
@@ -199,7 +209,8 @@ public static class ConnectionConfigurator
         builder.Database = HnmoSeasonInstance.SharedDatabaseName(builder.Database ?? string.Empty);
         if (!hostSetsPoolSize)
         {
-            builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSize);
+            builder.MaxPoolSize = DatabaseConnectionLimits.PoolSize(
+                DatabaseConnectionLimits.SharedDatabasePoolSizeFor(DatabaseConnectionLimits.ActiveProgramCount));
         }
 
         return WithLockTimeout(builder.ToString());
@@ -275,6 +286,38 @@ public static class ConnectionConfigurator
             logger.LogWarning(ex, "PostgreSQL's max_connections couldn't be read ({Reason}); the connection pools are sized for {MaxConnections}.", ex.Message, DatabaseConnectionLimits.ServerMaxConnections);
             return null;
         }
+    }
+
+    /// <summary>
+    /// Logs the chosen PostgreSQL connection pool profile and per-role pool sizes for the current server startup.
+    /// </summary>
+    /// <param name="logger">The destination logger.</param>
+    /// <param name="secondaryProgramOverride">Optional override specifying whether this process acts as a secondary realm.</param>
+    public static void LogPoolConfiguration(ILogger logger, bool? secondaryProgramOverride = null)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        var programCount = DatabaseConnectionLimits.ActiveProgramCount;
+        var serverConnections = DatabaseConnectionLimits.ServerConnections;
+        var isSecondary = secondaryProgramOverride ?? HnmoSeasonInstance.IsSecondary;
+        var isCompact = DatabaseConnectionLimits.IsCompactForProgramCount(programCount);
+        var mainPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.MainPoolSizeFor(programCount));
+        var accountPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.AccountPoolSizeFor(programCount));
+        var smallPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SmallPoolSizeFor(programCount));
+        var sharedPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.SharedDatabasePoolSizeFor(programCount));
+        var adminCrossPool = DatabaseConnectionLimits.PoolSize(DatabaseConnectionLimits.AdminCrossDatabasePoolSizeFor(programCount));
+
+        logger.LogInformation(
+            "PostgreSQL connection pools ({Season}, {Role}): profile={Profile} runningPrograms={ProgramCount} serverMaxConnections={MaxConnections} sizes=[Main={MainPool}, Account={AccountPool}, Small={SmallPool}, Shared={SharedPool}, AdminCross={AdminCrossPool}].",
+            HnmoSeasonInstance.Current,
+            isSecondary ? "secondary" : "primary",
+            isCompact ? "compact" : "standard",
+            programCount,
+            serverConnections,
+            mainPool,
+            accountPool,
+            smallPool,
+            sharedPool,
+            adminCrossPool);
     }
 
     /// <summary>The default wait for a row lock of every connection, in ms (0: none).</summary>

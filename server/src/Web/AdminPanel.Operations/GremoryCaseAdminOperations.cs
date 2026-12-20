@@ -161,6 +161,11 @@ public sealed class GremoryCaseAdminOperations(IPersistenceContextProvider persi
                 throw new AdminOperationException("The item or its options are not valid for this server.", AdminOperationErrorKind.InvalidInput);
             }
 
+            if (!definition.IsActive)
+            {
+                throw new AdminOperationException("This item is inactive in the current realm and cannot be granted.", AdminOperationErrorKind.InvalidInput);
+            }
+
             Guid accountId;
             Guid? characterId = null;
             using (var context = persistence.CreateNewPlayerContext(game))

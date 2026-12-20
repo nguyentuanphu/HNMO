@@ -19,8 +19,8 @@ enum class RealmKey
 {
     SeasonSix,
     SeasonNine,
-    Arena,
     Classic,
+    Arena,
 };
 
 enum class RealmState
@@ -69,8 +69,8 @@ struct SeasonsDiscoveryResult
     std::string errorPath;
     RealmObservation s6;
     RealmObservation s9;
-    RealmObservation arena;
     RealmObservation classic;
+    RealmObservation arena;
 
     const RealmObservation& For(RealmKey key) const;
 };
@@ -165,7 +165,7 @@ bool IsRealmSupportedOnDesktop(RealmKey realm);
 /// can't enter. Empty without a valid discovery.
 std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery);
 
-/// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine` when active).
+/// Returns the preferred active desktop realm (`SeasonSix` when active, otherwise `SeasonNine`, otherwise `Classic`).
 std::optional<RealmKey> PreferredDesktopRealm(const SeasonsDiscoveryResult& discovery);
 
 /// The realm whose connect server listens on `connectPort` in a valid discovery (an active realm only), such as

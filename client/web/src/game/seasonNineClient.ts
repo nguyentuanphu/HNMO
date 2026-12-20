@@ -8,10 +8,55 @@ import { setSeasonNineMinimapMarkers } from './miniMapData.js';
 
 const SUBCODE_STATE = 0x59;
 
-/** The settings the server sends. */
+/** The settings the server sends (v1: S9 minimap; v2: realm-wide Classic/S6/S9 feature flags). */
 export interface SeasonNineClientState {
   v: number;
   minimap: boolean;
+}
+
+export interface RealmFeatureFlags {
+  season: string;
+  isClassic: boolean;
+  minimap: boolean;
+  cashShop: boolean;
+  muHelper: boolean;
+  masterLevel: boolean;
+  sdShield: boolean;
+  gens: boolean;
+  sockets: boolean;
+}
+
+const listeners = new Set<() => void>();
+
+function defaultRealmFeatures(season = currentSeason()): RealmFeatureFlags {
+  const isClassic = season === 'classic';
+  return {
+    season,
+    isClassic,
+    minimap: true,
+    cashShop: !isClassic,
+    muHelper: !isClassic,
+    masterLevel: !isClassic,
+    sdShield: !isClassic,
+    gens: !isClassic,
+    sockets: !isClassic,
+  };
+}
+
+let activeRealmFeatures: RealmFeatureFlags = defaultRealmFeatures();
+
+export function realmFeatures(): Readonly<RealmFeatureFlags> {
+  return activeRealmFeatures;
+}
+
+export function onRealmFeaturesChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function resetRealmFeatures(season = currentSeason()): void {
+  activeRealmFeatures = defaultRealmFeatures(season);
+  for (const listener of [...listeners]) listener();
 }
 
 /** Parses the state packet; anything else gives null. */
@@ -27,15 +72,46 @@ export function parseSeasonNineClientState(bytes: Uint8Array): SeasonNineClientS
   }
 }
 
+/** Parses v1 or v2 realm feature flags from F5 59. */
+export function parseRealmFeatureState(bytes: Uint8Array): RealmFeatureFlags | null {
+  if (bytes.length < 5 || bytes[0] !== 0xC2 || bytes[3] !== 0xF5 || bytes[4] !== SUBCODE_STATE) return null;
+  const parsed = read('ServerToClient', 'HnmoSeasonNineClientState', bytes);
+  const json = typeof parsed.Json === 'string' ? parsed.Json : '';
+  try {
+    const value = JSON.parse(json) as Partial<RealmFeatureFlags>;
+    const season = typeof value.season === 'string' ? value.season : currentSeason();
+    const isClassic = typeof value.isClassic === 'boolean' ? value.isClassic : season === 'classic';
+    return {
+      season,
+      isClassic,
+      minimap: value.minimap !== false,
+      cashShop: typeof value.cashShop === 'boolean' ? value.cashShop : !isClassic,
+      muHelper: typeof value.muHelper === 'boolean' ? value.muHelper : !isClassic,
+      masterLevel: typeof value.masterLevel === 'boolean' ? value.masterLevel : !isClassic,
+      sdShield: typeof value.sdShield === 'boolean' ? value.sdShield : !isClassic,
+      gens: typeof value.gens === 'boolean' ? value.gens : !isClassic,
+      sockets: typeof value.sockets === 'boolean' ? value.sockets : !isClassic,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Applies a state packet; returns whether it was one. */
 export function handleSeasonNineClientState(bytes: Uint8Array): boolean {
   const state = parseSeasonNineClientState(bytes);
   if (!state) return false;
   setSeasonNineMinimapMarkers(state.minimap);
+  const features = parseRealmFeatureState(bytes);
+  if (features) {
+    activeRealmFeatures = features;
+    for (const listener of [...listeners]) listener();
+  }
   return true;
 }
 
-/** Asks the server for its Season 9 client settings, in a Season 9 realm only. */
+/** Asks the server for its realm/season client settings (S9 & Classic 0.97d). */
 export function requestSeasonNineClientState(send: (name: string, fields: PacketValues) => void): void {
-  if (currentSeason() === 's9') send('HnmoSeasonNineClientRequest', {});
+  const season = currentSeason();
+  if (season === 's9' || season === 'classic') send('HnmoSeasonNineClientRequest', {});
 }

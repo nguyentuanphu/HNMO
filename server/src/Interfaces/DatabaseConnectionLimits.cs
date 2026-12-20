@@ -12,7 +12,7 @@ using System.Linq;
 
 /// <summary>
 /// How many database connections the HNMO folder's PostgreSQL allows and how many each server program may open.
-/// One PostgreSQL serves up to three programs (Season 6.3, Season 9 and the Arena). Each program keeps one Npgsql pool
+/// One PostgreSQL serves up to four programs (Season 6.3, Season 9, the Arena, and Classic 0.97d). Each program keeps one Npgsql pool
 /// per connection string, and Npgsql's default pool is 100 connections, so about 100 database operations at once could
 /// make PostgreSQL (100 connections by default) refuse the next one with <c>53300 too many clients</c>. The launcher
 /// starts PostgreSQL with <see cref="ServerMaxConnections"/>, and every connection string gets a pool size of its own,
@@ -27,8 +27,8 @@ public static class DatabaseConnectionLimits
     public const int DefaultServerMaxConnections = 100;
 
     /// <summary>
-    /// The <c>max_prepared_transactions</c> the launcher starts the folder's PostgreSQL with, so Season 9 and Arena
-    /// can coordinate shared-coin updates with the Season 6.3 database via two-phase commit (<c>PREPARE TRANSACTION</c>).
+    /// The <c>max_prepared_transactions</c> the launcher starts the folder's PostgreSQL with, so Season 9, Arena, and
+    /// Classic 0.97d can coordinate shared-coin updates with the Season 6.3 database via two-phase commit (<c>PREPARE TRANSACTION</c>).
     /// </summary>
     public const int ServerMaxPreparedTransactions = 64;
 
@@ -38,32 +38,57 @@ public static class DatabaseConnectionLimits
     /// </summary>
     public const string MaxConnectionsVariableName = "HNMO_DB_MAX_CONNECTIONS";
 
+    /// <summary>
+    /// The environment variable through which the launcher passes the number of enabled server programs (1..4);
+    /// hosts running 1-3 programs keep standard pools (30/20/5/10/5), compacting to 20/12/4/7/4 only when 4 run.
+    /// </summary>
+    public const string ProgramCountVariableName = "HNMO_DB_PROGRAM_COUNT";
+
+    /// <summary>Standard pool size for the main database owner's role when 3 or fewer programs run.</summary>
+    public const int StandardMainPoolSize = 30;
+
+    /// <summary>Standard pool size for the account/trade roles when 3 or fewer programs run.</summary>
+    public const int StandardAccountPoolSize = 20;
+
+    /// <summary>Standard pool size for config/friend/guild roles when 3 or fewer programs run.</summary>
+    public const int StandardSmallPoolSize = 5;
+
+    /// <summary>Standard pool size for the shared database when 3 or fewer programs run.</summary>
+    public const int StandardSharedDatabasePoolSize = 10;
+
+    /// <summary>Standard cross-database admin panel pool size when 3 or fewer programs run.</summary>
+    public const int StandardAdminCrossDatabasePoolSize = 5;
+
+    /// <summary>The default program count assumed when <see cref="ProgramCountVariableName"/> is not set.</summary>
+    public const int DefaultProgramCount = 3;
+
     /// <summary>The connections PostgreSQL keeps for superusers (its default <c>superuser_reserved_connections</c>).</summary>
     public const int ReservedConnections = 3;
 
-    /// <summary>The most server programs which use one PostgreSQL of an HNMO folder: Season 6.3, Season 9 and the Arena.</summary>
-    public const int ProgramsPerServer = 3;
+    /// <summary>The most server programs which use one PostgreSQL of an HNMO folder: Season 6.3, Season 9, the Arena, and Classic 0.97d.</summary>
+    public const int ProgramsPerServer = 4;
 
     /// <summary>
     /// The pool of the database owner's role: the game data, the admin panel, the stores which use SQL directly
     /// (item trace, gifts, GM log, player feature state, item serials) and the first start's database setup.
     /// </summary>
-    public const int MainPoolSize = 30;
+    public const int MainPoolSize = 20;
 
     /// <summary>The pool of the account role: loading and saving accounts and characters, and trades.</summary>
-    public const int AccountPoolSize = 20;
+    public const int AccountPoolSize = 12;
 
     /// <summary>The pools of the configuration, friend and guild roles (few, short reads and writes).</summary>
-    public const int SmallPoolSize = 5;
+    public const int SmallPoolSize = 4;
 
     /// <summary>The pool of the shared database (login tickets, Arena points, shared accounts and coins).</summary>
-    public const int SharedDatabasePoolSize = 10;
+    public const int SharedDatabasePoolSize = 7;
 
     /// <summary>
-    /// The pool of the admin panel's users in the Season 6.3 database, used by the Season 9 and Arena programs: their
-    /// own game data is in another database, so this is a pool of its own (one set of administrators for all seasons).
+    /// The pool of the admin panel's users in the Season 6.3 database, used by secondary programs (Season 9, Arena,
+    /// Classic 0.97d): their own game data is in another database, so this is a pool of its own (one set of administrators
+    /// for all seasons).
     /// </summary>
-    public const int AdminCrossDatabasePoolSize = 5;
+    public const int AdminCrossDatabasePoolSize = 4;
 
     /// <summary>
     /// How long, in seconds, an operation waits for a free connection of its pool (Npgsql's <c>Timeout</c>, which is
@@ -158,6 +183,36 @@ public static class DatabaseConnectionLimits
     /// <returns><c>true</c>, if it is a usable number.</returns>
     public static bool TryParseServerConnections(string? value, out int maxConnections)
         => int.TryParse(value?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out maxConnections) && maxConnections > ReservedConnections;
+
+    /// <summary>Gets the active enabled program count from <see cref="ProgramCountVariableName"/> (defaults to 3).</summary>
+    public static int ActiveProgramCount =>
+        int.TryParse(Environment.GetEnvironmentVariable(ProgramCountVariableName)?.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var count)
+        && count > 0
+            ? count
+            : DefaultProgramCount;
+
+    /// <summary>Gets whether the host should use compact 4-program pools (<see cref="ActiveProgramCount"/> &gt;= <see cref="ProgramsPerServer"/>).</summary>
+    public static bool IsCompactPoolProfile => IsCompactForProgramCount(ActiveProgramCount);
+
+    /// <summary>Returns whether <paramref name="programCount"/> running server programs use the compact 4-program pool profile.</summary>
+    /// <param name="programCount">The running server program count.</param>
+    /// <returns><c>true</c> when 4 or more programs run concurrently; otherwise <c>false</c>.</returns>
+    public static bool IsCompactForProgramCount(int programCount) => programCount >= ProgramsPerServer;
+
+    /// <summary>Main pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int MainPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? MainPoolSize : StandardMainPoolSize;
+
+    /// <summary>Account pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int AccountPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? AccountPoolSize : StandardAccountPoolSize;
+
+    /// <summary>Small pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int SmallPoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? SmallPoolSize : StandardSmallPoolSize;
+
+    /// <summary>Shared database pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int SharedDatabasePoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? SharedDatabasePoolSize : StandardSharedDatabasePoolSize;
+
+    /// <summary>Cross-database admin pool size for <paramref name="programCount"/> active server programs.</summary>
+    public static int AdminCrossDatabasePoolSizeFor(int programCount) => programCount >= ProgramsPerServer ? AdminCrossDatabasePoolSize : StandardAdminCrossDatabasePoolSize;
 
     /// <summary>
     /// The pool size for a PostgreSQL with the specified <c>max_connections</c>: the shipped size at

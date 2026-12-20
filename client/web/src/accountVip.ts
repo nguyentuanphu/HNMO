@@ -11,6 +11,7 @@ export interface VipRealmOption {
 interface Options {
   language(): 'en' | 'vi';
   accountKey(): string;
+  realm?(): string | null | undefined;
   request<T>(path: string, body?: Readonly<Record<string, unknown>>): Promise<T>;
   changed(): void;
   error(error: unknown): void;
@@ -73,8 +74,12 @@ export class AccountVip {
     }).format(date);
   }
 
+  private storageRealmKey(): string {
+    return (this.options.selectedRealm?.() ?? this.options.realm?.() ?? this.state?.realm ?? 's6').trim().toLowerCase() || 's6';
+  }
+
   private realmId(): string {
-    return this.options.selectedRealm?.() ?? 's6';
+    return this.storageRealmKey();
   }
 
   private endpoint(action: 'state' | 'purchase' | 'daily'): string {
@@ -104,11 +109,13 @@ export class AccountVip {
   private savedOperation(): VipOperation | null {
     try {
       const account = this.options.accountKey().trim().toUpperCase();
+      if (!account) return null;
       const raw: unknown = JSON.parse(sessionStorage.getItem(this.operationKey(account)) ?? 'null');
       if (!raw || typeof raw !== 'object' || !('operationId' in raw) || !('levelId' in raw) || !('days' in raw) || !('offerToken' in raw)) return null;
       if (typeof raw.operationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(raw.operationId) || typeof raw.levelId !== 'number' || !Number.isSafeInteger(raw.levelId)
         || typeof raw.days !== 'number' || !Number.isSafeInteger(raw.days) || typeof raw.offerToken !== 'string' || !/^[a-f0-9]{64}$/i.test(raw.offerToken)) return null;
       const opRealm = 'realm' in raw && typeof raw.realm === 'string' && raw.realm.trim() ? raw.realm.trim() : undefined;
+      if (opRealm && opRealm.toLowerCase() !== this.storageRealmKey()) return null;
       return opRealm
         ? { operationId: raw.operationId, levelId: raw.levelId, days: raw.days, offerToken: raw.offerToken, realm: opRealm }
         : { operationId: raw.operationId, levelId: raw.levelId, days: raw.days, offerToken: raw.offerToken };
