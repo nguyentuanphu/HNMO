@@ -967,6 +967,10 @@ public class HostUpdateI301Al2Tests
                 DatabasePort = 55432,
                 HostSetupToken = "tok-an6",
                 StandaloneSharedHostMode = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = true,
+                ArenaEnabled = true,
+                ClassicEnabled = true,
             };
             var launcher = new GameLauncher(options, tempDir, new NoopHostApplicationLifetime(), NullLogger<GameLauncher>.Instance);
 
@@ -985,6 +989,9 @@ public class HostUpdateI301Al2Tests
             var launchPlan = launcher.BuildLaunchProcessPlan(allFour);
             var updateTopology = UpdateApplier.ResolveHostPortTopology(allFour);
             var adminUrls = HostUpdateWiring.ResolveAdminUrls(options, allFour);
+            var snapshotSeasons = launcher.SecondaryStatusSnapshots()
+                .Select(s => (string)s.GetType().GetProperty("season")!.GetValue(s)!)
+                .ToArray();
 
             Assert.Multiple(() =>
             {
@@ -992,11 +999,19 @@ public class HostUpdateI301Al2Tests
                 Assert.That(launchPlan.SharedHostAdminUrl, Is.EqualTo($"http://127.0.0.1:{updateTopology.PrimaryAdminPort}"));
                 Assert.That(launchPlan.SharedHostConnectPort, Is.EqualTo(updateTopology.PrimaryConnectServerPort));
                 Assert.That(launchPlan.Realms.Select(r => r.Season), Is.EqualTo(updateTopology.Realms.Select(r => r.Season)));
+                Assert.That(snapshotSeasons, Is.EqualTo(updateTopology.Realms.Select(r => r.Season)));
                 Assert.That(
                     launchPlan.Realms.Select(r => r.AdminUrl),
                     Is.EqualTo(updateTopology.Realms.Select(r => $"http://127.0.0.1:{r.AdminPort}")));
                 Assert.That(adminUrls[0], Is.EqualTo(launchPlan.SharedHostAdminUrl));
                 Assert.That(adminUrls.Skip(1), Is.EqualTo(launchPlan.Realms.Select(r => r.AdminUrl)));
+                Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(allFour, "http://127.0.0.1:8095"), Is.EqualTo(adminUrls[1]));
+                Assert.That(AdminGateway.ResolveSeasonSixAdminUrl(new HostSettings { StandaloneSharedHostMode = false, SeasonSixEnabled = true }, "http://127.0.0.1:8095"), Is.Null);
+                Assert.That(GameLauncher.PrimaryDisplayName(standaloneSharedHost: true), Is.EqualTo("Shared Host"));
+                Assert.That(GameLauncher.ResolveRestartWaitConnectPort(standaloneSharedHost: true, 44406), Is.EqualTo(0));
+                Assert.That(GameLauncher.ShouldUsePrimaryStopWait(isS6: true, standaloneSharedHost: true), Is.False);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: true, HnmoSeasonInstance.SeasonSix), Is.True);
+                Assert.That(GameLauncher.ShouldCascadeStopArenaOnSecondaryExit(standaloneSharedHost: true, HnmoSeasonInstance.Classic), Is.True);
             });
         }
         finally

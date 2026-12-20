@@ -1742,6 +1742,10 @@ public sealed class SetupWizardService : ISetupWizardService
         where TConfig : class
     {
         var pluginId = pluginType.GUID;
+        var hostMode = this._services.GetService<AdminWriteSettings>()?.HostMode
+            ?? (HnmoHostModeParser.TryParse(Environment.GetEnvironmentVariable(HnmoHostModeParser.EnvironmentVariableName), out var envMode) ? envMode : HnmoHostMode.AllInOne);
+        SharedPlugInSettingsAccess.EnsureWriteAllowed(pluginId, hostMode);
+
         var holder = new PlugInConfiguration();
         holder.SetConfiguration(config, null);
         var json = holder.CustomConfiguration ?? "{}";
@@ -1772,6 +1776,19 @@ public sealed class SetupWizardService : ISetupWizardService
 
                 await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
                 await configurations.InvalidateAsync().ConfigureAwait(false);
+                try
+                {
+                    await SharedPlugInSettingsAccess.UpsertIfSharedAsync(pluginId, isActive, json, cancellationToken: cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    this._services.GetService<ILogger<SetupWizardService>>()?.LogCritical(
+                        ex,
+                        "RECONCILIATION REQUIRED — SetupWizardService committed local PlugInConfiguration for {PluginId} but failed upserting shared setting.",
+                        pluginId);
+                    throw;
+                }
+
                 return true;
             }
         }

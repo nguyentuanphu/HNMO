@@ -260,12 +260,23 @@ public class WebsiteMarketCoordinatedDebitTests
             using var checkCtx = persistence.CreateNewPlayerContext(gameConfig);
             var buyerAfter = await checkCtx.GetAccountByLoginNameAsync("buyeru").ConfigureAwait(false);
 
+            var pending = engine.ListPendingPurchases();
             Assert.Multiple(() =>
             {
                 Assert.That(doc.RootElement.GetProperty("result").GetString(), Is.EqualTo("PaymentPending"));
                 Assert.That(marketStore.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.False);
                 Assert.That(buyerAfter!.WCoinC, Is.EqualTo(1000));
+                Assert.That(pending, Has.Count.EqualTo(1));
+                Assert.That(pending[0].AttemptId, Is.Not.EqualTo(Guid.Empty));
+                Assert.That(pending[0].BuyerLogin, Is.EqualTo("buyeru"));
+                Assert.That(pending[0].Listing.Id, Is.EqualTo(listing.Id));
+                Assert.That(pending[0].Currency, Is.EqualTo(MarketCurrency.WCoinC));
+                Assert.That(pending[0].Price, Is.EqualTo(200));
             });
+
+            Assert.That(engine.ResolvePendingPurchase(pending[0].AttemptId, commitPurchase: false, "reconcile", DateTime.UtcNow), Is.True);
+            Assert.That(marketStore.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.True);
+            Assert.That(engine.ListPendingPurchases(), Is.Empty);
         }
         finally
         {

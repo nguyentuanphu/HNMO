@@ -4,6 +4,8 @@
 
 namespace HNMO.GameLogic.PlugIns.ItemMarket;
 
+using System.Threading;
+
 /// <summary>Outcome of creating a market listing.</summary>
 public enum MarketListResult
 {
@@ -274,6 +276,135 @@ public sealed class MarketEngine
     }
 
     /// <summary>
+    /// Persists a durable pending-purchase reservation before returning <c>PaymentPending</c> on an uncertain debit outcome,
+    /// so an operator or reconciliation job can either finalize delivery or restore the listing.
+    /// </summary>
+    /// <param name="attemptId">Unique debit attempt identifier.</param>
+    /// <param name="buyerLogin">Buyer account login name.</param>
+    /// <param name="claim">Claimed listing snapshot and fee breakdown.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <returns>The persisted <see cref="MarketPendingPurchase"/> record.</returns>
+    public MarketPendingPurchase RecordPendingPurchase(Guid attemptId, string buyerLogin, MarketBuyClaim claim, DateTime utcNow)
+    {
+        var listing = claim.Listing ?? throw new ArgumentException("Claim must contain a listing.", nameof(claim));
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return this.Store.Mutate(data =>
+        {
+            var existing = data.PendingPurchases.FirstOrDefault(p => p.AttemptId == attemptId || p.Listing.Id == listing.Id);
+            if (existing is not null)
+            {
+                return (false, existing);
+            }
+
+            var record = new MarketPendingPurchase
+            {
+                AttemptId = attemptId,
+                BuyerLogin = buyerLogin,
+                Listing = listing,
+                Currency = listing.Currency,
+                Price = listing.Price,
+                FeeAmount = claim.FeeAmount,
+                NetAmount = claim.NetAmount,
+                CreatedAtUtc = now,
+            };
+            data.PendingPurchases.Add(record);
+            return (true, record);
+        });
+    }
+
+    /// <summary>Returns a snapshot of all pending purchases awaiting reconciliation.</summary>
+    /// <returns>List of pending purchases.</returns>
+    public IReadOnlyList<MarketPendingPurchase> ListPendingPurchases()
+        => this.Store.Read(data => (IReadOnlyList<MarketPendingPurchase>)data.PendingPurchases.ToList());
+
+    /// <summary>
+    /// Atomically resolves a durable pending purchase by either finalizing delivery/audit
+    /// (<paramref name="commitPurchase"/> = <see langword="true"/>) or restoring the listing to active sale
+    /// (<paramref name="commitPurchase"/> = <see langword="false"/>).
+    /// </summary>
+    /// <param name="attemptId">Debit attempt identifier recorded by <see cref="RecordPendingPurchase"/>.</param>
+    /// <param name="commitPurchase"><see langword="true"/> to finalize purchase delivery; <see langword="false"/> to restore the listing.</param>
+    /// <param name="source">Audit origin label (e.g. <c>reconcile</c>).</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="enqueueItemDelivery">Whether to queue item delivery when finalizing.</param>
+    /// <param name="enqueueZenPayout">Whether to queue Zen payout when finalizing.</param>
+    /// <returns><see langword="true"/> if a matching pending record was found and resolved; otherwise <see langword="false"/>.</returns>
+    public bool ResolvePendingPurchase(
+        Guid attemptId,
+        bool commitPurchase,
+        string source,
+        DateTime utcNow,
+        bool enqueueItemDelivery = true,
+        bool enqueueZenPayout = false)
+    {
+        var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
+        return this.Store.Mutate(data =>
+        {
+            var pending = data.PendingPurchases.FirstOrDefault(p => p.AttemptId == attemptId);
+            if (pending is null)
+            {
+                return (false, false);
+            }
+
+            data.PendingPurchases.Remove(pending);
+            if (commitPurchase)
+            {
+                this.ApplyFinalizePurchase(
+                    data,
+                    pending.BuyerLogin,
+                    new MarketBuyClaim(MarketClaimResult.Claimed, pending.Listing, pending.FeeAmount, pending.NetAmount),
+                    source,
+                    now,
+                    enqueueItemDelivery,
+                    enqueueZenPayout);
+            }
+            else if (data.Listings.All(l => l.Id != pending.Listing.Id))
+            {
+                data.Listings.Add(pending.Listing);
+            }
+
+            return (true, true);
+        });
+    }
+
+    /// <summary>
+    /// Reconciles a pending purchase using an external commit probe. Leaves the pending record intact when the
+    /// probe returns <see langword="null"/> (still uncertain).
+    /// </summary>
+    /// <param name="attemptId">Debit attempt identifier.</param>
+    /// <param name="probeCommittedAsync">Returns <see langword="true"/> if payment committed, <see langword="false"/> if aborted, or <see langword="null"/> if still uncertain.</param>
+    /// <param name="source">Audit origin label.</param>
+    /// <param name="utcNow">Current UTC timestamp.</param>
+    /// <param name="enqueueItemDelivery">Whether to queue item delivery when finalizing.</param>
+    /// <param name="enqueueZenPayout">Whether to queue Zen payout when finalizing.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> when resolved (finalized or restored); <see langword="false"/> when missing or still uncertain.</returns>
+    public async Task<bool> ReconcilePendingPurchaseAsync(
+        Guid attemptId,
+        Func<MarketPendingPurchase, CancellationToken, Task<bool?>> probeCommittedAsync,
+        string source,
+        DateTime utcNow,
+        bool enqueueItemDelivery = true,
+        bool enqueueZenPayout = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(probeCommittedAsync);
+        var pending = this.Store.Read(data => data.PendingPurchases.FirstOrDefault(p => p.AttemptId == attemptId));
+        if (pending is null)
+        {
+            return false;
+        }
+
+        var outcome = await probeCommittedAsync(pending, cancellationToken).ConfigureAwait(false);
+        if (outcome is not { } committed)
+        {
+            return false;
+        }
+
+        return this.ResolvePendingPurchase(attemptId, committed, source, utcNow, enqueueItemDelivery, enqueueZenPayout);
+    }
+
+    /// <summary>
     /// Takes back a listing whose item never left the seller's bag (the listing step failed after the listing was
     /// stored). Nothing is delivered: the item is still where it was.
     /// </summary>
@@ -318,55 +449,67 @@ public sealed class MarketEngine
         bool enqueueItemDelivery,
         bool enqueueZenPayout)
     {
-        var listing = claim.Listing!;
         var now = DateTime.SpecifyKind(utcNow, DateTimeKind.Utc);
         this.Store.Mutate(data =>
         {
-            if (enqueueItemDelivery)
-            {
-                data.PendingDeliveries.Add(new MarketPendingDelivery
-                {
-                    Id = $"buy:{listing.Id}",
-                    RecipientLogin = buyerLogin,
-                    Item = listing.Item,
-                    Reason = "Purchased",
-                    CreatedAtUtc = now,
-                    ListingId = listing.Id,
-                    PaidCurrency = listing.Currency,
-                    PaidAmount = listing.Price,
-                    SellerLogin = listing.SellerLogin,
-                });
-            }
-
-            if (enqueueZenPayout && listing.Currency == MarketCurrency.Zen && claim.NetAmount > 0)
-            {
-                data.PendingZen.Add(new MarketPendingZen
-                {
-                    Id = $"zen:{listing.Id}",
-                    SellerLogin = listing.SellerLogin,
-                    NetZen = claim.NetAmount,
-                    ListingId = listing.Id,
-                    CreatedAtUtc = now,
-                });
-            }
-
-            AddAudit(data, this.Configuration.MaxAuditEntries, new MarketAuditEntry
-            {
-                AtUtc = now,
-                Action = "Buy",
-                ActorLogin = buyerLogin,
-                CounterpartyLogin = listing.SellerLogin,
-                ListingId = listing.Id,
-                ItemName = listing.Item.NameEn,
-                ItemSerial = listing.Item.Serial,
-                ItemValuable = listing.Item.Valuable,
-                Currency = listing.Currency.ToString(),
-                GrossAmount = listing.Price,
-                FeeAmount = claim.FeeAmount,
-                NetAmount = claim.NetAmount,
-                Source = source,
-            });
+            this.ApplyFinalizePurchase(data, buyerLogin, claim, source, now, enqueueItemDelivery, enqueueZenPayout);
             return (true, true);
+        });
+    }
+
+    private void ApplyFinalizePurchase(
+        MarketStoreData data,
+        string buyerLogin,
+        MarketBuyClaim claim,
+        string source,
+        DateTime now,
+        bool enqueueItemDelivery,
+        bool enqueueZenPayout)
+    {
+        var listing = claim.Listing!;
+        if (enqueueItemDelivery)
+        {
+            data.PendingDeliveries.Add(new MarketPendingDelivery
+            {
+                Id = $"buy:{listing.Id}",
+                RecipientLogin = buyerLogin,
+                Item = listing.Item,
+                Reason = "Purchased",
+                CreatedAtUtc = now,
+                ListingId = listing.Id,
+                PaidCurrency = listing.Currency,
+                PaidAmount = listing.Price,
+                SellerLogin = listing.SellerLogin,
+            });
+        }
+
+        if (enqueueZenPayout && listing.Currency == MarketCurrency.Zen && claim.NetAmount > 0)
+        {
+            data.PendingZen.Add(new MarketPendingZen
+            {
+                Id = $"zen:{listing.Id}",
+                SellerLogin = listing.SellerLogin,
+                NetZen = claim.NetAmount,
+                ListingId = listing.Id,
+                CreatedAtUtc = now,
+            });
+        }
+
+        AddAudit(data, this.Configuration.MaxAuditEntries, new MarketAuditEntry
+        {
+            AtUtc = now,
+            Action = "Buy",
+            ActorLogin = buyerLogin,
+            CounterpartyLogin = listing.SellerLogin,
+            ListingId = listing.Id,
+            ItemName = listing.Item.NameEn,
+            ItemSerial = listing.Item.Serial,
+            ItemValuable = listing.Item.Valuable,
+            Currency = listing.Currency.ToString(),
+            GrossAmount = listing.Price,
+            FeeAmount = claim.FeeAmount,
+            NetAmount = claim.NetAmount,
+            Source = source,
         });
     }
 

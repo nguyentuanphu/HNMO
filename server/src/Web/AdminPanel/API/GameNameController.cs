@@ -33,7 +33,7 @@ public class GameNameController : Controller
         {
             if (pluginId == PlugInTypeId)
             {
-                _cached = Tuple.Create(GameInfo.Default, DateTime.MinValue);
+                Volatile.Write(ref _cached, Tuple.Create(GameInfo.Default, DateTime.MinValue));
             }
         };
     }
@@ -66,11 +66,11 @@ public class GameNameController : Controller
             return this.Json(new { name = fallback.Name, links = new { zalo = fallback.Zalo, discord = fallback.Discord, facebook = fallback.Facebook } });
         }
 
-        var cached = _cached;
+        var cached = Volatile.Read(ref _cached);
         if (DateTime.UtcNow >= cached.Item2)
         {
             cached = Tuple.Create(await this.ReadAsync().ConfigureAwait(false), DateTime.UtcNow + CacheTime);
-            _cached = cached;
+            Volatile.Write(ref _cached, cached);
         }
 
         var info = cached.Item1;

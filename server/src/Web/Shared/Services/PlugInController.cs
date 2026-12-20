@@ -401,11 +401,26 @@ public class PlugInController : IDataService<PlugInConfigurationViewItem>, ISupp
 
     private IEnumerable<PlugInConfiguration> GetConfigurations(Dictionary<Guid, Type> allPlugIns, GameConfiguration gameConfig, IReadOnlyDictionary<Guid, SharedPlugInSettingRecord>? sharedOverrides)
     {
-        return gameConfig.PlugInConfigurations.Where(c => allPlugIns.TryGetValue(c.TypeId, out var plugInType)
-                                                          && this.FilterByPoint(plugInType)
-                                                          && this.FilterByName(plugInType)
-                                                          && this.FilterByTypeName(plugInType)
-                                                          && this.FilterByActiveState(c, sharedOverrides))
+        IEnumerable<PlugInConfiguration> all = gameConfig.PlugInConfigurations;
+        if (sharedOverrides is { Count: > 0 })
+        {
+            var localIds = new HashSet<Guid>(gameConfig.PlugInConfigurations.Select(c => c.TypeId));
+            var synthetic = sharedOverrides.Values
+                .Where(r => SharedPlugInSettingsCatalog.IsShared(r.TypeId) && !localIds.Contains(r.TypeId))
+                .Select(r => new PlugInConfiguration
+                {
+                    TypeId = r.TypeId,
+                    IsActive = r.IsActive,
+                    CustomConfiguration = r.CustomConfiguration,
+                });
+            all = all.Concat(synthetic);
+        }
+
+        return all.Where(c => allPlugIns.TryGetValue(c.TypeId, out var plugInType)
+                              && this.FilterByPoint(plugInType)
+                              && this.FilterByName(plugInType)
+                              && this.FilterByTypeName(plugInType)
+                              && this.FilterByActiveState(c, sharedOverrides))
             .OrderBy(p => p.CustomConfiguration is null); // First the ones which can be configured
     }
 

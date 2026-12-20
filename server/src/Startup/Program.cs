@@ -105,7 +105,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             .AddJsonFile("appsettings.json", false, true)
             .AddJsonFile($"appsettings.{Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ?? "Production"}.json", true, true)
             .AddEnvironmentVariables();
-        if (HnmoSeasonInstance.IsSecondary)
+        if (HnmoSeasonInstance.IsSecondary || HnmoSeasonInstance.UsesSeparateSharedDatabase())
         {
             builder.AddInMemoryCollection([
                 new KeyValuePair<string, string?>("Serilog:WriteTo:1:Args:path", $"logs/log-{HnmoSeasonInstance.Current}.txt"),

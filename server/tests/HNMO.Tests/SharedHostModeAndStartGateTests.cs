@@ -430,6 +430,88 @@ public class SharedHostModeAndStartGateTests
         });
     }
 
+    /// <summary>Verifies <see cref="ConnectServerContainer.BuildSharedHostDefinitions"/> deduplicates effective remapped ports and reuses lowest free IDs 0..255.</summary>
+    [Test]
+    public void BuildSharedHostDefinitionsUsesEffectivePortsAndLowestUnusedServerIds()
+    {
+        var existing = new HNMO.DataModel.Configuration.ConnectServerDefinition
+        {
+            ServerId = byte.MaxValue,
+            ClientListenerPort = 44406,
+            Client = new HNMO.DataModel.Configuration.GameClientDefinition { Season = 106, Episode = 3 },
+        };
+        var settings = new HostSettings
+        {
+            ConnectServerPort = 45406,
+            SeasonSixEnabled = true,
+            SeasonNineEnabled = true,
+        };
+
+        var defs = ConnectServerContainer.BuildSharedHostDefinitions(settings, [existing]);
+
+        Assert.Multiple(() =>
+        {
+            // Effective port of existing 44406 definition is 45406, so no duplicate 45406 web listener may be synthesized.
+            Assert.That(defs.Any(d => d.Definition.ClientListenerPort == 45406), Is.False);
+            Assert.That(defs.Any(d => d.Definition.ClientListenerPort == 45506), Is.True);
+            // ServerId 255 is occupied, so allocation must reuse lowest free IDs starting at 0 rather than skipping all definitions.
+            Assert.That(defs, Is.Not.Empty);
+            Assert.That(defs[0].Definition.ServerId, Is.EqualTo(0));
+            Assert.That(defs.Select(d => d.Definition.ServerId).Distinct().Count(), Is.EqualTo(defs.Count));
+        });
+
+        var full = Enumerable.Range(0, byte.MaxValue + 1)
+            .Select(id => new HNMO.DataModel.Configuration.ConnectServerDefinition
+            {
+                ServerId = (byte)id,
+                ClientListenerPort = 50000 + id,
+                Client = new HNMO.DataModel.Configuration.GameClientDefinition { Season = 106, Episode = 3 },
+            })
+            .ToList();
+        Assert.Throws<InvalidOperationException>(() => ConnectServerContainer.BuildSharedHostDefinitions(settings, full));
+    }
+
+    /// <summary>Verifies <see cref="RemoteConnectServerStateObserver"/> serializes heartbeat sweeps through the command channel so unregister cannot be resurrected.</summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Test]
+    public async Task RemoteObserverHeartbeatSweepDoesNotResurrectUnregisteredServerAsync()
+    {
+        var paths = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var firstRegisterFailed = 0;
+        var handler = new ScriptedHttpHandler((req, _) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            paths.Enqueue(path);
+            if (path.EndsWith("/register", StringComparison.Ordinal) && Interlocked.Exchange(ref firstRegisterFailed, 1) == 0)
+            {
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+
+        await using var observer = new RemoteConnectServerStateObserver(
+            new Uri("http://127.0.0.1:5000"),
+            "test-token",
+            NullLogger<RemoteConnectServerStateObserver>.Instance,
+            handler,
+            heartbeatInterval: TimeSpan.FromMinutes(1));
+
+        observer.RegisterGameServer(new ServerInfo(9, "Realm GS", 1, 100), new IPEndPoint(IPAddress.Loopback, 55909));
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+        observer.UnregisterGameServer(9);
+        await observer.SendHeartbeatsAsync().ConfigureAwait(false);
+
+        var recorded = paths.ToArray();
+        var lastUnregister = Array.LastIndexOf(recorded, "/internal/connect-server/unregister");
+        var lastRegister = Array.LastIndexOf(recorded, "/internal/connect-server/register");
+        Assert.Multiple(() =>
+        {
+            Assert.That(lastUnregister, Is.GreaterThanOrEqualTo(0));
+            Assert.That(lastRegister, Is.LessThan(lastUnregister), "No late /register may execute after /unregister.");
+        });
+    }
+
     /// <summary>Verifies <see cref="RemoteConnectServerStateObserver"/> sends realm and clientKey on register, heartbeat, and unregister.</summary>
     /// <returns>A task representing the asynchronous test.</returns>
     [Test]
