@@ -43,6 +43,7 @@ public sealed class BuildSeasonsPayloadTests
         {
             Assert.That(doc.RootElement.GetProperty("s9").GetBoolean(), Is.False);
             Assert.That(doc.RootElement.GetProperty("connect").GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(doc.RootElement.GetProperty("realms").GetProperty("s9").GetProperty("state").GetString(), Is.EqualTo("off"));
             Assert.That(doc.RootElement.GetProperty("realms").GetProperty("s9").GetProperty("ready").GetBoolean(), Is.False);
         });
     }

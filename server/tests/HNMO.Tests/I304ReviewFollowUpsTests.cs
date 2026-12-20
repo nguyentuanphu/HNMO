@@ -6,8 +6,11 @@ namespace HNMO.Tests;
 
 using System;
 using System.Collections.Generic;
+using System.Data.Common;
 using System.IO;
 using System.Net.Sockets;
+using System.Reflection;
+using System.Threading.Tasks;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlugIns.JewelBank;
@@ -79,6 +82,44 @@ public class I304ReviewFollowUpsTests
         });
     }
 
+    /// <summary>Verifies <see cref="NativeSecurityBridge.ProbeLibraryWithRequiredExports"/> validates all delegate and sequence arguments.</summary>
+    [Test]
+    public void NativeSecurityBridgeProbeValidatesArguments()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentNullException>(() => NativeSecurityBridge.ProbeLibraryWithRequiredExports(null!, _ => true, _ => 0, _ => { }, _ => true, out _));
+            Assert.Throws<ArgumentNullException>(() => NativeSecurityBridge.ProbeLibraryWithRequiredExports([], null!, _ => 0, _ => { }, _ => true, out _));
+            Assert.Throws<ArgumentNullException>(() => NativeSecurityBridge.ProbeLibraryWithRequiredExports([], _ => true, null!, _ => { }, _ => true, out _));
+            Assert.Throws<ArgumentNullException>(() => NativeSecurityBridge.ProbeLibraryWithRequiredExports([], _ => true, _ => 0, null!, _ => true, out _));
+            Assert.Throws<ArgumentNullException>(() => NativeSecurityBridge.ProbeLibraryWithRequiredExports([], _ => true, _ => 0, _ => { }, null!, out _));
+        });
+    }
+
+    /// <summary>Verifies <see cref="NativeSecurityBridge"/> omits only the root base-directory probe when requested.</summary>
+    [Test]
+    public void NativeSecurityBridgeGetDefaultCandidatePathsCanExcludeBaseDirectory()
+    {
+        var method = typeof(NativeSecurityBridge).GetMethod(
+            "GetDefaultCandidatePaths",
+            BindingFlags.Static | BindingFlags.NonPublic,
+            binder: null,
+            types: [typeof(bool)],
+            modifiers: null);
+        Assert.That(method, Is.Not.Null);
+
+        var all = (IReadOnlyList<string>)method!.Invoke(null, [true])!;
+        var withoutBase = (IReadOnlyList<string>)method.Invoke(null, [false])!;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(all.Count, Is.EqualTo(4));
+            Assert.That(withoutBase.Count, Is.EqualTo(3));
+            Assert.That(withoutBase, Does.Not.Contain(all[0]));
+            Assert.That(withoutBase, Is.EqualTo(all.Skip(1)));
+        });
+    }
+
     /// <summary>Verifies <see cref="JewelBankPlugIn.IsAmbiguousCommitException"/> flags transport/timeout failures and not deterministic validation errors.</summary>
     [Test]
     public void JewelBankClassifiesAmbiguousCommitExceptionsAccurately()
@@ -90,6 +131,16 @@ public class I304ReviewFollowUpsTests
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new InvalidOperationException("wrapped", new SocketException())), Is.True);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new OperationCanceledException("db command timeout")), Is.True);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new AggregateException(new InvalidOperationException("other"), new IOException("eof"))), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("08006", isTransient: false)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("57P01", isTransient: false)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("57P02", isTransient: false)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("57P03", isTransient: false)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("57014", isTransient: false)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException(null, isTransient: true)), Is.True);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("23505", isTransient: false)), Is.False);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("40001", isTransient: true)), Is.False);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException("40P01", isTransient: true)), Is.False);
+            Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new TestDbException(null, isTransient: false)), Is.False);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new AggregateException(new InvalidOperationException("validation"))), Is.False);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(new InvalidOperationException("constraint violation")), Is.False);
             Assert.That(JewelBankPlugIn.IsAmbiguousCommitException(null), Is.False);
@@ -126,5 +177,66 @@ public class I304ReviewFollowUpsTests
         context.StopPeriodicTasks();
         context.Dispose();
         Assert.DoesNotThrow(() => context.ResumePeriodicTasks());
+    }
+
+    /// <summary>Verifies concurrent stop/resume calls racing disposal never clear <see cref="GameContext.ArePeriodicTasksStopped"/>.</summary>
+    /// <returns>Async task.</returns>
+    [Test]
+    public async Task GameContextPeriodicTasksStayStoppedUnderConcurrentStopResumeAndDisposeAsync()
+    {
+        for (var iteration = 0; iteration < 25; iteration++)
+        {
+            var config = new GameConfiguration { RecoveryInterval = 60_000 };
+            var plugIns = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+            var context = new GameContext(
+                config,
+                new InMemoryPersistenceContextProvider(),
+                Mock.Of<IMapInitializer>(),
+                NullLoggerFactory.Instance,
+                plugIns,
+                Mock.Of<IDropGenerator>(),
+                Mock.Of<IConfigurationChangeMediator>());
+
+            using var start = new System.Threading.ManualResetEventSlim(false);
+            var workers = new[]
+            {
+                Task.Run(() =>
+                {
+                    start.Wait();
+                    for (var i = 0; i < 200; i++)
+                    {
+                        context.StopPeriodicTasks();
+                    }
+                }),
+                Task.Run(() =>
+                {
+                    start.Wait();
+                    for (var i = 0; i < 200; i++)
+                    {
+                        context.ResumePeriodicTasks();
+                    }
+                }),
+                Task.Run(() =>
+                {
+                    start.Wait();
+                    context.Dispose();
+                }),
+            };
+
+            start.Set();
+            await Task.WhenAll(workers).ConfigureAwait(false);
+            Assert.Multiple(() =>
+            {
+                Assert.That(context.ArePeriodicTasksStopped, Is.True);
+                Assert.That(context.ShouldExecutePeriodicTasks, Is.False);
+            });
+        }
+    }
+
+    private sealed class TestDbException(string? sqlState, bool isTransient) : DbException("simulated")
+    {
+        public override string? SqlState => sqlState;
+
+        public override bool IsTransient => isTransient;
     }
 }
