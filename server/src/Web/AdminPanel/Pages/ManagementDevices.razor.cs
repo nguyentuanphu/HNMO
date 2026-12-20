@@ -7,6 +7,7 @@ namespace HNMO.Web.AdminPanel.Pages;
 using System.Globalization;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.Interfaces;
@@ -24,8 +25,16 @@ using QRCoder;
 /// </summary>
 public partial class ManagementDevices : ComponentBase, IDisposable
 {
-    private static readonly HttpClient SharedHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
-    private static readonly Regex SafePairingCodePattern = new(@"^[A-Z0-9-]{4,16}$", RegexOptions.Compiled);
+    private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseProxy = false,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(15),
+    };
+    private static readonly Regex SafePairingCodePattern = new(@"^[A-Z0-9-]{4,16}\z", RegexOptions.Compiled);
+    private static readonly Regex SafeDeviceIdPattern = new(@"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\z", RegexOptions.Compiled);
     private readonly CancellationTokenSource _stop = new();
     private List<PairedDeviceDto> _devices = [];
     private PairingStartDto? _activePairing;
@@ -156,10 +165,30 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         return new SvgQRCode(data).GetGraphic(4, "#000000", "#ffffff", drawQuietZones: true);
     }
 
+    private async Task RetryLoadAsync()
+    {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            this._accessDenied = true;
+            return;
+        }
+
+        if (ResolveLauncherBaseUrl() is null)
+        {
+            this._launcherUnreachable = true;
+            this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
+            this.LogLauncherUnreachable("not set or invalid");
+            return;
+        }
+
+        await this.RefreshDevicesAsync(clearMessages: true).ConfigureAwait(true);
+    }
+
     private async Task RefreshDevicesAsync(bool clearMessages)
     {
-        if (this._accessDenied)
+        if (this._accessDenied || !await this.IsAdministratorAsync().ConfigureAwait(true))
         {
+            this._accessDenied = true;
             return;
         }
 
@@ -193,6 +222,15 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            this._error = L("Received an invalid response from the local launcher.", "Nhận được phản hồi không hợp lệ từ trình khởi chạy trên máy.");
+            if (this._devices.Count == 0)
+            {
+                this._launcherUnreachable = true;
+                this.LogLauncherUnreachable("invalid JSON response");
+            }
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
             this._error = L("Unable to reach the local launcher.", "Không thể kết nối trình khởi chạy trên máy.");
@@ -218,6 +256,7 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         this._busy = true;
         this._error = null;
         this._message = null;
+        this.ClearActivePairing();
         try
         {
             using var request = CreateLauncherRequest(HttpMethod.Post, "/api/control/pairing/start", new { role });
@@ -242,6 +281,10 @@ public partial class ManagementDevices : ComponentBase, IDisposable
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
+        {
+            this._error = L("Received an invalid pairing response from the launcher.", "Nhận được phản hồi ghép nối không hợp lệ từ trình khởi chạy.");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
         {
@@ -269,8 +312,9 @@ public partial class ManagementDevices : ComponentBase, IDisposable
 
         var target = this._confirmRevokeDevice;
         this._confirmRevokeDevice = null;
-        if (target is null || string.IsNullOrWhiteSpace(target.DeviceId))
+        if (target is null || string.IsNullOrWhiteSpace(target.DeviceId) || !SafeDeviceIdPattern.IsMatch(target.DeviceId))
         {
+            this._error = L("Invalid device identifier.", "Mã thiết bị không hợp lệ.");
             return;
         }
 

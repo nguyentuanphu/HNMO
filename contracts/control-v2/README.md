@@ -40,7 +40,8 @@ Auth errors:
 - `backups.schema.json` / `backups.fixture.json` — `GET /api/control/v2/backups` (`Viewer`); `GET /api/control/v2/backups/{fileName}` requires `Administrator`
 - `backup-create.schema.json` / `backup-create.fixture.json` — `POST /api/control/v2/backups` (`Operator`)
 - `operation.schema.json` / `operation.fixture.json` — `POST /api/control/v2/realms/{realm}/{start|stop|restart}` (`Operator`), `POST /api/control/v2/restart` (`Administrator`), `GET /api/control/v2/operations/{operationId}` (`Viewer`)
-- `update.schema.json` / `update.fixture.json` — `GET /api/control/v2/update` (`Viewer`), `POST /api/control/v2/update` (`Administrator`)
+- `update.schema.json` / `update.fixture.json` — `GET /api/control/v2/update` (`Viewer`)
+- `update-trigger.schema.json` / `update-trigger.fixture.json` — `POST /api/control/v2/update` (`Administrator`)
 - `emergency-lock.schema.json` / `emergency-lock.fixture.json` — `POST /api/control/v2/emergency-lock` (`Operator`, requires typing machine name or configured host label)
 - `restore.schema.json` / `restore.fixture.json` — `POST /api/control/v2/restore` (`Administrator`, requires typing machine name or configured host label)
 - `host-window.schema.json` / `host-window.fixture.json` — `POST /api/control/v2/host-window/{maintenance|weekend-boost|restart-countdown|restart-countdown/cancel}` (`Operator`)

@@ -266,6 +266,138 @@ public sealed class ManagementDevicesPageTests
         Assert.That(startReq.Body, Does.Contain("\"Operator\""));
     }
 
+    /// <summary>Verifies pairing code newline rejection, deviceId allowlist, invalid JSON handling, clearing stale pairing on failure, Retry recovery, and role recheck.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task Hardening_RejectsInvalidIdsNewlinesAndHandlesJsonFailureRetryAndRoleDemotionAsync()
+    {
+        ManagementDevices.LauncherUrlForTests = () => "http://127.0.0.1:18080";
+        ManagementDevices.HostTokenForTests = () => "never-leak-token";
+
+        var step = 0;
+        var pairingCall = 0;
+        var revokeCalls = 0;
+        using var client = new HttpClient(new StubHandler(req =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            if (path.EndsWith("/revoke", StringComparison.Ordinal))
+            {
+                revokeCalls++;
+                return OkJson("{\"revoked\":true}");
+            }
+
+            if (path == "/api/control/devices")
+            {
+                step++;
+                if (step == 1)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{not-json", Encoding.UTF8, "application/json"),
+                    };
+                }
+
+                return OkJson(JsonSerializer.Serialize(new
+                {
+                    devices = new object[]
+                    {
+                        new
+                        {
+                            deviceId = "..",
+                            name = "BadId",
+                            role = "Viewer",
+                            createdUtc = DateTimeOffset.UtcNow,
+                            lastUsedUtc = (DateTimeOffset?)null,
+                            revokedUtc = (DateTimeOffset?)null,
+                        },
+                    },
+                }));
+            }
+
+            if (path == "/api/control/pairing/start")
+            {
+                pairingCall++;
+                if (pairingCall == 1)
+                {
+                    return OkJson(JsonSerializer.Serialize(new
+                    {
+                        code = "ABCD-2345",
+                        role = "Viewer",
+                        expiresUtc = DateTimeOffset.UtcNow.AddMinutes(5),
+                    }));
+                }
+
+                if (pairingCall == 2)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+                }
+
+                return OkJson(JsonSerializer.Serialize(new
+                {
+                    code = "ABCD-2345\n",
+                    role = "Viewer",
+                    expiresUtc = DateTimeOffset.UtcNow.AddMinutes(5),
+                }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        var auth = context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ManagementDevices>(p => p.Add(c => c.Client, client));
+
+        // Initial invalid JSON shows unavailable card with Retry button.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#management-devices-launcher-unavailable"), Is.Not.Null);
+            Assert.That(cut.Find("#btn-retry-devices"), Is.Not.Null);
+        });
+
+        // Retry recovers and loads the table.
+        await cut.InvokeAsync(() => cut.Find("#btn-retry-devices").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#management-devices-table tbody tr"), Has.Count.EqualTo(1));
+        });
+
+        // First pairing succeeds, second fails and must clear the stale pairing code.
+        await cut.InvokeAsync(() => cut.Find("#btn-start-pairing").Click());
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#pairing-code").TextContent.Trim(), Is.EqualTo("ABCD-2345")));
+
+        await cut.InvokeAsync(() => cut.Find("#btn-start-pairing").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#pairing-result"), Is.Empty);
+            Assert.That(cut.Find("#management-devices-error").TextContent, Does.Contain("Could not generate"));
+        });
+
+        // Third pairing code with trailing newline is rejected (\z).
+        await cut.InvokeAsync(() => cut.Find("#btn-start-pairing").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.FindAll("#pairing-result"), Is.Empty);
+            Assert.That(cut.Find("#management-devices-error").TextContent, Does.Contain("invalid pairing code"));
+        });
+
+        // Revoke with ".." deviceId is blocked before calling the bridge.
+        await cut.InvokeAsync(() => cut.Find("[data-device-id='..'] button").Click());
+        await cut.InvokeAsync(() => cut.Find("#btn-revoke-confirm").Click());
+        Assert.That(revokeCalls, Is.EqualTo(0));
+        Assert.That(cut.Find("#management-devices-error").TextContent, Does.Contain("Invalid device identifier"));
+
+        // Demoting role causes RefreshDevicesAsync to fail closed.
+        auth.SetRoles("Viewer");
+        await cut.InvokeAsync(() => cut.Find("#btn-refresh-devices").Click());
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#management-devices-forbidden"), Is.Not.Null);
+        });
+    }
+
     private static void SetCulture(string cultureName)
     {
         var culture = CultureInfo.GetCultureInfo(cultureName);

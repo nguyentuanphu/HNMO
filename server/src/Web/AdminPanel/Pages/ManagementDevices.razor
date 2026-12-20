@@ -34,10 +34,16 @@ else
             </div>
             <div class="card-body">
                 <p class="mb-2">@L("Device pairing and revocation require the HNMO desktop launcher running on this host.", "Ghép nối và thu hồi thiết bị cần trình khởi chạy HNMO đang chạy trên máy chủ này.")</p>
-                <p class="small text-muted mb-0">
+                <p class="small text-muted mb-3">
                     @L("Start the server through the HNMO launcher and ensure the control port environment variable is set:", "Hãy mở máy chủ qua trình khởi chạy HNMO và bảo đảm biến môi trường cổng điều khiển đã được đặt:")
                     <code>@HostSettingsStore.LauncherWebPortVariableName</code>
                 </p>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btn-retry-devices"
+                        title='@L("Retry connecting to the local launcher and refresh paired devices.", "Thử kết nối lại trình khởi chạy trên máy và tải lại danh sách thiết bị.")'
+                        disabled="@this._busy"
+                        @onclick="this.RetryLoadAsync">
+                    @L("Retry", "Thử lại")
+                </button>
             </div>
         </section>
     }
