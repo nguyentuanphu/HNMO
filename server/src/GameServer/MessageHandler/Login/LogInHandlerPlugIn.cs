@@ -7,6 +7,7 @@ namespace HNMO.GameServer.MessageHandler.Login;
 using System.Runtime.InteropServices;
 using HNMO.GameLogic;
 using HNMO.GameLogic.PlayerActions;
+using HNMO.GameServer.MessageHandler;
 using HNMO.GameServer.RemoteView;
 using HNMO.Network;
 using HNMO.Network.Packets;
@@ -25,6 +26,8 @@ using Microsoft.Extensions.Logging;
 [BelongsToGroup(LogInOutGroup.GroupKey)]
 public class LogInHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 10, perSecond: 2.0);
+
     private readonly ISpanDecryptor _decryptor = new Xor3Decryptor(0);
 
     private readonly LoginAction _loginAction = new();
@@ -38,6 +41,11 @@ public class LogInHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
+        if (!RateLimiter.TryTake(player))
+        {
+            return;
+        }
+
         if (packet.Length < 42)
         {
             if (packet.Length > 28 + 3)

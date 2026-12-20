@@ -56,7 +56,7 @@ public class Startup
     public void ConfigureServices(IServiceCollection services)
     {
         services.AddRazorComponents()
-            .AddInteractiveServerComponents();
+            .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions.Converters.Add(new TimeSpanConverter()));
 

@@ -22,6 +22,8 @@ using HNMO.PlugIns;
 [BelongsToGroup(ChatCommandGroupHandlerPlugIn.GroupKey)]
 internal class HnmoResetsActionHandlerPlugIn : ISubPacketHandlerPlugIn
 {
+    private static readonly HnmoPacketRateLimiter RateLimiter = new(burst: 16, perSecond: 5.0);
+
     /// <inheritdoc/>
     public bool IsEncryptionExpected => false;
 
@@ -31,7 +33,7 @@ internal class HnmoResetsActionHandlerPlugIn : ISubPacketHandlerPlugIn
     /// <inheritdoc/>
     public async ValueTask HandlePacketAsync(Player player, Memory<byte> packet)
     {
-        if (player.SelectedCharacter is null || packet.Length < 5 || ResetOptionsPlugIn.Get(player.GameContext) is not { } resets)
+        if (player.SelectedCharacter is null || packet.Length < 5 || !RateLimiter.TryTake(player) || ResetOptionsPlugIn.Get(player.GameContext) is not { } resets)
         {
             return;
         }
