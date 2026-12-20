@@ -95,7 +95,7 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             if (handle == 0)
             {
                 handle = ProbeLibraryWithRequiredExports(
-                    GetDefaultCandidatePaths(),
+                    GetDefaultCandidatePaths(includeBaseDirectory: false),
                     File.Exists,
                     static path => NativeLibrary.TryLoad(path, out var loaded) ? loaded : 0,
                     NativeLibrary.Free,
@@ -110,20 +110,15 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             if (sawInvalidCandidate)
             {
                 throw new EntryPointNotFoundException(
-                    $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports.");
+                    string.IsNullOrWhiteSpace(nativeLibraryPath)
+                        ? $"Native security library '{NativeLibraryName}' was found, but no candidate provided all required C-ABI exports."
+                        : $"Native security library '{NativeLibraryName}' loaded from '{nativeLibraryPath}' did not provide all required C-ABI exports.");
             }
 
             throw new DllNotFoundException(
                 string.IsNullOrWhiteSpace(nativeLibraryPath)
                     ? $"Required native security library '{NativeLibraryName}' could not be loaded."
                     : $"Required native security library '{NativeLibraryName}' could not be loaded from '{nativeLibraryPath}'.");
-        }
-
-        if (requireNative && !HasRequiredExports(handle))
-        {
-            NativeLibrary.Free(handle);
-            throw new EntryPointNotFoundException(
-                $"Native security library '{NativeLibraryName}' is missing one or more required C-ABI exports.");
         }
 
         return new NativeSecurityBridge(handle, requireNative);
@@ -149,6 +144,12 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         Func<nint, bool> hasRequiredExports,
         out bool sawInvalidCandidate)
     {
+        ArgumentNullException.ThrowIfNull(candidates);
+        ArgumentNullException.ThrowIfNull(exists);
+        ArgumentNullException.ThrowIfNull(tryLoad);
+        ArgumentNullException.ThrowIfNull(free);
+        ArgumentNullException.ThrowIfNull(hasRequiredExports);
+
         sawInvalidCandidate = false;
         foreach (var candidate in candidates)
         {
@@ -425,8 +426,9 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
     }
 
     /// <summary>Returns the default filesystem probe paths searched for <c>HNMO.Security.Native</c>.</summary>
+    /// <param name="includeBaseDirectory">Whether to include the root <see cref="AppContext.BaseDirectory"/> candidate.</param>
     /// <returns>Ordered candidate file paths relative to <see cref="AppContext.BaseDirectory"/>.</returns>
-    internal static IReadOnlyList<string> GetDefaultCandidatePaths()
+    internal static IReadOnlyList<string> GetDefaultCandidatePaths(bool includeBaseDirectory = true)
     {
         var baseDir = AppContext.BaseDirectory;
         var nativeFileName = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
@@ -446,13 +448,16 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             _ => RuntimeInformation.RuntimeIdentifier,
         };
 
-        return
-        [
-            Path.Combine(baseDir, nativeFileName),
-            Path.Combine(baseDir, "Native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName),
-            Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName),
-        ];
+        var paths = new List<string>(4);
+        if (includeBaseDirectory)
+        {
+            paths.Add(Path.Combine(baseDir, nativeFileName));
+        }
+
+        paths.Add(Path.Combine(baseDir, "Native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", RuntimeInformation.RuntimeIdentifier, "native", nativeFileName));
+        paths.Add(Path.Combine(baseDir, "runtimes", portableRid, "native", nativeFileName));
+        return paths;
     }
 
     private static bool HasRequiredExports(nint handle)

@@ -285,13 +285,16 @@ public sealed class WebsiteJewelBankController(
         catch (OperationCanceledException)
         {
             // Release cleanly if TryReserveAccountAsync completed (or later completes) with true after cancellation raced.
-            if (reserveTask.IsCompletedSuccessfully && await reserveTask.ConfigureAwait(false))
+            if (reserveTask.IsCompletedSuccessfully)
             {
-                await ReleaseReservationSafelyAsync(loginServer, login, reservation, logger).ConfigureAwait(false);
+                if (await reserveTask.ConfigureAwait(false))
+                {
+                    await ReleaseReservationSafelyAsync(loginServer, login, reservation, logger).ConfigureAwait(false);
+                }
             }
-            else if (!reserveTask.IsCompleted)
+            else
             {
-                GC.KeepAlive(ReleaseReservationWhenReserveCompletesAsync(loginServer, login, reservation, reserveTask, logger));
+                _ = ReleaseReservationWhenReserveCompletesAsync(loginServer, login, reservation, reserveTask, logger);
             }
 
             throw;

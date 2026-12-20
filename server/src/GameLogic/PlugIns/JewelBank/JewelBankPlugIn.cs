@@ -241,8 +241,9 @@ public sealed class JewelBankPlugIn :
         {
             // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
             // because a committed DB transaction would otherwise double-credit the player.
-            // Disconnect without saving so the suspect PersistenceContext is never flushed later.
-            await this.NotifyUncertainAsync(player).ConfigureAwait(false);
+            // Disconnect without saving immediately so saves are disabled synchronously before any await
+            // and the suspect PersistenceContext is never read or flushed (DisconnectWithoutSave sends the
+            // localized DatabaseInterruptedLogInAgain EN/VI notice matching the disconnect).
             player.DisconnectWithoutSave(player.Account.GetId(), coinReceipt?.Id ?? Guid.NewGuid());
             return;
         }
@@ -315,7 +316,7 @@ public sealed class JewelBankPlugIn :
         }
         catch (Exception ex)
         {
-            if (this.IsUncertain(player) || IsAmbiguousCommitException(ex))
+            if (player.SavesDisabled || this.IsUncertain(player) || IsAmbiguousCommitException(ex))
             {
                 player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} had an uncertain outcome; skipping fee refund to prevent double-credit.", player.Name);
                 return MasterResetSaveOutcome.Uncertain;
@@ -328,8 +329,10 @@ public sealed class JewelBankPlugIn :
 
     /// <summary>
     /// Classifies whether a save failure may have lost the server's commit acknowledgement
-    /// (transport drop, EOF, timeout, or uncanceled command timeout), recursively traversing
-    /// <see cref="AggregateException.InnerExceptions"/>.
+    /// (transport drop, EOF, timeout, uncanceled command timeout, or DB connection-reset/termination
+    /// error), recursively traversing <see cref="AggregateException.InnerExceptions"/> and
+    /// <see cref="Exception.InnerException"/>. Deterministic conflicts such as unique violations
+    /// (<c>23505</c>), serialization failures (<c>40001</c>), and deadlocks (<c>40P01</c>) return <see langword="false"/>.
     /// </summary>
     /// <param name="exception">The exception thrown while saving.</param>
     /// <returns><see langword="true"/> when the commit outcome is ambiguous.</returns>
@@ -341,6 +344,18 @@ public sealed class JewelBankPlugIn :
         }
 
         if (exception is TimeoutException or System.IO.IOException or System.Net.Sockets.SocketException or OperationCanceledException)
+        {
+            return true;
+        }
+
+        // PostgreSQL/DB connection exceptions (class 08), server termination/crash/shutdown (57P01-57P03),
+        // canceled/timed-out statements (57014), or transient driver errors without a SQLSTATE can lose
+        // the commit acknowledgement while keeping deterministic SQLSTATE conflicts excluded.
+        if (exception is System.Data.Common.DbException dbException
+            && ((dbException.SqlState is { } sqlState
+                    && (sqlState.StartsWith("08", StringComparison.Ordinal)
+                        || sqlState is "57P01" or "57P02" or "57P03" or "57014"))
+                || (dbException.SqlState is null && dbException.IsTransient)))
         {
             return true;
         }

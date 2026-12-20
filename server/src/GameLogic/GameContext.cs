@@ -84,6 +84,12 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     private readonly Lock _loginStateLock = new();
 
+    /// <summary>
+    /// Serializes <see cref="StopPeriodicTasks"/>, <see cref="ResumePeriodicTasks"/>, and disposal's
+    /// stop/flag transition so periodic timers cannot be restarted after shutdown begins.
+    /// </summary>
+    private readonly Lock _periodicTasksLock = new();
+
     private readonly IDisposable? _configChangeHandlerRegistration;
 
     private readonly IDisposable? _featureGateSubscription;
@@ -316,10 +322,13 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     public void StopPeriodicTasks()
     {
-        if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+        lock (this._periodicTasksLock)
         {
-            StopTimerSafely(this._tasksTimer);
-            StopTimerSafely(this._recoverTimer);
+            if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+            {
+                StopTimerSafely(this._tasksTimer);
+                StopTimerSafely(this._recoverTimer);
+            }
         }
     }
 
@@ -329,21 +338,25 @@ public class GameContext : AsyncDisposable, IGameContext
     /// </summary>
     public void ResumePeriodicTasks()
     {
-        if (this.IsDisposed || this.IsDisposing || Volatile.Read(ref this._managedResourcesDisposed) != 0)
+        lock (this._periodicTasksLock)
         {
-            return;
-        }
-
-        if (Interlocked.Exchange(ref this._periodicTasksStopped, 0) != 0)
-        {
-            try
+            if (this.IsDisposed || this.IsDisposing || Volatile.Read(ref this._managedResourcesDisposed) != 0)
             {
-                this._tasksTimer.Change(1000, 1000);
-                this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+                return;
             }
-            catch (ObjectDisposedException)
+
+            if (Interlocked.Exchange(ref this._periodicTasksStopped, 0) != 0)
             {
-                // Timers were concurrently disposed during shutdown.
+                try
+                {
+                    this._tasksTimer.Change(1000, 1000);
+                    this._recoverTimer.Change(this.Configuration.RecoveryInterval, this.Configuration.RecoveryInterval);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Timers were concurrently disposed during shutdown.
+                    Volatile.Write(ref this._periodicTasksStopped, 1);
+                }
             }
         }
     }
@@ -656,8 +669,19 @@ public class GameContext : AsyncDisposable, IGameContext
     /// <inheritdoc/>
     protected override async ValueTask DisposeAsyncCore()
     {
-        this.StopPeriodicTasks();
-        if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+        bool disposeManagedResources;
+        lock (this._periodicTasksLock)
+        {
+            if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+            {
+                StopTimerSafely(this._tasksTimer);
+                StopTimerSafely(this._recoverTimer);
+            }
+
+            disposeManagedResources = Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0;
+        }
+
+        if (disposeManagedResources)
         {
             this._configChangeHandlerRegistration?.Dispose();
             this.DisposeFeatureGateSubscriptions();
@@ -674,8 +698,19 @@ public class GameContext : AsyncDisposable, IGameContext
     {
         if (disposing)
         {
-            this.StopPeriodicTasks();
-            if (Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0)
+            bool disposeManagedResources;
+            lock (this._periodicTasksLock)
+            {
+                if (Interlocked.Exchange(ref this._periodicTasksStopped, 1) == 0)
+                {
+                    StopTimerSafely(this._tasksTimer);
+                    StopTimerSafely(this._recoverTimer);
+                }
+
+                disposeManagedResources = Interlocked.Exchange(ref this._managedResourcesDisposed, 1) == 0;
+            }
+
+            if (disposeManagedResources)
             {
                 this._configChangeHandlerRegistration?.Dispose();
                 this.DisposeFeatureGateSubscriptions();

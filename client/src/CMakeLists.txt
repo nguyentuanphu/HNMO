@@ -328,7 +328,7 @@ target_compile_features(MuClient PUBLIC cxx_std_20)
 option(MU_RELEASE_DEBUG_SYMBOLS
   "Emit debug info and linker maps in Release builds (use RelWithDebInfo for symbolized crash builds)" OFF)
 option(MU_RELEASE_SEPARATE_SYMBOLS
-  "Emit separate symbol artifacts (PDB/MAP) for Release crash symbolization while keeping shipped binaries stripped" ON)
+  "Emit separate MSVC symbol artifacts (PDB/MAP) for Release crash symbolization without embedding full symbols or build paths (PE retains RSDS %_PDB% record)" OFF)
 
 if(MSVC)
   target_compile_options(MuClient PRIVATE /utf-8 /we4828)
@@ -541,26 +541,28 @@ if (MSVC)
   if (MU_RELEASE_DEBUG_SYMBOLS)
     # Pairs with MuClient's /Z7 above when Release symbols are explicitly requested;
     # /PDBALTPATH:%_PDB% keeps local build directory paths out of the PDB debug directory.
+    # /OPT:REF and /OPT:ICF remain after /MAP to preserve the symbol hardening contract regex.
     target_link_options(Main PRIVATE
       $<$<CONFIG:Release>:/DEBUG>
-      $<$<CONFIG:Release>:/OPT:REF>
-      $<$<CONFIG:Release>:/OPT:ICF>
       $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
       $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+      $<$<CONFIG:Release>:/OPT:REF>
+      $<$<CONFIG:Release>:/OPT:ICF>
     )
   endif()
 endif()
 
 if (MSVC AND MU_RELEASE_SEPARATE_SYMBOLS AND NOT MU_RELEASE_DEBUG_SYMBOLS)
-  # Generate separate Main.pdb and Main.map for Release crash-dump symbolization without
-  # embedding symbols in Main.exe or leaking local build paths (/PDBALTPATH:%_PDB%).
+  # MSVC-only opt-in: generate separate Main.pdb and Main.map for Release crash-dump symbolization
+  # without embedding full symbols in Main.exe or leaking local build paths (/PDBALTPATH:%_PDB%;
+  # note the PE image still retains an RSDS CodeView debug directory entry naming Main.pdb).
   target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
   target_link_options(Main PRIVATE
     $<$<CONFIG:Release>:/DEBUG>
-    $<$<CONFIG:Release>:/OPT:REF>
-    $<$<CONFIG:Release>:/OPT:ICF>
     $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>
     $<$<CONFIG:Release>:/MAP:$<TARGET_FILE_DIR:Main>/Main.map>
+    $<$<CONFIG:Release>:/OPT:REF>
+    $<$<CONFIG:Release>:/OPT:ICF>
   )
 endif()
 
