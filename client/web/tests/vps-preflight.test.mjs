@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, '../../..');
 const HNMO_TOOLS_DIR = path.resolve(__dirname, '../tools/hnmo');
 const PREFLIGHT_SH = path.join(HNMO_TOOLS_DIR, 'vps-preflight.sh');
 const PREFLIGHT_PS1 = path.join(HNMO_TOOLS_DIR, 'vps-preflight.ps1');
@@ -579,5 +580,123 @@ test('vps-preflight.ps1 fixture tests: EN/VI help, live socket port check, Class
   } finally {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('canonical host port guidance across README, vps.md, README.txt, checklist, and preflight scripts matches server endpoint definitions (EN + VI)', () => {
+  const hostSettingsCs = fs.readFileSync(path.join(REPO_ROOT, 'server/src/Interfaces/HostSettings.cs'), 'utf8');
+  const seasonInstanceCs = fs.readFileSync(path.join(REPO_ROOT, 'server/src/Interfaces/HnmoSeasonInstance.cs'), 'utf8');
+  const dataInitCs = fs.readFileSync(path.join(REPO_ROOT, 'server/src/Persistence/Initialization/DataInitializationBase.cs'), 'utf8');
+
+  const webPortMatch = hostSettingsCs.match(/public int WebPort \{ get; set; \} = (\d+);/);
+  const connectPortMatch = hostSettingsCs.match(/public int ConnectServerPort \{ get; set; \} = (\d+);/);
+  assert.ok(webPortMatch && connectPortMatch, 'HostSettings.cs must expose WebPort and ConnectServerPort defaults');
+  const baseWebPort = Number(webPortMatch[1]);
+  const baseConnectPort = Number(connectPortMatch[1]);
+  assert.equal(baseWebPort, 8080);
+  assert.equal(baseConnectPort, 44406);
+
+  const gameBaseMatch = dataInitCs.match(/private async ValueTask CreateGameServerDefinitionsAsync\([\s\S]*?var port = (\d+);/);
+  const chatPortMatch = dataInitCs.match(/private async ValueTask CreateChatServerDefinitionAsync\([\s\S]*?endPoint\.NetworkPort = (\d+);/);
+  assert.ok(gameBaseMatch && chatPortMatch, 'DataInitializationBase.cs must define base game and chat server ports');
+  const baseGamePort = Number(gameBaseMatch[1]);
+  const baseChatPort = Number(chatPortMatch[1]);
+  assert.equal(baseGamePort, 45901);
+  assert.equal(baseChatPort, 45980);
+
+  const offsets = new Map([
+    ['s6', 0],
+    ['s9', Number(seasonInstanceCs.match(/SeasonNinePortOffset = (\d+);/)?.[1])],
+    ['arena', Number(seasonInstanceCs.match(/ArenaPortOffset = (\d+);/)?.[1])],
+    ['classic', Number(seasonInstanceCs.match(/ClassicPortOffset = (\d+);/)?.[1])],
+  ]);
+  assert.deepEqual([...offsets.entries()], [['s6', 0], ['s9', 100], ['arena', 200], ['classic', 300]]);
+
+  const requiredPublicTokens = [String(baseWebPort), '443'];
+  const allPublicGamePorts = [];
+  for (const [, offset] of offsets) {
+    const connect = baseConnectPort + offset;
+    const gameStart = baseGamePort + offset;
+    const gameEnd = gameStart + 5;
+    const chat = baseChatPort + offset;
+    requiredPublicTokens.push(String(connect), `${gameStart}-${gameEnd}`, String(chat));
+    allPublicGamePorts.push(connect, chat);
+    for (let p = gameStart; p <= gameEnd; p++) {
+      allPublicGamePorts.push(p);
+    }
+  }
+
+  const forbiddenGuidancePorts = [
+    '8090', '44405', '44505', '44605', '44705',
+    '8095', '8096', '8097', '8098', '55432',
+    '54405', '54406', '55901', '55980',
+    '54506', '56001', '56080',
+    '54606', '56101', '56180',
+    '54706', '56201', '56280',
+  ];
+
+  const readmeMd = fs.readFileSync(path.join(REPO_ROOT, 'README.md'), 'utf8');
+  const friendsReadmeMd = fs.readFileSync(path.join(REPO_ROOT, 'friends/README.md'), 'utf8');
+  const vpsMd = fs.readFileSync(path.join(REPO_ROOT, 'docs/deploy/vps.md'), 'utf8');
+  const readmeTxt = fs.readFileSync(path.join(REPO_ROOT, 'client/web/tools/hnmo/README.txt'), 'utf8');
+  const checklistMd = fs.readFileSync(path.join(REPO_ROOT, 'server/docs/ops/vps-deploy-checklist.md'), 'utf8');
+  const shText = fs.readFileSync(PREFLIGHT_SH, 'utf8');
+  const psText = fs.readFileSync(PREFLIGHT_PS1, 'utf8');
+
+  for (const [label, text] of [
+    ['README.md', readmeMd],
+    ['friends/README.md', friendsReadmeMd],
+    ['docs/deploy/vps.md', vpsMd],
+    ['client/web/tools/hnmo/README.txt', readmeTxt],
+    ['server/docs/ops/vps-deploy-checklist.md', checklistMd],
+  ]) {
+    for (const token of requiredPublicTokens) {
+      assert.ok(text.includes(token), `${label} missing canonical public port token '${token}'`);
+    }
+    for (const offsetToken of ['+100', '+200', '+300']) {
+      assert.ok(text.includes(offsetToken), `${label} missing realm offset '${offsetToken}'`);
+    }
+    assert.match(text, /Tiếng Việt|\[VI\]|Cổng/i, `${label} must include Vietnamese (VI) port guidance`);
+  }
+
+  for (const [label, text] of [
+    ['README.md', readmeMd],
+    ['friends/README.md', friendsReadmeMd],
+    ['docs/deploy/vps.md', vpsMd],
+  ]) {
+    for (const bad of forbiddenGuidancePorts) {
+      assert.ok(!new RegExp(`\\b${bad}\\b`).test(text), `${label} must not list stale/loopback/admin port '${bad}'`);
+    }
+  }
+
+  const readmeTxtRhelMatch = readmeTxt.match(/RHEL \/ Oracle Linux \/ Fedora:[\s\S]*?restorecon -Rv \/opt\/hnmo[\s\S]*?\)/);
+  const readmeTxtVpsMatch = readmeTxt.match(/VPS \/ public server[\s\S]*?LICENSES/);
+  assert.ok(readmeTxtRhelMatch && readmeTxtVpsMatch, 'README.txt must contain RHEL firewalld and VPS sections');
+  for (const bad of ['8090', '44405', '55901', '54406', '55432']) {
+    assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxt), `README.txt must not contain stale/bridge/DB port '${bad}'`);
+  }
+  for (const bad of forbiddenGuidancePorts) {
+    assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxtRhelMatch[0]), `README.txt RHEL section must not contain '${bad}'`);
+    assert.ok(!new RegExp(`\\b${bad}\\b`).test(readmeTxtVpsMatch[0]), `README.txt VPS section must not contain '${bad}'`);
+  }
+
+  const expectedFirewalldCmd = 'sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp';
+  assert.ok(readmeTxt.includes(expectedFirewalldCmd), 'README.txt must contain fixed RHEL firewall-cmd line');
+  assert.ok(readmeTxt.includes('sudo firewall-cmd --reload'), 'README.txt must contain firewall-cmd --reload');
+  assert.ok(vpsMd.includes(expectedFirewalldCmd), 'docs/deploy/vps.md must contain fixed RHEL firewall-cmd line');
+  assert.ok(vpsMd.includes('sudo firewall-cmd --reload'), 'docs/deploy/vps.md must contain firewall-cmd --reload');
+
+  const checklistGuidance = checklistMd.replace(/`{1,3}[^`]*(?:pg_dump|psql)[^`]*`{1,3}/g, '');
+  for (const bad of forbiddenGuidancePorts) {
+    assert.ok(!new RegExp(`\\b${bad}\\b`).test(checklistGuidance), `vps-deploy-checklist.md port guidance must not list '${bad}'`);
+  }
+
+  for (const p of allPublicGamePorts) {
+    assert.ok(shText.includes(String(p)), `vps-preflight.sh missing public port ${p}`);
+    assert.ok(psText.includes(String(p)), `vps-preflight.ps1 missing public port ${p}`);
+  }
+  for (const stale of ['8090', '44405']) {
+    assert.ok(!new RegExp(`\\b${stale}\\b`).test(shText), `vps-preflight.sh must not contain stale port '${stale}'`);
+    assert.ok(!new RegExp(`\\b${stale}\\b`).test(psText), `vps-preflight.ps1 must not contain stale port '${stale}'`);
   }
 });
