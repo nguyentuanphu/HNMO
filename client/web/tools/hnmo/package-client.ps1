@@ -29,7 +29,7 @@ New-Item -ItemType Directory -Path $gameDir | Out-Null
 
 # Build by-products and developer tools stay out: symbols, the linker map, the static library, the Season 9 import tool,
 # and the list of Season 9 files that are the same as Season 6.3's (only the repository needs it).
-$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini.template')
+$leaveOut = @('*.pdb', '*.map', '*.lib', '*.exp', '*.ilk', 'hnmo_s9_import.exe', 'Data_S9.same-as-Data.txt', 'config.ini.template', 'HNMOIcon.png', 'HNMO.ico')
 foreach ($item in Get-ChildItem -LiteralPath $BuildDir -Force) {
   $skip = $false
   foreach ($pattern in $leaveOut) { if ($item.Name -like $pattern) { $skip = $true; break } }
@@ -127,30 +127,48 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
   }
 }
 
+# Copy font licence and notice files to licenses\ before fonts\ is packed and removed.
+$fontsDir = Join-Path $Out 'fonts'
+$licensesDir = Join-Path $Out 'licenses'
+if (Test-Path -LiteralPath $fontsDir -PathType Container) {
+  $licenseFiles = @(Get-ChildItem -LiteralPath $fontsDir -Recurse -File -Force | Where-Object {
+    $n = $_.Name.ToLowerInvariant()
+    $n -eq 'ofl.txt' -or $n.StartsWith('license') -or $n.StartsWith('notice') -or
+      $n.EndsWith('-license') -or $n.EndsWith('-license.txt') -or
+      $n.EndsWith('-notice') -or $n.EndsWith('-notice.txt')
+  })
+  if ($licenseFiles.Count -gt 0) {
+    New-Item -ItemType Directory -Path $licensesDir -Force | Out-Null
+    foreach ($lic in $licenseFiles) {
+      Copy-Item -LiteralPath $lic.FullName -Destination (Join-Path $licensesDir $lic.Name) -Force
+    }
+  }
+}
+
 # Measure before C3 packing
 $beforeFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $beforeCount = $beforeFiles.Count
 $beforeBytes = ($beforeFiles | Measure-Object -Property Length -Sum).Sum
 
-# C3: Pack Data, Data_S9, and shaders into Data\hnmo.pak + Data\hnmo.pak.manifest.json
+# C3: Pack Data, Data_S9, shaders, and fonts into Data\hnmo.pak + Data\hnmo.pak.manifest.json
 $python = Get-Command python3 -ErrorAction SilentlyContinue
 if (-not $python) { $python = Get-Command python -ErrorAction SilentlyContinue }
 $packScript = Join-Path $PSScriptRoot 'pack-client-data.py'
-if ($python -and (Test-Path -LiteralPath $packScript -PathType Leaf)) {
-  $pakPath = Join-Path $Out 'Data\hnmo.pak'
-  $pakManifest = Join-Path $Out 'Data\hnmo.pak.manifest.json'
-  & $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest
-  if ($LASTEXITCODE -ne 0) { throw "pack-client-data.py failed ($LASTEXITCODE)." }
+if (-not $python) { throw 'python3 (or python) is required to pack Data\hnmo.pak.' }
+if (-not (Test-Path -LiteralPath $packScript -PathType Leaf)) { throw "Missing packer script: $packScript" }
+$pakPath = Join-Path $Out 'Data\hnmo.pak'
+$pakManifest = Join-Path $Out 'Data\hnmo.pak.manifest.json'
+& $python.Source $packScript pack --client-dir $Out --out-pak $pakPath --out-manifest $pakManifest
+if ($LASTEXITCODE -ne 0) { throw "pack-client-data.py failed ($LASTEXITCODE)." }
 
-  # Remove loose Data, Data_S9, and shaders files now inside hnmo.pak
-  foreach ($d in @('Data_S9', 'shaders')) {
-    $p = Join-Path $Out $d
-    if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
-  }
-  Get-ChildItem -LiteralPath (Join-Path $Out 'Data') -Force |
-    Where-Object { $_.Name -notin @('hnmo.pak', 'hnmo.pak.manifest.json', 'hnmo.pak.manifest.json.sig') } |
-    Remove-Item -Recurse -Force
+# Remove loose Data, Data_S9, shaders, and fonts files now inside hnmo.pak
+foreach ($d in @('Data_S9', 'shaders', 'fonts')) {
+  $p = Join-Path $Out $d
+  if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
 }
+Get-ChildItem -LiteralPath (Join-Path $Out 'Data') -Force |
+  Where-Object { $_.Name -notin @('hnmo.pak', 'hnmo.pak.manifest.json', 'hnmo.pak.manifest.json.sig') } |
+  Remove-Item -Recurse -Force
 
 $afterFiles = @(Get-ChildItem -LiteralPath $Out -Recurse -File)
 $afterCount = $afterFiles.Count
@@ -179,8 +197,17 @@ $required = @('game\HNMO-game.exe', 'HNMO.exe', 'Data\hnmo.pak', 'Data\hnmo.pak.
 foreach ($name in $required) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Leaf)) { throw "Missing in the client folder: $name" }
 }
-foreach ($name in @('Data', 'fonts')) {
+foreach ($name in @('Data', 'licenses')) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing folder in the client folder: $name" }
+}
+if (Test-Path -LiteralPath (Join-Path $Out 'fonts')) { throw 'Loose fonts\ folder must not ship outside Data\hnmo.pak.' }
+$forbiddenLoose = @(Get-ChildItem -LiteralPath $Out -Recurse -Force | Where-Object {
+  ($_.PSIsContainer -and $_.Name -ieq 'fonts') -or
+  (-not $_.PSIsContainer -and ($_.Extension -in @('.ttf', '.otf') -or $_.Name -in @('HNMOIcon.png', 'HNMO.ico')))
+})
+if ($forbiddenLoose.Count -gt 0) {
+  $names = ($forbiddenLoose | ForEach-Object { $_.FullName }) -join ', '
+  throw "Forbidden loose font or icon files in client folder: $names"
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
 

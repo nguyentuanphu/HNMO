@@ -264,7 +264,7 @@ if [ -z "$GAME_ASSET_ROOT" ]; then
   fi
 fi
 
-# 4. Stage data tree to prepare Data/hnmo.pak (converting .wav -> .ogg when ffmpeg is present).
+# 4. Stage data and fonts to prepare Data/hnmo.pak (converting .wav -> .ogg when ffmpeg is present).
 PACK_STAGE="$STAGING_DIR/pack-stage"
 mkdir -p "$PACK_STAGE/Data"
 cp -R "$GAME_ASSET_ROOT/Data/." "$PACK_STAGE/Data/"
@@ -275,6 +275,40 @@ fi
 if [ -d "$GAME_ASSET_ROOT/shaders" ]; then
   mkdir -p "$PACK_STAGE/shaders"
   cp -R "$GAME_ASSET_ROOT/shaders/." "$PACK_STAGE/shaders/"
+fi
+
+# Stage fonts into PACK_STAGE/fonts (optional pyftsubset), copying licence/notice files to Contents/Resources/licenses/.
+FONT_SRC=""
+if [ -d "$GAME_ASSET_ROOT/fonts" ]; then
+  FONT_SRC="$GAME_ASSET_ROOT/fonts"
+elif [ -d "$BUILD_DIR/fonts" ]; then
+  FONT_SRC="$BUILD_DIR/fonts"
+elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
+  FONT_SRC="$REPO_ROOT/client/src/bin/fonts"
+fi
+
+if [ -n "$FONT_SRC" ]; then
+  mkdir -p "$PACK_STAGE/fonts"
+  cp -R "$FONT_SRC/." "$PACK_STAGE/fonts/"
+  if command -v pyftsubset >/dev/null 2>&1; then
+    for font_file in "$PACK_STAGE/fonts"/*.ttf "$PACK_STAGE/fonts"/*.otf; do
+      [ -f "$font_file" ] || continue
+      sub_tmp="${font_file}.subset.tmp"
+      if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
+        mv "$sub_tmp" "$font_file"
+      else
+        rm -f "$sub_tmp"
+      fi
+    done
+  fi
+  while IFS= read -r -d '' lic_file; do
+    mkdir -p "$RESOURCES_DIR/licenses"
+    cp "$lic_file" "$RESOURCES_DIR/licenses/$(basename "$lic_file")"
+  done < <(find "$PACK_STAGE/fonts" -type f \( \
+    -iname 'ofl.txt' -o -iname 'license*' -o -iname 'notice*' -o \
+    -iname '*-license' -o -iname '*-license.txt' -o \
+    -iname '*-notice' -o -iname '*-notice.txt' \
+  \) -print0)
 fi
 
 if command -v ffmpeg >/dev/null 2>&1; then
@@ -315,31 +349,11 @@ elif [ -d "$BUILD_DIR/shaders" ]; then
   cp -R "$BUILD_DIR/shaders/." "$RESOURCES_DIR/shaders/"
 fi
 
-# 5. Stage fonts (with optional pyftsubset optimization if fonttools is installed).
-FONT_SRC=""
-if [ -d "$GAME_ASSET_ROOT/fonts" ]; then
-  FONT_SRC="$GAME_ASSET_ROOT/fonts"
-elif [ -d "$BUILD_DIR/fonts" ]; then
-  FONT_SRC="$BUILD_DIR/fonts"
-elif [ -d "$REPO_ROOT/client/src/bin/fonts" ]; then
-  FONT_SRC="$REPO_ROOT/client/src/bin/fonts"
-fi
-
-if [ -n "$FONT_SRC" ]; then
-  mkdir -p "$RESOURCES_DIR/fonts"
-  cp -R "$FONT_SRC/." "$RESOURCES_DIR/fonts/"
-  if command -v pyftsubset >/dev/null 2>&1; then
-    for font_file in "$RESOURCES_DIR/fonts"/*.ttf "$RESOURCES_DIR/fonts"/*.otf; do
-      [ -f "$font_file" ] || continue
-      sub_tmp="${font_file}.subset.tmp"
-      if pyftsubset "$font_file" --unicodes="U+0020-007E,U+00A0-024F,U+1E00-1EFF,U+2000-206F,U+20A0-20CF" --layout-features='*' --output-file="$sub_tmp" >/dev/null 2>&1 && [ -s "$sub_tmp" ]; then
-        mv "$sub_tmp" "$font_file"
-      else
-        rm -f "$sub_tmp"
-      fi
-    done
-  fi
-fi
+# 5. Fonts are packed inside Data/hnmo.pak; strip any loose fonts or icon files copied from the build tree.
+rm -f "$TARGET_GAME_APP/Contents/MacOS/HNMOIcon.png" \
+      "$TARGET_GAME_APP/Contents/MacOS/HNMO.ico" \
+      "$TARGET_GAME_APP/Contents/Resources/HNMOIcon.png" \
+      "$TARGET_GAME_APP/Contents/Resources/HNMO.ico" 2>/dev/null || true
 
 # 6. Strip duplicated Data/Data_S9/fonts/shaders/config.ini from inner HNMO-game.app/Contents/MacOS
 #    so codesign --strict sees ONLY Mach-O binaries inside Contents/MacOS/.
@@ -412,6 +426,11 @@ fi
 
 if find "$APP_DIR" \( -iname 'main.exe' -o -iname 'muerror.log' -o -iname 'mumainicon*' -o -iname 'rocket_16x*' \) | grep -q .; then
   echo "ERROR: Forbidden legacy filenames found inside HNMO.app." >&2
+  exit 1
+fi
+
+if find "$APP_DIR" \( -type d -iname 'fonts' -o -type f \( -iname '*.ttf' -o -iname '*.otf' -o -iname 'hnmoicon.png' -o -iname 'hnmo.ico' \) \) | grep -q .; then
+  echo "ERROR: Loose fonts or icon files found inside HNMO.app." >&2
   exit 1
 fi
 

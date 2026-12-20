@@ -869,6 +869,14 @@ def client_integrity_files(client_dir: str) -> list[str]:
                 continue
             if norm.casefold() in CLIENT_MUTABLE_FILES or norm.lower().endswith('.log'):
                 continue
+            norm_cf = norm.casefold()
+            if (
+                norm_cf.startswith('fonts/')
+                or '/fonts/' in norm_cf
+                or norm_cf.endswith(('.ttf', '.otf'))
+                or os.path.basename(norm_cf) in ('hnmoicon.png', 'hnmo.ico')
+            ):
+                raise VerifyError(f'forbidden loose font or icon file in desktop client: {norm}')
             files.append(norm)
     existing = set(files)
     missing = [req for req in CLIENT_REQUIRED_FILES if req not in existing]

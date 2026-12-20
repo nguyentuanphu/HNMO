@@ -17,6 +17,7 @@
 #include <regex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace UI::RmlBridge
 {
@@ -89,11 +90,28 @@ std::optional<std::string> ReadAll(std::FILE* stream)
 Rml::FileHandle ThemeFileInterface::Open(const Rml::String& path)
 {
     const auto resolved = ResolveThemeResource(path);
+    const std::wstring wideResolved = Core::Text::PathFromUtf8(resolved).wstring();
+    auto file = std::make_unique<FileState>();
+
+    if (Data::SeasonData::IsPakActive() && Data::SeasonData::PakContains(wideResolved))
+    {
+        std::vector<uint8_t> bytes;
+        if (!Data::SeasonData::ReadPakOrDiskBytes(wideResolved, bytes))
+            return 0;
+        file->contents.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        if (const auto theme = ThemeDirectoryForResource(path);
+            theme && Core::Text::PathFromUtf8(path).extension() == ".rcss" &&
+            file->contents.find("token(") != std::string::npos)
+        {
+            file->contents = SubstituteTokens(file->contents, ThemePathUtf8(*theme), path);
+        }
+        return reinterpret_cast<Rml::FileHandle>(file.release());
+    }
+
     std::FILE* stream = OpenFile(resolved);
     if (!stream)
         return 0;
 
-    auto file = std::make_unique<FileState>();
     file->stream = stream;
     if (const auto theme = ThemeDirectoryForResource(path);
         theme && Core::Text::PathFromUtf8(path).extension() == ".rcss")

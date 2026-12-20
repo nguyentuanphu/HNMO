@@ -175,7 +175,8 @@ bool TryExtractPakKey(std::wstring_view path, bool& seasonNine, std::string& pak
     {
         return finish(true, std::string("data/") + std::string(sv.substr(8)));
     }
-    if (sv == "data" || sv.rfind("data/", 0) == 0 || sv == "shaders" || sv.rfind("shaders/", 0) == 0)
+    if (sv == "data" || sv.rfind("data/", 0) == 0 || sv == "shaders" || sv.rfind("shaders/", 0) == 0 ||
+        sv == "fonts" || sv.rfind("fonts/", 0) == 0)
     {
         return finish(false, std::string(sv));
     }
@@ -201,6 +202,14 @@ bool TryExtractPakKey(std::wstring_view path, bool& seasonNine, std::string& pak
         return finish(false, "shaders");
     }
     if (const auto pos = sv.rfind("/shaders/"); pos != std::string_view::npos)
+    {
+        return finish(false, std::string(sv.substr(pos + 1)));
+    }
+    if (sv.size() >= 6 && sv.compare(sv.size() - 6, 6, "/fonts") == 0)
+    {
+        return finish(false, "fonts");
+    }
+    if (const auto pos = sv.rfind("/fonts/"); pos != std::string_view::npos)
     {
         return finish(false, std::string(sv.substr(pos + 1)));
     }

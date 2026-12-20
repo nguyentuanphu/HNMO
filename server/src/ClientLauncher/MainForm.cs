@@ -1219,25 +1219,28 @@ public partial class MainForm : Form
     {
         try
         {
-            var icoPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMO.ico");
-            if (File.Exists(icoPath))
+            using var stream = typeof(MainForm).Assembly.GetManifestResourceStream("HNMO.ClientLauncher.HNMOIcon.png");
+            if (stream is not null)
             {
-                this.Icon = new Icon(icoPath);
-                return;
-            }
-
-            var pngPath = Path.Combine(HostProfileLoader.LauncherDirectory, "HNMOIcon.png");
-            if (File.Exists(pngPath))
-            {
-                using var bmp = new Bitmap(pngPath);
+                using var bmp = new Bitmap(stream);
                 this._launcherIconHandle = bmp.GetHicon();
                 this._ownedLauncherIcon = Icon.FromHandle(this._launcherIconHandle);
                 this.Icon = this._ownedLauncherIcon;
+                return;
+            }
+
+            if (Environment.ProcessPath is { Length: > 0 } exePath)
+            {
+                this._ownedLauncherIcon = Icon.ExtractAssociatedIcon(exePath);
+                if (this._ownedLauncherIcon is not null)
+                {
+                    this.Icon = this._ownedLauncherIcon;
+                }
             }
         }
         catch (Exception)
         {
-            // Keep default icon if file is missing or unreadable.
+            // Keep default icon if embedded resource is missing or unreadable.
         }
     }
 

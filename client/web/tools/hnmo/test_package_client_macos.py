@@ -57,6 +57,9 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "Data_S9" / "Gate.bmd").write_bytes(b"s9-gate")
         (main_macos / "Data_S9.same-as-Data.txt").write_text("marker\n", encoding="utf-8")
         (main_macos / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DUMMY")
+        (main_macos / "fonts" / "DejaVuSans-LICENSE").write_text("DejaVu license\n", encoding="utf-8")
+        (main_macos / "fonts" / "MuMapName-NOTICE").write_text("MapName notice\n", encoding="utf-8")
+        (main_macos / "HNMOIcon.png").write_bytes(b"PNG-DUMMY")
         (main_macos / "shaders" / "sprite.frag.msl").write_text("// metal\n", encoding="utf-8")
         (main_macos / "config.ini").write_text("[Window]\nWidth=1280\nHeight=720\nWindowed=1\n", encoding="utf-8")
         (main_macos / "config.ini.template").write_text("template\n", encoding="utf-8")
@@ -140,11 +143,13 @@ class PackageClientMacOsTests(unittest.TestCase):
         self.assertTrue((game_app / "Contents" / "MacOS" / "Main").is_file())
         self.assertTrue((game_app / "Contents" / "MacOS" / "HNMO.Client.Library.dylib").is_file())
 
-        # Verify packed Data/hnmo.pak + manifest + fonts + shaders + config + version markers + README.
+        # Verify packed Data/hnmo.pak + manifest + licenses + shaders + config + version markers + README (no loose fonts/icons).
         res = app_dir / "Contents" / "Resources"
         self.assertTrue((res / "Data" / "hnmo.pak").is_file())
         self.assertTrue((res / "Data" / "hnmo.pak.manifest.json").is_file())
-        self.assertTrue((res / "fonts" / "DejaVuSans.ttf").is_file())
+        self.assertFalse((res / "fonts").exists())
+        self.assertTrue((res / "licenses" / "DejaVuSans-LICENSE").is_file())
+        self.assertTrue((res / "licenses" / "MuMapName-NOTICE").is_file())
         self.assertTrue((res / "shaders" / "sprite.frag.msl").is_file())
         self.assertTrue((res / "config.ini").is_file())
         self.assertEqual((res / "version.txt").read_text(encoding="utf-8").strip(), "1.0.8")
@@ -152,12 +157,30 @@ class PackageClientMacOsTests(unittest.TestCase):
         readme = (res / "README.txt").read_text(encoding="utf-8")
         self.assertIn("Season 6.3, Season 9, Arena, or Classic 0.97d", readme)
 
-        # Verify zero hnmo-server.json anywhere inside zip.
+        # Verify fonts/dejavusans.ttf IS inside hnmo.pak and licences are NOT.
+        import struct
+        pak_bytes = (res / "Data" / "hnmo.pak").read_bytes()
+        _magic, _ver, count, idx_off = struct.unpack_from("<8sIIQ", pak_bytes, 0)
+        entry_struct = struct.Struct("<BBHQQQ32s")
+        pos = idx_off
+        pak_keys = set()
+        for _ in range(count):
+            layer, _flags, plen, _off, _csz, _rsz, _sha = entry_struct.unpack_from(pak_bytes, pos)
+            pos += entry_struct.size
+            pak_keys.add((layer, pak_bytes[pos : pos + plen].decode("utf-8")))
+            pos += plen
+        self.assertIn((0, "fonts/dejavusans.ttf"), pak_keys)
+        self.assertFalse(any("license" in k or "notice" in k for _, k in pak_keys))
+
+        # Verify zero hnmo-server.json, loose fonts, or loose icons anywhere inside zip.
         with zipfile.ZipFile(zip_path) as zf:
             names = [info.filename for info in zf.infolist()]
             self.assertFalse(any("hnmo-server.json" in n.lower() for n in names))
+            self.assertFalse(any("/fonts/" in n.lower() or n.lower().endswith((".ttf", ".otf")) for n in names))
+            self.assertFalse(any(Path(n).name.lower() in ("hnmoicon.png", "hnmo.ico") for n in names))
             self.assertIn("HNMO.app/Contents/MacOS/HNMO", names)
             self.assertIn("HNMO.app/Contents/Resources/Data/hnmo.pak", names)
+            self.assertIn("HNMO.app/Contents/Resources/licenses/DejaVuSans-LICENSE", names)
 
             # Verify Unix executable attribute on Contents/MacOS binaries inside zip.
             for exe_name in (

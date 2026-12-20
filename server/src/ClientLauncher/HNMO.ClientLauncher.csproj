@@ -20,9 +20,6 @@
     <ProjectReference Include="..\Integrity\HNMO.Integrity.csproj" />
     <ProjectReference Include="..\Security\HNMO.Security.Core\HNMO.Security.Core.csproj" />
   </ItemGroup>
-  <ItemGroup>
-    <Content Include="HNMO.ico" />
-  </ItemGroup>
   <PropertyGroup>
     <ApplicationManifest>HNMO.ClientLauncher.exe.manifest</ApplicationManifest>
     <ApplicationIcon>HNMO.ico</ApplicationIcon>
@@ -81,6 +78,7 @@
            Text="HnmoTestIntegrityPublicKeyPath file does not exist: $(HnmoTestIntegrityPublicKeyPath)" />
   </Target>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\..\client\src\bin\HNMOIcon.png" LogicalName="HNMO.ClientLauncher.HNMOIcon.png" />
     <EmbeddedResource Include="..\..\..\client\web\tools\hnmo\integrity-pub.pem" LogicalName="HNMO.ClientLauncher.integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' != 'true'" />
     <EmbeddedResource Include="$(HnmoTestIntegrityPublicKeyPath)" LogicalName="HNMO.ClientLauncher.integrity-pub.pem" Condition="'$(_UseTestIntegrityPublicKey)' == 'true'" />
   </ItemGroup>

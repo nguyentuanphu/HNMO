@@ -1,13 +1,17 @@
 #include "SdlTtfFontSet.h"
 
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <vector>
 
 namespace Render::Text
 {
@@ -99,11 +103,51 @@ void CloseTtfFont(TTF_Font*& font)
     return fallback;
 }
 
+using FontBufferCache = std::map<std::string, std::vector<std::uint8_t>>;
+
+[[nodiscard]] const std::vector<std::uint8_t>* LoadBundledFontBytes(const char* relativePath, FontBufferCache& cache,
+                                                                    std::string& errorOut)
+{
+    const std::string key(relativePath);
+    if (const auto it = cache.find(key); it != cache.end())
+        return &it->second;
+
+    const std::filesystem::path packagedPath = ResolveBundledFontPath(relativePath);
+    std::vector<std::uint8_t> bytes;
+    if (!Data::SeasonData::ReadPakOrDiskBytes(packagedPath.wstring(), bytes, &errorOut) || bytes.empty())
+    {
+        if (errorOut.empty())
+            errorOut = "empty font data";
+        return nullptr;
+    }
+
+    auto [it, inserted] = cache.emplace(key, std::move(bytes));
+    (void)inserted;
+    return &it->second;
+}
+
+[[nodiscard]] TTF_Font* OpenFontFromMemory(const std::vector<std::uint8_t>& bytes, float pointSize)
+{
+    SDL_IOStream* io = SDL_IOFromConstMem(bytes.data(), bytes.size());
+    if (!io)
+        return nullptr;
+    return TTF_OpenFontIO(io, true, pointSize);
+}
+
 [[nodiscard]] TTF_Font* OpenTtfFontRole(std::string_view family, std::string_view role, const char* relativePath,
-                                        float pointSize)
+                                        float pointSize, FontBufferCache& cache)
 {
     const std::string packagedPath = BundledFontPath(relativePath);
-    if (TTF_Font* font = TTF_OpenFont(packagedPath.c_str(), pointSize))
+    std::string readError;
+    const std::vector<std::uint8_t>* bytes = LoadBundledFontBytes(relativePath, cache, readError);
+    if (!bytes)
+    {
+        mu::log::Get("render")->error("SDL_ttf -- bundled family='{}' role='{}' path='{}' read failed: {}", family,
+                                      role, packagedPath, readError);
+        return OpenDeveloperFont(family, role, pointSize);
+    }
+
+    if (TTF_Font* font = OpenFontFromMemory(*bytes, pointSize))
     {
         mu::log::Get("render")->info("SDL_ttf -- bundled family='{}' role='{}' path='{}'", family, role, packagedPath);
         return font;
@@ -119,10 +163,21 @@ void CloseTtfFont(TTF_Font*& font)
     return IsBoldRole(role) ? fallbackFont.bold : fallbackFont.regular;
 }
 
-[[nodiscard]] TTF_Font* OpenTtfFallbackRole(const BundledFont& fallbackFont, std::size_t role, TTF_Font* primary)
+[[nodiscard]] TTF_Font* OpenTtfFallbackRole(const BundledFont& fallbackFont, std::size_t role, TTF_Font* primary,
+                                            FontBufferCache& cache)
 {
-    const std::string packagedPath = BundledFontPath(FallbackPath(fallbackFont, role));
-    TTF_Font* font = TTF_OpenFont(packagedPath.c_str(), TTF_GetFontSize(primary));
+    const char* relativePath = FallbackPath(fallbackFont, role);
+    const std::string packagedPath = BundledFontPath(relativePath);
+    std::string readError;
+    const std::vector<std::uint8_t>* bytes = LoadBundledFontBytes(relativePath, cache, readError);
+    if (!bytes)
+    {
+        mu::log::Get("render")->error("SDL_ttf -- bundled fallback family='{}' role='{}' path='{}' read failed: {}",
+                                      fallbackFont.family, RoleName(role), packagedPath, readError);
+        return nullptr;
+    }
+
+    TTF_Font* font = OpenFontFromMemory(*bytes, TTF_GetFontSize(primary));
     if (!font)
     {
         mu::log::Get("render")->error("SDL_ttf -- bundled fallback family='{}' role='{}' path='{}' failed: {}",
@@ -141,13 +196,22 @@ void CloseTtfFont(TTF_Font*& font)
 // The UI layout was tuned for DejaVu Sans. A role font with a taller ascent
 // (Noto Sans TC: 1.16 em against 0.93 em) would sit low in every text box, so
 // its text is drawn higher by the difference.
-[[nodiscard]] int MeasureLayoutLift(TTF_Font* font, const char* relativePath, std::size_t role)
+[[nodiscard]] int MeasureLayoutLift(TTF_Font* font, const char* relativePath, std::size_t role,
+                                    FontBufferCache& cache)
 {
     const char* referencePath = FallbackPath(kDejaVuSansFont, role);
     if (std::string_view(relativePath) == referencePath)
         return 0;
 
-    TTF_Font* reference = TTF_OpenFont(BundledFontPath(referencePath).c_str(), TTF_GetFontSize(font));
+    std::string readError;
+    const std::vector<std::uint8_t>* bytes = LoadBundledFontBytes(referencePath, cache, readError);
+    if (!bytes)
+    {
+        mu::log::Get("render")->warn("SDL_ttf -- layout reference '{}' read failed: {}", referencePath, readError);
+        return 0;
+    }
+
+    TTF_Font* reference = OpenFontFromMemory(*bytes, TTF_GetFontSize(font));
     if (!reference)
     {
         mu::log::Get("render")->warn("SDL_ttf -- layout reference '{}' failed: {}", referencePath, SDL_GetError());
@@ -182,6 +246,7 @@ bool SdlTtfFontSet::Load(std::string_view configuredFamily, float normalPointSiz
 
     std::swap(m_primary, loaded.m_primary);
     std::swap(m_fallbacks, loaded.m_fallbacks);
+    std::swap(m_fontBuffers, loaded.m_fontBuffers);
     return true;
 }
 
@@ -194,6 +259,7 @@ void SdlTtfFontSet::Close()
         for (TTF_Font*& font : fallbacks)
             CloseTtfFont(font);
     }
+    m_fontBuffers.clear();
 }
 
 TTF_Font* SdlTtfFontSet::Get(SdlTtfFontRole role) const
@@ -209,11 +275,11 @@ bool SdlTtfFontSet::Open(std::string_view configuredFamily, const RoleSizes& poi
     {
         const bool fixed = role == RoleIndex(SdlTtfFontRole::Fixed);
         const std::string_view familyName = fixed ? kBundledFixedFont.family : family.family;
-        m_primary[role] = OpenTtfFontRole(familyName, RoleName(role), rolePaths[role], pointSizes[role]);
+        m_primary[role] = OpenTtfFontRole(familyName, RoleName(role), rolePaths[role], pointSizes[role], m_fontBuffers);
         if (!m_primary[role])
             return false;
 
-        const int lift = MeasureLayoutLift(m_primary[role], rolePaths[role], role);
+        const int lift = MeasureLayoutLift(m_primary[role], rolePaths[role], role, m_fontBuffers);
         SDL_SetNumberProperty(TTF_GetFontProperties(m_primary[role]), kLayoutLiftProperty, lift);
     }
 
@@ -235,7 +301,7 @@ bool SdlTtfFontSet::OpenFallbacks(const BundledFont& fallbackFont, const char* c
         if (std::string_view(FallbackPath(fallbackFont, role)) == rolePaths[role])
             continue;
 
-        fallbacks[role] = OpenTtfFallbackRole(fallbackFont, role, m_primary[role]);
+        fallbacks[role] = OpenTtfFallbackRole(fallbackFont, role, m_primary[role], m_fontBuffers);
         if (!fallbacks[role] || !AttachTtfFallback(m_primary[role], fallbacks[role], RoleName(role)))
             return false;
     }

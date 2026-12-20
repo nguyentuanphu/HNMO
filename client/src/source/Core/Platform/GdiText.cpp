@@ -28,6 +28,7 @@
 #include "Core/Platform/WinNls.h"      // WideCharToMultiByte / CP_UTF8
 #include "Core/Platform/BundledFonts.h" // curated font list shared with Windows
 #include "Core/Utilities/Log/MuLogger.h"
+#include "Data/SeasonData/SeasonDataRoot.h"
 
 namespace
 {
@@ -41,7 +42,7 @@ namespace
     // A loaded TTF face, shared by every font of the same weight class.
     struct MuGdiFace
     {
-        std::vector<unsigned char> data;
+        std::vector<uint8_t> data;
         stbtt_fontinfo info{};
         bool valid = false;
     };
@@ -157,9 +158,20 @@ namespace
         MuGdiFace& face = s_cache[key];   // default-inserts the (empty) entry
 
         const std::string bundledPath = BundledFontPath(family, bold);
-        std::vector<std::string> candidates;
         if (!bundledPath.empty())
-            candidates.push_back(bundledPath);
+        {
+            if (Data::SeasonData::ReadPakOrDiskBytes(std::filesystem::path(bundledPath).wstring(), face.data) &&
+                !face.data.empty() &&
+                stbtt_InitFont(&face.info, face.data.data(), stbtt_GetFontOffsetForIndex(face.data.data(), 0)))
+            {
+                face.valid = true;
+                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string("bundled ") + bundledPath);
+                return &face;
+            }
+            face.data.clear();
+        }
+
+        std::vector<std::string> candidates;
 #ifndef NDEBUG
         if (const char* envPath = std::getenv(bold ? "MU_FONT_BOLD" : "MU_FONT"))
             candidates.emplace_back(envPath);
@@ -201,8 +213,7 @@ namespace
             std::fclose(fp);
             if (face.valid)
             {
-                const char* source = path == bundledPath ? "bundled " : "NON-PARITY developer fallback ";
-                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string(source) + path);
+                RecordFontDiag((bold ? "bold:    " : "regular: ") + std::string("NON-PARITY developer fallback ") + path);
                 return &face;
             }
             face.data.clear();
