@@ -564,8 +564,8 @@ public sealed class RealmLifecycleControlTests
         GameLauncher.GracefulShutdownTimeout = this._savedGracefulShutdownTimeout;
 
         Assert.That(GameLauncher.GracefulSaveTimeout, Is.EqualTo(TimeSpan.FromSeconds(60)));
-        Assert.That(GameLauncher.GracefulStopTimeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
-        Assert.That(GameLauncher.GracefulShutdownTimeout, Is.EqualTo(TimeSpan.FromSeconds(30)));
+        Assert.That(GameLauncher.GracefulStopTimeout, Is.EqualTo(TimeSpan.FromSeconds(45)));
+        Assert.That(GameLauncher.GracefulShutdownTimeout, Is.EqualTo(TimeSpan.FromSeconds(45)));
 
         var logger = new CapturingLogger<GameLauncher>();
         await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: false, arenaEnabled: false, logger: logger).ConfigureAwait(false);

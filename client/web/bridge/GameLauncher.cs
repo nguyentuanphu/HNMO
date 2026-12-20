@@ -150,8 +150,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
     private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
-    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan DefaultProcessKillWaitTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultEndpointWaitWindow = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan DefaultControlSyncWaitTimeout = TimeSpan.FromSeconds(15);
@@ -2889,6 +2889,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
+        // Note: in plain console-window mode on Windows, close/logoff only gives ~5 s before the OS kills the process;
+        // use the tray's "Stop HNMO" or Windows service mode (--service) for the full graceful save window.
         this._closeWindow = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => this.StopNowSync());
         AppDomain.CurrentDomain.ProcessExit += (_, _) => this.StopNowSync();
 
@@ -3347,6 +3349,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     // Synchronous emergency fallback when the OS closes the window / raises SIGHUP / AppDomain.ProcessExit.
+    // On Windows in plain console-window mode, close/logoff only allows ~5 s before forced termination;
+    // prefer "Stop HNMO" or Windows service mode (--service) for full graceful save time.
     private void StopNowSync()
     {
         var epoch = Interlocked.Read(ref this._lifecycleEpoch);
