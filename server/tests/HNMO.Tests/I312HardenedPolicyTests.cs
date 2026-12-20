@@ -170,8 +170,8 @@ public class I312HardenedPolicyTests
             Assert.That(firstStatus.HasSeat, Is.True);
         });
 
-        // Simulate a second process trying to acquire slot-0 while slot-0 is exclusively locked.
-        var fallbackLockPath = Path.Combine(FolderSeat.FallbackDirectoryOverrideForTests!, "0123456789ABCDEF.slot-0.lock");
+        // Simulate a second process trying to acquire slot-0 while slot-0 is exclusively locked (using normalized lowercase MachineId for case-sensitive filesystems).
+        var fallbackLockPath = Path.Combine(FolderSeat.FallbackDirectoryOverrideForTests!, $"{first.MachineId}.slot-0.lock");
         Assert.Throws<IOException>(() =>
         {
             using var secondAttempt = new FileStream(fallbackLockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
