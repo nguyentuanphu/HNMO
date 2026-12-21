@@ -277,13 +277,37 @@ public sealed class FeatureGateWebSwitchesTests
         page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, TimeSpan.FromSeconds(10));
 
         Assert.That(page.Find("#profile-tunnel-url").HasAttribute("disabled"), Is.True);
-        Assert.That(page.Find("#profile-tunnel-disabled-note a[href='server-plan']"), Is.Not.Null);
+        Assert.That(page.Find("#profile-tunnel-disabled-note").TextContent, Does.Contain("Paused by you (Server settings).").And.Not.Contain("Turned off by HNMO for safety.").And.Not.Contain("whitelabel-classic:auto-tunnel"));
+        Assert.That(page.Find("#profile-tunnel-disabled-note a[href='host-settings#settings-paused-features']"), Is.Not.Null);
         Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Does.StartWith("http://play.example.com"), "Falls back cleanly to publicAddress when tunnel disabled.");
         Assert.That(page.Find("#profile-phone-save"), Is.Not.Null, "Core HostProfile remains open cleanly.");
 
         // Attempt to save tunnel URL via form click when disabled -> blocked with error message.
         await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
-        Assert.That(page.Find("#profile-phone-error").TextContent, Does.Contain("whitelabel-classic:auto-tunnel"));
+        Assert.That(page.Find("#profile-phone-error").TextContent, Does.Contain("Paused by you (Server settings).").And.Not.Contain("Turned off by HNMO for safety.").And.Not.Contain("whitelabel-classic:auto-tunnel"));
+
+        // Hub safety disable shows distinct "Turned off by HNMO for safety." wording and links to server-plan.
+        var hubKilledGate = new HubFeatureGate(
+            _ => new EffectiveFeaturePolicyState(
+                FeaturePolicyStatus.Valid,
+                true,
+                false,
+                ["whitelabel-classic:auto-tunnel"],
+                [],
+                [],
+                1,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddDays(13),
+                string.Empty),
+            () => stateFile,
+            subscribeToDeveloperHub: false);
+        using var hubKilledCtx = CreateHostProfileContext(hubKilledGate);
+        var hubKilledPage = hubKilledCtx.Render<HostProfile>();
+        hubKilledPage.WaitForState(() => hubKilledPage.FindAll("#profile-tunnel-disabled-note").Count == 1, TimeSpan.FromSeconds(10));
+        Assert.That(hubKilledPage.Find("#profile-tunnel-disabled-note").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("Paused by you"));
+        Assert.That(hubKilledPage.Find("#profile-tunnel-disabled-note a[href='server-plan']"), Is.Not.Null);
+        await hubKilledPage.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
+        Assert.That(hubKilledPage.Find("#profile-phone-error").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("Paused by you"));
 
         // Lift local pause -> tunnel input unlocks and play URL switches back to tunnel URL.
         gate.SetHostPausedFeatures([], stateFile);

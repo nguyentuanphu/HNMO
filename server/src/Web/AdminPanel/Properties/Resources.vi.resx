@@ -6019,4 +6019,10 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SeasonsHubLimitArenaHint" xml:space="preserve">
     <value>Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic. Hãy liên kết tài khoản HNMO Hub (Google) để mở khóa chạy nhiều season miễn phí.</value>
   </data>
+  <data name="RawEditorTypeNotAllowed" xml:space="preserve">
+    <value>Loại dữ liệu này không thể mở trong trình chỉnh sửa thô.</value>
+  </data>
+  <data name="EditAccountReadOnlyBanner" xml:space="preserve">
+    <value>Chế độ chỉ đọc. Chỉ Quản trị viên mới được lưu thay đổi.</value>
+  </data>
 </root>

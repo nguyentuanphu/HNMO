@@ -886,6 +886,8 @@ public class MultiRealmLifecycleTests
                 }
 
                 // 5. Failed graceful shutdown (HTTP 500) aborts Classic restart & RestartGameOutcomeAsync cleanly without spawning replacement or losing S9 sibling.
+                var prevGracefulSave = GameLauncher.GracefulSaveTimeout;
+                GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
                 var failSaveFlag = Path.Combine(serverDir, "fail-shutdown-classic.flag");
                 await File.WriteAllTextAsync(failSaveFlag, "1").ConfigureAwait(false);
                 var preFailClassicPid = LatestStartedPid(eventsLogPath, HnmoSeasonInstance.Classic);
@@ -933,6 +935,7 @@ public class MultiRealmLifecycleTests
                 }
                 finally
                 {
+                    GameLauncher.GracefulSaveTimeout = prevGracefulSave;
                     if (File.Exists(failSaveFlag))
                     {
                         File.Delete(failSaveFlag);
