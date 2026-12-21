@@ -156,10 +156,10 @@ public interface ISetupWizardService
     /// <returns>The updated checklist state.</returns>
     SetupWizardChecklistState SetCurrentStep(int step);
 
-    /// <summary>Marks the wizard completed and synchronizes checklist completion.</summary>
-    /// <param name="syncAllCompletedSteps">Whether to mark all 5 checklist items complete on finish.</param>
+    /// <summary>Marks the wizard finished without force-checking skipped checklist items.</summary>
+    /// <param name="syncAllCompletedSteps">Retained for compatibility; skipped checklist items are never force-checked.</param>
     /// <returns>The updated checklist state.</returns>
-    SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = true);
+    SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = false);
 
     /// <summary>Marks the wizard skipped/dismissed without clearing saved progress.</summary>
     /// <returns>The updated checklist state.</returns>
@@ -286,6 +286,8 @@ public interface ISetupWizardReachabilityProber
 /// </summary>
 public sealed class SetupWizardChecklistState
 {
+    private HashSet<string> _dismissedHints = new(StringComparer.Ordinal);
+
     /// <summary>Gets or sets a value indicating whether brand and identity have been configured.</summary>
     public bool GameName { get; set; }
 
@@ -334,6 +336,18 @@ public sealed class SetupWizardChecklistState
     /// <summary>Gets or sets the UTC timestamp when the wizard was skipped or dismissed.</summary>
     public DateTime? DismissedAtUtc { get; set; }
 
+    /// <summary>
+    /// Gets or sets checklist item keys that the administrator explicitly unchecked,
+    /// preventing auto-configured hints from flipping them back on reload.
+    /// </summary>
+    public HashSet<string> DismissedHints
+    {
+        get => this._dismissedHints;
+        set => this._dismissedHints = value is null
+            ? new(StringComparer.Ordinal)
+            : new(value, StringComparer.Ordinal);
+    }
+
     /// <summary>Gets the count of completed checklist items (0–5).</summary>
     [JsonIgnore]
     public int CompletedCount =>
@@ -370,6 +384,7 @@ public sealed class SetupWizardChecklistState
         PlayerGoogleConfigured = this.PlayerGoogleConfigured,
         CompletedAtUtc = this.CompletedAtUtc,
         DismissedAtUtc = this.DismissedAtUtc,
+        DismissedHints = new(this.DismissedHints, StringComparer.Ordinal),
     };
 }
 

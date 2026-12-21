@@ -146,8 +146,8 @@ public sealed class SetupWizardService : ISetupWizardService
 
     /// <summary>
     /// Credits already-configured brand name, non-local public address, and enabled SMTP settings
-    /// toward the effective 0–5 checklist count without overwriting saved flags or falsely marking
-    /// seasons, Hub linking, or safety review complete.
+    /// toward the effective 0–5 checklist count without overwriting saved flags, overriding items
+    /// explicitly unchecked by an administrator, or falsely marking seasons, Hub linking, or safety review complete.
     /// </summary>
     /// <param name="checklist">The checklist instance to update in memory.</param>
     /// <param name="brand">Loaded brand draft.</param>
@@ -158,26 +158,71 @@ public sealed class SetupWizardService : ISetupWizardService
         SetupWizardNetworkAndMailDraft networkAndMail)
     {
         var brandName = (brand.Name ?? string.Empty).Trim();
-        if (brandName.Length > 0 && !brandName.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
+        if (!checklist.DismissedHints.Contains("gameName")
+            && brandName.Length > 0
+            && !brandName.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
         {
             checklist.GameName = true;
         }
 
         var publicAddress = (networkAndMail.PublicAddress ?? string.Empty).Trim();
-        if (publicAddress.Length > 0
-            && !publicAddress.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            && !publicAddress.Equals("127.0.0.1", StringComparison.Ordinal)
-            && !publicAddress.Equals("::1", StringComparison.Ordinal))
+        if (!checklist.DismissedHints.Contains("webAddress")
+            && publicAddress.Length > 0
+            && !IsLocalOrUnspecifiedAddress(publicAddress))
         {
             checklist.WebAddress = true;
         }
 
-        if (networkAndMail.SmtpEnabled
+        if (!checklist.DismissedHints.Contains("email")
+            && networkAndMail.SmtpEnabled
             && !string.IsNullOrWhiteSpace(networkAndMail.SmtpHost)
             && !string.IsNullOrWhiteSpace(networkAndMail.SmtpFrom))
         {
             checklist.Email = true;
         }
+    }
+
+    /// <summary>Updates the explicit hint dismissal set when an administrator toggles a hintable checklist item.</summary>
+    /// <param name="state">The checklist state to mutate.</param>
+    /// <param name="key">The checklist key.</param>
+    /// <param name="value">The new checked value.</param>
+    internal static void UpdateDismissedHint(SetupWizardChecklistState state, string key, bool value)
+    {
+        if (value)
+        {
+            state.DismissedHints.Remove(key);
+        }
+        else
+        {
+            state.DismissedHints.Add(key);
+        }
+    }
+
+    private static bool IsLocalOrUnspecifiedAddress(string address)
+    {
+        var trimmed = address.Trim();
+        if (trimmed.Length == 0 || trimmed.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var unbracketed = trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2
+            ? trimmed[1..^1]
+            : trimmed;
+
+        if (IPAddress.TryParse(unbracketed, out var ip))
+        {
+            if (ip.IsIPv4MappedToIPv6)
+            {
+                ip = ip.MapToIPv4();
+            }
+
+            return IPAddress.IsLoopback(ip)
+                || ip.Equals(IPAddress.Any)
+                || ip.Equals(IPAddress.IPv6Any);
+        }
+
+        return false;
     }
 
     /// <inheritdoc />
@@ -202,6 +247,7 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             var state = this.LoadChecklist();
             state.GameName = true;
+            state.DismissedHints.Remove("gameName");
             state.CurrentStep = Math.Max(state.CurrentStep, 2);
             this.SaveChecklist(state);
         }
@@ -365,11 +411,13 @@ public sealed class SetupWizardService : ISetupWizardService
         if (isHostComputer && !string.IsNullOrWhiteSpace(publicAddress))
         {
             checklist.WebAddress = true;
+            checklist.DismissedHints.Remove("webAddress");
         }
 
         if (draft.SmtpEnabled)
         {
             checklist.Email = true;
+            checklist.DismissedHints.Remove("email");
         }
 
         checklist.CurrentStep = Math.Max(checklist.CurrentStep, 3);
@@ -599,14 +647,14 @@ public sealed class SetupWizardService : ISetupWizardService
             ];
         }
 
-        if (draft.ArenaEnabled && !draft.SeasonSixEnabled && !draft.SeasonNineEnabled && !draft.ClassicEnabled)
+        if (draft.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(draft.SeasonSixEnabled, draft.SeasonNineEnabled, draft.ClassicEnabled))
         {
             return
             [
                 L(
                     isVi,
-                    "Arena needs one other season on: Season 6.3, Season 9 or Classic.",
-                    "Đấu trường (Arena) cần bật thêm ít nhất một mùa giải khác: Season 6.3, Season 9 hoặc Classic."),
+                    "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
+                    "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9."),
             ];
         }
 
@@ -841,18 +889,11 @@ public sealed class SetupWizardService : ISetupWizardService
     }
 
     /// <inheritdoc />
-    public SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = true)
+    public SetupWizardChecklistState CompleteWizard(bool syncAllCompletedSteps = false)
     {
+        // Never force-check skipped checklist items (especially Safety); preserve only completed state.
+        _ = syncAllCompletedSteps;
         var state = this.LoadChecklist();
-        if (syncAllCompletedSteps)
-        {
-            state.Seasons = true;
-            state.GameName = true;
-            state.WebAddress = true;
-            state.Email = true;
-            state.Safety = true;
-        }
-
         state.WizardCompleted = true;
         state.WizardDismissed = false;
         state.PendingFirstRunAutoOpen = false;
@@ -917,9 +958,11 @@ public sealed class SetupWizardService : ISetupWizardService
         {
             case "gameName":
                 state.GameName = value;
+                UpdateDismissedHint(state, "gameName", value);
                 break;
             case "webAddress":
                 state.WebAddress = value;
+                UpdateDismissedHint(state, "webAddress", value);
                 break;
             case "seasons":
                 state.Seasons = value;
@@ -929,6 +972,7 @@ public sealed class SetupWizardService : ISetupWizardService
                 break;
             case "email":
                 state.Email = value;
+                UpdateDismissedHint(state, "email", value);
                 break;
             case "safety":
                 state.Safety = value;

@@ -456,6 +456,12 @@ public partial class Index : IDisposable
         }
 
         var query = uri[(queryIndex + 1)..];
+        var fragmentIndex = query.IndexOf('#', StringComparison.Ordinal);
+        if (fragmentIndex >= 0)
+        {
+            query = query[..fragmentIndex];
+        }
+
         foreach (var part in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
             if (part.Equals("welcome=1", StringComparison.OrdinalIgnoreCase))
@@ -552,29 +558,61 @@ public partial class Index : IDisposable
         }
     }
 
-    private void ToggleChecklistItem(string key, bool value)
+    private async Task<bool> IsAdministratorAsync()
     {
+        if (this.ServiceProvider.GetService<AuthenticationStateProvider>() is not { } authState
+            || this.ServiceProvider.GetService<IAuthorizationService>() is not { } authorization)
+        {
+            return false;
+        }
+
+        var user = (await authState.GetAuthenticationStateAsync().ConfigureAwait(true)).User;
+        return (await authorization.AuthorizeAsync(user, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
+    }
+
+    private async Task ToggleChecklistItem(string key, bool value)
+    {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.ToggleChecklistItem(key, value);
+            await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
             return;
         }
 
         switch (key)
         {
-            case "gameName": this._checklist.GameName = value; break;
-            case "webAddress": this._checklist.WebAddress = value; break;
+            case "gameName":
+                this._checklist.GameName = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "gameName", value);
+                break;
+            case "webAddress":
+                this._checklist.WebAddress = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "webAddress", value);
+                break;
             case "seasons": this._checklist.Seasons = value; break;
             case "payments": this._checklist.Payments = value; break;
-            case "email": this._checklist.Email = value; break;
+            case "email":
+                this._checklist.Email = value;
+                SetupWizardService.UpdateDismissedHint(this._checklist, "email", value);
+                break;
             case "safety": this._checklist.Safety = value; break;
         }
 
         this.PersistChecklistFallback();
     }
 
-    private void DismissSetupWizard()
+    private async Task DismissSetupWizard()
     {
+        if (!await this.IsAdministratorAsync().ConfigureAwait(true))
+        {
+            return;
+        }
+
         if (this.ServiceProvider.GetService<ISetupWizardService>() is { } wizard)
         {
             this._checklist = wizard.DismissWizard();

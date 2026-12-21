@@ -65,7 +65,7 @@ else
         <section class="card" id="wizard-step-1" aria-labelledby="wizard-step-1-title">
             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h2 class="h5 mb-0" id="wizard-step-1-title">@L("Step 1 of 5 — Seasons & HNMO Hub", "Bước 1 / 5 — Các mùa giải & HNMO Hub")</h2>
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-seasons-link" href="seasons">@L("Seasons & Worlds", "Các Season & Thế giới")</a>
                     <a class="btn btn-sm btn-outline-secondary" id="wizard-website-plugin-link" href="plugins">@L("Website Plug-in", "Plug-in Website")</a>
                 </div>
@@ -140,7 +140,7 @@ else
                             </p>
                         }
 
-                        @if (!string.IsNullOrWhiteSpace(this._hubStartUrl))
+                        @if (IsSafeHttpUrl(this._hubStartUrl))
                         {
                             <div class="alert alert-warning py-2 mt-2 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2" id="wizard-hub-pending-box">
                                 <span class="small">@L("Finish signing in with Google in your browser, then return here:", "Hoàn tất đăng nhập Google trên trình duyệt rồi quay lại đây:")</span>
@@ -237,10 +237,10 @@ else
                             <span>
                                 <strong class="d-block">@L("Arena", "Đấu trường (Arena)")</strong>
                                 <span class="small text-body-secondary">@L("Cross-realm PvP arena battles and balanced templates.", "Đấu trường PvP liên cụm với nhân vật cân bằng sẵn.")</span>
-                                @if (!this._snapshot.Seasons.SeasonSixEnabled && !this._snapshot.Seasons.SeasonNineEnabled && !this._snapshot.Seasons.ClassicEnabled)
+                                @if (this.ShowArenaDependencyWarning)
                                 {
                                     <span class="d-block small text-warning-emphasis mt-1" id="wizard-arena-requires-both">
-                                        @L("Arena needs one other season on: Season 6.3, Season 9 or Classic (plus a Hub link).", "Đấu trường (Arena) cần bật thêm ít nhất một mùa giải khác: Season 6.3, Season 9 hoặc Classic (và liên kết Hub).")
+                                        @L("Arena requires Classic or both Season 6.3 and Season 9 to be enabled (plus a Hub link).", "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9 (và liên kết Hub).")
                                     </span>
                                 }
                             </span>

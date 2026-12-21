@@ -74,11 +74,12 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
     </div>
 }
 
-@{
-    var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-    var readySteps = this._checklist.CompletedCount;
-}
-<section class="card mb-3" id="finish-setup-checklist">
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    @{
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var readySteps = this._checklist.CompletedCount;
+    }
+    <section class="card mb-3" id="finish-setup-checklist">
     <div class="card-header d-flex justify-content-between align-items-center py-2">
         <h2 class="h6 mb-0">@(isVi ? "Hoàn tất thiết lập" : "Finish setup")</h2>
         <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
@@ -120,8 +121,7 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
             <a href="server-control">@(isVi ? "Mở" : "Open")</a>
         </li>
     </ul>
-    <AuthorizeView Policy="@AdminPolicies.Administrator">
-        <div class="card-footer py-2 small d-flex justify-content-between align-items-center" id="checklist-hub-link">
+    <div class="card-footer py-2 small d-flex flex-wrap justify-content-between align-items-center gap-2" id="checklist-hub-link">
             <span>
                 <strong class="me-1">@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>@(" ")@if (this._hubLinkStatus.IsLinked)
                 {
@@ -181,8 +181,8 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                 </a>
             }
         </div>
-    </AuthorizeView>
-</section>
+    </section>
+</AuthorizeView>
 
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />

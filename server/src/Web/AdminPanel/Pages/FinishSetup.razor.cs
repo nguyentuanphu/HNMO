@@ -77,6 +77,18 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private bool IsCustomSmtpProvider =>
         string.Equals(this._snapshot.NetworkAndMail.SmtpProvider, SetupWizardSmtpProviders.Other, StringComparison.Ordinal);
 
+    private bool ShowArenaDependencyWarning =>
+        this._snapshot.Seasons.ArenaEnabled
+        && !HnmoSeasonInstance.HasArenaDependencies(
+            this._snapshot.Seasons.SeasonSixEnabled,
+            this._snapshot.Seasons.SeasonNineEnabled,
+            this._snapshot.Seasons.ClassicEnabled);
+
+    private static bool IsSafeHttpUrl(string? url) =>
+        Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri)
+        && (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase));
+
     private string PageHelpText => L(
         "Guided 5-step setup wizard. Every step is skippable: (1) choose active seasons and link your Google / HNMO Hub account, (2) set your server brand name and description, (3) verify your public address and optional outbound email, (4) optionally configure your own Google OAuth Client ID for players, and (5) review safety & backups and finish.",
         "Trình hướng dẫn thiết lập 5 bước. Mọi bước đều có thể bỏ qua: (1) chọn các mùa giải và liên kết tài khoản Google / HNMO Hub, (2) đặt tên thương hiệu và mô tả máy chủ, (3) kiểm tra địa chỉ công khai và email tùy chọn, (4) tùy chọn Google OAuth riêng cho người chơi, và (5) kiểm tra an toàn & sao lưu rồi hoàn tất.");
@@ -208,6 +220,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
                     this._errors.AddRange(seasonErrors);
                     return;
                 }
+            }
+            else
+            {
+                await this.RefreshHubLinkStatusInternalAsync().ConfigureAwait(true);
             }
 
             this._snapshot.Checklist = this.LoadChecklistWithHints();
@@ -354,19 +370,24 @@ public partial class FinishSetup : ComponentBase, IDisposable
         this._hubMessage = null;
         try
         {
-            var status = await this.WizardService.RefreshHubLinkStatusAsync().ConfigureAwait(true);
-            this._snapshot.HubLink = status;
-            this._snapshot.Seasons.HubLinked = status.IsLinked;
-            if (status.IsLinked)
-            {
-                this.CancelHubPolling();
-                this._hubSessionId = null;
-                this._hubStartUrl = null;
-            }
+            await this.RefreshHubLinkStatusInternalAsync().ConfigureAwait(true);
         }
         finally
         {
             this._hubBusy = false;
+        }
+    }
+
+    private async Task RefreshHubLinkStatusInternalAsync()
+    {
+        var status = await this.WizardService.RefreshHubLinkStatusAsync().ConfigureAwait(true);
+        this._snapshot.HubLink = status;
+        this._snapshot.Seasons.HubLinked = status.IsLinked;
+        if (status.IsLinked)
+        {
+            this.CancelHubPolling();
+            this._hubSessionId = null;
+            this._hubStartUrl = null;
         }
     }
 
@@ -382,8 +403,10 @@ public partial class FinishSetup : ComponentBase, IDisposable
         try
         {
             var start = await this.WizardService.StartHubLinkAsync().ConfigureAwait(true);
-            if (!start.Started || string.IsNullOrWhiteSpace(start.SessionId) || string.IsNullOrWhiteSpace(start.StartUrl))
+            if (!start.Started || string.IsNullOrWhiteSpace(start.SessionId) || !IsSafeHttpUrl(start.StartUrl))
             {
+                this._hubSessionId = null;
+                this._hubStartUrl = null;
                 this._hubMessage = IsVi
                     ? (start.ErrorVi ?? "Chưa thể bắt đầu liên kết tài khoản Hub.")
                     : (start.ErrorEn ?? "Could not start Hub account linking.");
@@ -391,7 +414,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
             }
 
             this._hubSessionId = start.SessionId;
-            this._hubStartUrl = start.StartUrl;
+            this._hubStartUrl = start.StartUrl!.Trim();
             this.StartHubPolling(start.SessionId, start.RetryAfterSeconds);
         }
         finally
@@ -581,15 +604,16 @@ public partial class FinishSetup : ComponentBase, IDisposable
     private void SaveStep5Safety()
     {
         this._errors.Clear();
-        this._snapshot.Checklist = this.WizardService.SaveStep5Safety(reviewed: true);
+        _ = this.WizardService.SaveStep5Safety(reviewed: true);
+        this._snapshot.Checklist = this.LoadChecklistWithHints();
         this._statusMessage = L("Safety & backup readiness marked reviewed.", "Đã đánh dấu hoàn tất kiểm tra an toàn & sao lưu.");
         this.ToastService?.ShowSuccess(this._statusMessage);
     }
 
     private void CompleteAndGoDashboard()
     {
-        this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: true);
-        this.ToastService?.ShowSuccess(L("Setup completed and synced with Dashboard.", "Đã hoàn tất thiết lập và đồng bộ với Bảng điều khiển."));
+        this._snapshot.Checklist = this.WizardService.CompleteWizard(syncAllCompletedSteps: false);
+        this.ToastService?.ShowSuccess(L("Setup wizard finished. Unfinished checklist items remain open on the Dashboard.", "Đã đóng trình hướng dẫn thiết lập. Các mục chưa xong vẫn hiển thị trên Bảng điều khiển."));
         this.Navigation.NavigateTo(string.Empty);
     }
 
