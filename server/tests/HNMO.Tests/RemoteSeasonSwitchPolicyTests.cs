@@ -198,6 +198,14 @@ public sealed class RemoteSeasonSwitchPolicyTests
             ("reasonVi with BiDi override char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u202etext", null, now))),
             ("reasonVi with BiDi isolate char", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u2066text", null, now))),
             ("reasonVi with Arabic letter mark", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u061ctext", null, now))),
+            ("reasonEn with zero-width space", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u200btext", "R", null, now))),
+            ("reasonEn with zero-width non-joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u200ctext", "R", null, now))),
+            ("reasonEn with zero-width joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u200dtext", "R", null, now))),
+            ("reasonEn with word joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "bad\u2060text", "R", null, now))),
+            ("reasonVi with zero-width space", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u200btext", null, now))),
+            ("reasonVi with zero-width non-joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u200ctext", null, now))),
+            ("reasonVi with zero-width joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u200dtext", null, now))),
+            ("reasonVi with word joiner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "bad\u2060text", null, now))),
             ("updatedBy not owner", new JsonArray(BuildSwitch("s6", "turn-off", false, "global", [], "R", "R", null, now, updatedBy: "admin"))),
             ("updatedAt with non-UTC offset", new JsonArray(new JsonObject
             {

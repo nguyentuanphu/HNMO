@@ -707,8 +707,9 @@ public static class FeaturePolicyVerifier
                 || ch == '\u007f'
                 || ch is >= '\u0080' and <= '\u009f'
                 || ch == '\u061c'
-                || ch is '\u200e' or '\u200f'
+                || ch is >= '\u200b' and <= '\u200f'
                 || ch is >= '\u202a' and <= '\u202e'
+                || ch == '\u2060'
                 || ch is >= '\u2066' and <= '\u2069')
             {
                 return false;
