@@ -260,6 +260,9 @@ public sealed class FeaturePagesTests
             Assert.That(scopeNote.QuerySelector("a[href='server-plan']"), Is.Not.Null);
             Assert.That(scopeNote.QuerySelector("a[href='bank-topups']"), Is.Not.Null);
             Assert.That(page.Markup, Does.Not.Contain("Beta: host checks and is responsible"));
+            var footer = page.Find("#payments-other-methods").TextContent;
+            Assert.That(footer, Does.Contain($" {expectedHostPlanWord}."));
+            Assert.That(footer, Does.Not.Contain($"on{expectedHostPlanWord}"));
         }
         finally
         {

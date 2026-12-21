@@ -1097,6 +1097,63 @@ public sealed class FinishSetupWizardTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Verifies pre-configured brand name and non-local public address count toward the <c>X / 5</c>
+    /// checklist on both Step 5 and the Dashboard card without falsely marking safety or Hub link complete,
+    /// and verifies the Step 4 tab label stays compact (<c>4. Google</c>) in EN and VI.
+    /// </summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void PreconfiguredBrandAndAddressCountTowardChecklistAndStep4TabStaysShort(string culture)
+    {
+        SetCultures(culture);
+        var host = this.CreateHarness();
+        host.HostSettingsService.Load().PublicAddress = "play.phoenix.invalid";
+
+        using (var ctx = host.Persistence.CreateNewContext())
+        {
+            var gameConfig = ctx.GetByIdAsync<GameConfiguration>(
+                host.Configurations.GetOwnerAsync().AsTask().GetAwaiter().GetResult().GetId()).GetAwaiter().GetResult()!;
+            var plugin = ctx.CreateNew<PlugInConfiguration>();
+            plugin.TypeId = typeof(GameNamePlugIn).GUID;
+            plugin.IsActive = true;
+            plugin.SetConfiguration(new GameNameConfiguration { Name = "Phoenix MU" }, null);
+            gameConfig.PlugInConfigurations.Add(plugin);
+            ctx.SaveChangesAsync().GetAwaiter().GetResult();
+        }
+
+        using (var wizCtx = this.CreateWizardContext(host))
+        {
+            wizCtx.Services.GetRequiredService<NavigationManager>().NavigateTo("finish-setup?step=5");
+            var wiz = wizCtx.Render<FinishSetup>();
+            Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Contain("4. Google"));
+            Assert.That(wiz.Find("#wizard-step-tab-4").TextContent, Does.Not.Contain("Player Google").And.Not.Contain("người chơi"));
+            Assert.That(wiz.Find("#wizard-summary-checklist").TextContent, Does.Contain("2 / 5"));
+        }
+
+        using (var dashCtx = this.CreateDashboardContext(host))
+        {
+            var dash = dashCtx.Render<Index>();
+            var checklist = dash.Find("#finish-setup-checklist");
+            Assert.That(checklist.TextContent, Does.Contain("2 / 5"));
+            Assert.That(dash.Find("#chk-game-name").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-web-address").HasAttribute("checked"), Is.True);
+            Assert.That(dash.Find("#chk-seasons").HasAttribute("checked"), Is.False);
+            Assert.That(dash.Find("#chk-email").HasAttribute("checked"), Is.False);
+            Assert.That(dash.Find("#chk-safety").HasAttribute("checked"), Is.False);
+
+            var expectedHubText = culture == "vi"
+                ? "Tài khoản HNMO Hub (Google): Chưa liên kết"
+                : "HNMO Hub (Google): Not linked";
+            Assert.That(dash.Find("#checklist-hub-link").TextContent, Does.Contain(expectedHubText));
+        }
+
+        // Underlying persisted checklist row stays unmutated on read.
+        var persisted = host.WizardService.LoadChecklist();
+        Assert.That(persisted.CompletedCount, Is.EqualTo(0));
+        Assert.That(persisted.Safety, Is.False);
+    }
+
     private static ServiceProvider CreateFirstAccountServices(ISetupWizardService wizardService)
     {
         var services = new ServiceCollection();

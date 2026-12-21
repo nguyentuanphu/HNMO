@@ -117,6 +117,7 @@ public sealed class SetupWizardService : ISetupWizardService
         var networkAndMail = this.LoadNetworkAndMail(isHostComputer);
         var playerGoogle = await this.LoadPlayerGoogleAsync(cancellationToken).ConfigureAwait(false);
         var safety = await this.LoadSafetyAsync(cancellationToken).ConfigureAwait(false);
+        ApplyConfiguredChecklistHints(checklist, brand, networkAndMail);
 
         return new SetupWizardSnapshot
         {
@@ -129,6 +130,54 @@ public sealed class SetupWizardService : ISetupWizardService
             Safety = safety,
             IsHostComputer = isHostComputer,
         };
+    }
+
+    /// <summary>Loads the checklist enriched (read-only) with already-configured brand, public address, and SMTP state.</summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The effective checklist state.</returns>
+    internal async Task<SetupWizardChecklistState> LoadEffectiveChecklistAsync(CancellationToken cancellationToken = default)
+    {
+        var checklist = this.LoadChecklist();
+        var brand = await this.LoadBrandAsync(cancellationToken).ConfigureAwait(false);
+        var networkAndMail = this.LoadNetworkAndMail(isHostComputer: true);
+        ApplyConfiguredChecklistHints(checklist, brand, networkAndMail);
+        return checklist;
+    }
+
+    /// <summary>
+    /// Credits already-configured brand name, non-local public address, and enabled SMTP settings
+    /// toward the effective 0–5 checklist count without overwriting saved flags or falsely marking
+    /// seasons, Hub linking, or safety review complete.
+    /// </summary>
+    /// <param name="checklist">The checklist instance to update in memory.</param>
+    /// <param name="brand">Loaded brand draft.</param>
+    /// <param name="networkAndMail">Loaded network and email draft.</param>
+    internal static void ApplyConfiguredChecklistHints(
+        SetupWizardChecklistState checklist,
+        SetupWizardBrandDraft brand,
+        SetupWizardNetworkAndMailDraft networkAndMail)
+    {
+        var brandName = (brand.Name ?? string.Empty).Trim();
+        if (brandName.Length > 0 && !brandName.Equals(HostBrandSettings.DefaultName, StringComparison.OrdinalIgnoreCase))
+        {
+            checklist.GameName = true;
+        }
+
+        var publicAddress = (networkAndMail.PublicAddress ?? string.Empty).Trim();
+        if (publicAddress.Length > 0
+            && !publicAddress.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            && !publicAddress.Equals("127.0.0.1", StringComparison.Ordinal)
+            && !publicAddress.Equals("::1", StringComparison.Ordinal))
+        {
+            checklist.WebAddress = true;
+        }
+
+        if (networkAndMail.SmtpEnabled
+            && !string.IsNullOrWhiteSpace(networkAndMail.SmtpHost)
+            && !string.IsNullOrWhiteSpace(networkAndMail.SmtpFrom))
+        {
+            checklist.Email = true;
+        }
     }
 
     /// <inheritdoc />

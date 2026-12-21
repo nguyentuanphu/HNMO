@@ -142,7 +142,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
         1 => L("1. Seasons & Hub", "1. Mùa giải & Hub"),
         2 => L("2. Brand", "2. Thương hiệu"),
         3 => L("3. Address & Email", "3. Địa chỉ & Email"),
-        4 => L("4. Player Google", "4. Google người chơi"),
+        4 => L("4. Google", "4. Google"),
         _ => L("5. Safety & Done", "5. An toàn & Xong"),
     };
 
@@ -210,7 +210,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 }
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = this._snapshot.IsHostComputer
                 ? L("Season selections saved.", "Đã lưu lựa chọn các mùa giải.")
                 : L("Hub link status refreshed.", "Đã cập nhật trạng thái liên kết Hub.");
@@ -246,7 +246,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L("Brand settings saved.", "Đã lưu cài đặt thương hiệu.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
@@ -307,7 +307,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
 
             // Ensure password field is never retained in memory after saving.
             this._snapshot.NetworkAndMail.SmtpPassword = string.Empty;
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L("Public address and email settings saved.", "Đã lưu địa chỉ công khai và cài đặt email.");
             this.ToastService?.ShowSuccess(this._statusMessage);
             if (advance)
@@ -482,7 +482,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = L(
                 "Player Google sign-in skipped. Players register with account name and password.",
                 "Đã bỏ qua đăng nhập Google cho người chơi. Người chơi sẽ đăng ký bằng tên tài khoản và mật khẩu.");
@@ -519,7 +519,7 @@ public partial class FinishSetup : ComponentBase, IDisposable
                 return;
             }
 
-            this._snapshot.Checklist = this.WizardService.LoadChecklist();
+            this._snapshot.Checklist = this.LoadChecklistWithHints();
             this._statusMessage = this._snapshot.PlayerGoogle.Enabled
                 ? L("Player Google sign-in Client ID saved.", "Đã lưu Google Client ID cho người chơi.")
                 : L("Player Google sign-in preference saved (skipped).", "Đã lưu tùy chọn Google cho người chơi (bỏ qua).");
@@ -569,6 +569,13 @@ public partial class FinishSetup : ComponentBase, IDisposable
         {
             this._playerGoogleCopyMessage = L("Clipboard unavailable here; select and copy the address above.", "Trình duyệt không hỗ trợ bộ nhớ tạm; hãy bôi đen và sao chép địa chỉ ở trên.");
         }
+    }
+
+    private SetupWizardChecklistState LoadChecklistWithHints()
+    {
+        var checklist = this.WizardService.LoadChecklist();
+        SetupWizardService.ApplyConfiguredChecklistHints(checklist, this._snapshot.Brand, this._snapshot.NetworkAndMail);
+        return checklist;
     }
 
     private void SaveStep5Safety()

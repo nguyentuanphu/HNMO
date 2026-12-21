@@ -74,6 +74,116 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
     </div>
 }
 
+@{
+    var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+    var readySteps = this._checklist.CompletedCount;
+}
+<section class="card mb-3" id="finish-setup-checklist">
+    <div class="card-header d-flex justify-content-between align-items-center py-2">
+        <h2 class="h6 mb-0">@(isVi ? "Hoàn tất thiết lập" : "Finish setup")</h2>
+        <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
+    </div>
+    <ul class="list-group list-group-flush small">
+        <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
+            <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" class="form-check-input mt-0" id="chk-seasons" checked="@this._checklist.Seasons" @onchange='e => this.ToggleChecklistItem("seasons", e.Value is true)' />
+                <span>@(isVi ? "Chọn các mùa giải đang chạy" : "Choose active seasons")</span>
+            </label>
+            <a href="seasons">@(isVi ? "Mở" : "Open")</a>
+        </li>
+        <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
+            <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
+                <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
+            </label>
+            <a href="host-profile">@(isVi ? "Mở" : "Open")</a>
+        </li>
+        <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
+            <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" class="form-check-input mt-0" id="chk-web-address" checked="@this._checklist.WebAddress" @onchange='e => this.ToggleChecklistItem("webAddress", e.Value is true)' />
+                <span>@(isVi ? "Đặt địa chỉ web công khai" : "Set public web address")</span>
+            </label>
+            <a href="host-settings">@(isVi ? "Mở" : "Open")</a>
+        </li>
+        <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
+            <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" class="form-check-input mt-0" id="chk-email" checked="@this._checklist.Email" @onchange='e => this.ToggleChecklistItem("email", e.Value is true)' />
+                <span>@(isVi ? "Thiết lập email gửi thông báo" : "Configure outbound email")</span>
+            </label>
+            <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
+        </li>
+        <li class="list-group-item d-flex justify-content-between align-items-center py-1 px-3">
+            <label class="form-check-label d-flex align-items-center gap-2 mb-0">
+                <input type="checkbox" class="form-check-input mt-0" id="chk-safety" checked="@this._checklist.Safety" @onchange='e => this.ToggleChecklistItem("safety", e.Value is true)' />
+                <span>@(isVi ? "Kiểm tra an toàn & sao lưu" : "Review safety & backups")</span>
+            </label>
+            <a href="server-control">@(isVi ? "Mở" : "Open")</a>
+        </li>
+    </ul>
+    <AuthorizeView Policy="@AdminPolicies.Administrator">
+        <div class="card-footer py-2 small d-flex justify-content-between align-items-center" id="checklist-hub-link">
+            <span>
+                <strong class="me-1">@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>@(" ")@if (this._hubLinkStatus.IsLinked)
+                {
+                    <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId))</span>
+                }
+                else
+                {
+                    <span class="text-muted">@L("Not linked", "Chưa liên kết")</span>
+                }
+            </span>
+            @if (this._hubLinkStatus.IsLinked)
+            {
+                <a href="host-profile">@L("Manage", "Quản lý")</a>
+            }
+            else
+            {
+                <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
+            }
+        </div>
+        <div class="card-footer py-2 d-flex flex-wrap align-items-center justify-content-between gap-2" id="finish-setup-wizard-cta">
+            @if (this._checklist.ShouldPromptWizard)
+            {
+                <span class="small text-body-secondary">
+                    @(isVi ? "Trình hướng dẫn thiết lập 5 bước đã sẵn sàng." : "Guided 5-step host setup is ready.")
+                </span>
+                <div class="d-flex flex-wrap gap-2 ms-auto">
+                    <a class="btn btn-sm btn-primary" id="finish-setup-launch" href="finish-setup">
+                        @(this._checklist.CurrentStep > 1 || readySteps > 0
+                            ? (isVi ? "Tiếp tục thiết lập" : "Continue setup")
+                            : (isVi ? "Mở trình hướng dẫn" : "Launch setup wizard"))
+                    </a>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="finish-setup-dismiss"
+                            title="@(isVi ? "Ẩn lời nhắc trình hướng dẫn lúc này" : "Skip the setup wizard prompt for now")"
+                            @onclick="this.DismissSetupWizard">
+                        @(isVi ? "Bỏ qua" : "Skip")
+                    </button>
+                </div>
+            }
+            else if (this._checklist.WizardDismissed && !this._checklist.WizardCompleted)
+            {
+                <span class="small text-body-secondary">
+                    @(isVi ? "Trình hướng dẫn đang tạm bỏ qua." : "Setup wizard paused.")
+                </span>
+                <a class="btn btn-sm btn-outline-primary ms-auto" id="finish-setup-launch" href="finish-setup">
+                    @(isVi ? "Tiếp tục thiết lập" : "Resume setup")
+                </a>
+            }
+            else
+            {
+                <span class="small text-success-emphasis">
+                    @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")
+                </span>
+                <a class="btn btn-sm btn-outline-secondary ms-auto" id="finish-setup-launch" href="finish-setup">
+                    @(isVi ? "Xem lại thiết lập" : "Review setup")
+                </a>
+            }
+        </div>
+    </AuthorizeView>
+</section>
+
 <AuthorizeView Policy="@AdminPolicies.Administrator">
     <HostOverviewPanel />
 </AuthorizeView>
@@ -255,117 +365,6 @@ else if (!string.IsNullOrEmpty(this._auditChainUnknown))
                     </a>
                 </div>
             </div>
-        </section>
-
-        @{
-            var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-            var readySteps = this._checklist.CompletedCount;
-        }
-        <section class="card h-100" id="finish-setup-checklist">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <h2 class="h6 mb-0">@(isVi ? "Hoàn tất thiết lập" : "Finish setup")</h2>
-                <span class="badge @(readySteps == 5 ? "text-bg-success" : "text-bg-warning")">@readySteps / 5</span>
-            </div>
-            <ul class="list-group list-group-flush small">
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-seasons" checked="@this._checklist.Seasons" @onchange='e => this.ToggleChecklistItem("seasons", e.Value is true)' />
-                        <span>@(isVi ? "Chọn các mùa giải đang chạy" : "Choose active seasons")</span>
-                    </label>
-                    <a href="seasons">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-game-name" checked="@this._checklist.GameName" @onchange='e => this.ToggleChecklistItem("gameName", e.Value is true)' />
-                        <span>@(isVi ? "Đặt tên game & giao diện" : "Set game name & branding")</span>
-                    </label>
-                    <a href="host-profile">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-web-address" checked="@this._checklist.WebAddress" @onchange='e => this.ToggleChecklistItem("webAddress", e.Value is true)' />
-                        <span>@(isVi ? "Đặt địa chỉ web công khai" : "Set public web address")</span>
-                    </label>
-                    <a href="host-settings">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-email" checked="@this._checklist.Email" @onchange='e => this.ToggleChecklistItem("email", e.Value is true)' />
-                        <span>@(isVi ? "Thiết lập email gửi thông báo" : "Configure outbound email")</span>
-                    </label>
-                    <a href="email-settings">@(isVi ? "Mở" : "Open")</a>
-                </li>
-                <li class="list-group-item d-flex justify-content-between align-items-center">
-                    <label class="form-check-label d-flex align-items-center gap-2 mb-0">
-                        <input type="checkbox" class="form-check-input mt-0" id="chk-safety" checked="@this._checklist.Safety" @onchange='e => this.ToggleChecklistItem("safety", e.Value is true)' />
-                        <span>@(isVi ? "Kiểm tra an toàn & sao lưu" : "Review safety & backups")</span>
-                    </label>
-                    <a href="server-control">@(isVi ? "Mở" : "Open")</a>
-                </li>
-            </ul>
-            <AuthorizeView Policy="@AdminPolicies.Administrator">
-                <div class="card-footer py-2 small d-flex justify-content-between align-items-center" id="checklist-hub-link">
-                    <span>
-                        <strong>@L("HNMO Hub (Google):", "Tài khoản HNMO Hub (Google):")</strong>
-                        @if (this._hubLinkStatus.IsLinked)
-                        {
-                            <span class="text-success">@L("Linked", "Đã liên kết") (@(this._hubLinkStatus.MaskedEmail ?? this._hubLinkStatus.AccountId))</span>
-                        }
-                        else
-                        {
-                            <span class="text-muted">@L("Not linked", "Chưa liên kết")</span>
-                        }
-                    </span>
-                    @if (this._hubLinkStatus.IsLinked)
-                    {
-                        <a href="host-profile">@L("Manage", "Quản lý")</a>
-                    }
-                    else
-                    {
-                        <a href="login">@L("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)")</a>
-                    }
-                </div>
-                <div class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2" id="finish-setup-wizard-cta">
-                    @if (this._checklist.ShouldPromptWizard)
-                    {
-                        <span class="small text-body-secondary">
-                            @(isVi ? "Trình hướng dẫn thiết lập 5 bước đã sẵn sàng." : "Guided 5-step host setup is ready.")
-                        </span>
-                        <div class="d-flex flex-wrap gap-2 ms-auto">
-                            <a class="btn btn-sm btn-primary" id="finish-setup-launch" href="finish-setup">
-                                @(this._checklist.CurrentStep > 1 || readySteps > 0
-                                    ? (isVi ? "Tiếp tục thiết lập" : "Continue setup")
-                                    : (isVi ? "Mở trình hướng dẫn" : "Launch setup wizard"))
-                            </a>
-                            <button type="button"
-                                    class="btn btn-sm btn-outline-secondary"
-                                    id="finish-setup-dismiss"
-                                    title="@(isVi ? "Ẩn lời nhắc trình hướng dẫn lúc này" : "Skip the setup wizard prompt for now")"
-                                    @onclick="this.DismissSetupWizard">
-                                @(isVi ? "Bỏ qua" : "Skip")
-                            </button>
-                        </div>
-                    }
-                    else if (this._checklist.WizardDismissed && !this._checklist.WizardCompleted)
-                    {
-                        <span class="small text-body-secondary">
-                            @(isVi ? "Trình hướng dẫn đang tạm bỏ qua." : "Setup wizard paused.")
-                        </span>
-                        <a class="btn btn-sm btn-outline-primary ms-auto" id="finish-setup-launch" href="finish-setup">
-                            @(isVi ? "Tiếp tục thiết lập" : "Resume setup")
-                        </a>
-                    }
-                    else
-                    {
-                        <span class="small text-success-emphasis">
-                            @(isVi ? "Đã hoàn tất trình hướng dẫn thiết lập." : "Setup wizard finished.")
-                        </span>
-                        <a class="btn btn-sm btn-outline-secondary ms-auto" id="finish-setup-launch" href="finish-setup">
-                            @(isVi ? "Xem lại thiết lập" : "Review setup")
-                        </a>
-                    }
-                </div>
-            </AuthorizeView>
         </section>
 
         <AuthorizeView Policy="@AdminPolicies.Administrator">

@@ -146,6 +146,22 @@ public class IndexPageTests
         Assert.That(checklistLinks, Does.Not.Contain("game-name"));
     }
 
+    /// <summary>The finish-setup checklist sits above the Host overview panel and separates the Hub link label from its status.</summary>
+    [Test]
+    public void FinishSetupChecklistAppearsAboveHostOverviewWithHubStatusSpacing()
+    {
+        using var context = CreateContext(isAdministrator: true);
+        context.ComponentFactories.AddStub<HNMO.Web.AdminPanel.Components.Dashboard.HostOverviewPanel>("<p id=\"host-overview-stub\"></p>");
+
+        var page = context.Render<Index>();
+        var checklistIndex = page.Markup.IndexOf("id=\"finish-setup-checklist\"", StringComparison.Ordinal);
+        var hostIndex = page.Markup.IndexOf("id=\"host-overview-stub\"", StringComparison.Ordinal);
+        Assert.That(checklistIndex, Is.GreaterThanOrEqualTo(0));
+        Assert.That(hostIndex, Is.GreaterThan(checklistIndex));
+        Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Contain("HNMO Hub (Google): Not linked"));
+        Assert.That(page.Find("#checklist-hub-link").TextContent, Does.Not.Contain(":Not linked"));
+    }
+
     private static BunitContext CreateContext(bool isAdministrator)
     {
         var context = new BunitContext();

@@ -110,6 +110,7 @@ public partial class Index : IDisposable
             return;
         }
 
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         await this.LoadWeeklyAdminGiftsAsync().ConfigureAwait(true);
         await this.CheckAuditChainAsync().ConfigureAwait(true);
         await this.LoadBannedWordsNoticeAsync().ConfigureAwait(true);
@@ -390,6 +391,7 @@ public partial class Index : IDisposable
 
         this._isLoadingStatistics = false;
         this.LoadChecklist();
+        await this.ApplyConfiguredChecklistHintsAsync().ConfigureAwait(true);
         this.LoadTimeZone();
     }
 
@@ -506,6 +508,21 @@ public partial class Index : IDisposable
 
         this.Navigation.NavigateTo("finish-setup", replace: true);
         return true;
+    }
+
+    private async Task ApplyConfiguredChecklistHintsAsync()
+    {
+        try
+        {
+            if (this.ServiceProvider.GetService<ISetupWizardService>() is SetupWizardService concrete)
+            {
+                this._checklist = await concrete.LoadEffectiveChecklistAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            this.Logger.LogWarning(ex, "Couldn't refresh finish-setup checklist hints.");
+        }
     }
 
     private void LoadChecklist()
