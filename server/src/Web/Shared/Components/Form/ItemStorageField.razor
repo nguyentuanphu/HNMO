@@ -91,16 +91,19 @@
                 }
             </div>
             <div class="col-1 middle-column">
-                <button @key="@("create-btn")" type="button" class="btn btn-info mb-1" @onmousedown="@this.OnCreateItemClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Create"><span class="oi oi-plus"></span></button>
-                @if (this._selectedItem is null)
+                @if (!this.IsReadOnly)
                 {
-                    <button type="button" class="btn btn-secondary mb-1 disabled" title="@Resources.Duplicate"><span class="oi oi-layers"></span></button>
-                    <button type="button" class="btn btn-warning mb-1 disabled" title="@Resources.Delete"><span class="oi oi-trash"></span></button>
-                }
-                else
-                {
-                    <button @key="@("duplicate-btn")" type="button" class="btn btn-secondary mb-1" @onmousedown="@this.OnDuplicateItemClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Duplicate"><span class="oi oi-layers"></span></button>
-                    <button @key="@("delete-btn")" type="button" class="btn btn-warning mb-1" @onmousedown="this.OnItemDeleteClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Delete"><span class="oi oi-trash"></span></button>
+                    <button @key="@("create-btn")" type="button" class="btn btn-info mb-1" @onmousedown="@this.OnCreateItemClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Create"><span class="oi oi-plus"></span></button>
+                    @if (this._selectedItem is null)
+                    {
+                        <button type="button" class="btn btn-secondary mb-1 disabled" title="@Resources.Duplicate"><span class="oi oi-layers"></span></button>
+                        <button type="button" class="btn btn-warning mb-1 disabled" title="@Resources.Delete"><span class="oi oi-trash"></span></button>
+                    }
+                    else
+                    {
+                        <button @key="@("duplicate-btn")" type="button" class="btn btn-secondary mb-1" @onmousedown="@this.OnDuplicateItemClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Duplicate"><span class="oi oi-layers"></span></button>
+                        <button @key="@("delete-btn")" type="button" class="btn btn-warning mb-1" @onmousedown="this.OnItemDeleteClickAsync" @onmousedown:preventDefault @onmousedown:stopPropagation title="@Resources.Delete"><span class="oi oi-trash"></span></button>
+                    }
                 }
             </div>
             <div class="col-7 right-column">
@@ -150,6 +153,12 @@
     /// </summary>
     [CascadingParameter]
     public IContext PersistenceContext { get; set; } = null!;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether mutations are disallowed (e.g. Operator viewing an account read-only).
+    /// </summary>
+    [CascadingParameter(Name = "IsReadOnly")]
+    public bool IsReadOnly { get; set; }
 
     private Item? _selectedItem;
 
@@ -205,6 +214,11 @@
 
     private async Task OnItemDragStarted((Item Item, byte ColumnOffset, byte RowOffset) drag)
     {
+        if (this.IsReadOnly)
+        {
+            return;
+        }
+
         this._draggedItem = drag;
         this.StateHasChanged();
 
@@ -247,7 +261,7 @@
 
     private void OnItemDroppedAsync((byte Slot, int StartIndex, int Rows, bool IsEquipmentSlot) target)
     {
-        if (this._draggedItem is not { } drag || this.Value is not { } storage)
+        if (this.IsReadOnly || this._draggedItem is not { } drag || this.Value is not { } storage)
         {
             return;
         }
@@ -278,7 +292,7 @@
 
     private async Task OnItemDeleteClickAsync()
     {
-        if (this._selectedItem is null)
+        if (this.IsReadOnly || this._selectedItem is null)
         {
             return;
         }
@@ -294,6 +308,11 @@
 
     private async Task OnCreateItemClickAsync()
     {
+        if (this.IsReadOnly)
+        {
+            return;
+        }
+
         if (this.Value is { } itemStorage)
         {
             var item = this.PersistenceContext.CreateNew<Item>();
@@ -312,7 +331,7 @@
 
     private Task OnDuplicateItemClickAsync()
     {
-        if (!this.CanDuplicateItem())
+        if (this.IsReadOnly || !this.CanDuplicateItem())
         {
             return Task.CompletedTask;
         }

@@ -46,6 +46,7 @@ public enum EndpointBindState
 /// <param name="BridgeError">Why the bridge listener isn't bound, if it isn't.</param>
 /// <param name="BridgeAttempts">The failed binds of the bridge listener since its last successful bind.</param>
 /// <param name="BridgeBoundUtc">When the bridge listener was bound the last time.</param>
+/// <param name="PrimaryError">Why the players' listener isn't bound, if it failed to bind.</param>
 public sealed record EndpointSnapshot(
     string Role,
     int? ServerId,
@@ -60,7 +61,8 @@ public sealed record EndpointSnapshot(
     EndpointBindState BridgeState,
     string? BridgeError,
     int BridgeAttempts,
-    DateTime? BridgeBoundUtc);
+    DateTime? BridgeBoundUtc,
+    string? PrimaryError = null);
 
 /// <summary>
 /// The endpoints of this process (one Realm: one server program), read live from their listeners. The admin panel shows
