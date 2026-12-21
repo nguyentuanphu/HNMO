@@ -96,9 +96,22 @@ public sealed class HostUpdateBannerTests
         var banner = context.Render<HostUpdateBanner>();
         banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-retry"), Has.Count.EqualTo(1)));
         Assert.That(banner.Find("#host-update-banner").ClassList, Does.Contain("alert-danger"));
-        Assert.That(banner.Find("#host-update-banner-text").TextContent, Does.Contain("HTTP 403 licence_withdrawn"));
+        Assert.That(banner.Find("#host-update-banner-text").TextContent, Does.Contain("this server licence was withdrawn").And.Contain("Server plan").And.Not.Contain("HTTP 403").And.Not.Contain("403").And.Not.Contain("icon next to the clock"));
         banner.Find("#host-update-retry").Click();
         banner.WaitForAssertion(() => Assert.That(launcher.Calls.Any(c => c.Path == "/api/control/host-update/retry"), Is.True));
+    }
+
+    /// <summary>Ordinary numbers like disk space ("500 MB free") are preserved instead of being treated as HTTP codes.</summary>
+    [Test]
+    public void OrdinaryNumbersInLastErrorArePreserved()
+    {
+        var launcher = new FakeLauncher(Scheduled.Replace("POPUP", "false", StringComparison.Ordinal).Replace("\"phase\":\"scheduled\"", "\"phase\":\"failed\"", StringComparison.Ordinal).Replace("\"lastError\":null", "\"lastError\":\"Need 500 MB free\"", StringComparison.Ordinal));
+        HostUpdateBanner.HttpForTests = new HttpClient(launcher);
+        using var context = new BunitContext();
+        context.AddAuthorization().SetAuthorized("admin").SetPolicies(AdminPolicies.Administrator);
+        var banner = context.Render<HostUpdateBanner>();
+        banner.WaitForAssertion(() => Assert.That(banner.FindAll("#host-update-banner-text"), Has.Count.EqualTo(1)));
+        Assert.That(banner.Find("#host-update-banner-text").TextContent, Does.Contain("Need 500 MB free"));
     }
 
     /// <summary>No launcher (a server started by hand) or nothing newer: nothing is shown.</summary>

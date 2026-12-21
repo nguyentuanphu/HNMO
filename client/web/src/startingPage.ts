@@ -218,7 +218,7 @@ function render(): void {
 function poll(): void {
   fetch(PROGRESS_URL, { cache: 'no-store', credentials: 'same-origin' })
     .then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw new Error('progress_unavailable');
       return r.json() as Promise<StartingProgress>;
     })
     .then((info) => {
