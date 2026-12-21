@@ -12,6 +12,7 @@ using HNMO.Persistence.EntityFramework.AdminAuth;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>
@@ -85,12 +86,15 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     ];
 
     private readonly string? _connectionStringOverride;
+    private readonly ILogger? _logger;
+    private readonly Func<NpgsqlConnection, string, CancellationToken, Task>? _dropOldDatabaseAsync;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DatabaseSnapshotService"/> class.
     /// </summary>
-    public DatabaseSnapshotService()
-        : this(null)
+    /// <param name="logger">Optional logger for restore and cleanup diagnostics.</param>
+    public DatabaseSnapshotService(ILogger<DatabaseSnapshotService>? logger = null)
+        : this(null, logger, null)
     {
     }
 
@@ -98,9 +102,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     /// Initializes a new instance of the <see cref="DatabaseSnapshotService"/> class targeting an explicit connection string.
     /// </summary>
     /// <param name="connectionStringOverride">Optional PostgreSQL connection string override.</param>
-    internal DatabaseSnapshotService(string? connectionStringOverride)
+    /// <param name="logger">Optional logger for restore and cleanup diagnostics.</param>
+    /// <param name="dropOldDatabaseAsync">Optional test seam for dropping the <c>_old_</c> backup database after swap.</param>
+    internal DatabaseSnapshotService(
+        string? connectionStringOverride,
+        ILogger? logger = null,
+        Func<NpgsqlConnection, string, CancellationToken, Task>? dropOldDatabaseAsync = null)
     {
         this._connectionStringOverride = connectionStringOverride;
+        this._logger = logger;
+        this._dropOldDatabaseAsync = dropOldDatabaseAsync;
     }
 
     /// <summary>
@@ -211,7 +222,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             Database = "postgres",
         }.ConnectionString;
 
-        var prefix = targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
+        var prefix = PostgresBootstrap.GetSnapshotPrefix(targetDatabase);
         var stagingDatabase = $"{prefix}_rst_{Guid.NewGuid():N}";
         var stagingConnectionString = new NpgsqlConnectionStringBuilder(targetConnectionString)
         {
@@ -274,7 +285,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             await this.MigrateToAsync<EntityDataContext>(null, stagingConnectionString, cancellationToken).ConfigureAwait(false);
             await this.MigrateToAsync<AdminPanelContext>(null, stagingConnectionString, cancellationToken).ConfigureAwait(false);
 
-            await SwapDatabasesAsync(maintenanceConnectionString, stagingDatabase, targetDatabase, cancellationToken).ConfigureAwait(false);
+            await this.SwapDatabasesAsync(maintenanceConnectionString, stagingDatabase, targetDatabase, cancellationToken).ConfigureAwait(false);
             PostgresBootstrap.InvalidateSharedSchemaCache(targetConnectionString);
         }
         catch
@@ -362,7 +373,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task SwapDatabasesAsync(
+    private async Task SwapDatabasesAsync(
         string maintenanceConnectionString,
         string stagingDatabase,
         string targetDatabase,
@@ -383,10 +394,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                 connection,
                 $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
                 cancellationToken).ConfigureAwait(false);
+            await PostgresBootstrap.CleanupStaleSnapshotDatabasesAsync(
+                maintenanceConnectionString,
+                targetDatabase,
+                this._logger,
+                excludeDatabase: null,
+                CancellationToken.None).ConfigureAwait(false);
             return;
         }
 
-        var prefix = targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
+        var prefix = PostgresBootstrap.GetSnapshotPrefix(targetDatabase);
         var backupDatabase = $"{prefix}_old_{Guid.NewGuid():N}";
         await ExecuteSqlAsync(
             connection,
@@ -409,11 +426,51 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             throw;
         }
 
-        await TerminateConnectionsAsync(connection, backupDatabase, cancellationToken).ConfigureAwait(false);
-        await ExecuteSqlAsync(
-            connection,
-            $"DROP DATABASE IF EXISTS {QuoteIdentifier(backupDatabase)}",
-            cancellationToken).ConfigureAwait(false);
+        // The swap is now committed: targetDatabase is the restored database.
+        // Dropping the _old_ copy must never fail or abort the restore.
+        await this.TryDropBackupDatabaseAfterSwapAsync(connection, targetDatabase, backupDatabase).ConfigureAwait(false);
+
+        await PostgresBootstrap.CleanupStaleSnapshotDatabasesAsync(
+            maintenanceConnectionString,
+            targetDatabase,
+            this._logger,
+            excludeDatabase: backupDatabase,
+            CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async Task TryDropBackupDatabaseAfterSwapAsync(
+        NpgsqlConnection connection,
+        string targetDatabase,
+        string backupDatabase)
+    {
+        try
+        {
+            if (this._dropOldDatabaseAsync is not null)
+            {
+                await this._dropOldDatabaseAsync(connection, backupDatabase, CancellationToken.None).ConfigureAwait(false);
+            }
+            else
+            {
+                await TerminateConnectionsAsync(connection, backupDatabase, CancellationToken.None).ConfigureAwait(false);
+                await ExecuteSqlAsync(
+                    connection,
+                    $"DROP DATABASE IF EXISTS {QuoteIdentifier(backupDatabase)}",
+                    CancellationToken.None).ConfigureAwait(false);
+            }
+
+            DatabaseRecoveryHealth.ClearPendingOldDatabaseCleanup(backupDatabase);
+        }
+        catch (Exception ex)
+        {
+            this._logger?.LogWarning(
+                ex,
+                "Snapshot restore for database '{TargetDatabase}' succeeded, but dropping old database copy '{BackupDatabase}' failed and will be retried on startup or next cleanup. (Khôi phục snapshot cho cơ sở dữ liệu '{TargetDatabaseVi}' đã thành công, nhưng việc xóa bản sao cũ '{BackupDatabaseVi}' thất bại và sẽ được thử lại khi khởi động hoặc dọn dẹp lần sau.)",
+                targetDatabase,
+                backupDatabase,
+                targetDatabase,
+                backupDatabase);
+            DatabaseRecoveryHealth.RecordPendingOldDatabaseCleanup(targetDatabase, backupDatabase, ex.Message);
+        }
     }
 
     private static async Task DropDatabaseIfExistsAsync(string maintenanceConnectionString, string databaseName)

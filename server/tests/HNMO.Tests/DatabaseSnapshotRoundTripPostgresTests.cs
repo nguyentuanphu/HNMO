@@ -8,9 +8,12 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using HNMO.Persistence;
 using HNMO.Persistence.EntityFramework;
 using HNMO.Persistence.EntityFramework.AdminAuth;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 /// <summary>
@@ -116,6 +119,150 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         }
         finally
         {
+            await this.DropDatabaseIfExistsAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Verifies that when dropping the <c>_old_</c> database fails after <c>SwapDatabasesAsync</c> has committed
+    /// the swap, <see cref="DatabaseSnapshotService.RestoreSnapshotAsync"/> still succeeds, the restored database
+    /// is active, a warning is logged, a retry/cleanup note is recorded, and subsequent cleanup removes <c>_old_</c>.
+    /// </summary>
+    /// <returns>The async test task.</returns>
+    [Test]
+    public async Task RestoreSnapshot_WhenOldDatabaseDropFailsAfterSwap_SucceedsLogsWarningAndRecordsCleanupNoteAsync()
+    {
+        DatabaseRecoveryHealth.ClearAll();
+        var dbName = $"hnmo_dropwarn_{Guid.NewGuid():N}"[..36];
+        var dbConn = new NpgsqlConnectionStringBuilder(this._baseConnectionString)
+        {
+            Database = dbName,
+            CommandTimeout = 120,
+        }.ConnectionString;
+
+        await this.CreateDatabaseAsync(dbName).ConfigureAwait(false);
+        string? leftoverOldDb = null;
+        try
+        {
+            await InitializeSchemaAndRuntimeTablesAsync(dbConn).ConfigureAwait(false);
+            await SeedRuntimeTablesAsync(dbConn, "restored_state").ConfigureAwait(false);
+            var expectedCounts = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
+
+            var snapshotCreator = new DatabaseSnapshotService(dbConn);
+            using var snapshotStream = new MemoryStream();
+            await snapshotCreator.CreateSnapshotAsync(snapshotStream).ConfigureAwait(false);
+
+            // Clear live data so we prove the restored DB is active after swap.
+            await TruncateRuntimeTablesAsync(dbConn).ConfigureAwait(false);
+            Assert.That((await GetRowCountsAsync(dbConn).ConfigureAwait(false)).Values.All(c => c == 0), Is.True);
+
+            var logger = new CapturingLogger();
+            var snapshotService = new DatabaseSnapshotService(
+                dbConn,
+                logger,
+                (_, backupDb, _) =>
+                {
+                    leftoverOldDb = backupDb;
+                    throw new InvalidOperationException("Simulated active session blocking DROP DATABASE.");
+                });
+
+            snapshotStream.Position = 0;
+            await snapshotService.RestoreSnapshotAsync(snapshotStream).ConfigureAwait(false);
+
+            // Restored DB is active with exact snapshot row counts.
+            var restoredCounts = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
+            Assert.That(restoredCounts, Is.EqualTo(expectedCounts));
+
+            // Warning logged and retry/cleanup note recorded.
+            Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains(dbName, StringComparison.Ordinal)), Is.True);
+            Assert.That(leftoverOldDb, Is.Not.Null);
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups, Has.Count.EqualTo(1));
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups[0].BackupDatabase, Is.EqualTo(leftoverOldDb));
+            Assert.That(await this.DatabaseExistsAsync(leftoverOldDb!).ConfigureAwait(false), Is.True);
+
+            // Subsequent startup/cleanup safely removes leftover _old_ and clears the notice.
+            await PostgresBootstrap.CleanupStaleSnapshotDatabasesAsync(this._maintenanceConnectionString, dbName, logger).ConfigureAwait(false);
+            Assert.That(await this.DatabaseExistsAsync(leftoverOldDb!).ConfigureAwait(false), Is.False);
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups, Is.Empty);
+        }
+        finally
+        {
+            DatabaseRecoveryHealth.ClearAll();
+            if (!string.IsNullOrEmpty(leftoverOldDb))
+            {
+                await this.DropDatabaseIfExistsAsync(leftoverOldDb).ConfigureAwait(false);
+            }
+
+            await this.DropDatabaseIfExistsAsync(dbName).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Simulates a crash right after the first rename (<c>live -&gt; _old_</c>) in
+    /// <see cref="DatabaseSnapshotService"/> on each realm database (<c>hnmo</c>, <c>hnmo_s9</c>,
+    /// <c>hnmo_arena</c>, <c>hnmo_classic</c>) and verifies startup recovery renames <c>_old_</c> back
+    /// instead of creating an empty database, cleans up stale <c>_rst_</c>, and emits an admin notice.
+    /// </summary>
+    /// <param name="realmDatabase">The logical realm database name.</param>
+    /// <returns>The async test task.</returns>
+    [TestCase("hnmo")]
+    [TestCase("hnmo_s9")]
+    [TestCase("hnmo_arena")]
+    [TestCase("hnmo_classic")]
+    public async Task StartupRecovery_InterruptedSwapAfterFirstRename_AllRealms_RestoresOriginalDatabaseAndEmitsNoticeAsync(string realmDatabase)
+    {
+        DatabaseRecoveryHealth.ClearAll();
+        PostgresBootstrap.ResetCacheForTests();
+
+        var dbName = $"{realmDatabase}_{Guid.NewGuid():N}"[..Math.Min(48, realmDatabase.Length + 1 + 32)];
+        var dbConn = new NpgsqlConnectionStringBuilder(this._baseConnectionString)
+        {
+            Database = dbName,
+            CommandTimeout = 120,
+        }.ConnectionString;
+
+        var prefix = PostgresBootstrap.GetSnapshotPrefix(dbName);
+        var oldDbName = $"{prefix}_old_{Guid.NewGuid():N}";
+        var staleStagingDbName = $"{prefix}_rst_{Guid.NewGuid():N}";
+
+        await this.CreateDatabaseAsync(dbName).ConfigureAwait(false);
+        try
+        {
+            await InitializeSchemaAndRuntimeTablesAsync(dbConn).ConfigureAwait(false);
+            await SeedRuntimeTablesAsync(dbConn, $"crash_{realmDatabase}").ConfigureAwait(false);
+            var expectedCounts = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
+
+            // Simulate crash after first rename: live -> _old_, plus a stale _rst_ staging DB.
+            await this.RenameDatabaseAsync(dbName, oldDbName).ConfigureAwait(false);
+            await this.CreateDatabaseAsync(staleStagingDbName).ConfigureAwait(false);
+            Assert.That(await this.DatabaseExistsAsync(dbName).ConfigureAwait(false), Is.False);
+            Assert.That(await this.DatabaseExistsAsync(oldDbName).ConfigureAwait(false), Is.True);
+
+            var logger = new CapturingLogger();
+            await PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+                dbConn,
+                _ => Task.CompletedTask,
+                logger,
+                CancellationToken.None).ConfigureAwait(false);
+
+            // Original DB is restored (not replaced by an empty DB) and stale _rst_ is cleaned up.
+            Assert.That(await this.DatabaseExistsAsync(dbName).ConfigureAwait(false), Is.True);
+            Assert.That(await this.DatabaseExistsAsync(oldDbName).ConfigureAwait(false), Is.False);
+            Assert.That(await this.DatabaseExistsAsync(staleStagingDbName).ConfigureAwait(false), Is.False);
+
+            var recoveredCounts = await GetRowCountsAsync(dbConn).ConfigureAwait(false);
+            Assert.That(recoveredCounts, Is.EqualTo(expectedCounts));
+
+            // Warning logged and admin notice emitted.
+            Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains(dbName, StringComparison.Ordinal)), Is.True);
+            Assert.That(DatabaseRecoveryHealth.CurrentCrashRecoveries.Any(n => n.TargetDatabase == dbName && n.RecoveredFromDatabase == oldDbName), Is.True);
+        }
+        finally
+        {
+            DatabaseRecoveryHealth.ClearAll();
+            PostgresBootstrap.ResetCacheForTests();
+            await this.DropDatabaseIfExistsAsync(staleStagingDbName).ConfigureAwait(false);
+            await this.DropDatabaseIfExistsAsync(oldDbName).ConfigureAwait(false);
             await this.DropDatabaseIfExistsAsync(dbName).ConfigureAwait(false);
         }
     }
@@ -341,6 +488,33 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         await drop.ExecuteNonQueryAsync().ConfigureAwait(false);
     }
 
+    private async Task<bool> DatabaseExistsAsync(string dbName)
+    {
+        await using var conn = new NpgsqlConnection(this._maintenanceConnectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name";
+        cmd.Parameters.AddWithValue("name", dbName);
+        return await cmd.ExecuteScalarAsync().ConfigureAwait(false) is not null;
+    }
+
+    private async Task RenameDatabaseAsync(string fromDb, string toDb)
+    {
+        NpgsqlConnection.ClearAllPools();
+        await using var conn = new NpgsqlConnection(this._maintenanceConnectionString);
+        await conn.OpenAsync().ConfigureAwait(false);
+        await using (var term = conn.CreateCommand())
+        {
+            term.CommandText = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND pid <> pg_backend_pid()";
+            term.Parameters.AddWithValue("name", fromDb);
+            await term.ExecuteNonQueryAsync().ConfigureAwait(false);
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"ALTER DATABASE \"{fromDb}\" RENAME TO \"{toDb}\";";
+        await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+    }
+
     private async Task<bool> DatabaseWithPrefixExistsAsync(string prefix)
     {
         await using var conn = new NpgsqlConnection(this._maintenanceConnectionString);
@@ -349,5 +523,18 @@ public sealed class DatabaseSnapshotRoundTripPostgresTests
         cmd.CommandText = "SELECT 1 FROM pg_database WHERE datname LIKE @prefix";
         cmd.Parameters.AddWithValue("prefix", prefix + "%");
         return await cmd.ExecuteScalarAsync().ConfigureAwait(false) is not null;
+    }
+
+    private sealed class CapturingLogger : ILogger
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Entries.Add((logLevel, formatter(state, exception)));
     }
 }

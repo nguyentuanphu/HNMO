@@ -340,6 +340,59 @@ public class PacketAndDbDefectsTests
         Assert.That(handler!.IsEncryptionExpected, Is.EqualTo(expectedEncrypted));
     }
 
+    /// <summary>
+    /// Verifies that <see cref="PostgresBootstrap"/> snapshot database name matchers isolate each realm's
+    /// <c>_old_</c> and <c>_rst_</c> copies and never cross-match <c>hnmo</c> against <c>hnmo_s9</c>,
+    /// <c>hnmo_arena</c>, or <c>hnmo_classic</c>.
+    /// </summary>
+    [Test]
+    public void PostgresBootstrap_SnapshotDatabaseMatchers_IsolateRealmDatabases()
+    {
+        var guid = Guid.NewGuid().ToString("N");
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_old_{guid}", "hnmo"), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_s9_old_{guid}", "hnmo"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_arena_old_{guid}", "hnmo"), Is.False);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_classic_old_{guid}", "hnmo"), Is.False);
+
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_s9_old_{guid}", "hnmo_s9"), Is.True);
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"hnmo_old_{guid}", "hnmo_s9"), Is.False);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"hnmo_arena_rst_{guid}", "hnmo_arena"), Is.True);
+        Assert.That(PostgresBootstrap.IsStagingSnapshotDatabaseForTarget($"hnmo_classic_old_{guid}", "hnmo_classic"), Is.False);
+
+        var longName = "hnmo_very_long_realm_database_name";
+        var prefix = PostgresBootstrap.GetSnapshotPrefix(longName);
+        Assert.That(prefix.Length, Is.EqualTo(20));
+        Assert.That(PostgresBootstrap.IsOldSnapshotDatabaseForTarget($"{prefix}_old_{guid}", longName), Is.True);
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="DatabaseRecoveryHealth"/> records and clears both crash-recovery
+    /// and pending <c>_old_</c> cleanup notices cleanly.
+    /// </summary>
+    [Test]
+    public void DatabaseRecoveryHealth_RecordsAndClearsNotices()
+    {
+        DatabaseRecoveryHealth.ClearAll();
+        try
+        {
+            DatabaseRecoveryHealth.RecordCrashRecovery("hnmo_s9", "hnmo_s9_old_0123456789abcdef0123456789abcdef");
+            Assert.That(DatabaseRecoveryHealth.CurrentCrashRecoveries, Has.Count.EqualTo(1));
+            Assert.That(DatabaseRecoveryHealth.CurrentCrashRecoveries[0].TargetDatabase, Is.EqualTo("hnmo_s9"));
+
+            var backupDb = "hnmo_old_0123456789abcdef0123456789abcdef";
+            DatabaseRecoveryHealth.RecordPendingOldDatabaseCleanup("hnmo", backupDb, "Simulated lock");
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups, Has.Count.EqualTo(1));
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups[0].BackupDatabase, Is.EqualTo(backupDb));
+
+            DatabaseRecoveryHealth.ClearPendingOldDatabaseCleanup(backupDb);
+            Assert.That(DatabaseRecoveryHealth.CurrentPendingCleanups, Is.Empty);
+        }
+        finally
+        {
+            DatabaseRecoveryHealth.ClearAll();
+        }
+    }
+
     private sealed class DirtyPipeWriter(int capacity) : PipeWriter
     {
         private readonly byte[] _buffer = Enumerable.Repeat((byte)0xFF, capacity).ToArray();
