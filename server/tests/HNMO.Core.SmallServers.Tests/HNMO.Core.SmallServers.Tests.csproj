@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <WarningsAsErrors>nullable;CS4014;VSTHRD110;VSTHRD100</WarningsAsErrors>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>HNMO.Core.SmallServers.Tests</RootNamespace>
+    <AssemblyName>HNMO.Core.SmallServers.Tests</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Moq" />
+    <PackageReference Include="NUnit" />
+    <PackageReference Include="NUnit3TestAdapter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Core\SmallServers\HNMO.Core.SmallServers.csproj" />
+    <ProjectReference Include="..\..\src\DataModel\HNMO.DataModel.csproj" />
+    <ProjectReference Include="..\..\src\Interfaces\HNMO.Interfaces.csproj" />
+    <ProjectReference Include="..\..\src\Network\Analyzer\HNMO.Network.Analyzer.csproj" />
+    <ProjectReference Include="..\..\src\Network\HNMO.Network.csproj" />
+    <ProjectReference Include="..\..\src\Persistence\HNMO.Persistence.csproj" />
+    <ProjectReference Include="..\..\src\PlugIns\HNMO.PlugIns.csproj" />
+  </ItemGroup>
+
+</Project>
