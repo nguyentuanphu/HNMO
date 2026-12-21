@@ -1113,6 +1113,35 @@ public sealed class SeasonAdmissionUniformityTests
         Assert.That(env.Launcher.DownReason, Is.EqualTo("stopped"));
     }
 
+    [Test]
+    public async Task UnlinkedBoot_S6S9Arena_SetsHubLinkRequiredDownReasonOnBothS9AndArenaAsync()
+    {
+        await using var env = await RealmLifecycleControlTests.TestHostEnv.CreateAsync(
+            s6Enabled: true,
+            s9Enabled: true,
+            arenaEnabled: true,
+            s9DataAvailable: true,
+            hubLinked: false).ConfigureAwait(false);
+
+        var outcome = await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false);
+        Assert.That(outcome.State, Is.EqualTo(RealmOperationState.Done));
+
+        var snapshots = env.Launcher.SecondaryStatusSnapshots()
+            .ToDictionary(
+                s => s.GetType().GetProperty("season")!.GetValue(s)!.ToString()!,
+                s => s.GetType().GetProperty("downReason")?.GetValue(s)?.ToString(),
+                StringComparer.OrdinalIgnoreCase);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonSix), Is.True);
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.SeasonNine), Is.False);
+            Assert.That(env.Launcher.IsRealmRunningForTest(HnmoSeasonInstance.Arena), Is.False);
+            Assert.That(snapshots[HnmoSeasonInstance.SeasonNine], Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+            Assert.That(snapshots[HnmoSeasonInstance.Arena], Is.EqualTo(SeasonAdmissionRules.HubLinkRequiredDownReason));
+        });
+    }
+
     private static object GetSecondaryField(GameLauncher launcher, string season)
     {
         var arr = (Array)typeof(GameLauncher).GetField("_secondary", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(launcher)!;

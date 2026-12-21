@@ -5352,6 +5352,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         sec.DownReason = "missing-data";
                         logger.LogWarning("{Name} skipped on unattended boot because Data_S9 is missing.", sec.Name);
                     }
+                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+                    {
+                        sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                        logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
+                    }
                     else if (string.Equals(sec.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                         && !HnmoSeasonInstance.HasArenaDependencies(
                             bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix),
@@ -5360,11 +5365,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     {
                         sec.DownReason = "arena-requires-running-realms";
                         logger.LogWarning("{Name} skipped on unattended boot because its required realms are not permitted to run.", sec.Name);
-                    }
-                    else if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
-                    {
-                        sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
-                        logger.LogWarning("{Name} skipped on unattended boot due to unlinked 1-season limit: {Reason}", sec.Name, bootPlan.Decision.ReasonEn);
                     }
                 }
             }
