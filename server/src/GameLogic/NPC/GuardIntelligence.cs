@@ -61,7 +61,7 @@ public sealed class GuardIntelligence : BasicMonsterIntelligence
     /// <inheritdoc />
     protected override async ValueTask TickWithoutTargetAsync()
     {
-        if (Random.Shared.NextDouble() > 0.20f)
+        if (Rand.NextDouble() > 0.20f)
         {
             return;
         }

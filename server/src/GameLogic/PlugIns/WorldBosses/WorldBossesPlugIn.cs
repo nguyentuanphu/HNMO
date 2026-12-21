@@ -388,7 +388,7 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         var spots = ParseSpots(boss.SpawnSpots);
         if (spots.Count > 0)
         {
-            var (x, y) = spots[Random.Shared.Next(spots.Count)];
+            var (x, y) = spots[Rand.NextInt(0, spots.Count)];
             return new Point(x, y);
         }
 
@@ -397,8 +397,8 @@ public class WorldBossesPlugIn : IPeriodicTaskPlugIn, IAttackableGotHitPlugIn, I
         int y1 = Math.Min(boss.AreaY1, boss.AreaY2), y2 = Math.Max(boss.AreaY1, boss.AreaY2);
         for (var attempt = 0; attempt < 400; attempt++)
         {
-            var x = Random.Shared.Next(x1, x2 + 1);
-            var y = Random.Shared.Next(y1, y2 + 1);
+            var x = Rand.NextInt(x1, x2 + 1);
+            var y = Rand.NextInt(y1, y2 + 1);
             if (terrain.WalkMap[x, y] && !terrain.SafezoneMap[x, y])
             {
                 return new Point((byte)x, (byte)y);

@@ -102,7 +102,7 @@ public class GameMapTerrain
                 return null;
             }
 
-            return points[Random.Shared.Next(points.Length)];
+            return points[Rand.NextInt(0, points.Length)];
         }
     }
 

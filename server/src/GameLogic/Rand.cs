@@ -4,20 +4,26 @@
 
 namespace HNMO.GameLogic;
 
+using System.Threading;
+
 /// <summary>
-/// A static class to provide random functions by encapsulating the default Randomizer <see cref="System.Random"/>.
+/// A static class to provide random functions backed by an ambient <see cref="IRandomSource"/>
+/// (<see cref="AsyncLocal{T}"/>), defaulting to <see cref="SystemRandomSource.Instance"/>.
 /// </summary>
 public static class Rand
 {
     private static readonly IRandomizer Randomizer = new SimpleRandomizer();
+    private static readonly AsyncLocal<IRandomSource?> AmbientSource = new();
 
-    [ThreadStatic]
-    private static Random? _randomInstance;
-
-    private static Random RandomInstance => _randomInstance ??= new Random();
+    /// <summary>
+    /// Gets the active <see cref="IRandomSource"/> for the current asynchronous execution flow,
+    /// defaulting to <see cref="SystemRandomSource.Instance"/>.
+    /// </summary>
+    public static IRandomSource Current => AmbientSource.Value ?? SystemRandomSource.Instance;
 
     /// <summary>
     /// Gets the default Randomizer which is implementing the interface <see cref="IRandomizer"/>.
+    /// Delegates to <see cref="Current"/> so captured references respect active <see cref="UseScope"/> overrides.
     /// </summary>
     /// <returns>The default Randomizer which is implementing the interface <see cref="IRandomizer"/>.</returns>
     public static IRandomizer GetRandomizer()
@@ -26,13 +32,26 @@ public static class Rand
     }
 
     /// <summary>
+    /// Temporarily replaces <see cref="Current"/> for the current asynchronous execution flow
+    /// until the returned scope is disposed.
+    /// </summary>
+    /// <param name="source">The random source to activate.</param>
+    /// <returns>An <see cref="IDisposable"/> that restores the previous random source when disposed.</returns>
+    public static IDisposable UseScope(IRandomSource source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        var previous = AmbientSource.Value;
+        AmbientSource.Value = source;
+        return new ScopeGuard(previous);
+    }
+
+    /// <summary>
     /// Returns a random boolean value.
     /// </summary>
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool()
     {
-        int a = RandomInstance.Next(0, 2);
-        return a == 1;
+        return Current.NextRandomBool();
     }
 
     /// <summary>
@@ -42,18 +61,7 @@ public static class Rand
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool(int percent)
     {
-        if (percent == 0)
-        {
-            return false;
-        }
-
-        if (percent == 100)
-        {
-            return true;
-        }
-
-        int a = RandomInstance.Next(0, 100);
-        return a <= percent;
+        return Current.NextRandomBool(percent);
     }
 
     /// <summary>
@@ -63,13 +71,7 @@ public static class Rand
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool(double chance)
     {
-        if (chance == 0.0)
-        {
-            return false;
-        }
-
-        var lot = RandomInstance.NextDouble();
-        return lot <= chance;
+        return Current.NextRandomBool(chance);
     }
 
     /// <summary>
@@ -80,8 +82,7 @@ public static class Rand
     /// <returns>Random boolean value.</returns>
     public static bool NextRandomBool(int chance, int basis)
     {
-        int a = RandomInstance.Next(0, basis);
-        return a <= chance;
+        return Current.NextRandomBool(chance, basis);
     }
 
     /// <summary>
@@ -92,7 +93,7 @@ public static class Rand
     /// <returns>A random number.</returns>
     public static int NextInt(int min, int max)
     {
-        return RandomInstance.Next(min, max);
+        return Current.NextInt(min, max);
     }
 
     /// <summary>
@@ -103,7 +104,7 @@ public static class Rand
     /// <returns>A random number.</returns>
     public static int NextInt(uint min, uint max)
     {
-        return RandomInstance.Next((int)min, (int)max);
+        return Current.NextInt(min, max);
     }
 
     /// <summary>
@@ -114,7 +115,7 @@ public static class Rand
     /// <returns>A random number.</returns>
     public static uint NextUInt(uint min, uint max)
     {
-        return (uint)RandomInstance.Next((int)System.Math.Max(min, 0), (int)max);
+        return Current.NextUInt(min, max);
     }
 
     /// <summary>
@@ -123,7 +124,20 @@ public static class Rand
     /// <returns>A random double between 0 and 1.</returns>
     public static double NextDouble()
     {
-        return RandomInstance.NextDouble();
+        return Current.NextDouble();
+    }
+
+    private sealed class ScopeGuard(IRandomSource? previous) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref this._disposed, 1) == 0)
+            {
+                AmbientSource.Value = previous;
+            }
+        }
     }
 
     private class SimpleRandomizer : IRandomizer

@@ -116,7 +116,7 @@ public sealed class MountChainPlugIn :
         }
 
         if (engine.Configuration.GoldenDropChancePercent < 100
-            && Random.Shared.Next(100) >= engine.Configuration.GoldenDropChancePercent)
+            && Rand.NextInt(0, 100) >= engine.Configuration.GoldenDropChancePercent)
         {
             return;
         }

@@ -146,7 +146,7 @@ public sealed class CombiningLeftoversPlugIn :
         var boundSource = FindBoundMaterial(player, pickedSlots);
         await RemoveBagSlotsAsync(player, pickedSlots).ConfigureAwait(false);
 
-        var success = recipe.SuccessRatePercent >= 100 || Random.Shared.Next(100) < recipe.SuccessRatePercent;
+        var success = recipe.SuccessRatePercent >= 100 || Rand.NextInt(0, 100) < recipe.SuccessRatePercent;
         string msgEn;
         string msgVi;
         string status;
