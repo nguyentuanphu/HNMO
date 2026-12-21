@@ -42,7 +42,7 @@ enum class RealmFailureKind
     BadPort,
     DuplicatePort,
     WrongTarget,
-    /// The desktop client has no such realm in this release (the Arena): nothing is fetched or dialled.
+    /// The target realm is not supported by this client: nothing is fetched or dialled.
     Unsupported,
     /// The TLS handshake or the certificate check failed (untrusted, expired, wrong name, TLS older than 1.2).
     Tls,

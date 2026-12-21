@@ -316,7 +316,8 @@ async function launchDesktopAsync(): Promise<void> {
     ? resolveDesktopLaunchTarget(`?season=${encodeURIComponent(selected)}`, info)
     : resolveDesktopLaunchTarget(location.search, info);
   applyDesktopDownloadLinks(document, season);
-  const name = info?.name || document.title || DEFAULT_GAME_NAME;
+  const title = document.title && !document.title.includes('{game}') ? document.title : '';
+  const name = info?.name || title || DEFAULT_GAME_NAME;
   const serverId = info?.serverId || '';
   const params = new URLSearchParams({ host, port: String(port), name, season, url: location.origin });
   if (serverId) params.set('serverId', serverId);

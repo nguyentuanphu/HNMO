@@ -242,13 +242,21 @@ public static class GameLauncher
         {
             startInfo.Environment["HNMO_HOST_NAME"] = sanitizedHostName;
         }
+        else
+        {
+            startInfo.Environment.Remove("HNMO_HOST_NAME");
+        }
 
         return startInfo;
     }
 
     private static bool IsBidiFormatCodePoint(int codePoint) =>
-        (codePoint >= 0x202A && codePoint <= 0x202E)
-        || (codePoint >= 0x2066 && codePoint <= 0x2069);
+        codePoint == 0x061C
+        || (codePoint >= 0x200B && codePoint <= 0x200F)
+        || (codePoint >= 0x2028 && codePoint <= 0x2029)
+        || (codePoint >= 0x202A && codePoint <= 0x202E)
+        || (codePoint >= 0x2066 && codePoint <= 0x2069)
+        || codePoint == 0xFEFF;
 
     private static string? NormalizeHostNameForEnvironment(string? rawHostName)
     {

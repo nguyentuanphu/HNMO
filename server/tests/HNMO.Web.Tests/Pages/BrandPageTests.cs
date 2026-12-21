@@ -739,6 +739,26 @@ public sealed class BrandPageTests
             Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Khởi Nguyên Tùy Chỉnh"));
         }
 
+        // 3b. Partial override (only NameEn customized) keeps the world untouched instead of mixing Brand.Name into NameVi.
+        registry.UpsertWorld(new WorldDefinition
+        {
+            WorldId = "main",
+            NameEn = "Dragon Realm",
+            NameVi = "Thế giới 1 — Khởi Nguyên",
+            Season = WorldSeason.Season6,
+            ServerIds = [0],
+            IsDefault = true,
+            IsRunning = true,
+        });
+        var partialWorldsOk = controller.GetWorlds() as OkObjectResult;
+        Assert.That(partialWorldsOk, Is.Not.Null);
+        using (var partialDoc = JsonDocument.Parse(JsonSerializer.Serialize(partialWorldsOk!.Value, JsonSerializerOptions.Web)))
+        {
+            var mainWorld = partialDoc.RootElement.GetProperty("worlds")[0];
+            Assert.That(mainWorld.GetProperty("nameEn").GetString(), Is.EqualTo("Dragon Realm"));
+            Assert.That(mainWorld.GetProperty("nameVi").GetString(), Is.EqualTo("Thế giới 1 — Khởi Nguyên"));
+        }
+
         // 4. When Brand.Name is empty and white-label is allowed, launcher-info falls back to DefaultName (never "Server 0").
         var unsetSettings = new HostSettings
         {

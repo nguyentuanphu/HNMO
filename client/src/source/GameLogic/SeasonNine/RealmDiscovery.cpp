@@ -332,7 +332,7 @@ SeasonsDiscoveryResult ParseSeasonsJson(std::string_view jsonText, uint16_t effe
             MarkAllUnknown(result, RealmFailureKind::BadSchema);
             return result;
         }
-        bool arenaEnabled = true;
+        bool arenaEnabled = false;
         if (const auto arenaIt = parsed.find("arena"); arenaIt != parsed.end())
         {
             if (!arenaIt->is_boolean())
@@ -720,7 +720,7 @@ std::vector<RealmKey> RealmTabsToShow(const SeasonsDiscoveryResult& discovery)
     {
         return tabs;
     }
-    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Classic, RealmKey::Arena})
+    for (const RealmKey realm : {RealmKey::SeasonSix, RealmKey::SeasonNine, RealmKey::Arena, RealmKey::Classic})
     {
         if (!IsRealmSupportedOnDesktop(realm))
         {
@@ -1348,9 +1348,7 @@ bool RealmSessionCache::CanDialGameServer(int serverId) const
     {
         return false;
     }
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     return *season == expected;
 }
 
@@ -1379,9 +1377,7 @@ bool RealmSessionCache::BeginServerConnectRequest(int serverId)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     if (!season.has_value() || *season != expected)
     {
         m_pendingServerId = -1;
@@ -1428,9 +1424,7 @@ bool RealmSessionCache::ConsumeValidPendingServerChoice(int* serverIdOut)
         return false;
     }
     const auto season = FindWorldSeasonForServerId(snapIt->second, serverId);
-    const std::string expected = (m_activeRealm == RealmKey::SeasonNine)
-        ? "s9"
-        : (m_activeRealm == RealmKey::Classic ? "classic" : "s6");
+    const std::string_view expected = SeasonKeyForRealm(m_activeRealm);
     const bool valid = season.has_value() && *season == expected;
     if (valid && serverIdOut != nullptr)
     {

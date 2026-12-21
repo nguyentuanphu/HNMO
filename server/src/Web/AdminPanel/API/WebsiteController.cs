@@ -71,13 +71,9 @@ public sealed class WebsiteController(
                 continue;
             }
 
-            if (IsUncustomizedMainWorldName(world.NameEn))
+            if (IsUncustomizedMainWorldName(world.NameEn) && IsUncustomizedMainWorldName(world.NameVi))
             {
                 world.NameEn = configuredBrandName;
-            }
-
-            if (IsUncustomizedMainWorldName(world.NameVi))
-            {
                 world.NameVi = configuredBrandName;
             }
         }

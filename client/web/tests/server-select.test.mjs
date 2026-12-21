@@ -84,9 +84,12 @@ test('shared server/channel naming matches desktop FormatSharedChannelLabel acro
 
   assert.equal(mod.formatCharacterServerTitle({ groupName: 'Dragon MU', channel: 1, vip: true, pvp: false }), '[Dragon MU-1 (VIP Non-PvP)]');
   assert.equal(mod.formatCharacterServerTitle({ groupName: '', channel: 2, pvp: true }), '[World 1-2 (PvP)]');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: 'Titan MU', channel: 1, description: 'Server 0', pvp: true, load: 20 }), 'Titan MU-1 (PvP) 20%');
+  assert.equal(mod.formatSharedChannelLabel({ groupName: 'Titan MU', channel: 1, description: 'VIP Non-PvP', pvp: false, load: 10 }), 'VIP Non-PvP (Non-PvP) 10%');
 
   const accountPlaySrc = fs.readFileSync(path.resolve(__dirname, '../src/accountPlay.ts'), 'utf8');
   assert.doesNotMatch(accountPlaySrc, /'HNMO Server'/);
+  assert.match(accountPlaySrc, /!document\.title\.includes\('\{game\}'\)/);
   assert.match(accountPlaySrc, /DEFAULT_GAME_NAME/);
 
   const calcHtml = fs.readFileSync(path.resolve(__dirname, '../public/calculator.html'), 'utf8');

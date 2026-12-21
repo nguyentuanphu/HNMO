@@ -61,13 +61,19 @@ export interface SharedChannelMetadata {
   load: number;
 }
 
-/** Formats the active server/channel title shown in CharacterWindow, matching desktop ServerList.json characterInfo. */
-export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'load'>): string {
+const DEFAULT_SERVER_DESC_RE = /^Server\s+\d+$/i;
+
+function resolveChannelBaseName(meta: Omit<SharedChannelMetadata, 'load'>): string {
   const trimmedDesc = (meta.description ?? '').trim();
   const trimmedGroup = (meta.groupName ?? '').trim();
   const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
   const channel = meta.channel > 0 ? meta.channel : 1;
-  const baseName = trimmedDesc || `${group}-${channel}`;
+  return trimmedDesc && !DEFAULT_SERVER_DESC_RE.test(trimmedDesc) ? trimmedDesc : `${group}-${channel}`;
+}
+
+/** Formats the active server/channel title shown in CharacterWindow, matching desktop ServerList.json characterInfo. */
+export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'load'>): string {
+  const baseName = resolveChannelBaseName(meta);
 
   const tags: string[] = [];
   if (meta.vip) tags.push('VIP');
@@ -77,11 +83,7 @@ export function formatCharacterServerTitle(meta: Omit<SharedChannelMetadata, 'lo
 
 /** Formats a server/channel label identically to desktop's Data::ServerList::FormatSharedChannelLabel. */
 export function formatSharedChannelLabel(meta: SharedChannelMetadata): string {
-  const trimmedDesc = (meta.description ?? '').trim();
-  const trimmedGroup = (meta.groupName ?? '').trim();
-  const group = trimmedGroup || DEFAULT_SERVER_GROUP_NAME;
-  const channel = meta.channel > 0 ? meta.channel : 1;
-  const baseName = trimmedDesc || `${group}-${channel}`;
+  const baseName = resolveChannelBaseName(meta);
 
   const tags: string[] = [];
   if (meta.vip) tags.push('VIP');

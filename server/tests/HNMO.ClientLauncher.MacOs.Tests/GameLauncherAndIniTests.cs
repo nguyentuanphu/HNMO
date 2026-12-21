@@ -81,19 +81,30 @@ public sealed class GameLauncherAndIniTests
         var gameExe = Path.Combine(_tempDir, "Main");
         File.WriteAllBytes(gameExe, new byte[] { 1 });
 
-        var blank = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "   \r\n");
-        var bidiOnly = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "\u202E\u2066\u2069");
-        var stripped = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "  \u202ATitan\t\u202EMU  ");
-        var truncated = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: new string('A', 127) + "😀");
-
-        Assert.Multiple(() =>
+        var previous = Environment.GetEnvironmentVariable("HNMO_HOST_NAME");
+        try
         {
-            Assert.That(blank.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
-            Assert.That(bidiOnly.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
-            Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Titan MU"));
-            Assert.That(string.Join(" ", stripped.ArgumentList), Does.Not.Contain("Titan MU"));
-            Assert.That(truncated.Environment["HNMO_HOST_NAME"], Is.EqualTo(new string('A', 127)));
-        });
+            Environment.SetEnvironmentVariable("HNMO_HOST_NAME", "Inherited Host");
+            var omitted = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: null);
+            var blank = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "   \r\n");
+            var bidiOnly = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "\u202E\u2066\u2069\u200E\uFEFF\u061C");
+            var stripped = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: "  \uFEFF\u202ATi\u200Etan\u2028\u2029\t\u061C\u202EMU  ");
+            var truncated = GameLauncher.CreateStartInfo(gameExe, "play.mu.local", 44406, _tempDir, hostName: new string('A', 127) + "😀");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(omitted.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+                Assert.That(blank.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+                Assert.That(bidiOnly.Environment.ContainsKey("HNMO_HOST_NAME"), Is.False);
+                Assert.That(stripped.Environment["HNMO_HOST_NAME"], Is.EqualTo("Titan MU"));
+                Assert.That(string.Join(" ", stripped.ArgumentList), Does.Not.Contain("Titan MU"));
+                Assert.That(truncated.Environment["HNMO_HOST_NAME"], Is.EqualTo(new string('A', 127)));
+            });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_HOST_NAME", previous);
+        }
     }
 
     [Test]
