@@ -587,6 +587,46 @@ public class CashShopActionsTest
     }
 
     /// <summary>
+    /// H2: verifies <see cref="CashShopActions.GiftAsync"/> rolls back coins, receipt, and recipient storage items on a
+    /// pre-commit <see cref="PersistenceConflictException"/>, while an unknown-outcome <see cref="InvalidOperationException"/>
+    /// propagates without refunding sender coins or deleting the gifted storage items or receipt.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task GiftSaveOutcomeDistinguishesUnknownExceptionFromPreCommitConflictAsync()
+    {
+        var sender = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+        sender.Account!.GoblinPoints = 100;
+        var recipientId = await CreateRecipientAsync(sender).ConfigureAwait(false);
+        var saveFails = true;
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            sender,
+            onSave: () => saveFails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
+
+        await this._actions.GiftAsync(sender, BundlePackage, 0, CashShopCoinType.GoblinPoints, RecipientName, string.Empty).ConfigureAwait(false);
+        saveFails = false;
+        await sender.SaveProgressAsync().ConfigureAwait(false);
+
+        GetView(sender).Verify(v => v.ShowGiftResultAsync(CashShopGiftResult.SaveFailed), Times.Once);
+        Assert.That(sender.Account.GoblinPoints, Is.EqualTo(100));
+        Assert.That(await sender.PersistenceContext.GetCashShopCoinHistoryAsync(sender.Account.GetId(), 0, 21).ConfigureAwait(false), Is.Empty);
+        Assert.That(await sender.PersistenceContext.GetCashShopStorageItemsAsync(recipientId).ConfigureAwait(false), Is.Empty);
+
+        // Unknown-outcome exception must propagate without refunding sender coins or removing gifted storage / receipt.
+        var unknownSender = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+        unknownSender.Account!.GoblinPoints = 100;
+        var unknownRecipientId = await CreateRecipientAsync(unknownSender).ConfigureAwait(false);
+        SaveFailingContext.Install(unknownSender, () => true);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await this._actions.GiftAsync(unknownSender, BundlePackage, 0, CashShopCoinType.GoblinPoints, RecipientName, string.Empty).ConfigureAwait(false));
+        Assert.That(unknownSender.Account.GoblinPoints, Is.EqualTo(20));
+        Assert.That(await unknownSender.PersistenceContext.GetPendingCashShopCoinGrantsAsync(unknownSender.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await unknownSender.PersistenceContext.GetCashShopCoinHistoryAsync(unknownSender.Account.GetId(), 0, 21).ConfigureAwait(false), Has.Count.EqualTo(1));
+        Assert.That(await unknownSender.PersistenceContext.GetCashShopStorageItemsAsync(unknownRecipientId).ConfigureAwait(false), Has.Count.EqualTo(2));
+    }
+
+    /// <summary>
     /// Tests that a storage item can't be used twice when the save after its use fails. The database still
     /// contains it until the next save succeeds.
     /// </summary>

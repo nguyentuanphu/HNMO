@@ -442,7 +442,8 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(blockedAccount.GoblinPoints, Is.Zero);
         Assert.That(await blockedPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(blockedId, 0, 10).ConfigureAwait(false), Is.Empty);
 
-        // 5. Receipt SaveProgressAsync returning false after successful atomic credit logs an explicit error.
+        // 5. Receipt SaveProgressAsync returning false after successful atomic credit logs an explicit error
+        //    and retains a deterministic playtime receipt reference that flushes idempotently on the next tick.
         var receiptFailPlayer = await PlayerTestHelper.CreatePlayerAsync().ConfigureAwait(false);
         receiptFailPlayer.GameContext.FeaturePlugIns.AddPlugIn(new CashShopFeaturePlugIn(), true);
         receiptFailPlayer.Attributes![Stats.Level] = 10;
@@ -453,14 +454,24 @@ public class CoinConcurrencyD5BatchATests
         receiptFailPlayer.Account = rfAccount;
         await receiptFailPlayer.PlayerState.TryAdvanceToAsync(PlayerState.EnteredWorld).ConfigureAwait(false);
         await receiptFailPlayer.GameContext.AddPlayerAsync(receiptFailPlayer).ConfigureAwait(false);
-        SaveOutcomeProxy.Install(receiptFailPlayer, onSave: () => ValueTask.FromResult(false));
+        var failReceiptSave = true;
+        SaveOutcomeProxy.Install(receiptFailPlayer, onSave: () => failReceiptSave ? ValueTask.FromResult(false) : null);
         var logger = new CapturingLogger();
         SetLogger(receiptFailPlayer, logger);
         plugIn.ForceStart();
         await plugIn.ExecuteTaskAsync((GameContext)receiptFailPlayer.GameContext).ConfigureAwait(false);
         Assert.That(rfAccount.GoblinPoints, Is.EqualTo(10));
         Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Error && e.Message.Contains("balance receipt", StringComparison.OrdinalIgnoreCase)), Is.True);
+        var firstReceipt = (await receiptFailPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(rfId, 0, 10).ConfigureAwait(false)).Single();
+        Assert.That(firstReceipt.Reference, Does.StartWith($"playtime:{rfId:N}:"));
         Assert.That(rfId, Is.Not.EqualTo(Guid.Empty));
+
+        // Next tick flushes the pending receipt idempotently once saves recover.
+        failReceiptSave = false;
+        plugIn.ForceStart();
+        await plugIn.ExecuteTaskAsync((GameContext)receiptFailPlayer.GameContext).ConfigureAwait(false);
+        var flushedHistory = await receiptFailPlayer.PersistenceContext.GetCashShopCoinHistoryAsync(rfId, 0, 10).ConfigureAwait(false);
+        Assert.That(flushedHistory.Count(h => h.Reference == firstReceipt.Reference), Is.EqualTo(1));
     }
 
     /// <summary>
@@ -503,6 +514,45 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(buyer2.Account.WCoinC, Is.EqualTo(100));
         Assert.That(await buyer2.PersistenceContext.GetCashShopCoinHistoryAsync(buyer2Id, 0, 10).ConfigureAwait(false), Is.Empty);
         Assert.That(await buyer2.PersistenceContext.GetCashShopCoinHistoryAsync(seller2Id, 0, 10).ConfigureAwait(false), Is.Empty);
+    }
+
+    /// <summary>
+    /// H2: verifies an uncertain coordinated save (<c>!saved &amp;&amp; buyer.SavesDisabled</c>) returns
+    /// <see cref="ShopPaymentResult.Pending"/> without refunding the buyer or deleting the buyer receipt or seller grant.
+    /// </summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task PersonalStoreUncertainCoordinatedSaveKeepsReceiptAndSellerGrantAsync()
+    {
+        var gameContext = GameContextTestHelper.CreateGameContext();
+        var seller = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var buyer = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        var sellerId = Guid.NewGuid();
+        var buyerId = Guid.NewGuid();
+        seller.Account = CreateMockAccount(sellerId, wCoinC: 5);
+        buyer.Account = CreateMockAccount(buyerId, wCoinC: 100);
+        SaveOutcomeProxy.Install(buyer, onSave: () =>
+        {
+            buyer.DisableSavesForTests();
+            return ValueTask.FromResult(false);
+        });
+
+        var exchange = new AccountCoinShopCurrencyExchange();
+        var opId = Guid.NewGuid();
+        using var itemContext = gameContext.PersistenceContextProvider.CreateNewTradeContext();
+        var purchase = new ShopPurchase(buyer, seller, new ShopPrice(30, CoinType: CashShopCoinType.WCoinC), itemContext) { OperationId = opId };
+
+        var result = await exchange.TryPayAsync(purchase).ConfigureAwait(false);
+        Assert.That(result, Is.EqualTo(ShopPaymentResult.Pending));
+        Assert.That(buyer.Account.WCoinC, Is.EqualTo(70), "uncertain coordinated save must not refund buyer coins");
+        Assert.That(await buyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(buyerId).ConfigureAwait(false), Is.Empty);
+        var buyerReceipts = await buyer.PersistenceContext.GetCashShopCoinHistoryAsync(buyerId, 0, 10).ConfigureAwait(false);
+        Assert.That(buyerReceipts, Has.Count.EqualTo(1));
+        Assert.That(buyerReceipts[0].Amount, Is.EqualTo(-30));
+        var sellerGrant = await buyer.PersistenceContext.GetCashShopCoinGrantByReferenceAsync($"playerstore:{opId:N}").ConfigureAwait(false);
+        Assert.That(sellerGrant, Is.Not.Null);
+        Assert.That(sellerGrant!.Amount, Is.EqualTo(30));
+        Assert.That(sellerGrant.AccountId, Is.EqualTo(sellerId));
     }
 
     /// <summary>

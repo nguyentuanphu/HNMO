@@ -100,6 +100,21 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
 
             if (!saved)
             {
+                if (purchase.Buyer.SavesDisabled)
+                {
+                    // H2 fail-safe: uncertain coordinated commit (SaveWithCoordinatedCoinsAsync disables saves and returns false).
+                    // Never refund coins or delete receipt / seller grant until the buyer relogs and state is reconciled.
+                    purchase.Buyer.Logger.LogError(
+                        "Couldn't confirm the save of {buyer} after paying {price} {coinType} in the store of {seller} (SavesDisabled); keeping receipt {ReceiptRef} and seller grant {SellerRef} for reconciliation.",
+                        purchase.Buyer,
+                        purchase.Price.Amount,
+                        coinType,
+                        purchase.Seller,
+                        receipt?.Reference,
+                        sellerRef);
+                    return ShopPaymentResult.Pending;
+                }
+
                 if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                         purchase.Buyer.PersistenceContext,
                         buyerAccount,
