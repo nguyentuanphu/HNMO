@@ -744,6 +744,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 continue;
             }
 
+            if (!bootPlan.Decision.Allowed
+                && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
+                && !bootPlan.PermittedSeasons.Contains(sec.Season))
+            {
+                sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
+                continue;
+            }
+
             if (string.Equals(sec.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 && !HnmoSeasonInstance.HasArenaDependencies(
                     bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix),
@@ -752,13 +760,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 sec.DownReason = "arena-requires-running-realms";
                 continue;
-            }
-
-            if (!bootPlan.Decision.Allowed
-                && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey
-                && !bootPlan.PermittedSeasons.Contains(sec.Season))
-            {
-                sec.DownReason = SeasonAdmissionRules.HubLinkRequiredDownReason;
             }
         }
     }
