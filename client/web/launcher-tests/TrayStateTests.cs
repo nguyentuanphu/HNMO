@@ -190,6 +190,23 @@ public class TrayStateTests
     }
 
     [Test]
+    public void OwnershipCheckRejectsForeignOpenMuProcessesAndKeepsHnmoOwnership()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-pid-root");
+        var ownedExe = Path.Combine(root, "server", "HNMO.Startup.exe");
+        var foreignOpenMuExe = Path.Combine(Path.GetTempPath(), "OtherApp", "OpenMU.Startup.exe");
+        var foreignOtherExe = Path.Combine(Path.GetTempPath(), "OtherApp", "app.exe");
+        var nowTicks = 638700000000000000L;
+
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU", foreignOpenMuExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", foreignOpenMuExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", foreignOpenMuExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("OpenMU.Startup", mainModuleFileName: null, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.False);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", foreignOtherExe, root, expectedStartUtcTicks: null, actualStartUtcTicks: null), Is.True);
+        Assert.That(TrayState.IsOwnedServerProcess("HNMO.Startup", ownedExe, root, expectedStartUtcTicks: nowTicks, actualStartUtcTicks: nowTicks), Is.True);
+    }
+
+    [Test]
     public void ReadsAndFormatsLastShutdownFailureForRealmAndPostgresInEnAndVi()
     {
         var dir = Path.Combine(Path.GetTempPath(), "hnmo-tray-shutdown-" + Guid.NewGuid().ToString("N"));
