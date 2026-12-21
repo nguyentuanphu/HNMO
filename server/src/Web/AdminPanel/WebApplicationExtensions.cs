@@ -248,56 +248,108 @@ public static class WebApplicationExtensions
         options.SetDefaultCulture("en");
         options.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
         options.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
-        options.RequestCultureProviders.Insert(1, new CustomRequestCultureProvider(ctx =>
+        if (!options.RequestCultureProviders.OfType<LangQueryRequestCultureProvider>().Any())
         {
-            var lang = ResolveLangQueryCulture(ctx);
-            return Task.FromResult<ProviderCultureResult?>(lang is null ? null : new ProviderCultureResult(lang, lang));
-        }));
+            options.RequestCultureProviders.Insert(1, new LangQueryRequestCultureProvider());
+        }
     }
 
     /// <summary>
-    /// Persists an explicit <c>GET ?lang=en|vi</c> choice to the standard culture cookie (matching <see cref="CultureController"/>)
-    /// so the subsequent Blazor Interactive Server circuit attach stays in the same culture instead of reverting, then runs request localization.
+    /// Runs request localization and persists an explicit <c>GET ?lang=en|vi</c> choice to the standard culture cookie
+    /// (matching <see cref="CultureController"/>) when <c>?lang=</c> determined the resolved culture on a successful page response,
+    /// so the subsequent Blazor Interactive Server circuit attach stays in the same culture instead of reverting.
     /// </summary>
     /// <param name="app">The application pipeline builder.</param>
     internal static void UseAdminPanelRequestLocalization(this IApplicationBuilder app)
     {
+        app.UseRequestLocalization();
+
         app.Use(async (context, next) =>
         {
-            if (HttpMethods.IsGet(context.Request.Method)
-                && !IsNonPageLocalizationPath(context.Request.Path)
-                && !context.Request.Query.ContainsKey("culture")
-                && !context.Request.Query.ContainsKey("ui-culture")
-                && ResolveLangQueryCulture(context) is { } langCulture)
+            if (HttpMethods.IsGet(context.Request.Method) && !IsNonPageLocalizationPath(context.Request.Path))
             {
-                context.Response.Cookies.Append(
-                    CookieRequestCultureProvider.DefaultCookieName,
-                    CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(langCulture, langCulture)),
-                    new CookieOptions
+                var appended = false;
+                void TryAppendLangCookie()
+                {
+                    if (appended || context.Response.HasStarted || context.Response.StatusCode is < 200 or >= 300)
                     {
-                        SameSite = SameSiteMode.Lax,
-                        IsEssential = true,
-                        HttpOnly = true,
-                        Secure = context.Request.IsHttps,
-                    });
+                        return;
+                    }
+
+                    if (ResolveWinningLangQueryCulture(context) is not { } langCulture)
+                    {
+                        return;
+                    }
+
+                    appended = true;
+                    context.Response.Cookies.Append(
+                        CookieRequestCultureProvider.DefaultCookieName,
+                        CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(langCulture, langCulture)),
+                        new CookieOptions
+                        {
+                            SameSite = SameSiteMode.Lax,
+                            IsEssential = true,
+                            HttpOnly = true,
+                            Secure = AdminRequestOrigin.IsEffectiveHttps(context),
+                        });
+                }
+
+                context.Response.OnStarting(() =>
+                {
+                    TryAppendLangCookie();
+                    return Task.CompletedTask;
+                });
+
+                await next().ConfigureAwait(false);
+                TryAppendLangCookie();
+                return;
             }
 
             await next().ConfigureAwait(false);
         });
+    }
 
-        app.UseRequestLocalization();
+    private static string? ResolveWinningLangQueryCulture(HttpContext context)
+    {
+        var feature = context.Features.Get<IRequestCultureFeature>();
+        if (feature?.Provider is not LangQueryRequestCultureProvider)
+        {
+            return null;
+        }
+
+        var uiLanguage = feature.RequestCulture.UICulture.TwoLetterISOLanguageName;
+        if (string.Equals(uiLanguage, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vi";
+        }
+
+        if (string.Equals(uiLanguage, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
+
+        return null;
     }
 
     private static bool IsNonPageLocalizationPath(PathString path)
     {
-        var value = path.Value ?? string.Empty;
-        return value.Equals("/api", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("/_blazor", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/_blazor/", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("/item-icons", StringComparison.OrdinalIgnoreCase)
-            || value.StartsWith("/item-icons/", StringComparison.OrdinalIgnoreCase);
+        return path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_blazor", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/item-icons", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/logs", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/data", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/Culture", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/auth", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_framework", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWithSegments("/_content", StringComparison.OrdinalIgnoreCase);
     }
+
+    private sealed class LangQueryRequestCultureProvider()
+        : CustomRequestCultureProvider(ctx =>
+        {
+            var lang = ResolveLangQueryCulture(ctx);
+            return Task.FromResult<ProviderCultureResult?>(lang is null ? null : new ProviderCultureResult(lang, lang));
+        });
 
     private static string? ResolveClientDataDirectory()
     {

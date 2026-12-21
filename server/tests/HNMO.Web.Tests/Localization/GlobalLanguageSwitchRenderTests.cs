@@ -6,6 +6,7 @@ namespace HNMO.Web.Tests.Localization;
 
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
@@ -25,17 +26,22 @@ using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Components.Layout;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
+using HNMO.Web.Shared.Services;
 using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -74,11 +80,12 @@ public sealed class GlobalLanguageSwitchRenderTests
         CultureInfo.CurrentUICulture = this._previousUiCulture;
     }
 
-    /// <summary>Verifies provider order on the configured <see cref="RequestLocalizationOptions"/>.</summary>
+    /// <summary>Verifies provider order on the configured <see cref="RequestLocalizationOptions"/> and idempotency when invoked twice.</summary>
     [Test]
     public void RequestLocalizationProviderOrderIsExplicit()
     {
         var options = new RequestLocalizationOptions();
+        WebApplicationExtensions.ConfigureRequestLocalization(options);
         WebApplicationExtensions.ConfigureRequestLocalization(options);
 
         Assert.That(options.RequestCultureProviders, Has.Count.EqualTo(4));
@@ -86,6 +93,85 @@ public sealed class GlobalLanguageSwitchRenderTests
         Assert.That(options.RequestCultureProviders[1], Is.InstanceOf<CustomRequestCultureProvider>());
         Assert.That(options.RequestCultureProviders[2], Is.InstanceOf<CookieRequestCultureProvider>());
         Assert.That(options.RequestCultureProviders[3], Is.InstanceOf<AcceptLanguageHeaderRequestCultureProvider>());
+    }
+
+    /// <summary>
+    /// Verifies <see cref="LanguageSwitch.CultureSetUrl"/> strips <c>lang</c>, <c>culture</c>, and <c>ui-culture</c>
+    /// from <c>redirectUri</c> while keeping other query parameters, and that switching from <c>?lang=vi</c> to <c>en</c>
+    /// (and <c>?lang=en</c> to <c>vi</c>) resolves and persists the target culture after redirect.
+    /// </summary>
+    /// <param name="initialLang">Initial <c>?lang=</c> query value.</param>
+    /// <param name="targetCulture">Target culture selected in the global switch.</param>
+    /// <returns>The async task.</returns>
+    [TestCase("vi", "en")]
+    [TestCase("en", "vi")]
+    public async Task GlobalLanguageSwitchFromLangQueryUrlIsNotTrappedByRedirectAsync(string initialLang, string targetCulture)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLocalization();
+        services.Configure<RequestLocalizationOptions>(WebApplicationExtensions.ConfigureRequestLocalization);
+        await using var sp = services.BuildServiceProvider();
+
+        var app = new ApplicationBuilder(sp);
+        app.UseAdminPanelRequestLocalization();
+        string? seenCulture = null;
+        string? seenUiCulture = null;
+        app.Run(ctx =>
+        {
+            seenCulture = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
+            seenUiCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return Task.CompletedTask;
+        });
+        var pipeline = app.Build();
+
+        // 1. Initial GET /anti-cheat?lang=<initialLang>&tab=rules sets the initial cookie.
+        var initialHttp = new DefaultHttpContext { RequestServices = sp };
+        initialHttp.Request.Method = "GET";
+        initialHttp.Request.Path = "/anti-cheat";
+        initialHttp.Request.Scheme = "https";
+        initialHttp.Request.QueryString = new QueryString($"?lang={initialLang}&tab=rules");
+        await pipeline(initialHttp).ConfigureAwait(false);
+        Assert.That(seenUiCulture, Is.EqualTo(initialLang));
+
+        // 2. Global switch builds Culture/Set URL without lang/culture/ui-culture in redirectUri.
+        var setUrl = LanguageSwitch.CultureSetUrl(
+            targetCulture,
+            $"https://localhost/anti-cheat?lang={initialLang}&culture={initialLang}&ui-culture={initialLang}&tab=rules");
+        var parsedSetQuery = QueryHelpers.ParseQuery(setUrl.Split('?', 2)[1]);
+        var redirectUri = parsedSetQuery["redirectUri"].ToString();
+        Assert.That(redirectUri, Is.EqualTo("/anti-cheat?tab=rules"));
+
+        // 3. CultureController.Set writes the target culture cookie and issues a local redirect.
+        var urlHelper = new Mock<IUrlHelper>();
+        urlHelper.Setup(u => u.IsLocalUrl(redirectUri)).Returns(true);
+        var controllerHttp = new DefaultHttpContext { RequestServices = sp };
+        var controller = new CultureController(sp.GetRequiredService<IOptions<RequestLocalizationOptions>>())
+        {
+            ControllerContext = new ControllerContext { HttpContext = controllerHttp },
+            Url = urlHelper.Object,
+        };
+        var result = controller.Set(parsedSetQuery["culture"].ToString(), redirectUri) as LocalRedirectResult;
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Url, Is.EqualTo("/anti-cheat?tab=rules"));
+
+        // 4. Redirected GET resolves and persists targetCulture instead of reverting to initialLang.
+        var expectedCookieValue = CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(targetCulture, targetCulture));
+        Assert.That(
+            controllerHttp.Response.Headers.SetCookie.ToString(),
+            Does.Contain($"{CookieRequestCultureProvider.DefaultCookieName}={Uri.EscapeDataString(expectedCookieValue)}"));
+
+        var redirectParts = result.Url.Split('?', 2);
+        var redirectedHttp = new DefaultHttpContext { RequestServices = sp };
+        redirectedHttp.Request.Method = "GET";
+        redirectedHttp.Request.Path = redirectParts[0];
+        redirectedHttp.Request.Scheme = "https";
+        redirectedHttp.Request.QueryString = redirectParts.Length > 1 ? new QueryString("?" + redirectParts[1]) : QueryString.Empty;
+        redirectedHttp.Request.Headers.Cookie = $"{CookieRequestCultureProvider.DefaultCookieName}={Uri.EscapeDataString(expectedCookieValue)}";
+        await pipeline(redirectedHttp).ConfigureAwait(false);
+
+        Assert.That(seenCulture, Is.EqualTo(targetCulture));
+        Assert.That(seenUiCulture, Is.EqualTo(targetCulture));
     }
 
     /// <summary>
@@ -102,25 +188,37 @@ public sealed class GlobalLanguageSwitchRenderTests
     /// <param name="expectedCulture">Expected resolved culture and UI culture.</param>
     /// <param name="expectedSetCookieCulture">Expected persisted cookie culture, or null if no cookie should be written.</param>
     /// <returns>The async task.</returns>
-    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", "vi", "vi")]
-    [TestCase("GET", "/anti-cheat", "?lang=en", "vi", "https", "en", "en")]
-    [TestCase("GET", "/anti-cheat", "?lang=VI", null, "http", "vi", "vi")]
-    [TestCase("GET", "/anti-cheat", "?lang=fr", "en", "http", "en", null)]
-    [TestCase("GET", "/anti-cheat", "?lang=fr", "vi", "http", "vi", null)]
-    [TestCase("GET", "/api/health", "?lang=vi", "en", "http", "vi", null)]
-    [TestCase("GET", "/item-icons/0/0", "?lang=vi", "en", "http", "vi", null)]
-    [TestCase("GET", "/_blazor", "?lang=vi", "en", "http", "vi", null)]
-    [TestCase("GET", "/anti-cheat", "?culture=en&ui-culture=en&lang=vi", "vi", "http", "en", null)]
-    [TestCase("POST", "/_blazor", "", "vi", "http", "vi", null)]
-    [TestCase("GET", "/anti-cheat", "", null, "http", "en", null)]
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", 200, false, "vi", "vi", false)]
+    [TestCase("GET", "/anti-cheat", "?lang=en", "vi", "https", 200, false, "en", "en", true)]
+    [TestCase("GET", "/anti-cheat", "?lang=VI", null, "http", 200, false, "vi", "vi", false)]
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", 200, true, "vi", "vi", true)]
+    [TestCase("GET", "/anti-cheat", "?culture=fr&lang=vi", "en", "http", 200, false, "vi", "vi", false)]
+    [TestCase("GET", "/anti-cheat", "?lang=fr", "en", "http", 200, false, "en", null, false)]
+    [TestCase("GET", "/anti-cheat", "?lang=fr", "vi", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/api/health", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/item-icons/0/0", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/_blazor", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/logs/app.log", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/data/lang/vi.json", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/Culture/Set", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/auth/google/start", "?lang=vi", "en", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", 302, false, "vi", null, false)]
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", 401, false, "vi", null, false)]
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", 404, false, "vi", null, false)]
+    [TestCase("GET", "/anti-cheat", "?culture=en&ui-culture=en&lang=vi", "vi", "http", 200, false, "en", null, false)]
+    [TestCase("POST", "/_blazor", "", "vi", "http", 200, false, "vi", null, false)]
+    [TestCase("GET", "/anti-cheat", "", null, "http", 200, false, "en", null, false)]
     public async Task RequestLocalizationMiddlewareResolvesCulturesAndPersistsCircuitCookieAsync(
         string method,
         string path,
         string query,
         string? cookieCulture,
         string scheme,
+        int statusCode,
+        bool loopbackForwardedHttps,
         string expectedCulture,
-        string? expectedSetCookieCulture)
+        string? expectedSetCookieCulture,
+        bool expectSecureCookie)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -135,6 +233,7 @@ public sealed class GlobalLanguageSwitchRenderTests
         string? seenUiCulture = null;
         app.Run(ctx =>
         {
+            ctx.Response.StatusCode = statusCode;
             seenCulture = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
             seenUiCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
             return Task.CompletedTask;
@@ -146,6 +245,12 @@ public sealed class GlobalLanguageSwitchRenderTests
         http.Request.Path = path;
         http.Request.Scheme = scheme;
         http.Request.QueryString = new QueryString(query);
+        if (loopbackForwardedHttps)
+        {
+            http.Connection.RemoteIpAddress = IPAddress.Loopback;
+            http.Request.Headers["X-Forwarded-Proto"] = "https";
+        }
+
         if (cookieCulture is not null)
         {
             var value = CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(cookieCulture, cookieCulture));
@@ -169,9 +274,13 @@ public sealed class GlobalLanguageSwitchRenderTests
             Assert.That(setCookies, Does.Contain($"{CookieRequestCultureProvider.DefaultCookieName}={expectedEncoded}"));
             Assert.That(setCookies, Does.Contain("samesite=lax").IgnoreCase);
             Assert.That(setCookies, Does.Contain("httponly").IgnoreCase);
-            if (scheme == "https")
+            if (expectSecureCookie)
             {
                 Assert.That(setCookies, Does.Contain("secure").IgnoreCase);
+            }
+            else
+            {
+                Assert.That(setCookies, Does.Not.Contain("secure").IgnoreCase);
             }
         }
     }
