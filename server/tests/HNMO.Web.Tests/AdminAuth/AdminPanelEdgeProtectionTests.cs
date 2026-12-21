@@ -410,7 +410,7 @@ public sealed class AdminPanelEdgeProtectionTests
     [Test]
     public async Task LauncherInternalShutdownRoutes_BypassExhaustedHostLimitOnlyWithValidLocalTokenAsync()
     {
-        const string shutdownSecret = "test-shutdown-token-0123456789abcdef0123456789abcdef";
+        var shutdownSecret = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
         Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, shutdownSecret);
 
         var previousDirectory = Directory.GetCurrentDirectory();
@@ -620,7 +620,7 @@ public sealed class AdminPanelEdgeProtectionTests
     [Test]
     public async Task LauncherInternalShutdownRoutes_RejectInvalidCallersWith403WhenNotThrottledAsync()
     {
-        const string shutdownSecret = "test-shutdown-token-abcdef0123456789abcdef0123456789";
+        var shutdownSecret = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
         Environment.SetEnvironmentVariable(AdminPanelEdgeProtection.ShutdownTokenVariableName, shutdownSecret);
 
         var previousDirectory = Directory.GetCurrentDirectory();
