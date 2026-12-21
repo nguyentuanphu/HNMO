@@ -131,7 +131,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
     /// <param name="settings">Optional host settings override; defaults to live <c>save/hnmo-settings.json</c>.</param>
     /// <param name="season">Optional canonical season key override; defaults to <see cref="HnmoSeasonInstance.Current"/>.</param>
     /// <param name="isHubLinked">Optional Hub-link override.</param>
-    /// <param name="isDemo">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> and Hub link state on disk.</param>
+    /// <param name="isDemo">When <see langword="true"/>, skips consulting <see cref="GrandfatherSealStore"/> and only reads folder-local Hub link state if <c>developer-hub.json</c> already exists.</param>
     /// <returns><c>true</c> if game servers should bind and register; <c>false</c> in S6 background mode.</returns>
     public static bool ShouldStartGameServersForCurrentSeason(
         HNMO.Interfaces.HostSettings? settings = null,
@@ -146,14 +146,12 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         {
             linked = isHubLinked.Value;
         }
-        else if (isDemo)
-        {
-            linked = false;
-        }
         else if (settings is null)
         {
             var saveDir = Path.GetDirectoryName(Path.GetFullPath(settingsPath)) ?? ".";
-            linked = new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked;
+            linked = !isDemo || File.Exists(Path.Combine(saveDir, "developer-hub.json"))
+                ? new HNMO.Integrity.SeasonAdmissionService(saveDir).GetLinkStatus().IsLinked
+                : false;
         }
         else
         {
