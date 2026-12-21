@@ -22,6 +22,7 @@ internal class ChatClient : IChatClient
 {
     private const int TokenOffset = 6;
     private const int MessageOffset = 5;
+    private const int MaxMessageLength = byte.MaxValue - MessageOffset;
     private static readonly ISpanDecryptor TokenDecryptor = new Xor3Decryptor(TokenOffset);
 
     /// <summary>
@@ -92,9 +93,18 @@ internal class ChatClient : IChatClient
             return;
         }
 
+        var byteCount = Encoding.UTF8.GetByteCount(message);
+        if (byteCount > MaxMessageLength)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(message),
+                byteCount,
+                $"Chat message exceeds the maximum UTF-8 length of {MaxMessageLength} bytes.");
+        }
+
         int WritePacket()
         {
-            var messageLength = (byte)Encoding.UTF8.GetByteCount(message);
+            var messageLength = (byte)byteCount;
             var length = ChatMessageRef.GetRequiredSize(messageLength);
             var packet = new ChatMessageRef(connection.Output.GetSpan(length)[..length]);
             packet.SenderIndex = senderId;
@@ -225,7 +235,7 @@ internal class ChatClient : IChatClient
                 if (this._room != null && this.CheckMessage(packet))
                 {
                     MessageDecryptor.Decrypt(packet.Span);
-                    var message = packet.Span.ExtractString(5, int.MaxValue, Encoding.UTF8);
+                    var message = packet.Span.ExtractString(MessageOffset, packet.Span[4], Encoding.UTF8);
                     if (this._logger.IsEnabled(LogLevel.Debug))
                     {
                         this._logger.LogDebug("Message received from {Index}: \"{message}\"", this.Index, message);

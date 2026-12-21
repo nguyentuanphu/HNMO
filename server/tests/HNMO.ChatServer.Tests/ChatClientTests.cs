@@ -299,4 +299,85 @@ public class ChatClientTests
         Assert.That(room.ConnectedClients, Has.Count.EqualTo(1));
         Assert.That(room.ConnectedClients, Contains.Item(aliceClient));
     }
+
+    /// <summary>
+    /// Verifies that messages whose UTF-8 byte count fits within a C1 packet (250 bytes + 5-byte header = 255)
+    /// are sent properly with exact length framing.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task SendMessageMaxLengthSucceedsAsync()
+    {
+        var manager = new ChatRoomManager(new NullLoggerFactory());
+        var duplexPipe = new DuplexPipe();
+        var connection = new Connection(duplexPipe, null, null, new NullLogger<Connection>());
+        var client = new ChatClient(connection, manager, new NullLogger<ChatClient>());
+
+        await client.SendMessageAsync(1, new string('A', 250)).ConfigureAwait(false);
+
+        var sendResult = await duplexPipe.SendPipe.Reader.ReadAsync().ConfigureAwait(false);
+        var sentPacket = sendResult.Buffer.ToArray();
+        Assert.That(sentPacket.Length, Is.EqualTo(255));
+        Assert.That(sentPacket[0], Is.EqualTo(0xC1));
+        Assert.That(sentPacket[1], Is.EqualTo(0xFF));
+        Assert.That(sentPacket[4], Is.EqualTo(250));
+    }
+
+    /// <summary>
+    /// Verifies that messages exceeding the C1 payload limit (250 UTF-8 bytes) throw instead of wrapping mod 256.
+    /// </summary>
+    /// <param name="length">UTF-8 byte length above the 250-byte limit.</param>
+    [TestCase(251)]
+    [TestCase(256)]
+    public void SendMessageOverMaxLengthThrows(int length)
+    {
+        var manager = new ChatRoomManager(new NullLoggerFactory());
+        var duplexPipe = new DuplexPipe();
+        var connection = new Connection(duplexPipe, null, null, new NullLogger<Connection>());
+        var client = new ChatClient(connection, manager, new NullLogger<ChatClient>());
+
+        Assert.ThrowsAsync<ArgumentOutOfRangeException>(async () =>
+            await client.SendMessageAsync(1, new string('A', length)).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Verifies that incoming chat messages are clamped to <c>MessageLength</c> (byte 4) so trailing bytes are ignored.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task IncomingMessageClampedToDeclaredLengthAsync()
+    {
+        var manager = new ChatRoomManager(new NullLoggerFactory());
+        var roomId = manager.CreateChatRoom();
+        var room = manager.GetChatRoom(roomId)!;
+
+        var bobPipe = new DuplexPipe();
+        var bobConnection = new Connection(bobPipe, null, null, new NullLogger<Connection>());
+        _ = new ChatClient(bobConnection, manager, new NullLogger<ChatClient>());
+        room.RegisterClient(new ChatServerAuthenticationInfo(room.GetNextClientIndex(), roomId, "Bob", ChatServerHost, "128450673"));
+        var bobAuthPacket = new byte[] { 0xC1, 0x10, 0x00, 0x00, (byte)roomId, (byte)(roomId >> 8), 0xCD, 0xFD, 0x93, 0xC8, 0xFA, 0x9B, 0xCA, 0xF8, 0x98, 0xFC };
+        await bobPipe.ReceivePipe.Writer.WriteAndWaitForFlushAsync(bobAuthPacket).ConfigureAwait(false);
+        var joinRead = await bobPipe.SendPipe.Reader.ReadAsync().ConfigureAwait(false);
+        bobPipe.SendPipe.Reader.AdvanceTo(joinRead.Buffer.End);
+
+        // Encrypted "ABCXYZ" using Xor3 keys starting at offset 5 (0xFC, 0xCF, 0xAB), with declared length 3.
+        byte[] xor3 = { 0xFC, 0xCF, 0xAB };
+        var payload = "ABCXYZ"u8.ToArray();
+        var incoming = new byte[5 + payload.Length];
+        incoming[0] = 0xC1;
+        incoming[1] = (byte)incoming.Length;
+        incoming[2] = 0x04;
+        incoming[3] = 0x00;
+        incoming[4] = 3;
+        for (var i = 0; i < payload.Length; i++)
+        {
+            incoming[5 + i] = (byte)(payload[i] ^ xor3[i % 3]);
+        }
+
+        await bobPipe.ReceivePipe.Writer.WriteAndWaitForFlushAsync(incoming).ConfigureAwait(false);
+        var echoed = (await bobPipe.SendPipe.Reader.ReadAsync().ConfigureAwait(false)).Buffer.ToArray();
+
+        Assert.That(echoed.Length, Is.EqualTo(8));
+        Assert.That(echoed[4], Is.EqualTo(3));
+    }
 }

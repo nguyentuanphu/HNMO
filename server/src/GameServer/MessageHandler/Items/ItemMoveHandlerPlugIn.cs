@@ -24,7 +24,7 @@ internal class ItemMoveHandlerPlugIn : IPacketHandlerPlugIn
     private readonly MoveItemAction _moveAction = new();
 
     /// <inheritdoc/>
-    public bool IsEncryptionExpected => false;
+    public bool IsEncryptionExpected => true;
 
     /// <inheritdoc/>
     public byte Key => ItemMoveRequest.Code;
