@@ -147,14 +147,16 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static TimeSpan DatabaseStartTimeout { get; set; } = TimeSpan.FromMinutes(10);
     internal static TimeSpan DatabaseStopTimeout { get; set; } = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan ServerStartTimeout = TimeSpan.FromMinutes(10);
-    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private static readonly HttpClient GracefulShutdownClient = new() { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(25);
+    private static readonly TimeSpan DefaultGracefulSaveTimeout = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan DefaultGracefulStopTimeout = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan DefaultGracefulShutdownTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan DefaultProcessKillWaitTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan DefaultEndpointWaitWindow = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan DefaultControlSyncWaitTimeout = TimeSpan.FromSeconds(15);
 
+    internal static TimeSpan GracefulSaveTimeout { get; set; } = DefaultGracefulSaveTimeout;
     internal static TimeSpan GracefulStopTimeout { get; set; } = DefaultGracefulStopTimeout;
     internal static TimeSpan GracefulShutdownTimeout { get; set; } = DefaultGracefulShutdownTimeout;
     internal static TimeSpan ProcessKillWaitTimeout { get; set; } = DefaultProcessKillWaitTimeout;
@@ -863,7 +865,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(operationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -975,7 +977,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(cancellationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -1500,7 +1502,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         var err = stopOutcome.FailureReason ?? "Season 6.3 did not confirm player save and graceful exit before stopping.";
                         this._lastPrimaryError = err;
                         this.LastError = err;
-                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        if (!stopOutcome.AlreadyExited)
+                        {
+                            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        }
+
+                        logger.LogWarning("Season 6.3 had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.");
                     }
 
                     var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
@@ -1520,6 +1527,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (!startOutcome.Ok)
                     {
                         this.LastError = startOutcome.Error;
+                    }
+                    else if (stopOutcome.AlreadyExited)
+                    {
+                        return startOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = "Season 6.3 restarted after exiting previously without confirming saved player progress.",
+                            MessageVi = "Season 6.3 đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
                     }
 
                     return startOutcome;
@@ -1553,7 +1569,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var err = stopOutcome.FailureReason ?? $"{secondary.Name} did not confirm player save and graceful exit before stopping.";
                     secondary.LastError = err;
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    if (!stopOutcome.AlreadyExited)
+                    {
+                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    }
+
+                    logger.LogWarning("{Name} had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.", secondary.Name);
                 }
 
                 var connectPort = secondary.ConnectPort();
@@ -1567,7 +1588,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 secondary.ZeroExitCount = 0;
                 var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
-                return await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+                var secStartOutcome = await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+                if (stopOutcome.AlreadyExited && secStartOutcome.Ok)
+                {
+                    return secStartOutcome with
+                    {
+                        MessageKey = "restartedWithoutSaveConfirmation",
+                        MessageEn = $"{secondary.Name} restarted after exiting previously without confirming saved player progress.",
+                        MessageVi = $"{secondary.Name} đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                    };
+                }
+
+                return secStartOutcome;
             }
             finally
             {
@@ -2887,6 +2919,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         // Closing the window (Windows) or the terminal (SIGHUP) ends this program at once, without the
         // usual shutdown: stop the game server and the database right here, or they stay behind.
+        // Note: in plain console-window mode on Windows, close/logoff only gives ~5 s before the OS kills the process;
+        // use the tray's "Stop HNMO" or Windows service mode (--service) for the full graceful save window.
         this._closeWindow = PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => this.StopNowSync());
         AppDomain.CurrentDomain.ProcessExit += (_, _) => this.StopNowSync();
 
@@ -3208,11 +3242,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             try
             {
                 var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: true, cancellationToken).ConfigureAwait(false);
-                if (!stopReport.Ok)
+                var onlyAlreadyExitedFailures = !stopReport.Ok
+                    && stopReport.AllRealmsExited
+                    && stopReport.DatabaseStoppedOk
+                    && stopReport.ForceKilledRealms.Count == 0
+                    && stopReport.UnconfirmedRealms is { Count: > 0 } unconfirmed
+                    && stopReport.AlreadyExitedRealms is { Count: > 0 } alreadyExited
+                    && unconfirmed.Count == alreadyExited.Count
+                    && unconfirmed.All(r => alreadyExited.Contains(r, StringComparer.OrdinalIgnoreCase));
+                if (!stopReport.Ok && !onlyAlreadyExitedFailures)
                 {
                     var code = !stopReport.AllRealmsExited ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError;
                     var key = !stopReport.AllRealmsExited ? "processStillRunning" : "gracefulStopFailed";
                     return DetailedLifecycleOutcome.Failure(code, key, stopReport.Error ?? "Failed to stop realms cleanly.", stopReport.Error);
+                }
+
+                if (onlyAlreadyExitedFailures)
+                {
+                    var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                    logger.LogWarning(
+                        "Proceeding with restart-all after realm(s) ({Names}) had already exited without confirming saved player progress (realmsSaved=false).",
+                        alreadyExitedNames);
                 }
 
                 Interlocked.Exchange(ref this._stopped, 0);
@@ -3231,7 +3281,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 using (linked)
                 {
-                    return await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    var launchOutcome = await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    if (onlyAlreadyExitedFailures && launchOutcome.Ok)
+                    {
+                        var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                        return launchOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = $"HNMO restarted; realm(s) ({alreadyExitedNames}) had already exited without confirming saved player progress.",
+                            MessageVi = $"HNMO đã khởi động lại; các cụm ({alreadyExitedNames}) đã thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
+                    }
+
+                    return launchOutcome;
                 }
             }
             finally
@@ -3345,6 +3407,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     }
 
     // Synchronous emergency fallback when the OS closes the window / raises SIGHUP / AppDomain.ProcessExit.
+    // On Windows in plain console-window mode, close/logoff only allows ~5 s before forced termination;
+    // prefer "Stop HNMO" or Windows service mode (--service) for full graceful save time.
     private void StopNowSync()
     {
         var epoch = Interlocked.Read(ref this._lifecycleEpoch);
@@ -3372,7 +3436,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
 
             var allRealmsExited = true;
+            var realmsExitedCount = 0;
             var forceKilledRealms = new List<string>();
+            var unconfirmedRealms = new List<string>();
             var failures = new List<string>();
 
             try
@@ -3381,6 +3447,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     logger.LogInformation("Stopping the game server...");
                     forceKilledRealms.Add("Season 6.3");
+                    unconfirmedRealms.Add("Season 6.3");
                     proc.Kill(entireProcessTree: true);
                     proc.WaitForExit(5000);
                     if (!proc.HasExited)
@@ -3388,6 +3455,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         allRealmsExited = false;
                         failures.Add("Season 6.3 remained running during emergency stop.");
                     }
+                    else
+                    {
+                        realmsExitedCount++;
+                    }
+                }
+                else if (this._server is { HasExited: true } exitedPrimary)
+                {
+                    realmsExitedCount++;
+                    unconfirmedRealms.Add("Season 6.3");
+                    var reason = BuildAlreadyExitedReason("Season 6.3", exitedPrimary, emergencyStop: true);
+                    logger.LogWarning("{Reason}", reason);
+                    failures.Add(reason);
                 }
 
                 if (this._server is null or { HasExited: true })
@@ -3418,6 +3497,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (secondary.Process is { HasExited: false } secProc)
                     {
                         forceKilledRealms.Add(secondary.Name);
+                        unconfirmedRealms.Add(secondary.Name);
                         secProc.Kill(entireProcessTree: true);
                         secProc.WaitForExit(5000);
                         if (!secProc.HasExited)
@@ -3425,6 +3505,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                             allRealmsExited = false;
                             failures.Add($"{secondary.Name} remained running during emergency stop.");
                         }
+                        else
+                        {
+                            realmsExitedCount++;
+                        }
+                    }
+                    else if (secondary.Process is { HasExited: true } exitedSecondary)
+                    {
+                        realmsExitedCount++;
+                        unconfirmedRealms.Add(secondary.Name);
+                        var reason = BuildAlreadyExitedReason(secondary.Name, exitedSecondary, emergencyStop: true);
+                        logger.LogWarning("{Reason}", reason);
+                        failures.Add(reason);
                     }
 
                     if (secondary.Process is null or { HasExited: true })
@@ -3502,7 +3594,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this.LastError = combinedError;
             }
 
-            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0;
+            var realmsSaved = allRealmsExited && forceKilledRealms.Count == 0 && unconfirmedRealms.Count == 0;
             this.RecordShutdownOutcome(
                 new StopAllReport(
                     failures.Count == 0,
@@ -3510,7 +3602,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     databaseStoppedOk,
                     forceKilledRealms,
                     combinedError,
-                    realmsSaved),
+                    realmsSaved,
+                    RealmsSavedCount: 0,
+                    RealmsExitedCount: realmsExitedCount,
+                    UnconfirmedRealms: unconfirmedRealms),
                 epoch);
 
             this._closeWindow?.Dispose();
@@ -3541,51 +3636,65 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         var failures = new List<string>();
         var forceKilledRealms = new List<string>();
+        var unconfirmedRealms = new List<string>();
+        var alreadyExitedRealms = new List<string>();
         var allRealmsExited = true;
         var realmsSaved = true;
+        var realmsSavedCount = 0;
+        var realmsExitedCount = 0;
         var databaseStoppedOk = true;
 
+        var primaryHadProcess = this._server is not null;
+        var secondaryTargets = this._secondary
+            .Select(secondary => (Secondary: secondary, HadProcess: secondary.Process is not null))
+            .ToArray();
+
         var primaryTask = this.StopPrimaryUnlockedAsync(forRestart, cancellationToken);
-        var secondaryTasks = this._secondary
-            .Select(async secondary => (Secondary: secondary, Outcome: await this.StopSecondaryUnlockedAsync(secondary, forRestart, cancellationToken).ConfigureAwait(false)))
+        var secondaryTasks = secondaryTargets
+            .Select(async target => (target.Secondary, target.HadProcess, Outcome: await this.StopSecondaryUnlockedAsync(target.Secondary, forRestart, cancellationToken).ConfigureAwait(false)))
             .ToArray();
 
         var primaryOutcome = await primaryTask.ConfigureAwait(false);
         var secondaryOutcomes = await Task.WhenAll(secondaryTasks).ConfigureAwait(false);
 
-        if (!primaryOutcome.ProcessExited)
+        void RecordOutcome(string realmName, bool hadProcess, StopOutcome outcome)
         {
-            allRealmsExited = false;
-        }
-
-        if (primaryOutcome.WasForceKilled)
-        {
-            forceKilledRealms.Add("Season 6.3");
-        }
-
-        if (!primaryOutcome.ProcessExited || !primaryOutcome.GracefulSaveCommitted)
-        {
-            realmsSaved = false;
-            failures.Add(primaryOutcome.FailureReason ?? "Season 6.3 did not stop gracefully.");
-        }
-
-        foreach (var (secondary, secOutcome) in secondaryOutcomes)
-        {
-            if (!secOutcome.ProcessExited)
+            if (!outcome.ProcessExited)
             {
                 allRealmsExited = false;
             }
-
-            if (secOutcome.WasForceKilled)
+            else if (hadProcess)
             {
-                forceKilledRealms.Add(secondary.Name);
+                realmsExitedCount++;
             }
 
-            if (!secOutcome.ProcessExited || !secOutcome.GracefulSaveCommitted)
+            if (outcome.WasForceKilled)
+            {
+                forceKilledRealms.Add(realmName);
+            }
+
+            if (outcome.AlreadyExited)
+            {
+                alreadyExitedRealms.Add(realmName);
+            }
+
+            if (!outcome.ProcessExited || !outcome.GracefulSaveCommitted)
             {
                 realmsSaved = false;
-                failures.Add(secOutcome.FailureReason ?? $"{secondary.Name} did not stop gracefully.");
+                unconfirmedRealms.Add(realmName);
+                failures.Add(outcome.FailureReason ?? $"{realmName} did not stop gracefully.");
             }
+            else if (hadProcess)
+            {
+                realmsSavedCount++;
+            }
+        }
+
+        RecordOutcome("Season 6.3", primaryHadProcess, primaryOutcome);
+
+        foreach (var (secondary, hadProcess, secOutcome) in secondaryOutcomes)
+        {
+            RecordOutcome(secondary.Name, hadProcess, secOutcome);
         }
 
         if (stopDatabase && (this._databaseStarted || File.Exists(Path.Combine(this.DatabaseDirectory, "postmaster.pid"))))
@@ -3632,12 +3741,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
         if (failures.Count > 0)
         {
+            logger.LogWarning(
+                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed={Unconfirmed} ({UnconfirmedNames}), forceKilled={ForceKilled}.",
+                realmsSavedCount,
+                realmsExitedCount,
+                unconfirmedRealms.Count,
+                unconfirmedRealms.Count > 0 ? string.Join(", ", unconfirmedRealms) : "none",
+                forceKilledRealms.Count);
             var combined = string.Join(" ", failures);
             this.LastError = combined;
-            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved);
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
         }
 
-        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved);
+        if (realmsExitedCount > 0)
+        {
+            logger.LogInformation(
+                "Shutdown realm summary: saved={Saved}, exited={Exited}, unconfirmed=0, forceKilled=0.",
+                realmsSavedCount,
+                realmsExitedCount);
+        }
+
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
     }
 
     private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
@@ -3666,7 +3790,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 Error: null,
                 SummaryEn: "HNMO stopped cleanly: all realms saved players and PostgreSQL stopped.",
                 SummaryVi: "HNMO đã tắt an toàn: tất cả cụm đã lưu người chơi và PostgreSQL đã dừng.",
-                CompletedUtc: DateTimeOffset.UtcNow);
+                CompletedUtc: DateTimeOffset.UtcNow,
+                RealmsSavedCount: report.RealmsSavedCount,
+                RealmsExitedCount: report.RealmsExitedCount,
+                UnconfirmedRealms: report.UnconfirmedRealms ?? []);
         }
 
         var enParts = new List<string>();
@@ -3684,8 +3811,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
         else if (!report.RealmsSaved)
         {
-            enParts.Add("One or more realms exited without confirming saved player progress.");
-            viParts.Add("Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi.");
+            var unconfirmedList = report.UnconfirmedRealms is { Count: > 0 } u
+                ? $" ({string.Join(", ", u)})"
+                : string.Empty;
+            enParts.Add($"One or more realms exited without confirming saved player progress{unconfirmedList}.");
+            viParts.Add($"Một hoặc nhiều cụm đã thoát nhưng chưa xác nhận lưu người chơi{unconfirmedList}.");
         }
 
         if (!report.DatabaseStoppedOk)
@@ -3710,7 +3840,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             Error: report.Error,
             SummaryEn: string.Join(" ", enParts),
             SummaryVi: string.Join(" ", viParts),
-            CompletedUtc: DateTimeOffset.UtcNow);
+            CompletedUtc: DateTimeOffset.UtcNow,
+            RealmsSavedCount: report.RealmsSavedCount,
+            RealmsExitedCount: report.RealmsExitedCount,
+            UnconfirmedRealms: report.UnconfirmedRealms ?? []);
     }
 
     internal static ShutdownOutcome? TryReadLastShutdown(string saveDir)
@@ -3866,62 +3999,174 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
             }
 
-            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            var alreadyExitedReason = BuildAlreadyExitedReason(name, process, emergencyStop: false);
+            logger.LogWarning("{Reason}", alreadyExitedReason);
+            return new StopOutcome(
+                ProcessExited: true,
+                GracefulSaveCommitted: false,
+                FailureReason: alreadyExitedReason,
+                WasForceKilled: false,
+                AlreadyExited: true);
         }
 
         logger.LogInformation("Saving players and stopping {Name} gracefully...", name);
         var adminBase = adminUrl.TrimEnd('/');
+        var saveTimeout = GracefulSaveTimeout;
         string? failureReason = null;
+        string? saveNoticeNonFatalFailure = null;
         var shutdownAccepted = false;
+        int? shutdownSavedCount = null;
 
-        if (options.HostSetupToken.Length > 0)
+        HttpRequestMessage CreateLegacyNoticeRequest()
         {
-            try
+            var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
             {
-                using var noticeReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}{LauncherHostUpdateActions.NoticePath}")
+                Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
+            return req;
+        }
+
+        if (!string.IsNullOrEmpty(shutdownToken))
+        {
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                () =>
                 {
-                    Content = new StringContent(JsonSerializer.Serialize(new { minutesLeft = 0, savePlayers = true }), Encoding.UTF8, "application/json"),
-                };
-                noticeReq.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
-                using var noticeResp = await GracefulShutdownClient.SendAsync(noticeReq, cancellationToken).ConfigureAwait(false);
-                if (!noticeResp.IsSuccessStatusCode)
+                    var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/save-players");
+                    req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                    return req;
+                },
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: true,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.NotFound)
+            {
+                if (options.HostSetupToken.Length > 0)
                 {
-                    failureReason = $"{name} save-players request returned HTTP {(int)noticeResp.StatusCode}.";
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404); falling back to legacy update-notice.", name);
+                    saveResult = await this.SendGracefulHttpWithRetryAsync(
+                        CreateLegacyNoticeRequest,
+                        process,
+                        name,
+                        "save-players",
+                        saveTimeout,
+                        treatNotFoundAsDistinct: false,
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    logger.LogInformation("{Name} does not expose /api/internal/save-players (HTTP 404) and no host setup token is configured; proceeding to shutdown-and-save.", name);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.Success)
             {
-                throw;
+                var (preSaveOk, preSavedCount) = ParseShutdownSaveResponse(saveResult.Body);
+                if (!preSaveOk)
+                {
+                    saveNoticeNonFatalFailure = $"{name} save-players response reported ok=false.";
+                    logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+                }
+                else if (preSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} pre-save completed (saved={Saved}).", name, preSavedCount.Value);
+                }
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            else if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
             {
-                failureReason = $"{name} save-players request failed ({ex.Message}).";
+                failureReason = saveResult.Error;
+            }
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
+            {
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
+            }
+        }
+        else if (options.HostSetupToken.Length > 0)
+        {
+            var saveResult = await this.SendGracefulHttpWithRetryAsync(
+                CreateLegacyNoticeRequest,
+                process,
+                name,
+                "save-players",
+                saveTimeout,
+                treatNotFoundAsDistinct: false,
+                cancellationToken).ConfigureAwait(false);
+
+            if (saveResult.Outcome == ShutdownRequestOutcome.TimedOut)
+            {
+                failureReason = saveResult.Error;
+            }
+            else if (saveResult.Outcome == ShutdownRequestOutcome.Failed)
+            {
+                saveNoticeNonFatalFailure = saveResult.Error;
+                logger.LogWarning("{Reason} Proceeding to shutdown-and-save.", saveNoticeNonFatalFailure);
             }
         }
 
         if (!string.IsNullOrEmpty(shutdownToken))
         {
-            try
+            if (process.HasExited)
             {
-                using var shutdownReq = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
-                shutdownReq.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
-                using var shutdownResp = await GracefulShutdownClient.SendAsync(shutdownReq, cancellationToken).ConfigureAwait(false);
-                if (shutdownResp.IsSuccessStatusCode)
+                var exitedErr = BuildAlreadyExitedReason(name, process, emergencyStop: false);
+                if (failureReason is null)
                 {
-                    shutdownAccepted = true;
+                    failureReason = exitedErr;
                 }
                 else
                 {
-                    failureReason ??= $"{name} shutdown request returned HTTP {(int)shutdownResp.StatusCode}.";
+                    logger.LogWarning("{Reason}", exitedErr);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            else
             {
-                throw;
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
-            {
-                failureReason ??= $"{name} shutdown request failed ({ex.Message}).";
+                var shutdownResult = await this.SendGracefulHttpWithRetryAsync(
+                    () =>
+                    {
+                        var req = new HttpRequestMessage(HttpMethod.Post, $"{adminBase}/api/internal/shutdown");
+                        req.Headers.TryAddWithoutValidation("X-HNMO-Shutdown-Token", shutdownToken);
+                        return req;
+                    },
+                    process,
+                    name,
+                    "shutdown-and-save",
+                    saveTimeout,
+                    treatNotFoundAsDistinct: false,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (shutdownResult.Outcome == ShutdownRequestOutcome.Success)
+                {
+                    var (confirmed, savedCount) = ParseShutdownSaveResponse(shutdownResult.Body);
+                    if (confirmed)
+                    {
+                        shutdownAccepted = true;
+                        shutdownSavedCount = savedCount;
+                    }
+                    else
+                    {
+                        var shutdownErr = $"{name} shutdown-and-save response reported ok=false.";
+                        if (failureReason is null)
+                        {
+                            failureReason = shutdownErr;
+                        }
+                        else
+                        {
+                            logger.LogWarning("{Reason}", shutdownErr);
+                        }
+                    }
+                }
+                else if (failureReason is null)
+                {
+                    failureReason = shutdownResult.Error;
+                }
+                else
+                {
+                    logger.LogWarning("{Reason}", shutdownResult.Error);
+                }
             }
         }
         else
@@ -3947,13 +4192,37 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             }
         }
 
-        if (exitedGracefully && failureReason is null)
+        if (exitedGracefully && shutdownAccepted && failureReason is null)
         {
-            return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            var exitCode = TryReadExitCode(process);
+            if (exitCode is int code && code != 0)
+            {
+                failureReason = $"{name} accepted graceful shutdown but exited with non-zero code {code}.";
+            }
+            else
+            {
+                if (shutdownSavedCount.HasValue)
+                {
+                    logger.LogInformation("{Name} stopped gracefully (saved={Saved}).", name, shutdownSavedCount.Value);
+                }
+                else
+                {
+                    logger.LogInformation("{Name} stopped gracefully.", name);
+                }
+
+                return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: true, FailureReason: null);
+            }
         }
 
-        var cause = failureReason ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s.";
-        logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        var cause = failureReason ?? saveNoticeNonFatalFailure ?? $"{name} did not stop gracefully within {stopTimeout.TotalSeconds:0.#}s (process exit wait timed out after shutdown was accepted).";
+        if (!process.HasExited)
+        {
+            logger.LogWarning("{Reason} Terminating {Name} process.", cause, name);
+        }
+        else
+        {
+            logger.LogWarning("{Reason}", cause);
+        }
 
         var ranForceKill = false;
         try
@@ -3997,6 +4266,248 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             ? $"{name} was force-killed after graceful save failed/timed out and may have lost unsaved progress ({cause}) / {name} đã bị buộc dừng sau khi lưu người chơi thất bại/hết giờ và có thể đã mất dữ liệu chưa lưu."
             : $"{name} exited without confirming saved progress ({cause}) / {name} đã thoát nhưng không xác nhận được việc lưu dữ liệu.";
         return new StopOutcome(ProcessExited: true, GracefulSaveCommitted: false, FailureReason: honestMessage, WasForceKilled: ranForceKill);
+    }
+
+    private enum ShutdownRequestOutcome
+    {
+        Success,
+        NotFound,
+        Failed,
+        TimedOut,
+    }
+
+    private readonly record struct HttpRetryResult(
+        ShutdownRequestOutcome Outcome,
+        string? Body,
+        string? Error);
+
+    private async Task<HttpRetryResult> SendGracefulHttpWithRetryAsync(
+        Func<HttpRequestMessage> createRequest,
+        Process process,
+        string name,
+        string stepName,
+        TimeSpan budget,
+        bool treatNotFoundAsDistinct,
+        CancellationToken cancellationToken)
+    {
+        using var stepCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        stepCts.CancelAfter(budget);
+        var startTimestamp = Stopwatch.GetTimestamp();
+        string? lastError = null;
+        var attempt = 0;
+
+        while (true)
+        {
+            attempt++;
+            System.Net.Http.Headers.RetryConditionHeaderValue? retryAfterHeader = null;
+
+            try
+            {
+                using var req = createRequest();
+                using var resp = await GracefulShutdownClient.SendAsync(req, stepCts.Token).ConfigureAwait(false);
+                if (resp.IsSuccessStatusCode)
+                {
+                    var body = await resp.Content.ReadAsStringAsync(stepCts.Token).ConfigureAwait(false);
+                    return new HttpRetryResult(ShutdownRequestOutcome.Success, body, null);
+                }
+
+                var statusCode = (int)resp.StatusCode;
+                if (treatNotFoundAsDistinct && resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.NotFound, null, $"{name} {stepName} request returned HTTP 404.");
+                }
+
+                lastError = $"{name} {stepName} request returned HTTP {statusCode}.";
+                if (resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests || statusCode >= 500)
+                {
+                    retryAfterHeader = resp.Headers.RetryAfter;
+                }
+                else
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OperationCanceledException) when (stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = lastError is null
+                    ? $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s."
+                    : $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException)
+            {
+                lastError = $"{name} {stepName} request failed ({ex.Message}).";
+                if (ex is not HttpRequestException)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+            }
+
+            if (process.HasExited)
+            {
+                return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+            }
+
+            var remaining = budget - Stopwatch.GetElapsedTime(startTimestamp);
+            if (remaining <= TimeSpan.FromMilliseconds(25) || stepCts.IsCancellationRequested)
+            {
+                var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+            }
+
+            var delay = ComputeRetryDelay(attempt, retryAfterHeader, remaining);
+            logger.LogWarning(
+                "{Name} {Step} attempt {Attempt} failed ({Reason}); retrying in {DelayMs}ms (remaining {RemainingMs}ms).",
+                name,
+                stepName,
+                attempt,
+                lastError,
+                (int)delay.TotalMilliseconds,
+                (int)remaining.TotalMilliseconds);
+
+            if (delay > TimeSpan.Zero)
+            {
+                using var delayCts = CancellationTokenSource.CreateLinkedTokenSource(stepCts.Token);
+                var delayTask = Task.Delay(delay, delayCts.Token);
+                var exitTask = SafeWaitForProcessExitAsync(process, delayCts.Token);
+                try
+                {
+                    await Task.WhenAny(delayTask, exitTask).ConfigureAwait(false);
+                }
+                finally
+                {
+                    delayCts.Cancel();
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+
+                if (process.HasExited)
+                {
+                    return new HttpRetryResult(ShutdownRequestOutcome.Failed, null, lastError);
+                }
+
+                if (stepCts.IsCancellationRequested)
+                {
+                    var timeoutMsg = $"{name} {stepName} request timed out after {budget.TotalSeconds:0.#}s (last error: {lastError}).";
+                    return new HttpRetryResult(ShutdownRequestOutcome.TimedOut, null, timeoutMsg);
+                }
+            }
+        }
+    }
+
+    private static TimeSpan ComputeRetryDelay(
+        int attempt,
+        System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter,
+        TimeSpan remaining)
+    {
+        var shift = Math.Min(Math.Max(attempt - 1, 0), 5);
+        var backoffMs = Math.Min(250 * (1 << shift), 5_000);
+        var delay = TimeSpan.FromMilliseconds(backoffMs);
+
+        if (retryAfter is not null)
+        {
+            if (retryAfter.Delta is { } delta && delta > TimeSpan.Zero)
+            {
+                delay = delta;
+            }
+            else if (retryAfter.Date is { } date)
+            {
+                var dateDelta = date - DateTimeOffset.UtcNow;
+                if (dateDelta > TimeSpan.Zero)
+                {
+                    delay = dateDelta;
+                }
+            }
+        }
+
+        return delay <= remaining ? delay : remaining;
+    }
+
+    private static async Task SafeWaitForProcessExitAsync(Process process, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static (bool Confirmed, int? SavedCount) ParseShutdownSaveResponse(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return (true, null);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (false, null);
+            }
+
+            int? savedCount = null;
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "ok", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (prop.Value.ValueKind != JsonValueKind.True)
+                    {
+                        return (false, null);
+                    }
+                }
+                else if (string.Equals(prop.Name, "saved", StringComparison.OrdinalIgnoreCase)
+                    && prop.Value.ValueKind == JsonValueKind.Number
+                    && prop.Value.TryGetInt32(out var parsed))
+                {
+                    savedCount = parsed;
+                }
+            }
+
+            return (true, savedCount);
+        }
+        catch (JsonException)
+        {
+            return (false, null);
+        }
+    }
+
+    private static int? TryReadExitCode(Process process)
+    {
+        try
+        {
+            return process.HasExited ? process.ExitCode : null;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    private static string BuildAlreadyExitedReason(string name, Process process, bool emergencyStop)
+    {
+        var exitCode = TryReadExitCode(process);
+        var exitEn = exitCode.HasValue ? $" (exit code {exitCode.Value})" : string.Empty;
+        var exitVi = exitCode.HasValue ? $" (mã thoát {exitCode.Value})" : string.Empty;
+        if (emergencyStop)
+        {
+            return $"{name} had already exited before emergency stop{exitEn} without confirming saved player progress. / {name} đã thoát trước khi dừng khẩn cấp{exitVi} và chưa xác nhận lưu người chơi.";
+        }
+
+        return $"{name} had already exited before graceful shutdown{exitEn} without confirming saved player progress. / {name} đã thoát trước khi tắt an toàn{exitVi} và chưa xác nhận lưu người chơi.";
     }
 
     private (bool Ok, string? Error) StopDatabase(string mode)
@@ -5231,7 +5742,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
         }
 
-        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        this._serverShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
         start.Environment["HNMO_SHUTDOWN_TOKEN"] = this._serverShutdownToken;
 
         this._serverLogWriter?.Dispose();
@@ -5422,7 +5933,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     start.Environment[HostSettingsStore.EnvironmentVariableName] = options.SettingsFilePath;
                 }
 
-                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+                secondary.ShutdownToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
                 start.Environment["HNMO_SHUTDOWN_TOKEN"] = secondary.ShutdownToken;
                 secondary.IntentionalStop = false;
                 secondary.DownReason = null;
@@ -6157,7 +6668,12 @@ internal sealed class SecondaryProgram(string season, string name, string logFil
     public CancellationTokenSource StopCts { get; set; } = new();
 }
 
-internal readonly record struct StopOutcome(bool ProcessExited, bool GracefulSaveCommitted, string? FailureReason, bool WasForceKilled = false);
+internal readonly record struct StopOutcome(
+    bool ProcessExited,
+    bool GracefulSaveCommitted,
+    string? FailureReason,
+    bool WasForceKilled = false,
+    bool AlreadyExited = false);
 
 internal sealed record StopAllReport(
     bool Ok,
@@ -6165,7 +6681,11 @@ internal sealed record StopAllReport(
     bool DatabaseStoppedOk,
     IReadOnlyList<string> ForceKilledRealms,
     string? Error,
-    bool RealmsSaved = true);
+    bool RealmsSaved = true,
+    int RealmsSavedCount = 0,
+    int RealmsExitedCount = 0,
+    IReadOnlyList<string>? UnconfirmedRealms = null,
+    IReadOnlyList<string>? AlreadyExitedRealms = null);
 
 internal sealed record ShutdownOutcome(
     bool Ok,
@@ -6177,7 +6697,10 @@ internal sealed record ShutdownOutcome(
     string? Error,
     string SummaryEn,
     string SummaryVi,
-    DateTimeOffset CompletedUtc);
+    DateTimeOffset CompletedUtc,
+    int RealmsSavedCount = 0,
+    int RealmsExitedCount = 0,
+    IReadOnlyList<string>? UnconfirmedRealms = null);
 
 internal sealed record RestoreExecutionOutcome(
     bool Ok,
@@ -6267,9 +6790,9 @@ internal sealed class ControlOperationState(string operationId, string action, s
             this._ok = ok;
             this._error = ok ? null : error;
             this._httpStatusCode = httpStatusCode ?? (ok ? StatusCodes.Status200OK : StatusCodes.Status409Conflict);
-            this._messageKey = ok ? null : messageKey;
-            this._messageEn = ok ? null : (messageEn ?? error);
-            this._messageVi = ok ? null : (messageVi ?? messageEn ?? error);
+            this._messageKey = messageKey;
+            this._messageEn = ok ? messageEn : (messageEn ?? error);
+            this._messageVi = ok ? (messageVi ?? messageEn) : (messageVi ?? messageEn ?? error);
             this._completedUtc = now;
             this._updatedUtc = now;
         }

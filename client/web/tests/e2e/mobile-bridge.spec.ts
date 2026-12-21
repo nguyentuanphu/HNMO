@@ -36,6 +36,7 @@ test('MobileBridge enforces Apple 3.1.1 hnmo-store-mode on topup/account, inject
   await page.goto('/topup.html');
   await expect(page.locator('#storeModeTopupNotice')).toBeVisible();
   await expect(page.locator('#topup')).toBeHidden();
+  await expect(page.locator('#paymentsBetaNotice')).toBeHidden();
   await expect(page.locator('#testPackages')).toBeHidden();
 
   const htmlClasses = await page.evaluate(() => ({
@@ -107,6 +108,7 @@ test('non-store test-build mode (storeMode: false) keeps topup/cash shop unblock
 
   await page.goto('/topup.html');
   await expect(page.locator('#topup')).toBeVisible();
+  await expect(page.locator('#paymentsBetaNotice')).toBeVisible();
   await expect(page.locator('#storeModeTopupNotice')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.classList.contains('hnmo-store-mode'))).toBe(false);
 
