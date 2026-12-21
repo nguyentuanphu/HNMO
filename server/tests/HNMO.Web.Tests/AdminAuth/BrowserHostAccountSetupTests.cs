@@ -605,8 +605,37 @@ public sealed class BrowserHostAccountSetupTests
             }
 
             Assert.That(repoRoot, Is.Not.Null);
-            Assert.That(File.ReadAllText(Path.Combine(repoRoot!.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts")), Does.Not.Contain("2026-12-10"));
-            Assert.That(File.ReadAllText(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "wwwroot", "js", "createHostAccount.js")), Does.Not.Contain("2026-12-10"));
+            var razorText = File.ReadAllText(Path.Combine(repoRoot!.FullName, "server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor"));
+            var tsText = File.ReadAllText(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts"));
+            var jsText = File.ReadAllText(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "wwwroot", "js", "createHostAccount.js"));
+            Assert.That(tsText, Does.Not.Contain("2026-12-10"));
+            Assert.That(jsText, Does.Not.Contain("2026-12-10"));
+
+            // Main 14:06 / AN 14:15: untrusted-browser card guidance matches EN/VI wording, and zero raw HTTP 4xx/5xx text leaks to users.
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var enRefusedCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                var enRefused = enRefusedCtx.Render<CreateHostAccount>();
+                Assert.That(enRefused.Find("#haRefusedBox").TextContent, Does.Contain("Open HNMO from the HNMO icon next to the clock → Open admin panel."));
+                Assert.That(enRefused.Find("#haRefusedBox").ClassList, Does.Contain("d-none"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var viRefusedCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                var viRefused = viRefusedCtx.Render<CreateHostAccount>();
+                Assert.That(viRefused.Find("#haRefusedBox").TextContent, Does.Contain("Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị."));
+            }
+
+            var rawHttpPattern = new System.Text.RegularExpressions.Regex(@"HTTP\s+(?:[45]\d\d|\$\{)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            Assert.That(rawHttpPattern.IsMatch(razorText), Is.False, "CreateHostAccount.razor must not contain raw HTTP 4xx/5xx user text.");
+            Assert.That(rawHttpPattern.IsMatch(tsText), Is.False, "createHostAccount.ts must not contain raw HTTP 4xx/5xx user text.");
+            Assert.That(rawHttpPattern.IsMatch(jsText), Is.False, "createHostAccount.js must not contain raw HTTP 4xx/5xx user text.");
+            Assert.That(tsText, Does.Contain("function showRefused()"));
+            Assert.That(tsText, Does.Contain("hideEl('haStatusMsg', true);"));
+            Assert.That(tsText, Does.Contain("hideEl('haWaitBox', true);"));
+            Assert.That(tsText, Does.Contain("hideEl('haGoogleSection', true);"));
+            Assert.That(tsText, Does.Contain("hideEl('haOfflineSection', true);"));
         }
         finally
         {

@@ -16,8 +16,8 @@ const COPY: Record<string, [string, string]> = {
   ],
   haRefusedTitle: ['Host verification required', 'Cần xác minh từ máy chủ'],
   haRefusedBody: [
-    'The host verification token is missing or invalid. Open this page from HNMO (the tray icon, Start HNMO, or start-hnmo.sh).',
-    'Không tìm thấy hoặc không hợp lệ mã xác thực chủ máy. Hãy mở trang này từ HNMO (biểu tượng khay hệ thống, Start HNMO, hoặc start-hnmo.sh).',
+    'Open HNMO from the HNMO icon next to the clock → Open admin panel.',
+    'Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.',
   ],
   haWait: [
     'The database is starting. This takes a few minutes the first time; the form appears when it is ready.',
@@ -261,13 +261,23 @@ async function waitForClaim(): Promise<boolean | null> {
   }
 }
 
+function showRefused(): void {
+  if (pollTimer) {
+    window.clearTimeout(pollTimer);
+    pollTimer = 0;
+  }
+  activeStatusKey = null;
+  hideEl('haStatusMsg', true);
+  hideEl('haWaitBox', true);
+  hideEl('haGoogleSection', true);
+  hideEl('haOfflineSection', true);
+  hideEl('haRefusedBox', false);
+}
+
 async function checkStatus(): Promise<void> {
   const claimOutcome = await waitForClaim();
   if (claimOutcome === false) {
-    hideEl('haWaitBox', true);
-    hideEl('haGoogleSection', true);
-    hideEl('haOfflineSection', true);
-    hideEl('haRefusedBox', false);
+    showRefused();
     return;
   }
 
@@ -277,10 +287,7 @@ async function checkStatus(): Promise<void> {
       credentials: 'same-origin',
     });
     if (res.status === 403) {
-      hideEl('haWaitBox', true);
-      hideEl('haGoogleSection', true);
-      hideEl('haOfflineSection', true);
-      hideEl('haRefusedBox', false);
+      showRefused();
       return;
     }
     if (!res.ok) {
@@ -366,9 +373,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
     }
 
     if (res.status === 403 && !data.error) {
-      hideEl('haGoogleSection', true);
-      hideEl('haOfflineSection', true);
-      hideEl('haRefusedBox', false);
+      showRefused();
       return;
     }
 
@@ -476,9 +481,7 @@ async function handleSubmit(event: Event): Promise<void> {
     }
 
     if (res.status === 403) {
-      hideEl('haGoogleSection', true);
-      hideEl('haOfflineSection', true);
-      hideEl('haRefusedBox', false);
+      showRefused();
       return;
     }
 
