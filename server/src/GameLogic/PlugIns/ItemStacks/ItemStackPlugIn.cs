@@ -171,9 +171,14 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
     /// <param name="player">The player.</param>
     /// <param name="kindKey">The kind key.</param>
     /// <returns>Whether it worked, and the message in the player's language.</returns>
-    public async ValueTask<(bool Success, string Message)> UnlockAsync(Player player, string kindKey)
+    public ValueTask<(bool Success, string Message)> UnlockAsync(Player player, string kindKey)
     {
         ArgumentNullException.ThrowIfNull(player);
+        return player.RunPersistenceExclusiveAsync(() => this.UnlockLockedAsync(player, kindKey));
+    }
+
+    private async ValueTask<(bool Success, string Message)> UnlockLockedAsync(Player player, string kindKey)
+    {
         var vi = player.Culture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
         var cfg = this._configuration ?? new ItemStackConfiguration();
         var kind = cfg.Kinds.FirstOrDefault(k => string.Equals(k.Key, kindKey, StringComparison.OrdinalIgnoreCase));
@@ -210,9 +215,20 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
 
             account.SetCashShopCoins(cfg.UnlockCoinType, balance - kind.UnlockPrice);
             var receipt = CashShopBalanceReceipt.Record(player.PersistenceContext, account, cfg.UnlockCoinType, -kind.UnlockPrice, CashShopBalanceReason.StackUnlock);
-            if (!await player.SaveProgressAsync().ConfigureAwait(false))
+            bool saved;
+            try
             {
-                // Nothing is bought when the payment couldn't be saved: the coins go back.
+                saved = await player.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                player.Logger.LogError(ex, "ItemStack: unlock payment for {Login} ({Kind}) couldn't be saved.", login, kind.Key);
+                saved = false;
+            }
+
+            if (!saved)
+            {
+                // Nothing is bought when the payment couldn't be saved: only the exact debited price goes back.
                 account.SetCashShopCoins(cfg.UnlockCoinType, account.GetCashShopCoins(cfg.UnlockCoinType) + kind.UnlockPrice);
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, receipt).ConfigureAwait(false);
                 return (false, vi ? "Không lưu được giao dịch, chưa trừ xu. Vui lòng thử lại." : "The purchase couldn't be saved; no coins were taken. Please try again.");

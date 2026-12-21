@@ -4,6 +4,8 @@
 
 namespace HNMO.Web.AdminPanel.Services;
 
+using System.Collections.Concurrent;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -50,7 +52,7 @@ public enum BankTopUpResult
     /// <summary>The transfer's receiving account or currency did not match the configured bank accounts.</summary>
     WrongRecipientOrCurrency,
 
-    /// <summary>The grant reference already belongs to a different account.</summary>
+    /// <summary>The grant reference already belongs to a different account or conflicting amount/coin type.</summary>
     ReferenceConflict,
 }
 
@@ -66,7 +68,7 @@ public enum BankTopUpCreateResult
     /// <summary>The account doesn't exist.</summary>
     AccountNotFound,
 
-    /// <summary>The amount is below the minimum or above 100,000,000 VND.</summary>
+    /// <summary>The amount is below the minimum or above 100,000,000 VND (or yields less than 1 coin).</summary>
     BadAmount,
 
     /// <summary>The chosen bank account isn't one of the host's.</summary>
@@ -79,19 +81,19 @@ public enum BankTopUpCreateResult
 /// <summary>
 /// Turns transfers reported by Casso or SePay into cash shop coins for the account named in the transfer
 /// message ("HNMO test2"), at the rate of the <see cref="BankTopUpPlugIn"/>. Every bank transaction counts
-/// once: the grant's reference is the bank's reference (or the service's id), which the database keeps unique.
+/// once across pending, direct, and dual-provider reports.
 /// </summary>
 public class BankTopUpService
 {
     /// <summary>The largest amount one top-up may ask for, in VND.</summary>
     public const long MaximumVnd = 100_000_000;
 
-    /// <summary>One confirmation at a time per top-up in this process; the grant's unique reference covers the rest.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new(StringComparer.Ordinal);
+    /// <summary>Serializes all credit/confirm/resolve operations per state file so pending-vs-direct and dual-provider races cannot double-credit.</summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> StoreGates = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly CashShopCoinService _coins;
     private readonly ILogger<BankTopUpService> _logger;
-    private readonly BankTopUpPendingStore? _pendingStore;
+    private BankTopUpPendingStore? _pendingStore;
     private readonly IPersistenceContextProvider? _persistence;
 
     /// <summary>
@@ -110,7 +112,7 @@ public class BankTopUpService
     }
 
     /// <summary>Gets the waiting top-ups.</summary>
-    public BankTopUpPendingStore Pending => this._pendingStore ?? BankTopUpPendingStore.Open();
+    public BankTopUpPendingStore Pending => this._pendingStore ??= BankTopUpPendingStore.Open();
 
     /// <summary>
     /// Finds the account name after the transfer word in a transfer message. Banks often add their own
@@ -165,7 +167,7 @@ public class BankTopUpService
 
         if (!string.IsNullOrWhiteSpace(transfer.ProviderId))
         {
-            return $"topup:{transfer.Provider}:{transfer.ProviderId.Trim()}";
+            return $"topup:{transfer.Provider.Trim().ToLowerInvariant()}:{transfer.ProviderId.Trim()}";
         }
 
         // Neither provider id nor bank reference: never invent a random GUID (retries would double-credit).
@@ -173,7 +175,7 @@ public class BankTopUpService
     }
 
     /// <summary>
-    /// Adds the coins of a reported transfer.
+    /// Adds the coins of a reported transfer, or parks uncreditable transfers durably for administrator review.
     /// </summary>
     /// <param name="transfer">The transfer.</param>
     /// <param name="configuration">The top-up configuration.</param>
@@ -181,98 +183,22 @@ public class BankTopUpService
     /// <returns>What happened.</returns>
     public async ValueTask<BankTopUpResult> CreditAsync(BankTransfer transfer, BankTopUpConfiguration configuration, CancellationToken cancellationToken = default)
     {
-        if (!string.IsNullOrWhiteSpace(transfer.Currency)
-            && !string.Equals(transfer.Currency.Trim(), "VND", StringComparison.OrdinalIgnoreCase))
+        var gate = StoreGates.GetOrAdd(this.Pending.StoreKey, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            this._logger.LogWarning("Top-up {Provider} {Id}: unsupported currency {Currency}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.Currency);
-            return BankTopUpResult.WrongRecipientOrCurrency;
+            return await this.CreditLockedAsync(transfer, configuration, cancellationToken).ConfigureAwait(false);
         }
-
-        var configuredAccounts = configuration.UsableAccounts();
-        if (!string.IsNullOrWhiteSpace(transfer.RecipientAccount) && configuredAccounts.Count > 0)
+        finally
         {
-            var recipient = transfer.RecipientAccount.Trim();
-            if (!configuredAccounts.Any(a => string.Equals(a.Number.Trim(), recipient, StringComparison.OrdinalIgnoreCase)))
-            {
-                this._logger.LogWarning("Top-up {Provider} {Id}: recipient account {Recipient} does not match any configured bank account; parked for review.", transfer.Provider, transfer.ProviderId, recipient);
-                return BankTopUpResult.WrongRecipientOrCurrency;
-            }
+            gate.Release();
         }
-
-        if (transfer.AmountVnd < configuration.MinimumVnd)
-        {
-            this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; not turned into coins.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
-            return BankTopUpResult.BelowMinimum;
-        }
-
-        var reference = ReferenceOf(transfer);
-        if (string.IsNullOrEmpty(reference))
-        {
-            this._logger.LogWarning("Top-up {Provider}: {Amount} VND has neither bank reference nor provider id; parked for manual review.", transfer.Provider, transfer.AmountVnd);
-            return BankTopUpResult.MissingTransferId;
-        }
-
-        foreach (var code in BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix))
-        {
-            if (this.Pending.FindByCode(code) is not { } pending)
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(transfer.RecipientAccount)
-                && !string.IsNullOrWhiteSpace(pending.Number)
-                && !string.Equals(transfer.RecipientAccount.Trim(), pending.Number.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                this._logger.LogWarning("Top-up {Provider} {Id}: recipient account {Recipient} does not match pending {Code} account {Expected}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.RecipientAccount, pending.Code, pending.Number);
-                return BankTopUpResult.WrongRecipientOrCurrency;
-            }
-
-            if (transfer.AmountVnd < pending.AmountVnd)
-            {
-                this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND for {Code}, which asked for {Requested} VND; not credited, decide on the Bank top-ups page.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, pending.Code, pending.AmountVnd);
-                return BankTopUpResult.BelowRequested;
-            }
-
-            var result = await this.GrantPendingAsync(pending, CoinsFor(transfer.AmountVnd, configuration.VndPerCoin), transfer.AmountVnd, configuration, transfer.Provider, $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider}, {pending.Code})", cancellationToken, reference).ConfigureAwait(false);
-            return result;
-        }
-
-        if (FindAccountName(transfer.Message, configuration.TransferPrefix) is not { } written)
-        {
-            this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND without an account name in the message \"{Message}\"; add the coins by hand.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, transfer.Message);
-            return BankTopUpResult.NoAccountInMessage;
-        }
-
-        var coins = CoinsFor(transfer.AmountVnd, configuration.VndPerCoin);
-        var reason = $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider})";
-
-        // Banks often change the case of the message: try it as written, then lower and upper case.
-        foreach (var login in new[] { written, written.ToLowerInvariant(), written.ToUpperInvariant() }.Distinct())
-        {
-            var (status, _) = await this._coins.GrantAsync(login, configuration.CoinType, coins, reason, reference, transfer.Provider, cancellationToken).ConfigureAwait(false);
-            switch (status)
-            {
-                case CashShopCoinGrantStatus.Created:
-                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
-                    RecordTopUpActivity(login, transfer.AmountVnd, coins, configuration.CoinType, reference, transfer.Provider);
-                    this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND -> {Coins} {CoinType} for {Login}.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.CoinType, login);
-                    return BankTopUpResult.Credited;
-                case CashShopCoinGrantStatus.AlreadyGranted:
-                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
-                    return BankTopUpResult.AlreadyCredited;
-                case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
-                    return BankTopUpResult.AlreadyCredited;
-                case CashShopCoinGrantStatus.AccountNotFound:
-                    continue;
-            }
-        }
-
-        this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND for account \"{Login}\", which doesn't exist; add the coins by hand.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, written);
-        return BankTopUpResult.AccountNotFound;
     }
 
     /// <summary>
     /// Creates a waiting top-up for the top-up page: the player transfers the amount with its code in the message.
+    /// Returns the same <see cref="BankTopUpCreateResult.Created"/> shape for existing and non-existing accounts
+    /// so public callers cannot enumerate accounts.
     /// </summary>
     /// <param name="login">The account's login name as the player wrote it.</param>
     /// <param name="amountVnd">The amount.</param>
@@ -289,7 +215,8 @@ public class BankTopUpService
             return (BankTopUpCreateResult.Off, null);
         }
 
-        if (amountVnd < configuration.MinimumVnd || amountVnd > MaximumVnd)
+        var coins = CoinsFor(amountVnd, configuration.VndPerCoin);
+        if (configuration.VndPerCoin < 1 || amountVnd < configuration.MinimumVnd || amountVnd > MaximumVnd || coins < 1)
         {
             return (BankTopUpCreateResult.BadAmount, null);
         }
@@ -310,12 +237,9 @@ public class BankTopUpService
             }
         }
 
-        if (found is null)
-        {
-            return (BankTopUpCreateResult.AccountNotFound, null);
-        }
-
-        var (topUp, refusal) = this.Pending.Create(found, amountVnd, CoinsFor(amountVnd, configuration.VndPerCoin), account, configuration.TransferPrefix, ticket, DateTime.UtcNow);
+        var unverified = found is null;
+        var effectiveLogin = found ?? (written.Length > 0 ? written : "unknown");
+        var (topUp, _) = this.Pending.Create(effectiveLogin, amountVnd, coins, account, configuration.TransferPrefix, ticket, DateTime.UtcNow, unverified);
         return topUp is null ? (BankTopUpCreateResult.TooMany, null) : (BankTopUpCreateResult.Created, topUp);
     }
 
@@ -327,17 +251,33 @@ public class BankTopUpService
     /// <returns>What happened.</returns>
     public async ValueTask<BankTopUpResult> ConfirmPendingAsync(string id, BankTopUpConfiguration configuration, string confirmedBy, CancellationToken cancellationToken = default)
     {
-        if (this.Pending.Find(id) is not { } pending)
+        var gate = StoreGates.GetOrAdd(this.Pending.StoreKey, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return BankTopUpResult.NotFound;
-        }
+            if (this.Pending.Find(id) is not { } pending)
+            {
+                return BankTopUpResult.NotFound;
+            }
 
-        if (pending.Status == BankTopUpPendingStatus.Credited)
+            if (pending.Status == BankTopUpPendingStatus.Credited)
+            {
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            return await this.GrantPendingLockedAsync(
+                pending,
+                pending.Coins,
+                pending.AmountVnd,
+                configuration,
+                confirmedBy,
+                $"Bank transfer {pending.AmountVnd:N0} VND (confirmed by {confirmedBy}, {pending.Code})",
+                cancellationToken).ConfigureAwait(false);
+        }
+        finally
         {
-            return BankTopUpResult.AlreadyCredited;
+            gate.Release();
         }
-
-        return await this.GrantPendingAsync(pending, pending.Coins, pending.AmountVnd, configuration, confirmedBy, $"Bank transfer {pending.AmountVnd:N0} VND (confirmed by {confirmedBy}, {pending.Code})", cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>The host saw no (or a wrong) transfer: rejects a waiting top-up. A credited one stays credited.</summary>
@@ -352,6 +292,157 @@ public class BankTopUpService
             _ => BankTopUpResult.Rejected,
         };
 
+    /// <summary>Resolves a parked transfer by manually crediting the specified account once.</summary>
+    /// <param name="parkedId">The parked transfer id.</param>
+    /// <param name="targetLogin">The target account login name.</param>
+    /// <param name="configuration">The top-up configuration.</param>
+    /// <param name="resolvedBy">The administrator's name.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>The resolution outcome.</returns>
+    public async ValueTask<BankTopUpResult> ResolveParkedAsync(string parkedId, string targetLogin, BankTopUpConfiguration configuration, string resolvedBy, CancellationToken cancellationToken = default)
+    {
+        var gate = StoreGates.GetOrAdd(this.Pending.StoreKey, static _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (this.Pending.FindParked(parkedId) is not { } parked)
+            {
+                return BankTopUpResult.NotFound;
+            }
+
+            if (parked.Status != BankTopUpParkedStatus.NeedsReview)
+            {
+                return parked.Status == BankTopUpParkedStatus.Resolved ? BankTopUpResult.AlreadyCredited : BankTopUpResult.Rejected;
+            }
+
+            var coins = CoinsFor(parked.AmountVnd, configuration.VndPerCoin);
+            if (coins < 1)
+            {
+                return BankTopUpResult.BelowMinimum;
+            }
+
+            var written = (targetLogin ?? string.Empty).Trim();
+            if (written.Length is < 3 or > 10)
+            {
+                return BankTopUpResult.AccountNotFound;
+            }
+
+            var grantReference = !string.IsNullOrWhiteSpace(parked.TransactionReference)
+                ? parked.TransactionReference
+                : $"topup:parked:{parked.Id}";
+            var providerReference = !string.IsNullOrWhiteSpace(parked.ProviderId)
+                ? $"topup:{parked.Provider.Trim().ToLowerInvariant()}:{parked.ProviderId.Trim()}"
+                : string.Empty;
+            var reason = $"Bank transfer {parked.AmountVnd:N0} VND (manual review by {resolvedBy}, {parked.Provider})";
+
+            foreach (var login in new[] { written, written.ToLowerInvariant(), written.ToUpperInvariant() }.Distinct())
+            {
+                if (this.Pending.FindReceipt(grantReference, providerReference) is { } priorReceipt)
+                {
+                    if (!string.Equals(priorReceipt.Login, login, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    this.Pending.ResolveParked(parked.Id, resolvedBy, priorReceipt.Login, coins, DateTime.UtcNow);
+                    return BankTopUpResult.AlreadyCredited;
+                }
+
+                var (status, _) = await this._coins.GrantAsync(login, configuration.CoinType, coins, reason, grantReference, resolvedBy, cancellationToken).ConfigureAwait(false);
+                switch (status)
+                {
+                    case CashShopCoinGrantStatus.Created:
+                        this.Pending.ResolveParked(parked.Id, resolvedBy, login, coins, DateTime.UtcNow);
+                        if (!string.IsNullOrWhiteSpace(parked.PendingId)
+                            && this.Pending.Find(parked.PendingId) is { Status: not BankTopUpPendingStatus.Credited } linked
+                            && string.Equals(linked.Login, login, StringComparison.OrdinalIgnoreCase))
+                        {
+                            this.Pending.Finish(linked.Id, BankTopUpPendingStatus.Credited, resolvedBy, parked.AmountVnd, DateTime.UtcNow, grantReference);
+                        }
+
+                        this.Pending.RecordReceipt(new BankTopUpTransferReceipt
+                        {
+                            GrantReference = grantReference,
+                            References = [grantReference, providerReference],
+                            Provider = parked.Provider,
+                            HasBankReference = !string.IsNullOrWhiteSpace(parked.BankReference),
+                            Login = login.ToLowerInvariant(),
+                            AmountVnd = parked.AmountVnd,
+                            RecipientAccount = (parked.RecipientAccount ?? string.Empty).Trim(),
+                            NormalizedMessage = BankTopUpPendingStore.NormalizeMessage(parked.Message),
+                            PendingId = parked.PendingId,
+                            CreditedUtc = DateTime.UtcNow,
+                        });
+                        await this.RecordMilestoneAsync(login, parked.AmountVnd, grantReference, $"{resolvedBy} {parked.Provider}", cancellationToken).ConfigureAwait(false);
+                        RecordTopUpActivity(login, parked.AmountVnd, coins, configuration.CoinType, grantReference, resolvedBy);
+                        return BankTopUpResult.Credited;
+                    case CashShopCoinGrantStatus.AlreadyGranted:
+                        this.Pending.ResolveParked(parked.Id, resolvedBy, login, coins, DateTime.UtcNow);
+                        return BankTopUpResult.AlreadyCredited;
+                    case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
+                    case CashShopCoinGrantStatus.ReferenceConflict:
+                        return BankTopUpResult.ReferenceConflict;
+                    case CashShopCoinGrantStatus.AccountNotFound:
+                        continue;
+                }
+            }
+
+            if (this.Pending.FindReceipt(grantReference, providerReference) is not null)
+            {
+                return BankTopUpResult.ReferenceConflict;
+            }
+
+            return BankTopUpResult.AccountNotFound;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Dismisses a parked transfer without crediting coins.</summary>
+    /// <param name="parkedId">The parked transfer id.</param>
+    /// <param name="dismissedBy">The administrator's name.</param>
+    /// <returns><see cref="BankTopUpResult.Rejected"/> if dismissed, <see cref="BankTopUpResult.NotFound"/> if missing, or <see cref="BankTopUpResult.AlreadyCredited"/> if already resolved.</returns>
+    public BankTopUpResult DismissParked(string parkedId, string dismissedBy)
+    {
+        var gate = StoreGates.GetOrAdd(this.Pending.StoreKey, static _ => new SemaphoreSlim(1, 1));
+        gate.Wait();
+        try
+        {
+            if (this.Pending.FindParked(parkedId) is not { } parked)
+            {
+                return BankTopUpResult.NotFound;
+            }
+
+            if (parked.Status == BankTopUpParkedStatus.Resolved)
+            {
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            if (this.Pending.DismissParked(parkedId, dismissedBy, DateTime.UtcNow))
+            {
+                return BankTopUpResult.Rejected;
+            }
+
+            return this.Pending.FindParked(parkedId) switch
+            {
+                null => BankTopUpResult.NotFound,
+                { Status: BankTopUpParkedStatus.Resolved } => BankTopUpResult.AlreadyCredited,
+                _ => BankTopUpResult.Rejected,
+            };
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private static string ProviderReferenceOf(BankTransfer transfer) =>
+        !string.IsNullOrWhiteSpace(transfer.ProviderId)
+            ? $"topup:{transfer.Provider.Trim().ToLowerInvariant()}:{transfer.ProviderId.Trim()}"
+            : string.Empty;
+
     private static void RecordTopUpActivity(string login, long amountVnd, int coins, CashShopCoinType coinType, string reference, string source)
     {
         ActivityLogPlugIn.RecordExternal(new ActivityLogEntry
@@ -365,6 +456,202 @@ public class BankTopUpService
         });
     }
 
+    private async ValueTask<BankTopUpResult> CreditLockedAsync(BankTransfer transfer, BankTopUpConfiguration configuration, CancellationToken cancellationToken)
+    {
+        var reference = ReferenceOf(transfer);
+        var providerReference = ProviderReferenceOf(transfer);
+
+        if (!string.IsNullOrWhiteSpace(transfer.Currency)
+            && !string.Equals(transfer.Currency.Trim(), "VND", StringComparison.OrdinalIgnoreCase))
+        {
+            this._logger.LogWarning("Top-up {Provider} {Id}: unsupported currency {Currency}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.Currency);
+            this.ParkTransfer(transfer, reference, BankTopUpResult.WrongRecipientOrCurrency, null, FindAccountName(transfer.Message, configuration.TransferPrefix));
+            return BankTopUpResult.WrongRecipientOrCurrency;
+        }
+
+        var configuredAccounts = configuration.UsableAccounts();
+        if (!string.IsNullOrWhiteSpace(transfer.RecipientAccount) && configuredAccounts.Count > 0)
+        {
+            var recipient = transfer.RecipientAccount.Trim();
+            if (!configuredAccounts.Any(a => string.Equals(a.Number.Trim(), recipient, StringComparison.OrdinalIgnoreCase)))
+            {
+                this._logger.LogWarning("Top-up {Provider} {Id}: recipient account {Recipient} does not match any configured bank account; parked for review.", transfer.Provider, transfer.ProviderId, recipient);
+                this.ParkTransfer(transfer, reference, BankTopUpResult.WrongRecipientOrCurrency, null, FindAccountName(transfer.Message, configuration.TransferPrefix));
+                return BankTopUpResult.WrongRecipientOrCurrency;
+            }
+        }
+
+        if (transfer.AmountVnd < configuration.MinimumVnd)
+        {
+            this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND is below the minimum of {Minimum} VND; not turned into coins.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, configuration.MinimumVnd);
+            return BankTopUpResult.BelowMinimum;
+        }
+
+        var coins = CoinsFor(transfer.AmountVnd, configuration.VndPerCoin);
+        if (coins < 1)
+        {
+            this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND yields {Coins} coins at rate {Rate}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.VndPerCoin);
+            this.ParkTransfer(transfer, reference, BankTopUpResult.BelowMinimum, null, FindAccountName(transfer.Message, configuration.TransferPrefix));
+            return BankTopUpResult.BelowMinimum;
+        }
+
+        if (string.IsNullOrEmpty(reference))
+        {
+            this._logger.LogWarning("Top-up {Provider}: {Amount} VND has neither bank reference nor provider id; parked for manual review.", transfer.Provider, transfer.AmountVnd);
+            this.ParkTransfer(transfer, string.Empty, BankTopUpResult.MissingTransferId, null, FindAccountName(transfer.Message, configuration.TransferPrefix));
+            return BankTopUpResult.MissingTransferId;
+        }
+
+        foreach (var code in BankTopUpPendingStore.CodesIn(transfer.Message, configuration.TransferPrefix))
+        {
+            if (this.Pending.FindByCode(code) is not { } pending)
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrWhiteSpace(transfer.RecipientAccount)
+                && !string.IsNullOrWhiteSpace(pending.Number)
+                && !string.Equals(transfer.RecipientAccount.Trim(), pending.Number.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogWarning("Top-up {Provider} {Id}: recipient account {Recipient} does not match pending {Code} account {Expected}; parked for review.", transfer.Provider, transfer.ProviderId, transfer.RecipientAccount, pending.Code, pending.Number);
+                this.ParkTransfer(transfer, reference, BankTopUpResult.WrongRecipientOrCurrency, pending, pending.Login);
+                return BankTopUpResult.WrongRecipientOrCurrency;
+            }
+
+            if (transfer.AmountVnd < pending.AmountVnd)
+            {
+                this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND for {Code}, which asked for {Requested} VND; parked for review on the Bank top-ups page.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, pending.Code, pending.AmountVnd);
+                this.ParkTransfer(transfer, reference, BankTopUpResult.BelowRequested, pending, pending.Login);
+                return BankTopUpResult.BelowRequested;
+            }
+
+            return await this.GrantPendingLockedAsync(
+                pending,
+                coins,
+                transfer.AmountVnd,
+                configuration,
+                transfer.Provider,
+                $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider}, {pending.Code})",
+                cancellationToken,
+                reference,
+                providerReference,
+                transfer).ConfigureAwait(false);
+        }
+
+        var written = FindAccountName(transfer.Message, configuration.TransferPrefix);
+        if (this.Pending.FindReceipt(reference, providerReference) is { } existingReceipt)
+        {
+            if (written is not null
+                && !string.Equals(existingReceipt.Login, written, StringComparison.OrdinalIgnoreCase)
+                && await this._coins.GetAccountIdAsync(written, cancellationToken).ConfigureAwait(false) is not null)
+            {
+                this._logger.LogWarning("Top-up {Provider} {Id}: reference {Reference} already credited to {Owner}, conflicts with {Target}; parked for review.", transfer.Provider, transfer.ProviderId, reference, existingReceipt.Login, written);
+                this.ParkTransfer(transfer, reference, BankTopUpResult.ReferenceConflict, null, written);
+                return BankTopUpResult.ReferenceConflict;
+            }
+
+            this.RecordTransferReceipt(existingReceipt.GrantReference, reference, providerReference, transfer, existingReceipt.Login, existingReceipt.PendingId);
+            await this.RecordMilestoneAsync(existingReceipt.Login, transfer.AmountVnd, existingReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+            return BankTopUpResult.AlreadyCredited;
+        }
+
+        if (written is null)
+        {
+            this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND without an account name in the message \"{Message}\"; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, transfer.Message);
+            this.ParkTransfer(transfer, reference, BankTopUpResult.NoAccountInMessage, null, null);
+            return BankTopUpResult.NoAccountInMessage;
+        }
+
+        var normalizedMessage = BankTopUpPendingStore.NormalizeMessage(transfer.Message);
+        if (this.Pending.FindRecentCrossProviderMatch(
+                transfer.Provider,
+                transfer.AmountVnd,
+                (transfer.RecipientAccount ?? string.Empty).Trim(),
+                normalizedMessage,
+                !string.IsNullOrWhiteSpace(transfer.BankReference),
+                DateTime.UtcNow) is { } crossReceipt)
+        {
+            this.RecordTransferReceipt(crossReceipt.GrantReference, reference, providerReference, transfer, crossReceipt.Login, crossReceipt.PendingId);
+            await this.RecordMilestoneAsync(crossReceipt.Login, transfer.AmountVnd, crossReceipt.GrantReference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+            return BankTopUpResult.AlreadyCredited;
+        }
+
+        var reason = $"Bank transfer {transfer.AmountVnd:N0} VND ({transfer.Provider})";
+
+        // Banks often change the case of the message: try it as written, then lower and upper case.
+        foreach (var login in new[] { written, written.ToLowerInvariant(), written.ToUpperInvariant() }.Distinct())
+        {
+            var (status, _) = await this._coins.GrantAsync(login, configuration.CoinType, coins, reason, reference, transfer.Provider, cancellationToken).ConfigureAwait(false);
+            switch (status)
+            {
+                case CashShopCoinGrantStatus.Created:
+                    this.RecordTransferReceipt(reference, reference, providerReference, transfer, login, null);
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+                    RecordTopUpActivity(login, transfer.AmountVnd, coins, configuration.CoinType, reference, transfer.Provider);
+                    this._logger.LogInformation("Top-up {Provider} {Id}: {Amount} VND -> {Coins} {CoinType} for {Login}.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, coins, configuration.CoinType, login);
+                    return BankTopUpResult.Credited;
+                case CashShopCoinGrantStatus.AlreadyGranted:
+                    this.RecordTransferReceipt(reference, reference, providerReference, transfer, login, null);
+                    await this.RecordMilestoneAsync(login, transfer.AmountVnd, reference, $"{transfer.Provider} {transfer.ProviderId}", cancellationToken).ConfigureAwait(false);
+                    return BankTopUpResult.AlreadyCredited;
+                case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
+                case CashShopCoinGrantStatus.ReferenceConflict:
+                    this._logger.LogWarning("Top-up {Provider} {Id}: reference {Reference} conflicts with an existing grant; parked for review.", transfer.Provider, transfer.ProviderId, reference);
+                    this.ParkTransfer(transfer, reference, BankTopUpResult.ReferenceConflict, null, login);
+                    return BankTopUpResult.ReferenceConflict;
+                case CashShopCoinGrantStatus.AccountNotFound:
+                    continue;
+            }
+        }
+
+        this._logger.LogWarning("Top-up {Provider} {Id}: {Amount} VND for account \"{Login}\", which doesn't exist; parked for review.", transfer.Provider, transfer.ProviderId, transfer.AmountVnd, written);
+        this.ParkTransfer(transfer, reference, BankTopUpResult.AccountNotFound, null, written);
+        return BankTopUpResult.AccountNotFound;
+    }
+
+    private void ParkTransfer(BankTransfer transfer, string transactionReference, BankTopUpResult reason, BankTopUpPending? pending, string? suggestedLogin)
+    {
+        this.Pending.ParkTransfer(new BankTopUpParkedTransfer
+        {
+            Provider = transfer.Provider,
+            ProviderId = transfer.ProviderId,
+            BankReference = transfer.BankReference,
+            TransactionReference = transactionReference,
+            AmountVnd = transfer.AmountVnd,
+            Currency = string.IsNullOrWhiteSpace(transfer.Currency) ? "VND" : transfer.Currency.Trim().ToUpperInvariant(),
+            RecipientAccount = (transfer.RecipientAccount ?? string.Empty).Trim(),
+            Message = transfer.Message,
+            Reason = reason.ToString(),
+            PendingId = pending?.Id,
+            PendingCode = pending?.Code,
+            SuggestedLogin = suggestedLogin,
+            Status = BankTopUpParkedStatus.NeedsReview,
+            CreatedUtc = DateTime.UtcNow,
+        });
+    }
+
+    private void RecordTransferReceipt(string grantReference, string? transactionReference, string? providerReference, BankTransfer? transfer, string login, string? pendingId)
+    {
+        var refs = new[] { grantReference, transactionReference, providerReference }
+            .Where(r => !string.IsNullOrWhiteSpace(r))
+            .Select(r => r!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        this.Pending.RecordReceipt(new BankTopUpTransferReceipt
+        {
+            GrantReference = grantReference,
+            References = refs,
+            Provider = transfer?.Provider ?? string.Empty,
+            HasBankReference = !string.IsNullOrWhiteSpace(transfer?.BankReference),
+            Login = login.Trim().ToLowerInvariant(),
+            AmountVnd = transfer?.AmountVnd ?? 0,
+            RecipientAccount = (transfer?.RecipientAccount ?? string.Empty).Trim(),
+            NormalizedMessage = BankTopUpPendingStore.NormalizeMessage(transfer?.Message),
+            PendingId = pendingId,
+            CreditedUtc = DateTime.UtcNow,
+        });
+    }
+
     private async ValueTask RecordMilestoneAsync(string login, long amountVnd, string reference, string source, CancellationToken cancellationToken)
     {
         var milestoneCfg = new TopUpMilestonesConfiguration();
@@ -372,7 +659,13 @@ public class BankTopUpService
         {
             using var context = this._persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
             var configs = await context.GetAsync<PlugInConfiguration>(cancellationToken).ConfigureAwait(false);
-            var saved = configs.SingleOrDefault(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID);
+            var matchingConfigs = configs.Where(c => c.TypeId == typeof(TopUpMilestonesPlugIn).GUID).ToList();
+            if (matchingConfigs.Count > 1)
+            {
+                this._logger.LogWarning("Found {Count} PlugInConfiguration entries for TopUpMilestonesPlugIn; using the first one.", matchingConfigs.Count);
+            }
+
+            var saved = matchingConfigs.FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(saved?.CustomConfiguration))
             {
                 try
@@ -384,10 +677,17 @@ public class BankTopUpService
                 }
                 catch
                 {
-                    if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
-                        && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                    try
                     {
-                        milestoneCfg.FileName = customFile;
+                        if (JsonNode.Parse(saved.CustomConfiguration) is JsonObject obj
+                            && (obj["FileName"]?.GetValue<string>() ?? obj["fileName"]?.GetValue<string>()) is { Length: > 0 } customFile)
+                        {
+                            milestoneCfg.FileName = customFile;
+                        }
+                    }
+                    catch (Exception parseEx) when (parseEx is JsonException or InvalidOperationException or FormatException)
+                    {
+                        this._logger.LogWarning(parseEx, "Ignoring malformed TopUpMilestonesPlugIn configuration; using default milestone store.");
                     }
                 }
             }
@@ -403,23 +703,82 @@ public class BankTopUpService
         }
     }
 
-    private async ValueTask<BankTopUpResult> GrantPendingAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken, string? transactionReference = null)
-    {
-        var gate = Gates.GetOrAdd(pending.Id, _ => new SemaphoreSlim(1, 1));
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            return await this.GrantPendingLockedAsync(pending, coins, amountVnd, configuration, by, reason, cancellationToken, transactionReference).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    private async ValueTask<BankTopUpResult> GrantPendingLockedAsync(BankTopUpPending pending, int coins, long amountVnd, BankTopUpConfiguration configuration, string by, string reason, CancellationToken cancellationToken, string? transactionReference = null)
+    private async ValueTask<BankTopUpResult> GrantPendingLockedAsync(
+        BankTopUpPending pending,
+        int coins,
+        long amountVnd,
+        BankTopUpConfiguration configuration,
+        string by,
+        string reason,
+        CancellationToken cancellationToken,
+        string? transactionReference = null,
+        string? providerReference = null,
+        BankTransfer? transfer = null)
     {
         var current = this.Pending.Find(pending.Id) ?? pending;
+        if (coins < 1)
+        {
+            if (transfer is not null && !string.IsNullOrWhiteSpace(transactionReference))
+            {
+                this.ParkTransfer(transfer, transactionReference, BankTopUpResult.BelowMinimum, current, current.Login);
+            }
+
+            return BankTopUpResult.BelowMinimum;
+        }
+
+        // Check global transfer dedupe across BankTopUpPendingStore receipts and CashShopCoinGrant before deciding.
+        if (this.Pending.FindReceipt(transactionReference, providerReference) is { } priorReceipt)
+        {
+            if (!string.Equals(priorReceipt.Login, current.Login, StringComparison.OrdinalIgnoreCase))
+            {
+                this._logger.LogWarning("Top-up {Code}: transfer reference {Reference} already credited to {Owner}; parked as conflict.", current.Code, transactionReference, priorReceipt.Login);
+                if (transfer is not null && !string.IsNullOrWhiteSpace(transactionReference))
+                {
+                    this.ParkTransfer(transfer, transactionReference, BankTopUpResult.ReferenceConflict, current, current.Login);
+                }
+
+                return BankTopUpResult.ReferenceConflict;
+            }
+
+            if (current.Status != BankTopUpPendingStatus.Credited)
+            {
+                this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
+            }
+
+            this.Pending.AddPendingTransactionReference(current.Id, transactionReference);
+            this.RecordTransferReceipt(priorReceipt.GrantReference, transactionReference, providerReference, transfer, current.Login, current.Id);
+            await this.RecordMilestoneAsync(current.Login, amountVnd, priorReceipt.GrantReference, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
+            return BankTopUpResult.AlreadyCredited;
+        }
+
+        foreach (var checkRef in new[] { transactionReference, providerReference }.Where(r => !string.IsNullOrWhiteSpace(r)))
+        {
+            if (await this._coins.FindGrantByReferenceAsync(checkRef!, cancellationToken).ConfigureAwait(false) is { } dbGrant)
+            {
+                var accountId = await this._coins.GetAccountIdAsync(current.Login, cancellationToken).ConfigureAwait(false);
+                if (accountId is null || dbGrant.AccountId != accountId.Value)
+                {
+                    this._logger.LogWarning("Top-up {Code}: transfer reference {Reference} already used by another account in database; parked as conflict.", current.Code, checkRef);
+                    if (transfer is not null)
+                    {
+                        this.ParkTransfer(transfer, transactionReference ?? checkRef!, BankTopUpResult.ReferenceConflict, current, current.Login);
+                    }
+
+                    return BankTopUpResult.ReferenceConflict;
+                }
+
+                if (current.Status != BankTopUpPendingStatus.Credited)
+                {
+                    this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
+                }
+
+                this.Pending.AddPendingTransactionReference(current.Id, transactionReference);
+                this.RecordTransferReceipt(checkRef!, transactionReference, providerReference, transfer, current.Login, current.Id);
+                await this.RecordMilestoneAsync(current.Login, amountVnd, checkRef!, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
+                return BankTopUpResult.AlreadyCredited;
+            }
+        }
+
         string reference;
         var markPendingCredited = true;
 
@@ -427,8 +786,29 @@ public class BankTopUpService
         {
             if (string.IsNullOrWhiteSpace(transactionReference)
                 || string.IsNullOrWhiteSpace(current.TransactionReference)
-                || string.Equals(current.TransactionReference, transactionReference, StringComparison.Ordinal))
+                || string.Equals(current.TransactionReference, transactionReference, StringComparison.Ordinal)
+                || current.AdditionalTransactionReferences.Contains(transactionReference, StringComparer.Ordinal)
+                || (!string.IsNullOrWhiteSpace(providerReference)
+                    && (string.Equals(current.TransactionReference, providerReference, StringComparison.Ordinal)
+                        || current.AdditionalTransactionReferences.Contains(providerReference, StringComparer.Ordinal))))
             {
+                this.Pending.AddPendingTransactionReference(current.Id, transactionReference);
+                this.RecordTransferReceipt(current.Reference, transactionReference, providerReference, transfer, current.Login, current.Id);
+                return BankTopUpResult.AlreadyCredited;
+            }
+
+            var currentIsBankRef = current.TransactionReference.StartsWith("topup:bank:", StringComparison.Ordinal);
+            var incomingIsBankRef = transactionReference.StartsWith("topup:bank:", StringComparison.Ordinal);
+
+            // When at least one report for an already-credited pending top-up lacks a bank reference
+            // and the amount matches (dual-provider report or same-provider retry with a new provider id),
+            // treat the second report as AlreadyCredited so we never double-credit.
+            if ((!currentIsBankRef || !incomingIsBankRef)
+                && amountVnd == (current.ReceivedVnd ?? current.AmountVnd))
+            {
+                this.Pending.AddPendingTransactionReference(current.Id, transactionReference);
+                this.Pending.AddPendingTransactionReference(current.Id, providerReference);
+                this.RecordTransferReceipt(current.Reference, transactionReference, providerReference, transfer, current.Login, current.Id);
                 return BankTopUpResult.AlreadyCredited;
             }
 
@@ -450,6 +830,7 @@ public class BankTopUpService
                     this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
                 }
 
+                this.RecordTransferReceipt(reference, transactionReference, providerReference, transfer, current.Login, current.Id);
                 await this.RecordMilestoneAsync(current.Login, amountVnd, reference, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
                 RecordTopUpActivity(current.Login, amountVnd, coins, configuration.CoinType, reference, by);
                 this._logger.LogInformation("Top-up {Code}: {Amount} VND -> {Coins} {CoinType} for {Login} ({By}).", current.Code, amountVnd, coins, configuration.CoinType, current.Login, by);
@@ -460,13 +841,25 @@ public class BankTopUpService
                     this.Pending.Finish(current.Id, BankTopUpPendingStatus.Credited, by, amountVnd, DateTime.UtcNow, transactionReference);
                 }
 
+                this.RecordTransferReceipt(reference, transactionReference, providerReference, transfer, current.Login, current.Id);
                 await this.RecordMilestoneAsync(current.Login, amountVnd, reference, $"{by} {current.Code}", cancellationToken).ConfigureAwait(false);
                 return BankTopUpResult.AlreadyCredited;
             case CashShopCoinGrantStatus.ReferenceUsedByOtherAccount:
-                this._logger.LogWarning("Top-up {Code}: grant reference {Reference} already used by another account; leaving top-up uncredited.", current.Code, reference);
+            case CashShopCoinGrantStatus.ReferenceConflict:
+                this._logger.LogWarning("Top-up {Code}: grant reference {Reference} conflicts with an existing grant; leaving top-up uncredited.", current.Code, reference);
+                if (transfer is not null)
+                {
+                    this.ParkTransfer(transfer, transactionReference ?? reference, BankTopUpResult.ReferenceConflict, current, current.Login);
+                }
+
                 return BankTopUpResult.ReferenceConflict;
             default:
                 this._logger.LogWarning("Top-up {Code}: the account {Login} no longer exists; not credited.", current.Code, current.Login);
+                if (transfer is not null)
+                {
+                    this.ParkTransfer(transfer, transactionReference ?? reference, BankTopUpResult.AccountNotFound, current, current.Login);
+                }
+
                 return BankTopUpResult.AccountNotFound;
         }
     }

@@ -39,38 +39,48 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
             return ShopPaymentResult.Failed;
         }
 
-        await purchase.Buyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+        var buyerResult = await purchase.Buyer.RunPersistenceExclusiveAsync(async () =>
+        {
+            await purchase.Buyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
 
-        var buyerBalance = buyerAccount.GetCashShopCoins(coinType);
-        if (buyerBalance < purchase.Price.Amount)
-        {
-            return ShopPaymentResult.LackOfCurrency;
-        }
+            var buyerBalance = buyerAccount.GetCashShopCoins(coinType);
+            if (buyerBalance < purchase.Price.Amount)
+            {
+                return ShopPaymentResult.LackOfCurrency;
+            }
 
-        var sellerBalance = sellerAccount.GetCashShopCoins(coinType);
-        if ((long)sellerBalance + purchase.Price.Amount > int.MaxValue)
-        {
-            return ShopPaymentResult.SellerOverflow;
-        }
+            var sellerBalance = sellerAccount.GetCashShopCoins(coinType);
+            if ((long)sellerBalance + purchase.Price.Amount > int.MaxValue)
+            {
+                return ShopPaymentResult.SellerOverflow;
+            }
 
-        buyerAccount.SetCashShopCoins(coinType, buyerBalance - purchase.Price.Amount);
-        var receipt = CashShopBalanceReceipt.Record(purchase.Buyer.PersistenceContext, buyerAccount, coinType, -purchase.Price.Amount, CashShopBalanceReason.PlayerStorePurchase, purchase.Seller.SelectedCharacter?.Name);
-        bool saved;
-        try
-        {
-            saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            purchase.Buyer.Logger.LogError(ex, "Couldn't save the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
-            saved = false;
-        }
+            buyerAccount.SetCashShopCoins(coinType, buyerBalance - purchase.Price.Amount);
+            var receipt = CashShopBalanceReceipt.Record(purchase.Buyer.PersistenceContext, buyerAccount, coinType, -purchase.Price.Amount, CashShopBalanceReason.PlayerStorePurchase, purchase.Seller.SelectedCharacter?.Name);
+            bool saved;
+            try
+            {
+                saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                purchase.Buyer.Logger.LogError(ex, "Couldn't save the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
+                saved = false;
+            }
 
-        if (!saved)
+            if (!saved)
+            {
+                buyerAccount.SetCashShopCoins(coinType, buyerAccount.GetCashShopCoins(coinType) + purchase.Price.Amount);
+                await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, receipt).ConfigureAwait(false);
+                return ShopPaymentResult.Failed;
+            }
+
+            return ShopPaymentResult.Success;
+        }).ConfigureAwait(false);
+
+        if (buyerResult != ShopPaymentResult.Success)
         {
-            buyerAccount.SetCashShopCoins(coinType, buyerBalance);
-            await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, receipt).ConfigureAwait(false);
-            return ShopPaymentResult.Failed;
+            return buyerResult;
         }
 
         // Read again, because the seller may have received coins in the meantime.

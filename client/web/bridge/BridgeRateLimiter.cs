@@ -22,6 +22,8 @@ internal static class BridgeRateLimiter
     public const int AuthSharedNatIpLimitPerMinute = 120;
     public const int AuthPerAccountLimitPerMinute = 12;
     public const int AuthAnonymousIpLimitPerMinute = 60;
+    public const int TopUpPendingLimitPerMinute = 12;
+    public const int TopUpStatusLimitPerMinute = 24;
     public const int LoopbackLimitPerMinute = 3000;
 
     private static readonly PartitionedRateLimiter<string> SharedNatAuthIpLimiter =
@@ -48,6 +50,8 @@ internal static class BridgeRateLimiter
         limiter.AddPolicy("per-visitor", context => PartitionWithShield(context, "per-visitor", PerVisitorLimitPerMinute, shieldActive));
         limiter.AddPolicy("relay-upgrade", context => PartitionWithShield(context, "relay-upgrade", RelayUpgradeLimitPerMinute, shieldActive));
         limiter.AddPolicy("website-read", context => PartitionWithShield(context, "website-read", WebsiteReadLimitPerMinute, shieldActive));
+        limiter.AddPolicy("topup-pending", context => PartitionByTokenBucket(context, "topup-pending", TopUpPendingLimitPerMinute));
+        limiter.AddPolicy("topup-status", context => PartitionByTokenBucket(context, "topup-status", TopUpStatusLimitPerMinute));
         limiter.AddPolicy("auth-strict", context =>
         {
             if (ExternalVisitorKey(context) is null)

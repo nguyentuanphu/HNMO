@@ -170,7 +170,10 @@ public sealed class JewelBankPlugIn :
     /// <param name="player">Online player.</param>
     /// <param name="fromPanel">Whether invoked from the Jewel Bank modal.</param>
     /// <returns>A task representing the reset.</returns>
-    public async ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+    public ValueTask ClearMasterSkillsAsync(Player player, bool fromPanel = true)
+        => player.RunPersistenceExclusiveAsync(() => this.ClearMasterSkillsLockedAsync(player, fromPanel));
+
+    private async ValueTask ClearMasterSkillsLockedAsync(Player player, bool fromPanel)
     {
         var login = player.Account?.LoginName;
         var character = player.SelectedCharacter;
@@ -207,12 +210,11 @@ public sealed class JewelBankPlugIn :
 
         var coins = Math.Max(0, engine.Configuration.ClearMasterCoins);
         var coinType = engine.Configuration.ClearMasterCoinType;
-        var priorBalance = 0;
         CashShopCoinGrant? coinReceipt = null;
         if (coins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            priorBalance = player.Account.GetCashShopCoins(coinType);
+            var priorBalance = player.Account.GetCashShopCoins(coinType);
             if (priorBalance < coins)
             {
                 await this.SendNoticeAsync(player, fromPanel, "NotEnoughCoins", $"Need {coins:N0} {coinType} to clear master skills.", $"Cần {coins:N0} {coinType} để tẩy điểm master.").ConfigureAwait(false);
@@ -228,38 +230,49 @@ public sealed class JewelBankPlugIn :
             player.TryRemoveMoney(zen);
         }
 
-        // Taken before the clear: when the save fails, the master state goes back with the refunded fee.
+        // Taken before the clear: when the save fails, the master state goes back with the exact refunded fee.
         var snapshot = player.SkillList is SkillList online
             ? online.SnapshotMasterSkills()
             : (Skills: (IReadOnlyList<(Skill Skill, int Level)>)character.LearnedSkills.Where(s => s.Skill?.MasterDefinition is not null).Select(s => (s.Skill!, s.Level)).ToList(), MasterPoints: character.MasterLevelUpPoints);
-        var refunded = player.SkillList is SkillList concrete
-            ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
-            : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
-
-        if (!await this.TrySaveProgressAsync(player).ConfigureAwait(false))
+        var saved = false;
+        var refunded = 0;
+        try
         {
-            if (player.SkillList is SkillList restoring)
-            {
-                await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
-            }
-            else
-            {
-                ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
-            }
+            refunded = player.SkillList is SkillList concrete
+                ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
+                : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
 
-            if (coins > 0)
+            saved = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
+            if (!saved)
             {
-                player.Account.SetCashShopCoins(coinType, priorBalance);
-                await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
+                return;
             }
-
-            if (zen > 0)
+        }
+        finally
+        {
+            if (!saved)
             {
-                player.TryAddMoney(zen);
-            }
+                if (player.SkillList is SkillList restoring)
+                {
+                    await restoring.RestoreMasterSkillsAsync(snapshot).ConfigureAwait(false);
+                }
+                else
+                {
+                    ResetApplier.RestoreMasterSkillsOffline(character, player.PersistenceContext, snapshot.Skills, snapshot.MasterPoints);
+                }
 
-            await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
-            return;
+                if (coins > 0)
+                {
+                    player.Account.SetCashShopCoins(coinType, player.Account.GetCashShopCoins(coinType) + coins);
+                    await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
+                }
+
+                if (zen > 0)
+                {
+                    player.TryAddMoney(zen);
+                }
+            }
         }
 
         engine.RecordClearMaster(login, character.Name, refunded, "game", DateTime.UtcNow);
