@@ -583,6 +583,14 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
     internal bool IsHubAccountLinked() => this.CreateAdmissionService().GetLinkStatus().IsLinked;
 
+    /// <summary>Gets the admission service the launcher checks with (host window realm switches use the same rules).</summary>
+    /// <returns>The admission service.</returns>
+    internal ISeasonAdmissionService AdmissionServiceForControl() => this.CreateAdmissionService();
+
+    /// <summary>Gets the realms running now, as the admission checks see them.</summary>
+    /// <returns>Running realm keys.</returns>
+    internal IReadOnlySet<string> RunningRealmsForControl() => this.RunningRealmsSnapshot();
+
     internal Task<SeasonAdmissionDecision> CheckAdmissionForStartAsync(string? targetSeason, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

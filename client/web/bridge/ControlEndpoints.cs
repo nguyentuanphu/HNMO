@@ -797,22 +797,45 @@ internal static class ControlEndpoints
                 ? options.SettingsFilePath
                 : Path.Combine(saveDir, "hnmo-settings.json");
             var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath);
-            var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
-            var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
-            var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
-            var lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
-                    && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-                .Select(a => a.Address)
-                .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
-            var lanUrl = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
+
+            // The host window polls this every few seconds: network cards, the Tailscale address (and its QR code) and the
+            // save folder size change rarely and are slow to read, so they are cached for a minute (H2, 21 Dec 2026).
+            var (lanUrl, tailscaleUrl, tailscaleQrSvg) = HostWindowSupport.Cached(
+                $"addresses|{options.WebPort}",
+                TimeSpan.FromSeconds(60),
+                () =>
+                {
+                    var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
+                    var tsUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
+                    var tsQr = tsUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tsUrl);
+                    string? lanIp = null;
+                    try
+                    {
+                        lanIp = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                                && n.NetworkInterfaceType != System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                            .Select(a => a.Address)
+                            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a))?.ToString();
+                    }
+                    catch (System.Net.NetworkInformation.NetworkInformationException)
+                    {
+                    }
+
+                    var lan = lanIp is null ? $"http://localhost:{options.WebPort}/" : $"http://{lanIp}:{options.WebPort}/";
+                    return (lan, tsUrl, tsQr);
+                });
 
             var (s6On, s9On, _, classicOn, adminUrls) = ResolveEnabledRealmTargets(launcher, options, saveDir, hostSettings);
             var snapshots = new List<JsonElement>();
             var onlineByRealm = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-            foreach (var (sName, baseUrl) in adminUrls)
+
+            // Ask every realm at once, each for at most 3 seconds, so one starting or stuck realm can't hold the window.
+            var snapshotTasks = adminUrls.Select(async target =>
             {
+                var (sName, baseUrl) = target;
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
+                timeout.CancelAfter(TimeSpan.FromSeconds(3));
                 try
                 {
                     using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl.TrimEnd('/')}/api/internal/host-window/snapshot");
@@ -821,24 +844,36 @@ internal static class ControlEndpoints
                         req.Headers.TryAddWithoutValidation(HostSetupSecret.HeaderName, options.HostSetupToken);
                     }
 
-                    using var resp = await http.SendAsync(req, ctx.RequestAborted).ConfigureAwait(false);
-                    if (resp.IsSuccessStatusCode)
+                    using var resp = await http.SendAsync(req, timeout.Token).ConfigureAwait(false);
+                    if (!resp.IsSuccessStatusCode)
                     {
-                        await using var stream = await resp.Content.ReadAsStreamAsync(ctx.RequestAborted).ConfigureAwait(false);
-                        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ctx.RequestAborted).ConfigureAwait(false);
-                        var clone = doc.RootElement.Clone();
-                        snapshots.Add(clone);
-                        if (clone.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
-                        {
-                            var realmKey = clone.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String
-                                ? rEl.GetString() ?? sName
-                                : sName;
-                            onlineByRealm[realmKey] = oc;
-                        }
+                        return ((string Name, JsonElement Doc)?)null;
                     }
+
+                    await using var stream = await resp.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
+                    using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: timeout.Token).ConfigureAwait(false);
+                    return (sName, doc.RootElement.Clone());
                 }
                 catch
                 {
+                    return null;
+                }
+            }).ToList();
+            foreach (var result in await Task.WhenAll(snapshotTasks).ConfigureAwait(false))
+            {
+                if (result is not { } got)
+                {
+                    continue;
+                }
+
+                var clone = got.Doc;
+                snapshots.Add(clone);
+                if (clone.TryGetProperty("onlineCount", out var ocEl) && ocEl.TryGetInt32(out var oc))
+                {
+                    var realmKey = clone.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String
+                        ? rEl.GetString() ?? got.Name
+                        : got.Name;
+                    onlineByRealm[realmKey] = oc;
                 }
             }
 
@@ -848,8 +883,12 @@ internal static class ControlEndpoints
             var proc = Process.GetCurrentProcess();
             var workingSetMb = Math.Round(proc.WorkingSet64 / (1024.0 * 1024.0), 1);
             var settings = MaintenanceSettings.Load(saveDir);
-            var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
+            var disk = HostWindowSupport.Cached(
+                $"disk|{saveDir}|{settings.LowDiskWarningMb}",
+                TimeSpan.FromSeconds(60),
+                () => ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb));
             var dbUp = await ProbeTcpAsync("127.0.0.1", options.DatabasePort, ctx.RequestAborted).ConfigureAwait(false);
+            var realmSwitches = BuildRealmSwitches(launcher, options, saveDir, hostSettings);
             var primaryHostSeason = HnmoSeasonInstance.GetPrimarySeason(s6On, s9On, classicOn);
             var s6Readiness = readiness?.Get(primaryHostSeason);
             var backups = ControlOperations.ListBackups(saveDir);
@@ -890,6 +929,75 @@ internal static class ControlEndpoints
                 addresses = new { lanUrl, internetUrl, tailscaleUrl, tailscaleQrSvg },
                 scheduledRestart = HostRestartCountdown.Status(),
                 lastShutdown = launcher?.LastShutdown ?? GameLauncher.TryReadLastShutdown(saveDir),
+                realmSwitches,
+            });
+        });
+
+        // Host window "Starts with HNMO" switch per realm (owner 21 Dec 2026, H7): the same checks and the same save + sync
+        // as the admin panel's Seasons page, so the window can never turn on a realm the admin panel would refuse.
+        app.MapPost("/api/control/host-window/realm-enabled", async (HttpContext ctx, HostWindowRealmEnabledDto body) =>
+        {
+            if (!HasHostToken(ctx))
+            {
+                return Forbidden();
+            }
+
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
+            var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Func<CancellationToken, Task<RealmActionOutcome>>? sync = launcher is null
+                ? null
+                : _ => launcher.SyncSecondaryProgramsDetailedAsync(hostStopping);
+            var decision = await HostWindowSupport.ApplyAsync(
+                settingsPath,
+                body.Season,
+                body.Enabled,
+                admission,
+                running,
+                options.SeasonNineDataAvailable,
+                sync,
+                hostStopping).ConfigureAwait(false);
+            if (!decision.Allowed)
+            {
+                logger.LogWarning("Host window refused turning {Season} {State}: {Reason}", body.Season, body.Enabled ? "on" : "off", decision.ReasonEn);
+                return Results.Json(
+                    new
+                    {
+                        ok = false,
+                        message = $"{decision.ReasonEn} / {decision.ReasonVi}",
+                        messageEn = decision.ReasonEn,
+                        messageVi = decision.ReasonVi,
+                        messageKey = decision.ReasonKey,
+                    },
+                    statusCode: decision.StatusCode);
+            }
+
+            if (HnmoSeasonInstance.TryParse(body.Season, out var normalizedSeason))
+            {
+                HostRecentEvents.Record(
+                    body.Enabled ? $"{normalizedSeason.ToUpperInvariant()} now starts with HNMO." : $"{normalizedSeason.ToUpperInvariant()} no longer starts with HNMO.",
+                    options.SettingsFilePath);
+            }
+
+            if (readiness is not null)
+            {
+                _ = Task.Run(() => readiness.ProbeAllAsync(CancellationToken.None));
+            }
+
+            var after = HostSettingsStore.TryLoad(settingsPath);
+            return Results.Ok(new
+            {
+                ok = true,
+                season = normalizedSeason,
+                enabled = body.Enabled,
+                realmSwitches = after is null ? [] : HostWindowSupport.EvaluateSwitches(
+                    after,
+                    launcher?.AdmissionServiceForControl() ?? admission,
+                    launcher?.RunningRealmsForControl() ?? running,
+                    options.SeasonNineDataAvailable),
+                realmStatuses = launcher?.RealmStatusSnapshots() ?? [],
             });
         });
 
@@ -2142,6 +2250,25 @@ internal static class ControlEndpoints
         }
 
         return null;
+    }
+
+    private static IReadOnlyList<HostWindowRealmSwitch> BuildRealmSwitches(GameLauncher? launcher, LauncherOptions options, string saveDir, HostSettings? hostSettings)
+    {
+        if (hostSettings is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            var admission = launcher?.AdmissionServiceForControl() ?? new HNMO.Integrity.SeasonAdmissionService(saveDir);
+            var running = launcher?.RunningRealmsForControl() ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            return HostWindowSupport.EvaluateSwitches(hostSettings, admission, running, options.SeasonNineDataAvailable);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+        {
+            return [];
+        }
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)

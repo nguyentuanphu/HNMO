@@ -56,7 +56,8 @@ internal sealed class TrayAppContext : ApplicationContext
 {
     private readonly string _rootDir;
     private readonly EventWaitHandle _showEvent;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    // Each call sets its own time limit (TrayTimeouts): /health stays short, the host window summary gets 10 s (H2).
+    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private readonly NotifyIcon _notifyIcon;
     private readonly ToolStripMenuItem _creditMenuItem;
     private readonly System.Windows.Forms.Timer _pollTimer;
@@ -67,6 +68,10 @@ internal sealed class TrayAppContext : ApplicationContext
     private bool _stopping;
     private bool _readyNotified;
     private bool _diskAlerted;
+    private bool _hostStopped;
+    private bool _pollInFlight;
+    private bool _summaryInFlight;
+    private string? _lastSummaryError;
     private DateTime _hostUpdateCheckedUtc = DateTime.MinValue;
     private DateTimeOffset _processStartedUtc = DateTimeOffset.MinValue;
     private Icon? _currentIcon;
@@ -85,7 +90,8 @@ internal sealed class TrayAppContext : ApplicationContext
         menu.Items.Add(TrayState.L("Show the log", "Xem nhật ký", this.Settings.Language), null, (_, _) => this.OpenLog());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(TrayState.L("Restart HNMO", "Khởi động lại HNMO", this.Settings.Language), null, async (_, _) => await this.RestartAsync().ConfigureAwait(true));
-        menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO", this.Settings.Language), null, async (_, _) => await this.ConfirmStopAsync().ConfigureAwait(true));
+        menu.Items.Add(TrayState.L("Stop HNMO", "Tắt HNMO", this.Settings.Language), null, async (_, _) => await this.StopHnmoAsync(confirm: true).ConfigureAwait(true));
+        menu.Items.Add(TrayState.L("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)", this.Settings.Language), null, async (_, _) => await this.QuitAsync().ConfigureAwait(true));
         menu.Items.Add(new ToolStripSeparator());
         this._creditMenuItem = new ToolStripMenuItem(TrayState.DeveloperCreditText(this.Settings.Language)) { Enabled = false };
         menu.Items.Add(this._creditMenuItem);
@@ -181,7 +187,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            using var cts = new CancellationTokenSource(TrayTimeouts.Read);
+            using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
                 return null;
@@ -218,7 +225,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            using var cts = new CancellationTokenSource(TrayTimeouts.LongAction);
+            using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
                 return false;
@@ -240,8 +248,9 @@ internal sealed class TrayAppContext : ApplicationContext
         return result.IsSuccess ? result.Body : null;
     }
 
-    internal async Task<TrayPostResult> PostJsonDetailedAsync(string path, object body)
+    internal async Task<TrayPostResult> PostJsonDetailedAsync(string path, object body, TimeSpan? timeout = null)
     {
+        var limit = timeout ?? TrayTimeouts.ForPost(path);
         if (this._http is null)
         {
             var offlineErr = TrayState.FormatControlError(0, null, this.Settings.Language);
@@ -261,7 +270,8 @@ internal sealed class TrayAppContext : ApplicationContext
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            using var cts = new CancellationTokenSource(limit);
+            using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
             JsonElement? parsed = null;
             if (!string.IsNullOrWhiteSpace(text))
@@ -289,7 +299,7 @@ internal sealed class TrayAppContext : ApplicationContext
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
         {
-            var errMsg = TrayState.FormatControlError(0, ex.Message, this.Settings.Language);
+            var errMsg = TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language);
             this.LastActionError = errMsg;
             return new TrayPostResult(false, 0, null, errMsg);
         }
@@ -314,6 +324,9 @@ internal sealed class TrayAppContext : ApplicationContext
     }
 
     public TrayStatus CurrentStatus => this._status;
+
+    /// <summary>Gets a value indicating whether the host stopped HNMO from the window or tray (the window stays, with Start).</summary>
+    public bool IsStoppedByHost => this._hostStopped;
 
     public void ShowControlWindow()
     {
@@ -372,6 +385,8 @@ internal sealed class TrayAppContext : ApplicationContext
 
     public async Task RestartAsync()
     {
+        TrayLog.Write(this._rootDir, "Restart HNMO asked from the host window/tray.");
+        this._hostStopped = false;
         this._stopping = true;
         this.SetStatus(TrayStatus.Stopping);
         var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
@@ -384,7 +399,93 @@ internal sealed class TrayAppContext : ApplicationContext
         this._readyNotified = false;
         this.SetStatus(TrayStatus.Starting);
         this.StartProcess();
+        this._pollTimer.Start();
     }
+
+    /// <summary>
+    /// Starts HNMO again after the host stopped it (H5). If HNMO already answers (started some other way), the tray just
+    /// follows it instead of starting a second copy.
+    /// </summary>
+    /// <returns>A task.</returns>
+    public async Task StartHnmoAsync()
+    {
+        if (this._status is TrayStatus.Stopping || this._process is { HasExited: false })
+        {
+            return;
+        }
+
+        TrayLog.Write(this._rootDir, "Start HNMO asked from the host window/tray.");
+        this._hostStopped = false;
+        this._readyNotified = false;
+        this.SetStatus(TrayStatus.Starting);
+        if (!await this.IsHealthyAsync().ConfigureAwait(true))
+        {
+            this.StartProcess();
+        }
+
+        this._pollTimer.Start();
+    }
+
+    /// <summary>
+    /// Stops HNMO gracefully but keeps the tray and host window open with a Start button (owner 21 Dec 2026, H5).
+    /// </summary>
+    /// <param name="confirm">Whether to ask first.</param>
+    /// <param name="playersOnline">Players online in every realm, shown in the question.</param>
+    /// <returns><c>true</c> when HNMO was stopped.</returns>
+    public async Task<bool> StopHnmoAsync(bool confirm, int? playersOnline = null)
+    {
+        if (this._status is TrayStatus.Stopping)
+        {
+            return false;
+        }
+
+        if (confirm && MessageBox.Show(
+                TrayState.HnmoActionConfirmText("stop", playersOnline, this.Settings.Language),
+                "HNMO",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return false;
+        }
+
+        TrayLog.Write(this._rootDir, "Stop HNMO asked from the host window/tray.");
+        this._stopping = true;
+        this.SetStatus(TrayStatus.Stopping);
+        var shutdownOutcome = await this.StopTreeAsync().ConfigureAwait(true);
+        this._hostStopped = true;
+        this._stopping = false;
+        this._readyNotified = false;
+        if (TrayState.FormatLastShutdownNotice(shutdownOutcome, this.Settings.Language) is { Length: > 0 } notice)
+        {
+            TrayLog.Write(this._rootDir, "Stop HNMO finished with a problem: " + notice);
+            this.SetStatus(TrayStatus.Error);
+            this.SurfaceActionError(notice);
+        }
+        else
+        {
+            TrayLog.Write(this._rootDir, "HNMO stopped.");
+            this.SetStatus(TrayStatus.Stopped);
+        }
+
+        return true;
+    }
+
+    /// <summary>Tray "Quit": stops HNMO when it runs (with a question), then closes the tray.</summary>
+    /// <returns>A task.</returns>
+    public async Task QuitAsync()
+    {
+        if (this._hostStopped || this._process is null or { HasExited: true })
+        {
+            this.ExitThread();
+            return;
+        }
+
+        await this.ConfirmStopAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>Reads the host window summary now (after an action), with the same error reporting as the poll.</summary>
+    /// <returns>A task.</returns>
+    internal Task RefreshSummaryNowAsync() => this.RefreshHostWindowSummaryAsync(TrayState.ReadPorts(this._rootDir).WebPort);
 
     public async Task ConfirmStopAsync()
     {
@@ -489,6 +590,39 @@ internal sealed class TrayAppContext : ApplicationContext
 
     private async Task PollAsync()
     {
+        if (this._hostStopped || this._pollInFlight)
+        {
+            return;
+        }
+
+        this._pollInFlight = true;
+        try
+        {
+            await this.PollCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            this._pollInFlight = false;
+        }
+    }
+
+    private async Task<bool> IsHealthyAsync()
+    {
+        var (webPort, _) = TrayState.ReadPorts(this._rootDir);
+        try
+        {
+            using var cts = new CancellationTokenSource(TrayTimeouts.Health);
+            using var res = await this._http.GetAsync($"http://127.0.0.1:{webPort}/health", cts.Token).ConfigureAwait(true);
+            return res.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private async Task PollCoreAsync()
+    {
         if (this._process is { HasExited: true } proc)
         {
             if (!this._stopping)
@@ -531,8 +665,7 @@ internal sealed class TrayAppContext : ApplicationContext
         var (webPort, _) = TrayState.ReadPorts(this._rootDir);
         try
         {
-            using var res = await this._http.GetAsync($"http://127.0.0.1:{webPort}/health").ConfigureAwait(true);
-            if (res.IsSuccessStatusCode)
+            if (await this.IsHealthyAsync().ConfigureAwait(true))
             {
                 this.SetStatus(TrayStatus.Ready);
                 this.ShowHostUpdateBalloon();
@@ -560,8 +693,40 @@ internal sealed class TrayAppContext : ApplicationContext
         }
     }
 
+    private void ReportSummaryError(string reason)
+    {
+        if (!string.Equals(this._lastSummaryError, reason, StringComparison.Ordinal))
+        {
+            // Logged once per new reason so a long outage doesn't fill the log every 1.5 s.
+            this._lastSummaryError = reason;
+            TrayLog.Write(this._rootDir, "Host window could not read status: " + reason);
+        }
+
+        this._controlForm.ApplySummaryError(reason);
+    }
+
     private async Task RefreshHostWindowSummaryAsync(int webPort)
     {
+        if (this._summaryInFlight)
+        {
+            return;
+        }
+
+        this._summaryInFlight = true;
+        try
+        {
+            await this.RefreshHostWindowSummaryCoreAsync(webPort).ConfigureAwait(true);
+        }
+        finally
+        {
+            this._summaryInFlight = false;
+        }
+    }
+
+    private async Task RefreshHostWindowSummaryCoreAsync(int webPort)
+    {
+        var limit = TrayTimeouts.Summary;
+        JsonDocument doc;
         try
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{webPort}/api/control/host-window/summary");
@@ -570,16 +735,42 @@ internal sealed class TrayAppContext : ApplicationContext
                 req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", token);
             }
 
-            using var res = await this._http.SendAsync(req).ConfigureAwait(true);
+            using var cts = new CancellationTokenSource(limit);
+            using var res = await this._http.SendAsync(req, cts.Token).ConfigureAwait(true);
             if (!res.IsSuccessStatusCode)
             {
+                this.ReportSummaryError(TrayState.DescribeRequestFailure((int)res.StatusCode, null, (int)limit.TotalSeconds, this.Settings.Language));
                 return;
             }
 
-            var text = await res.Content.ReadAsStringAsync().ConfigureAwait(true);
-            using var doc = JsonDocument.Parse(text);
+            var text = await res.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(true);
+            doc = JsonDocument.Parse(text);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or JsonException)
+        {
+            this.ReportSummaryError(TrayState.DescribeRequestFailure(0, ex, (int)limit.TotalSeconds, this.Settings.Language));
+            return;
+        }
+
+        using (doc)
+        try
+        {
             var root = doc.RootElement;
-            this._controlForm.ApplySummary(root);
+            try
+            {
+                this._controlForm.ApplySummary(root);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or FormatException or KeyNotFoundException or ArgumentException)
+            {
+                this.ReportSummaryError(TrayState.L("the status could not be shown: ", "không hiển thị được trạng thái: ", this.Settings.Language) + ex.Message);
+                return;
+            }
+
+            if (this._lastSummaryError is not null)
+            {
+                TrayLog.Write(this._rootDir, "Host window status readable again.");
+                this._lastSummaryError = null;
+            }
 
             if (this.Settings.AlertRealmStoppedOrRestarted && root.TryGetProperty("realmStatuses", out var realms) && realms.ValueKind == JsonValueKind.Array)
             {
@@ -614,8 +805,9 @@ internal sealed class TrayAppContext : ApplicationContext
                 this._controlForm.ApplyHubLinkStatus(linked, masked);
             }
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException)
         {
+            TrayLog.Write(this._rootDir, "Host window status alerts failed: " + ex.Message);
         }
     }
 
@@ -845,4 +1037,33 @@ internal sealed class TrayAppContext : ApplicationContext
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(nint hIcon);
+}
+
+/// <summary>Time limits for the tray's calls to HNMO on this computer.</summary>
+internal static class TrayTimeouts
+{
+    /// <summary>Gets the /health check limit (kept short: it runs every 1.5 s).</summary>
+    public static TimeSpan Health { get; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>Gets the host window summary limit (it asks every realm, H2).</summary>
+    public static TimeSpan Summary { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Gets the limit for other reads (logs, backups list, ports).</summary>
+    public static TimeSpan Read { get; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Gets the limit for ordinary actions (realm start/stop, toggles, messages).</summary>
+    public static TimeSpan Action { get; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Gets the limit for backups, restores and downloads.</summary>
+    public static TimeSpan LongAction { get; } = TimeSpan.FromMinutes(10);
+
+    /// <summary>Picks the limit for a POST path.</summary>
+    /// <param name="path">The control path.</param>
+    /// <returns>The limit.</returns>
+    public static TimeSpan ForPost(string path) =>
+        path.StartsWith("/api/control/backup", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/control/restore", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWith("/api/control/host-window/realm-enabled", StringComparison.OrdinalIgnoreCase)
+            ? LongAction
+            : Action;
 }

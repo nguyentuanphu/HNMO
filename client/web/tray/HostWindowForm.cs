@@ -16,13 +16,24 @@ internal sealed record HostBackupEntry(string FileName, long SizeBytes, string C
 
 internal sealed record HostRealmRow(string Season, string Name, string State, int OnlineCount, int? ElapsedSeconds);
 
+/// <summary>One realm's "Starts with HNMO" switch, as the bridge evaluated it with the admin panel's rules.</summary>
+internal sealed record HostRealmSwitchRow(string Season, bool Enabled, bool CanToggle, string? ReasonEn, string? ReasonVi);
+
 /// <summary>
-/// Mock-up V2 Host Window: forest-dark single-page Server Overview with top status pill,
-/// Invite friends, Operations modal, overflow menu, Web Relay warning banner, live 5/10/30m
-/// scheduled restart countdown banner with Cancel, DB-dump backup history, and Diagnostics/Logs dialogs.
+/// Host window, mock-up v3 (owner 21 Dec 2026): a top bar (status, server name, Admin panel, Web game, Start / Restart /
+/// Stop HNMO) and a left menu with six sections — Overview, Players, Seasons, Connection, Events, Settings. Nothing sits
+/// in a hidden "⋯" menu ("Không giấu gì hết"): every action is a visible button in its section, sections scroll
+/// vertically when the window is small, and layout comes from table/flow panels, not fixed coordinates.
 /// </summary>
 internal sealed class HostWindowForm : Form
 {
+    internal const int SectionOverview = 0;
+    internal const int SectionPlayers = 1;
+    internal const int SectionSeasons = 2;
+    internal const int SectionConnection = 3;
+    internal const int SectionEvents = 4;
+    internal const int SectionSettings = 5;
+
     private static readonly Color BgDark = Color.FromArgb(17, 22, 19);         // #111613
     private static readonly Color BgCard = Color.FromArgb(25, 31, 27);         // #191f1b
     private static readonly Color BgCardInner = Color.FromArgb(29, 37, 31);    // #1d251f
@@ -45,37 +56,48 @@ internal sealed class HostWindowForm : Form
     private readonly TrayAppContext _tray;
     private readonly System.Windows.Forms.Timer _clockTimer;
     private readonly List<string> _recentLog = [];
+    private readonly List<string> _serverEvents = [];
     private readonly List<HostBackupEntry> _backups = [];
     private readonly List<HostRealmRow> _realms = [];
+    private readonly List<HostRealmSwitchRow> _switches = [];
     private readonly List<(string Name, string Season, string Map)> _players = [];
+    private readonly Dictionary<string, List<Button>> _actionButtons = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CheckBox> _realmSwitchBoxes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _busyActions = new(StringComparer.Ordinal);
+    private readonly Dictionary<Control, (string En, string Vi)> _localized = [];
+    private readonly Dictionary<string, bool> _enabledRules = new(StringComparer.Ordinal);
+    private readonly List<(Panel Page, VStack Stack)> _stacks = [];
+    private bool _refitting;
 
-    // Header controls
-    private readonly Panel _headerPanel;
+    // Header
+    private readonly TableLayoutPanel _headerPanel;
     private readonly Label _statusBadgeLabel;
     private readonly Label _serverTitleLabel;
     private readonly Label _metaLabel;
+    private readonly Label _statusLineLabel;
     private readonly FlowLayoutPanel _headerActionsPanel;
-    private readonly Button _inviteBtn;
-    private readonly Button _operationsBtn;
-    private readonly Button _overflowBtn;
-    private readonly ContextMenuStrip _overflowMenu;
+    private readonly Label _actionStatusLabel;
     private readonly Label _developerCreditLabel;
 
     // Banners
-    private readonly Panel _bannersContainer;
+    private readonly FlowLayoutPanel _bannersContainer;
     private readonly Panel _relayBannerPanel;
     private readonly Label _relayBannerLabel;
-    private readonly Button _diagnoseBannerBtn;
     private readonly Panel _countdownBannerPanel;
     private readonly Label _countdownBannerLabel;
-    private readonly Button _cancelRestartBtn;
     private readonly Panel _actionErrorBannerPanel;
     private readonly Label _actionErrorBannerLabel;
     private readonly Button _dismissActionErrorBtn;
 
-    // Body + KPIs + Grids
+    // Navigation + sections
+    private readonly FlowLayoutPanel _navPanel;
+    private readonly Button[] _navButtons = new Button[6];
+    private readonly Panel[] _sections = new Panel[6];
     private readonly Panel _bodyScrollPanel;
-    private readonly TableLayoutPanel _kpiTable;
+    private int _selectedSection;
+
+    // Overview
+    private readonly EqualColumns _kpiTable;
     private readonly Label _kpiOnlineTitle;
     private readonly Label _kpiOnline;
     private readonly Label _kpiOnlineSub;
@@ -85,43 +107,57 @@ internal sealed class HostWindowForm : Form
     private readonly Label _kpiBackupTitle;
     private readonly Label _kpiBackup;
     private readonly Label _kpiBackupSub;
-
-    private readonly TableLayoutPanel _contentGrid;
-    private readonly Label _realmsCardTitle;
-    private readonly Label _realmsActiveLabel;
-    private readonly FlowLayoutPanel _realmsRowsPanel;
-
-    private readonly Label _backupsCardTitle;
-    private readonly Label _backupTotalLabel;
-    private readonly Button _backupNowInlineBtn;
-    private readonly Button _backupHistoryBtn;
-    private readonly FlowLayoutPanel _backupsRowsPanel;
-
-    private readonly Label _recentCardTitle;
+    private readonly VStack _realmsRowsPanel;
     private readonly Label _overviewEventsLabel;
 
-    private readonly Label _connectionsCardTitle;
-    private readonly Label _webConnNameLabel;
+    // Players
+    private readonly TextBox _playersSearchBox;
+    private readonly VStack _playersRowsPanel;
+    private readonly Label _playersCountLabel;
+
+    // Seasons
+    private readonly VStack _seasonRowsPanel;
+    private readonly ComboBox _restartMinutesCombo;
+    private readonly Label _maintenanceStateLabel;
+    private readonly Label _boostStateLabel;
+
+    // Connection
+    private readonly Label _lanAddressLabel;
+    private readonly Label _internetAddressLabel;
+    private readonly Label _tailscaleAddressLabel;
+    private readonly Label _testOutsideResultLabel;
     private readonly Label _webConnBadge;
-    private readonly Label _desktopConnNameLabel;
     private readonly Label _desktopConnBadge;
-    private readonly Button _systemDetailsBtn;
+    private readonly Label _healthDetailsLabel;
+    private readonly Label _portsOutputLabel;
 
-    private readonly Label _opsCardTitle;
-    private readonly Button _opsScheduleBtn;
-    private readonly Button _opsMaintenanceBtn;
-    private readonly Button _opsLogsBtn;
-    private readonly Button _opsPlayersBtn;
+    // Events
+    private readonly Label _eventsLabel;
 
+    // Settings
+    private readonly CheckBox _openGameCheck;
+    private readonly CheckBox _keepRunningCheck;
+    private readonly CheckBox _alertRealmCheck;
+    private readonly CheckBox _alertBackupCheck;
+    private readonly CheckBox _alertDiskCheck;
+    private readonly CheckBox _alertUpdateCheck;
+    private readonly Button _langEnBtn;
+    private readonly Button _langViBtn;
+    private readonly Label _backupTotalLabel;
+    private readonly VStack _backupsRowsPanel;
     private readonly Panel _hubCard;
-    private readonly Label _hubCardTitle;
     private readonly Label _hubLinkStatusLabel;
     private readonly Button _hubLinkBtn;
     private readonly Button _hubUnlinkBtn;
 
+    // Footer
+    private readonly TableLayoutPanel _creditFooterPanel;
+    private readonly Label _creditFooterLabel;
+
     // Cached summary state
     private TrayStatus _currentStatus = TrayStatus.Starting;
     private JsonElement? _lastSummary;
+    private string? _summaryError;
     private string _gameName = "HenryN Mu Online";
     private string _lastVersion = "—";
     private int? _lastUptime;
@@ -129,22 +165,19 @@ internal sealed class HostWindowForm : Form
     private string? _lastTimeZone;
     private bool? _desktopReady;
     private bool _webGameReady;
-    private string? _webGameState;
     private string? _webGameReason;
     private bool _databaseUp;
     private bool _maintenanceMode;
     private bool _weekendBoost;
     private double? _ramUsedMb;
     private double? _freeDiskGb;
+    private int? _totalOnline;
+    private string _lanUrl = "—";
+    private string? _internetUrl;
+    private string? _tailscaleUrl;
     private bool _countdownActive;
     private DateTimeOffset? _countdownTargetUtc;
-    private Panel _creditFooterPanel = null!;
-    private Label _creditFooterLabel = null!;
-
-    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
-
-    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
-
+    private DateTimeOffset? _stoppingSinceUtc;
     private bool _hasActionError;
     private bool _hubLinked;
     private string? _hubMaskedEmail;
@@ -152,11 +185,12 @@ internal sealed class HostWindowForm : Form
     public HostWindowForm(TrayAppContext tray)
     {
         this._tray = tray;
+        this.SuspendLayout();
         this.Text = "HNMO";
         this.AutoScaleDimensions = new SizeF(96F, 96F);
         this.AutoScaleMode = AutoScaleMode.Dpi;
-        this.MinimumSize = new Size(680, 420);
-        this.Size = new Size(1020, 720);
+        this.MinimumSize = new Size(800, 600);
+        this.Size = new Size(1080, 760);
         this.StartPosition = FormStartPosition.CenterScreen;
         this.BackColor = BgDark;
         this.ForeColor = TextLight;
@@ -166,112 +200,85 @@ internal sealed class HostWindowForm : Form
         {
             if (e.CloseReason == CloseReason.UserClosing)
             {
-                if (this._tray.Settings.KeepRunningOnClose)
+                e.Cancel = true;
+                if (this._tray.Settings.KeepRunningOnClose || this._tray.IsStoppedByHost)
                 {
-                    e.Cancel = true;
                     this.Hide();
                 }
                 else
                 {
-                    e.Cancel = true;
                     await this._tray.ConfirmStopAsync().ConfigureAwait(true);
                 }
             }
         };
 
-        // Header
-        this._headerPanel = new Panel
+        // ---------- Header (H1, H3, H5): rows sized from real text, buttons wrap instead of hiding ----------
+        this._headerPanel = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 104,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
             BackColor = BgDark,
-            Padding = new Padding(18, 12, 18, 10),
+            Padding = new Padding(18, 8, 18, 4),
         };
+        this._headerPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         this._headerPanel.Paint += (_, e) =>
         {
             using var pen = new Pen(BorderLine, 1f);
             e.Graphics.DrawLine(pen, 0, this._headerPanel.Height - 1, this._headerPanel.Width, this._headerPanel.Height - 1);
         };
 
-        var headerLeft = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
-        };
+        var titleRow = NewFlow();
         this._statusBadgeLabel = CreatePillLabel(AmberBadgeBg, AmberAccent);
-        this._statusBadgeLabel.Location = new Point(0, 2);
-
+        this._statusBadgeLabel.Margin = new Padding(0, 5, 12, 0);
         this._serverTitleLabel = new Label
         {
-            Location = new Point(0, 30),
             AutoSize = true,
-            Font = new Font("Segoe UI", 18.5f, FontStyle.Bold),
+            Font = new Font("Segoe UI", 15f, FontStyle.Bold),
             ForeColor = TextLight,
+            BackColor = Color.Transparent,
             Text = this.T("Server Operations", "Điều hành máy chủ"),
             UseMnemonic = false,
+            Margin = new Padding(0),
         };
+        titleRow.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel]);
+        AddRow(this._headerPanel, titleRow);
 
-        this._metaLabel = new Label
-        {
-            Location = new Point(0, 68),
-            Size = new Size(560, 20),
-            AutoSize = false,
-            AutoEllipsis = true,
-            Font = new Font("Segoe UI", 9f),
-            ForeColor = TextMuted,
-            Text = this.FormatMetaText(),
-            UseMnemonic = false,
-        };
-        headerLeft.SizeChanged += (_, _) =>
-        {
-            var maxHeaderLeftW = Math.Max(140, headerLeft.ClientSize.Width - 10);
-            this._serverTitleLabel.MaximumSize = new Size(maxHeaderLeftW, 0);
-            this._metaLabel.Width = maxHeaderLeftW;
-        };
-        headerLeft.Controls.AddRange([this._statusBadgeLabel, this._serverTitleLabel, this._metaLabel]);
+        this._metaLabel = NewText(this.FormatMetaText(), 9f, TextMuted);
+        AddRow(this._headerPanel, this._metaLabel);
 
-        this._headerActionsPanel = new FlowLayoutPanel
+        this._statusLineLabel = NewText(string.Empty, 9.5f, AmberAccent, bold: true);
+        this._statusLineLabel.Visible = false;
+        AddRow(this._headerPanel, this._statusLineLabel);
+
+        this._headerActionsPanel = NewFlow();
+        this._headerActionsPanel.Margin = new Padding(0, 6, 0, 0);
+        var adminBtn = this.ActionButton("admin-panel", "Admin panel", "Trang quản trị", ButtonKind.Primary);
+        adminBtn.Click += (_, _) => this.RunLocal("admin-panel", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
+        var gameBtn = this.ActionButton("web-game", "Web game", "Mở game web", ButtonKind.Normal);
+        gameBtn.Click += (_, _) => this.RunLocal("web-game", this.T("Opened the web game.", "Đã mở game web."), this._tray.OpenGame);
+        var startBtn = this.ActionButton("start-hnmo", "▷ Start HNMO", "▷ Bật HNMO", ButtonKind.Normal);
+        startBtn.Margin = new Padding(12, 0, 6, 6);
+        startBtn.Click += async (_, _) => await this.StartHnmoAsync().ConfigureAwait(true);
+        var restartBtn = this.ActionButton("restart-hnmo", "↻ Restart HNMO", "↻ Khởi động lại HNMO", ButtonKind.Normal);
+        restartBtn.Click += async (_, _) => await this.RestartHnmoAsync().ConfigureAwait(true);
+        var stopBtn = this.ActionButton("stop-hnmo", "■ Stop HNMO", "■ Tắt HNMO", ButtonKind.Danger);
+        stopBtn.Click += async (_, _) => await this.StopHnmoAsync().ConfigureAwait(true);
+        this._actionStatusLabel = new Label
         {
-            Dock = DockStyle.Right,
             AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.RightToLeft,
-            WrapContents = false,
-            Padding = new Padding(0, 22, 0, 0),
+            ForeColor = TextMuted,
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", 9f),
+            UseMnemonic = false,
+            Margin = new Padding(8, 8, 0, 0),
+            Text = string.Empty,
         };
+        this._headerActionsPanel.Controls.AddRange([adminBtn, gameBtn, startBtn, restartBtn, stopBtn, this._actionStatusLabel]);
+        AddRow(this._headerPanel, this._headerActionsPanel);
 
-        this._overflowMenu = new ContextMenuStrip
-        {
-            BackColor = BgCard,
-            ForeColor = TextLight,
-            Renderer = new DarkMenuRenderer(),
-        };
-
-        this._overflowBtn = CreateActionButton("⋯", BgButton, TextLight, BorderLine, 38, 36);
-        this._overflowBtn.Font = new Font("Segoe UI", 12f, FontStyle.Bold);
-        this._overflowBtn.Padding = new Padding(0);
-        this._overflowBtn.Margin = new Padding(8, 0, 0, 0);
-        this._overflowBtn.AccessibleName = this.T("More host actions", "Thao tác khác");
-        this._overflowBtn.Click += (_, _) =>
-        {
-            this.RebuildOverflowMenu();
-            this._overflowMenu.Show(this._overflowBtn, new Point(0, this._overflowBtn.Height + 4));
-        };
-
-        this._operationsBtn = CreateActionButton(this.T("Operations ›", "Vận hành ›"), GreenAccent, PrimaryBtnFore, GreenAccent, 122, 36);
-        this._operationsBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        this._operationsBtn.Margin = new Padding(8, 0, 0, 0);
-        this._operationsBtn.Click += (_, _) => this.ShowOperationsDialog();
-
-        this._inviteBtn = CreateActionButton(this.T("Invite friends", "Mời bạn bè"), BgButton, TextLight, BorderLine, 118, 36);
-        this._inviteBtn.Margin = new Padding(0);
-        this._inviteBtn.Click += (_, _) => this.ShowInviteFriendsDialog();
-
-        this._headerActionsPanel.Controls.AddRange([this._overflowBtn, this._operationsBtn, this._inviteBtn]);
-        this._headerPanel.Controls.Add(headerLeft);
-        this._headerPanel.Controls.Add(this._headerActionsPanel);
-
-        // Banners (Web relay warning + Restart countdown)
+        // ---------- Banners ----------
         this._bannersContainer = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -279,414 +286,373 @@ internal sealed class HostWindowForm : Form
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
-            Padding = new Padding(24, 10, 24, 0),
+            Padding = new Padding(18, 8, 18, 0),
             Visible = false,
         };
-
-        this._relayBannerPanel = CreateRoundedCard(960, 48, NoticeBg, NoticeBorder);
-        this._relayBannerPanel.Margin = new Padding(0, 0, 0, 8);
-        this._relayBannerPanel.Padding = new Padding(14, 8, 14, 8);
-        this._relayBannerPanel.Visible = false;
-        this._relayBannerLabel = new Label
-        {
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = NoticeText,
-            Font = new Font("Segoe UI", 9.5f),
-            AutoEllipsis = true,
-            UseMnemonic = false,
-        };
-        this._diagnoseBannerBtn = CreateActionButton(this.T("View diagnostics", "Xem chẩn đoán"), BgButton, TextLight, BorderLine, 128, 30);
-        this._diagnoseBannerBtn.Dock = DockStyle.Right;
-        this._diagnoseBannerBtn.Click += (_, _) => this.ShowSystemDetailsDialog();
-        this._relayBannerPanel.Controls.Add(this._relayBannerLabel);
-        this._relayBannerPanel.Controls.Add(this._diagnoseBannerBtn);
-
-        this._countdownBannerPanel = CreateRoundedCard(960, 48, NoticeBg, NoticeBorder);
-        this._countdownBannerPanel.Margin = new Padding(0, 0, 0, 8);
-        this._countdownBannerPanel.Padding = new Padding(14, 8, 14, 8);
-        this._countdownBannerPanel.Visible = false;
-        this._countdownBannerLabel = new Label
-        {
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = NoticeText,
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            AutoEllipsis = true,
-            UseMnemonic = false,
-        };
-        this._cancelRestartBtn = CreateActionButton(this.T("Cancel", "Hủy lịch"), BgButton, TextLight, BorderLine, 92, 30);
-        this._cancelRestartBtn.Dock = DockStyle.Right;
-        this._cancelRestartBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
-        this._countdownBannerPanel.Controls.Add(this._countdownBannerLabel);
-        this._countdownBannerPanel.Controls.Add(this._cancelRestartBtn);
-
-        this._actionErrorBannerPanel = CreateRoundedCard(960, 44, RedBadgeBg, NoticeBorder);
-        this._actionErrorBannerPanel.Margin = new Padding(0);
-        this._actionErrorBannerPanel.Padding = new Padding(14, 6, 14, 6);
-        this._actionErrorBannerPanel.Visible = false;
-        this._actionErrorBannerLabel = new Label
-        {
-            Dock = DockStyle.Fill,
-            TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = RedAccent,
-            Font = new Font("Segoe UI", 9.5f),
-            AutoEllipsis = true,
-            UseMnemonic = false,
-        };
-        this._dismissActionErrorBtn = CreateActionButton(this.T("Dismiss", "Đóng"), BgButton, TextLight, BorderLine, 84, 30);
-        this._dismissActionErrorBtn.Dock = DockStyle.Right;
+        (this._relayBannerPanel, this._relayBannerLabel, var diagnoseBtn) = this.CreateBanner(NoticeBg, NoticeText, "Open Connection", "Mở Kết nối");
+        diagnoseBtn.Click += (_, _) => this.SelectSection(SectionConnection);
+        (this._countdownBannerPanel, this._countdownBannerLabel, var cancelRestartBannerBtn) = this.CreateBanner(NoticeBg, NoticeText, "Cancel restart", "Hủy lịch");
+        this.RegisterAction("cancel-restart", cancelRestartBannerBtn);
+        cancelRestartBannerBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
+        (this._actionErrorBannerPanel, this._actionErrorBannerLabel, this._dismissActionErrorBtn) = this.CreateBanner(RedBadgeBg, RedAccent, "Dismiss", "Đóng");
         this._dismissActionErrorBtn.Click += (_, _) =>
         {
             this._hasActionError = false;
             this.UpdateHeaderBadgeAndBanners();
         };
-        this._actionErrorBannerPanel.Controls.Add(this._actionErrorBannerLabel);
-        this._actionErrorBannerPanel.Controls.Add(this._dismissActionErrorBtn);
-
-        this._bannersContainer.Controls.Add(this._relayBannerPanel);
-        this._bannersContainer.Controls.Add(this._countdownBannerPanel);
-        this._bannersContainer.Controls.Add(this._actionErrorBannerPanel);
+        this._bannersContainer.Controls.AddRange([this._relayBannerPanel, this._countdownBannerPanel, this._actionErrorBannerPanel]);
         this._bannersContainer.SizeChanged += (_, _) =>
         {
-            var scale = Math.Max(1f, this.DeviceDpi / 96f);
-            var bannerWidth = Math.Max(280, this._bannersContainer.ClientSize.Width - (int)Math.Round(48f * scale));
-            this._relayBannerPanel.Width = bannerWidth;
-            this._countdownBannerPanel.Width = bannerWidth;
-            this._actionErrorBannerPanel.Width = bannerWidth;
+            var w = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
+            foreach (Control banner in this._bannersContainer.Controls)
+            {
+                banner.Size = new Size(w, banner.GetPreferredSize(new Size(w, 0)).Height);
+            }
         };
 
-        // Scrollable Body
-        this._bodyScrollPanel = new Panel
+        // ---------- Body: left menu + section pages ----------
+        var body = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            AutoScroll = true,
-            Padding = new Padding(18, 14, 18, 20),
-        };
-
-        // 3 KPI Cards
-        this._kpiTable = new TableLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 120,
-            ColumnCount = 3,
+            ColumnCount = 2,
             RowCount = 1,
-            Margin = new Padding(0, 0, 0, 14),
+            BackColor = BgDark,
+            Margin = new Padding(0),
+            Padding = new Padding(0),
         };
-        this._kpiTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-        this._kpiTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33f));
-        this._kpiTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34f));
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160f));
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        body.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-        (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = BuildKpiCard(
-            this.T("Players online", "Người chơi online"),
-            "0",
-            this.T("Across running realms", "Tổng các realm đang chạy"));
-        kpi1.Margin = new Padding(0, 0, 8, 0);
-
-        (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = BuildKpiCard(
-            this.T("Realms running", "Realm đang chạy"),
-            "0/0",
-            this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ..."));
-        kpi2.Margin = new Padding(4, 0, 4, 0);
-
-        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = BuildKpiCard(
-            this.T("Last backup", "Sao lưu gần nhất"),
-            "—",
-            this.T("Host local time", "Giờ trên máy host"));
-        kpi3.Margin = new Padding(8, 0, 0, 0);
-
-        this._kpiTable.Controls.Add(kpi1, 0, 0);
-        this._kpiTable.Controls.Add(kpi2, 1, 0);
-        this._kpiTable.Controls.Add(kpi3, 2, 0);
-
-        // Main 2-column content grid
-        this._contentGrid = new TableLayoutPanel
+        this._navPanel = new FlowLayoutPanel
         {
-            Dock = DockStyle.Top,
+            Dock = DockStyle.Fill,
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoScroll = true,
+            Padding = new Padding(10, 10, 6, 10),
+            Margin = new Padding(0),
+            BackColor = BgDark,
+        };
+        var navTexts = new (string En, string Vi)[]
+        {
+            ("Overview", "Tổng quan"),
+            ("Players", "Người chơi"),
+            ("Seasons", "Season"),
+            ("Connection", "Kết nối"),
+            ("Events", "Sự kiện"),
+            ("Settings", "Cài đặt"),
+        };
+        for (var i = 0; i < navTexts.Length; i++)
+        {
+            var index = i;
+            var nav = CreateButton(string.Empty, BgDark, TextMuted, BgDark);
+            nav.AutoSize = false;
+            nav.Size = new Size(142, 32);
+            nav.TextAlign = ContentAlignment.MiddleLeft;
+            nav.Margin = new Padding(0, 0, 0, 2);
+            nav.FlatAppearance.BorderSize = 0;
+            nav.Click += (_, _) => this.SelectSection(index);
+            this.Loc(nav, navTexts[i].En, navTexts[i].Vi);
+            this._navButtons[i] = nav;
+            this._navPanel.Controls.Add(nav);
+        }
+
+        this._bodyScrollPanel = new Panel { Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = BgDark };
+        for (var i = 0; i < this._sections.Length; i++)
+        {
+            this._sections[i] = new ScrollPage
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(6, 14, 18, 18),
+                BackColor = BgDark,
+                Visible = i == 0,
+            };
+            this._bodyScrollPanel.Controls.Add(this._sections[i]);
+        }
+
+        body.Controls.Add(this._navPanel, 0, 0);
+        body.Controls.Add(this._bodyScrollPanel, 1, 0);
+
+        // ---------- Overview ----------
+        var overview = this.NewStack(this._sections[SectionOverview]);
+        this._kpiTable = new EqualColumns { BackColor = BgDark };
+        (var kpi1, this._kpiOnlineTitle, this._kpiOnline, this._kpiOnlineSub) = this.BuildKpiCard("Players online", "Người chơi online", "0", "Across running realms", "Tổng các realm đang chạy");
+        (var kpi2, this._kpiRealmsTitle, this._kpiRealms, this._kpiRealmsSub) = this.BuildKpiCard("Realms running", "Realm đang chạy", "0/0", "Waiting for host status...", "Đang chờ trạng thái máy chủ...");
+        (var kpi3, this._kpiBackupTitle, this._kpiBackup, this._kpiBackupSub) = this.BuildKpiCard("Last backup", "Sao lưu gần nhất", "—", "Host local time", "Giờ trên máy host");
+        this._kpiTable.Controls.AddRange([kpi1, kpi2, kpi3]);
+        AddRow(overview, this._kpiTable, bottomGap: 12);
+
+        var realmsCard = new CardPanel();
+        realmsCard.AddRow(this.CardTitle("Seasons", "Season"));
+        realmsCard.AddRow(this.Hint("Start, restart or stop each realm. Turn realms on/off for the next HNMO start in Seasons.", "Bật, khởi động lại hoặc dừng từng realm. Chọn realm chạy cùng HNMO trong mục Season."));
+        this._realmsRowsPanel = new VStack();
+        realmsCard.AddRow(this._realmsRowsPanel);
+        AddRow(overview, realmsCard);
+
+        var quickCard = new CardPanel();
+        quickCard.AddRow(this.CardTitle("Quick actions", "Thao tác nhanh"));
+        var quick = NewFlow();
+        var playersBtn = this.ActionButton("online-players", "☺ Online players (0)", "☺ Người chơi online (0)", ButtonKind.Normal);
+        playersBtn.Click += (_, _) => this.SelectSection(SectionPlayers);
+        var msgAllQuick = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Normal);
+        msgAllQuick.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
+        var backupQuick = this.ActionButton("backup-now", "↓ Back up now", "↓ Sao lưu ngay", ButtonKind.Primary);
+        backupQuick.Click += async (_, _) => await this.TriggerBackupNowAsync().ConfigureAwait(true);
+        var historyQuick = this.ActionButton("backup-history", "▤ Backup history & restore", "▤ Lịch sử sao lưu & khôi phục", ButtonKind.Normal);
+        historyQuick.Click += async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true);
+        var scheduleQuick = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Normal);
+        scheduleQuick.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
+        var maintQuick = this.ActionButton("maintenance", "◇ Maintenance mode: Off", "◇ Chế độ bảo trì: Tắt", ButtonKind.Normal);
+        maintQuick.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
+        var boostQuick = this.ActionButton("weekend-boost", "Weekend boost (2x EXP): Off", "Tăng EXP cuối tuần (x2): Tắt", ButtonKind.Normal);
+        boostQuick.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
+        var logsQuick = this.ActionButton("view-logs", "≡ View logs", "≡ Xem nhật ký", ButtonKind.Normal);
+        logsQuick.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
+        var folderQuick = this.ActionButton("open-save-folder", "Open save folder", "Mở thư mục lưu", ButtonKind.Normal);
+        folderQuick.Click += (_, _) => this.OpenSaveFolder();
+        var settingsQuick = this.ActionButton("settings-language", "Settings & Language (EN / VI)", "Cài đặt & Ngôn ngữ (EN / VI)", ButtonKind.Normal);
+        settingsQuick.Click += (_, _) => this.SelectSection(SectionSettings);
+        quick.Controls.AddRange([playersBtn, msgAllQuick, backupQuick, historyQuick, scheduleQuick, maintQuick, boostQuick, logsQuick, folderQuick, settingsQuick]);
+        quickCard.AddRow(quick);
+        AddRow(overview, quickCard);
+
+        var recentCard = new CardPanel();
+        recentCard.AddRow(this.CardTitle("Recent activity", "Hoạt động gần đây"));
+        this._overviewEventsLabel = NewText("—", 9f, TextMuted);
+        recentCard.AddRow(this._overviewEventsLabel);
+        AddRow(overview, recentCard);
+
+        // ---------- Players ----------
+        var players = this.NewStack(this._sections[SectionPlayers]);
+        var playersCard = new CardPanel();
+        playersCard.AddRow(this.CardTitle("Players online", "Người chơi online"));
+        this._playersCountLabel = NewText(string.Empty, 9f, TextMuted);
+        playersCard.AddRow(this._playersCountLabel);
+        var playersTools = NewFlow();
+        this._playersSearchBox = new TextBox
+        {
+            Width = 260,
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            BorderStyle = BorderStyle.FixedSingle,
+            Margin = new Padding(0, 4, 8, 6),
+        };
+        this._playersSearchBox.TextChanged += (_, _) => this.RenderPlayers();
+        var msgAllBtn = this.ActionButton("message-all", "Message all", "Nhắn tất cả", ButtonKind.Primary);
+        msgAllBtn.Click += async (_, _) => await this.MessageAllAsync().ConfigureAwait(true);
+        playersTools.Controls.AddRange([this._playersSearchBox, msgAllBtn]);
+        playersCard.AddRow(playersTools);
+        this._playersRowsPanel = new VStack();
+        playersCard.AddRow(this._playersRowsPanel);
+        playersCard.AddRow(this.Hint("Bans, items and accounts: in the admin panel.", "Cấm, vật phẩm và tài khoản: trong trang quản trị."));
+        AddRow(players, playersCard);
+
+        // ---------- Seasons ----------
+        var seasons = this.NewStack(this._sections[SectionSeasons]);
+        var seasonsCard = new CardPanel();
+        seasonsCard.AddRow(this.CardTitle("Seasons", "Season"));
+        seasonsCard.AddRow(this.Hint(
+            "\"Starts with HNMO\" uses the same rules as the admin panel (Season 6.3, Season 9 and Classic can run alone; Arena needs its base season). Turning a realm on or off also starts or stops it now.",
+            "\"Chạy cùng HNMO\" dùng cùng quy tắc với trang quản trị (Season 6.3, Season 9 và Classic chạy riêng được; Arena cần season nền). Bật/tắt realm cũng khởi động hoặc dừng realm ngay."));
+        this._seasonRowsPanel = new VStack();
+        seasonsCard.AddRow(this._seasonRowsPanel);
+        AddRow(seasons, seasonsCard);
+
+        var restartCard = new CardPanel();
+        restartCard.AddRow(this.CardTitle("Restart all with warning", "Khởi động lại tất cả có báo trước"));
+        restartCard.AddRow(this.Hint("Players see a countdown in the game before HNMO restarts.", "Người chơi thấy đếm ngược trong game trước khi HNMO khởi động lại."));
+        var restartRow = NewFlow();
+        this._restartMinutesCombo = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = BgCardInner,
+            ForeColor = TextLight,
+            Width = 130,
+            Margin = new Padding(0, 4, 8, 6),
+        };
+        var scheduleBtn = this.ActionButton("schedule-restart", "◷ Schedule restart", "◷ Hẹn khởi động lại", ButtonKind.Primary);
+        scheduleBtn.Click += async (_, _) => await this.ScheduleRestartAsync().ConfigureAwait(true);
+        var cancelRestartBtn = this.ActionButton("cancel-restart", "Cancel scheduled restart", "Hủy lịch khởi động lại", ButtonKind.Normal);
+        cancelRestartBtn.Click += async (_, _) => await this.CancelScheduledRestartAsync().ConfigureAwait(true);
+        restartRow.Controls.AddRange([this._restartMinutesCombo, scheduleBtn, cancelRestartBtn]);
+        restartCard.AddRow(restartRow);
+        AddRow(seasons, restartCard);
+
+        var modesCard = new CardPanel();
+        modesCard.AddRow(this.CardTitle("Maintenance and boost", "Bảo trì và tăng EXP"));
+        this._maintenanceStateLabel = NewText(string.Empty, 9f, TextMuted);
+        modesCard.AddRow(this._maintenanceStateLabel);
+        var maintRow = NewFlow();
+        var maintBtn = this.ActionButton("maintenance", "◇ Maintenance mode: Off", "◇ Chế độ bảo trì: Tắt", ButtonKind.Normal);
+        maintBtn.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
+        maintRow.Controls.Add(maintBtn);
+        modesCard.AddRow(maintRow);
+        this._boostStateLabel = NewText(string.Empty, 9f, TextMuted);
+        modesCard.AddRow(this._boostStateLabel);
+        var boostRow = NewFlow();
+        var boostBtn = this.ActionButton("weekend-boost", "Weekend boost (2x EXP): Off", "Tăng EXP cuối tuần (x2): Tắt", ButtonKind.Normal);
+        boostBtn.Click += async (_, _) => await this.ToggleWeekendBoostAsync().ConfigureAwait(true);
+        boostRow.Controls.Add(boostBtn);
+        modesCard.AddRow(boostRow);
+        AddRow(seasons, modesCard);
+
+        // ---------- Connection ----------
+        var connection = this.NewStack(this._sections[SectionConnection]);
+        var addrCard = new CardPanel();
+        addrCard.AddRow(this.CardTitle("Addresses for players", "Địa chỉ cho người chơi"));
+        (this._lanAddressLabel, var copyLan) = this.AddressRow(addrCard, "copy-lan");
+        copyLan.Click += (_, _) => this.CopyAddress(this._lanUrl);
+        (this._internetAddressLabel, var copyNet) = this.AddressRow(addrCard, "copy-internet");
+        copyNet.Click += (_, _) => this.CopyAddress(this._internetUrl);
+        (this._tailscaleAddressLabel, var copyTs) = this.AddressRow(addrCard, "copy-tailscale");
+        copyTs.Click += (_, _) => this.CopyAddress(this._tailscaleUrl);
+        var testRow = NewFlow();
+        var testBtn = this.ActionButton("test-outside", "Test from outside", "Kiểm tra từ bên ngoài", ButtonKind.Normal);
+        testBtn.Click += async (_, _) => await this.TestFromOutsideAsync().ConfigureAwait(true);
+        testRow.Controls.Add(testBtn);
+        addrCard.AddRow(testRow);
+        this._testOutsideResultLabel = NewText(string.Empty, 9f, AmberAccent);
+        addrCard.AddRow(this._testOutsideResultLabel);
+        AddRow(connection, addrCard);
+
+        var healthCard = new CardPanel();
+        healthCard.AddRow(this.CardTitle("Health", "Tình trạng"));
+        var pills = NewFlow();
+        var webName = NewInlineText("Web game", "Game web");
+        this._webConnBadge = CreatePillLabel(AmberBadgeBg, AmberAccent);
+        this._webConnBadge.Margin = new Padding(6, 4, 18, 4);
+        var deskName = NewInlineText("Desktop game", "Game desktop");
+        this._desktopConnBadge = CreatePillLabel(AmberBadgeBg, AmberAccent);
+        this._desktopConnBadge.Margin = new Padding(6, 4, 0, 4);
+        this.Loc(webName, "Web game", "Game web");
+        this.Loc(deskName, "Desktop game", "Game desktop");
+        pills.Controls.AddRange([webName, this._webConnBadge, deskName, this._desktopConnBadge]);
+        healthCard.AddRow(pills);
+        this._healthDetailsLabel = NewText("—", 9f, TextLight);
+        healthCard.AddRow(this._healthDetailsLabel);
+        var healthBtns = NewFlow();
+        var portsBtn = this.ActionButton("diagnose-ports", "Diagnose ports", "Kiểm tra cổng", ButtonKind.Normal);
+        portsBtn.Click += async (_, _) => await this.DiagnosePortsAsync().ConfigureAwait(true);
+        var logsConn = this.ActionButton("view-logs", "≡ View logs", "≡ Xem nhật ký", ButtonKind.Normal);
+        logsConn.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
+        healthBtns.Controls.AddRange([portsBtn, logsConn]);
+        healthCard.AddRow(healthBtns);
+        this._portsOutputLabel = NewText(string.Empty, 9f, TextMuted);
+        this._portsOutputLabel.Font = new Font("Consolas", 9f);
+        healthCard.AddRow(this._portsOutputLabel);
+        AddRow(connection, healthCard);
+
+        // ---------- Events ----------
+        var events = this.NewStack(this._sections[SectionEvents]);
+        var eventsCard = new CardPanel();
+        eventsCard.AddRow(this.CardTitle("Events and activity", "Sự kiện và hoạt động"));
+        this._eventsLabel = NewText("—", 9f, TextLight);
+        eventsCard.AddRow(this._eventsLabel);
+        var eventsBtns = NewFlow();
+        var timetableBtn = this.ActionButton("event-timetable", "Change the event timetable (admin panel)", "Đổi lịch sự kiện (trang quản trị)", ButtonKind.Normal);
+        timetableBtn.Click += (_, _) => this.RunLocal("event-timetable", this.T("Opened the admin panel.", "Đã mở trang quản trị."), this._tray.OpenAdminPanel);
+        eventsBtns.Controls.Add(timetableBtn);
+        eventsCard.AddRow(eventsBtns);
+        AddRow(events, eventsCard);
+
+        // ---------- Settings ----------
+        var settings = this.NewStack(this._sections[SectionSettings]);
+        var winCard = new CardPanel();
+        winCard.AddRow(this.CardTitle("Window and alerts", "Cửa sổ và thông báo"));
+        this._openGameCheck = this.SettingCheck(winCard, "Open the game when HNMO starts", "Mở game khi HNMO khởi động", this._tray.Settings.OpenGameOnStart, v => this._tray.Settings.OpenGameOnStart = v);
+        this._keepRunningCheck = this.SettingCheck(winCard, "Keep running when this window closes", "Tiếp tục chạy khi đóng cửa sổ này", this._tray.Settings.KeepRunningOnClose, v => this._tray.Settings.KeepRunningOnClose = v);
+        this._alertRealmCheck = this.SettingCheck(winCard, "Windows alert: realm stopped or restarted", "Thông báo Windows: realm dừng hoặc khởi động lại", this._tray.Settings.AlertRealmStoppedOrRestarted, v => this._tray.Settings.AlertRealmStoppedOrRestarted = v);
+        this._alertBackupCheck = this.SettingCheck(winCard, "Windows alert: backup failed", "Thông báo Windows: sao lưu thất bại", this._tray.Settings.AlertBackupFailed, v => this._tray.Settings.AlertBackupFailed = v);
+        this._alertDiskCheck = this.SettingCheck(winCard, "Windows alert: disk low", "Thông báo Windows: ổ đĩa sắp đầy", this._tray.Settings.AlertDiskLow, v => this._tray.Settings.AlertDiskLow = v);
+        this._alertUpdateCheck = this.SettingCheck(winCard, "Windows alert: update ready", "Thông báo Windows: có bản cập nhật", this._tray.Settings.AlertUpdateReady, v => this._tray.Settings.AlertUpdateReady = v);
+        AddRow(settings, winCard);
+
+        var langCard = new CardPanel();
+        langCard.AddRow(this.CardTitle("Language", "Ngôn ngữ"));
+        var langRow = NewFlow();
+        this._langEnBtn = CreateButton("English", BgButton, TextLight, BorderLine);
+        this._langEnBtn.Click += (_, _) => this.SetLanguage("en");
+        this._langViBtn = CreateButton("Tiếng Việt", BgButton, TextLight, BorderLine);
+        this._langViBtn.Click += (_, _) => this.SetLanguage("vi");
+        this.RegisterAction("settings-language", this._langEnBtn);
+        this.RegisterAction("settings-language", this._langViBtn);
+        langRow.Controls.AddRange([this._langEnBtn, this._langViBtn]);
+        langCard.AddRow(langRow);
+        AddRow(settings, langCard);
+
+        var backupCard = new CardPanel();
+        backupCard.AddRow(this.CardTitle("Backups and files", "Sao lưu và tệp"));
+        this._backupTotalLabel = NewText(this.T("No backups yet.", "Chưa có bản sao lưu."), 9f, TextMuted);
+        backupCard.AddRow(this._backupTotalLabel);
+        var backupBtns = NewFlow();
+        var backupNowBtn = this.ActionButton("backup-now", "↓ Back up now", "↓ Sao lưu ngay", ButtonKind.Primary);
+        backupNowBtn.Click += async (_, _) => await this.TriggerBackupNowAsync().ConfigureAwait(true);
+        var historyBtn = this.ActionButton("backup-history", "▤ Backup history & restore", "▤ Lịch sử sao lưu & khôi phục", ButtonKind.Normal);
+        historyBtn.Click += async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true);
+        var folderBtn = this.ActionButton("open-save-folder", "Open save folder", "Mở thư mục lưu", ButtonKind.Normal);
+        folderBtn.Click += (_, _) => this.OpenSaveFolder();
+        var logsBtn = this.ActionButton("view-logs", "≡ View logs", "≡ Xem nhật ký", ButtonKind.Normal);
+        logsBtn.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
+        backupBtns.Controls.AddRange([backupNowBtn, historyBtn, folderBtn, logsBtn]);
+        backupCard.AddRow(backupBtns);
+        this._backupsRowsPanel = new VStack();
+        backupCard.AddRow(this._backupsRowsPanel);
+        AddRow(settings, backupCard);
+
+        var hubCard = new CardPanel();
+        this._hubCard = hubCard;
+        var hubTitle = this.CardTitle("HNMO Hub (Google)", "HNMO Hub (Google)");
+        hubCard.AddRow(hubTitle);
+        this._hubLinkStatusLabel = NewText(this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết"), 9f, TextMuted);
+        hubCard.AddRow(this._hubLinkStatusLabel);
+        var hubRow = NewFlow();
+        this._hubLinkBtn = this.ActionButton("hub-link", "Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)", ButtonKind.Primary);
+        this._hubLinkBtn.Click += (_, _) => this.RunLocal("hub-link", this.T("Opened the admin sign-in page.", "Đã mở trang đăng nhập quản trị."), this._tray.OpenAdminLoginPage);
+        this._hubUnlinkBtn = this.ActionButton("hub-unlink", "Unlink HNMO Hub", "Hủy liên kết HNMO Hub", ButtonKind.Normal);
+        this._hubUnlinkBtn.Visible = false;
+        this._hubUnlinkBtn.Click += async (_, _) => await this.UnlinkHubAsync().ConfigureAwait(true);
+        hubRow.Controls.AddRange([this._hubLinkBtn, this._hubUnlinkBtn]);
+        hubCard.AddRow(hubRow);
+        AddRow(settings, hubCard);
+
+        // ---------- Footer (permanent developer credit + disclaimer) ----------
+        this._creditFooterPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
             ColumnCount = 2,
-            RowCount = 1,
-            Padding = new Padding(0, 12, 0, 0),
-        };
-        this._contentGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 63f));
-        this._contentGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 37f));
-
-        var leftCol = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Margin = new Padding(0, 0, 8, 0),
-        };
-
-        var rightCol = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Margin = new Padding(8, 0, 0, 0),
-        };
-
-        // Left: Realms card
-        var realmsCard = CreateRoundedCard(580, 258, BgCard, BorderLine);
-        realmsCard.Margin = new Padding(0, 0, 0, 14);
-        realmsCard.Padding = new Padding(16);
-        var realmsHead = new Panel { Dock = DockStyle.Top, Height = 28 };
-        this._realmsCardTitle = new Label { Dock = DockStyle.Left, AutoSize = true, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Realms", "Realm"), UseMnemonic = false };
-        this._realmsActiveLabel = new Label { Dock = DockStyle.Right, AutoSize = true, Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted, TextAlign = ContentAlignment.MiddleRight, Text = this.T("0 active", "0 đang hoạt động"), UseMnemonic = false };
-        realmsHead.Controls.AddRange([this._realmsActiveLabel, this._realmsCardTitle]);
-        this._realmsRowsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 8, 0, 0), AutoScroll = true };
-        realmsCard.Controls.Add(this._realmsRowsPanel);
-        realmsCard.Controls.Add(realmsHead);
-
-        // Left: Backups card (displays HasDatabaseDump badges and Restore target confirmation)
-        var backupsCard = CreateRoundedCard(580, 266, BgCard, BorderLine);
-        backupsCard.Margin = new Padding(0, 0, 0, 14);
-        backupsCard.Padding = new Padding(16);
-        var backupsHead = new Panel { Dock = DockStyle.Top, Height = 34 };
-        this._backupsCardTitle = new Label { Dock = DockStyle.Left, AutoSize = true, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Backups", "Lịch sử sao lưu"), UseMnemonic = false };
-        var backupHeaderBtns = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, WrapContents = false };
-        this._backupHistoryBtn = CreateActionButton(this.T("All backups ›", "Tất cả ›"), BgButton, TextLight, BorderLine, 96, 30);
-        this._backupHistoryBtn.Click += async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true);
-        this._backupNowInlineBtn = CreateActionButton(this.T("Back up now", "Sao lưu ngay"), GreenAccent, PrimaryBtnFore, GreenAccent, 108, 30);
-        this._backupNowInlineBtn.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-        this._backupNowInlineBtn.Margin = new Padding(0, 0, 6, 0);
-        this._backupNowInlineBtn.Click += async (_, _) => await this.TriggerBackupNowAsync().ConfigureAwait(true);
-        backupHeaderBtns.Controls.AddRange([this._backupHistoryBtn, this._backupNowInlineBtn]);
-        this._backupTotalLabel = new Label { Dock = DockStyle.Top, Height = 20, Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted, Text = this.T("No backups yet.", "Chưa có bản sao lưu."), UseMnemonic = false };
-        backupsHead.Controls.AddRange([backupHeaderBtns, this._backupsCardTitle]);
-        this._backupsRowsPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 6, 0, 0), AutoScroll = true };
-        backupsCard.Controls.Add(this._backupsRowsPanel);
-        backupsCard.Controls.Add(this._backupTotalLabel);
-        backupsCard.Controls.Add(backupsHead);
-
-        // Left: Recent Activity card
-        var recentCard = CreateRoundedCard(580, 146, BgCard, BorderLine);
-        recentCard.Margin = new Padding(0);
-        recentCard.Padding = new Padding(16);
-        this._recentCardTitle = new Label { Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Recent activity", "Hoạt động gần đây"), UseMnemonic = false };
-        this._overviewEventsLabel = new Label
-        {
-            Dock = DockStyle.Fill,
-            ForeColor = TextMuted,
-            Font = new Font("Segoe UI", 9f),
-            Text = "—",
-            UseMnemonic = false,
-        };
-        recentCard.Controls.Add(this._overviewEventsLabel);
-        recentCard.Controls.Add(this._recentCardTitle);
-
-        leftCol.Controls.AddRange([realmsCard, backupsCard, recentCard]);
-
-        // Right: Player connections card
-        var connectionsCard = CreateRoundedCard(340, 198, BgCard, BorderLine);
-        connectionsCard.Margin = new Padding(0, 0, 0, 14);
-        connectionsCard.Padding = new Padding(16);
-        this._connectionsCardTitle = new Label { Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Player connections", "Kết nối người chơi"), UseMnemonic = false };
-        var connRows = new Panel { Dock = DockStyle.Top, Height = 82 };
-        var webRow = new Panel { Dock = DockStyle.Top, Height = 38 };
-        this._webConnNameLabel = new Label { Dock = DockStyle.Left, AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Text = "Web game S6", ForeColor = TextLight, UseMnemonic = false };
-        this._webConnBadge = CreatePillLabel(AmberBadgeBg, AmberAccent);
-        this._webConnBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        this._webConnBadge.Location = new Point(webRow.Width - this._webConnBadge.Width, 7);
-        webRow.SizeChanged += (_, _) => this._webConnBadge.Left = Math.Max(110, webRow.ClientSize.Width - this._webConnBadge.Width);
-        webRow.Controls.AddRange([this._webConnNameLabel, this._webConnBadge]);
-
-        var deskRow = new Panel { Dock = DockStyle.Top, Height = 38 };
-        this._desktopConnNameLabel = new Label { Dock = DockStyle.Left, AutoSize = true, TextAlign = ContentAlignment.MiddleLeft, Text = "Desktop S6", ForeColor = TextLight, UseMnemonic = false };
-        this._desktopConnBadge = CreatePillLabel(AmberBadgeBg, AmberAccent);
-        this._desktopConnBadge.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-        this._desktopConnBadge.Location = new Point(deskRow.Width - this._desktopConnBadge.Width, 7);
-        deskRow.SizeChanged += (_, _) => this._desktopConnBadge.Left = Math.Max(110, deskRow.ClientSize.Width - this._desktopConnBadge.Width);
-        deskRow.Controls.AddRange([this._desktopConnNameLabel, this._desktopConnBadge]);
-        connRows.Controls.AddRange([deskRow, webRow]);
-
-        this._systemDetailsBtn = CreateActionButton(this.T("System details ›", "Chi tiết hệ thống ›"), BgButton, TextLight, BorderLine, 148, 34);
-        this._systemDetailsBtn.Dock = DockStyle.Bottom;
-        this._systemDetailsBtn.Click += (_, _) => this.ShowSystemDetailsDialog();
-        connectionsCard.Controls.AddRange([this._systemDetailsBtn, connRows, this._connectionsCardTitle]);
-
-        // Right: Quick Operations card
-        var opsCard = CreateRoundedCard(340, 232, BgCard, BorderLine);
-        opsCard.Margin = new Padding(0, 0, 0, 14);
-        opsCard.Padding = new Padding(16);
-        this._opsCardTitle = new Label { Dock = DockStyle.Top, Height = 28, Font = new Font("Segoe UI", 12f, FontStyle.Bold), ForeColor = TextLight, Text = this.T("Operations", "Vận hành"), UseMnemonic = false };
-        var opsStack = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 4, 0, 0) };
-        this._opsScheduleBtn = CreateActionButton(this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)"), BgCardInner, TextLight, BorderLine, 180, 38);
-        this._opsScheduleBtn.AutoSize = false;
-        this._opsScheduleBtn.MinimumSize = new Size(0, 38);
-        this._opsScheduleBtn.AutoEllipsis = true;
-        this._opsScheduleBtn.TextAlign = ContentAlignment.MiddleLeft;
-        this._opsScheduleBtn.Margin = new Padding(0, 0, 0, 6);
-        this._opsScheduleBtn.Click += (_, _) => this.ShowScheduleRestartDialog();
-
-        this._opsMaintenanceBtn = CreateActionButton(this.T("◇  Maintenance mode: Off", "◇  Chế độ bảo trì: Tắt"), BgCardInner, TextLight, BorderLine, 180, 38);
-        this._opsMaintenanceBtn.AutoSize = false;
-        this._opsMaintenanceBtn.MinimumSize = new Size(0, 38);
-        this._opsMaintenanceBtn.AutoEllipsis = true;
-        this._opsMaintenanceBtn.TextAlign = ContentAlignment.MiddleLeft;
-        this._opsMaintenanceBtn.Margin = new Padding(0, 0, 0, 6);
-        this._opsMaintenanceBtn.Click += async (_, _) => await this.ToggleMaintenanceWithConfirmAsync().ConfigureAwait(true);
-
-        this._opsPlayersBtn = CreateActionButton(this.T("☺  Online players (0)", "☺  Người chơi online (0)"), BgCardInner, TextLight, BorderLine, 180, 38);
-        this._opsPlayersBtn.AutoSize = false;
-        this._opsPlayersBtn.MinimumSize = new Size(0, 38);
-        this._opsPlayersBtn.AutoEllipsis = true;
-        this._opsPlayersBtn.TextAlign = ContentAlignment.MiddleLeft;
-        this._opsPlayersBtn.Margin = new Padding(0, 0, 0, 6);
-        this._opsPlayersBtn.Click += (_, _) => this.ShowPlayersDialog();
-
-        this._opsLogsBtn = CreateActionButton(this.T("▤  View server logs", "▤  Xem nhật ký máy chủ"), BgCardInner, TextLight, BorderLine, 180, 38);
-        this._opsLogsBtn.AutoSize = false;
-        this._opsLogsBtn.MinimumSize = new Size(0, 38);
-        this._opsLogsBtn.AutoEllipsis = true;
-        this._opsLogsBtn.TextAlign = ContentAlignment.MiddleLeft;
-        this._opsLogsBtn.Margin = new Padding(0);
-        this._opsLogsBtn.Click += async (_, _) => await this.ShowLogsDialogAsync().ConfigureAwait(true);
-
-        opsStack.Controls.AddRange([this._opsScheduleBtn, this._opsMaintenanceBtn, this._opsPlayersBtn, this._opsLogsBtn]);
-        opsCard.Controls.AddRange([opsStack, this._opsCardTitle]);
-
-        void ResizeOpsButtons()
-        {
-            var w = Math.Max(140, opsStack.ClientSize.Width - 2);
-            this._opsScheduleBtn.Width = w;
-            this._opsMaintenanceBtn.Width = w;
-            this._opsPlayersBtn.Width = w;
-            this._opsLogsBtn.Width = w;
-        }
-
-        opsStack.SizeChanged += (_, _) => ResizeOpsButtons();
-
-        // Right: HNMO Hub (Google) link card
-        this._hubCard = CreateRoundedCard(340, 134, BgCard, BorderLine);
-        this._hubCard.Margin = new Padding(0);
-        this._hubCard.Padding = new Padding(16);
-        this._hubCardTitle = new Label
-        {
-            Dock = DockStyle.Top,
-            Height = 26,
-            Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
-            ForeColor = TextLight,
-            Text = "HNMO Hub (Google)",
-            UseMnemonic = false,
-        };
-        this._hubLinkStatusLabel = new Label
-        {
-            Dock = DockStyle.Top,
-            Height = 36,
-            Font = new Font("Segoe UI", 9f),
-            ForeColor = TextMuted,
-            Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết"),
-            AutoEllipsis = true,
-            UseMnemonic = false,
-        };
-        var hubBtnRow = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 36,
-            FlowDirection = FlowDirection.LeftToRight,
-            WrapContents = false,
-        };
-        this._hubLinkBtn = CreateActionButton(
-            this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)"),
-            GreenAccent,
-            PrimaryBtnFore,
-            GreenAccent,
-            180,
-            34);
-        this._hubLinkBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-        this._hubLinkBtn.Click += (_, _) => this._tray.OpenAdminLoginPage();
-
-        this._hubUnlinkBtn = CreateActionButton(
-            this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub"),
-            BgButton,
-            TextLight,
-            BorderLine,
-            140,
-            34);
-        this._hubUnlinkBtn.Visible = false;
-        this._hubUnlinkBtn.Click += async (_, _) => await this.UnlinkHubAsync().ConfigureAwait(true);
-
-        hubBtnRow.Controls.AddRange([this._hubLinkBtn, this._hubUnlinkBtn]);
-        this._hubCard.Controls.AddRange([hubBtnRow, this._hubLinkStatusLabel, this._hubCardTitle]);
-
-        rightCol.Controls.AddRange([connectionsCard, opsCard, this._hubCard]);
-
-        this._contentGrid.Controls.Add(leftCol, 0, 0);
-        this._contentGrid.Controls.Add(rightCol, 1, 0);
-
-        this._contentGrid.SizeChanged += (_, _) =>
-        {
-            var scale = Math.Max(1f, this.DeviceDpi / 96f);
-            var pad = (int)Math.Round(16f * scale);
-            var gap = (int)Math.Round(16f * scale);
-            var avail = Math.Max(460, this._contentGrid.ClientSize.Width - pad);
-            var leftWidth = Math.Max(260, (int)(avail * 0.60));
-            var rightWidth = avail - leftWidth - gap;
-            var minRight = (int)Math.Round(220f * scale);
-            if (rightWidth < minRight)
-            {
-                rightWidth = Math.Min(minRight, avail / 2);
-                leftWidth = Math.Max(220, avail - rightWidth - gap);
-            }
-
-            realmsCard.Width = leftWidth;
-            backupsCard.Width = leftWidth;
-            recentCard.Width = leftWidth;
-            connectionsCard.Width = rightWidth;
-            opsCard.Width = rightWidth;
-            this._hubCard.Width = rightWidth;
-            ResizeOpsButtons();
-            this.RenderRealmsRows();
-            this.RenderBackupRows();
-        };
-
-        this._creditFooterPanel = new Panel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 30,
             BackColor = BgDark,
-            Padding = new Padding(12, 0, 12, 0),
-            Visible = true,
+            Padding = new Padding(12, 4, 12, 4),
         };
+        this._creditFooterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        this._creditFooterPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         this._developerCreditLabel = new Label
         {
-            Dock = DockStyle.Left,
             AutoSize = true,
-            Padding = new Padding(0, 0, 16, 0),
             ForeColor = TextMuted,
+            BackColor = Color.Transparent,
             Font = new Font("Segoe UI", 8.25f),
-            TextAlign = ContentAlignment.MiddleLeft,
             Text = TrayState.DeveloperCreditText(this._tray.Settings.Language),
             UseMnemonic = false,
-            Visible = true,
+            Padding = new Padding(0, 0, 16, 0),
+            Margin = new Padding(0),
         };
         this._creditFooterLabel = new Label
         {
-            Dock = DockStyle.Fill,
+            AutoSize = true,
             ForeColor = TextMuted,
+            BackColor = Color.Transparent,
             Font = new Font("Segoe UI", 8.25f),
-            TextAlign = ContentAlignment.MiddleLeft,
             UseMnemonic = false,
-            Visible = true,
-            Text = TrayState.L(
-                " · HNMO Developments only develops the software; this server is run by its host.",
-                " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
-                this._tray.Settings.Language),
+            Margin = new Padding(0),
+            Text = this.DisclaimerText(),
         };
-        this._creditFooterPanel.Controls.Add(this._creditFooterLabel);
-        this._creditFooterPanel.Controls.Add(this._developerCreditLabel);
+        this._creditFooterPanel.Controls.Add(this._developerCreditLabel, 0, 0);
+        this._creditFooterPanel.Controls.Add(this._creditFooterLabel, 1, 0);
 
-        this._bodyScrollPanel.Controls.Add(this._contentGrid);
-        this._bodyScrollPanel.Controls.Add(this._kpiTable);
-
-        this.Controls.Add(this._bodyScrollPanel);
+        this.Controls.Add(body);
         this.Controls.Add(this._creditFooterPanel);
         this.Controls.Add(this._bannersContainer);
         this.Controls.Add(this._headerPanel);
@@ -695,10 +661,24 @@ internal sealed class HostWindowForm : Form
         this._clockTimer.Tick += (_, _) => this.OnClockTick();
         this._clockTimer.Start();
 
-        this.RenderRealmsRows();
-        this.RenderBackupRows();
+        this.FillRestartMinutes();
+        this.SelectSection(SectionOverview);
+        this.RenderAllLists();
+        this.ApplyLanguageButtons();
         this.UpdateHeaderBadgeAndBanners();
+        this.ResumeLayout(true);
     }
+
+    private enum ButtonKind
+    {
+        Normal,
+        Primary,
+        Danger,
+    }
+
+    public bool IsCreditFooterVisible => this._creditFooterPanel.Visible && this._developerCreditLabel.Visible && this._creditFooterLabel.Visible && this._creditFooterPanel.Height > 0;
+
+    public string CreditFooterText => $"{this._developerCreditLabel.Text}{this._creditFooterLabel.Text}";
 
     internal string CurrentLanguage => this._tray.Settings.Language;
 
@@ -712,7 +692,23 @@ internal sealed class HostWindowForm : Form
 
     internal IReadOnlyList<HostRealmRow> RealmItems => this._realms;
 
+    internal IReadOnlyList<HostRealmSwitchRow> RealmSwitchItems => this._switches;
+
     internal IReadOnlyList<string> RecentLogEntries => this._recentLog;
+
+    internal int SelectedSection => this._selectedSection;
+
+    /// <summary>Gets every visible action button by action key (tests: nothing may hide in a menu).</summary>
+    internal IReadOnlyDictionary<string, List<Button>> ActionButtons => this._actionButtons;
+
+    /// <summary>Gets the per-realm "Starts with HNMO" switches by realm key.</summary>
+    internal IReadOnlyDictionary<string, CheckBox> RealmSwitchBoxes => this._realmSwitchBoxes;
+
+    /// <summary>Gets the header status line (summary errors, stopped state).</summary>
+    internal string StatusLineText => this._statusLineLabel.Visible ? this._statusLineLabel.Text : string.Empty;
+
+    /// <summary>Gets the header action result / progress text.</summary>
+    internal string ActionStatusText => this._actionStatusLabel.Text;
 
     internal void SurfaceActionError(string message)
     {
@@ -741,13 +737,23 @@ internal sealed class HostWindowForm : Form
         this.ApplyLocalization();
     }
 
-    /// <summary>Focuses the requested host dashboard section (including settings / HNMO Hub controls).</summary>
+    /// <summary>Shows one of the six sections (0 Overview … 5 Settings).</summary>
+    /// <param name="index">Section index.</param>
     internal void SelectSection(int index)
     {
-        if (index == 5 && this._hubCard.IsHandleCreated)
+        index = Math.Clamp(index, 0, this._sections.Length - 1);
+        this._selectedSection = index;
+        for (var i = 0; i < this._sections.Length; i++)
         {
-            this._bodyScrollPanel.ScrollControlIntoView(this._hubCard);
+            var selected = i == index;
+            this._sections[i].Visible = selected;
+            this._navButtons[i].BackColor = selected ? GreenBadgeBg : BgDark;
+            this._navButtons[i].ForeColor = selected ? GreenAccent : TextMuted;
+            this._navButtons[i].Font = new Font("Segoe UI", 10f, selected ? FontStyle.Bold : FontStyle.Regular);
+            this._navButtons[i].AccessibleDescription = selected ? "selected" : null;
         }
+
+        this.RefitSections();
     }
 
     /// <summary>Clamps MinimumSize and Size so the host window stays cleanly within the screen working area.</summary>
@@ -759,8 +765,8 @@ internal sealed class HostWindowForm : Form
         }
 
         var scale = Math.Max(1f, this.DeviceDpi / 96f);
-        var baseMinW = (int)Math.Round(680f * scale);
-        var baseMinH = (int)Math.Round(420f * scale);
+        var baseMinW = (int)Math.Round(800f * scale);
+        var baseMinH = (int)Math.Round(600f * scale);
         this.MinimumSize = new Size(Math.Min(baseMinW, workingArea.Width), Math.Min(baseMinH, workingArea.Height));
 
         var targetW = Math.Min(this.Width, workingArea.Width);
@@ -785,6 +791,7 @@ internal sealed class HostWindowForm : Form
     {
         base.OnLoad(e);
         this.ApplyResponsiveBounds(Screen.FromControl(this).WorkingArea, clampPosition: this.StartPosition != FormStartPosition.Manual);
+        this.RefitSections();
     }
 
     protected override void OnDpiChangedAfterParent(EventArgs e)
@@ -808,48 +815,89 @@ internal sealed class HostWindowForm : Form
 
         this._hubLinked = isLinked;
         this._hubMaskedEmail = maskedEmail;
-
         if (isLinked)
         {
             var identity = string.IsNullOrWhiteSpace(maskedEmail) ? this.T("Linked", "Đã liên kết") : maskedEmail;
             this._hubLinkStatusLabel.Text = this.T($"HNMO Hub (Google): Linked ({identity})", $"HNMO Hub (Google): Đã liên kết ({identity})");
-            this._hubLinkBtn.Visible = false;
-            this._hubUnlinkBtn.Visible = true;
         }
         else
         {
             this._hubLinkStatusLabel.Text = this.T("HNMO Hub (Google): Not linked", "HNMO Hub (Google): Chưa liên kết");
-            this._hubLinkBtn.Visible = true;
-            this._hubUnlinkBtn.Visible = false;
         }
+
+        this._hubLinkBtn.Visible = !isLinked;
+        this._hubUnlinkBtn.Visible = isLinked;
     }
 
     public void UpdateStatus(TrayStatus status)
     {
         if (this._currentStatus != status || this._recentLog.Count == 0)
         {
+            if (status == TrayStatus.Stopping && this._currentStatus != TrayStatus.Stopping)
+            {
+                this._stoppingSinceUtc = DateTimeOffset.UtcNow;
+            }
+
             this._currentStatus = status;
             this.PushRecent(TrayState.StatusText(status, this._tray.Settings.Language));
         }
 
+        if (status != TrayStatus.Stopping)
+        {
+            this._stoppingSinceUtc = null;
+        }
+
+        if (status is TrayStatus.Stopping)
+        {
+            this.ShowActionStatus(TrayState.StoppingProgressText(0, this.CurrentLanguage), AmberAccent);
+        }
+        else if (this._actionStatusLabel.ForeColor == AmberAccent)
+        {
+            this.ShowActionStatus(string.Empty, TextMuted);
+        }
+
+        this.UpdateStatusLine();
         this.UpdateHeaderBadgeAndBanners();
+        this.UpdateButtonStates();
+    }
+
+    /// <summary>Shows why the status could not be read (H2): visible, with the reason, instead of an endless "Waiting…".</summary>
+    /// <param name="reason">Why the summary read failed.</param>
+    public void ApplySummaryError(string reason)
+    {
+        if (this.IsDisposed)
+        {
+            return;
+        }
+
+        if (this.InvokeRequired)
+        {
+            this.BeginInvoke(() => this.ApplySummaryError(reason));
+            return;
+        }
+
+        this._summaryError = reason;
+        if (this._lastSummary is null)
+        {
+            this._kpiRealmsSub.Text = TrayState.SummaryErrorText(reason, this.CurrentLanguage);
+            this.RenderRealmRows();
+        }
+
+        this.UpdateStatusLine();
     }
 
     public void ApplySummary(JsonElement summary)
     {
         this._lastSummary = summary.Clone();
-        this._gameName = summary.TryGetProperty("gameName", out var gn) && !string.IsNullOrWhiteSpace(gn.GetString())
+        this._summaryError = null;
+        this._gameName = summary.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gn.GetString())
             ? gn.GetString()!.Trim()
             : "HenryN Mu Online";
-        this._lastVersion = summary.TryGetProperty("version", out var v) ? v.GetString() ?? "—" : "—";
+        this._lastVersion = summary.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "—" : "—";
         this._serverTitleLabel.Text = this._gameName;
         this.Text = this._gameName;
-        this._creditFooterPanel.Visible = true;
-        this._developerCreditLabel.Visible = true;
-        this._creditFooterLabel.Visible = true;
 
         var totalOnline = 0;
-        var hasOnline = false;
         int? uptime = null;
         string? serverTime = null;
         string? timeZone = null;
@@ -862,38 +910,30 @@ internal sealed class HostWindowForm : Form
         {
             foreach (var s in snaps.EnumerateArray())
             {
-                var snapRealm = s.TryGetProperty("realm", out var rEl) ? rEl.GetString() ?? "s6" : "s6";
-                if (s.TryGetProperty("onlineCount", out var oc) && oc.TryGetInt32(out var cnt))
+                var snapRealm = s.TryGetProperty("realm", out var rEl) && rEl.ValueKind == JsonValueKind.String ? rEl.GetString() ?? "s6" : "s6";
+                if (s.TryGetProperty("onlineCount", out var oc) && oc.ValueKind == JsonValueKind.Number && oc.TryGetInt32(out var cnt))
                 {
                     totalOnline += cnt;
-                    hasOnline = true;
                     snapshotOnlineByRealm[snapRealm] = cnt;
                 }
 
-                if (uptime is null && s.TryGetProperty("uptimeSeconds", out var up) && up.TryGetInt32(out var upSec))
+                if (uptime is null && s.TryGetProperty("uptimeSeconds", out var up) && up.ValueKind == JsonValueKind.Number && up.TryGetInt32(out var upSec))
                 {
                     uptime = upSec;
                 }
 
-                serverTime ??= s.TryGetProperty("serverTime", out var st) ? st.GetString() : null;
-                timeZone ??= s.TryGetProperty("timeZone", out var tz) ? tz.GetString() : null;
-                if (s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True)
-                {
-                    maint = true;
-                }
-
-                if (s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True)
-                {
-                    boost = true;
-                }
+                serverTime ??= s.TryGetProperty("serverTime", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+                timeZone ??= s.TryGetProperty("timeZone", out var tz) && tz.ValueKind == JsonValueKind.String ? tz.GetString() : null;
+                maint |= s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True;
+                boost |= s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True;
 
                 if (s.TryGetProperty("players", out var pls) && pls.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var p in pls.EnumerateArray())
                     {
-                        var pName = p.TryGetProperty("name", out var pn) ? pn.GetString() ?? "—" : "—";
-                        var pSeason = p.TryGetProperty("season", out var ps) ? ps.GetString() ?? "s6" : "s6";
-                        var pMap = p.TryGetProperty("map", out var pm) ? pm.GetString() ?? "—" : "—";
+                        var pName = p.TryGetProperty("name", out var pn) && pn.ValueKind == JsonValueKind.String ? pn.GetString() ?? "—" : "—";
+                        var pSeason = p.TryGetProperty("season", out var ps) && ps.ValueKind == JsonValueKind.String ? ps.GetString() ?? snapRealm : snapRealm;
+                        var pMap = p.TryGetProperty("map", out var pm) && pm.ValueKind == JsonValueKind.String ? pm.GetString() ?? "—" : "—";
                         this._players.Add((pName, pSeason, pMap));
                     }
                 }
@@ -907,18 +947,25 @@ internal sealed class HostWindowForm : Form
         this._weekendBoost = boost;
         this._databaseUp = summary.TryGetProperty("database", out var dbEl) && dbEl.ValueKind == JsonValueKind.True;
         this._webGameReady = summary.TryGetProperty("webGame", out var wEl) && wEl.ValueKind == JsonValueKind.True;
-        this._webGameState = summary.TryGetProperty("webGameState", out var wgsEl) ? wgsEl.GetString() : null;
-        this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) ? wgrEl.GetString() : null;
+        this._webGameReason = summary.TryGetProperty("webGameReason", out var wgrEl) && wgrEl.ValueKind == JsonValueKind.String ? wgrEl.GetString() : null;
         this._desktopReady = summary.TryGetProperty("desktopReady", out var drEl) && (drEl.ValueKind == JsonValueKind.True || drEl.ValueKind == JsonValueKind.False)
             ? drEl.GetBoolean()
-            : (bool?)null;
+            : null;
         this._ramUsedMb = summary.TryGetProperty("ramUsedMb", out var rEl2) && rEl2.ValueKind == JsonValueKind.Number ? rEl2.GetDouble() : null;
-        this._freeDiskGb = summary.TryGetProperty("disk", out var dEl) && dEl.TryGetProperty("freeDriveBytes", out var fEl)
-            ? dEl.GetInt64() / (1024.0 * 1024.0 * 1024.0)
+
+        // disk is an object ({ freeDriveBytes, ... }): reading the object itself as a number threw before and silently
+        // dropped the rest of the summary (part of H2).
+        this._freeDiskGb = summary.TryGetProperty("disk", out var dEl) && dEl.ValueKind == JsonValueKind.Object
+            && dEl.TryGetProperty("freeDriveBytes", out var fEl) && fEl.ValueKind == JsonValueKind.Number && fEl.TryGetInt64(out var freeBytes)
+            ? freeBytes / (1024.0 * 1024.0 * 1024.0)
             : null;
 
-        this._kpiOnline.Text = hasOnline ? totalOnline.ToString() : "0";
-        this._opsPlayersBtn.Text = this.T($"☺  Online players ({totalOnline})", $"☺  Người chơi online ({totalOnline})");
+        if (summary.TryGetProperty("addresses", out var addr) && addr.ValueKind == JsonValueKind.Object)
+        {
+            this._lanUrl = addr.TryGetProperty("lanUrl", out var l) && l.ValueKind == JsonValueKind.String ? l.GetString() ?? "—" : "—";
+            this._tailscaleUrl = addr.TryGetProperty("tailscaleUrl", out var t) && t.ValueKind == JsonValueKind.String ? t.GetString() : null;
+            this._internetUrl = addr.TryGetProperty("internetUrl", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
+        }
 
         // Realms
         this._realms.Clear();
@@ -926,9 +973,9 @@ internal sealed class HostWindowForm : Form
         {
             foreach (var r in realms.EnumerateArray())
             {
-                var season = r.TryGetProperty("season", out var sEl) ? sEl.GetString() ?? string.Empty : string.Empty;
-                var name = r.TryGetProperty("name", out var nEl) ? nEl.GetString() ?? season : season;
-                var state = r.TryGetProperty("state", out var stEl) ? stEl.GetString() ?? "off" : "off";
+                var season = r.TryGetProperty("season", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString() ?? string.Empty : string.Empty;
+                var name = r.TryGetProperty("name", out var nEl) && nEl.ValueKind == JsonValueKind.String ? nEl.GetString() ?? season : season;
+                var state = r.TryGetProperty("state", out var stEl) && stEl.ValueKind == JsonValueKind.String ? stEl.GetString() ?? "off" : "off";
                 var elapsed = r.TryGetProperty("elapsedSeconds", out var elEl) && elEl.ValueKind == JsonValueKind.Number ? (int?)elEl.GetInt32() : null;
                 var online = r.TryGetProperty("onlineCount", out var ocEl) && ocEl.ValueKind == JsonValueKind.Number
                     ? ocEl.GetInt32()
@@ -937,51 +984,50 @@ internal sealed class HostWindowForm : Form
             }
         }
 
-        this.RenderRealmsRows();
+        this._switches.Clear();
+        if (summary.TryGetProperty("realmSwitches", out var switches) && switches.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var sw in switches.EnumerateArray())
+            {
+                var season = sw.TryGetProperty("season", out var sEl) && sEl.ValueKind == JsonValueKind.String ? sEl.GetString() ?? string.Empty : string.Empty;
+                if (season.Length == 0)
+                {
+                    continue;
+                }
 
-        var activeRealms = this._realms.Count(r => r.State is "ready" or "starting" or "restarting");
+                this._switches.Add(new HostRealmSwitchRow(
+                    season,
+                    sw.TryGetProperty("enabled", out var en) && en.ValueKind == JsonValueKind.True,
+                    sw.TryGetProperty("canToggle", out var ct) && ct.ValueKind == JsonValueKind.True,
+                    sw.TryGetProperty("reasonEn", out var re) && re.ValueKind == JsonValueKind.String ? re.GetString() : null,
+                    sw.TryGetProperty("reasonVi", out var rv) && rv.ValueKind == JsonValueKind.String ? rv.GetString() : null));
+            }
+        }
+
+        var realmOnline = this._realms.Sum(r => r.OnlineCount);
+        this._totalOnline = Math.Max(totalOnline, realmOnline);
+        this._kpiOnline.Text = this._totalOnline.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var activeRealms = this._realms.Count(r => IsRealmUp(r.State));
         this._kpiRealms.Text = this._realms.Count > 0 ? $"{activeRealms}/{this._realms.Count}" : "0/0";
         this._kpiRealmsSub.Text = this._realms.Count > 0
             ? string.Join(" · ", this._realms.Select(r => r.Name))
-            : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
-        this._realmsActiveLabel.Text = this.T($"{activeRealms} active", $"{activeRealms} đang hoạt động");
+            : this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.");
 
         // Desktop readiness fallback from running realm state if explicit desktopReady omitted (supports Classic 0.97d and S6+)
-        var effectiveDesktopReady = this._desktopReady ?? this._realms.Any(r => r.State == "ready");
-        this._desktopReady = effectiveDesktopReady;
+        this._desktopReady ??= this._realms.Any(r => r.State == "ready");
 
         // Backups (including HasDatabaseDump)
         this._backups.Clear();
         if (summary.TryGetProperty("backups", out var backupsEl) && backupsEl.ValueKind == JsonValueKind.Array)
         {
-            foreach (var b in backupsEl.EnumerateArray())
-            {
-                var file = b.TryGetProperty("fileName", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
-                if (string.IsNullOrWhiteSpace(file))
-                {
-                    continue;
-                }
-
-                var size = b.TryGetProperty("sizeBytes", out var sb) && sb.TryGetInt64(out var sz) ? sz : 0L;
-                var created = b.TryGetProperty("createdSydney", out var cs) ? cs.GetString() ?? string.Empty : string.Empty;
-                var hasDump = b.TryGetProperty("hasDatabaseDump", out var hd) && hd.ValueKind == JsonValueKind.True;
-                this._backups.Add(new HostBackupEntry(file, size, created, hasDump));
-            }
+            this.ReadBackups(backupsEl);
         }
-
-        this.RenderBackupRows();
 
         var latestBackup = this._backups.FirstOrDefault();
         if (latestBackup is null && summary.TryGetProperty("lastBackup", out var lbEl) && lbEl.ValueKind == JsonValueKind.Object)
         {
-            var fn = lbEl.TryGetProperty("fileName", out var lbFn) ? lbFn.GetString() ?? string.Empty : string.Empty;
-            if (!string.IsNullOrWhiteSpace(fn))
-            {
-                var sz = lbEl.TryGetProperty("sizeBytes", out var lbSz) && lbSz.TryGetInt64(out var s) ? s : 0L;
-                var cs = lbEl.TryGetProperty("createdSydney", out var lbCs) ? lbCs.GetString() ?? string.Empty : string.Empty;
-                var hd = lbEl.TryGetProperty("hasDatabaseDump", out var lbHd) && lbHd.ValueKind == JsonValueKind.True;
-                latestBackup = new HostBackupEntry(fn, sz, cs, hd);
-            }
+            latestBackup = ReadBackup(lbEl);
         }
 
         this._kpiBackup.Text = latestBackup is not null ? TrayState.FormatBackupClockTime(latestBackup.CreatedSydney) : "—";
@@ -989,35 +1035,31 @@ internal sealed class HostWindowForm : Form
             ? TrayState.FormatBackupDumpBadge(latestBackup.HasDatabaseDump, this.CurrentLanguage)
             : this.T("Host local time", "Giờ trên máy host");
 
-        // Recent events
+        // Recent events from HNMO
+        this._serverEvents.Clear();
         if (summary.TryGetProperty("recentEvents", out var recEl) && recEl.ValueKind == JsonValueKind.Array)
         {
-            var recLines = new List<string>();
-            foreach (var ev in recEl.EnumerateArray().Take(4))
+            foreach (var ev in recEl.EnumerateArray())
             {
-                var ts = ev.TryGetProperty("time", out var tEl) ? tEl.GetString() : null;
-                var msg = ev.TryGetProperty("message", out var mEl) ? mEl.GetString() : ev.ToString();
+                var ts = ev.TryGetProperty("time", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() : null;
+                var msg = ev.TryGetProperty("message", out var mEl) && mEl.ValueKind == JsonValueKind.String ? mEl.GetString() : null;
                 if (!string.IsNullOrWhiteSpace(msg))
                 {
-                    recLines.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"{ts}   {msg}");
+                    this._serverEvents.Add(string.IsNullOrWhiteSpace(ts) ? msg! : $"{ts}   {msg}");
                 }
-            }
-
-            if (recLines.Count > 0)
-            {
-                this._overviewEventsLabel.Text = string.Join(Environment.NewLine, recLines);
             }
         }
 
         // Scheduled restart countdown
-        if (summary.TryGetProperty("scheduledRestart", out var sr) && sr.TryGetProperty("active", out var act) && act.ValueKind == JsonValueKind.True)
+        if (summary.TryGetProperty("scheduledRestart", out var sr) && sr.ValueKind == JsonValueKind.Object
+            && sr.TryGetProperty("active", out var act) && act.ValueKind == JsonValueKind.True)
         {
             this._countdownActive = true;
-            if (sr.TryGetProperty("targetUtc", out var tgtEl) && DateTimeOffset.TryParse(tgtEl.GetString(), out var parsedTarget))
+            if (sr.TryGetProperty("targetUtc", out var tgtEl) && tgtEl.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(tgtEl.GetString(), out var parsedTarget))
             {
                 this._countdownTargetUtc = parsedTarget;
             }
-            else if (sr.TryGetProperty("remainingSeconds", out var remEl) && remEl.TryGetInt32(out var rem))
+            else if (sr.TryGetProperty("remainingSeconds", out var remEl) && remEl.ValueKind == JsonValueKind.Number && remEl.TryGetInt32(out var rem))
             {
                 this._countdownTargetUtc = DateTimeOffset.UtcNow.AddSeconds(Math.Max(0, rem));
             }
@@ -1029,47 +1071,74 @@ internal sealed class HostWindowForm : Form
         }
 
         this._metaLabel.Text = this.FormatMetaText();
-        this._opsMaintenanceBtn.Text = this._maintenanceMode
-            ? this.T("◇  Maintenance mode: ON", "◇  Chế độ bảo trì: Đang bật")
-            : this.T("◇  Maintenance mode: Off", "◇  Chế độ bảo trì: Tắt");
-
+        this.ApplyStateTexts();
+        this.RenderAllLists();
+        this.UpdateStatusLine();
         this.UpdateHeaderBadgeAndBanners();
+        this.UpdateButtonStates();
     }
+
+    public void PushRecent(string message)
+    {
+        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
+        if (this._recentLog.Count > 8)
+        {
+            this._recentLog.RemoveRange(8, this._recentLog.Count - 8);
+        }
+
+        this.RenderRecent();
+    }
+
+    private static bool IsRealmUp(string state) => state is "ready" or "starting" or "restarting";
+
+    private static HostBackupEntry? ReadBackup(JsonElement b)
+    {
+        var file = b.TryGetProperty("fileName", out var fn) && fn.ValueKind == JsonValueKind.String ? fn.GetString() ?? string.Empty : string.Empty;
+        if (string.IsNullOrWhiteSpace(file))
+        {
+            return null;
+        }
+
+        var size = b.TryGetProperty("sizeBytes", out var sb) && sb.ValueKind == JsonValueKind.Number && sb.TryGetInt64(out var sz) ? sz : 0L;
+        var created = b.TryGetProperty("createdSydney", out var cs) && cs.ValueKind == JsonValueKind.String ? cs.GetString() ?? string.Empty : string.Empty;
+        var hasDump = b.TryGetProperty("hasDatabaseDump", out var hd) && hd.ValueKind == JsonValueKind.True;
+        return new HostBackupEntry(file, size, created, hasDump);
+    }
+
+    private void ReadBackups(JsonElement array)
+    {
+        this._backups.Clear();
+        foreach (var b in array.EnumerateArray())
+        {
+            if (ReadBackup(b) is { } entry)
+            {
+                this._backups.Add(entry);
+            }
+        }
+    }
+
+    private string T(string en, string vi) => TrayState.L(en, vi, this._tray.Settings.Language);
+
+    private string DisclaimerText() => TrayState.L(
+        " · HNMO Developments only develops the software; this server is run by its host.",
+        " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
+        this._tray.Settings.Language);
+
+    private bool HnmoUp => !this._tray.IsStoppedByHost && this._currentStatus is not (TrayStatus.Stopping or TrayStatus.Stopped);
 
     private void ApplyLocalization()
     {
-        this._serverTitleLabel.Text = this._lastSummary is not null
-            ? this._gameName
-            : this.T("Server Operations", "Điều hành máy chủ");
-        this._inviteBtn.Text = this.T("Invite friends", "Mời bạn bè");
-        this._operationsBtn.Text = this.T("Operations ›", "Vận hành ›");
-        this._diagnoseBannerBtn.Text = this.T("View diagnostics", "Xem chẩn đoán");
-        this._cancelRestartBtn.Text = this.T("Cancel", "Hủy lịch");
-        this._kpiOnlineTitle.Text = this.T("Players online", "Người chơi online");
-        this._kpiOnlineSub.Text = this.T("Across running realms", "Tổng các realm đang chạy");
-        this._kpiRealmsTitle.Text = this.T("Realms running", "Realm đang chạy");
-        this._kpiBackupTitle.Text = this.T("Last backup", "Sao lưu gần nhất");
-        this._realmsCardTitle.Text = this.T("Realms", "Realm");
-        this._backupsCardTitle.Text = this.T("Backups", "Lịch sử sao lưu");
-        this._backupNowInlineBtn.Text = this.T("Back up now", "Sao lưu ngay");
-        this._backupHistoryBtn.Text = this.T("All backups ›", "Tất cả ›");
-        this._recentCardTitle.Text = this.T("Recent activity", "Hoạt động gần đây");
-        this._connectionsCardTitle.Text = this.T("Player connections", "Kết nối người chơi");
-        this._systemDetailsBtn.Text = this.T("System details ›", "Chi tiết hệ thống ›");
-        this._opsCardTitle.Text = this.T("Operations", "Vận hành");
-        this._opsScheduleBtn.Text = this.T("◷  Schedule restart (5 / 10 / 30m)", "◷  Hẹn khởi động lại (5 / 10 / 30p)");
-        this._opsLogsBtn.Text = this.T("▤  View server logs", "▤  Xem nhật ký máy chủ");
+        foreach (var (control, (en, vi)) in this._localized)
+        {
+            control.Text = this.T(en, vi);
+        }
+
+        this._serverTitleLabel.Text = this._lastSummary is not null ? this._gameName : this.T("Server Operations", "Điều hành máy chủ");
         this._developerCreditLabel.Text = TrayState.DeveloperCreditText(this._tray.Settings.Language);
-        this._creditFooterLabel.Text = TrayState.L(
-            " · HNMO Developments only develops the software; this server is run by its host.",
-            " · HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.",
-            this._tray.Settings.Language);
-        this._creditFooterPanel.Visible = true;
-        this._developerCreditLabel.Visible = true;
-        this._creditFooterLabel.Visible = true;
-        this._hubLinkBtn.Text = this.T("Sign in with Google (HNMO Hub)", "Đăng nhập Google (HNMO Hub)");
-        this._hubUnlinkBtn.Text = this.T("Unlink HNMO Hub", "Hủy liên kết HNMO Hub");
+        this._creditFooterLabel.Text = this.DisclaimerText();
         this.ApplyHubLinkStatus(this._hubLinked, this._hubMaskedEmail);
+        this.FillRestartMinutes();
+        this.ApplyLanguageButtons();
 
         if (this._lastSummary is { } summary)
         {
@@ -1077,15 +1146,69 @@ internal sealed class HostWindowForm : Form
         }
         else
         {
-            this._kpiRealmsSub.Text = this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
+            this._kpiRealmsSub.Text = this._summaryError is { } err
+                ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
+                : this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...");
             this._kpiBackupSub.Text = this.T("Host local time", "Giờ trên máy host");
-            this.RenderRealmsRows();
-            this.RenderBackupRows();
+            this.ApplyStateTexts();
+            this.RenderAllLists();
+            this.UpdateStatusLine();
             this.UpdateHeaderBadgeAndBanners();
+            this.UpdateButtonStates();
         }
     }
 
-    private string T(string en, string vi) => TrayState.L(en, vi, this._tray.Settings.Language);
+    private void ApplyLanguageButtons()
+    {
+        var vi = this.CurrentLanguage == "vi";
+        StyleButton(this._langEnBtn, vi ? ButtonKind.Normal : ButtonKind.Primary);
+        StyleButton(this._langViBtn, vi ? ButtonKind.Primary : ButtonKind.Normal);
+    }
+
+    private void FillRestartMinutes()
+    {
+        var selected = Math.Max(0, this._restartMinutesCombo.SelectedIndex);
+        this._restartMinutesCombo.Items.Clear();
+        this._restartMinutesCombo.Items.AddRange([this.T("in 5 minutes", "sau 5 phút"), this.T("in 10 minutes", "sau 10 phút"), this.T("in 30 minutes", "sau 30 phút")]);
+        this._restartMinutesCombo.SelectedIndex = Math.Min(selected, 2);
+    }
+
+    private void ApplyStateTexts()
+    {
+        this.SetActionText(
+            "maintenance",
+            this._maintenanceMode ? "◇ Maintenance mode: ON — turn off" : "◇ Maintenance mode: Off — turn on",
+            this._maintenanceMode ? "◇ Chế độ bảo trì: ĐANG BẬT — tắt" : "◇ Chế độ bảo trì: Tắt — bật");
+        this.SetActionText(
+            "weekend-boost",
+            this._weekendBoost ? "Weekend boost (2x EXP): ON — turn off" : "Weekend boost (2x EXP): Off — turn on",
+            this._weekendBoost ? "Tăng EXP cuối tuần (x2): ĐANG BẬT — tắt" : "Tăng EXP cuối tuần (x2): Tắt — bật");
+        var online = this._totalOnline ?? 0;
+        this.SetActionText("online-players", $"☺ Online players ({online})", $"☺ Người chơi online ({online})");
+        this._maintenanceStateLabel.Text = this._maintenanceMode
+            ? this.T("Maintenance mode is ON: only admins can log in.", "Đang bảo trì: chỉ quản trị viên đăng nhập được.")
+            : this.T("Maintenance mode is off: players can log in.", "Không bảo trì: người chơi đăng nhập bình thường.");
+        this._boostStateLabel.Text = this._weekendBoost
+            ? this.T("Weekend boost is ON (double EXP).", "Đang tăng EXP cuối tuần (x2).")
+            : this.T("Weekend boost is off.", "Không tăng EXP cuối tuần.");
+
+        this._lanAddressLabel.Text = this.T($"Home network: {this._lanUrl}", $"Mạng gia đình: {this._lanUrl}");
+        this._internetAddressLabel.Text = this.T(
+            $"Internet: {(string.IsNullOrWhiteSpace(this._internetUrl) ? "not set up" : this._internetUrl)}",
+            $"Internet: {(string.IsNullOrWhiteSpace(this._internetUrl) ? "chưa cài đặt" : this._internetUrl)}");
+        this._tailscaleAddressLabel.Text = this.T(
+            $"Tailscale: {(string.IsNullOrWhiteSpace(this._tailscaleUrl) ? "not found on this computer" : this._tailscaleUrl)}",
+            $"Tailscale: {(string.IsNullOrWhiteSpace(this._tailscaleUrl) ? "không có trên máy này" : this._tailscaleUrl)}");
+        this.SetActionEnabledRule("copy-internet", !string.IsNullOrWhiteSpace(this._internetUrl));
+        this.SetActionEnabledRule("copy-tailscale", !string.IsNullOrWhiteSpace(this._tailscaleUrl));
+
+        var desktopReady = this._desktopReady ?? false;
+        this._healthDetailsLabel.Text =
+            $"{this.T("Database", "Cơ sở dữ liệu")}: {(this._databaseUp ? this.T("healthy", "bình thường") : this.T("not answering", "không phản hồi"))}\n" +
+            $"{this.T("Free disk", "Ổ đĩa còn trống")}: {(this._freeDiskGb.HasValue ? $"{this._freeDiskGb.Value:F1} GB" : "—")}  ·  RAM: {(this._ramUsedMb.HasValue ? $"{this._ramUsedMb.Value:F0} MB" : "—")}" +
+            (string.IsNullOrWhiteSpace(this._webGameReason) || this._webGameReady ? string.Empty : $"\n{this.T("Web game reason", "Lý do game web")}: {this._webGameReason}") +
+            (desktopReady || this._lastSummary is null ? string.Empty : $"\n{this.T("No realm accepts desktop players yet.", "Chưa có realm nhận người chơi desktop.")}");
+    }
 
     private void OnClockTick()
     {
@@ -1094,23 +1217,30 @@ internal sealed class HostWindowForm : Form
         {
             this.UpdateCountdownBannerText();
         }
+
+        if (this._currentStatus == TrayStatus.Stopping && this._stoppingSinceUtc is { } since)
+        {
+            this.ShowActionStatus(TrayState.StoppingProgressText((int)(DateTimeOffset.UtcNow - since).TotalSeconds, this.CurrentLanguage), AmberAccent);
+        }
     }
 
     private string FormatMetaText() =>
         $"{this._gameName} Host  ·  v{TrayState.FormatOrDash(this._lastVersion)}  ·  {this.T("Uptime", "Hoạt động")}: {TrayState.FormatDuration(this._lastUptime)}  ·  {TrayState.FormatOrDash(this._lastServerTime)} ({TrayState.FormatOrDash(this._lastTimeZone)})  ·  ◷ {DateTime.Now:HH:mm:ss}";
 
-    public void PushRecent(string message)
+    private void UpdateStatusLine()
     {
-        this._recentLog.Insert(0, $"{DateTime.Now:HH:mm}   {TrayState.TruncateNotice(message, 120)}");
-        if (this._recentLog.Count > 6)
+        string? text = null;
+        if (this._tray.IsStoppedByHost && this._currentStatus is TrayStatus.Stopped or TrayStatus.Error)
         {
-            this._recentLog.RemoveRange(6, this._recentLog.Count - 6);
+            text = this.T("HNMO is stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.");
+        }
+        else if (this._summaryError is { } err && this.HnmoUp)
+        {
+            text = TrayState.SummaryErrorText(err, this.CurrentLanguage);
         }
 
-        if (this._overviewEventsLabel is not null && this._lastSummary is null)
-        {
-            this._overviewEventsLabel.Text = string.Join(Environment.NewLine, this._recentLog.Take(4));
-        }
+        this._statusLineLabel.Text = text ?? string.Empty;
+        this._statusLineLabel.Visible = text is not null;
     }
 
     private void UpdateHeaderBadgeAndBanners()
@@ -1128,7 +1258,6 @@ internal sealed class HostWindowForm : Form
         this._statusBadgeLabel.Text = "●  " + badgeText;
         SizePill(this._statusBadgeLabel);
 
-        // Player connection badges
         var desktopReady = this._desktopReady ?? false;
         if (this._webGameReady)
         {
@@ -1143,11 +1272,6 @@ internal sealed class HostWindowForm : Form
             SetPill(this._webConnBadge, this.T("Not ready", "Chưa sẵn sàng"), AmberBadgeBg, AmberAccent);
         }
 
-        if (this._webConnBadge.Parent is Control webParent)
-        {
-            this._webConnBadge.Location = new Point(Math.Max(110, webParent.ClientSize.Width - this._webConnBadge.Width), 7);
-        }
-
         if (desktopReady)
         {
             SetPill(this._desktopConnBadge, this.T("Ready", "Sẵn sàng"), GreenBadgeBg, GreenAccent);
@@ -1157,16 +1281,7 @@ internal sealed class HostWindowForm : Form
             SetPill(this._desktopConnBadge, this.T("Not ready", "Chưa sẵn sàng"), AmberBadgeBg, AmberAccent);
         }
 
-        if (this._desktopConnBadge.Parent is Control deskParent)
-        {
-            this._desktopConnBadge.Location = new Point(Math.Max(110, deskParent.ClientSize.Width - this._desktopConnBadge.Width), 7);
-        }
-
-        // Web relay warning banner: visible when Desktop S6 is ready while Web relay is not
-        var relayWarning = desktopReady && !this._webGameReady;
-        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError;
-        this._dismissActionErrorBtn.Text = this.T("Dismiss", "Đóng");
-        this._actionErrorBannerPanel.Visible = this._hasActionError;
+        var relayWarning = desktopReady && !this._webGameReady && this.HnmoUp;
         this._relayBannerPanel.Visible = relayWarning;
         if (relayWarning)
         {
@@ -1175,11 +1290,19 @@ internal sealed class HostWindowForm : Form
                 "Web relay chưa sẵn sàng. Người chơi desktop vẫn có thể kết nối.");
         }
 
-        // Scheduled restart countdown banner
+        this._actionErrorBannerPanel.Visible = this._hasActionError;
         this._countdownBannerPanel.Visible = this._countdownActive;
         if (this._countdownActive)
         {
             this.UpdateCountdownBannerText();
+        }
+
+        this._bannersContainer.Visible = relayWarning || this._countdownActive || this._hasActionError;
+        var bw = Math.Max(200, this._bannersContainer.ClientSize.Width - this._bannersContainer.Padding.Horizontal);
+        foreach (Control banner in this._bannersContainer.Controls)
+        {
+            banner.Size = new Size(bw, banner.GetPreferredSize(new Size(bw, 0)).Height);
+            banner.PerformLayout();
         }
     }
 
@@ -1194,501 +1317,930 @@ internal sealed class HostWindowForm : Form
             $"Khởi động lại máy chủ sau {clock}");
     }
 
-    private void RenderRealmsRows()
+    // ------------------------------------------------------------------ lists
+
+    private void RenderAllLists()
     {
-        this._realmsRowsPanel.Controls.Clear();
-        if (this._realms.Count == 0)
+        this.RenderRealmRows();
+        this.RenderPlayers();
+        this.RenderBackupRows();
+        this.RenderRecent();
+        this.ApplyStateTexts();
+        this.RefitSections();
+    }
+
+    private void RenderRecent()
+    {
+        var lines = this._serverEvents.Count > 0 ? this._serverEvents : this._recentLog;
+        this._overviewEventsLabel.Text = lines.Count == 0 ? "—" : string.Join(Environment.NewLine, lines.Take(4));
+        var all = new List<string>();
+        all.AddRange(this._serverEvents);
+        foreach (var local in this._recentLog)
         {
-            this._realmsRowsPanel.Controls.Add(new Label
+            all.Add(this.T("(this window) ", "(cửa sổ này) ") + local);
+        }
+
+        this._eventsLabel.Text = all.Count == 0 ? "—" : string.Join(Environment.NewLine, all);
+        this.RefitSections();
+    }
+
+    private void RenderRealmRows()
+    {
+        this.ClearDynamicActions("realm-");
+        this._realmSwitchBoxes.Clear();
+        this.FillRealmRows(this._realmsRowsPanel, includeSwitch: false);
+        this.FillRealmRows(this._seasonRowsPanel, includeSwitch: true);
+        this.UpdateButtonStates();
+    }
+
+    private void FillRealmRows(VStack target, bool includeSwitch)
+    {
+        target.SuspendLayout();
+        target.ClearRows();
+        var rows = new List<(string Season, string Name, HostRealmRow? Realm)>();
+        foreach (var realm in this._realms)
+        {
+            rows.Add((realm.Season, realm.Name, realm));
+        }
+
+        if (includeSwitch)
+        {
+            foreach (var sw in this._switches)
             {
-                AutoSize = true,
-                ForeColor = TextMuted,
-                Font = new Font("Segoe UI", 9f),
-                Text = this.T("Waiting for configured realms...", "Đang chờ danh sách realm..."),
-                UseMnemonic = false,
-            });
+                if (!rows.Any(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase)))
+                {
+                    rows.Add((sw.Season, RealmDisplayName(sw.Season), null));
+                }
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            var waiting = this._summaryError is { } err
+                ? TrayState.SummaryErrorText(err, this.CurrentLanguage)
+                : this._lastSummary is null
+                    ? this.T("Waiting for host status...", "Đang chờ trạng thái máy chủ...")
+                    : this.T("No realms are set up yet.", "Chưa có realm nào được cài đặt.");
+            AddRow(target, NewText(waiting, 9f, this._summaryError is null ? TextMuted : AmberAccent));
+            target.ResumeLayout(true);
             return;
         }
 
-        var rowWidth = Math.Max(220, this._realmsRowsPanel.ClientSize.Width - 8);
-        foreach (var realm in this._realms)
+        foreach (var (season, name, realm) in rows)
         {
-            var row = new Panel
-            {
-                Width = rowWidth,
-                Height = 52,
-                BackColor = BgCardInner,
-                Margin = new Padding(0, 0, 0, 8),
-                Padding = new Padding(12, 8, 12, 8),
-            };
-
-            var isUp = realm.State is "ready" or "starting" or "restarting";
-            var subText = realm.State == "ready"
-                ? this.T($"{realm.OnlineCount} players", $"{realm.OnlineCount} người chơi")
-                : realm.State is "starting" or "restarting"
-                    ? TrayState.RealmStateLabel(realm.State, realm.ElapsedSeconds, this.CurrentLanguage)
-                    : this.T("Not accepting connections", "Chưa mở kết nối");
-
-            var titleLbl = new Label
-            {
-                Location = new Point(12, 6),
-                Size = new Size(Math.Max(90, rowWidth - 260), 20),
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = TextLight,
-                Text = realm.Name,
-                AutoEllipsis = true,
-                UseMnemonic = false,
-            };
-            var subLbl = new Label
-            {
-                Location = new Point(12, 27),
-                Size = new Size(Math.Max(90, rowWidth - 260), 18),
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = TextMuted,
-                Text = subText,
-                AutoEllipsis = true,
-                UseMnemonic = false,
-            };
-
-            var (pillBack, pillFore) = GetRealmStateColors(realm.State);
-            var statePill = CreatePillLabel(pillBack, pillFore);
-            statePill.Text = "●  " + TrayState.RealmStateLabel(realm.State, realm.ElapsedSeconds, this.CurrentLanguage);
-            SizePill(statePill);
-            statePill.Location = new Point(Math.Max(140, rowWidth - statePill.Width - 118), 14);
-
-            Button actionBtn;
-            if (isUp)
-            {
-                actionBtn = CreateActionButton("⋯", BgButton, TextLight, BorderLine, 38, 32);
-                var captured = realm;
-                actionBtn.Click += (_, _) => this.ShowRealmActionsDialog(captured);
-            }
-            else
-            {
-                actionBtn = CreateActionButton(this.T("▷ Start", "▷ Khởi động"), BgButton, TextLight, BorderLine, 96, 32);
-                var captured = realm;
-                actionBtn.Click += async (_, _) =>
-                {
-                    var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{captured.Season}/start", new { }).ConfigureAwait(true);
-                    if (res.IsSuccess)
-                    {
-                        this.PushRecent(this.T($"Starting {captured.Name}.", $"Đang khởi động {captured.Name}."));
-                    }
-                    else
-                    {
-                        this._tray.SurfaceActionError(res.ErrorMessage);
-                    }
-                };
-            }
-
-            var actionWidth = Math.Max(actionBtn.Width, actionBtn.GetPreferredSize(Size.Empty).Width);
-            actionBtn.Location = new Point(Math.Max(160, rowWidth - actionWidth - 12), 10);
-            statePill.Location = new Point(Math.Max(100, actionBtn.Left - statePill.Width - 10), 14);
-            var textMaxWidth = Math.Max(70, statePill.Left - 18);
-            titleLbl.Width = textMaxWidth;
-            subLbl.Width = textMaxWidth;
-
-            row.Controls.AddRange([titleLbl, subLbl, statePill, actionBtn]);
-            this._realmsRowsPanel.Controls.Add(row);
+            AddRow(target, this.BuildRealmRow(season, name, realm, includeSwitch), bottomGap: 8);
         }
+
+        target.ResumeLayout(true);
+        this.RefitSections();
+    }
+
+    private string RealmDisplayName(string season) => season.ToLowerInvariant() switch
+    {
+        "s6" => "Season 6.3",
+        "s9" => "Season 9",
+        "arena" => this.T("Arena", "Đấu trường (Arena)"),
+        "classic" => this.T("Classic 0.97d", "Cổ điển 0.97d"),
+        _ => season,
+    };
+
+    private Control BuildRealmRow(string season, string name, HostRealmRow? realm, bool includeSwitch)
+    {
+        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(12, 8, 12, 8) };
+        var state = this.HnmoUp ? realm?.State ?? "off" : "off";
+        var head = NewFlow();
+        var title = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+            ForeColor = TextLight,
+            BackColor = Color.Transparent,
+            Text = name,
+            UseMnemonic = false,
+            Margin = new Padding(0, 3, 10, 3),
+        };
+        var (pillBack, pillFore) = GetRealmStateColors(state);
+        var statePill = CreatePillLabel(pillBack, pillFore);
+        statePill.Text = "●  " + TrayState.RealmStateLabel(state, realm?.ElapsedSeconds, this.CurrentLanguage);
+        SizePill(statePill);
+        statePill.Margin = new Padding(0, 2, 10, 2);
+        var online = realm?.OnlineCount ?? 0;
+        var sub = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9f),
+            ForeColor = TextMuted,
+            BackColor = Color.Transparent,
+            UseMnemonic = false,
+            Margin = new Padding(0, 5, 0, 3),
+            Text = state == "ready"
+                ? this.T($"{online} players online", $"{online} người chơi online")
+                : IsRealmUp(state)
+                    ? this.T("First start takes a few minutes", "Lần đầu khởi động mất vài phút")
+                    : this.T("Not accepting connections", "Chưa mở kết nối"),
+        };
+        head.Controls.AddRange([title, statePill, sub]);
+        row.AddRow(head);
+
+        var buttons = NewFlow();
+        var display = name;
+        var startBtn = this.ActionButton($"realm-start:{season}", "▷ Start", "▷ Bật", ButtonKind.Normal, localize: false);
+        startBtn.Click += async (_, _) => await this.RealmActionAsync(season, display, "start").ConfigureAwait(true);
+        var restartBtn = this.ActionButton($"realm-restart:{season}", "↻ Restart", "↻ Khởi động lại", ButtonKind.Normal, localize: false);
+        restartBtn.Click += async (_, _) => await this.RealmActionAsync(season, display, "restart").ConfigureAwait(true);
+        var stopBtn = this.ActionButton($"realm-stop:{season}", "■ Stop", "■ Dừng", ButtonKind.Danger, localize: false);
+        stopBtn.Click += async (_, _) => await this.RealmActionAsync(season, display, "stop").ConfigureAwait(true);
+        buttons.Controls.AddRange([startBtn, restartBtn, stopBtn]);
+
+        HostRealmSwitchRow? sw = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+        if (includeSwitch && sw is not null)
+        {
+            var box = new CheckBox
+            {
+                AutoSize = true,
+                ForeColor = TextLight,
+                BackColor = Color.Transparent,
+                Checked = sw.Enabled,
+                Text = this.T("Starts with HNMO", "Chạy cùng HNMO"),
+                Margin = new Padding(14, 7, 0, 4),
+                UseMnemonic = false,
+            };
+            box.Click += async (_, _) => await this.ToggleRealmEnabledAsync(sw, box).ConfigureAwait(true);
+            this._realmSwitchBoxes[season] = box;
+            buttons.Controls.Add(box);
+        }
+
+        row.AddRow(buttons);
+
+        if (includeSwitch && sw is { CanToggle: false })
+        {
+            var reason = this.CurrentLanguage == "vi" ? sw.ReasonVi ?? sw.ReasonEn : sw.ReasonEn ?? sw.ReasonVi;
+            if (!string.IsNullOrWhiteSpace(reason))
+            {
+                var prefix = sw.Enabled ? this.T("Can't turn off: ", "Không tắt được: ") : this.T("Can't turn on: ", "Không bật được: ");
+                row.AddRow(NewText(prefix + reason, 8.75f, AmberAccent));
+            }
+        }
+
+        return row;
+    }
+
+    private void RenderPlayers()
+    {
+        this.ClearDynamicActions("player-");
+        var panel = this._playersRowsPanel;
+        panel.SuspendLayout();
+        panel.ClearRows();
+        var filter = this._playersSearchBox.Text.Trim();
+        var shown = 0;
+        foreach (var (name, season, map) in this._players)
+        {
+            if (filter.Length > 0 && !name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            shown++;
+            var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
+            var flow = NewFlow();
+            var info = new Label
+            {
+                AutoSize = true,
+                ForeColor = TextLight,
+                BackColor = Color.Transparent,
+                Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}",
+                UseMnemonic = false,
+                Margin = new Padding(0, 7, 14, 0),
+            };
+            var playerName = name;
+            var playerSeason = season;
+            var msgBtn = this.ActionButton($"player-message:{season}:{name}", "Message", "Nhắn", ButtonKind.Normal, localize: false);
+            msgBtn.Click += async (_, _) => await this.MessagePlayerAsync(playerSeason, playerName).ConfigureAwait(true);
+            var kickBtn = this.ActionButton($"player-kick:{season}:{name}", "✕ Kick", "✕ Đá khỏi game", ButtonKind.Danger, localize: false);
+            kickBtn.Click += async (_, _) => await this.KickPlayerAsync(playerSeason, playerName).ConfigureAwait(true);
+            flow.Controls.AddRange([info, msgBtn, kickBtn]);
+            row.AddRow(flow);
+            AddRow(panel, row, bottomGap: 6);
+        }
+
+        if (shown == 0)
+        {
+            AddRow(panel, NewText(
+                this._players.Count == 0 ? this.T("No players online.", "Không có người chơi trực tuyến.") : this.T("No player matches the search.", "Không có người chơi khớp tìm kiếm."),
+                9f,
+                TextMuted));
+        }
+
+        this._playersCountLabel.Text = this.T($"{this._players.Count} online now", $"{this._players.Count} người đang online");
+        this._playersSearchBox.PlaceholderText = this.T("Search player…", "Tìm người chơi…");
+        panel.ResumeLayout(true);
+        this.RefitSections();
+        this.UpdateButtonStates();
     }
 
     private void RenderBackupRows()
     {
-        this._backupsRowsPanel.Controls.Clear();
+        this.ClearDynamicActions("restore:");
+        var panel = this._backupsRowsPanel;
+        panel.SuspendLayout();
+        panel.ClearRows();
         var totalBytes = this._backups.Sum(b => b.SizeBytes);
         this._backupTotalLabel.Text = this._backups.Count == 0
-            ? this.T("No backups yet.", "Chưa có bản sao lưu nào.")
+            ? this.T("No backups yet. Back up now creates an archive with save files and the PostgreSQL dump.", "Chưa có bản sao lưu. Sao lưu ngay tạo bản lưu dữ liệu và CSDL PostgreSQL.")
             : this.T(
                 $"{this._backups.Count} backup(s)  ·  Total {TrayState.FormatBackupSize(totalBytes)}",
                 $"{this._backups.Count} bản sao lưu  ·  Tổng {TrayState.FormatBackupSize(totalBytes)}");
 
-        var rowWidth = Math.Max(220, this._backupsRowsPanel.ClientSize.Width - 8);
-        if (this._backups.Count == 0)
-        {
-            this._backupsRowsPanel.Controls.Add(new Label
-            {
-                AutoSize = true,
-                ForeColor = TextMuted,
-                Text = this.T("Press Back up now to create an archive with save files and PostgreSQL dump.", "Bấm Sao lưu ngay để tạo bản sao lưu dữ liệu và CSDL PostgreSQL."),
-                UseMnemonic = false,
-            });
-            return;
-        }
-
         foreach (var backup in this._backups.Take(3))
         {
-            this._backupsRowsPanel.Controls.Add(this.BuildBackupRowControl(backup, rowWidth));
+            AddRow(panel, this.BuildBackupRowControl(backup), bottomGap: 6);
         }
+
+        panel.ResumeLayout(true);
+        this.UpdateButtonStates();
     }
 
-    private Panel BuildBackupRowControl(HostBackupEntry backup, int rowWidth)
+    private Control BuildBackupRowControl(HostBackupEntry backup)
     {
-        var row = new Panel
+        var row = new CardPanel(BgCardInner, BgCard) { Padding = new Padding(10, 6, 10, 6) };
+        row.AddRow(new Label
         {
-            Width = rowWidth,
-            Height = 56,
-            BackColor = BgCardInner,
-            Margin = new Padding(0, 0, 0, 8),
-            Padding = new Padding(12, 8, 12, 8),
-        };
-
-        var nameLbl = new Label
-        {
-            Location = new Point(12, 7),
-            Size = new Size(Math.Max(90, rowWidth - 270), 20),
+            AutoSize = true,
             Font = new Font("Segoe UI", 9f, FontStyle.Bold),
             ForeColor = TextLight,
+            BackColor = Color.Transparent,
             Text = backup.FileName,
-            AutoEllipsis = true,
             UseMnemonic = false,
-        };
-        var metaLbl = new Label
+        });
+        var flow = NewFlow();
+        var meta = new Label
         {
-            Location = new Point(12, 29),
-            Size = new Size(Math.Max(90, rowWidth - 270), 18),
+            AutoSize = true,
             Font = new Font("Segoe UI", 8.5f),
             ForeColor = TextMuted,
+            BackColor = Color.Transparent,
             Text = $"{TrayState.FormatOrDash(backup.CreatedSydney)}  ·  {TrayState.FormatBackupSize(backup.SizeBytes)}",
-            AutoEllipsis = true,
             UseMnemonic = false,
+            Margin = new Padding(0, 7, 10, 0),
         };
-
-        var dumpPill = CreatePillLabel(
-            backup.HasDatabaseDump ? GreenBadgeBg : AmberBadgeBg,
-            backup.HasDatabaseDump ? GreenAccent : AmberAccent);
+        var dumpPill = CreatePillLabel(backup.HasDatabaseDump ? GreenBadgeBg : AmberBadgeBg, backup.HasDatabaseDump ? GreenAccent : AmberAccent);
         dumpPill.Text = "●  " + TrayState.FormatBackupDumpBadge(backup.HasDatabaseDump, this.CurrentLanguage);
         SizePill(dumpPill);
-        dumpPill.Location = new Point(Math.Max(140, rowWidth - dumpPill.Width - 98), 16);
-
-        var restoreBtn = CreateActionButton(this.T("Restore", "Khôi phục"), BgButton, TextLight, BorderLine, 82, 30);
-        var restoreWidth = Math.Max(restoreBtn.Width, restoreBtn.GetPreferredSize(Size.Empty).Width);
-        restoreBtn.Location = new Point(Math.Max(160, rowWidth - restoreWidth - 12), 13);
-        dumpPill.Location = new Point(Math.Max(100, restoreBtn.Left - dumpPill.Width - 10), 16);
-        var textWidth = Math.Max(70, dumpPill.Left - 18);
-        nameLbl.Width = textWidth;
-        metaLbl.Width = textWidth;
+        dumpPill.Margin = new Padding(0, 4, 10, 0);
+        var restoreBtn = this.ActionButton($"restore:{backup.FileName}", "Restore", "Khôi phục", ButtonKind.Normal, localize: false);
         restoreBtn.Click += async (_, _) => await this.ConfirmAndRestoreBackupAsync(backup).ConfigureAwait(true);
-
-        row.Controls.AddRange([nameLbl, metaLbl, dumpPill, restoreBtn]);
+        flow.Controls.AddRange([meta, dumpPill, restoreBtn]);
+        row.AddRow(flow);
         return row;
     }
 
-    private void RebuildOverflowMenu()
+    // ------------------------------------------------------------------ actions
+
+    /// <summary>
+    /// Runs one window action: its buttons are disabled while it runs, then the result shows in the header, in Recent
+    /// activity and in <c>save/logs/tray.log</c>; failures also show in the red banner.
+    /// </summary>
+    private async Task RunActionAsync(string key, string runningText, Func<Task<(bool Ok, string? Message)>> work, string okText)
     {
-        this._overflowMenu.Items.Clear();
-        this._overflowMenu.Items.Add(this.T("Backup history & restore", "Lịch sử sao lưu & khôi phục"), null, async (_, _) => await this.ShowBackupHistoryDialogAsync().ConfigureAwait(true));
-        this._overflowMenu.Items.Add(this.T("Online players", "Người chơi online"), null, (_, _) => this.ShowPlayersDialog());
-        this._overflowMenu.Items.Add(new ToolStripSeparator());
-        this._overflowMenu.Items.Add(this.T("Admin panel", "Trang quản trị"), null, (_, _) => this._tray.OpenAdminPanel());
-        this._overflowMenu.Items.Add(this.T("Web game", "Mở game web"), null, (_, _) => this._tray.OpenGame());
-        this._overflowMenu.Items.Add(new ToolStripSeparator());
-
-        var boostItem = new ToolStripMenuItem(this.T("Weekend boost (2x EXP)", "Tăng EXP cuối tuần (x2)"))
+        if (!this._busyActions.Add(key))
         {
-            Checked = this._weekendBoost,
-        };
-        boostItem.Click += async (_, _) =>
-        {
-            await this._tray.PostJsonAsync("/api/control/host-window/weekend-boost", new { enabled = !this._weekendBoost }).ConfigureAwait(true);
-            await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        };
-        this._overflowMenu.Items.Add(boostItem);
-
-        this._overflowMenu.Items.Add(this.T("Settings & Language (EN / VI)", "Cài đặt & Ngôn ngữ (EN / VI)"), null, (_, _) => this.ShowSettingsDialog());
-        this._overflowMenu.Items.Add(this.T("Open save folder", "Mở thư mục lưu"), null, (_, _) => this.OpenSaveFolder());
-        this._overflowMenu.Items.Add(new ToolStripSeparator());
-        this._overflowMenu.Items.Add(this.T("Restart HNMO", "Khởi động lại HNMO"), null, async (_, _) => await this._tray.RestartAsync().ConfigureAwait(true));
-        this._overflowMenu.Items.Add(this.T("Stop HNMO", "Tắt HNMO"), null, async (_, _) => await this._tray.ConfirmStopAsync().ConfigureAwait(true));
-    }
-
-    private void ShowRealmActionsDialog(HostRealmRow realm)
-    {
-        using var dlg = CreateModalDialog(realm.Name, 360, 200);
-        var info = new Label
-        {
-            Location = new Point(20, 56),
-            Size = new Size(320, 36),
-            ForeColor = TextMuted,
-            Text = this.T("Restarting or stopping a realm disconnects players inside it.", "Khởi động lại hoặc dừng realm sẽ ngắt kết nối người chơi trong realm."),
-            UseMnemonic = false,
-        };
-
-        var restartBtn = CreateActionButton(this.T("↻  Restart realm", "↻  Khởi động lại realm"), BgButton, TextLight, BorderLine, 320, 36);
-        restartBtn.Location = new Point(20, 102);
-        restartBtn.Click += async (_, _) =>
-        {
-            var confirm = MessageBox.Show(
-                dlg,
-                this.T($"Restart {realm.Name}? Connected players will be disconnected.", $"Khởi động lại {realm.Name}? Người chơi đang kết nối sẽ bị ngắt."),
-                realm.Name,
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
-            if (confirm == DialogResult.Yes)
-            {
-                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{realm.Season}/restart", new { }).ConfigureAwait(true);
-                if (!res.IsSuccess)
-                {
-                    this.PushRecent(res.ErrorMessage ?? this.T("Restart failed.", "Khởi động lại thất bại."));
-                    MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Restart failed.", "Khởi động lại thất bại."), realm.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                dlg.Close();
-            }
-        };
-        var stopBtn = CreateActionButton(this.T("■  Stop realm", "■  Dừng realm"), RedBadgeBg, RedAccent, NoticeBorder, 320, 36);
-        stopBtn.Location = new Point(20, 146);
-        stopBtn.Click += async (_, _) =>
-        {
-            var confirm = MessageBox.Show(
-                dlg,
-                this.T($"Stop {realm.Name}? Connected players will be disconnected.", $"Dừng {realm.Name}? Người chơi đang kết nối sẽ bị ngắt."),
-                realm.Name,
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning);
-            if (confirm == DialogResult.Yes)
-            {
-                var res = await this._tray.PostJsonDetailedAsync($"/api/control/realms/{realm.Season}/stop", new { }).ConfigureAwait(true);
-                if (!res.IsSuccess)
-                {
-                    this.PushRecent(res.ErrorMessage ?? this.T("Stop failed.", "Dừng realm thất bại."));
-                    MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Stop failed.", "Dừng realm thất bại."), realm.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                dlg.Close();
-            }
-        };
-
-        dlg.Controls.AddRange([info, restartBtn, stopBtn]);
-        dlg.ShowDialog(this);
-    }
-
-    private void ShowOperationsDialog()
-    {
-        using var dlg = CreateModalDialog(this.T("Server Operations", "Vận hành máy chủ"), 440, 360);
-        var y = 60;
-        void AddOpRow(string title, string detail, Func<Task> onClick)
-        {
-            var btn = CreateActionButton($"{title}\n{detail}", BgCardInner, TextLight, BorderLine, 400, 48);
-            btn.Location = new Point(20, y);
-            btn.TextAlign = ContentAlignment.MiddleLeft;
-            btn.Padding = new Padding(12, 4, 12, 4);
-            btn.Click += async (_, _) =>
-            {
-                dlg.Close();
-                await onClick().ConfigureAwait(true);
-            };
-            dlg.Controls.Add(btn);
-            y += 54;
+            return;
         }
 
-        AddOpRow(
-            this.T("↓  Back up now", "↓  Sao lưu ngay"),
-            this.T("Create a backup archive with save data & database dump", "Tạo bản sao lưu dữ liệu và cơ sở dữ liệu"),
-            () => this.TriggerBackupNowAsync());
-
-        AddOpRow(
-            this.T("▤  Backup history & restore", "▤  Lịch sử sao lưu & khôi phục"),
-            this.T("Inspect DB dump status and restore backups", "Xem trạng thái CSDL và khôi phục bản sao lưu"),
-            () => this.ShowBackupHistoryDialogAsync());
-
-        AddOpRow(
-            this._countdownActive ? this.T("◷  Change restart schedule", "◷  Đổi lịch khởi động lại") : this.T("◷  Schedule restart", "◷  Hẹn khởi động lại"),
-            this.T("Send 5 / 10 / 30 min in-game countdown before restart", "Báo đếm ngược 5 / 10 / 30 phút cho người chơi trong game"),
-            () => { this.ShowScheduleRestartDialog(); return Task.CompletedTask; });
-
-        AddOpRow(
-            this._maintenanceMode ? this.T("◇  Disable maintenance mode", "◇  Kết thúc bảo trì") : this.T("◇  Enable maintenance mode", "◇  Bật bảo trì"),
-            this.T("Control new player logins", "Điều khiển phiên đăng nhập mới"),
-            () => this.ToggleMaintenanceWithConfirmAsync());
-
-        AddOpRow(
-            this.T("≡  View server logs", "≡  Xem nhật ký máy chủ"),
-            this.T("Inspect live logs or download archive", "Mở nhật ký trực tiếp hoặc tải về"),
-            () => this.ShowLogsDialogAsync());
-
-        dlg.Height = y + 24;
-        dlg.ShowDialog(this);
-    }
-
-    private void ShowScheduleRestartDialog()
-    {
-        using var dlg = CreateModalDialog(this.T("Schedule restart", "Hẹn khởi động lại"), 420, 230);
-        var desc = new Label
+        this.UpdateButtonStates();
+        this.ShowActionStatus(runningText, TextMuted);
+        TrayLog.Write(this._tray.RootDir, $"[{key}] {runningText}");
+        try
         {
-            Location = new Point(20, 56),
-            Size = new Size(380, 42),
-            ForeColor = TextMuted,
-            Text = this.T("The launcher sends countdown notices in-game so players can prepare before the host restarts.", "Launcher gửi đếm ngược trong game để người chơi chuẩn bị trước khi host khởi động lại."),
-            UseMnemonic = false,
-        };
-
-        var combo = new ComboBox
-        {
-            Location = new Point(20, 108),
-            Width = 380,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-        };
-        combo.Items.AddRange(
-        [
-            this.T("5 minutes", "5 phút"),
-            this.T("10 minutes", "10 phút"),
-            this.T("30 minutes", "30 phút"),
-        ]);
-        combo.SelectedIndex = 0;
-
-        var cancelBtn = CreateActionButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine, 92, 34);
-        cancelBtn.Location = new Point(200, 152);
-        cancelBtn.DialogResult = DialogResult.Cancel;
-
-        var scheduleBtn = CreateActionButton(this.T("Schedule", "Đặt lịch"), GreenAccent, PrimaryBtnFore, GreenAccent, 100, 34);
-        scheduleBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        scheduleBtn.Location = new Point(300, 152);
-        scheduleBtn.Click += async (_, _) =>
-        {
-            var minutes = combo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
-            var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/restart-countdown", new { minutes }).ConfigureAwait(true);
-            if (!res.IsSuccess)
+            var (ok, message) = await work().ConfigureAwait(true);
+            if (ok)
             {
-                this.PushRecent(res.ErrorMessage ?? this.T("Could not schedule restart.", "Không thể hẹn lịch khởi động lại."));
-                MessageBox.Show(dlg, res.ErrorMessage ?? this.T("Could not schedule restart.", "Không thể hẹn lịch khởi động lại."), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            this._countdownActive = true;
-            if (res.Body is { } doc && doc.TryGetProperty("scheduledRestart", out var sr) && sr.TryGetProperty("targetUtc", out var tgt) && DateTimeOffset.TryParse(tgt.GetString(), out var parsed))
-            {
-                this._countdownTargetUtc = parsed;
+                var text = string.IsNullOrWhiteSpace(message) ? okText : message!;
+                this.ShowActionStatus(text, GreenAccent);
+                this.PushRecent(text);
+                TrayLog.Write(this._tray.RootDir, $"[{key}] OK: {text}");
             }
             else
             {
-                this._countdownTargetUtc = DateTimeOffset.UtcNow.AddMinutes(minutes);
+                var text = string.IsNullOrWhiteSpace(message) ? this.T("The action failed.", "Thao tác thất bại.") : message!;
+                this.ShowActionStatus(text, RedAccent);
+                TrayLog.Write(this._tray.RootDir, $"[{key}] FAILED: {text}");
+                this.SurfaceActionError(text);
             }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or HttpRequestException or TaskCanceledException)
+        {
+            var text = this.T("The action failed: ", "Thao tác thất bại: ") + ex.Message;
+            this.ShowActionStatus(text, RedAccent);
+            TrayLog.Write(this._tray.RootDir, $"[{key}] FAILED: {ex.Message}");
+            this.SurfaceActionError(text);
+        }
+        finally
+        {
+            this._busyActions.Remove(key);
+            if (!this.IsDisposed)
+            {
+                this.UpdateButtonStates();
+            }
+        }
+    }
 
-            this.UpdateHeaderBadgeAndBanners();
-            await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-            dlg.DialogResult = DialogResult.OK;
-            dlg.Close();
+    private void RunLocal(string key, string okText, Action action)
+    {
+        try
+        {
+            action();
+            this.ShowActionStatus(okText, GreenAccent);
+            this.PushRecent(okText);
+            TrayLog.Write(this._tray.RootDir, $"[{key}] OK: {okText}");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            var text = this.T("Could not open it: ", "Không mở được: ") + ex.Message;
+            this.ShowActionStatus(text, RedAccent);
+            TrayLog.Write(this._tray.RootDir, $"[{key}] FAILED: {ex.Message}");
+            this.SurfaceActionError(text);
+        }
+    }
+
+    private async Task<(bool Ok, string? Message)> PostAsync(string path, object body)
+    {
+        var res = await this._tray.PostJsonDetailedAsync(path, body).ConfigureAwait(true);
+        return (res.IsSuccess, res.IsSuccess ? null : res.ErrorMessage);
+    }
+
+    private async Task RefreshSummaryOnceAsync()
+    {
+        try
+        {
+            await this._tray.RefreshSummaryNowAsync().ConfigureAwait(true);
+        }
+        catch (NullReferenceException)
+        {
+            // Test forms run with a bare tray context.
+        }
+    }
+
+    private async Task StartHnmoAsync() => await this.RunActionAsync(
+        "start-hnmo",
+        this.T("Starting HNMO…", "Đang bật HNMO…"),
+        async () =>
+        {
+            await this._tray.StartHnmoAsync().ConfigureAwait(true);
+            return (true, null);
+        },
+        this.T("HNMO is starting.", "HNMO đang khởi động.")).ConfigureAwait(true);
+
+    private async Task RestartHnmoAsync()
+    {
+        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "restart-hnmo",
+            this.T("Restarting HNMO… saving players", "Đang khởi động lại HNMO… đang lưu người chơi"),
+            async () =>
+            {
+                await this._tray.RestartAsync().ConfigureAwait(true);
+                return (true, null);
+            },
+            this.T("HNMO restarted and is starting.", "HNMO đã khởi động lại và đang chạy lên.")).ConfigureAwait(true);
+    }
+
+    private async Task StopHnmoAsync()
+    {
+        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("stop", this._totalOnline, this.CurrentLanguage), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "stop-hnmo",
+            TrayState.StoppingProgressText(0, this.CurrentLanguage),
+            async () =>
+            {
+                var stopped = await this._tray.StopHnmoAsync(confirm: false, playersOnline: this._totalOnline).ConfigureAwait(true);
+                return (stopped, stopped ? null : this._tray.LastActionError);
+            },
+            this.T("HNMO stopped. Press Start HNMO to start it again.", "HNMO đã tắt. Bấm Bật HNMO để chạy lại.")).ConfigureAwait(true);
+    }
+
+    private async Task RealmActionAsync(string season, string name, string action)
+    {
+        var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
+        if (action is "restart" or "stop"
+            && MessageBox.Show(this, TrayState.RealmActionConfirmText(action, name, online, this.CurrentLanguage), name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        var (running, ok) = action switch
+        {
+            "start" => (this.T($"Starting {name}…", $"Đang bật {name}…"), this.T($"{name} is starting.", $"{name} đang khởi động.")),
+            "restart" => (this.T($"Restarting {name}…", $"Đang khởi động lại {name}…"), this.T($"{name} is restarting.", $"{name} đang khởi động lại.")),
+            _ => (this.T($"Stopping {name}… saving players", $"Đang dừng {name}… đang lưu người chơi"), this.T($"{name} stopped.", $"{name} đã dừng.")),
         };
+        await this.RunActionAsync($"realm-{action}:{season}", running, () => this.PostAsync($"/api/control/realms/{Uri.EscapeDataString(season)}/{action}", new { }), ok).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
 
-        dlg.Controls.AddRange([desc, combo, cancelBtn, scheduleBtn]);
-        dlg.CancelButton = cancelBtn;
-        dlg.ShowDialog(this);
+    private async Task ToggleRealmEnabledAsync(HostRealmSwitchRow sw, CheckBox box)
+    {
+        var wanted = !sw.Enabled;
+        box.Checked = sw.Enabled; // the switch only moves once HNMO accepted the change
+        if (!sw.CanToggle)
+        {
+            var reason = this.CurrentLanguage == "vi" ? sw.ReasonVi ?? sw.ReasonEn : sw.ReasonEn ?? sw.ReasonVi;
+            this.SurfaceActionError(reason ?? this.T("This change is not allowed.", "Không được phép thay đổi này."));
+            return;
+        }
+
+        var name = RealmDisplayNameStatic(sw.Season, this.CurrentLanguage);
+        var online = this._realms.FirstOrDefault(r => string.Equals(r.Season, sw.Season, StringComparison.OrdinalIgnoreCase))?.OnlineCount ?? 0;
+        var question = wanted
+            ? this.T($"Turn on {name}? It will start now and with every HNMO start.", $"Bật {name}? Realm sẽ chạy ngay và mỗi lần HNMO khởi động.")
+            : this.T($"Turn off {name}? It stops now and no longer starts with HNMO. {online} player(s) online there will be saved and disconnected.", $"Tắt {name}? Realm dừng ngay và không chạy cùng HNMO nữa. {online} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.");
+        if (MessageBox.Show(this, question, name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            $"realm-switch:{sw.Season}",
+            wanted ? this.T($"Turning on {name}…", $"Đang bật {name}…") : this.T($"Turning off {name}…", $"Đang tắt {name}…"),
+            () => this.PostAsync("/api/control/host-window/realm-enabled", new { season = sw.Season, enabled = wanted }),
+            wanted ? this.T($"{name} now starts with HNMO.", $"{name} giờ chạy cùng HNMO.") : this.T($"{name} no longer starts with HNMO.", $"{name} không còn chạy cùng HNMO.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private static string RealmDisplayNameStatic(string season, string language) => season.ToLowerInvariant() switch
+    {
+        "s6" => "Season 6.3",
+        "s9" => "Season 9",
+        "arena" => TrayState.L("Arena", "Đấu trường (Arena)", language),
+        "classic" => TrayState.L("Classic 0.97d", "Cổ điển 0.97d", language),
+        _ => season,
+    };
+
+    private async Task ScheduleRestartAsync()
+    {
+        if (this._selectedSection != SectionSeasons)
+        {
+            // From Overview: the minutes are picked in Seasons, where the scheduled restart lives.
+            this.SelectSection(SectionSeasons);
+            this._restartMinutesCombo.Focus();
+            return;
+        }
+
+        var minutes = this._restartMinutesCombo.SelectedIndex switch { 1 => 10, 2 => 30, _ => 5 };
+        if (MessageBox.Show(this, TrayState.HnmoActionConfirmText("restart", this._totalOnline, this.CurrentLanguage) + Environment.NewLine + this.T($"Players get a {minutes}-minute countdown first.", $"Người chơi được báo đếm ngược {minutes} phút trước."), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            "schedule-restart",
+            this.T("Scheduling the restart…", "Đang hẹn khởi động lại…"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/restart-countdown", new { minutes }).ConfigureAwait(true);
+                if (!res.IsSuccess)
+                {
+                    return (false, res.ErrorMessage);
+                }
+
+                this._countdownActive = true;
+                this._countdownTargetUtc = res.Body is { } doc && doc.TryGetProperty("scheduledRestart", out var sr) && sr.TryGetProperty("targetUtc", out var tgt) && DateTimeOffset.TryParse(tgt.GetString(), out var parsed)
+                    ? parsed
+                    : DateTimeOffset.UtcNow.AddMinutes(minutes);
+                this.UpdateHeaderBadgeAndBanners();
+                return (true, null);
+            },
+            this.T($"HNMO restarts in {minutes} minutes; players were warned.", $"HNMO khởi động lại sau {minutes} phút; người chơi đã được báo.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
     private async Task CancelScheduledRestartAsync()
     {
-        await this._tray.PostJsonAsync("/api/control/host-window/restart-countdown/cancel", new { }).ConfigureAwait(true);
-        this._countdownActive = false;
-        this._countdownTargetUtc = null;
-        this.UpdateHeaderBadgeAndBanners();
+        await this.RunActionAsync(
+            "cancel-restart",
+            this.T("Cancelling the scheduled restart…", "Đang hủy lịch khởi động lại…"),
+            async () =>
+            {
+                var result = await this.PostAsync("/api/control/host-window/restart-countdown/cancel", new { }).ConfigureAwait(true);
+                if (result.Ok)
+                {
+                    this._countdownActive = false;
+                    this._countdownTargetUtc = null;
+                    this.UpdateHeaderBadgeAndBanners();
+                }
+
+                return result;
+            },
+            this.T("Scheduled restart cancelled.", "Đã hủy lịch khởi động lại.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
     private async Task TriggerBackupNowAsync()
     {
-        var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
+        await this.RunActionAsync(
+            "backup-now",
+            this.T("Backing up… this can take a few minutes", "Đang sao lưu… có thể mất vài phút"),
+            async () =>
+            {
+                var result = await this._tray.PostJsonDetailedAsync("/api/control/backup", new { }).ConfigureAwait(true);
+                if (!result.IsSuccess)
+                {
+                    return (false, result.ErrorMessage);
+                }
+
+                if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
+                {
+                    var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
+                    return (true, hasDb
+                        ? this.T($"Backup created ({fn.GetString()}) with the PostgreSQL dump.", $"Đã tạo bản sao lưu ({fn.GetString()}) kèm CSDL PostgreSQL.")
+                        : this.T($"Backup created ({fn.GetString()}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({fn.GetString()}) — chỉ cấu hình (CSDL ngoại tuyến)."));
+                }
+
+                return (true, null);
+            },
+            this.T("Backup created.", "Đã tạo bản sao lưu.")).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        if (!result.IsSuccess)
+    }
+
+    private async Task ToggleMaintenanceWithConfirmAsync()
+    {
+        var next = !this._maintenanceMode;
+        var msg = next
+            ? this.T("Turn on maintenance mode? New player logins are paused; only admins can log in.", "Bật chế độ bảo trì? Tạm đóng đăng nhập mới; chỉ quản trị viên đăng nhập được.")
+            : this.T("Turn off maintenance mode and reopen player logins?", "Tắt bảo trì và mở lại đăng nhập cho người chơi?");
+        if (MessageBox.Show(this, msg, "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
         {
-            this._tray.SurfaceActionError(result.ErrorMessage);
             return;
         }
 
-        if (result.Body is { } doc && doc.TryGetProperty("backup", out var bEl) && bEl.TryGetProperty("fileName", out var fn))
+        await this.RunActionAsync(
+            "maintenance",
+            next ? this.T("Turning on maintenance mode…", "Đang bật bảo trì…") : this.T("Turning off maintenance mode…", "Đang tắt bảo trì…"),
+            () => this.PostAsync("/api/control/host-window/maintenance", new { enabled = next }),
+            next ? this.T("Maintenance mode is on.", "Đã bật bảo trì.") : this.T("Maintenance mode is off.", "Đã tắt bảo trì.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task ToggleWeekendBoostAsync()
+    {
+        var next = !this._weekendBoost;
+        await this.RunActionAsync(
+            "weekend-boost",
+            next ? this.T("Turning on weekend boost…", "Đang bật tăng EXP cuối tuần…") : this.T("Turning off weekend boost…", "Đang tắt tăng EXP cuối tuần…"),
+            () => this.PostAsync("/api/control/host-window/weekend-boost", new { enabled = next }),
+            next ? this.T("Weekend boost is on (double EXP).", "Đã bật tăng EXP cuối tuần (x2).") : this.T("Weekend boost is off.", "Đã tắt tăng EXP cuối tuần.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task MessageAllAsync()
+    {
+        var text = this.PromptText(this.T("Message all online players", "Nhắn cho tất cả người chơi"));
+        if (string.IsNullOrWhiteSpace(text))
         {
-            var hasDb = doc.TryGetProperty("databaseDump", out var dd) && dd.ValueKind == JsonValueKind.True;
-            var msg = hasDb
-                ? this.T($"Backup created ({fn.GetString()}) with PostgreSQL dump.", $"Đã tạo bản sao lưu ({fn.GetString()}) kèm CSDL PostgreSQL.")
-                : this.T($"Backup created ({fn.GetString()}) — configuration only (database offline).", $"Đã tạo bản sao lưu ({fn.GetString()}) — chỉ cấu hình (CSDL ngoại tuyến).");
-            MessageBox.Show(this, msg, "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        await this.RunActionAsync(
+            "message-all",
+            this.T("Sending the message…", "Đang gửi tin nhắn…"),
+            () => this.PostAsync("/api/control/host-window/message", new { message = TrayState.TruncateNotice(text) }),
+            this.T("Message sent to everyone online.", "Đã nhắn cho mọi người đang online.")).ConfigureAwait(true);
+    }
+
+    private async Task MessagePlayerAsync(string season, string name)
+    {
+        var text = this.PromptText(this.T($"Message {name}", $"Nhắn cho {name}"));
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            $"player-message:{season}:{name}",
+            this.T($"Sending to {name}…", $"Đang gửi cho {name}…"),
+            () => this.PostAsync("/api/control/host-window/message", new { season, playerName = name, message = TrayState.TruncateNotice(text) }),
+            this.T($"Message sent to {name}.", $"Đã nhắn cho {name}.")).ConfigureAwait(true);
+    }
+
+    private async Task KickPlayerAsync(string season, string name)
+    {
+        if (MessageBox.Show(this, this.T($"Kick {name} from the game?", $"Đá {name} khỏi game?"), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        {
+            return;
+        }
+
+        await this.RunActionAsync(
+            $"player-kick:{season}:{name}",
+            this.T($"Kicking {name}…", $"Đang đá {name}…"),
+            () => this.PostAsync("/api/control/host-window/kick", new { season, playerName = name }),
+            this.T($"{name} was kicked.", $"Đã đá {name} khỏi game.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
+    }
+
+    private async Task TestFromOutsideAsync()
+    {
+        await this.RunActionAsync(
+            "test-outside",
+            this.T("Testing from outside…", "Đang kiểm tra từ bên ngoài…"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
+                if (!res.IsSuccess)
+                {
+                    this._testOutsideResultLabel.Text = res.ErrorMessage ?? string.Empty;
+                    return (false, res.ErrorMessage);
+                }
+
+                var key = this.CurrentLanguage == "vi" ? "vi" : "en";
+                var text = res.Body is { } doc && doc.TryGetProperty(key, out var m) ? m.GetString() ?? "—" : "—";
+                this._testOutsideResultLabel.Text = text;
+                return (true, text);
+            },
+            this.T("Test finished.", "Đã kiểm tra xong.")).ConfigureAwait(true);
+    }
+
+    private async Task DiagnosePortsAsync()
+    {
+        await this.RunActionAsync(
+            "diagnose-ports",
+            this.T("Checking ports…", "Đang kiểm tra cổng…"),
+            async () =>
+            {
+                var res = await this._tray.GetJsonAsync("/api/control/ports").ConfigureAwait(true);
+                if (res is not { ValueKind: JsonValueKind.Array } arr)
+                {
+                    return (false, this.T("Could not read the ports from HNMO.", "Không đọc được danh sách cổng từ HNMO."));
+                }
+
+                var lines = new List<string>();
+                foreach (var p in arr.EnumerateArray())
+                {
+                    var svc = p.TryGetProperty("service", out var sv) ? sv.GetString() : "?";
+                    var port = p.TryGetProperty("port", out var pt) && pt.ValueKind == JsonValueKind.Number ? pt.GetInt32() : 0;
+                    var listening = p.TryGetProperty("listening", out var ls) && ls.ValueKind == JsonValueKind.True;
+                    lines.Add($"{svc} ({port}): {(listening ? this.T("open", "đang mở") : this.T("closed", "đóng"))}");
+                }
+
+                this._portsOutputLabel.Text = string.Join(Environment.NewLine, lines);
+                return (true, null);
+            },
+            this.T("Ports checked.", "Đã kiểm tra cổng.")).ConfigureAwait(true);
+    }
+
+    private void CopyAddress(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url) || url == "—")
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(url);
+            var text = this.T($"Copied {url}", $"Đã sao chép {url}");
+            this.ShowActionStatus(text, GreenAccent);
+            this.PushRecent(text);
+        }
+        catch (System.Runtime.InteropServices.ExternalException ex)
+        {
+            this.SurfaceActionError(this.T("Could not copy: ", "Không sao chép được: ") + ex.Message);
         }
     }
+
+    private async Task UnlinkHubAsync()
+    {
+        await this.RunActionAsync(
+            "hub-unlink",
+            this.T("Unlinking HNMO Hub…", "Đang hủy liên kết HNMO Hub…"),
+            async () =>
+            {
+                var result = await this.PostAsync("/api/control/hub-link/unlink", new { }).ConfigureAwait(true);
+                if (result.Ok)
+                {
+                    this.ApplyHubLinkStatus(false, null);
+                }
+
+                return result;
+            },
+            this.T("HNMO Hub unlinked.", "Đã hủy liên kết HNMO Hub.")).ConfigureAwait(true);
+    }
+
+    private void OpenSaveFolder()
+    {
+        var saveDir = Path.Combine(this._tray.RootDir, "save");
+        this.RunLocal("open-save-folder", this.T("Opened the save folder.", "Đã mở thư mục lưu."), () =>
+        {
+            Directory.CreateDirectory(saveDir);
+            Process.Start(new ProcessStartInfo("explorer.exe", saveDir) { UseShellExecute = true });
+        });
+    }
+
+    private void ShowActionStatus(string text, Color color)
+    {
+        this._actionStatusLabel.Text = TrayState.TruncateNotice(text, 160);
+        this._actionStatusLabel.ForeColor = color;
+    }
+
+    // ------------------------------------------------------------------ button state
+
+    private void RegisterAction(string key, Button button)
+    {
+        if (!this._actionButtons.TryGetValue(key, out var list))
+        {
+            list = [];
+            this._actionButtons[key] = list;
+        }
+
+        list.Add(button);
+        button.AccessibleName ??= key;
+    }
+
+    private void ClearDynamicActions(string prefix)
+    {
+        foreach (var key in this._actionButtons.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+        {
+            foreach (var b in this._actionButtons[key])
+            {
+                this._localized.Remove(b);
+            }
+
+            this._actionButtons.Remove(key);
+        }
+    }
+
+    private void SetActionText(string key, string en, string vi)
+    {
+        if (this._actionButtons.TryGetValue(key, out var list))
+        {
+            foreach (var b in list)
+            {
+                this.Loc(b, en, vi);
+            }
+        }
+    }
+
+    private void SetActionEnabledRule(string key, bool enabled)
+    {
+        this._enabledRules[key] = enabled;
+        this.UpdateButtonStates();
+    }
+
+    private bool IsActionAllowed(string key)
+    {
+        if (this._enabledRules.TryGetValue(key, out var rule) && !rule)
+        {
+            return false;
+        }
+
+        var stoppedByHost = this._tray.IsStoppedByHost;
+        switch (key)
+        {
+            case "start-hnmo":
+                return this._currentStatus is not TrayStatus.Stopping
+                    && (stoppedByHost || this._currentStatus is TrayStatus.Stopped);
+            case "restart-hnmo":
+            case "stop-hnmo":
+                return this.HnmoUp;
+            case "cancel-restart":
+                return this.HnmoUp && this._countdownActive;
+            case "admin-panel":
+            case "web-game":
+            case "event-timetable":
+            case "hub-link":
+                return this.HnmoUp;
+            case "view-logs":
+            case "open-save-folder":
+            case "settings-language":
+            case "online-players":
+            case "copy-lan":
+            case "copy-internet":
+            case "copy-tailscale":
+                return true;
+        }
+
+        var colon = key.IndexOf(':', StringComparison.Ordinal);
+        if (colon > 0 && key.StartsWith("realm-", StringComparison.Ordinal))
+        {
+            var verb = key[..colon];
+            var season = key[(colon + 1)..];
+            var realm = this._realms.FirstOrDefault(r => string.Equals(r.Season, season, StringComparison.OrdinalIgnoreCase));
+            var up = realm is not null && IsRealmUp(realm.State);
+            return this.HnmoUp && verb switch
+            {
+                "realm-start" => realm is not null && !up,
+                "realm-restart" or "realm-stop" => up,
+                _ => true,
+            };
+        }
+
+        // Everything else needs HNMO running (backups, toggles, messages, tests, restores).
+        return this.HnmoUp;
+    }
+
+    private void UpdateButtonStates()
+    {
+        foreach (var (key, list) in this._actionButtons)
+        {
+            var enabled = !this._busyActions.Contains(key) && this.IsActionAllowed(key);
+            foreach (var b in list)
+            {
+                if (!b.IsDisposed)
+                {
+                    b.Enabled = enabled;
+                }
+            }
+        }
+
+        foreach (var (season, box) in this._realmSwitchBoxes)
+        {
+            var sw = this._switches.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
+            box.Enabled = this.HnmoUp && sw is { CanToggle: true } && !this._busyActions.Contains($"realm-switch:{season}");
+        }
+    }
+
+    // ------------------------------------------------------------------ dialogs kept as dialogs (need a list or a choice)
 
     private async Task ShowBackupHistoryDialogAsync()
     {
         var fresh = await this._tray.GetJsonAsync("/api/control/backups").ConfigureAwait(true);
         if (fresh is { } doc && doc.TryGetProperty("backups", out var arr) && arr.ValueKind == JsonValueKind.Array)
         {
-            this._backups.Clear();
-            foreach (var b in arr.EnumerateArray())
-            {
-                var file = b.TryGetProperty("fileName", out var fn) ? fn.GetString() ?? string.Empty : string.Empty;
-                if (string.IsNullOrWhiteSpace(file))
-                {
-                    continue;
-                }
-
-                var size = b.TryGetProperty("sizeBytes", out var sb) && sb.TryGetInt64(out var sz) ? sz : 0L;
-                var created = b.TryGetProperty("createdSydney", out var cs) ? cs.GetString() ?? string.Empty : string.Empty;
-                var hasDump = b.TryGetProperty("hasDatabaseDump", out var hd) && hd.ValueKind == JsonValueKind.True;
-                this._backups.Add(new HostBackupEntry(file, size, created, hasDump));
-            }
-
+            this.ReadBackups(arr);
             this.RenderBackupRows();
         }
 
-        using var dlg = CreateModalDialog(this.T("Backup history & restore", "Lịch sử sao lưu & khôi phục"), 660, 460);
-        var listPanel = new FlowLayoutPanel
+        using var dlg = CreateModalDialog(this.T("Backup history & restore", "Lịch sử sao lưu & khôi phục"), 680, 470);
+        var layout = DialogLayout(dlg);
+        var list = new VStack();
+        var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = BgCard };
+        scroller.Controls.Add(list);
+        void FitList()
         {
-            Location = new Point(20, 56),
-            Size = new Size(620, 332),
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoScroll = true,
-        };
+            var w = Math.Max(200, scroller.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            list.SetBounds(scroller.AutoScrollPosition.X, scroller.AutoScrollPosition.Y, w, list.GetPreferredSize(new Size(w, 0)).Height);
+            list.PerformLayout();
+        }
+
+        scroller.Resize += (_, _) => FitList();
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        layout.Controls.Add(scroller, 0, layout.RowCount++);
 
         void PopulateList()
         {
-            listPanel.Controls.Clear();
+            list.SuspendLayout();
+            list.ClearRows();
             if (this._backups.Count == 0)
             {
-                listPanel.Controls.Add(new Label
-                {
-                    AutoSize = true,
-                    ForeColor = TextMuted,
-                    Text = this.T("No backups found in save/backups.", "Chưa có bản sao lưu nào trong save/backups."),
-                    UseMnemonic = false,
-                });
-                return;
+                AddRow(list, NewText(this.T("No backups found in save/backups.", "Chưa có bản sao lưu nào trong save/backups."), 9f, TextMuted));
             }
 
             foreach (var item in this._backups)
             {
-                listPanel.Controls.Add(this.BuildBackupRowControl(item, 594));
+                AddRow(list, this.BuildBackupRowControl(item), bottomGap: 6);
             }
+
+            list.ResumeLayout(true);
+            FitList();
+            this.UpdateButtonStates();
         }
 
         PopulateList();
 
-        var backupBtn = CreateActionButton(this.T("Back up now", "Sao lưu ngay"), GreenAccent, PrimaryBtnFore, GreenAccent, 118, 34);
-        backupBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        backupBtn.Location = new Point(20, 404);
+        var buttons = NewFlow();
+        var backupBtn = CreateButton(this.T("↓ Back up now", "↓ Sao lưu ngay"), GreenAccent, PrimaryBtnFore, GreenAccent);
         backupBtn.Click += async (_, _) =>
         {
+            backupBtn.Enabled = false;
             await this.TriggerBackupNowAsync().ConfigureAwait(true);
+            backupBtn.Enabled = true;
             PopulateList();
         };
-
-        var folderBtn = CreateActionButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, BorderLine, 160, 34);
-        folderBtn.Location = new Point(146, 404);
+        var folderBtn = CreateButton(this.T("Open backups folder", "Mở thư mục sao lưu"), BgButton, TextLight, BorderLine);
         folderBtn.Click += (_, _) =>
         {
             var dir = Path.Combine(this._tray.RootDir, "save", "backups");
-            Directory.CreateDirectory(dir);
-            Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+            this.RunLocal("open-backups-folder", this.T("Opened the backups folder.", "Đã mở thư mục sao lưu."), () =>
+            {
+                Directory.CreateDirectory(dir);
+                Process.Start(new ProcessStartInfo("explorer.exe", dir) { UseShellExecute = true });
+            });
         };
-
-        var closeBtn = CreateActionButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine, 92, 34);
-        closeBtn.Location = new Point(548, 404);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
         closeBtn.DialogResult = DialogResult.Cancel;
-
-        dlg.Controls.AddRange([listPanel, backupBtn, folderBtn, closeBtn]);
+        buttons.Controls.AddRange([backupBtn, folderBtn, closeBtn]);
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.Controls.Add(buttons, 0, layout.RowCount++);
+        dlg.CancelButton = closeBtn;
         dlg.ShowDialog(this);
+        this.RenderBackupRows();
     }
 
     private async Task ConfirmAndRestoreBackupAsync(HostBackupEntry backup)
@@ -1706,96 +2258,51 @@ internal sealed class HostWindowForm : Form
             ? (object)new { fileName = backup.FileName }
             : new { fileName = backup.FileName, installId = selectedChoice };
 
-        var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
-        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-        if (!res.IsSuccess)
-        {
-            this._tray.SurfaceActionError(res.ErrorMessage);
-            return;
-        }
+        await this.RunActionAsync(
+            $"restore:{backup.FileName}",
+            this.T($"Restoring {backup.FileName}… this can take a few minutes", $"Đang khôi phục {backup.FileName}… có thể mất vài phút"),
+            async () =>
+            {
+                var res = await this._tray.PostJsonDetailedAsync("/api/control/restore", body).ConfigureAwait(true);
+                if (!res.IsSuccess)
+                {
+                    return (false, res.ErrorMessage);
+                }
 
-        if (res.Body is { } doc && doc.TryGetProperty("message", out var msg))
-        {
-            MessageBox.Show(this, msg.GetString(), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        else
-        {
-            MessageBox.Show(this, this.T("Restore request completed.", "Đã thực hiện khôi phục."), "HNMO", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
+                return (true, res.Body is { } doc && doc.TryGetProperty("message", out var msg) ? msg.GetString() : null);
+            },
+            this.T("Restore finished.", "Đã khôi phục xong.")).ConfigureAwait(true);
+        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
     }
 
     private string? ShowRestoreTargetConfirmationDialog(HostBackupEntry backup, bool fromOtherFolder)
     {
-        using var dlg = CreateModalDialog(
-            this.T("Confirm restore target", "Xác nhận mục tiêu khôi phục"),
-            500,
-            fromOtherFolder ? 360 : 270);
-
-        var targetBox = CreateRoundedCard(460, 128, BgCardInner, BorderLine);
-        targetBox.Location = new Point(20, 58);
-        targetBox.Padding = new Padding(12);
-
-        var dumpPill = CreatePillLabel(
-            backup.HasDatabaseDump ? GreenBadgeBg : AmberBadgeBg,
-            backup.HasDatabaseDump ? GreenAccent : AmberAccent);
+        using var dlg = CreateModalDialog(this.T("Confirm restore target", "Xác nhận mục tiêu khôi phục"), 540, fromOtherFolder ? 380 : 290);
+        var layout = DialogLayout(dlg);
+        var dumpPill = CreatePillLabel(backup.HasDatabaseDump ? GreenBadgeBg : AmberBadgeBg, backup.HasDatabaseDump ? GreenAccent : AmberAccent);
         dumpPill.Text = "●  " + TrayState.FormatBackupDumpBadge(backup.HasDatabaseDump, this.CurrentLanguage);
         SizePill(dumpPill);
-        dumpPill.Location = new Point(12, 10);
+        AddRow(layout, dumpPill);
+        AddRow(layout, NewText(TrayState.BuildRestoreConfirmationMessage(backup.FileName, backup.CreatedSydney, backup.SizeBytes, backup.HasDatabaseDump, this.CurrentLanguage), 9f, TextLight));
 
-        var detailsLbl = new Label
-        {
-            Location = new Point(12, 42),
-            Size = new Size(436, 76),
-            ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9f),
-            Text = TrayState.BuildRestoreConfirmationMessage(backup.FileName, backup.CreatedSydney, backup.SizeBytes, backup.HasDatabaseDump, this.CurrentLanguage),
-            UseMnemonic = false,
-        };
-        targetBox.Controls.AddRange([dumpPill, detailsLbl]);
-        dlg.Controls.Add(targetBox);
-
-        RadioButton? keepRadio = null;
         RadioButton? takeRadio = null;
         if (fromOtherFolder)
         {
-            var idLabel = new Label
-            {
-                Location = new Point(20, 196),
-                Size = new Size(460, 22),
-                ForeColor = AmberAccent,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Text = this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"),
-                UseMnemonic = false,
-            };
-            keepRadio = new RadioButton
-            {
-                Location = new Point(24, 222),
-                Size = new Size(452, 24),
-                ForeColor = TextLight,
-                Checked = true,
-                Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)"),
-            };
-            takeRadio = new RadioButton
-            {
-                Location = new Point(24, 250),
-                Size = new Size(452, 24),
-                ForeColor = TextLight,
-                Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)"),
-            };
-            dlg.Controls.AddRange([idLabel, keepRadio, takeRadio]);
+            AddRow(layout, NewText(this.T("This backup comes from another HNMO folder:", "Bản sao lưu này đến từ một thư mục HNMO khác:"), 9f, AmberAccent, bold: true));
+            var keepRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Checked = true, Text = this.T("Keep this folder's server identity (data only)", "Giữ danh tính máy chủ hiện tại (chỉ chép dữ liệu)") };
+            takeRadio = new RadioButton { AutoSize = true, ForeColor = TextLight, Text = this.T("Take the backup's server identity (server moved here)", "Lấy danh tính từ bản sao lưu (chuyển máy chủ sang đây)") };
+            AddRow(layout, keepRadio);
+            AddRow(layout, takeRadio);
         }
 
-        var btnY = fromOtherFolder ? 296 : 206;
-        var cancelBtn = CreateActionButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine, 96, 34);
-        cancelBtn.Location = new Point(236, btnY);
-        cancelBtn.DialogResult = DialogResult.Cancel;
-
-        var confirmBtn = CreateActionButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, NoticeBorder, 140, 34);
+        var buttons = NewFlow();
+        var confirmBtn = CreateButton(this.T("Restore backup", "Khôi phục ngay"), RedBadgeBg, RedAccent, NoticeBorder);
         confirmBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        confirmBtn.Location = new Point(340, btnY);
         confirmBtn.DialogResult = DialogResult.OK;
-
-        dlg.Controls.AddRange([cancelBtn, confirmBtn]);
+        var cancelBtn = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        cancelBtn.DialogResult = DialogResult.Cancel;
+        buttons.Controls.AddRange([confirmBtn, cancelBtn]);
+        AddRow(layout, buttons);
         dlg.CancelButton = cancelBtn;
         if (dlg.ShowDialog(this) != DialogResult.OK)
         {
@@ -1810,201 +2317,22 @@ internal sealed class HostWindowForm : Form
         return takeRadio is { Checked: true } ? "takeBackup" : "keepThisFolder";
     }
 
-    private async Task ToggleMaintenanceWithConfirmAsync()
-    {
-        var next = !this._maintenanceMode;
-        var msg = next
-            ? this.T("Enable maintenance mode? New player logins will be paused.", "Bật chế độ bảo trì? Tạm đóng đăng nhập mới.")
-            : this.T("Disable maintenance mode and reopen player logins?", "Kết thúc bảo trì và mở lại đăng nhập mới?");
-        if (MessageBox.Show(this, msg, "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-        {
-            return;
-        }
-
-        await this._tray.PostJsonAsync("/api/control/host-window/maintenance", new { enabled = next }).ConfigureAwait(true);
-        await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
-    }
-
-    private void ShowInviteFriendsDialog()
-    {
-        string lanUrl = "—";
-        string? tsUrl = null;
-        string? inetUrl = null;
-        if (this._lastSummary is { } s && s.TryGetProperty("addresses", out var addr))
-        {
-            lanUrl = addr.TryGetProperty("lanUrl", out var l) ? l.GetString() ?? "—" : "—";
-            tsUrl = addr.TryGetProperty("tailscaleUrl", out var t) ? t.GetString() : null;
-            inetUrl = addr.TryGetProperty("internetUrl", out var i) ? i.GetString() : null;
-        }
-
-        using var dlg = CreateModalDialog(this.T("Invite friends", "Mời bạn bè"), 480, 300);
-        var kindLabel = new Label { Location = new Point(20, 56), AutoSize = true, ForeColor = TextMuted, Text = this.T("Connection network", "Loại kết nối"), UseMnemonic = false };
-        var combo = new ComboBox { Location = new Point(20, 80), Width = 440, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight };
-        var choices = new List<(string Label, string Value)>
-        {
-            (this.T("Same Wi-Fi / LAN", "Cùng mạng LAN"), lanUrl),
-        };
-        if (!string.IsNullOrWhiteSpace(tsUrl))
-        {
-            choices.Add((this.T("Tailscale network", "Mạng Tailscale"), tsUrl!));
-        }
-
-        if (!string.IsNullOrWhiteSpace(inetUrl))
-        {
-            choices.Add(("Internet", inetUrl!));
-        }
-
-        foreach (var (label, _) in choices)
-        {
-            combo.Items.Add(label);
-        }
-
-        combo.SelectedIndex = 0;
-
-        var addrBox = new TextBox
-        {
-            Location = new Point(20, 118),
-            Width = 440,
-            ReadOnly = true,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            BorderStyle = BorderStyle.FixedSingle,
-            Text = choices[0].Value,
-        };
-        combo.SelectedIndexChanged += (_, _) =>
-        {
-            if (combo.SelectedIndex >= 0 && combo.SelectedIndex < choices.Count)
-            {
-                addrBox.Text = choices[combo.SelectedIndex].Value;
-            }
-        };
-
-        var copyBtn = CreateActionButton(this.T("Copy address", "Sao chép địa chỉ"), GreenAccent, PrimaryBtnFore, GreenAccent, 130, 34);
-        copyBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        copyBtn.Location = new Point(20, 162);
-        copyBtn.Click += (_, _) =>
-        {
-            if (!string.IsNullOrWhiteSpace(addrBox.Text) && addrBox.Text != "—")
-            {
-                Clipboard.SetText(addrBox.Text);
-                dlg.Close();
-            }
-        };
-
-        var testBtn = CreateActionButton(this.T("Test from outside", "Kiểm tra từ bên ngoài"), BgButton, TextLight, BorderLine, 162, 34);
-        testBtn.Location = new Point(158, 162);
-        var resultLabel = new Label { Location = new Point(20, 206), Size = new Size(440, 78), ForeColor = AmberAccent, UseMnemonic = false };
-        testBtn.Click += async (_, _) =>
-        {
-            var res = await this._tray.PostJsonForResultAsync("/api/control/host-window/test-outside", new { }).ConfigureAwait(true);
-            if (res is { } doc)
-            {
-                var key = this.CurrentLanguage == "vi" ? "vi" : "en";
-                resultLabel.Text = doc.TryGetProperty(key, out var m) ? m.GetString() ?? "—" : "—";
-            }
-        };
-
-        dlg.Controls.AddRange([kindLabel, combo, addrBox, copyBtn, testBtn, resultLabel]);
-        dlg.ShowDialog(this);
-    }
-
-    private void ShowSystemDetailsDialog()
-    {
-        using var dlg = CreateModalDialog(this.T("System details & diagnostics", "Chi tiết hệ thống & chẩn đoán"), 500, 360);
-        var desktopReady = this._desktopReady ?? false;
-
-        var infoText = new Label
-        {
-            Location = new Point(20, 56),
-            Size = new Size(460, 146),
-            ForeColor = TextLight,
-            Font = new Font("Segoe UI", 9.5f),
-            Text =
-                $"• Web game S6: {(this._webGameReady ? this.T("Ready", "Sẵn sàng") : (desktopReady ? this.T("Relay error", "Relay lỗi") : this.T("Not ready", "Chưa sẵn sàng")))}\n" +
-                $"• Desktop S6: {(desktopReady ? this.T("Ready", "Sẵn sàng") : this.T("Not ready", "Chưa sẵn sàng"))}\n" +
-                $"• PostgreSQL: {(this._databaseUp ? this.T("Healthy", "Bình thường") : this.T("Unavailable", "Không phản hồi"))}\n" +
-                $"• {this.T("Free disk", "Ổ đĩa còn trống")}: {(this._freeDiskGb.HasValue ? $"{this._freeDiskGb.Value:F1} GB" : "—")}  ·  RAM: {(this._ramUsedMb.HasValue ? $"{this._ramUsedMb.Value:F1} MB" : "—")}\n" +
-                (string.IsNullOrWhiteSpace(this._webGameReason) ? string.Empty : $"\n{this.T("Reason", "Nguyên nhân")}: {this._webGameReason}"),
-            UseMnemonic = false,
-        };
-
-        var diagOutput = new TextBox
-        {
-            Location = new Point(20, 210),
-            Size = new Size(460, 80),
-            Multiline = true,
-            ReadOnly = true,
-            ScrollBars = ScrollBars.Vertical,
-            BackColor = BgCardInner,
-            ForeColor = TextMuted,
-            BorderStyle = BorderStyle.FixedSingle,
-            Text = string.Empty,
-        };
-
-        var portsBtn = CreateActionButton(this.T("Diagnose ports", "Kiểm tra cổng"), BgButton, TextLight, BorderLine, 136, 34);
-        portsBtn.Location = new Point(20, 304);
-        portsBtn.Click += async (_, _) =>
-        {
-            var res = await this._tray.GetJsonAsync("/api/control/ports").ConfigureAwait(true);
-            if (res is { } arr && arr.ValueKind == JsonValueKind.Array)
-            {
-                var lines = new List<string>();
-                foreach (var p in arr.EnumerateArray())
-                {
-                    var svc = p.TryGetProperty("service", out var sv) ? sv.GetString() : "?";
-                    var port = p.TryGetProperty("port", out var pt) ? pt.GetInt32() : 0;
-                    var listening = p.TryGetProperty("listening", out var ls) && ls.ValueKind == JsonValueKind.True;
-                    lines.Add($"{svc} ({port}): {(listening ? "LISTENING" : "closed")}");
-                }
-
-                diagOutput.Text = string.Join(Environment.NewLine, lines);
-            }
-        };
-
-        var logsBtn = CreateActionButton(this.T("View server logs", "Xem nhật ký"), GreenAccent, PrimaryBtnFore, GreenAccent, 136, 34);
-        logsBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        logsBtn.Location = new Point(164, 304);
-        logsBtn.Click += async (_, _) =>
-        {
-            dlg.Close();
-            await this.ShowLogsDialogAsync().ConfigureAwait(true);
-        };
-
-        var closeBtn = CreateActionButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine, 92, 34);
-        closeBtn.Location = new Point(388, 304);
-        closeBtn.DialogResult = DialogResult.Cancel;
-
-        dlg.Controls.AddRange([infoText, diagOutput, portsBtn, logsBtn, closeBtn]);
-        dlg.ShowDialog(this);
-    }
-
     private async Task ShowLogsDialogAsync()
     {
-        using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 680, 480);
-        var fileSelect = new ComboBox
-        {
-            Location = new Point(20, 58),
-            Width = 220,
-            DropDownStyle = ComboBoxStyle.DropDownList,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-        };
-        fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log"]);
+        using var dlg = CreateModalDialog(this.T("Server logs", "Nhật ký máy chủ"), 720, 500);
+        var layout = DialogLayout(dlg);
+        var tools = NewFlow();
+        var fileSelect = new ComboBox { Width = 200, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight, Margin = new Padding(0, 4, 8, 4) };
+        fileSelect.Items.AddRange(["all", "launcher.log", "server.log", "database.log", "tray.log"]);
         fileSelect.SelectedIndex = 0;
-
-        var searchBox = new TextBox
-        {
-            Location = new Point(248, 58),
-            Width = 220,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"),
-        };
+        var searchBox = new TextBox { Width = 200, BackColor = BgCardInner, ForeColor = TextLight, PlaceholderText = this.T("Filter lines…", "Lọc dòng nhật ký…"), Margin = new Padding(0, 4, 8, 4) };
+        var refreshBtn = CreateButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, BorderLine);
+        tools.Controls.AddRange([fileSelect, searchBox, refreshBtn]);
+        AddRow(layout, tools);
 
         var logBox = new TextBox
         {
-            Location = new Point(20, 96),
-            Size = new Size(640, 314),
+            Dock = DockStyle.Fill,
             Multiline = true,
             ReadOnly = true,
             ScrollBars = ScrollBars.Both,
@@ -2014,35 +2342,24 @@ internal sealed class HostWindowForm : Form
             ForeColor = TextLight,
             BorderStyle = BorderStyle.FixedSingle,
         };
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+        layout.Controls.Add(logBox, 0, layout.RowCount++);
 
         async Task LoadAsync()
         {
             var file = fileSelect.SelectedItem?.ToString() ?? "all";
+            if (file == "tray.log")
+            {
+                var trayLog = TrayLog.PathFor(this._tray.RootDir);
+                logBox.Text = File.Exists(trayLog) ? string.Join(Environment.NewLine, File.ReadLines(trayLog).TakeLast(200)) : this.T("No logs available yet.", "Chưa có nhật ký.");
+                return;
+            }
+
             var q = searchBox.Text.Trim();
             var res = await this._tray.GetJsonAsync($"/api/control/logs?file={Uri.EscapeDataString(file)}&q={Uri.EscapeDataString(q)}&lines=200").ConfigureAwait(true);
-            if (res is { } doc)
+            if (res is { } doc && doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
             {
-                if (doc.TryGetProperty("files", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array && fileSelect.Items.Count <= 4)
-                {
-                    var current = fileSelect.SelectedItem?.ToString() ?? "all";
-                    fileSelect.Items.Clear();
-                    fileSelect.Items.Add("all");
-                    foreach (var f in filesEl.EnumerateArray())
-                    {
-                        var fn = f.TryGetProperty("fileName", out var fName) ? fName.GetString() : null;
-                        if (!string.IsNullOrWhiteSpace(fn))
-                        {
-                            fileSelect.Items.Add(fn!);
-                        }
-                    }
-
-                    fileSelect.SelectedItem = fileSelect.Items.Contains(current) ? current : "all";
-                }
-
-                if (doc.TryGetProperty("lines", out var linesEl) && linesEl.ValueKind == JsonValueKind.Array)
-                {
-                    logBox.Text = string.Join(Environment.NewLine, linesEl.EnumerateArray().Select(x => x.GetString() ?? string.Empty));
-                }
+                logBox.Text = string.Join(Environment.NewLine, linesEl.EnumerateArray().Select(x => x.GetString() ?? string.Empty));
             }
             else
             {
@@ -2053,17 +2370,14 @@ internal sealed class HostWindowForm : Form
             }
         }
 
-        var refreshBtn = CreateActionButton(this.T("Refresh", "Làm mới"), BgButton, TextLight, BorderLine, 92, 30);
-        refreshBtn.Location = new Point(476, 56);
         refreshBtn.Click += async (_, _) => await LoadAsync().ConfigureAwait(true);
 
-        var downloadBtn = CreateActionButton(this.T("Download log", "Tải log"), GreenAccent, PrimaryBtnFore, GreenAccent, 120, 34);
-        downloadBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        downloadBtn.Location = new Point(20, 424);
+        var buttons = NewFlow();
+        var downloadBtn = CreateButton(this.T("Download log", "Tải log"), GreenAccent, PrimaryBtnFore, GreenAccent);
         downloadBtn.Click += async (_, _) =>
         {
             var selected = fileSelect.SelectedItem?.ToString();
-            var targetFile = string.IsNullOrWhiteSpace(selected) || selected == "all" ? "launcher.log" : selected;
+            var targetFile = string.IsNullOrWhiteSpace(selected) || selected is "all" or "tray.log" ? "launcher.log" : selected;
             using var sfd = new SaveFileDialog { FileName = targetFile, Filter = "Log files (*.log;*.gz)|*.log;*.gz|All files (*.*)|*.*" };
             if (sfd.ShowDialog(dlg) == DialogResult.OK)
             {
@@ -2071,210 +2385,289 @@ internal sealed class HostWindowForm : Form
                 MessageBox.Show(dlg, ok ? this.T("Log downloaded.", "Đã tải file nhật ký.") : this.T("Could not download log.", "Không thể tải file nhật ký."), "HNMO");
             }
         };
-
-        var closeBtn = CreateActionButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine, 92, 34);
-        closeBtn.Location = new Point(568, 424);
+        var closeBtn = CreateButton(this.T("Close", "Đóng"), BgButton, TextLight, BorderLine);
         closeBtn.DialogResult = DialogResult.Cancel;
+        buttons.Controls.AddRange([downloadBtn, closeBtn]);
+        AddRow(layout, buttons);
+        dlg.CancelButton = closeBtn;
 
-        dlg.Controls.AddRange([fileSelect, searchBox, refreshBtn, logBox, downloadBtn, closeBtn]);
+        this.PushRecent(this.T("Opened the server logs.", "Đã mở nhật ký máy chủ."));
         await LoadAsync().ConfigureAwait(true);
         dlg.ShowDialog(this);
     }
 
-    private void ShowPlayersDialog()
+    private string? PromptText(string title)
     {
-        using var dlg = CreateModalDialog(this.T("Online players", "Người chơi online"), 640, 420);
-        var searchBox = new TextBox
+        using var dlg = CreateModalDialog(title, 460, 170);
+        var layout = DialogLayout(dlg);
+        var tb = new TextBox { Dock = DockStyle.Fill, BackColor = BgCardInner, ForeColor = TextLight, MaxLength = 160 };
+        AddRow(layout, tb);
+        var buttons = NewFlow();
+        var ok = CreateButton(this.T("Send", "Gửi"), GreenAccent, PrimaryBtnFore, GreenAccent);
+        ok.DialogResult = DialogResult.OK;
+        var cancel = CreateButton(this.T("Cancel", "Hủy"), BgButton, TextLight, BorderLine);
+        cancel.DialogResult = DialogResult.Cancel;
+        buttons.Controls.AddRange([ok, cancel]);
+        AddRow(layout, buttons);
+        dlg.AcceptButton = ok;
+        dlg.CancelButton = cancel;
+        return dlg.ShowDialog(this) == DialogResult.OK ? tb.Text : null;
+    }
+
+    // ------------------------------------------------------------------ builders
+
+    private Button ActionButton(string key, string en, string vi, ButtonKind kind, bool localize = true)
+    {
+        var btn = CreateButton(this.T(en, vi), BgButton, TextLight, BorderLine);
+        StyleButton(btn, kind);
+        if (localize)
         {
-            Location = new Point(20, 58),
-            Width = 440,
-            BackColor = BgCardInner,
-            ForeColor = TextLight,
-            PlaceholderText = this.T("Search player…", "Tìm người chơi…"),
-        };
-        var msgAllBtn = CreateActionButton(this.T("Message all", "Nhắn tất cả"), GreenAccent, PrimaryBtnFore, GreenAccent, 130, 30);
-        msgAllBtn.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
-        msgAllBtn.Location = new Point(470, 56);
-        msgAllBtn.Click += async (_, _) =>
+            this._localized[btn] = (en, vi);
+        }
+
+        btn.AccessibleName = key;
+        btn.EnabledChanged += (_, _) =>
         {
-            var text = PromptText(this.T("Message all online players", "Nhắn cho tất cả người chơi"), string.Empty);
-            if (!string.IsNullOrWhiteSpace(text))
+            // Flat buttons keep their colours when disabled; make "not possible now" obvious.
+            if (btn.Enabled)
             {
-                await this._tray.PostJsonAsync("/api/control/host-window/message", new { message = TrayState.TruncateNotice(text) }).ConfigureAwait(true);
+                StyleButton(btn, kind);
+            }
+            else
+            {
+                btn.BackColor = BgCardInner;
+                btn.ForeColor = TextMuted;
+                btn.FlatAppearance.BorderColor = BorderLine;
             }
         };
+        this.RegisterAction(key, btn);
+        return btn;
+    }
 
-        var list = new FlowLayoutPanel
+    private void Loc(Control control, string en, string vi)
+    {
+        this._localized[control] = (en, vi);
+        control.Text = this.T(en, vi);
+    }
+
+    private Label CardTitle(string en, string vi)
+    {
+        var lbl = NewText(this.T(en, vi), 12f, TextLight, bold: true);
+        this._localized[lbl] = (en, vi);
+        return lbl;
+    }
+
+    private Label Hint(string en, string vi)
+    {
+        var lbl = NewText(this.T(en, vi), 8.75f, TextMuted);
+        this._localized[lbl] = (en, vi);
+        return lbl;
+    }
+
+    private Label NewInlineText(string en, string vi)
+    {
+        var lbl = new Label
         {
-            Location = new Point(20, 96),
-            Size = new Size(600, 304),
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            AutoScroll = true,
+            AutoSize = true,
+            ForeColor = TextLight,
+            BackColor = Color.Transparent,
+            UseMnemonic = false,
+            Text = this.T(en, vi),
+            Margin = new Padding(0, 7, 0, 0),
         };
+        return lbl;
+    }
 
-        void Populate()
+    private (Label Address, Button Copy) AddressRow(CardPanel card, string key)
+    {
+        var flow = NewFlow();
+        var lbl = new Label
         {
-            list.Controls.Clear();
-            var filter = searchBox.Text.Trim();
-            foreach (var (name, season, map) in this._players)
+            AutoSize = true,
+            ForeColor = TextLight,
+            BackColor = Color.Transparent,
+            UseMnemonic = false,
+            Margin = new Padding(0, 7, 10, 0),
+        };
+        var copy = this.ActionButton(key, "Copy", "Sao chép", ButtonKind.Normal);
+        flow.Controls.AddRange([lbl, copy]);
+        card.AddRow(flow);
+        return (lbl, copy);
+    }
+
+    private CheckBox SettingCheck(CardPanel card, string en, string vi, bool value, Action<bool> apply)
+    {
+        var box = new CheckBox
+        {
+            AutoSize = true,
+            ForeColor = TextLight,
+            BackColor = Color.Transparent,
+            Checked = value,
+            UseMnemonic = false,
+            Margin = new Padding(0, 3, 0, 3),
+        };
+        this.Loc(box, en, vi);
+        box.CheckedChanged += (_, _) =>
+        {
+            apply(box.Checked);
+            try
             {
-                if (filter.Length > 0 && !name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                this._tray.SaveSettings();
+                var text = this.T($"Saved: {en} = {(box.Checked ? "on" : "off")}", $"Đã lưu: {vi} = {(box.Checked ? "bật" : "tắt")}");
+                this.ShowActionStatus(text, GreenAccent);
+                this.PushRecent(text);
+                TrayLog.Write(this._tray.RootDir, $"[settings] {en} = {box.Checked}");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.SurfaceActionError(this.T("Could not save settings: ", "Không lưu được cài đặt: ") + ex.Message);
+            }
+        };
+        card.AddRow(box);
+        return box;
+    }
+
+    private (Panel Banner, Label Text, Button Action) CreateBanner(Color back, Color fore, string btnEn, string btnVi)
+    {
+        var banner = new CardPanel(back, BgDark) { Margin = new Padding(0, 0, 0, 8), Padding = new Padding(14, 6, 10, 6), Visible = false };
+        var lbl = new Label
+        {
+            AutoSize = true,
+            TextAlign = ContentAlignment.MiddleLeft,
+            ForeColor = fore,
+            BackColor = Color.Transparent,
+            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+            UseMnemonic = false,
+            Margin = new Padding(0, 2, 0, 4),
+        };
+        var btn = CreateButton(this.T(btnEn, btnVi), BgButton, TextLight, BorderLine);
+        this._localized[btn] = (btnEn, btnVi);
+        var btnRow = NewFlow();
+        btnRow.Controls.Add(btn);
+        banner.AddRow(lbl);
+        banner.AddRow(btnRow);
+        return (banner, lbl, btn);
+    }
+
+    private (Panel Card, Label Title, Label Value, Label Subtitle) BuildKpiCard(string titleEn, string titleVi, string value, string subEn, string subVi)
+    {
+        var card = new CardPanel { Margin = new Padding(0) };
+        var titleLbl = NewText(this.T(titleEn, titleVi), 9f, TextMuted, bold: true);
+        this._localized[titleLbl] = (titleEn, titleVi);
+        var valLbl = NewText(value, 20f, TextLight, bold: true);
+        var subLbl = NewText(this.T(subEn, subVi), 8.5f, TextMuted);
+        card.AddRow(titleLbl);
+        card.AddRow(valLbl);
+        card.AddRow(subLbl);
+        return (card, titleLbl, valLbl, subLbl);
+    }
+
+    private VStack NewStack(Panel page)
+    {
+        var stack = new VStack();
+        page.Controls.Add(stack);
+        this._stacks.Add((page, stack));
+        page.Resize += (_, _) => this.RefitSections();
+        return stack;
+    }
+
+    /// <summary>
+    /// Sizes each section's column to the page width and its height to the real wrapped content. A docked auto-size
+    /// table measured itself at a tiny width (one word per line), which made cards very tall; measuring at the real width
+    /// keeps text wrapping inside the window and lets the page scroll vertically, never horizontally.
+    /// </summary>
+    internal void RefitSections()
+    {
+        if (this._refitting)
+        {
+            return;
+        }
+
+        this._refitting = true;
+        try
+        {
+            foreach (var (page, stack) in this._stacks)
+            {
+                if (!ReferenceEquals(page, this._sections[this._selectedSection]))
                 {
                     continue;
                 }
 
-                var row = new Panel { Width = 574, Height = 42, BackColor = BgCardInner, Margin = new Padding(0, 0, 0, 6), Padding = new Padding(10, 6, 10, 6) };
-                var info = new Label { Location = new Point(10, 11), Size = new Size(340, 20), ForeColor = TextLight, Text = $"{name}  ·  {season.ToUpperInvariant()}  ·  {map}", UseMnemonic = false };
-                var msgBtn = CreateActionButton(this.T("Message", "Nhắn"), BgButton, TextLight, BorderLine, 92, 30);
-                msgBtn.Location = new Point(366, 6);
-                msgBtn.Click += async (_, _) =>
-                {
-                    var txt = PromptText(this.T($"Message {name}", $"Nhắn cho {name}"), string.Empty);
-                    if (!string.IsNullOrWhiteSpace(txt))
-                    {
-                        await this._tray.PostJsonAsync("/api/control/host-window/message", new { season, playerName = name, message = TrayState.TruncateNotice(txt) }).ConfigureAwait(true);
-                    }
-                };
-                var kickBtn = CreateActionButton("✕ " + this.T("Kick", "Kick"), RedBadgeBg, RedAccent, NoticeBorder, 92, 30);
-                kickBtn.Location = new Point(466, 6);
-                kickBtn.Click += async (_, _) =>
-                {
-                    if (MessageBox.Show(dlg, this.T($"Kick {name}?", $"Kick {name}?"), "HNMO", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
-                    {
-                        await this._tray.PostJsonAsync("/api/control/host-window/kick", new { season, playerName = name }).ConfigureAwait(true);
-                    }
-                };
-                row.Controls.AddRange([info, msgBtn, kickBtn]);
-                list.Controls.Add(row);
+                ((ScrollPage)page).Fit(stack);
             }
-
-            if (list.Controls.Count == 0)
-            {
-                list.Controls.Add(new Label { AutoSize = true, ForeColor = TextMuted, Text = this.T("No players online.", "Không có người chơi trực tuyến."), UseMnemonic = false });
-            }
-        }
-
-        searchBox.TextChanged += (_, _) => Populate();
-        Populate();
-
-        dlg.Controls.AddRange([searchBox, msgAllBtn, list]);
-        dlg.ShowDialog(this);
-    }
-
-    private void ShowSettingsDialog()
-    {
-        using var dlg = CreateModalDialog(this.T("Host Settings", "Cài đặt máy chủ"), 460, 392);
-        var openGame = new CheckBox { Location = new Point(20, 60), AutoSize = true, ForeColor = TextLight, Text = this.T("Open game when HNMO starts", "Mở game khi HNMO khởi động"), Checked = this._tray.Settings.OpenGameOnStart };
-        var keepRunning = new CheckBox { Location = new Point(20, 90), AutoSize = true, ForeColor = TextLight, Text = this.T("Keep running when window closes", "Tiếp tục chạy khi đóng cửa sổ này"), Checked = this._tray.Settings.KeepRunningOnClose };
-        var alertRealm = new CheckBox { Location = new Point(20, 120), AutoSize = true, ForeColor = TextLight, Text = this.T("Alert: realm stopped or restarted", "Thông báo: cụm máy chủ dừng/khởi động lại"), Checked = this._tray.Settings.AlertRealmStoppedOrRestarted };
-        var alertBackup = new CheckBox { Location = new Point(20, 150), AutoSize = true, ForeColor = TextLight, Text = this.T("Alert: backup failed", "Thông báo: sao lưu thất bại"), Checked = this._tray.Settings.AlertBackupFailed };
-        var alertDisk = new CheckBox { Location = new Point(20, 180), AutoSize = true, ForeColor = TextLight, Text = this.T("Alert: disk low", "Thông báo: ổ đĩa sắp đầy"), Checked = this._tray.Settings.AlertDiskLow };
-
-        var langLabel = new Label { Location = new Point(20, 218), AutoSize = true, ForeColor = TextMuted, Text = this.T("Language", "Ngôn ngữ"), UseMnemonic = false };
-        var langCombo = new ComboBox { Location = new Point(120, 214), Width = 180, DropDownStyle = ComboBoxStyle.DropDownList, BackColor = BgCardInner, ForeColor = TextLight };
-        langCombo.Items.AddRange(["English (en)", "Tiếng Việt (vi)"]);
-        langCombo.SelectedIndex = this.CurrentLanguage == "vi" ? 1 : 0;
-
-        var hubStatusModal = new Label
-        {
-            Location = new Point(20, 260),
-            Size = new Size(236, 28),
-            ForeColor = TextMuted,
-            Text = this._hubLinkStatusLabel.Text,
-            AutoEllipsis = true,
-            TextAlign = ContentAlignment.MiddleLeft,
-            UseMnemonic = false,
-        };
-        var hubModalBtn = CreateActionButton(
-            this._hubLinked ? this._hubUnlinkBtn.Text : this._hubLinkBtn.Text,
-            this._hubLinked ? BgButton : GreenAccent,
-            this._hubLinked ? TextLight : PrimaryBtnFore,
-            this._hubLinked ? BorderLine : GreenAccent,
-            168,
-            32);
-        hubModalBtn.Location = new Point(264, 256);
-        hubModalBtn.Click += async (_, _) =>
-        {
-            if (this._hubLinked)
-            {
-                await this.UnlinkHubAsync().ConfigureAwait(true);
-                hubStatusModal.Text = this._hubLinkStatusLabel.Text;
-                hubModalBtn.Text = this._hubLinkBtn.Text;
-            }
-            else
-            {
-                this._tray.OpenAdminLoginPage();
-            }
-        };
-
-        var saveBtn = CreateActionButton(this.T("Save", "Lưu"), GreenAccent, PrimaryBtnFore, GreenAccent, 96, 34);
-        saveBtn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-        saveBtn.Location = new Point(344, 334);
-        saveBtn.Click += (_, _) =>
-        {
-            this._tray.Settings.OpenGameOnStart = openGame.Checked;
-            this._tray.Settings.KeepRunningOnClose = keepRunning.Checked;
-            this._tray.Settings.AlertRealmStoppedOrRestarted = alertRealm.Checked;
-            this._tray.Settings.AlertBackupFailed = alertBackup.Checked;
-            this._tray.Settings.AlertDiskLow = alertDisk.Checked;
-            this.SetLanguage(langCombo.SelectedIndex == 1 ? "vi" : "en");
-            dlg.Close();
-        };
-
-        dlg.Controls.AddRange([openGame, keepRunning, alertRealm, alertBackup, alertDisk, langLabel, langCombo, hubStatusModal, hubModalBtn, saveBtn]);
-        dlg.ShowDialog(this);
-    }
-
-    private async Task RefreshSummaryOnceAsync()
-    {
-        var summary = await this._tray.GetJsonAsync("/api/control/host-window/summary").ConfigureAwait(true);
-        if (summary is { } s)
-        {
-            this.ApplySummary(s);
-        }
-    }
-
-    private void OpenSaveFolder()
-    {
-        var saveDir = Path.Combine(this._tray.RootDir, "save");
-        if (Directory.Exists(saveDir))
-        {
-            Process.Start(new ProcessStartInfo("explorer.exe", saveDir) { UseShellExecute = true });
-        }
-    }
-
-    private async Task UnlinkHubAsync()
-    {
-        this._hubUnlinkBtn.Enabled = false;
-        try
-        {
-            _ = await this._tray.PostJsonForResultAsync("/api/control/hub-link/unlink", new { }).ConfigureAwait(true);
-            this.ApplyHubLinkStatus(false, null);
         }
         finally
         {
-            if (!this.IsDisposed)
-            {
-                this._hubUnlinkBtn.Enabled = true;
-            }
+            this._refitting = false;
         }
     }
 
-    private static (Panel Card, Label Title, Label Value, Label Subtitle) BuildKpiCard(string title, string value, string subtitle)
+    private static TableLayoutPanel NewStackTable()
     {
-        var card = CreateRoundedCard(0, 116, BgCard, BorderLine);
-        card.Dock = DockStyle.Fill;
-        card.Padding = new Padding(14, 10, 14, 10);
-        var titleLbl = new Label { Dock = DockStyle.Top, Height = 22, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = TextMuted, Text = title, AutoEllipsis = true, UseMnemonic = false };
-        var valLbl = new Label { Dock = DockStyle.Top, Height = 38, Font = new Font("Segoe UI", 20f, FontStyle.Bold), ForeColor = TextLight, Text = value, UseMnemonic = false };
-        var subLbl = new Label { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 8.5f), ForeColor = TextMuted, Text = subtitle, AutoEllipsis = true, UseMnemonic = false };
-        card.Controls.Add(subLbl);
-        card.Controls.Add(valLbl);
-        card.Controls.Add(titleLbl);
-        return (card, titleLbl, valLbl, subLbl);
+        var stack = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = 1,
+            RowCount = 0,
+            BackColor = Color.Transparent,
+            Margin = new Padding(0),
+            Padding = new Padding(0),
+        };
+        stack.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+        return stack;
     }
 
+    private static void AddRow(VStack stack, Control control, int bottomGap = 0) => stack.AddRow(control, bottomGap == 0 && control is CardPanel or EqualColumns ? 12 : bottomGap);
+
+    private static void AddRow(TableLayoutPanel table, Control control, int bottomGap = 0)
+    {
+        control.Dock = DockStyle.Fill;
+        if (bottomGap > 0)
+        {
+            control.Margin = new Padding(control.Margin.Left, control.Margin.Top, control.Margin.Right, bottomGap);
+        }
+
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        table.Controls.Add(control, 0, table.RowCount);
+        table.RowCount++;
+    }
+
+    private static FlowLayoutPanel NewFlow() => new()
+    {
+        AutoSize = true,
+        AutoSizeMode = AutoSizeMode.GrowAndShrink,
+        FlowDirection = FlowDirection.LeftToRight,
+        WrapContents = true,
+        BackColor = Color.Transparent,
+        Margin = new Padding(0, 2, 0, 2),
+        Padding = new Padding(0),
+    };
+
+    private static Label NewText(string text, float size, Color color, bool bold = false) => new()
+    {
+        AutoSize = true,
+        Text = text,
+        Font = new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular),
+        ForeColor = color,
+        BackColor = Color.Transparent,
+        UseMnemonic = false,
+        Margin = new Padding(0, 2, 0, 4),
+    };
+
+    private static TableLayoutPanel DialogLayout(Form dlg)
+    {
+        var layout = NewStackTable();
+        layout.AutoSize = false;
+        layout.Dock = DockStyle.Fill;
+        layout.Padding = new Padding(20, 12, 20, 16);
+        dlg.Controls.Add(layout);
+        layout.BringToFront();
+        return layout;
+    }
+
+    /// <summary>Builds a dialog whose CLIENT area is <paramref name="width"/> × <paramref name="height"/> (H4: the title bar no
+    /// longer eats the content), laid out by a table so nothing needs a horizontal scroll.</summary>
     private static Form CreateModalDialog(string title, int width, int height)
     {
         var dlg = new Form
@@ -2282,12 +2675,13 @@ internal sealed class HostWindowForm : Form
             Text = title,
             AutoScaleDimensions = new SizeF(96F, 96F),
             AutoScaleMode = AutoScaleMode.Dpi,
-            AutoScroll = true,
-            Size = new Size(width, height),
+            ClientSize = new Size(width, height),
+            MinimumSize = new Size(Math.Min(width, 360), Math.Min(height, 160)),
             StartPosition = FormStartPosition.CenterParent,
-            FormBorderStyle = FormBorderStyle.FixedDialog,
+            FormBorderStyle = FormBorderStyle.Sizable,
             MaximizeBox = false,
             MinimizeBox = false,
+            ShowInTaskbar = false,
             BackColor = BgCard,
             ForeColor = TextLight,
             Font = new Font("Segoe UI", 9.5f),
@@ -2302,8 +2696,9 @@ internal sealed class HostWindowForm : Form
         };
         var heading = new Label
         {
-            Location = new Point(20, 16),
-            Size = new Size(width - 40, 30),
+            Dock = DockStyle.Top,
+            AutoSize = true,
+            Padding = new Padding(20, 16, 20, 0),
             Font = new Font("Segoe UI", 13.5f, FontStyle.Bold),
             ForeColor = TextLight,
             Text = title,
@@ -2313,23 +2708,38 @@ internal sealed class HostWindowForm : Form
         return dlg;
     }
 
-    private static Button CreateActionButton(string text, Color back, Color fore, Color border, int minWidth, int height)
+    private static Button CreateButton(string text, Color back, Color fore, Color border)
     {
         var btn = new Button
         {
             Text = text,
             AutoSize = true,
-            MinimumSize = new Size(minWidth, height),
-            Height = height,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             BackColor = back,
             ForeColor = fore,
             FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(10, 0, 10, 0),
+            Padding = new Padding(6, 0, 6, 0),
+            Margin = new Padding(0, 0, 6, 6),
             UseMnemonic = false,
+            UseVisualStyleBackColor = false,
         };
         btn.FlatAppearance.BorderColor = border;
         btn.FlatAppearance.BorderSize = 1;
         return btn;
+    }
+
+    private static void StyleButton(Button btn, ButtonKind kind)
+    {
+        var (back, fore, border, bold) = kind switch
+        {
+            ButtonKind.Primary => (GreenAccent, PrimaryBtnFore, GreenAccent, true),
+            ButtonKind.Danger => (RedBadgeBg, RedAccent, NoticeBorder, false),
+            _ => (BgButton, TextLight, BorderLine, false),
+        };
+        btn.BackColor = back;
+        btn.ForeColor = fore;
+        btn.FlatAppearance.BorderColor = border;
+        btn.Font = new Font("Segoe UI", 9.25f, bold ? FontStyle.Bold : FontStyle.Regular);
     }
 
     private static Label CreatePillLabel(Color back, Color fore)
@@ -2359,7 +2769,7 @@ internal sealed class HostWindowForm : Form
     private static void SizePill(Label lbl)
     {
         var measured = TextRenderer.MeasureText(lbl.Text, lbl.Font);
-        lbl.Size = new Size(Math.Max(92, measured.Width + 20), 24);
+        lbl.Size = new Size(Math.Max(92, measured.Width + 20), Math.Max(24, measured.Height + 8));
         ApplyRoundedRegion(lbl, 11);
     }
 
@@ -2378,26 +2788,6 @@ internal sealed class HostWindowForm : Form
         "stopped" => (RedBadgeBg, RedAccent),
         _ => (NeutralBadgeBg, TextMuted),
     };
-
-    private static Panel CreateRoundedCard(int width, int height, Color fill, Color border)
-    {
-        var card = new BufferedPanel
-        {
-            Size = new Size(width, height),
-            BackColor = Color.Transparent,
-        };
-        card.Paint += (_, e) =>
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var rect = new Rectangle(0, 0, Math.Max(1, card.Width - 1), Math.Max(1, card.Height - 1));
-            using var path = CreateRoundedRectPath(rect, 12);
-            using var fillBrush = new SolidBrush(fill);
-            e.Graphics.FillPath(fillBrush, path);
-            using var pen = new Pen(border, 1f);
-            e.Graphics.DrawPath(pen, path);
-        };
-        return card;
-    }
 
     private static void ApplyRoundedRegion(Control control, int radius)
     {
@@ -2423,42 +2813,244 @@ internal sealed class HostWindowForm : Form
         return path;
     }
 
-    private static string? PromptText(string title, string initial)
+    /// <summary>
+    /// A section page that scrolls vertically only (owner 21 Dec: too small means scroll down, never hide and never
+    /// scroll sideways). The content always gets the page width; a scroll bar appears only when it is taller.
+    /// </summary>
+    internal sealed class ScrollPage : Panel
     {
-        using var dlg = CreateModalDialog(title, 420, 160);
-        var tb = new TextBox { Left = 20, Top = 56, Width = 380, BackColor = BgCardInner, ForeColor = TextLight, Text = initial };
-        var cancel = CreateActionButton("Cancel", BgButton, TextLight, BorderLine, 84, 32);
-        cancel.Location = new Point(222, 98);
-        cancel.DialogResult = DialogResult.Cancel;
-        var ok = CreateActionButton("OK", GreenAccent, PrimaryBtnFore, GreenAccent, 84, 32);
-        ok.Location = new Point(316, 98);
-        ok.DialogResult = DialogResult.OK;
-        dlg.Controls.AddRange([tb, cancel, ok]);
-        dlg.AcceptButton = ok;
-        dlg.CancelButton = cancel;
-        return dlg.ShowDialog() == DialogResult.OK ? tb.Text : null;
+        private readonly VScrollBar _bar = new() { Dock = DockStyle.Right, Visible = false, TabStop = false };
+        private Control? _content;
+
+        public ScrollPage()
+        {
+            this.AutoScroll = false;
+            this.DoubleBuffered = true;
+            this.Controls.Add(this._bar);
+            this._bar.ValueChanged += (_, _) => this.PlaceContent();
+        }
+
+        /// <summary>Gets a value indicating whether the vertical scroll bar is showing.</summary>
+        public bool VerticalBarVisible => this._bar.Visible;
+
+        /// <summary>Gets the scroll offset in pixels.</summary>
+        public int ScrollOffset => this._bar.Visible ? this._bar.Value : 0;
+
+        /// <summary>Sizes <paramref name="content"/> to the page width and its wrapped height, and updates the scroll bar.</summary>
+        /// <param name="content">The section's content stack.</param>
+        public void Fit(Control content)
+        {
+            this._content = content;
+            var pad = this.Padding;
+            var width = Math.Max(120, this.ClientSize.Width - pad.Horizontal);
+            var height = content.GetPreferredSize(new Size(width, 0)).Height;
+            var needBar = height + pad.Vertical > this.ClientSize.Height && this.ClientSize.Height > 0;
+            if (needBar)
+            {
+                width = Math.Max(120, this.ClientSize.Width - pad.Horizontal - this._bar.Width);
+                height = content.GetPreferredSize(new Size(width, 0)).Height;
+            }
+
+            content.Size = new Size(width, height);
+            var total = height + pad.Vertical;
+            this._bar.Visible = needBar;
+            if (needBar)
+            {
+                this._bar.Minimum = 0;
+                this._bar.LargeChange = Math.Max(1, this.ClientSize.Height);
+                this._bar.SmallChange = 32;
+                this._bar.Maximum = Math.Max(0, total - 1);
+                var maxValue = Math.Max(0, total - this.ClientSize.Height);
+                if (this._bar.Value > maxValue)
+                {
+                    this._bar.Value = maxValue;
+                }
+            }
+            else
+            {
+                this._bar.Value = 0;
+            }
+
+            this.PlaceContent();
+            content.PerformLayout();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            this.ScrollBy(-e.Delta / 120 * 48);
+        }
+
+        private void ScrollBy(int pixels)
+        {
+            if (!this._bar.Visible)
+            {
+                return;
+            }
+
+            var maxValue = Math.Max(0, this._bar.Maximum - this._bar.LargeChange + 1);
+            this._bar.Value = Math.Clamp(this._bar.Value + pixels, 0, maxValue);
+        }
+
+        private void PlaceContent()
+        {
+            if (this._content is { } c)
+            {
+                c.Location = new Point(this.Padding.Left, this.Padding.Top - this.ScrollOffset);
+            }
+        }
     }
 
-    private sealed class BufferedPanel : Panel
+    /// <summary>
+    /// A vertical stack: every row gets the full width and the height it needs at that width (text wraps, flows wrap).
+    /// Docked auto-size tables measured rows at a tiny width and grew very tall; this measures at the real width.
+    /// </summary>
+    internal class VStack : Panel
     {
-        public BufferedPanel() => this.DoubleBuffered = true;
+        public VStack()
+        {
+            this.DoubleBuffered = true;
+            this.BackColor = Color.Transparent;
+            this.Margin = new Padding(0);
+            this.Padding = new Padding(0);
+        }
+
+        public T AddRow<T>(T control, int bottomGap = 0)
+            where T : Control
+        {
+            if (control is not TextBoxBase and not ComboBox)
+            {
+                control.AutoSize = false;
+            }
+
+            control.Dock = DockStyle.None;
+            if (bottomGap > 0)
+            {
+                control.Margin = new Padding(control.Margin.Left, control.Margin.Top, control.Margin.Right, bottomGap);
+            }
+
+            this.Controls.Add(control);
+            return control;
+        }
+
+        public void ClearRows()
+        {
+            var old = this.Controls.Cast<Control>().ToList();
+            this.Controls.Clear();
+            foreach (var c in old)
+            {
+                c.Dispose();
+            }
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var w = proposedSize.Width > 1 && proposedSize.Width < int.MaxValue / 2 ? proposedSize.Width : Math.Max(this.Width, 200);
+            var inner = Math.Max(1, w - this.Padding.Horizontal);
+            var h = this.Padding.Vertical;
+            foreach (Control c in this.Controls)
+            {
+                var cw = Math.Max(1, inner - c.Margin.Horizontal);
+                h += c.Margin.Vertical + c.GetPreferredSize(new Size(cw, 0)).Height;
+            }
+
+            return new Size(w, h);
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            var inner = Math.Max(1, this.ClientSize.Width - this.Padding.Horizontal);
+            var y = this.Padding.Top;
+            foreach (Control c in this.Controls)
+            {
+                var cw = Math.Max(1, inner - c.Margin.Horizontal);
+                var ch = c.GetPreferredSize(new Size(cw, 0)).Height;
+                c.SetBounds(this.Padding.Left + c.Margin.Left, y + c.Margin.Top, cw, ch);
+                if (c is VStack or EqualColumns or FlowLayoutPanel)
+                {
+                    c.PerformLayout();
+                }
+
+                y += c.Margin.Vertical + ch;
+            }
+        }
     }
 
-    private sealed class DarkMenuRenderer : ToolStripProfessionalRenderer
+    /// <summary>Equal-width columns (KPI cards), as tall as the tallest one at that width.</summary>
+    internal sealed class EqualColumns : Panel
     {
-        public DarkMenuRenderer() : base(new DarkColorTable()) { }
+        private const int Gap = 10;
+
+        public EqualColumns()
+        {
+            this.DoubleBuffered = true;
+            this.Margin = new Padding(0);
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            var w = proposedSize.Width > 1 && proposedSize.Width < int.MaxValue / 2 ? proposedSize.Width : Math.Max(this.Width, 300);
+            var colW = this.ColumnWidth(w);
+            var h = 0;
+            foreach (Control c in this.Controls)
+            {
+                h = Math.Max(h, c.GetPreferredSize(new Size(colW, 0)).Height);
+            }
+
+            return new Size(w, h);
+        }
+
+        protected override void OnLayout(LayoutEventArgs levent)
+        {
+            base.OnLayout(levent);
+            var colW = this.ColumnWidth(this.ClientSize.Width);
+            var x = 0;
+            foreach (Control c in this.Controls)
+            {
+                c.SetBounds(x, 0, colW, this.ClientSize.Height);
+                c.PerformLayout();
+                x += colW + Gap;
+            }
+        }
+
+        private int ColumnWidth(int width)
+        {
+            var n = Math.Max(1, this.Controls.Count);
+            return Math.Max(60, (width - (Gap * (n - 1))) / n);
+        }
     }
 
-    private sealed class DarkColorTable : ProfessionalColorTable
+    /// <summary>A rounded card: a <see cref="VStack"/> painted with the card fill and border.</summary>
+    private sealed class CardPanel : VStack
     {
-        public override Color MenuItemSelected => BgButton;
-        public override Color MenuItemBorder => BorderLine;
-        public override Color MenuBorder => BorderLine;
-        public override Color ToolStripDropDownBackground => BgCard;
-        public override Color ImageMarginGradientBegin => BgCard;
-        public override Color ImageMarginGradientMiddle => BgCard;
-        public override Color ImageMarginGradientEnd => BgCard;
-        public override Color SeparatorDark => BorderLine;
-        public override Color SeparatorLight => BorderLine;
+        private readonly Color _fill;
+        private readonly Color _outside;
+
+        public CardPanel()
+            : this(BgCard, BgDark)
+        {
+        }
+
+        public CardPanel(Color fill, Color outside)
+        {
+            this._fill = fill;
+            this._outside = outside;
+            this.ResizeRedraw = true;
+            this.BackColor = fill;
+            this.Padding = new Padding(16, 12, 16, 12);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(this.Parent?.BackColor is { A: 255 } parentBack ? parentBack : this._outside);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Math.Max(1, this.Width - 1), Math.Max(1, this.Height - 1));
+            using var path = CreateRoundedRectPath(rect, 10);
+            using var fillBrush = new SolidBrush(this._fill);
+            e.Graphics.FillPath(fillBrush, path);
+            using var pen = new Pen(BorderLine, 1f);
+            e.Graphics.DrawPath(pen, path);
+        }
     }
 }

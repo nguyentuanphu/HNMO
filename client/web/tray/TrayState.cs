@@ -191,9 +191,9 @@ public static class TrayState
         return string.IsNullOrWhiteSpace(hostToken) ? baseUrl : $"{baseUrl}#host={hostToken.Trim()}";
     }
 
-    public static string AdminUrl(int adminPort) => $"http://localhost:{adminPort}/";
+    public static string AdminUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/";
 
-    public static string LogUrl(int adminPort) => $"http://localhost:{adminPort}/server-log";
+    public static string LogUrl(int adminPort) => $"http://127.0.0.1:{adminPort}/server-log";
 
     /// <summary>The launcher's exit code when it stops because it couldn't go back from an update by itself (UpdateApplier.RollBackStoppedExitCode).</summary>
     public const int UpdateRollBackStoppedExitCode = 75;
@@ -332,6 +332,80 @@ public static class TrayState
         var trimmed = createdSydney.Trim();
         return trimmed.Length >= 16 && trimmed[10] == ' ' ? trimmed.Substring(11, 5) : trimmed;
     }
+
+    /// <summary>Host window status line shown while the summary can't be read (H2): never an endless "Waiting...".</summary>
+    /// <param name="reason">Why the read failed.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The status line.</returns>
+    public static string SummaryErrorText(string? reason, string? language = null)
+    {
+        var why = string.IsNullOrWhiteSpace(reason) ? L("no answer", "không có phản hồi", language) : TruncateNotice(reason, 160);
+        return L($"Could not read status: {why} — retrying", $"Không đọc được trạng thái: {why} — đang thử lại", language);
+    }
+
+    /// <summary>Short, host-readable reason for a failed control request.</summary>
+    /// <param name="statusCode">HTTP status (0 when no answer).</param>
+    /// <param name="error">The exception, when the request threw.</param>
+    /// <param name="timeoutSeconds">The request's time limit.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The reason text.</returns>
+    public static string DescribeRequestFailure(int statusCode, Exception? error, int timeoutSeconds, string? language = null) => error switch
+    {
+        TaskCanceledException or OperationCanceledException or TimeoutException =>
+            L($"no answer within {timeoutSeconds} s", $"không phản hồi sau {timeoutSeconds} giây", language),
+        System.Net.Http.HttpRequestException =>
+            L("HNMO is not answering on this computer", "HNMO không phản hồi trên máy này", language),
+        System.Text.Json.JsonException =>
+            L("the answer could not be read", "không đọc được dữ liệu trả về", language),
+        not null => TruncateNotice(error.Message, 120),
+        _ => statusCode switch
+        {
+            401 or 403 => L($"the host key was refused (HTTP {statusCode})", $"khóa máy chủ bị từ chối (HTTP {statusCode})", language),
+            404 => L("this HNMO version has no host window status (HTTP 404)", "phiên bản HNMO này chưa có trạng thái cửa sổ máy chủ (HTTP 404)", language),
+            _ => L($"HTTP {statusCode}", $"HTTP {statusCode}", language),
+        },
+    };
+
+    /// <summary>Confirmation text for restarting or stopping one realm, naming how many players it disconnects (H6).</summary>
+    /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
+    /// <param name="realmName">Realm display name.</param>
+    /// <param name="playersOnline">Players online in that realm.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string RealmActionConfirmText(string action, string realmName, int playersOnline, string? language = null)
+    {
+        var players = playersOnline <= 0
+            ? L("No players are online there.", "Không có người chơi online ở đó.", language)
+            : L($"{playersOnline} player(s) online there will be saved and disconnected.", $"{playersOnline} người chơi đang online ở đó sẽ được lưu và ngắt kết nối.", language);
+        return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
+            ? L($"Stop {realmName}? {players}", $"Dừng {realmName}? {players}", language)
+            : L($"Restart {realmName}? {players}", $"Khởi động lại {realmName}? {players}", language);
+    }
+
+    /// <summary>Confirmation text for restarting or stopping all of HNMO, naming how many players it disconnects (H5).</summary>
+    /// <param name="action"><c>restart</c> or <c>stop</c>.</param>
+    /// <param name="playersOnline">Players online in every realm, or <c>null</c> when unknown.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The question.</returns>
+    public static string HnmoActionConfirmText(string action, int? playersOnline, string? language = null)
+    {
+        var players = playersOnline switch
+        {
+            null => L("Players online will be saved and disconnected.", "Người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+            <= 0 => L("No players are online.", "Không có người chơi online.", language),
+            var n => L($"{n} player(s) online will be saved and disconnected.", $"{n} người chơi đang online sẽ được lưu và ngắt kết nối.", language),
+        };
+        return string.Equals(action, "stop", StringComparison.OrdinalIgnoreCase)
+            ? L($"Stop HNMO for everyone? {players}", $"Tắt HNMO cho mọi người? {players}", language)
+            : L($"Restart HNMO? {players}", $"Khởi động lại HNMO? {players}", language);
+    }
+
+    /// <summary>Progress line while HNMO stops gracefully (the shutdown call reports no steps, so time is shown).</summary>
+    /// <param name="elapsedSeconds">Seconds since the stop began.</param>
+    /// <param name="language">UI language.</param>
+    /// <returns>The progress line.</returns>
+    public static string StoppingProgressText(int elapsedSeconds, string? language = null) =>
+        L($"Stopping… saving players ({Math.Max(0, elapsedSeconds)} s)", $"Đang tắt… đang lưu người chơi ({Math.Max(0, elapsedSeconds)} giây)", language);
 
     public static string FormatBackupDumpBadge(bool hasDatabaseDump, string? language = null) => hasDatabaseDump
         ? L("DB dump included", "Có sao lưu CSDL", language)
@@ -510,6 +584,12 @@ public static class TrayState
                 var root = doc.RootElement;
                 if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
                 {
+                    var wantVi = string.Equals(language, "vi", StringComparison.OrdinalIgnoreCase);
+                    if (TryReadString(root, wantVi ? "messageVi" : "messageEn", out var localized))
+                    {
+                        return TruncateNotice(localized, 240);
+                    }
+
                     if (TryReadString(root, "message", out var msg))
                     {
                         return TruncateNotice(msg, 240);

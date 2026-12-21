@@ -5,6 +5,7 @@
 namespace HNMO.Launcher.Tests;
 
 using System.Globalization;
+using System.Net.Http;
 using System.Text.Json;
 using HNMO.Tray;
 using NUnit.Framework;
@@ -40,8 +41,8 @@ public class TrayStateTests
     public void BuildsUrlsWithHostTokenAndSingleInstanceKey()
     {
         Assert.That(TrayState.GameUrl(8080), Is.EqualTo("http://localhost:8080/"));
-        Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://localhost:8095/"));
-        Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://localhost:8095/server-log"));
+        Assert.That(TrayState.AdminUrl(8095), Is.EqualTo("http://127.0.0.1:8095/"));
+        Assert.That(TrayState.LogUrl(8095), Is.EqualTo("http://127.0.0.1:8095/server-log"));
         Assert.That(TrayState.ControlUrl(8080, null), Is.EqualTo("http://localhost:8080/control"));
         Assert.That(TrayState.ControlUrl(8080, "abc123"), Is.EqualTo("http://localhost:8080/control#host=abc123"));
 
@@ -272,5 +273,38 @@ public class TrayStateTests
         {
             Directory.Delete(dir, recursive: true);
         }
+    }
+    [Test]
+    public void SummaryErrorAndRequestFailureTexts_NameTheReasonInEnAndVi()
+    {
+        Assert.That(TrayState.SummaryErrorText("no answer within 10 s", "en"), Is.EqualTo("Could not read status: no answer within 10 s — retrying"));
+        Assert.That(TrayState.SummaryErrorText(null, "vi"), Does.StartWith("Không đọc được trạng thái:").And.EndWith("đang thử lại"));
+
+        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "en"), Is.EqualTo("no answer within 10 s"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new TaskCanceledException(), 10, "vi"), Is.EqualTo("không phản hồi sau 10 giây"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new HttpRequestException("refused"), 10, "en"), Is.EqualTo("HNMO is not answering on this computer"));
+        Assert.That(TrayState.DescribeRequestFailure(0, new JsonException("bad"), 10, "en"), Is.EqualTo("the answer could not be read"));
+        Assert.That(TrayState.DescribeRequestFailure(403, null, 10, "en"), Does.Contain("host key was refused (HTTP 403)"));
+        Assert.That(TrayState.DescribeRequestFailure(500, null, 10, "en"), Is.EqualTo("HTTP 500"));
+    }
+
+    [Test]
+    public void ConfirmTexts_NamePlayersThatWillBeDisconnected()
+    {
+        Assert.That(TrayState.RealmActionConfirmText("stop", "Season 9", 3, "en"), Is.EqualTo("Stop Season 9? 3 player(s) online there will be saved and disconnected."));
+        Assert.That(TrayState.RealmActionConfirmText("restart", "Classic 0.97d", 0, "en"), Does.StartWith("Restart Classic 0.97d?").And.Contain("No players"));
+        Assert.That(TrayState.RealmActionConfirmText("stop", "Arena", 2, "vi"), Does.StartWith("Dừng Arena?").And.Contain("2 người chơi"));
+        Assert.That(TrayState.HnmoActionConfirmText("stop", 7, "en"), Is.EqualTo("Stop HNMO for everyone? 7 player(s) online will be saved and disconnected."));
+        Assert.That(TrayState.HnmoActionConfirmText("restart", null, "vi"), Does.StartWith("Khởi động lại HNMO?"));
+        Assert.That(TrayState.StoppingProgressText(12, "en"), Is.EqualTo("Stopping… saving players (12 s)"));
+        Assert.That(TrayState.StoppingProgressText(-1, "vi"), Is.EqualTo("Đang tắt… đang lưu người chơi (0 giây)"));
+    }
+
+    [Test]
+    public void FormatControlError_PrefersLocalizedMessageFields()
+    {
+        const string body = """{"ok":false,"message":"EN text / VI text","messageEn":"Arena needs Classic.","messageVi":"Arena cần Classic.","messageKey":"arenaRequiresBase"}""";
+        Assert.That(TrayState.FormatControlError(409, body, "en"), Is.EqualTo("Arena needs Classic."));
+        Assert.That(TrayState.FormatControlError(409, body, "vi"), Is.EqualTo("Arena cần Classic."));
     }
 }
