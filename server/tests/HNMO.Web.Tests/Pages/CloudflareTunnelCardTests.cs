@@ -348,6 +348,74 @@ public sealed class CloudflareTunnelCardTests
         Assert.That(errorText, Does.Not.Contain("HTTP 401").And.Not.Contain("HTTP 403").And.Not.Contain("HTTP 500"));
     }
 
+    /// <summary>Maps Bridge <c>messageKey</c> values to localized EN/VI text without mixing English error text into Vietnamese.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="messageKey">Bridge message key.</param>
+    /// <param name="expectedText">Expected localized message.</param>
+    [TestCase("en", "launcherDisabled", "Launcher control is disabled on this server.")]
+    [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
+    [TestCase("en", "autoTunnelDisabled", "Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.")]
+    [TestCase("vi", "autoTunnelDisabled", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")]
+    [TestCase("en", "cloudflaredNotInstalled", "cloudflared is not installed on the host computer.")]
+    [TestCase("vi", "cloudflaredNotInstalled", "cloudflared chưa được cài đặt trên máy chủ.")]
+    [TestCase("en", "invalidRequest", "Invalid tunnel request.")]
+    [TestCase("vi", "invalidRequest", "Yêu cầu tunnel không hợp lệ.")]
+    [TestCase("en", "tunnelStartFailed", "Could not start the tunnel. Check the launcher status and try again.")]
+    [TestCase("vi", "tunnelStartFailed", "Không thể bật tunnel. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
+    [TestCase("en", "timeout", "The launcher request timed out. Check the launcher status and try again.")]
+    [TestCase("vi", "timeout", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại.")]
+    [TestCase("en", "responseTooLarge", "Launcher response exceeded the maximum allowed size.")]
+    [TestCase("vi", "responseTooLarge", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.")]
+    [TestCase("en", "invalidResponse", "Launcher answered with an unreadable response.")]
+    [TestCase("vi", "invalidResponse", "Trình khởi chạy trả về dữ liệu không hợp lệ.")]
+    public async Task MapsBridgeMessageKeysToLocalizedTextAsync(string culture, string messageKey, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        const string rawEnglish = "Raw English bridge diagnostic";
+        using var http = new HttpClient(new StubHandler(_ => JsonResponse(
+            HttpStatusCode.BadRequest,
+            new { error = rawEnglish, messageKey })));
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed("whitelabel-classic:auto-tunnel")).Returns(true);
+
+        using var context = CreateAdminContext(
+            isHostComputer: false,
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "host-tok"),
+            gate.Object);
+
+        var cut = context.Render<CloudflareTunnelCard>();
+        await cut.InvokeAsync(() => cut.Find("#tunnel-refresh").Click());
+
+        var errorText = cut.Find("#tunnel-error").TextContent;
+        Assert.That(errorText, Is.EqualTo(expectedText));
+        Assert.That(errorText, Does.Not.Contain(rawEnglish));
+    }
+
+    /// <summary>Falls back to generic localized text when Bridge <c>messageKey</c> is unknown and no raw error is provided.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="expectedText">Expected fallback text.</param>
+    [TestCase("en", "Could not read the tunnel status. Check that HNMO is running and try again.")]
+    [TestCase("vi", "Không thể đọc trạng thái tunnel. Hãy kiểm tra HNMO đang chạy và thử lại.")]
+    public async Task UnknownMessageKeyFallsBackToLocalizedTextAsync(string culture, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        using var http = new HttpClient(new StubHandler(_ => JsonResponse(
+            HttpStatusCode.BadRequest,
+            new { messageKey = "unmappedFutureKey" })));
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed("whitelabel-classic:auto-tunnel")).Returns(true);
+
+        using var context = CreateAdminContext(
+            isHostComputer: false,
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "host-tok"),
+            gate.Object);
+
+        var cut = context.Render<CloudflareTunnelCard>();
+        await cut.InvokeAsync(() => cut.Find("#tunnel-refresh").Click());
+
+        Assert.That(cut.Find("#tunnel-error").TextContent, Is.EqualTo(expectedText));
+    }
+
     private static BunitContext CreateAdminContext(bool isHostComputer, IControlBridgeClient client, IHubFeatureGate gate)
     {
         var context = new BunitContext();

@@ -244,7 +244,9 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
             if (!result.Reachable)
             {
                 this._bridgeUnavailable = true;
-                this._error = L("Launcher control service is unreachable; cannot start tunnel.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; chưa thể bật tunnel.");
+                this._error = string.Equals(result.MessageKey, "timeout", StringComparison.Ordinal)
+                    ? L("Starting the tunnel via the launcher timed out. Refresh status before retrying.", "Việc bật tunnel qua trình khởi chạy đã quá thời gian chờ. Hãy làm mới trạng thái trước khi thử lại.")
+                    : L("Launcher control service is unreachable; cannot start tunnel.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; chưa thể bật tunnel.");
                 return;
             }
 
@@ -289,7 +291,9 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
             if (!result.Reachable)
             {
                 this._bridgeUnavailable = true;
-                this._error = L("Launcher control service is unreachable; cannot stop tunnel.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; chưa thể dừng tunnel.");
+                this._error = string.Equals(result.MessageKey, "timeout", StringComparison.Ordinal)
+                    ? L("Stopping the tunnel via the launcher timed out. Refresh status before retrying.", "Việc dừng tunnel qua trình khởi chạy đã quá thời gian chờ. Hãy làm mới trạng thái trước khi thử lại.")
+                    : L("Launcher control service is unreachable; cannot stop tunnel.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; chưa thể dừng tunnel.");
                 return;
             }
 
@@ -310,16 +314,25 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
         }
     }
 
+    private static string? MapBridgeMessageKey(string? messageKey) => messageKey switch
+    {
+        "responseTooLarge" => L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép."),
+        "invalidResponse" => L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ."),
+        "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
+        "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
+        "autoTunnelDisabled" => L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ."),
+        "cloudflaredNotInstalled" => L("cloudflared is not installed on the host computer.", "cloudflared chưa được cài đặt trên máy chủ."),
+        "invalidRequest" => L("Invalid tunnel request.", "Yêu cầu tunnel không hợp lệ."),
+        "tunnelStartFailed" => L("Could not start the tunnel. Check the launcher status and try again.", "Không thể bật tunnel. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
+        "maintenanceUnavailable" => L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),
+        _ => null,
+    };
+
     private string FormatTunnelError(int statusCode, string? error, string? messageKey, string? secretToScrub, string action)
     {
-        if (string.Equals(messageKey, "responseTooLarge", StringComparison.Ordinal))
+        if (MapBridgeMessageKey(messageKey) is { } mapped)
         {
-            return L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.");
-        }
-
-        if (string.Equals(messageKey, "invalidResponse", StringComparison.Ordinal))
-        {
-            return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
+            return mapped;
         }
 
         if (statusCode is 401 or 403
