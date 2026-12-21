@@ -24,7 +24,13 @@ public static class HostComputerRequest
     /// <returns><c>true</c> for a direct request from this computer to a local host name.</returns>
     public static bool IsFromHostComputer(HttpContext? context)
     {
-        if (context?.Connection.RemoteIpAddress is not { } remote || !IPAddress.IsLoopback(remote))
+        if (context?.Connection.RemoteIpAddress is not { } remote)
+        {
+            return false;
+        }
+
+        var normalized = remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote;
+        if (!IPAddress.IsLoopback(normalized))
         {
             return false;
         }

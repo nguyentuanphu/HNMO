@@ -110,7 +110,6 @@ CREDIT_PUBLIC_HTML = (
 )
 CREDIT_BRIDGE_HTML = (
     'web/wwwroot/starting.html',
-    'web/wwwroot/control.html',
     'web/wwwroot/control-recovery.html',
 )
 CREDIT_WEB_CSS = (

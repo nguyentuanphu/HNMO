@@ -16,8 +16,24 @@
 </PageHelp>
 <p class="text-muted">@L("Configure how many days chat logs and admin audit history stay in PostgreSQL, rolling log caps, backup retention (7 daily / 4 weekly / 3 monthly), and export-before-delete archives.", "Thiết lập số ngày giữ nhật ký chat và lịch sử thao tác quản trị trong PostgreSQL, giới hạn tệp log, lịch sử sao lưu (7 ngày / 4 tuần / 3 tháng), và tự động xuất file nén trước khi xóa.")</p>
 
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <Authorized>
 <section class="card mb-3" id="dbr-settings">
     <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h5 mb-0">@L("Log rotation, backup retention & database cleanup", "Xoay vòng log, giữ bản sao lưu & bảo trì CSDL")</h2>
+            <span class="badge @(this._bridgeOnline ? "text-bg-success" : "text-bg-secondary")" id="dbr-bridge-status">
+                @(this._bridgeOnline ? L("Launcher online", "Trình khởi chạy đang chạy") : L("Local fallback", "Lưu cục bộ"))
+            </span>
+        </div>
+
+        @if (!this._bridgeOnline)
+        {
+            <div class="alert alert-warning py-2 small" id="dbr-bridge-offline-note" role="status">
+                @L("Launcher control service is unreachable. Saving applies backup retention locally; immediate log rotation and PostgreSQL VACUUM require the launcher to be online (log rotation runs on the next maintenance cycle).", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy. Khi lưu sẽ áp dụng giữ bản sao lưu cục bộ; xoay vòng log ngay và PostgreSQL VACUUM cần trình khởi chạy đang chạy (xoay vòng log sẽ chạy ở chu kỳ bảo trì tiếp theo).")
+            </div>
+        }
+
         <div class="row g-3 mb-3">
             <div class="col-sm-4">
                 <label class="form-label" for="dbr-db-days" title="@L("Days to keep chat/audit rows in PostgreSQL before export & delete", "Số ngày giữ nhật ký chat/kiểm toán trong PostgreSQL")">@L("DB chat & audit retention (days)", "Giữ log chat & quản trị CSDL (ngày)")</label>
@@ -31,10 +47,61 @@
                 <label class="form-label" for="dbr-log-mb">@L("Max total log folder (MB)", "Dung lượng thư mục log tối đa (MB)")</label>
                 <input class="form-control" id="dbr-log-mb" type="number" min="10" max="100000" @bind="this._settings.MaxLogTotalMb" />
             </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-log-file-mb">@L("Max active log file (MB)", "Dung lượng tệp log đang ghi tối đa (MB)")</label>
+                <input class="form-control" id="dbr-log-file-mb" type="number" min="1" max="1024" @bind="this._settings.MaxLogFileMb" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-vacuum-hours">@L("VACUUM interval (hours)", "Chu kỳ VACUUM (giờ)")</label>
+                <input class="form-control" id="dbr-vacuum-hours" type="number" min="1" max="720" @bind="this._settings.VacuumIntervalHours" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-low-disk-mb">@L("Low disk warning threshold (MB)", "Ngưỡng cảnh báo đầy ổ đĩa (MB)")</label>
+                <input class="form-control" id="dbr-low-disk-mb" type="number" min="64" max="1000000" @bind="this._settings.LowDiskWarningMb" />
+            </div>
         </div>
-        <div class="d-flex gap-2">
-            <button type="button" class="btn btn-primary" id="dbr-save" disabled="@this._isBusy" @onclick="this.SaveSettings" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
-            <button type="button" class="btn btn-outline-warning" id="dbr-purge" disabled="@this._isBusy" @onclick="this.ExportAndPurgeNow" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDownload">@L("Export & purge old DB logs now", "Xuất nén & dọn log cũ ngay")</button>
+
+        <hr class="my-3" />
+
+        <div class="row g-3 mb-3 align-items-end">
+            <div class="col-sm-4">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" id="dbr-auto-backup-enabled" type="checkbox" @bind="this._settings.AutoBackupEnabled" />
+                    <label class="form-check-label" for="dbr-auto-backup-enabled">@L("Enable daily auto-backup", "Bật tự động sao lưu hằng ngày")</label>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-auto-backup-hour">@L("Auto-backup hour (Sydney, 0–23)", "Giờ tự động sao lưu (Sydney, 0–23)")</label>
+                <input class="form-control" id="dbr-auto-backup-hour" type="number" min="0" max="23" @bind="this._settings.AutoBackupHourSydney" />
+            </div>
+            <div class="col-sm-4">
+                <div class="small text-muted">
+                    <div>@L("Last auto-backup (Sydney)", "Sao lưu tự động gần nhất (Sydney)"): <strong id="dbr-last-backup">@(string.IsNullOrWhiteSpace(this._lastAutoBackupSydney) ? "-" : this._lastAutoBackupSydney)</strong></div>
+                    <div>@L("Last VACUUM (Sydney)", "VACUUM gần nhất (Sydney)"): <strong id="dbr-last-vacuum">@(string.IsNullOrWhiteSpace(this._lastVacuumSydney) ? "-" : this._lastVacuumSydney)</strong></div>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-backup-daily">@L("Keep daily backups", "Giữ bản sao lưu theo ngày")</label>
+                <input class="form-control" id="dbr-backup-daily" type="number" min="1" max="365" @bind="this._settings.BackupKeepDaily" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-backup-weekly">@L("Keep weekly backups", "Giữ bản sao lưu theo tuần")</label>
+                <input class="form-control" id="dbr-backup-weekly" type="number" min="0" max="104" @bind="this._settings.BackupKeepWeekly" />
+            </div>
+            <div class="col-sm-4">
+                <label class="form-label" for="dbr-backup-monthly">@L("Keep monthly backups", "Giữ bản sao lưu theo tháng")</label>
+                <input class="form-control" id="dbr-backup-monthly" type="number" min="0" max="120" @bind="this._settings.BackupKeepMonthly" />
+            </div>
+        </div>
+
+        <p class="small text-muted mb-3">
+            @L("Crash-restart settings managed by CrashWatch are preserved automatically when saving.", "Các cài đặt tự khởi động lại khi sự cố do CrashWatch quản lý luôn được giữ nguyên khi lưu.")
+        </p>
+
+        <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-primary" id="dbr-save" disabled="@this._isBusy" @onclick="this.SaveSettingsAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintSave">@Resources.Save</button>
+            <button type="button" class="btn btn-outline-warning" id="dbr-purge" disabled="@this._isBusy" @onclick="this.ExportAndPurgeNowAsync" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintDownload">@L("Export & purge old DB logs now", "Xuất nén & dọn log cũ ngay")</button>
+            <button type="button" class="btn btn-outline-secondary" id="dbr-vacuum" disabled="@this._isBusy" @onclick="this.RunVacuumAsync" title="@L("Ask the launcher to run PostgreSQL VACUUM ANALYZE now", "Yêu cầu trình khởi chạy chạy PostgreSQL VACUUM ANALYZE ngay")">@L("Run PostgreSQL VACUUM ANALYZE", "Chạy PostgreSQL VACUUM ANALYZE")</button>
         </div>
     </div>
 </section>
@@ -61,3 +128,10 @@
         }
     </div>
 </section>
+    </Authorized>
+    <NotAuthorized>
+        <div class="alert alert-warning" id="dbr-unauthorized" role="alert">
+            @L("Administrator permission is required to manage retention and database maintenance.", "Cần quyền Quản trị viên để quản lý lưu trữ và bảo trì CSDL.")
+        </div>
+    </NotAuthorized>
+</AuthorizeView>

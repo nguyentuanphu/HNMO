@@ -1,0 +1,20 @@
+@using System.Globalization
+
+<div class="alert alert-warning d-flex flex-wrap align-items-center gap-2 mb-3" role="alert" data-payments-beta="true">
+    <span class="badge text-bg-warning">@L("Beta", "Thử nghiệm (Beta)")</span>
+    <span>@(this.HostPlan
+        ? L(
+            "Server plan billing is in beta. Please check the plan details and total before completing payment, and contact support if a payment needs review.",
+            "Thanh toán gói máy chủ đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ thông tin gói và số tiền trước khi thanh toán, và liên hệ hỗ trợ nếu giao dịch cần kiểm tra.")
+        : L(
+            "Payments are in beta. Test thoroughly before opening them to players; you, the host, are responsible for all transactions, refunds, and compliance.",
+            "Thanh toán đang ở giai đoạn thử nghiệm (Beta). Vui lòng kiểm tra kỹ trước khi mở cho người chơi; bạn – chủ máy chủ – chịu trách nhiệm về mọi giao dịch, hoàn tiền và tuân thủ quy định."))</span>
+</div>
+
+@code {
+    [Parameter]
+    public bool HostPlan { get; set; }
+
+    private static string L(string en, string vi) =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
+}

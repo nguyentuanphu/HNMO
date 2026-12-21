@@ -18,8 +18,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// R2 tests for <c>/control</c> routing plus i251 <c>/api/control/setup</c> GameAddress validation
-/// and <c>ResolveInternetPlayUrl</c> resolution.
+/// A4 tests for <c>/control</c> and <c>/control/{**rest}</c> redirect/recovery routing
+/// plus <c>ResolveInternetPlayUrl</c> resolution.
 /// </summary>
 [TestFixture]
 public class ControlEndpointsTests
@@ -27,16 +27,29 @@ public class ControlEndpointsTests
     private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Test]
-    public async Task FirstRunServesControlSetupPageAsync()
+    public async Task FirstRunRedirectsToAdminCreateHostAccountWhenAdminIsUpAsync()
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: false,
+            hostAccountReady: false,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(true));
 
+        Assert.That(decision.RedirectUrl, Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
+        Assert.That(decision.HtmlFile, Is.Null);
+    }
+
+    [Test]
+    public async Task FirstRunServesRecoveryPageWhenAdminIsDownAsync()
+    {
+        var decision = await ControlEndpoints.ResolveControlPageAsync(
+            launcherEnabled: true,
+            hostAccountReady: false,
+            adminUrl: "http://127.0.0.1:8095/",
+            _ => Task.FromResult(false));
+
         Assert.That(decision.RedirectUrl, Is.Null);
-        Assert.That(decision.HtmlFile, Is.EqualTo("control.html"));
+        Assert.That(decision.HtmlFile, Is.EqualTo("control-recovery.html"));
     }
 
     [Test]
@@ -44,7 +57,7 @@ public class ControlEndpointsTests
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: true,
+            hostAccountReady: true,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(true));
 
@@ -57,7 +70,7 @@ public class ControlEndpointsTests
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: true,
+            hostAccountReady: true,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(false));
 
@@ -89,11 +102,20 @@ public class ControlEndpointsTests
     }
 
     [Test]
-    public async Task ControlSetupEndpointValidatesAndPersistsGameAddressAsync()
+    public async Task ControlAndSubpathsRedirectCleanlyWithoutHostTokenAndDeadEndpointsReturnNotFoundAsync()
     {
         var root = Path.Combine(Path.GetTempPath(), "hnmo-setup-api-" + Guid.NewGuid().ToString("N"));
         var save = Path.Combine(root, "save");
         Directory.CreateDirectory(save);
+        await File.WriteAllTextAsync(Path.Combine(root, "control-recovery.html"), "<!doctype html><title>recovery</title>");
+
+        var adminBuilder = WebApplication.CreateBuilder();
+        adminBuilder.Logging.ClearProviders();
+        adminBuilder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var admin = adminBuilder.Build();
+        admin.MapGet("/", () => Microsoft.AspNetCore.Http.Results.Ok());
+        await admin.StartAsync();
+        var adminUrl = admin.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -101,37 +123,69 @@ public class ControlEndpointsTests
         builder.Services.AddHttpClient();
         await using var app = builder.Build();
         using var http = new HttpClient();
-        var options = new LauncherOptions { HostSetupToken = Secret, SavePath = save };
+        var options = new LauncherOptions { HostSetupToken = Secret, AdminUrl = adminUrl, SavePath = save };
         ControlEndpoints.Map(app, null, null, options, root, root, http, NullLogger.Instance);
         await app.StartAsync();
 
         try
         {
             var baseUrl = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-            using var api = new HttpClient { BaseAddress = new Uri(baseUrl) };
+            using var api = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { BaseAddress = new Uri(baseUrl) };
 
-            using var badAddrReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
-            badAddrReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
-            badAddrReq.Content = JsonContent.Create(new ControlSetupRequest(null, "Test", "localhost", 18080, 18095, 44406, 55432, "en", "http://bad.url", 300));
-            using var badAddrResp = await api.SendAsync(badAddrReq);
-            Assert.That(badAddrResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            foreach (var path in new[] { "/control", "/control/foo" })
+            {
+                using var resp = await api.GetAsync(path);
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Found), path);
+                var location = resp.Headers.Location?.AbsoluteUri ?? string.Empty;
+                Assert.That(location, Is.EqualTo($"{adminUrl.TrimEnd('/')}/create-host-account"), path);
+                Assert.That(location, Does.Not.Contain("#host=").And.Not.Contain(Secret), path);
+                Assert.That(resp.Headers.CacheControl?.NoStore, Is.True, path);
+            }
 
-            using var badRefreshReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
-            badRefreshReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
-            badRefreshReq.Content = JsonContent.Create(new ControlSetupRequest(null, "Test", "localhost", 18080, 18095, 44406, 55432, "en", "public", 10));
-            using var badRefreshResp = await api.SendAsync(badRefreshReq);
-            Assert.That(badRefreshResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            foreach (var deadPost in new[] { "/api/control/setup", "/api/control/crash-watch/ack", "/api/control/hub-link/complete" })
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, deadPost);
+                req.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+                using var resp = await api.SendAsync(req);
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound).Or.EqualTo(HttpStatusCode.MethodNotAllowed), deadPost);
+            }
 
-            using var okReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/setup");
-            okReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
-            okReq.Content = JsonContent.Create(new ControlSetupRequest(null, "Test", "203.0.113.10", 18080, 18095, 44406, 55432, "en", " public ", 120));
-            using var okResp = await api.SendAsync(okReq);
-            Assert.That(okResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            // Restored IPC endpoints stay host-token-protected (403 without token, mapped with token).
+            foreach (var ipcGet in new[] { "/api/control/maintenance-settings", "/api/control/client-update", "/api/control/tunnel/status" })
+            {
+                using var unauthResp = await api.GetAsync(ipcGet);
+                Assert.That(unauthResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), ipcGet);
 
-            var saved = HostSettingsStore.TryLoad(Path.Combine(save, "hnmo-settings.json"));
-            Assert.That(saved, Is.Not.Null);
-            Assert.That(saved!.GameAddress, Is.EqualTo("public"));
-            Assert.That(saved.GameAddressRefreshSeconds, Is.EqualTo(120));
+                using var authReq = new HttpRequestMessage(HttpMethod.Get, ipcGet);
+                authReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+                using var authResp = await api.SendAsync(authReq);
+                Assert.That(authResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), ipcGet);
+            }
+
+            foreach (var (ipcPost, body) in new[]
+            {
+                ("/api/control/maintenance-settings", "{}"),
+                ("/api/control/vacuum", "{}"),
+                ("/api/control/client-update/publish", "{}"),
+                ("/api/control/tunnel/start", "{}"),
+                ("/api/control/tunnel/stop", "{}"),
+            })
+            {
+                using var unauthReq = new HttpRequestMessage(HttpMethod.Post, ipcPost)
+                {
+                    Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+                };
+                using var unauthResp = await api.SendAsync(unauthReq);
+                Assert.That(unauthResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden), ipcPost);
+
+                using var authReq = new HttpRequestMessage(HttpMethod.Post, ipcPost)
+                {
+                    Content = new System.Net.Http.StringContent(body, System.Text.Encoding.UTF8, "application/json"),
+                };
+                authReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+                using var authResp = await api.SendAsync(authReq);
+                Assert.That(authResp.StatusCode, Is.Not.EqualTo(HttpStatusCode.Forbidden).And.Not.EqualTo(HttpStatusCode.NotFound).And.Not.EqualTo(HttpStatusCode.MethodNotAllowed), ipcPost);
+            }
 
             using var outsideReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/host-window/test-outside");
             outsideReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
@@ -142,6 +196,12 @@ public class ControlEndpointsTests
             var outsideVi = outsideJson.GetProperty("vi").GetString()!;
             Assert.That(outsideEn, Does.Contain("Share").And.Contain("whole tailnet").And.Contain("VPS").And.Contain("no Tailscale"));
             Assert.That(outsideVi, Does.Contain("Share").And.Contain("tailnet").And.Contain("VPS").And.Contain("không cần Tailscale"));
+
+            await admin.StopAsync();
+
+            using var recovery = await api.GetAsync("/control/foo");
+            Assert.That(recovery.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(await recovery.Content.ReadAsStringAsync(), Does.Contain("recovery"));
         }
         finally
         {

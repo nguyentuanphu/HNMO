@@ -2,6 +2,10 @@
     max-width: 26rem;
 }
 
+.login-panel:has(#hostAccountCard) {
+    max-width: 48rem;
+}
+
 /* The error bar of the sign-in pages. Its look is the same as the main layout's: scoped styles only reach their own
    layout, so without these rules the bar showed on every sign-in page. */
 #blazor-error-ui {

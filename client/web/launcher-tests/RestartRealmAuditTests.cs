@@ -494,41 +494,50 @@ public sealed class RestartRealmAuditTests
     [Test]
     public async Task I264_SaveFailureAbortsRestartAndReportsFailed_Async()
     {
-        using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:save-fail");
-        var launcher = env.CreateLauncher();
-        await using var host = await StartControlHostAsync(launcher, env);
-        await launcher.StartGameAsync(CancellationToken.None);
-
-        var oldS9Pid = ReadPid(env.SaveDir, "server-s9.pid");
-        using var resp = await host.Client.PostAsync("/api/control/realms/s9/restart", null);
-        var body = await resp.Content.ReadAsStringAsync();
-        using var doc = JsonDocument.Parse(body);
-        JsonDocument? finalDoc = null;
-        if (resp.StatusCode == HttpStatusCode.Accepted)
-        {
-            var opId = GetString(doc.RootElement, "operationId")!;
-            finalDoc = await PollOperationTerminalAsync(host.Client, opId);
-        }
-
-        var terminalRoot = finalDoc?.RootElement ?? doc.RootElement;
+        var prevGracefulSave = GameLauncher.GracefulSaveTimeout;
+        GameLauncher.GracefulSaveTimeout = TimeSpan.FromSeconds(3);
         try
         {
-            Assert.That(GetBool(terminalRoot, "ok"), Is.False, $"Failed save during restart must NEVER return ok:true: {terminalRoot}");
-            Assert.That(GetString(terminalRoot, "state"), Is.EqualTo("failed"), terminalRoot.ToString());
-            Assert.That(GetString(terminalRoot, "error"), Does.Contain("save-players").Or.Contain("500"));
+            using var env = CreateStubMultiRealmEnv(s9DataAvailable: true, behaviorLine: "s9:save-fail");
+            var launcher = env.CreateLauncher();
+            await using var host = await StartControlHostAsync(launcher, env);
+            await launcher.StartGameAsync(CancellationToken.None);
+
+            var oldS9Pid = ReadPid(env.SaveDir, "server-s9.pid");
+            using var resp = await host.Client.PostAsync("/api/control/realms/s9/restart", null);
+            var body = await resp.Content.ReadAsStringAsync();
+            using var doc = JsonDocument.Parse(body);
+            JsonDocument? finalDoc = null;
+            if (resp.StatusCode == HttpStatusCode.Accepted)
+            {
+                var opId = GetString(doc.RootElement, "operationId")!;
+                finalDoc = await PollOperationTerminalAsync(host.Client, opId);
+            }
+
+            var terminalRoot = finalDoc?.RootElement ?? doc.RootElement;
+            try
+            {
+                Assert.That(GetBool(terminalRoot, "ok"), Is.False, $"Failed save during restart must NEVER return ok:true: {terminalRoot}");
+                Assert.That(GetString(terminalRoot, "state"), Is.EqualTo("failed"), terminalRoot.ToString());
+                Assert.That(GetString(terminalRoot, "error"), Does.Contain("save-players").Or.Contain("500"));
+            }
+            finally
+            {
+                finalDoc?.Dispose();
+            }
+
+            // Restart must have aborted before starting a replacement S9 process.
+            Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
+            var afterStartCount = CountOccurrences(File.ReadAllText(env.ServerEventsPath), "STARTED:s9:");
+            Assert.That(afterStartCount, Is.EqualTo(1), "Aborted restart on failed save must not launch replacement S9 process");
+            Assert.That(ProcessHasExited(oldS9Pid), Is.True);
+
+            await launcher.StopGameAsync(CancellationToken.None);
         }
         finally
         {
-            finalDoc?.Dispose();
+            GameLauncher.GracefulSaveTimeout = prevGracefulSave;
         }
-
-        // Restart must have aborted before starting a replacement S9 process.
-        Assert.That(File.Exists(Path.Combine(env.SaveDir, "server-s9.pid")), Is.False);
-        var afterStartCount = CountOccurrences(File.ReadAllText(env.ServerEventsPath), "STARTED:s9:");
-        Assert.That(afterStartCount, Is.EqualTo(1), "Aborted restart on failed save must not launch replacement S9 process");
-        Assert.That(ProcessHasExited(oldS9Pid), Is.True);
-
-        await launcher.StopGameAsync(CancellationToken.None);
     }
 
     [Test]
@@ -1706,7 +1715,10 @@ public sealed class RestartRealmAuditTests
                                 string respBody = "{\"ok\":true}";
                                 string status = "200 OK";
 
-                                if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
+                                if (firstLine.StartsWith("POST /api/internal/save-players", StringComparison.OrdinalIgnoreCase)) {
+                                    status = "404 Not Found";
+                                    respBody = "{}";
+                                } else if (firstLine.StartsWith("POST /api/host-setup/update-notice", StringComparison.OrdinalIgnoreCase)) {
                                     string latestBehavior = File.Exists(behaviorPath) ? File.ReadAllText(behaviorPath) : "";
                                     if (latestBehavior.IndexOf(season + ":save-fail", StringComparison.OrdinalIgnoreCase) >= 0) {
                                         AppendEvent(eventsPath, "SAVE_FAIL:" + season + ":" + pid + ":" + pgState);
