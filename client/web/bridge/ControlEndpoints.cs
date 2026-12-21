@@ -316,11 +316,11 @@ internal static class ControlEndpoints
     }
     internal static async Task<ControlRouteDecision> ResolveControlPageAsync(
         bool launcherEnabled,
-        bool setupMarkerExists,
+        bool hostAccountReady,
         string adminUrl,
         Func<string, Task<bool>> probeAdminAsync)
     {
-        if (launcherEnabled && setupMarkerExists)
+        if (launcherEnabled && hostAccountReady)
         {
             if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
                 && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
@@ -350,6 +350,7 @@ internal static class ControlEndpoints
     {
         var saveDir = Path.GetFullPath(Path.Combine(contentRoot, options.SavePath));
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
+        var hostAccountReadyMarker = Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName);
         var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
         var tunnel = new CloudflaredTunnelService(contentRoot, logger);
         app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
@@ -419,7 +420,7 @@ internal static class ControlEndpoints
 
             var decision = await ResolveControlPageAsync(
                 options.Enabled,
-                File.Exists(setupMarker),
+                File.Exists(hostAccountReadyMarker),
                 launcher?.PrimaryAdminUrl ?? options.PrimaryAdminUrl,
                 url => ProbeHttpAsync(http, url, ctx.RequestAborted)).ConfigureAwait(false);
             if (decision.RedirectUrl is not null)
@@ -519,7 +520,7 @@ internal static class ControlEndpoints
                 operations = launcher?.RecentOperations() ?? [],
                 restoreSnapshots = launcher?.PruneAndListPendingSnapshots()
                     ?? ControlOperations.PruneAndListPendingRestoreSnapshots(saveDir),
-                setupNeeded = !File.Exists(setupMarker),
+                setupNeeded = !File.Exists(hostAccountReadyMarker),
                 autoStartEnabled = IsAutoStartEnabled(),
                 serviceInstalled = IsServiceInstalled(),
                 backups,

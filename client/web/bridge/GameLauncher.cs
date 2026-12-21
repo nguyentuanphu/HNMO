@@ -356,7 +356,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         }
 
         var elapsed = DateTime.UtcNow - new DateTime(Interlocked.Read(ref this._launchStartedTicks), DateTimeKind.Utc);
-        var firstRun = options.Enabled && !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+        var firstRun = options.Enabled && !this.HasHostAccountReady();
         return new StartupSnapshot(stage, percent, phase, text, elapsed, firstRun, stage == StartupStage.Failed ? this.LastError : null);
     }
 
@@ -4348,7 +4348,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._stage = (int)StartupStage.Ready;
             logger.LogInformation("HNMO is ready. Play: {Play}  Control: http://localhost:{WebPort}/control  Admin panel: {Admin} (this computer only)", options.OpenBrowserUrl, options.WebPort, primaryAdminUrl);
             var controlUrl = $"http://localhost:{options.WebPort}/control";
-            var firstRun = !File.Exists(Path.Combine(this.SaveFullPath, "setup-complete.json"));
+            var firstRun = !this.HasHostAccountReady();
             var target = firstRun ? controlUrl : options.OpenBrowserUrl;
             // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.

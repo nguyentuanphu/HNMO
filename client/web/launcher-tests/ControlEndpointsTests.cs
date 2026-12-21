@@ -31,7 +31,7 @@ public class ControlEndpointsTests
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: false,
+            hostAccountReady: false,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(true));
 
@@ -44,7 +44,7 @@ public class ControlEndpointsTests
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: true,
+            hostAccountReady: true,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(true));
 
@@ -57,7 +57,7 @@ public class ControlEndpointsTests
     {
         var decision = await ControlEndpoints.ResolveControlPageAsync(
             launcherEnabled: true,
-            setupMarkerExists: true,
+            hostAccountReady: true,
             adminUrl: "http://127.0.0.1:8095/",
             _ => Task.FromResult(false));
 

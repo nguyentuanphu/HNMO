@@ -34,6 +34,11 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+        if (location.hash.startsWith('#host=')) {
+            history.replaceState(null, '', location.pathname + location.search);
+        }
+    </script>
     <title>@AdminHostBranding.FormatDocumentTitle(this._hostName)</title>
     <base href="@this.BaseHref" />
     <ResourcePreloader />

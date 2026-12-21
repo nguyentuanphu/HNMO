@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -6,14 +7,15 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// K1: once the host account exists, the bridge notes it in <c>host-account-ready.json</c>, so /control shows the Control
-/// tools even while the admin panel is down. It must never write <c>setup-complete.json</c>: with the launcher on, that file
-/// makes /control serve the small recovery page, and a packaged install would lose its full Control page.
+/// A3: once the host account exists, the bridge notes it in <c>host-account-ready.json</c>. With the launcher on,
+/// <c>/control</c> redirects to the admin panel's <c>/server-control</c> when the admin panel is up, and serves
+/// <c>control-recovery.html</c> when it is down. It never writes <c>setup-complete.json</c>.
 /// </summary>
 [TestFixture]
 public class HostAccountSetupMarkerTests
@@ -86,11 +88,11 @@ public class HostAccountSetupMarkerTests
     }
 
     /// <summary>
-    /// The review case: launcher on, host account exists (seen by the status and made through the bridge). /control must
-    /// still serve the full control.html, not control-recovery.html.
+    /// A3: launcher on, host account exists (noted in <c>host-account-ready.json</c>). <c>/control</c> redirects to
+    /// <c>&lt;adminUrl&gt;/server-control</c> while the admin panel is up and serves <c>control-recovery.html</c> once it is down.
     /// </summary>
     [Test]
-    public async Task WithTheLauncherOnControlStaysTheFullPageOnceTheAccountExistsAsync()
+    public async Task WithTheLauncherOnControlRedirectsToAdminWhenUpAndServesRecoveryWhenDownAsync()
     {
         var root = NewRoot();
         var webRoot = Path.Combine(root, "public");
@@ -102,7 +104,8 @@ public class HostAccountSetupMarkerTests
             app.MapGet("/api/host-setup/first-account", () => Results.Json(new { databaseReady = true, needsFirstAccount = false }));
             app.MapPost("/api/host-setup/first-account", () => Results.Json(new { created = true }));
         });
-        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = Address(admin), SavePath = "save" };
+        var adminUrl = Address(admin);
+        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = adminUrl, SavePath = "save" };
         await using var bridge = await StartAsync(app =>
         {
             ControlEndpoints.Map(app, null, null, options, root, webRoot, new HttpClient(), NullLogger.Instance);
@@ -112,7 +115,7 @@ public class HostAccountSetupMarkerTests
         });
         try
         {
-            using var client = HostClient(bridge);
+            using var client = HostClient(bridge, allowAutoRedirect: false);
 
             var state = await client.GetFromJsonAsync<JsonElement>("/api/control/host-account");
             Assert.That(state.GetProperty("hostAccountReady").GetBoolean(), Is.True);
@@ -121,9 +124,81 @@ public class HostAccountSetupMarkerTests
                 Assert.That(created.IsSuccessStatusCode, Is.True);
             }
 
-            var page = await client.GetStringAsync("/control");
+            using var redirect = await client.GetAsync("/control");
+            Assert.That(redirect.StatusCode, Is.EqualTo(HttpStatusCode.Found));
+            Assert.That(redirect.Headers.Location?.AbsoluteUri, Is.EqualTo($"{adminUrl.TrimEnd('/')}/server-control"));
+            Assert.That(redirect.Headers.CacheControl?.NoStore, Is.True);
+
+            await admin.StopAsync();
+
+            using var recovery = await client.GetAsync("/control");
+            Assert.That(recovery.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var page = await recovery.Content.ReadAsStringAsync();
+            Assert.That(page, Does.Contain("recovery"));
+            Assert.That(page, Does.Not.Contain("full-control"));
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Test]
+    public async Task OnlySetupCompleteMarkerKeepsControlOnFullSetupPageAsync()
+    {
+        var root = NewRoot();
+        var save = Path.Combine(root, "save");
+        var webRoot = Path.Combine(root, "public");
+        Directory.CreateDirectory(save);
+        Directory.CreateDirectory(webRoot);
+        await File.WriteAllTextAsync(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"Test Realm\"}");
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "control.html"), "<!doctype html><title>full-control</title>");
+        await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
+        await using var admin = await StartAsync(app => app.MapGet("/", () => Results.Ok()));
+        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = Address(admin), SavePath = "save" };
+        await using var bridge = await StartAsync(app =>
+            ControlEndpoints.Map(app, null, null, options, root, webRoot, new HttpClient(), NullLogger.Instance));
+        try
+        {
+            using var client = HostClient(bridge, allowAutoRedirect: false);
+            using var response = await client.GetAsync("/control");
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var page = await response.Content.ReadAsStringAsync();
             Assert.That(page, Does.Contain("full-control"));
             Assert.That(page, Does.Not.Contain("recovery"));
+        }
+        finally
+        {
+            TryDelete(root);
+        }
+    }
+
+    [Test]
+    public void FirstRunUsesHostAccountReadyMarker()
+    {
+        var root = NewRoot();
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        try
+        {
+            var launcher = new GameLauncher(
+                new LauncherOptions { Enabled = true, SavePath = "save", ServerPath = "server", PostgresPath = "postgres/bin" },
+                root,
+                new StubLifetime(),
+                NullLogger<GameLauncher>.Instance);
+
+            Assert.That(launcher.GetStartupSnapshot().FirstRun, Is.True);
+
+            File.WriteAllText(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"Test Realm\"}");
+            Assert.That(launcher.GetStartupSnapshot().FirstRun, Is.True);
+
+            File.WriteAllText(Path.Combine(save, HostAccountEndpoints.HostAccountReadyFileName), "{\"completedUtc\":\"2026-12-20T00:00:00Z\"}");
+            var snapshot = launcher.GetStartupSnapshot();
+            Assert.That(snapshot.FirstRun, Is.False);
+            Assert.That(StartingPage.Describe(snapshot, isHost: true).NextUrl, Is.EqualTo("/"));
+
+            var readyLines = GameLauncher.ReadyLines(false, "http://localhost:8080/control", "http://localhost:8080/", "http://127.0.0.1:8095", browserOpened: true);
+            Assert.That(readyLines.Any(l => l.Contains("finish the setup", StringComparison.OrdinalIgnoreCase) || l.Contains("first run", StringComparison.OrdinalIgnoreCase)), Is.False);
         }
         finally
         {
@@ -138,11 +213,19 @@ public class HostAccountSetupMarkerTests
         try { Directory.Delete(root, recursive: true); } catch (IOException) { }
     }
 
-    private static HttpClient HostClient(WebApplication bridge)
+    private static HttpClient HostClient(WebApplication bridge, bool allowAutoRedirect = true)
     {
-        var client = new HttpClient { BaseAddress = new Uri(Address(bridge)) };
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = allowAutoRedirect }) { BaseAddress = new Uri(Address(bridge)) };
         client.DefaultRequestHeaders.Add(HostSetupSecret.HeaderName, Secret);
         return client;
+    }
+
+    private sealed class StubLifetime : IHostApplicationLifetime
+    {
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+        public CancellationToken ApplicationStopping => CancellationToken.None;
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+        public void StopApplication() { }
     }
 
     private static string Address(WebApplication app)
