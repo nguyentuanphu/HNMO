@@ -8,7 +8,9 @@ using System.Globalization;
 using System.Reflection;
 using System.Threading;
 using Bunit;
+using HNMO.DataModel.Attributes;
 using HNMO.DataModel.Configuration;
+using HNMO.DataModel.Configuration.ItemCrafting;
 using HNMO.DataModel.Configuration.Items;
 using HNMO.DataModel.Configuration.Quests;
 using HNMO.DataModel.Entities;
@@ -73,9 +75,9 @@ public sealed class RawEditorSafetyTests
         CultureInfo.CurrentUICulture = this._previousUiCulture;
     }
 
-    /// <summary>Allow-list contains the exact 39 explicitly linked non-player types and rejects Character, Item, and sensitive types.</summary>
+    /// <summary>RootTypes contains the exact 39 explicitly linked non-player types, AllowedTypes adds only safe reachable configuration-schema types, and sensitive/entity types stay excluded.</summary>
     [Test]
-    public void AllowList_ContainsExact39ExplicitlyLinkedTypes()
+    public void AllowList_ContainsExact39RootsPlusReachableConfigTypesOnly()
     {
         var navTypes = new HashSet<Type>();
         string[] groups = ["players", "shops", "events", "rules", "items", "skills", "world", "system"];
@@ -101,24 +103,252 @@ public sealed class RawEditorSafetyTests
         navTypes.Add(typeof(GameServerDefinition));
         navTypes.Add(typeof(ChatServerDefinition));
 
+        var reachableChildren = RawEditorTypeAllowList.AllowedTypes.Except(RawEditorTypeAllowList.RootTypes).ToList();
+
         Assert.Multiple(() =>
         {
-            Assert.That(RawEditorTypeAllowList.AllowedTypes, Has.Count.EqualTo(39));
-            Assert.That(RawEditorTypeAllowList.AllowedTypes, Is.EquivalentTo(navTypes));
+            Assert.That(RawEditorTypeAllowList.RootTypes, Has.Count.EqualTo(39));
+            Assert.That(RawEditorTypeAllowList.RootTypes, Is.EquivalentTo(navTypes));
+            Assert.That(reachableChildren, Has.Count.EqualTo(45));
+            Assert.That(RawEditorTypeAllowList.AllowedTypes, Has.Count.EqualTo(84));
+            Assert.That(reachableChildren.All(t => t.Namespace?.StartsWith("HNMO.DataModel.Entities", StringComparison.Ordinal) is not true), Is.True);
+            Assert.That(reachableChildren.All(t => t.IsConfigurationType() && !t.IsAbstract), Is.True);
+            Assert.That(reachableChildren.All(t => t.Assembly == typeof(GameConfiguration).Assembly || t.Assembly == typeof(HNMO.AttributeSystem.AttributeDefinition).Assembly), Is.True);
+            Assert.That(reachableChildren.SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                .Any(p => Attribute.IsDefined(p, typeof(SecretAttribute), inherit: true) || AdminAuditSanitizer.IsSecretPropertyName(p.Name)), Is.False);
+
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(GameConfiguration)), Is.True);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(MonsterDefinition)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(MonsterSpawnArea)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(EnterGate)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(ExitGate)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(QuestItemRequirement)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(QuestMonsterKillRequirement)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(QuestReward)), Is.True);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(PowerUpDefinition)), Is.True);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(HNMO.DataModel.Entities.Guild)), Is.True);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(GameServerDefinition)), Is.True);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(ChatServerDefinition)), Is.True);
+
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(Character)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(Account)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(AdminUser)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(Item)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(ItemStorage)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(PlugInConfiguration)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(HNMO.AttributeSystem.SimpleElement)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(GuildMember)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(CastleSiegeGuild)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(CastleSiegeNpcState)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(AppearanceData)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(GensAbuse)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(CastleSiegePendingReward)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(GuildChatBinding)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(BasicModel.MonsterSpawnArea)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(BasicModel.QuestReward)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(BasicModel.Account)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(BasicModel.Character)), Is.False);
+            Assert.That(RawEditorTypeAllowList.IsAllowed(typeof(BasicModel.Item)), Is.False);
             Assert.That(RawEditorTypeAllowList.IsAllowed(null), Is.False);
         });
+    }
+
+    /// <summary>Walks every ItemTable/LookupField link target from all 39 roots and every ConfigurationSearchIndexer URL, asserting config children open and account/entity/plugin types are refused.</summary>
+    [Test]
+    public async Task AllEditLinksFromRootsAndSearchResults_OpenOrRefuseProperlyAsync()
+    {
+        var disallowedTargets = new HashSet<Type>();
+        var allowedTargets = new HashSet<Type>();
+        foreach (var root in RawEditorTypeAllowList.RootTypes)
+        {
+            foreach (var prop in root.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (prop.GetIndexParameters().Length > 0)
+                {
+                    continue;
+                }
+
+                var pt = prop.PropertyType;
+                if (pt.IsGenericType)
+                {
+                    var def = pt.GetGenericTypeDefinition();
+                    if (def == typeof(Nullable<>) || (typeof(System.Collections.IEnumerable).IsAssignableFrom(pt) && pt != typeof(string) && pt.GetGenericArguments().Length == 1))
+                    {
+                        pt = pt.GetGenericArguments()[0];
+                    }
+                }
+
+                if (pt.IsValueType || pt.IsArray || pt == typeof(string) || pt == typeof(object) || pt == typeof(Type))
+                {
+                    continue;
+                }
+
+                if (pt.IsConfigurationType() && pt != typeof(PlugInConfiguration))
+                {
+                    allowedTargets.Add(pt);
+                }
+                else if (pt.Namespace?.StartsWith("HNMO.", StringComparison.Ordinal) is true)
+                {
+                    disallowedTargets.Add(pt);
+                }
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            foreach (var target in allowedTargets)
+            {
+                Assert.That(RawEditorTypeAllowList.IsAllowed(target), Is.True, $"Expected link target {target.FullName} to be allowed.");
+            }
+
+            foreach (var target in disallowedTargets)
+            {
+                Assert.That(RawEditorTypeAllowList.IsAllowed(target), Is.False, $"Expected non-config target {target.FullName} to be refused.");
+            }
+        });
+
+        // Build a populated GameConfiguration covering maps, spawns, gates, quests, crafting, buffs, power-ups, merchant storage, items, and plugins.
+        var config = new BasicModel.GameConfiguration { Id = Guid.NewGuid() };
+        var attr = new BasicModel.AttributeDefinition(Guid.NewGuid(), "Strength", string.Empty);
+        config.Attributes.Add(attr);
+        var powerUpValue = new BasicModel.PowerUpDefinitionValue { Id = Guid.NewGuid(), Value = 10, AggregateType = HNMO.AttributeSystem.AggregateType.AddRaw };
+        var powerUp = new BasicModel.PowerUpDefinition { Id = Guid.NewGuid(), TargetAttribute = attr, Boost = powerUpValue };
+        var magicEffect = new BasicModel.MagicEffectDefinition { Id = Guid.NewGuid(), Number = 1, Name = "Buff" };
+        magicEffect.PowerUpDefinitions.Add(powerUp);
+        config.MagicEffects.Add(magicEffect);
+
+        var itemDef = new BasicModel.ItemDefinition { Id = Guid.NewGuid(), Group = 14, Number = 15, Name = "Jewel" };
+        itemDef.BasePowerUpAttributes.Add(new BasicModel.ItemBasePowerUpDefinition { Id = Guid.NewGuid(), TargetAttribute = attr });
+        config.Items.Add(itemDef);
+
+        var map = new BasicModel.GameMapDefinition { Id = Guid.NewGuid(), Number = 0, Name = "Lorencia", BattleZone = new BasicModel.BattleZoneDefinition { Id = Guid.NewGuid() } };
+        var spawn = new BasicModel.MonsterSpawnArea { Id = Guid.NewGuid(), Quantity = 1 };
+        var enterGate = new BasicModel.EnterGate { Id = Guid.NewGuid(), Number = 1 };
+        var exitGate = new BasicModel.ExitGate { Id = Guid.NewGuid(), IsSpawnGate = true };
+        map.MonsterSpawns.Add(spawn);
+        map.EnterGates.Add(enterGate);
+        map.ExitGates.Add(exitGate);
+        map.TerrainVariants.Add(new BasicModel.GameMapTerrainVariant { Id = Guid.NewGuid(), Number = 1, Description = "default" });
+        config.Maps.Add(map);
+
+        var rewardItem = new BasicModel.Item { Id = Guid.NewGuid(), Definition = itemDef, ItemSlot = 0 };
+        var merchantStore = new BasicModel.ItemStorage { Id = Guid.NewGuid() };
+        merchantStore.Items.Add(new BasicModel.Item { Id = Guid.NewGuid(), Definition = itemDef, ItemSlot = 1 });
+        var npc = new BasicModel.MonsterDefinition { Id = Guid.NewGuid(), Number = 257, Designation = "Elf Soldier", MerchantStore = merchantStore };
+        npc.Attributes.Add(new BasicModel.MonsterAttribute { Id = Guid.NewGuid(), AttributeDefinition = attr, Value = 5 });
+
+        var quest = new BasicModel.QuestDefinition { Id = Guid.NewGuid(), Group = 1, Number = 1, Name = "Starter", QuestGiver = npc };
+        var reqItem = new BasicModel.QuestItemRequirement { Id = Guid.NewGuid(), Item = itemDef, MinimumNumber = 1 };
+        var reqKill = new BasicModel.QuestMonsterKillRequirement { Id = Guid.NewGuid(), Monster = npc, MinimumNumber = 2 };
+        var questReward = new BasicModel.QuestReward { Id = Guid.NewGuid(), RewardType = QuestRewardType.Experience, Value = 100, ItemReward = rewardItem };
+        quest.RequiredItems.Add(reqItem);
+        quest.RequiredMonsterKills.Add(reqKill);
+        quest.Rewards.Add(questReward);
+        npc.Quests.Add(quest);
+
+        var craftingSettings = new BasicModel.SimpleCraftingSettings { Id = Guid.NewGuid() };
+        craftingSettings.RequiredItems.Add(new BasicModel.ItemCraftingRequiredItem { Id = Guid.NewGuid(), MinimumAmount = 1 });
+        craftingSettings.ResultItems.Add(new BasicModel.ItemCraftingResultItem { Id = Guid.NewGuid() });
+        npc.ItemCraftings.Add(new BasicModel.ItemCrafting { Id = Guid.NewGuid(), Name = "Mix", SimpleCraftingSettings = craftingSettings });
+        config.Monsters.Add(npc);
+
+        var plugIn = new BasicModel.PlugInConfiguration { Id = Guid.NewGuid(), TypeId = Guid.NewGuid() };
+        config.PlugInConfigurations.Add(plugIn);
+
+        var searchEntries = await ConfigurationSearchIndexer.BuildSearchIndexAsync(config, config.Id).ConfigureAwait(false);
+        var editConfigUrls = searchEntries
+            .Select(e => e.Url)
+            .Where(u => u.StartsWith("/edit-config/", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        Assert.That(editConfigUrls, Is.Not.Empty);
+        Assert.That(searchEntries.Any(e => e.Url == $"/plugins?id={plugIn.Id}"), Is.True, "PlugInConfiguration must link to /plugins.");
+
+        var resolvedTypes = new HashSet<Type>();
+        foreach (var url in editConfigUrls)
+        {
+            var path = url.Split('?')[0];
+            var segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            Assert.That(segments.Length, Is.GreaterThanOrEqualTo(2), url);
+            var typeName = segments[1];
+            var type = AppDomain.CurrentDomain.GetAssemblies()
+                .Where(a => a.FullName?.StartsWith(nameof(HNMO), StringComparison.Ordinal) ?? false)
+                .Select(a => a.GetType(typeName))
+                .FirstOrDefault(t => t is not null);
+            Assert.That(type, Is.Not.Null, $"Search URL type did not resolve: {url}");
+            Assert.That(RawEditorTypeAllowList.IsAllowed(type), Is.True, $"Search URL emitted disallowed type: {url}");
+            resolvedTypes.Add(type!);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolvedTypes, Does.Contain(typeof(MonsterSpawnArea)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(EnterGate)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(ExitGate)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(QuestItemRequirement)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(QuestMonsterKillRequirement)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(QuestReward)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(SimpleCraftingSettings)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(ItemCraftingRequiredItem)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(ItemCraftingResultItem)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(PowerUpDefinition)));
+            Assert.That(resolvedTypes, Does.Contain(typeof(PowerUpDefinitionValue)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(ItemStorage)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(Item)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(Character)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(Account)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(PlugInConfiguration)));
+            Assert.That(resolvedTypes, Does.Not.Contain(typeof(HNMO.AttributeSystem.SimpleElement)));
+        });
+
+        // Actually render EditConfig for key reachable child types and confirm they open (no refusal banner, render <form>).
+        (Type Type, object Model, Guid Id)[] childSamples =
+        [
+            (typeof(MonsterSpawnArea), spawn, spawn.Id),
+            (typeof(EnterGate), enterGate, enterGate.Id),
+            (typeof(ExitGate), exitGate, exitGate.Id),
+            (typeof(QuestItemRequirement), reqItem, reqItem.Id),
+            (typeof(QuestMonsterKillRequirement), reqKill, reqKill.Id),
+            (typeof(QuestReward), questReward, questReward.Id),
+            (typeof(SimpleCraftingSettings), craftingSettings, craftingSettings.Id),
+            (typeof(PowerUpDefinition), powerUp, powerUp.Id),
+        ];
+
+        foreach (var (childType, model, id) in childSamples)
+        {
+            var ctx = new Mock<IContext>();
+            ctx.Setup(c => c.GetByIdAsync(id, childType, It.IsAny<CancellationToken>())).ReturnsAsync(model);
+            var provider = new Mock<IPersistenceContextProvider>();
+            provider.Setup(p => p.CreateNewTypedContext(childType, true, It.IsAny<GameConfiguration?>())).Returns(ctx.Object);
+            var source = CreateConfigSourceMock(config, ctx.Object);
+            source.Setup(s => s.IsSupporting(childType)).Returns(false);
+
+            using var bunit = new BunitContext();
+            bunit.JSInterop.Mode = JSRuntimeMode.Loose;
+            bunit.AddAdministratorAuthorization();
+            RegisterSharedServices(bunit, source.Object, provider.Object, Mock.Of<IToastService>(), new TestModalService(true), new SealedAuditRepository(), AdminRoles.Administrator);
+
+            var cut = bunit.Render<EditConfig>(p => p
+                .Add(e => e.TypeString, childType.FullName!)
+                .Add(e => e.Id, id));
+            cut.WaitForState(() => cut.FindAll("form").Count == 1, TimeSpan.FromSeconds(5));
+            Assert.That(cut.Markup, Does.Not.Contain(EnNotAllowed), childType.FullName);
+        }
+
+        // Confirm sensitive non-config targets reached via properties are explicitly refused in EditConfig.
+        foreach (var refusedType in new[] { typeof(ItemStorage), typeof(Item), typeof(Character), typeof(Account), typeof(PlugInConfiguration) })
+        {
+            using var bunit = new BunitContext();
+            bunit.AddAdministratorAuthorization();
+            var provider = new Mock<IPersistenceContextProvider>();
+            RegisterSharedServices(bunit, Mock.Of<IDataSource<GameConfiguration>>(), provider.Object, Mock.Of<IToastService>(), new TestModalService(true), new SealedAuditRepository(), AdminRoles.Administrator);
+
+            var cut = bunit.Render<EditConfig>(p => p.Add(e => e.TypeString, refusedType.FullName!));
+            Assert.That(cut.Markup, Does.Contain(EnNotAllowed), refusedType.FullName);
+            Assert.That(cut.FindAll("form"), Is.Empty, refusedType.FullName);
+            provider.Verify(p => p.CreateNewTypedContext(It.IsAny<Type>(), It.IsAny<bool>(), It.IsAny<GameConfiguration?>()), Times.Never);
+        }
     }
 
     /// <summary>EditConfig refuses unlisted and unknown types in EN and VI without throwing.</summary>
