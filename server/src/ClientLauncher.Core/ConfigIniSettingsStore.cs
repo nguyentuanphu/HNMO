@@ -220,16 +220,6 @@ public static class ConfigIniSettingsStore
                 return legacyPath;
             }
 
-            try
-            {
-                File.Delete(legacyPath);
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
-            {
-                // Read-only install directory is non-fatal once client.ini is safely written and verified.
-                warningSink?.Invoke($"Migrated '{legacyPath}' to '{targetPath}', but could not delete legacy file: {ex.Message}");
-            }
-
             return targetPath;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

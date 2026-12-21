@@ -127,7 +127,8 @@ public sealed class GameLauncherAndIniTests
         {
             Assert.That(migrated, Is.EqualTo(expected));
             Assert.That(File.ReadAllBytes(expected), Is.EqualTo(payload));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(payload));
             Assert.That(warnings, Is.Empty);
         });
 
@@ -178,12 +179,14 @@ public sealed class GameLauncherAndIniTests
             var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
             Assert.That(resolved, Is.EqualTo(Path.Combine(userRoot, "client.ini")));
             Assert.That(File.Exists(resolved), Is.True);
-            Assert.That(warnings, Is.Not.Empty);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Empty);
 
             var blocker = Path.Combine(_tempDir, "blocker-file");
             File.WriteAllText(blocker, "x");
             var fallback = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: blocker, warningSink: warnings.Add);
             Assert.That(fallback, Is.EqualTo(legacy));
+            Assert.That(warnings, Is.Not.Empty);
         }
         finally
         {
@@ -370,7 +373,7 @@ public sealed class GameLauncherAndIniTests
             Assert.That(text, Does.Contain("[UI]\nLocale=en\n"));
             Assert.That(text, Does.Contain("[Render]\nVSync=1\n"));
             Assert.That(text, Does.Contain("[Other] ; trailing\nID=42\n"));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 
@@ -446,7 +449,7 @@ public sealed class GameLauncherAndIniTests
                 Assert.That(fileMode, Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
             }
 
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 

@@ -840,6 +840,16 @@ ClientConfigResolution ResolveAndMigrateClientConfigPath(const std::filesystem::
     std::string sourceBytes;
     if (!ReadAllBytes(legacyPath, sourceBytes))
     {
+        std::error_code postReadTargetError;
+        if (std::filesystem::exists(targetPath, postReadTargetError) && !postReadTargetError)
+        {
+            return {targetPath, false, false, {}};
+        }
+        std::error_code postReadLegacyError;
+        if (!std::filesystem::exists(legacyPath, postReadLegacyError) && !postReadLegacyError)
+        {
+            return {targetPath, false, false, {}};
+        }
         return {legacyPath, false, true,
                 "Could not read legacy config file '" + PathForLog(legacyPath) + "'; continuing with legacy path."};
     }
@@ -897,18 +907,6 @@ ClientConfigResolution ResolveAndMigrateClientConfigPath(const std::filesystem::
                     "); keeping legacy config.ini."};
     }
 
-    std::string warning = moveError;
-    std::error_code removeError;
-    if (!std::filesystem::remove(legacyPath, removeError) && removeError)
-    {
-        if (!warning.empty())
-        {
-            warning += "; ";
-        }
-        warning += "Migrated legacy config to '" + PathForLog(targetPath) + "' but could not delete '" +
-                   PathForLog(legacyPath) + "': " + removeError.message();
-    }
-
-    return {targetPath, true, false, warning};
+    return {targetPath, true, false, moveError};
 }
 } // namespace Data::Config

@@ -49,7 +49,7 @@ public sealed class ClientConfigMigrationTests
     }
 
     [Test]
-    public void ResolveAndMigrate_CreatesMissingDirMovesIdenticalBytesAndDeletesLegacy()
+    public void ResolveAndMigrate_CreatesMissingDirCopiesIdenticalBytesAndPreservesLegacy()
     {
         var clientRoot = Path.Combine(this._tempDir, "install");
         var userRoot = Path.Combine(this._tempDir, "appdata", "HNMO");
@@ -70,7 +70,8 @@ public sealed class ClientConfigMigrationTests
             Assert.That(resolved, Is.EqualTo(expectedTarget));
             Assert.That(File.Exists(expectedTarget), Is.True);
             Assert.That(File.ReadAllBytes(expectedTarget), Is.EqualTo(payload));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(payload));
             Assert.That(warnings, Is.Empty);
         });
     }
@@ -94,7 +95,7 @@ public sealed class ClientConfigMigrationTests
         {
             Assert.That(resolved, Is.EqualTo(Path.Combine(userRoot, "client.ini")));
             Assert.That(File.ReadAllBytes(resolved), Is.EqualTo(payload));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 
@@ -121,7 +122,7 @@ public sealed class ClientConfigMigrationTests
     }
 
     [Test]
-    public void ResolveAndMigrate_ReadOnlyLegacyFileIsNonFatalWithWarning()
+    public void ResolveAndMigrate_ReadOnlyLegacyFileSucceedsWithoutWarningAndPreservesLegacy()
     {
         var clientRoot = Path.Combine(this._tempDir, "install");
         var userRoot = Path.Combine(this._tempDir, "appdata", "HNMO");
@@ -143,7 +144,44 @@ public sealed class ClientConfigMigrationTests
             Assert.That(resolved, Is.EqualTo(expectedTarget));
             Assert.That(File.Exists(expectedTarget), Is.True);
             Assert.That(File.ReadAllBytes(expectedTarget), Is.EqualTo(payload));
-            Assert.That(warnings, Is.Not.Empty);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Empty);
+        });
+    }
+
+    [Test]
+    public void ResolveAndMigrate_PreservesLegacyFor107RollbackAndNeverReMigratesOnSecondBoot()
+    {
+        var clientRoot = Path.Combine(this._tempDir, "install");
+        var userRoot = Path.Combine(this._tempDir, "appdata", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        var legacyPayload = Encoding.UTF8.GetBytes("[Window]\r\nWidth=1600\r\nHeight=900\r\n[UI]\r\nLocale=vi\r\n");
+        File.WriteAllBytes(legacy, legacyPayload);
+
+        var firstWarnings = new List<string>();
+        var firstResolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            userConfigRoot: userRoot,
+            warningSink: firstWarnings.Add);
+
+        // Simulate 1.0.8 changing settings in client.ini; legacy config.ini remains intact for 1.0.7 rollback.
+        File.WriteAllText(firstResolved, "[Window]\r\nWidth=1920\r\nHeight=1080\r\n[UI]\r\nLocale=en\r\n");
+
+        var secondWarnings = new List<string>();
+        var secondResolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            userConfigRoot: userRoot,
+            warningSink: secondWarnings.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondResolved, Is.EqualTo(firstResolved));
+            Assert.That(File.ReadAllText(secondResolved), Does.Contain("Width=1920"));
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(File.ReadAllBytes(legacy), Is.EqualTo(legacyPayload));
+            Assert.That(firstWarnings, Is.Empty);
+            Assert.That(secondWarnings, Is.Empty);
         });
     }
 
@@ -287,7 +325,7 @@ public sealed class ClientConfigMigrationTests
             Assert.That(migratedText, Does.Contain("[UI]\r\nLocale=vi\r\n"));
             Assert.That(migratedText, Does.Contain("[Render]\r\nVSync=1\r\n"));
             Assert.That(migratedText, Does.Contain("[Other] ; trailing\r\nID=42\r\n"));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 
@@ -331,7 +369,7 @@ public sealed class ClientConfigMigrationTests
             Assert.That(migratedText, Does.Contain("[UI] # lang\r\nLocale=vi\r\n"));
             Assert.That(migratedText, Does.Contain("[Other] ; keep\r\nID=42\r\n"));
             Assert.That(migratedText, Does.Contain("EncryptedUsername=01020304\r\n"));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 
@@ -457,7 +495,7 @@ public sealed class ClientConfigMigrationTests
             Assert.That(text, Does.Contain("\uFFFD"));
             Assert.That(text, Does.Not.Contain("PW=secret"));
             Assert.That(text, Does.Contain("[UI]\r\nLocale=vi\r\n"));
-            Assert.That(File.Exists(legacy), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
         });
     }
 

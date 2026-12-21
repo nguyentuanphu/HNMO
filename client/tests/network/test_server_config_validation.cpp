@@ -341,7 +341,7 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK_FALSE(std::filesystem::exists(userDir / "client.ini"));
     }
 
-    SUBCASE("first start creates missing dir, copies bytes identically, and removes legacy config.ini")
+    SUBCASE("first start creates missing dir, copies bytes identically, and preserves legacy config.ini")
     {
         const std::filesystem::path legacy = workDir / "config.ini";
         const std::string payload = "[Window]\r\nWidth=1600\r\nHeight=900\r\n[LOGIN]\r\nLanguage=Eng\r\n";
@@ -354,7 +354,31 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK(res.warning.empty());
         CHECK(std::filesystem::exists(userDir / "client.ini"));
         CHECK(ReadBinary(userDir / "client.ini") == payload);
-        CHECK_FALSE(std::filesystem::exists(legacy));
+        CHECK(std::filesystem::exists(legacy));
+        CHECK(ReadBinary(legacy) == payload);
+    }
+
+    SUBCASE("preserves legacy config.ini for 1.0.7 rollback and never re-migrates on second boot")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string legacyPayload = "[Window]\r\nWidth=1600\r\nHeight=900\r\n[UI]\r\nLocale=vi\r\n";
+        WriteBinary(legacy, legacyPayload);
+
+        const auto first = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        REQUIRE(first.migrated);
+        REQUIRE(first.warning.empty());
+
+        const std::string updatedUser = "[Window]\r\nWidth=1920\r\nHeight=1080\r\n[UI]\r\nLocale=en\r\n";
+        WriteBinary(first.path, updatedUser);
+
+        const auto second = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(second.path == first.path);
+        CHECK_FALSE(second.migrated);
+        CHECK_FALSE(second.usedLegacyFallback);
+        CHECK(second.warning.empty());
+        CHECK(ReadBinary(second.path) == updatedUser);
+        CHECK(std::filesystem::exists(legacy));
+        CHECK(ReadBinary(legacy) == legacyPayload);
     }
 
     SUBCASE("falls back to distinct exeDir legacy config.ini when working dir has none")
@@ -367,7 +391,7 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK(res.path == userDir / "client.ini");
         CHECK(res.migrated);
         CHECK(ReadBinary(userDir / "client.ini") == payload);
-        CHECK_FALSE(std::filesystem::exists(exeLegacy));
+        CHECK(std::filesystem::exists(exeLegacy));
     }
 
     SUBCASE("never overwrites an existing user client.ini")
@@ -400,22 +424,23 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK(std::filesystem::exists(legacy));
     }
 
-    SUBCASE("non-deletable legacy config.ini migrates safely with non-fatal warning")
+    SUBCASE("non-deletable legacy config.ini migrates cleanly without warning and preserves legacy")
     {
         const std::filesystem::path legacy = workDir / "config.ini";
         const std::string payload = "[Window]\nWidth=1440\nHeight=900\n";
         WriteBinary(legacy, payload);
 #ifdef _WIN32
-        // Hold a read handle without FILE_SHARE_DELETE so reading succeeds while deleting legacy config.ini fails.
+        // Hold a read handle without FILE_SHARE_DELETE; migration reads without deleting so it succeeds cleanly.
         HANDLE hold = CreateFileW(legacy.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                                   FILE_ATTRIBUTE_NORMAL, nullptr);
         REQUIRE(hold != INVALID_HANDLE_VALUE);
         const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
         CloseHandle(hold);
-        CHECK_FALSE(res.warning.empty());
+        CHECK(res.warning.empty());
         CHECK(std::filesystem::exists(legacy));
 #else
         const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(std::filesystem::exists(legacy));
 #endif
         CHECK(res.path == userDir / "client.ini");
         CHECK(res.migrated);
@@ -449,7 +474,7 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
         CHECK(res.path == userDir / "client.ini");
         CHECK(res.migrated);
-        CHECK_FALSE(std::filesystem::exists(legacy));
+        CHECK(std::filesystem::exists(legacy));
 
         const std::string migrated = ReadBinary(userDir / "client.ini");
         CHECK(migrated.starts_with(bom));
@@ -500,7 +525,7 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
             CHECK(res.path == caseUserDir / "client.ini");
             CHECK(res.migrated);
             CHECK_FALSE(res.usedLegacyFallback);
-            CHECK_FALSE(std::filesystem::exists(legacy));
+            CHECK(std::filesystem::exists(legacy));
 
             const std::string migrated = ReadBinary(caseUserDir / "client.ini");
             CHECK_FALSE(migrated.starts_with(std::string("\xFF\xFE", 2)));
@@ -629,7 +654,7 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK(migrated.find("\xEF\xBF\xBD") != std::string::npos);
         CHECK(migrated.find("PW=secret") == std::string::npos);
         CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
-        CHECK_FALSE(std::filesystem::exists(legacy));
+        CHECK(std::filesystem::exists(legacy));
     }
 
     CHECK(Data::Config::GetUserConfigFilePath(userDir) == userDir / "client.ini");

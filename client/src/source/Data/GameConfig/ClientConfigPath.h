@@ -35,7 +35,7 @@ struct ClientConfigResolution
 // - Decodes UTF-16LE/UTF-16BE BOM legacy inputs to UTF-8 (without BOM) before sanitizing [LOGIN].
 // - Uses binary read -> unique exclusive temp file (O_CREAT|O_EXCL / CREATE_NEW, mode 0600 on POSIX) ->
 //   read-back verify -> non-overwriting atomic move -> destination verify (removing/quarantining corrupt
-//   targets so future launches retry cleanly) -> delete legacy config.ini (delete failures are non-fatal warnings).
+//   targets so future launches retry cleanly) -> keep legacy config.ini intact for 1.0.7 rollback.
 // - If creating `userConfigDir` fails or sanitization fails, falls back cleanly to the legacy path without deleting it.
 [[nodiscard]] ClientConfigResolution ResolveAndMigrateClientConfigPath(
     const std::filesystem::path& workingDir,

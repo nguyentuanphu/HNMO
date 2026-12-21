@@ -1191,8 +1191,8 @@ std::string DescribeMetadataFailure(RealmFailureKind kind)
         return "The server's address uses a scheme this client refuses (only https). / Địa chỉ máy chủ dùng giao thức "
                "mà máy khách từ chối (chỉ chấp nhận https).";
     case RealmFailureKind::BadConfig:
-        return "config.ini WebScheme, WebPort, WebCaFile or the server address is refused. / WebScheme, WebPort, "
-               "WebCaFile hoặc địa chỉ máy chủ trong config.ini bị từ chối.";
+        return "client.ini WebScheme, WebPort, WebCaFile or the server address is refused. / WebScheme, WebPort, "
+               "WebCaFile hoặc địa chỉ máy chủ trong client.ini bị từ chối.";
     case RealmFailureKind::TooLarge:
         return "The server sent more data than a server list can be; it was refused. / Máy chủ gửi dữ liệu lớn hơn "
                "mức cho phép của danh sách máy chủ; dữ liệu bị từ chối.";
