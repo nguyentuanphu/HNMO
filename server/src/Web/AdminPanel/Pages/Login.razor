@@ -49,7 +49,15 @@
             }
             @if (this._googleErrorMessage is { } googleError)
             {
-                <div id="google-login-error" class="alert alert-danger py-2" role="alert">@googleError</div>
+                <div id="google-login-error" class="alert alert-danger py-2 d-flex flex-column gap-2" role="alert">
+                    <div>@googleError</div>
+                    @if (this._canUseGoogle)
+                    {
+                        <div>
+                            <a id="google-retry-btn" class="btn btn-sm btn-outline-danger" href="@this.GetGoogleSignInHref()">@Resources.GoogleSignInTryAgain</a>
+                        </div>
+                    }
+                </div>
             }
             @if (this._canUseGoogle)
             {

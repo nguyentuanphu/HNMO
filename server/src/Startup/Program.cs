@@ -329,7 +329,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
         if (this._serverHost is { } serverHost)
         {
             this._serverHost = null;
-            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             try
             {
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
@@ -667,7 +667,7 @@ internal sealed class Program : IDisposable, IAsyncDisposable
             Environment.ExitCode = 1;
             if (this._serverHost is { } serverHost)
             {
-                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                using var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 await serverHost.StopAsync(stopCts.Token).ConfigureAwait(false);
             }
         }

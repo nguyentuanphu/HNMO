@@ -11,9 +11,13 @@ START
            Stop HNMO). Your progress is saved.
            Visible console window (troubleshooting): run `Start HNMO.bat /window` (or
            `--window`), set `HNMO_WINDOW=1`, or set `"ConsoleWindow": true` in
-           `save/hnmo-settings.json`.
+           `save/hnmo-settings.json`. Note: closing a plain console window or logging off
+           on Windows only gives ~5 s before Windows forces it closed; use the tray icon's
+           "Stop HNMO" (or Windows service mode) so realms can finish saving players.
            (Tiếng Việt: Bấm đúp "Start HNMO.bat" để chạy ngầm có biểu tượng khay hệ thống;
-           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.)
+           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.
+           Lưu ý: đóng cửa sổ console thường hoặc đăng xuất trên Windows chỉ cho ~5 giây trước
+           khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
   macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". Your save
            is under Library/Application Support/HNMO in your home folder.
            The portable HNMO.zip still supports Start HNMO.command and
