@@ -5211,7 +5211,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   <data name="SharedSettingsButton" xml:space="preserve"><value>Cài đặt chung</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Cả hai season: tài khoản, xu, trang web, tin tức, cấm, người quản trị và cài đặt máy chủ.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>Trang quản trị này cài đặt {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://localhost:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Chỉ đổi được cài đặt máy chủ trên chính máy chủ: mở trang quản trị ở đó (http://127.0.0.1:8095). Phần này đổi cổng, thư mục, mật khẩu cơ sở dữ liệu và gói máy chủ.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Mở khoá chồng đồ</value>
   </data>
@@ -5306,7 +5306,7 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
     <value>Season 6.3 luôn chạy làm thế giới chính giữ tài khoản dùng chung, coin và cài đặt website. Bật hoặc tắt Season 9 / Arena tại đây, bấm Lưu rồi khởi động lại HNMO để áp dụng.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://localhost:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
+    <value>Chỉ có thể lưu thay đổi bật/tắt Season ngay trên máy chủ gốc (vd: http://127.0.0.1:8095/seasons). Hiện đang ở chế độ chỉ xem.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Chính (luôn bật)</value>
@@ -5784,6 +5784,27 @@ Mở mục Bảo mật trên trang tài khoản rồi dán mã này để xác n
   </data>
   <data name="GoogleSignInErrorConflict" xml:space="preserve">
     <value>Tài khoản Google này đã được liên kết với một quản trị viên khác.</value>
+  </data>
+  <data name="GoogleSignInErrorCookieMissing" xml:space="preserve">
+    <value>Thiếu cookie phiên đăng nhập Google. Hãy đảm bảo trình duyệt bật cookie và giữ nguyên cùng một địa chỉ (ví dụ 127.0.0.1, không chuyển giữa localhost và 127.0.0.1), rồi thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorSessionExpired" xml:space="preserve">
+    <value>Phiên đăng nhập Google đã hết hạn, bị tải lại trang, hoặc kéo dài quá 5 phút. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorStateMismatch" xml:space="preserve">
+    <value>Không thể xác minh đăng nhập Google vì trạng thái trình duyệt không khớp. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorOriginMismatch" xml:space="preserve">
+    <value>Google quay về một địa chỉ khác với địa chỉ bắt đầu đăng nhập (ví dụ localhost thay vì 127.0.0.1). Hãy dùng cùng một địa chỉ và thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorMissingCode" xml:space="preserve">
+    <value>Google không trả về mã xác nhận đăng nhập. Vui lòng thử lại.</value>
+  </data>
+  <data name="GoogleSignInErrorExchangeFailed" xml:space="preserve">
+    <value>Xác minh đăng nhập Google thất bại. Vui lòng thử lại hoặc đăng nhập bằng tên và mật khẩu. (Chi tiết đã được ghi vào nhật ký máy chủ.)</value>
+  </data>
+  <data name="GoogleSignInTryAgain" xml:space="preserve">
+    <value>Thử lại</value>
   </data>
   <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
     <value>Bộ nhớ liên kết đăng nhập ngoài hiện không khả dụng.</value>

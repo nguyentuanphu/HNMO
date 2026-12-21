@@ -5171,7 +5171,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="SharedSettingsButton" xml:space="preserve"><value>Shared settings</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Both seasons: accounts, coins, website, news, bans, admin users and host settings.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>This admin panel sets up {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the server plan.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://127.0.0.1:8095). They change ports, folders, the database password and the server plan.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Item stack unlock</value>
   </data>
@@ -5266,7 +5266,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season 6.3 always runs as the primary world hosting shared accounts, coins, and website settings. Switch Season 9 or the Arena on or off here, save, and restart HNMO for the launcher to start or stop those servers.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Season switches can only be saved from the host computer (e.g. http://localhost:8095/seasons). Currently shown read-only.</value>
+    <value>Season switches can only be saved from the host computer (e.g. http://127.0.0.1:8095/seasons). Currently shown read-only.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Primary (always on)</value>
@@ -5744,6 +5744,27 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="GoogleSignInErrorConflict" xml:space="preserve">
     <value>That Google account is already linked to another admin user.</value>
+  </data>
+  <data name="GoogleSignInErrorCookieMissing" xml:space="preserve">
+    <value>The Google sign-in cookie was missing. Make sure cookies are enabled and stay on the same address (for example 127.0.0.1 rather than switching between localhost and 127.0.0.1), then try again.</value>
+  </data>
+  <data name="GoogleSignInErrorSessionExpired" xml:space="preserve">
+    <value>Your Google sign-in session expired, was reloaded, or took longer than 5 minutes. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorStateMismatch" xml:space="preserve">
+    <value>Google sign-in could not be verified because the browser state did not match. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorOriginMismatch" xml:space="preserve">
+    <value>Google returned to a different address than where sign-in started (for example localhost instead of 127.0.0.1). Please stay on the same address and try again.</value>
+  </data>
+  <data name="GoogleSignInErrorMissingCode" xml:space="preserve">
+    <value>Google did not return a sign-in code. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorExchangeFailed" xml:space="preserve">
+    <value>Google sign-in verification failed. Please try again, or sign in with your username and password. (Details were written to the server log.)</value>
+  </data>
+  <data name="GoogleSignInTryAgain" xml:space="preserve">
+    <value>Try again</value>
   </data>
   <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
     <value>External login storage is unavailable.</value>

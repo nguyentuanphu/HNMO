@@ -161,8 +161,8 @@ public sealed class AdminGoogleAuthTests
 
     /// <summary>
     /// NC-2: Tampered/missing/replayed <c>state</c>, missing <c>hnmo_admin_oauth</c> cookie (Login CSRF),
-    /// wrong PKCE <c>code_verifier</c>, mismatched <c>nonce</c>, and replayed ID token <c>jti</c> all fail closed (<c>403</c>)
-    /// with 0 auth cookies.
+    /// wrong PKCE <c>code_verifier</c>, mismatched <c>nonce</c>, and replayed ID token <c>jti</c> all fail closed
+    /// (redirecting to <c>/login?error=...</c> with 0 auth cookies and logging non-secret reason codes).
     /// </summary>
     [Test]
     public async Task NC2_CsrfStateMissingCookiePkceNonceAndReplayFailClosedAsync()
@@ -176,15 +176,17 @@ public sealed class AdminGoogleAuthTests
         using (var tamperedStateReq = harness.CreateCallbackRequest("code-1", "tampered-state", startA.OAuthCookie, fromAfar: false))
         using (var tamperedStateRes = await harness.Client.SendAsync(tamperedStateReq).ConfigureAwait(false))
         {
-            Assert.That(tamperedStateRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(tamperedStateRes, "google-state-mismatch");
             Assert.That(harness.ExtractCookie(tamperedStateRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+            Assert.That(harness.Logs.Any(l => l.Contains("google-state-mismatch", StringComparison.Ordinal)), Is.True);
         }
 
         // 2a-replay: Original state invalidated after first failed consumption
         using (var replayAfterTamperReq = harness.CreateCallbackRequest("code-1", startA.State, startA.OAuthCookie, fromAfar: false))
         using (var replayAfterTamperRes = await harness.Client.SendAsync(replayAfterTamperReq).ConfigureAwait(false))
         {
-            Assert.That(replayAfterTamperRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(replayAfterTamperRes, "google-session-expired");
+            Assert.That(harness.Logs.Any(l => l.Contains("google-session-expired", StringComparison.Ordinal)), Is.True);
         }
 
         // 2b: Valid state WITHOUT correlation cookie (Login CSRF)
@@ -192,8 +194,9 @@ public sealed class AdminGoogleAuthTests
         using (var missingCookieReq = harness.CreateCallbackRequest("code-2", startB.State, oauthCookie: null, fromAfar: false))
         using (var missingCookieRes = await harness.Client.SendAsync(missingCookieReq).ConfigureAwait(false))
         {
-            Assert.That(missingCookieRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(missingCookieRes, "google-cookie-missing");
             Assert.That(harness.ExtractCookie(missingCookieRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+            Assert.That(harness.Logs.Any(l => l.Contains("google-cookie-missing", StringComparison.Ordinal)), Is.True);
         }
 
         // 2c-pkce: Upstream detects wrong PKCE code_verifier
@@ -203,7 +206,8 @@ public sealed class AdminGoogleAuthTests
         using (var badPkceReq = harness.CreateCallbackRequest(startC1.RelayCode, startC1.State, startC1.OAuthCookie, fromAfar: false))
         using (var badPkceRes = await harness.Client.SendAsync(badPkceReq).ConfigureAwait(false))
         {
-            Assert.That(badPkceRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(badPkceRes, "google-exchange-failed");
+            Assert.That(harness.Logs.Any(l => l.Contains("direct_token_http_error_400", StringComparison.Ordinal)), Is.True);
         }
         harness.MockUpstream.CorruptPkceCheck = false;
 
@@ -213,8 +217,9 @@ public sealed class AdminGoogleAuthTests
         using (var badNonceReq = harness.CreateCallbackRequest(startC2.RelayCode, startC2.State, startC2.OAuthCookie, fromAfar: false))
         using (var badNonceRes = await harness.Client.SendAsync(badNonceReq).ConfigureAwait(false))
         {
-            Assert.That(badNonceRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(badNonceRes, "google-exchange-failed");
             Assert.That(harness.ExtractCookie(badNonceRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+            Assert.That(harness.Logs.Any(l => l.Contains("direct_claim_nonce_mismatch", StringComparison.Ordinal)), Is.True);
         }
         harness.MockUpstream.OverrideNonce = null;
 
@@ -228,14 +233,24 @@ public sealed class AdminGoogleAuthTests
         using (var replayJtiReq = harness.CreateCallbackRequest(startD.RelayCode, startD.State, startD.OAuthCookie, fromAfar: false))
         using (var replayJtiRes = await harness.Client.SendAsync(replayJtiReq).ConfigureAwait(false))
         {
-            Assert.That(replayJtiRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError(replayJtiRes, "google-exchange-failed");
             Assert.That(harness.ExtractCookie(replayJtiRes, AdminAuthenticationDefaults.CookieName), Is.Null);
+            Assert.That(harness.Logs.Any(l => l.Contains("direct_jti_replayed", StringComparison.Ordinal)), Is.True);
         }
+
+        // Verify no OAuth codes, states, or cookie values are ever written to AdminGoogleAuthService logs.
+        Assert.That(harness.AuthLogs, Is.Not.Empty);
+        var combinedAuthLogs = string.Join('\n', harness.AuthLogs);
+        Assert.That(combinedAuthLogs, Does.Not.Contain("code-1"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain("code-2"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain(startA.State));
+        Assert.That(combinedAuthLogs, Does.Not.Contain(startB.State));
+        Assert.That(combinedAuthLogs, Does.Not.Contain(startA.OAuthCookie.Value));
     }
 
     /// <summary>
     /// NC-3: Unverified email, wrong <c>aud</c>/<c>iss</c>, expired <c>exp</c>, tampered RSA signature,
-    /// and <c>alg=none</c> JWT all fail closed (<c>403</c>).
+    /// and <c>alg=none</c> JWT all fail closed (redirecting to <c>/login?error=google-exchange-failed</c> with 0 auth cookies).
     /// </summary>
     [Test]
     public async Task NC3_ClaimAndSignatureFailuresFailClosedInDirectOidcAsync()
@@ -246,32 +261,38 @@ public sealed class AdminGoogleAuthTests
 
         // email_verified=false
         directHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-b1", "b1@example.com", EmailVerified: false);
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_email_unverified", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-b1", "b1@example.com", EmailVerified: true);
 
         // wrong aud (including player website GoogleClientId)
         directHarness.MockUpstream.OverrideAudience = "player-website-client-id.apps.googleusercontent.com";
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_aud_mismatch", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.OverrideAudience = null;
 
         // wrong iss
         directHarness.MockUpstream.OverrideIssuer = "https://evil-idp.example.test";
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_iss_invalid", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.OverrideIssuer = null;
 
         // expired exp
         directHarness.MockUpstream.ExpiredSeconds = 180;
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.Logs.Any(l => l.Contains("direct_claim_expired", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.ExpiredSeconds = 0;
 
         // tampered RSA signature
         directHarness.MockUpstream.TamperJwtSignature = true;
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.Logs.Any(l => l.Contains("direct_jwt_signature_invalid", StringComparison.Ordinal)), Is.True);
         directHarness.MockUpstream.TamperJwtSignature = false;
 
-        // alg=none unsigned JWT
+        // alg=none unsigned JWT (empty signature rejected at JWT format check before header/key lookup)
         directHarness.MockUpstream.UseUnsignedAlgNoneJwt = true;
-        Assert.That((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError((await directHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+        Assert.That(directHarness.AuthLogs.Any(l => l.Contains("direct_jwt_format_invalid", StringComparison.Ordinal) || l.Contains("direct_jwt_header_invalid", StringComparison.Ordinal)), Is.True);
     }
 
     /// <summary>
@@ -296,7 +317,7 @@ public sealed class AdminGoogleAuthTests
             Assert.That(location, Does.Not.Contain("javascript:"));
         }
 
-        // 4b: Spoofed Host / X-Forwarded-Host
+        // 4b: Spoofed Host / X-Forwarded-Host fails closed on both start and callback
         var initialUpstreamCalls = harness.MockUpstream.StartCallCount;
         using (var spoofedReq = new HttpRequestMessage(HttpMethod.Get, AdminAuthenticationDefaults.GoogleStartEndpointPath))
         {
@@ -308,6 +329,18 @@ public sealed class AdminGoogleAuthTests
             using var spoofedRes = await harness.Client.SendAsync(spoofedReq).ConfigureAwait(false);
             Assert.That((int)spoofedRes.StatusCode, Is.AnyOf(400, 403));
             Assert.That(harness.MockUpstream.StartCallCount, Is.EqualTo(initialUpstreamCalls), "Spoofed host must never reach upstream OAuth/Hub.");
+        }
+
+        using (var spoofedCbReq = new HttpRequestMessage(HttpMethod.Get, $"{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}?code=x&state=y"))
+        {
+            spoofedCbReq.Headers.Host = "evil.example";
+            spoofedCbReq.Headers.TryAddWithoutValidation(WebsitePrefixMiddleware.HeaderName, AdminPath);
+            spoofedCbReq.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.55");
+            spoofedCbReq.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
+            spoofedCbReq.Headers.TryAddWithoutValidation("X-Forwarded-Host", "evil.example");
+            using var spoofedCbRes = await harness.Client.SendAsync(spoofedCbReq).ConfigureAwait(false);
+            Assert.That((int)spoofedCbRes.StatusCode, Is.AnyOf(400, 403));
+            Assert.That(harness.Logs.Any(l => l.Contains("google-origin-mismatch", StringComparison.Ordinal)), Is.True);
         }
 
         // 4c: Non-loopback plain HTTP (X-Forwarded-Proto: http) refuses OAuth and guides to HTTPS/Password+TOTP
@@ -502,12 +535,13 @@ public sealed class AdminGoogleAuthTests
         await harness.ExternalLogins.BindDirectAsync(linkedUser.Id, ExternalLoginProviders.Google, "sub-linked", "linked@example.com", linkedUser.Id).ConfigureAwait(false);
         await harness.CreateUserAsync("unlinked", AdminRoles.Operator).ConfigureAwait(false);
 
-        // Simulate Google token/JWKS 503 outage in Direct mode -> callback fails closed (403) with 0 auth cookies
+        // Simulate Google token/JWKS 503 outage in Direct mode -> callback redirects with google-exchange-failed and 0 auth cookies
         harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-linked", "linked@example.com", EmailVerified: true);
         harness.MockUpstream.SimulateOutage = true;
         var (outageRes, outageCookies) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
-        Assert.That(outageRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError(outageRes, "google-exchange-failed");
         Assert.That(outageCookies.Any(c => c.Name == AdminAuthenticationDefaults.CookieName), Is.False);
+        Assert.That(harness.Logs.Any(l => l.Contains("direct_token_http_error_503", StringComparison.Ordinal)), Is.True);
 
         // Offline HNMO_DEVELOPER_HUB=off
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
@@ -728,17 +762,20 @@ public sealed class AdminGoogleAuthTests
 
             // 4a. Reject raw unprefixed Ed25519 signature on admin-auth assertion (requires HNMO-ADMIN-AUTH-V1\n domain separation).
             harness.MockUpstream.UseRawAdminAuthSignature = true;
-            Assert.That((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+            Assert.That(harness.Logs.Any(l => l.Contains("hub_signature_invalid", StringComparison.Ordinal)), Is.True);
             harness.MockUpstream.UseRawAdminAuthSignature = false;
 
             // 4. Reject random Netlify deploy-preview / mismatched iss on admin assertion
             harness.MockUpstream.OverrideIssuer = "https://deploy-preview-65--hnmo.netlify.app";
-            Assert.That((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+            Assert.That(harness.Logs.Any(l => l.Contains("hub_claim_iss_mismatch", StringComparison.Ordinal)), Is.True);
             harness.MockUpstream.OverrideIssuer = null;
 
             // 5. Reject relay assertion declaring wrong purpose ("hnmo-host-link" instead of "admin")
             harness.MockUpstream.OverrideRelayAssertionPurpose = "hnmo-host-link";
-            Assert.That((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError((await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+            Assert.That(harness.Logs.Any(l => l.Contains("hub_claim_purpose_invalid", StringComparison.Ordinal)), Is.True);
             harness.MockUpstream.OverrideRelayAssertionPurpose = null;
 
             // 6. Reject cross-origin relayStartUrl from /api/admin-auth/start
@@ -783,7 +820,8 @@ public sealed class AdminGoogleAuthTests
             await badAdminKeyHarness.ExternalLogins.BindDirectAsync(badKeyUser.Id, ExternalLoginProviders.Google, "sub-badk", "badk@gmail.com", badKeyUser.Id).ConfigureAwait(false);
             badAdminKeyHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-badk", "badk@gmail.com", EmailVerified: true);
             badAdminKeyHarness.MockUpstream.OverrideAdminKeyEndpointPurpose = "hnmo-host-link";
-            Assert.That((await badAdminKeyHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            AssertRedirectError((await badAdminKeyHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false)).Response, "google-exchange-failed");
+            Assert.That(badAdminKeyHarness.Logs.Any(l => l.Contains("hub_admin_key_unavailable", StringComparison.Ordinal)), Is.True);
 
             // 10. Reject live key collision when /api/hub-link/key serves the same public key as /api/admin-auth/public-key
             await using var collideHarness = await TestHarness.StartAsync(
@@ -864,7 +902,7 @@ public sealed class AdminGoogleAuthTests
         await prodHarness.ExternalLogins.BindDirectAsync(prodAdmin.Id, ExternalLoginProviders.Google, "sub-prod", "prod@gmail.com", prodAdmin.Id).ConfigureAwait(false);
         prodHarness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-prod", "prod@gmail.com", EmailVerified: true);
         var (prodRes, _) = await prodHarness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
-        Assert.That(prodRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        AssertRedirectError(prodRes, "google-exchange-failed");
 #else
         await Task.CompletedTask.ConfigureAwait(false);
         Assert.Pass("Release-specific preprocessor guards verified in -c Release CI runs.");
@@ -1176,6 +1214,169 @@ public sealed class AdminGoogleAuthTests
         Assert.That(restoredExt.TrustedBrowserCookie, Is.Null);
     }
 
+    /// <summary>
+    /// Verifies that local sign-in starts on non-canonical loopback hosts (<c>localhost</c>, <c>[::1]</c>) redirect to
+    /// <c>http://127.0.0.1:&lt;port&gt;/auth/google/start</c> preserving the query string before creating any transaction or
+    /// setting <c>hnmo_admin_oauth</c>, and that completing the callback on <c>127.0.0.1</c> succeeds; while <c>flow=link</c>
+    /// stays on the current loopback host so the host-only session cookie remains valid.
+    /// </summary>
+    [Test]
+    public async Task LoopbackLocalhostStartRedirectsToCanonical127001BeforeCookieAndCompletesCallbackAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("loopbackop", AdminRoles.Operator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-loopback", "loopback@example.com", user.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-loopback", "loopback@example.com", EmailVerified: true);
+
+        var port = harness.Client.BaseAddress!.Port;
+        var startPathWithQuery = $"{AdminAuthenticationDefaults.GoogleStartEndpointPath}?returnUrl=users";
+
+        // 1) localhost -> 302 to 127.0.0.1 before creating tx or setting cookie
+        string canonicalLocation;
+        using (var localhostReq = new HttpRequestMessage(HttpMethod.Get, startPathWithQuery))
+        {
+            localhostReq.Headers.Host = $"localhost:{port}";
+            using var localhostRes = await harness.Client.SendAsync(localhostReq).ConfigureAwait(false);
+            Assert.That(localhostRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            canonicalLocation = localhostRes.Headers.Location?.ToString() ?? string.Empty;
+            Assert.That(canonicalLocation, Is.EqualTo($"http://127.0.0.1:{port}{startPathWithQuery}"));
+            Assert.That(harness.ExtractCookie(localhostRes, AdminAuthenticationDefaults.OAuthStateCookieName), Is.Null);
+            Assert.That(harness.MockUpstream.StartCallCount, Is.EqualTo(0));
+        }
+
+        // 2) [::1] -> 302 to 127.0.0.1 before creating tx or setting cookie
+        using (var ipv6Req = new HttpRequestMessage(HttpMethod.Get, startPathWithQuery))
+        {
+            ipv6Req.Headers.Host = $"[::1]:{port}";
+            using var ipv6Res = await harness.Client.SendAsync(ipv6Req).ConfigureAwait(false);
+            Assert.That(ipv6Res.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(ipv6Res.Headers.Location?.ToString(), Is.EqualTo($"http://127.0.0.1:{port}{startPathWithQuery}"));
+            Assert.That(harness.ExtractCookie(ipv6Res, AdminAuthenticationDefaults.OAuthStateCookieName), Is.Null);
+        }
+
+        // 3) Follow canonical redirect on 127.0.0.1 and complete callback on 127.0.0.1
+        using var canonicalStartRes = await harness.Client.GetAsync(canonicalLocation).ConfigureAwait(false);
+        Assert.That(canonicalStartRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        var oauthCookie = harness.ExtractCookie(canonicalStartRes, AdminAuthenticationDefaults.OAuthStateCookieName);
+        Assert.That(oauthCookie, Is.Not.Null);
+        var authorizeUri = canonicalStartRes.Headers.Location!;
+        var query = TestHarness.ParseQueryString(authorizeUri.Query);
+        Assert.That(query["redirect_uri"], Is.EqualTo($"http://127.0.0.1:{port}{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}"));
+        harness.MockUpstream.SetLastDirectNonce(query["nonce"]);
+        harness.MockUpstream.SetLastCallbackUrl(query["redirect_uri"]);
+
+        using var callbackReq = harness.CreateCallbackRequest(harness.MockUpstream.IssueRelayCode(query["state"]), query["state"], oauthCookie, fromAfar: false);
+        using var callbackRes = await harness.Client.SendAsync(callbackReq).ConfigureAwait(false);
+        Assert.That(callbackRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(callbackRes.Headers.Location?.ToString(), Is.EqualTo("/users"));
+        Assert.That(harness.ExtractCookie(callbackRes, AdminAuthenticationDefaults.CookieName), Is.Not.Null);
+
+        // 4) flow=link on localhost stays on localhost so the host-only auth cookie is preserved (fails 403 unauthenticated rather than bouncing to 127.0.0.1)
+        using (var linkReq = new HttpRequestMessage(HttpMethod.Get, $"{AdminAuthenticationDefaults.GoogleStartEndpointPath}?flow=link&challenge=dummy"))
+        {
+            linkReq.Headers.Host = $"localhost:{port}";
+            using var linkRes = await harness.Client.SendAsync(linkReq).ConfigureAwait(false);
+            Assert.That(linkRes.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+        }
+    }
+
+    /// <summary>
+    /// Verifies that user-facing callback refusals (missing cookie, corrupt cookie, expired transaction, replayed state,
+    /// loopback origin mismatch, and missing code) redirect to <c>/login?error=&lt;code&gt;</c> and log the reason code
+    /// without logging secrets.
+    /// </summary>
+    [Test]
+    public async Task CallbackRefusalsRedirectWithReasonCodesAndLogWithoutSecretsAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(useDirectModelB: true).ConfigureAwait(false);
+        var user = await harness.CreateUserAsync("refusalop", AdminRoles.Operator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(user.Id, ExternalLoginProviders.Google, "sub-refuse", "refuse@example.com", user.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-refuse", "refuse@example.com", EmailVerified: true);
+        var port = harness.Client.BaseAddress!.Port;
+
+        // 1) Missing cookie on localhost callback (simulates browser switching from 127.0.0.1 to localhost)
+        var start1 = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var switchHostNoCookie = harness.CreateCallbackRequest("secret-code-1", start1.State, oauthCookie: null, fromAfar: false))
+        {
+            switchHostNoCookie.Headers.Host = $"localhost:{port}";
+            using var res = await harness.Client.SendAsync(switchHostNoCookie).ConfigureAwait(false);
+            AssertRedirectError(res, "google-cookie-missing");
+            Assert.That(harness.Logs.Any(l => l.Contains("cookie_missing", StringComparison.Ordinal)), Is.True);
+        }
+
+        // 2) Corrupt / unprotectable non-empty cookie
+        var corruptCookie = new CookieHeaderValue(AdminAuthenticationDefaults.OAuthStateCookieName, "corrupt-cookie-secret-val", Secure: false, HttpOnly: true, Path: "/");
+        using (var corruptReq = harness.CreateCallbackRequest("secret-code-2", "some-state-val", corruptCookie, fromAfar: false))
+        using (var res = await harness.Client.SendAsync(corruptReq).ConfigureAwait(false))
+        {
+            AssertRedirectError(res, "google-session-expired");
+            Assert.That(harness.Logs.Any(l => l.Contains("cookie_unprotect_failed", StringComparison.Ordinal)), Is.True);
+        }
+
+        // 3) Expired (>5m) server transaction
+        var startExpired = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        var stateStore = harness.Services.GetRequiredService<AdminGoogleAuthStateStore>();
+        var txField = typeof(AdminGoogleAuthStateStore).GetField("_transactions", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        var txDict = (System.Collections.Concurrent.ConcurrentDictionary<string, AdminGoogleAuthStateStore.OAuthTransaction>)txField.GetValue(stateStore)!;
+        txDict[startExpired.State] = txDict[startExpired.State] with { ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-6) };
+        using (var expiredReq = harness.CreateCallbackRequest(startExpired.RelayCode, startExpired.State, startExpired.OAuthCookie, fromAfar: false))
+        using (var res = await harness.Client.SendAsync(expiredReq).ConfigureAwait(false))
+        {
+            AssertRedirectError(res, "google-session-expired");
+            Assert.That(harness.Logs.Any(l => l.Contains("tx_expired", StringComparison.Ordinal)), Is.True);
+        }
+
+        // 4) Replayed state after a successful sign-in
+        var startReplay = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var okReq = harness.CreateCallbackRequest(startReplay.RelayCode, startReplay.State, startReplay.OAuthCookie, fromAfar: false))
+        using (var okRes = await harness.Client.SendAsync(okReq).ConfigureAwait(false))
+        {
+            Assert.That(okRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+            Assert.That(harness.ExtractCookie(okRes, AdminAuthenticationDefaults.CookieName), Is.Not.Null);
+        }
+
+        using (var replayReq = harness.CreateCallbackRequest(startReplay.RelayCode, startReplay.State, startReplay.OAuthCookie, fromAfar: false))
+        using (var res = await harness.Client.SendAsync(replayReq).ConfigureAwait(false))
+        {
+            AssertRedirectError(res, "google-session-expired");
+            Assert.That(harness.Logs.Any(l => l.Contains("tx_missing_or_replayed", StringComparison.Ordinal)), Is.True);
+        }
+
+        // 5) Loopback origin mismatch (valid cookie sent to localhost instead of 127.0.0.1)
+        var startMismatch = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var mismatchReq = harness.CreateCallbackRequest(startMismatch.RelayCode, startMismatch.State, startMismatch.OAuthCookie, fromAfar: false))
+        {
+            mismatchReq.Headers.Host = $"localhost:{port}";
+            using var res = await harness.Client.SendAsync(mismatchReq).ConfigureAwait(false);
+            AssertRedirectError(res, "google-origin-mismatch");
+            Assert.That(harness.Logs.Any(l => l.Contains("callback_origin_mismatch", StringComparison.Ordinal)), Is.True);
+        }
+
+        // 6) Missing authorization code
+        var startNoCode = await harness.StartGoogleAuthAsync(fromAfar: false).ConfigureAwait(false);
+        using (var noCodeReq = new HttpRequestMessage(HttpMethod.Get, $"{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}?state={Uri.EscapeDataString(startNoCode.State)}"))
+        {
+            noCodeReq.Headers.TryAddWithoutValidation("Cookie", $"{startNoCode.OAuthCookie.Name}={startNoCode.OAuthCookie.Value}");
+            using var res = await harness.Client.SendAsync(noCodeReq).ConfigureAwait(false);
+            AssertRedirectError(res, "google-missing-code");
+            Assert.That(harness.Logs.Any(l => l.Contains("google-missing-code", StringComparison.Ordinal)), Is.True);
+        }
+
+        Assert.That(harness.AuthLogs, Is.Not.Empty);
+        var combinedAuthLogs = string.Join('\n', harness.AuthLogs);
+        Assert.That(combinedAuthLogs, Does.Not.Contain("secret-code-1"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain("secret-code-2"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain("corrupt-cookie-secret-val"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain("some-state-val"));
+        Assert.That(combinedAuthLogs, Does.Not.Contain(start1.State));
+    }
+
+    private static void AssertRedirectError(HttpResponseMessage response, string expectedErrorCode)
+    {
+        Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(response.Headers.Location?.ToString(), Does.Contain($"/login?error={expectedErrorCode}"));
+    }
+
     private static bool IsExternalRbacTableOp(MigrationOperation op)
     {
         string? table = op switch
@@ -1210,6 +1411,7 @@ public sealed class AdminGoogleAuthTests
         private readonly bool _prevGrafana;
         private readonly DirectoryInfo _tempDir;
         private readonly WebApplication _app;
+        private readonly CapturingLoggerProvider _logs;
 
         private TestHarness(
             WebApplication app,
@@ -1218,6 +1420,7 @@ public sealed class AdminGoogleAuthTests
             InMemoryAdminUserExternalLoginRepository externalLogins,
             InMemoryAdminAuditRepository audits,
             MockUpstreamHandler mockUpstream,
+            CapturingLoggerProvider logs,
             DirectoryInfo tempDir,
             string previousDirectory,
             bool prevEmbedded,
@@ -1230,6 +1433,7 @@ public sealed class AdminGoogleAuthTests
             this.ExternalLogins = externalLogins;
             this.Audits = audits;
             this.MockUpstream = mockUpstream;
+            this._logs = logs;
             this._tempDir = tempDir;
             this._previousDirectory = previousDirectory;
             this._prevEmbedded = prevEmbedded;
@@ -1246,6 +1450,13 @@ public sealed class AdminGoogleAuthTests
         public InMemoryAdminAuditRepository Audits { get; }
 
         public MockUpstreamHandler MockUpstream { get; }
+
+        public IReadOnlyList<string> Logs => this._logs.Entries.Select(e => e.Message).ToArray();
+
+        public IReadOnlyList<string> AuthLogs => this._logs.Entries
+            .Where(e => string.Equals(e.Category, typeof(AdminGoogleAuthService).FullName, StringComparison.Ordinal))
+            .Select(e => e.Message)
+            .ToArray();
 
         public string TempDirectoryPath => this._tempDir.FullName;
 
@@ -1311,7 +1522,9 @@ public sealed class AdminGoogleAuthTests
                 ContentRootPath = tempDir.FullName,
                 EnvironmentName = Environments.Production,
             });
+            var capturedLogs = new CapturingLoggerProvider();
             builder.Logging.ClearProviders();
+            builder.Logging.AddProvider(capturedLogs);
             builder.WebHost.UseUrls("http://127.0.0.1:0");
 
             var effectiveModeValue = modeOverride ?? (useDirectModelB ? nameof(AdminGoogleSignInMode.Direct) : nameof(AdminGoogleSignInMode.Disabled));
@@ -1390,6 +1603,7 @@ public sealed class AdminGoogleAuthTests
                 externalLogins,
                 audits,
                 mockUpstream,
+                capturedLogs,
                 tempDir,
                 previousDirectory,
                 prevEmbedded,
@@ -1689,6 +1903,8 @@ public sealed class AdminGoogleAuthTests
             return list;
         }
 
+        public static Dictionary<string, string> ParseQueryString(string query) => ParseQuery(query);
+
         private static Dictionary<string, string> ParseQuery(string query)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -1702,6 +1918,28 @@ public sealed class AdminGoogleAuthTests
             }
 
             return result;
+        }
+    }
+
+    private sealed class CapturingLoggerProvider : ILoggerProvider
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, this.Entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class CapturingLogger(string categoryName, System.Collections.Concurrent.ConcurrentQueue<(string Category, string Message)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => entries.Enqueue((categoryName, formatter(state, exception)));
         }
     }
 

@@ -272,19 +272,32 @@ public sealed class AdminGoogleAuthStateStore
     /// <param name="transaction">The removed transaction if present and unexpired.</param>
     /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
     public bool TryConsumeOAuthTransaction(string? state, out OAuthTransaction? transaction)
+        => this.TryConsumeOAuthTransactionWithReason(state, out transaction, out _);
+
+    /// <summary>
+    /// Atomically removes and returns an OAuth transaction by <paramref name="state"/>, reporting a non-secret failure detail when absent or expired.
+    /// </summary>
+    /// <param name="state">The OAuth state key.</param>
+    /// <param name="transaction">The removed transaction if present and unexpired.</param>
+    /// <param name="failureDetail">Non-secret snake_case diagnostic reason when returning <see langword="false"/>.</param>
+    /// <returns><see langword="true"/> when valid; otherwise <see langword="false"/>.</returns>
+    internal bool TryConsumeOAuthTransactionWithReason(string? state, out OAuthTransaction? transaction, out string failureDetail)
     {
         transaction = null;
         if (string.IsNullOrEmpty(state) || !this._transactions.TryRemove(state, out var found))
         {
+            failureDetail = "tx_missing_or_replayed";
             return false;
         }
 
         if (found.ExpiresAtUtc < DateTimeOffset.UtcNow)
         {
+            failureDetail = "tx_expired";
             return false;
         }
 
         transaction = found;
+        failureDetail = string.Empty;
         return true;
     }
 

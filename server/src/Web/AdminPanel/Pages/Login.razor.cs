@@ -434,6 +434,12 @@ public partial class Login : IAsyncDisposable
             "google-machine-owned" => Resources.GoogleSignInErrorMachineOwned,
             "google-locked-out" => Resources.GoogleSignInErrorLockedOut,
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
+            "google-cookie-missing" => Resources.GoogleSignInErrorCookieMissing,
+            "google-session-expired" => Resources.GoogleSignInErrorSessionExpired,
+            "google-state-mismatch" => Resources.GoogleSignInErrorStateMismatch,
+            "google-origin-mismatch" => Resources.GoogleSignInErrorOriginMismatch,
+            "google-missing-code" => Resources.GoogleSignInErrorMissingCode,
+            "google-exchange-failed" => Resources.GoogleSignInErrorExchangeFailed,
             _ => null,
         };
 

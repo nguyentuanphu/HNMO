@@ -120,6 +120,13 @@ public partial class AccountSecurity : IAsyncDisposable
             "google-cancelled" => Resources.GoogleSignInErrorCancelled,
             "google-requires-https" => Resources.GoogleSignInErrorRequiresHttps,
             "google-unavailable" => Resources.GoogleSignInErrorUnavailable,
+            "google-cookie-missing" => Resources.GoogleSignInErrorCookieMissing,
+            "google-session-expired" => Resources.GoogleSignInErrorSessionExpired,
+            "google-state-mismatch" => Resources.GoogleSignInErrorStateMismatch,
+            "google-origin-mismatch" => Resources.GoogleSignInErrorOriginMismatch,
+            "google-missing-code" => Resources.GoogleSignInErrorMissingCode,
+            "google-exchange-failed" => Resources.GoogleSignInErrorExchangeFailed,
+            "google-account-disabled" => Resources.GoogleSignInErrorAccountDisabled,
             _ => null,
         };
         await this.LoadUserAsync().ConfigureAwait(true);
