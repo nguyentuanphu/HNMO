@@ -41,6 +41,7 @@ using Moq;
 /// bUnit and API tests for the Admin Panel Worlds page (<c>/worlds</c>) and <see cref="WebsiteController.GetWorlds"/> (ROADMAP 15.7).
 /// </summary>
 [TestFixture]
+[NonParallelizable]
 public sealed class WorldsPageTests
 {
     private BunitContext _context = null!;

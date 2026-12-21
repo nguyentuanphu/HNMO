@@ -28,6 +28,7 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.StaticWebAssets;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -202,7 +203,7 @@ public static class WebApplicationExtensions
 
         app.MapStaticAssets();
 
-        app.UseRequestLocalization();
+        app.UseAdminPanelRequestLocalization();
 
         app.MapRazorComponents<App>()
             .AddInteractiveServerRenderMode();
@@ -217,6 +218,27 @@ public static class WebApplicationExtensions
     }
 
     /// <summary>
+    /// Returns the exact allow-listed culture (<c>en</c> or <c>vi</c>) from the <c>?lang=</c> query parameter, or <see langword="null"/>.
+    /// </summary>
+    /// <param name="context">The HTTP context to inspect.</param>
+    /// <returns><c>"vi"</c>, <c>"en"</c>, or <see langword="null"/>.</returns>
+    internal static string? ResolveLangQueryCulture(HttpContext context)
+    {
+        var lang = context.Request.Query["lang"].FirstOrDefault();
+        if (string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase))
+        {
+            return "vi";
+        }
+
+        if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            return "en";
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Configures the admin panel's supported cultures (English and Vietnamese) and <c>?lang=en|vi</c> SSR query support.
     /// </summary>
     /// <param name="options">The request localization options to configure.</param>
@@ -228,19 +250,38 @@ public static class WebApplicationExtensions
         options.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
         options.RequestCultureProviders.Insert(1, new CustomRequestCultureProvider(ctx =>
         {
-            var lang = ctx.Request.Query["lang"].FirstOrDefault();
-            if (string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult("vi", "vi"));
-            }
-
-            if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
-            {
-                return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult("en", "en"));
-            }
-
-            return Task.FromResult<ProviderCultureResult?>(null);
+            var lang = ResolveLangQueryCulture(ctx);
+            return Task.FromResult<ProviderCultureResult?>(lang is null ? null : new ProviderCultureResult(lang, lang));
         }));
+    }
+
+    /// <summary>
+    /// Persists an explicit <c>GET ?lang=en|vi</c> choice to the standard culture cookie (matching <see cref="CultureController"/>)
+    /// so the subsequent Blazor Interactive Server circuit attach stays in the same culture instead of reverting, then runs request localization.
+    /// </summary>
+    /// <param name="app">The application pipeline builder.</param>
+    internal static void UseAdminPanelRequestLocalization(this IApplicationBuilder app)
+    {
+        app.Use(async (context, next) =>
+        {
+            if (HttpMethods.IsGet(context.Request.Method) && ResolveLangQueryCulture(context) is { } langCulture)
+            {
+                context.Response.Cookies.Append(
+                    CookieRequestCultureProvider.DefaultCookieName,
+                    CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(langCulture, langCulture)),
+                    new CookieOptions
+                    {
+                        SameSite = SameSiteMode.Lax,
+                        IsEssential = true,
+                        HttpOnly = false,
+                        Secure = context.Request.IsHttps,
+                    });
+            }
+
+            await next().ConfigureAwait(false);
+        });
+
+        app.UseRequestLocalization();
     }
 
     private static string? ResolveClientDataDirectory()

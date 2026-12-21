@@ -6,35 +6,45 @@ namespace HNMO.Web.Tests.Localization;
 
 using System.Globalization;
 using System.IO;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Threading;
 using Bunit;
 using HNMO.DataModel.Configuration;
 using HNMO.GameLogic.PlugIns.AntiCheat;
+using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.GameLogic.PlugIns.GameplayRules;
 using HNMO.GameLogic.PlugIns.S6Events;
 using HNMO.GameLogic.PlugIns.SeasonNineEvents;
 using HNMO.GameLogic.PlugIns.SeasonNineSystems;
 using HNMO.Interfaces;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
 using HNMO.Persistence.InMemory;
 using HNMO.Persistence.Worlds;
 using HNMO.PlugIns;
 using HNMO.Web.AdminPanel;
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Tests.AdminAuth;
 using HNMO.Web.Tests.Mcp;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
 
 /// <summary>
-/// Verifies global EN/VI language resolution (initial EN, <c>?lang=vi</c> SSR query provider,
+/// Verifies global EN/VI language resolution (full <see cref="RequestLocalizationMiddleware"/> pipeline,
+/// <c>?lang=en|vi</c> culture-cookie persistence for Blazor Interactive Server circuit attach,
 /// live culture switching without reload, and absence of page-level toggle buttons) across
 /// updated admin pages and all four realms (i334).
 /// </summary>
@@ -43,55 +53,125 @@ using Moq;
 public sealed class GlobalLanguageSwitchRenderTests
 {
     private CultureInfo _previousCulture = null!;
+    private CultureInfo _previousUiCulture = null!;
 
-    /// <summary>Saves the current UI culture and resets to English.</summary>
+    /// <summary>Saves both cultures and resets them to English.</summary>
     [SetUp]
     public void SetUp()
     {
-        this._previousCulture = CultureInfo.CurrentUICulture;
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        this._previousCulture = CultureInfo.CurrentCulture;
+        this._previousUiCulture = CultureInfo.CurrentUICulture;
+        var en = CultureInfo.GetCultureInfo("en");
+        CultureInfo.CurrentCulture = en;
+        CultureInfo.CurrentUICulture = en;
     }
 
-    /// <summary>Restores the original UI culture.</summary>
+    /// <summary>Restores both original cultures.</summary>
     [TearDown]
     public void TearDown()
     {
-        CultureInfo.CurrentUICulture = this._previousCulture;
+        CultureInfo.CurrentCulture = this._previousCulture;
+        CultureInfo.CurrentUICulture = this._previousUiCulture;
     }
 
-    /// <summary>SSR requests with <c>?lang=vi</c> or <c>?lang=en</c> resolve the matching UI culture; unsupported values fall through.</summary>
-    /// <param name="query">Query string to evaluate.</param>
-    /// <param name="expectedCulture">Expected UI culture name, or <see langword="null"/> when falling through.</param>
-    /// <returns>The async task.</returns>
-    [TestCase("?lang=vi", "vi")]
-    [TestCase("?lang=en", "en")]
-    [TestCase("?lang=VI", "vi")]
-    [TestCase("?lang=fr", null)]
-    [TestCase("", null)]
-    public async Task RequestLocalizationHonorsLangQueryStringAsync(string query, string? expectedCulture)
+    /// <summary>Verifies provider order on the configured <see cref="RequestLocalizationOptions"/>.</summary>
+    [Test]
+    public void RequestLocalizationProviderOrderIsExplicit()
     {
         var options = new RequestLocalizationOptions();
         WebApplicationExtensions.ConfigureRequestLocalization(options);
 
-        var http = new DefaultHttpContext();
-        http.Request.QueryString = new QueryString(query);
-
-        var provider = options.RequestCultureProviders[1];
-        var result = await provider.DetermineProviderCultureResult(http).ConfigureAwait(false);
-        if (expectedCulture is null)
-        {
-            Assert.That(result, Is.Null);
-        }
-        else
-        {
-            Assert.That(result?.UICultures.Select(u => u.Value), Is.EqualTo(new[] { expectedCulture }));
-        }
+        Assert.That(options.RequestCultureProviders, Has.Count.EqualTo(4));
+        Assert.That(options.RequestCultureProviders[0], Is.InstanceOf<QueryStringRequestCultureProvider>());
+        Assert.That(options.RequestCultureProviders[1], Is.InstanceOf<CustomRequestCultureProvider>());
+        Assert.That(options.RequestCultureProviders[2], Is.InstanceOf<CookieRequestCultureProvider>());
+        Assert.That(options.RequestCultureProviders[3], Is.InstanceOf<AcceptLanguageHeaderRequestCultureProvider>());
     }
 
     /// <summary>
-    /// <see cref="AntiCheat"/> renders EN initially, switches live to VI and back to EN without reload,
-    /// renders VI directly on SSR culture, and exposes no page-level language switch buttons.
+    /// Full middleware pipeline checks: <c>GET ?lang=vi|en</c> sets both <see cref="CultureInfo.CurrentCulture"/> and
+    /// <see cref="CultureInfo.CurrentUICulture"/>, overrides an existing cookie, and persists the matching culture cookie
+    /// for Interactive Server circuit attach; <c>?lang=fr</c> falls back to the cookie with no <c>Set-Cookie</c>;
+    /// <c>POST /_blazor</c> honors the cookie without overwriting it.
     /// </summary>
+    /// <param name="method">HTTP method.</param>
+    /// <param name="path">Request path.</param>
+    /// <param name="query">Query string.</param>
+    /// <param name="cookieCulture">Existing cookie culture, or null.</param>
+    /// <param name="scheme">HTTP scheme (<c>http</c> or <c>https</c>).</param>
+    /// <param name="expectedCulture">Expected resolved culture and UI culture.</param>
+    /// <param name="expectedSetCookieCulture">Expected persisted cookie culture, or null if no cookie should be written.</param>
+    /// <returns>The async task.</returns>
+    [TestCase("GET", "/anti-cheat", "?lang=vi", "en", "http", "vi", "vi")]
+    [TestCase("GET", "/anti-cheat", "?lang=en", "vi", "https", "en", "en")]
+    [TestCase("GET", "/anti-cheat", "?lang=VI", null, "http", "vi", "vi")]
+    [TestCase("GET", "/anti-cheat", "?lang=fr", "en", "http", "en", null)]
+    [TestCase("GET", "/anti-cheat", "?lang=fr", "vi", "http", "vi", null)]
+    [TestCase("POST", "/_blazor", "", "vi", "http", "vi", null)]
+    [TestCase("GET", "/anti-cheat", "", null, "http", "en", null)]
+    public async Task RequestLocalizationMiddlewareResolvesCulturesAndPersistsCircuitCookieAsync(
+        string method,
+        string path,
+        string query,
+        string? cookieCulture,
+        string scheme,
+        string expectedCulture,
+        string? expectedSetCookieCulture)
+    {
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddLocalization();
+        services.Configure<RequestLocalizationOptions>(WebApplicationExtensions.ConfigureRequestLocalization);
+        await using var sp = services.BuildServiceProvider();
+
+        var app = new ApplicationBuilder(sp);
+        app.UseAdminPanelRequestLocalization();
+
+        string? seenCulture = null;
+        string? seenUiCulture = null;
+        app.Run(ctx =>
+        {
+            seenCulture = CultureInfo.CurrentCulture.TwoLetterISOLanguageName;
+            seenUiCulture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
+            return Task.CompletedTask;
+        });
+
+        var pipeline = app.Build();
+        var http = new DefaultHttpContext { RequestServices = sp };
+        http.Request.Method = method;
+        http.Request.Path = path;
+        http.Request.Scheme = scheme;
+        http.Request.QueryString = new QueryString(query);
+        if (cookieCulture is not null)
+        {
+            var value = CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(cookieCulture, cookieCulture));
+            http.Request.Headers.Cookie = $"{CookieRequestCultureProvider.DefaultCookieName}={Uri.EscapeDataString(value)}";
+        }
+
+        await pipeline(http).ConfigureAwait(false);
+
+        Assert.That(seenCulture, Is.EqualTo(expectedCulture));
+        Assert.That(seenUiCulture, Is.EqualTo(expectedCulture));
+
+        var setCookies = http.Response.Headers.SetCookie.ToString();
+        if (expectedSetCookieCulture is null)
+        {
+            Assert.That(setCookies, Is.Empty);
+        }
+        else
+        {
+            var expectedEncoded = Uri.EscapeDataString(
+                CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(expectedSetCookieCulture, expectedSetCookieCulture)));
+            Assert.That(setCookies, Does.Contain($"{CookieRequestCultureProvider.DefaultCookieName}={expectedEncoded}"));
+            Assert.That(setCookies, Does.Contain("samesite=lax").IgnoreCase);
+            if (scheme == "https")
+            {
+                Assert.That(setCookies, Does.Contain("secure").IgnoreCase);
+            }
+        }
+    }
+
+    /// <summary><see cref="AntiCheat"/> renders EN initially, switches live to VI and back to EN, renders VI on SSR, and exposes no page-level switch.</summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task AntiCheatFollowsGlobalLanguageAndSwitchesLiveAsync()
@@ -111,15 +191,15 @@ public sealed class GlobalLanguageSwitchRenderTests
             AssertNoPageLanguageToggle(cut);
             Assert.That(cut.Find("h3").TextContent, Does.Contain("Anti-Cheat Authority"));
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            SetUiCulture("vi");
             cut.Render();
             Assert.That(cut.Find("h3").TextContent, Does.Contain("Kiểm Soát Chống Gian Lận"));
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            SetUiCulture("en");
             cut.Render();
             Assert.That(cut.Find("h3").TextContent, Does.Contain("Anti-Cheat Authority"));
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            SetUiCulture("vi");
             var ssrVi = ctx.Render<AntiCheat>();
             ssrVi.WaitForAssertion(() => Assert.That(ssrVi.Find("h3").TextContent, Does.Contain("Kiểm Soát Chống Gian Lận")), TimeSpan.FromSeconds(10));
         }
@@ -129,7 +209,7 @@ public sealed class GlobalLanguageSwitchRenderTests
         }
     }
 
-    /// <summary><see cref="RateTuning"/> renders EN, switches live to VI, renders VI on SSR, and has no page-level language switch.</summary>
+    /// <summary><see cref="RateTuning"/> renders EN, switches live to VI and back to EN, renders VI on SSR, and has no page-level switch.</summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task RateTuningFollowsGlobalLanguageAndSwitchesLiveAsync()
@@ -145,15 +225,20 @@ public sealed class GlobalLanguageSwitchRenderTests
         cut.WaitForAssertion(() => Assert.That(cut.Find("h3").TextContent, Does.Contain("Rate & Balance Tuning")), TimeSpan.FromSeconds(10));
         AssertNoPageLanguageToggle(cut);
 
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        SetUiCulture("vi");
         cut.Render();
         Assert.That(cut.Find("h3").TextContent, Does.Contain("Cân Chỉnh Tỉ Lệ Ngọc"));
 
+        SetUiCulture("en");
+        cut.Render();
+        Assert.That(cut.Find("h3").TextContent, Does.Contain("Rate & Balance Tuning"));
+
+        SetUiCulture("vi");
         var ssrVi = ctx.Render<RateTuning>();
         ssrVi.WaitForAssertion(() => Assert.That(ssrVi.Find("h3").TextContent, Does.Contain("Cân Chỉnh Tỉ Lệ Ngọc")), TimeSpan.FromSeconds(10));
     }
 
-    /// <summary><see cref="Worlds"/> renders all 4 realms in EN and switches live to VI without reload.</summary>
+    /// <summary><see cref="Worlds"/> renders all 4 realms in EN and switches live to VI and back without reload.</summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task WorldsFollowsGlobalLanguageAcrossAllFourRealmsAsync()
@@ -181,13 +266,17 @@ public sealed class GlobalLanguageSwitchRenderTests
         var badges = cut.FindAll(".world-season-badge").Select(b => b.TextContent.Trim()).ToList();
         Assert.That(badges, Is.EquivalentTo(new[] { "S6.3", "S9", "Arena", "Classic 0.97d" }));
 
-        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+        SetUiCulture("vi");
         cut.Render();
         Assert.That(cut.Find("h3").TextContent, Does.Contain("Quản lý Thế giới"));
         Assert.That(cut.Markup, Does.Contain("Mùa 9").And.Contain("Đấu Trường").And.Contain("Cổ Điển"));
+
+        SetUiCulture("en");
+        cut.Render();
+        Assert.That(cut.Find("h3").TextContent, Does.Contain("Worlds & Multi-Realm Databases"));
     }
 
-    /// <summary><see cref="S6Events"/> renders EN, switches live to VI, renders VI on SSR, and has no page-level language switch.</summary>
+    /// <summary><see cref="S6Events"/> renders EN, switches live to VI and back, renders VI on SSR, and has no page-level switch.</summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task S6EventsFollowsGlobalLanguageAndSwitchesLiveAsync()
@@ -206,10 +295,15 @@ public sealed class GlobalLanguageSwitchRenderTests
             cut.WaitForAssertion(() => Assert.That(cut.Find("h3").TextContent, Does.Contain("Season 6 Events & Exchanges")), TimeSpan.FromSeconds(10));
             AssertNoPageLanguageToggle(cut);
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            SetUiCulture("vi");
             cut.Render();
             Assert.That(cut.Find("h3").TextContent, Does.Contain("Sự Kiện & Đổi Thưởng Season 6"));
 
+            SetUiCulture("en");
+            cut.Render();
+            Assert.That(cut.Find("h3").TextContent, Does.Contain("Season 6 Events & Exchanges"));
+
+            SetUiCulture("vi");
             var ssrVi = ctx.Render<S6Events>();
             ssrVi.WaitForAssertion(() => Assert.That(ssrVi.Find("h3").TextContent, Does.Contain("Sự Kiện & Đổi Thưởng Season 6")), TimeSpan.FromSeconds(10));
         }
@@ -219,7 +313,7 @@ public sealed class GlobalLanguageSwitchRenderTests
         }
     }
 
-    /// <summary><see cref="S9Events"/> and <see cref="S9Systems"/> switch live between EN and VI without page-level toggles.</summary>
+    /// <summary><see cref="S9Events"/> and <see cref="S9Systems"/> switch live between EN and VI without page-level toggles or duplicated help text.</summary>
     /// <returns>The async task.</returns>
     [Test]
     public async Task S9PagesFollowGlobalLanguageAndSwitchLiveAsync()
@@ -236,13 +330,18 @@ public sealed class GlobalLanguageSwitchRenderTests
                 var cut = ctx.Render<S9Events>();
                 cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Global Controls")), TimeSpan.FromSeconds(10));
                 AssertNoPageLanguageToggle(cut);
+                Assert.That(cut.FindAll(".page-help__more"), Is.Empty, "S9Events PageHelp must not duplicate Text in ChildContent");
 
-                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                SetUiCulture("vi");
                 cut.Render();
                 Assert.That(cut.Markup, Does.Contain("Điều Khiển Chung"));
+
+                SetUiCulture("en");
+                cut.Render();
+                Assert.That(cut.Markup, Does.Contain("Global Controls"));
             }
 
-            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            SetUiCulture("en");
             var (sysProvider, sysSource, sysWrites) = await CreatePluginServicesAsync(
                 typeof(SeasonNineSystemsPlugIn),
                 new SeasonNineSystemsConfiguration()).ConfigureAwait(false);
@@ -252,10 +351,15 @@ public sealed class GlobalLanguageSwitchRenderTests
                 var cut = ctx.Render<S9Systems>();
                 cut.WaitForAssertion(() => Assert.That(cut.Markup, Does.Contain("Master Tree (330)")), TimeSpan.FromSeconds(10));
                 AssertNoPageLanguageToggle(cut);
+                Assert.That(cut.FindAll(".page-help__more"), Is.Empty, "S9Systems PageHelp must not duplicate Text in ChildContent");
 
-                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+                SetUiCulture("vi");
                 cut.Render();
                 Assert.That(cut.Markup, Does.Contain("Bảng Master (330)"));
+
+                SetUiCulture("en");
+                cut.Render();
+                Assert.That(cut.Markup, Does.Contain("Master Tree (330)"));
             }
         }
         finally
@@ -264,11 +368,181 @@ public sealed class GlobalLanguageSwitchRenderTests
         }
     }
 
+    /// <summary><see cref="CrashWatch"/> updates its alert banner <c>LatestSummary</c> live EN→VI→EN and on SSR VI.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task CrashWatchLatestSummaryFollowsGlobalLanguageLiveAsync()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"hnmo-i334-cw-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            CrashWatchStore.RecordIncident(tempDir, new CrashIncident
+            {
+                Id = "inc-i334",
+                OccurredAtUtc = DateTimeOffset.UtcNow,
+                OccurredAtSydney = "2026-12-21 10:00",
+                ExitCode = 1,
+                AutoRestarted = false,
+                SummaryEn = "Unexpected exit (1)",
+                SummaryVi = "Thoát bất thường (1)",
+                Acknowledged = false,
+            });
+
+            var hostSettings = new Mock<IHostSettingsService>();
+            hostSettings.SetupGet(s => s.SettingsFilePath).Returns(Path.Combine(tempDir, "host-settings.json"));
+
+            await using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            ctx.AddAdministratorAuthorization();
+            ctx.Services.AddSingleton(hostSettings.Object);
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+
+            var cut = ctx.Render<CrashWatch>();
+            AssertNoPageLanguageToggle(cut);
+            Assert.That(cut.Find("[role='alert']").TextContent, Does.Contain("Unexpected exit (1)"));
+
+            SetUiCulture("vi");
+            cut.Render();
+            Assert.That(cut.Find("[role='alert']").TextContent, Does.Contain("Thoát bất thường (1)"));
+
+            SetUiCulture("en");
+            cut.Render();
+            Assert.That(cut.Find("[role='alert']").TextContent, Does.Contain("Unexpected exit (1)"));
+
+            SetUiCulture("vi");
+            var ssrVi = ctx.Render<CrashWatch>();
+            Assert.That(ssrVi.Find("[role='alert']").TextContent, Does.Contain("Thoát bất thường (1)"));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    /// <summary><see cref="ItemTrace"/> follows global language live EN→VI→EN and on SSR VI.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ItemTraceFollowsGlobalLanguageLiveAsync()
+    {
+        await using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = ctx.Render<ItemTrace>();
+        AssertNoPageLanguageToggle(cut);
+        Assert.That(cut.Markup, Does.Contain("Item trace"));
+
+        SetUiCulture("vi");
+        cut.Render();
+        Assert.That(cut.Markup, Does.Contain("Truy vết vật phẩm"));
+
+        SetUiCulture("en");
+        cut.Render();
+        Assert.That(cut.Markup, Does.Contain("Item trace"));
+
+        SetUiCulture("vi");
+        var ssrVi = ctx.Render<ItemTrace>();
+        Assert.That(ssrVi.Markup, Does.Contain("Truy vết vật phẩm"));
+    }
+
+    /// <summary><see cref="TeamPermissions"/> follows global language live EN→VI→EN and on SSR VI.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task TeamPermissionsFollowsGlobalLanguageLiveAsync()
+    {
+        await using var ctx = new BunitContext();
+        var users = new InMemoryAdminUserRepository();
+        var keys = new InMemoryApiKeyRepository();
+        var rbac = new Mock<IAdminRbacService>();
+        rbac.Setup(r => r.GetRolesAsync(default)).ReturnsAsync(
+        [
+            new AdminRbacRoleSummary(
+                new AdminRbacRole { Id = Guid.NewGuid(), Name = AdminRoles.Administrator, IsBuiltIn = true },
+                AdminPermissionRegistry.BuiltInRoleGrants[AdminRoles.Administrator],
+                1),
+        ]);
+        rbac.Setup(r => r.GetUserRolesAsync(default)).ReturnsAsync([]);
+
+        var auth = new Mock<AuthenticationStateProvider>();
+        auth.Setup(a => a.GetAuthenticationStateAsync()).ReturnsAsync(
+            new AuthenticationState(new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "owner"), new Claim(ClaimTypes.Role, AdminRoles.Administrator)], "Cookies"))));
+
+        ctx.Services.AddSingleton<HNMO.Web.Shared.Services.NavigationHistory>();
+        ctx.Services.AddSingleton<IAdminRbacService>(rbac.Object);
+        ctx.Services.AddSingleton(auth.Object);
+        ctx.Services.AddSingleton(new AdminUserManagementService(null!, users, null!, new AdminUserAvailabilityService(users, null!), Mock.Of<IModalService>(), Mock.Of<IToastService>(), null!));
+        ctx.Services.AddSingleton(new ApiKeyManagementService(keys, Mock.Of<IModalService>(), Mock.Of<IToastService>(), AdminPanelSetupModeTests.CreateSetupMode(users, keys)));
+
+        var cut = ctx.Render<TeamPermissions>();
+        AssertNoPageLanguageToggle(cut);
+        Assert.That(cut.Markup, Does.Contain("Members"));
+
+        SetUiCulture("vi");
+        cut.Render();
+        Assert.That(cut.Markup, Does.Contain("Thành viên"));
+
+        SetUiCulture("en");
+        cut.Render();
+        Assert.That(cut.Markup, Does.Contain("Members"));
+
+        SetUiCulture("vi");
+        var ssrVi = ctx.Render<TeamPermissions>();
+        Assert.That(ssrVi.Markup, Does.Contain("Thành viên"));
+    }
+
+    /// <summary><see cref="EventAlerts"/> follows global language live EN→VI→EN and on SSR VI.</summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task EventAlertsFollowsGlobalLanguageLiveAsync()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"hnmo-i334-ea-{Guid.NewGuid():N}.json");
+        try
+        {
+            var (provider, source, writes) = await CreatePluginServicesAsync(
+                typeof(EventAlertsPlugIn),
+                new EventAlertsConfiguration { FileName = file }).ConfigureAwait(false);
+
+            await using var ctx = CreateBunitContext(provider, source, writes);
+            ctx.Services.AddSingleton(Mock.Of<ILogger<EventAlerts>>());
+
+            var cut = ctx.Render<EventAlerts>();
+            cut.WaitForAssertion(() => Assert.That(cut.Find("h3").TextContent, Does.Contain("Event Alerts")), TimeSpan.FromSeconds(10));
+            AssertNoPageLanguageToggle(cut);
+
+            SetUiCulture("vi");
+            cut.Render();
+            Assert.That(cut.Find("h3").TextContent, Does.Contain("Thông Báo Sự Kiện"));
+
+            SetUiCulture("en");
+            cut.Render();
+            Assert.That(cut.Find("h3").TextContent, Does.Contain("Event Alerts"));
+
+            SetUiCulture("vi");
+            var ssrVi = ctx.Render<EventAlerts>();
+            ssrVi.WaitForAssertion(() => Assert.That(ssrVi.Find("h3").TextContent, Does.Contain("Thông Báo Sự Kiện")), TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            DeleteIfExists(file);
+        }
+    }
+
+    private static void SetUiCulture(string name)
+    {
+        var culture = CultureInfo.GetCultureInfo(name);
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.CurrentUICulture = culture;
+    }
+
     private static void AssertNoPageLanguageToggle(IRenderedComponent<Microsoft.AspNetCore.Components.IComponent> cut)
     {
         var buttons = cut.FindAll("button");
         Assert.That(
-            buttons.Any(b => b.TextContent.Trim() is "English" or "Tiếng Việt" or "EN" or "VI"),
+            buttons.Any(b => b.TextContent.Trim() is "English" or "Tiếng Việt" or "EN" or "VI" or "VN"),
             Is.False,
             "page must not render its own EN/VI language toggle button");
     }
