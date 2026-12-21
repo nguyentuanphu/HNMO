@@ -400,7 +400,11 @@ public sealed class ClientUpdatesTabTests
         Assert.That(cut.Find("#client-update-error").TextContent, Is.EqualTo(expectedText));
     }
 
-    private static BunitContext CreateContext(bool isHostComputer, IControlBridgeClient? client)
+    /// <summary>Creates an Administrator bUnit context for the client updates tab.</summary>
+    /// <param name="isHostComputer">Whether the request comes from the host computer.</param>
+    /// <param name="client">Bridge client, or <see langword="null"/> for none.</param>
+    /// <returns>The bUnit context.</returns>
+    internal static BunitContext CreateContext(bool isHostComputer, IControlBridgeClient? client)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

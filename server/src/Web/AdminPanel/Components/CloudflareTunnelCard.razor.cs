@@ -138,7 +138,10 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
     private void ApplyStatus(CloudflaredTunnelStatusDto? status, string? secretToScrub)
     {
         this._status = status;
-        this._statusError = ControlBridgeClient.SanitizeErrorText(status?.Error, secretToScrub, this._isHostComputer);
+        this._statusError = string.IsNullOrWhiteSpace(status?.Error) && status?.ErrorKey is null
+            ? null
+            : MapBridgeMessageKey(status?.ErrorKey)
+                ?? ControlBridgeClient.SanitizeErrorText(status?.Error, secretToScrub, this._isHostComputer);
         if (status?.Mode is "quick" or "named")
         {
             this._mode = status.Mode;
@@ -321,9 +324,14 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
         "timeout" => L("The launcher request timed out. Check the launcher status and try again.", "Yêu cầu tới trình khởi chạy đã quá thời gian chờ. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
         "launcherDisabled" => L("Launcher control is disabled on this server.", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này."),
         "autoTunnelDisabled" => L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ."),
-        "cloudflaredNotInstalled" => L("cloudflared is not installed on the host computer.", "cloudflared chưa được cài đặt trên máy chủ."),
+        "cloudflaredNotInstalled" => L("cloudflared is not installed on the host computer. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.", "cloudflared chưa được cài đặt trên máy chủ. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại."),
         "invalidRequest" => L("Invalid tunnel request.", "Yêu cầu tunnel không hợp lệ."),
         "tunnelStartFailed" => L("Could not start the tunnel. Check the launcher status and try again.", "Không thể bật tunnel. Hãy kiểm tra trạng thái trình khởi chạy và thử lại."),
+        "tunnelExited" => L("The tunnel stopped unexpectedly. Check the launcher log and try again.", "Tunnel đã dừng bất ngờ. Hãy xem nhật ký trình khởi chạy và thử lại."),
+        "tunnelInvalidMode" => ValidationErrorMessage(TunnelValidationError.InvalidMode),
+        "tunnelTokenRequired" => ValidationErrorMessage(TunnelValidationError.TokenRequired),
+        "tunnelTokenInvalid" => ValidationErrorMessage(TunnelValidationError.TokenInvalidCharacters),
+        "tunnelInvalidPublicUrl" => ValidationErrorMessage(TunnelValidationError.InvalidPublicUrl),
         "maintenanceUnavailable" => L("Maintenance service is unavailable.", "Dịch vụ bảo trì hiện không khả dụng."),
         _ => null,
     };

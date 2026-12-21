@@ -356,8 +356,18 @@ public sealed class CloudflareTunnelCardTests
     [TestCase("vi", "launcherDisabled", "Trình điều khiển khởi chạy đang bị tắt trên máy chủ này.")]
     [TestCase("en", "autoTunnelDisabled", "Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.")]
     [TestCase("vi", "autoTunnelDisabled", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")]
-    [TestCase("en", "cloudflaredNotInstalled", "cloudflared is not installed on the host computer.")]
-    [TestCase("vi", "cloudflaredNotInstalled", "cloudflared chưa được cài đặt trên máy chủ.")]
+    [TestCase("en", "cloudflaredNotInstalled", "cloudflared is not installed on the host computer. Install Cloudflare Tunnel (cloudflared) or place it next to HNMO, then try again.")]
+    [TestCase("vi", "cloudflaredNotInstalled", "cloudflared chưa được cài đặt trên máy chủ. Hãy cài Cloudflare Tunnel (cloudflared) hoặc đặt nó cạnh HNMO, rồi thử lại.")]
+    [TestCase("en", "tunnelExited", "The tunnel stopped unexpectedly. Check the launcher log and try again.")]
+    [TestCase("vi", "tunnelExited", "Tunnel đã dừng bất ngờ. Hãy xem nhật ký trình khởi chạy và thử lại.")]
+    [TestCase("en", "tunnelInvalidMode", "Tunnel mode must be 'quick' or 'named'.")]
+    [TestCase("vi", "tunnelInvalidMode", "Chế độ tunnel phải là 'quick' hoặc 'named'.")]
+    [TestCase("en", "tunnelTokenRequired", "A Cloudflare Tunnel token is required for named tunnel mode.")]
+    [TestCase("vi", "tunnelTokenRequired", "Cần nhập token Cloudflare Tunnel khi chọn chế độ named.")]
+    [TestCase("en", "tunnelTokenInvalid", "Cloudflare Tunnel token is invalid or too long.")]
+    [TestCase("vi", "tunnelTokenInvalid", "Token Cloudflare Tunnel không hợp lệ hoặc quá dài.")]
+    [TestCase("en", "tunnelInvalidPublicUrl", "Public tunnel URL must be a valid HTTPS domain without credentials.")]
+    [TestCase("vi", "tunnelInvalidPublicUrl", "URL tunnel công khai phải là tên miền HTTPS hợp lệ và không chứa thông tin đăng nhập.")]
     [TestCase("en", "invalidRequest", "Invalid tunnel request.")]
     [TestCase("vi", "invalidRequest", "Yêu cầu tunnel không hợp lệ.")]
     [TestCase("en", "tunnelStartFailed", "Could not start the tunnel. Check the launcher status and try again.")]
@@ -416,7 +426,12 @@ public sealed class CloudflareTunnelCardTests
         Assert.That(cut.Find("#tunnel-error").TextContent, Is.EqualTo(expectedText));
     }
 
-    private static BunitContext CreateAdminContext(bool isHostComputer, IControlBridgeClient client, IHubFeatureGate gate)
+    /// <summary>Creates an Administrator bUnit context for the card.</summary>
+    /// <param name="isHostComputer">Whether the request comes from the host computer.</param>
+    /// <param name="client">Bridge client.</param>
+    /// <param name="gate">Hub feature gate.</param>
+    /// <returns>The bUnit context.</returns>
+    internal static BunitContext CreateAdminContext(bool isHostComputer, IControlBridgeClient client, IHubFeatureGate gate)
     {
         var context = new BunitContext();
         context.JSInterop.Mode = JSRuntimeMode.Loose;

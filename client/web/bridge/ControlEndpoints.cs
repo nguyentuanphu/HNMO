@@ -209,12 +209,6 @@ internal sealed record ControlRestoreRequest(string FileName, string? InstallId 
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
-internal sealed record ControlClientUpdatePublishRequest(
-    string Version,
-    string? MinVersion,
-    bool ForceUpdate,
-    string? BrandName);
-
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
@@ -1815,112 +1809,12 @@ internal static class ControlEndpoints
                 : Results.File(resolved, "application/octet-stream");
         });
 
-        // Host control endpoints for managing published desktop client updates (i130).
-        app.MapGet("/api/control/client-update", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            var filesRoot = HNMO.Web.ClientUpdateService.FilesRoot(saveDir);
-            var stagedFileCount = Directory.Exists(filesRoot)
-                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count()
-                : 0;
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
-            return Results.Ok(new
-            {
-                filesDir = filesRoot,
-                stagedFileCount,
-                manifest,
-            });
-        });
-
-        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            ControlClientUpdatePublishRequest? req;
-            try
-            {
-                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (req is null || string.IsNullOrWhiteSpace(req.Version))
-            {
-                return Results.BadRequest(new { error = "Version is required." });
-            }
-
-            var manifest = HNMO.Web.ClientUpdateService.Publish(
-                saveDir,
-                req.Version,
-                req.MinVersion,
-                req.ForceUpdate,
-                req.BrandName);
-            return Results.Ok(new
-            {
-                ok = true,
-                filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
-                manifest,
-            });
-        });
-
-        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(tunnel.GetStatus());
-        });
-
-        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            CloudflaredStartRequest? body;
-            try
-            {
-                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (body is null)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            var (ok, statusCode, error, status) = await tunnel
-                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
-                .ConfigureAwait(false);
-            return ok
-                ? Results.Ok(status)
-                : Results.Json(new { error, status }, statusCode: statusCode);
-        });
-
-        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
-        });
+        // Host control endpoints for published desktop client updates (i130) and the Cloudflare tunnel.
+        var clientUpdates = new ClientUpdateOperations(
+            () => HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
+            () => HNMO.Web.ClientUpdateService.ReadManifest(saveDir),
+            req => HNMO.Web.ClientUpdateService.Publish(saveDir, req.Version, req.MinVersion, req.ForceUpdate, req.BrandName));
+        ControlIpcEndpoints.MapClientUpdateAndTunnel(app, HasHostToken, clientUpdates, options.WebPort, tunnel);
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
         {
