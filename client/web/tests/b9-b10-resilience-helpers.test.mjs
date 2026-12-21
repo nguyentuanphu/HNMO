@@ -5,6 +5,7 @@ import test from 'node:test';
 import {
   assertBoundedRamGrowth,
   assertEnabledRealmsRunning,
+  assertLoopbackHttpUrl,
   FOUR_REALMS,
   parseExpectedRealms,
   probeConnectServerHello,
@@ -35,13 +36,15 @@ test('i313 B9 helpers exercise real loopback TCP churn, PROXY flush, slowloris &
       churnCount: 30,
       slowlorisCount: 4,
       slowlorisHoldMs: 50,
-      bridgeProxyIp: '203.0.113.10',
+      churnProxyIp: '203.0.113.10',
+      slowlorisProxyIp: '203.0.113.11',
       targetGamePort: 44405,
     });
     assert.equal(result.churnAccepted, 30);
     assert.equal(result.slowOpened, 4);
     const joined = receivedChunks.join('');
     assert.match(joined, /PROXY TCP4 203\.0\.113\.10 127\.0\.0\.1 32000 44405\r\n/);
+    assert.match(joined, /PROXY TCP4 203\.0\.113\.11 /);
 
     sendHello = true;
     const hello = await probeConnectServerHello({
@@ -106,4 +109,15 @@ test('i313 B10 realm summary, HNMO_REALMS parser & RAM growth helpers validate r
 
   assertBoundedRamGrowth(500, 560);
   assert.throws(() => assertBoundedRamGrowth(500, 750), /exceeding limit/);
+
+  assert.equal(assertLoopbackHttpUrl('http://127.0.0.1:8081', 'BASE_URL'), 'http://127.0.0.1:8081/');
+  assert.equal(assertLoopbackHttpUrl('http://localhost:8081', 'BASE_URL'), 'http://localhost:8081/');
+  assert.equal(assertLoopbackHttpUrl('http://[::1]:8081', 'BASE_URL'), 'http://[::1]:8081/');
+  assert.throws(() => assertLoopbackHttpUrl('https://prod.example.com', 'BASE_URL'), /non-loopback/);
+  assert.throws(() => assertLoopbackHttpUrl('ftp://127.0.0.1:21', 'BASE_URL'), /Unsupported/);
+});
+
+test('i313 B9 helpers reject out-of-range TCP ports above 65535', async () => {
+  await assert.rejects(() => runTcpChurnAndSlowlorisFlood({ port: 65536 }), /Invalid target TCP port/);
+  await assert.rejects(() => probeConnectServerHello({ port: 70000 }), /Invalid target TCP port/);
 });

@@ -5,6 +5,7 @@
 namespace HNMO.Tests;
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -378,6 +379,8 @@ public sealed class I313B9B10ResilienceTests
                 Assert.That(update.Error, Does.Contain("503"));
             }
 
+            // Note: DeveloperHubWeeklyService.RunOnceIfPrimaryAsync() uses DeveloperHub's DefaultClient (30 s timeout),
+            // which returns promptly here because local 127.0.0.1 503 and connection-refused fail immediately.
             var weekly = new DeveloperHubWeeklyService(
                 new EmptyServerProvider(),
                 new StubHostLicenseProvider(),
@@ -490,6 +493,83 @@ public sealed class I313B9B10ResilienceTests
         Assert.That(corruptEval.EnforceFeatureGates, Is.False);
         Assert.That(corruptEval.EnabledFeatures, Is.Empty);
         AssertFourRealmKillAndProtectionBehavior(corruptGate, checkNow.UtcDateTime, "malformed");
+
+        await AssertHealthyPlayerLoginSucceedsWhileHubDownAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// B10: Verifies cold-restart fail-safe behavior when tampered or corrupt policy JSON is on disk
+    /// with zero prior in-memory <c>LastVerifiedKillsByStore</c> warmup and Hub returning 503.
+    /// </summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task HubDown_ColdRestartWithTamperedOrCorruptPolicy_FailsSafeWithoutInMemoryWarmupAsync()
+    {
+        var (priv, pubPem) = CreateEd25519KeyPair();
+        var issued = DateTimeOffset.UtcNow.AddDays(-1);
+        var checkNow = DateTimeOffset.UtcNow;
+
+        var policyBytes = SignFeaturePolicy(
+            priv,
+            DeveloperHub.MachineId,
+            revision: 99,
+            issuedAt: issued,
+            expiresAt: issued.AddDays(14),
+            enforceFeatureGates: true,
+            globalDisable: [],
+            enabledFeatures: ["payments-vip:bank-topups"],
+            disabledFeatures: []);
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+        DeveloperHub.RememberFolderLimits(new JsonObject { ["featurePolicy"] = JsonNode.Parse(policyBytes) }, issued.UtcDateTime, issued);
+
+        var stateJson = JsonNode.Parse(File.ReadAllText(DeveloperHub.StateFile!))!.AsObject();
+        var policyObj = stateJson["FeaturePolicy"]!.AsObject();
+        var sigBytes = Convert.FromBase64String(policyObj["signature"]!.GetValue<string>());
+        sigBytes[0] ^= 0xFF;
+        policyObj["signature"] = Convert.ToBase64String(sigBytes);
+        File.WriteAllText(DeveloperHub.StateFile!, stateJson.ToJsonString());
+
+        await using var stub503 = new LocalHttp503Blackhole();
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, stub503.BaseUrl);
+
+        // Cold-restart simulation: clear all in-memory Hub/policy caches before evaluating tampered disk state.
+        DeveloperHub.ResetMemoryState();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+
+        var tamperedGate = new HubFeatureGate(
+            () => DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime),
+            () => DeveloperHub.StateFile);
+        var tamperedEval = tamperedGate.EvaluatePolicy(checkNow.UtcDateTime);
+        Assert.That(tamperedEval.Status, Is.EqualTo(FeaturePolicyStatus.InvalidSignature));
+        Assert.That(tamperedEval.IsVerified, Is.False);
+        Assert.That(tamperedEval.EnforceFeatureGates, Is.False);
+        Assert.That(tamperedEval.EnabledFeatures, Is.Empty);
+        foreach (var realm in AllFourRealms)
+        {
+            Assert.That(tamperedGate.IsRealmAllowed(realm, checkNow.UtcDateTime), Is.True, $"Realm {realm} must stay allowed on cold-restart invalid signature.");
+            Assert.That(tamperedGate.IsFeatureAllowedForRealm("enterprise-security:account-safety", realm, checkNow.UtcDateTime), Is.True, $"Account safety protection must stay active on {realm} (cold-restart invalid-signature).");
+        }
+
+        // Cold-restart with corrupt/truncated state file on disk and empty in-memory caches.
+        File.WriteAllText(DeveloperHub.StateFile!, "{corrupted-policy-json");
+        DeveloperHub.ResetMemoryState();
+        BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pubPem);
+
+        var corruptGate = new HubFeatureGate(
+            () => DeveloperHub.EvaluateFeaturePolicy(checkNow.UtcDateTime),
+            () => DeveloperHub.StateFile);
+        var corruptEval = corruptGate.EvaluatePolicy(checkNow.UtcDateTime);
+        Assert.That(corruptEval.Status, Is.EqualTo(FeaturePolicyStatus.Malformed));
+        Assert.That(corruptEval.IsVerified, Is.False);
+        Assert.That(corruptEval.EnforceFeatureGates, Is.False);
+        Assert.That(corruptEval.EnabledFeatures, Is.Empty);
+        foreach (var realm in AllFourRealms)
+        {
+            Assert.That(corruptGate.IsRealmAllowed(realm, checkNow.UtcDateTime), Is.True, $"Realm {realm} must stay allowed on cold-restart malformed policy.");
+            Assert.That(corruptGate.IsFeatureAllowedForRealm("enterprise-security:account-safety", realm, checkNow.UtcDateTime), Is.True, $"Account safety protection must stay active on {realm} (cold-restart malformed).");
+        }
 
         await AssertHealthyPlayerLoginSucceedsWhileHubDownAsync().ConfigureAwait(false);
     }
@@ -619,13 +699,23 @@ public sealed class I313B9B10ResilienceTests
     private static async Task<bool> DidCloseWithinAsync(TcpClient client, TimeSpan timeout)
     {
         var buffer = new byte[64];
+        var startTimestamp = Stopwatch.GetTimestamp();
         try
         {
-            while (await client.GetStream().ReadAsync(buffer).AsTask().WaitAsync(timeout).ConfigureAwait(false) > 0)
+            while (true)
             {
-            }
+                var remaining = timeout - Stopwatch.GetElapsedTime(startTimestamp);
+                if (remaining <= TimeSpan.Zero)
+                {
+                    return false;
+                }
 
-            return true;
+                var read = await client.GetStream().ReadAsync(buffer).AsTask().WaitAsync(remaining).ConfigureAwait(false);
+                if (read <= 0)
+                {
+                    return true;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
@@ -639,10 +729,10 @@ public sealed class I313B9B10ResilienceTests
 
     private static async Task<bool> WaitUntilAsync(Func<bool> predicate, TimeSpan timeout)
     {
-        var deadline = DateTime.UtcNow + timeout;
+        var startTimestamp = Stopwatch.GetTimestamp();
         while (!predicate())
         {
-            if (DateTime.UtcNow >= deadline)
+            if (Stopwatch.GetElapsedTime(startTimestamp) >= timeout)
             {
                 return false;
             }
@@ -834,15 +924,35 @@ public sealed class I313B9B10ResilienceTests
                 }
 
                 var id = Interlocked.Increment(ref this._nextClientId);
-                var task = Task.Run(() => this.HandleClientAsync(id, client, ct));
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var task = Task.Run(() => this.HandleClientAsync(id, client, gate.Task, ct));
                 this._inFlight[id] = task;
+                gate.SetResult();
             }
         }
 
-        private async Task HandleClientAsync(int id, TcpClient client, CancellationToken serverCt)
+        private static int ParseContentLength(ReadOnlySpan<byte> headerBytes)
+        {
+            var headers = Encoding.ASCII.GetString(headerBytes);
+            foreach (var rawLine in headers.Split("\r\n"))
+            {
+                const string prefix = "Content-Length:";
+                if (rawLine.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                    && int.TryParse(rawLine.AsSpan(prefix.Length).Trim(), out var len)
+                    && len > 0)
+                {
+                    return len;
+                }
+            }
+
+            return 0;
+        }
+
+        private async Task HandleClientAsync(int id, TcpClient client, Task gate, CancellationToken serverCt)
         {
             try
             {
+                await gate.ConfigureAwait(false);
                 using (client)
                 using (var connCts = CancellationTokenSource.CreateLinkedTokenSource(serverCt))
                 {
@@ -850,6 +960,7 @@ public sealed class I313B9B10ResilienceTests
                     var stream = client.GetStream();
                     var buffer = new byte[16 * 1024];
                     var total = 0;
+                    var headerEnd = -1;
                     while (total < buffer.Length)
                     {
                         var read = await stream.ReadAsync(buffer.AsMemory(total, buffer.Length - total), connCts.Token).ConfigureAwait(false);
@@ -859,14 +970,42 @@ public sealed class I313B9B10ResilienceTests
                         }
 
                         total += read;
-                        if (buffer.AsSpan(0, total).IndexOf(HeaderTerminator) >= 0)
+                        var termIdx = buffer.AsSpan(0, total).IndexOf(HeaderTerminator);
+                        if (termIdx >= 0)
                         {
+                            headerEnd = termIdx + HeaderTerminator.Length;
                             break;
+                        }
+                    }
+
+                    if (headerEnd > 0)
+                    {
+                        var contentLength = ParseContentLength(buffer.AsSpan(0, headerEnd));
+                        var bodyRead = total - headerEnd;
+                        var scratch = new byte[4096];
+                        while (bodyRead < contentLength)
+                        {
+                            var toRead = Math.Min(scratch.Length, contentLength - bodyRead);
+                            var read = await stream.ReadAsync(scratch.AsMemory(0, toRead), connCts.Token).ConfigureAwait(false);
+                            if (read == 0)
+                            {
+                                break;
+                            }
+
+                            bodyRead += read;
                         }
                     }
 
                     Interlocked.Increment(ref this._requestCount);
                     await stream.WriteAsync(ResponsePayload, connCts.Token).ConfigureAwait(false);
+                    await stream.FlushAsync(connCts.Token).ConfigureAwait(false);
+                    try
+                    {
+                        client.Client.Shutdown(SocketShutdown.Send);
+                    }
+                    catch (SocketException)
+                    {
+                    }
                 }
             }
             catch (Exception ex) when (ex is OperationCanceledException or SocketException or IOException)

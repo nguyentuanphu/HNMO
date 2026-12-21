@@ -21,6 +21,24 @@ export function parseExpectedRealms(raw) {
   return [...new Set(parsed)];
 }
 
+/** Asserts that a target HTTP/HTTPS URL points to a loopback host so tests never target production. */
+export function assertLoopbackHttpUrl(rawUrl, label = 'URL') {
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`Invalid ${label}: ${rawUrl}`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`Unsupported ${label} protocol (${parsed.protocol}): ${rawUrl}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '::1' && host !== '[::1]') {
+    throw new Error(`Refusing non-loopback ${label} (${parsed.hostname}): ${rawUrl}`);
+  }
+  return parsed.toString();
+}
+
 /** Drives rapid TCP connect/close churn and concurrent idle slowloris sockets against a local -demo port. */
 export async function runTcpChurnAndSlowlorisFlood({
   host = '127.0.0.1',
@@ -29,12 +47,16 @@ export async function runTcpChurnAndSlowlorisFlood({
   slowlorisCount = 24,
   slowlorisHoldMs = 450,
   bridgeProxyIp = null,
+  churnProxyIp = null,
+  slowlorisProxyIp = null,
   targetGamePort = null,
 }) {
-  if (!Number.isInteger(port) || port <= 0) {
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
     throw new Error(`Invalid target TCP port: ${port}`);
   }
 
+  const effectiveChurnIp = churnProxyIp ?? bridgeProxyIp;
+  const effectiveSlowIp = slowlorisProxyIp ?? bridgeProxyIp;
   let churnAccepted = 0;
   let churnRejectedOrReset = 0;
   const openChurnSockets = new Set();
@@ -51,15 +73,14 @@ export async function runTcpChurnAndSlowlorisFlood({
         } else {
           openChurnSockets.add(sock);
           sock.once('close', () => openChurnSockets.delete(sock));
-          sock.once('error', () => openChurnSockets.delete(sock));
         }
         resolve(ok);
       };
       sock.setTimeout(500);
       sock.once('connect', () => {
-        if (bridgeProxyIp) {
+        if (effectiveChurnIp) {
           const dstPort = targetGamePort ?? port;
-          const line = `PROXY TCP4 ${bridgeProxyIp} 127.0.0.1 ${32000 + (i % 10000)} ${dstPort}\r\n`;
+          const line = `PROXY TCP4 ${effectiveChurnIp} 127.0.0.1 ${32000 + (i % 10000)} ${dstPort}\r\n`;
           sock.write(line, (err) => {
             if (err) {
               finish(false, true);
@@ -74,7 +95,10 @@ export async function runTcpChurnAndSlowlorisFlood({
         finish(true, false);
       });
       sock.once('timeout', () => finish(false, true));
-      sock.once('error', () => finish(false, true));
+      sock.on('error', () => {
+        openChurnSockets.delete(sock);
+        finish(false, true);
+      });
     });
 
     if (outcome) {
@@ -108,8 +132,8 @@ export async function runTcpChurnAndSlowlorisFlood({
       };
       sock.setTimeout(slowTimeoutMs);
       sock.once('connect', () => {
-        if (bridgeProxyIp) {
-          sock.write(`PROXY TCP4 ${bridgeProxyIp} `, (err) => {
+        if (effectiveSlowIp) {
+          sock.write(`PROXY TCP4 ${effectiveSlowIp} `, (err) => {
             if (err) {
               finish(false);
               return;
@@ -123,7 +147,7 @@ export async function runTcpChurnAndSlowlorisFlood({
         finish(true);
       });
       sock.once('timeout', () => finish(false));
-      sock.once('error', () => finish(false));
+      sock.on('error', () => finish(false));
     })),
   );
   const slowOpened = slowResults.filter(Boolean).length;
@@ -151,6 +175,9 @@ export function probeConnectServerHello({
   targetGamePort = null,
   timeoutMs = 3000,
 }) {
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    return Promise.reject(new Error(`Invalid target TCP port: ${port}`));
+  }
   return new Promise((resolve, reject) => {
     const sock = net.createConnection({ host, port });
     const chunks = [];
@@ -179,7 +206,7 @@ export function probeConnectServerHello({
     });
     sock.once('end', () => finish(null, Buffer.concat(chunks).subarray(0, 4)));
     sock.once('timeout', () => finish(new Error(`Timed out waiting for ConnectServer hello on ${host}:${port}.`)));
-    sock.once('error', (err) => finish(err));
+    sock.on('error', (err) => finish(err));
   });
 }
 

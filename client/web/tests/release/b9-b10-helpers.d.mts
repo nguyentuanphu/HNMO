@@ -2,6 +2,8 @@ export const FOUR_REALMS: readonly ['s6', 's9', 'arena', 'classic'];
 
 export function parseExpectedRealms(raw: string | undefined): string[];
 
+export function assertLoopbackHttpUrl(rawUrl: string, label?: string): string;
+
 export function runTcpChurnAndSlowlorisFlood(options: {
   host?: string;
   port: number;
@@ -9,6 +11,8 @@ export function runTcpChurnAndSlowlorisFlood(options: {
   slowlorisCount?: number;
   slowlorisHoldMs?: number;
   bridgeProxyIp?: string | null;
+  churnProxyIp?: string | null;
+  slowlorisProxyIp?: string | null;
   targetGamePort?: number | null;
 }): Promise<{
   port: number;
