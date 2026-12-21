@@ -16,6 +16,12 @@ internal static class AdminAuditSanitizer
     private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ExcludeSecrets } }, Converters = { new JsonStringEnumConverter() } };
     private static readonly string[] SecretNames = ["password", "secret", "token", "securitycode", "keyhash", "authorization", "cookie", "credential", "recoverycode", "apikey", "privatekey"];
 
+    /// <summary>Gets a value indicating whether <paramref name="name"/> matches a known secret field name.</summary>
+    /// <param name="name">The property name.</param>
+    /// <returns><see langword="true"/> when the property name contains a secret token.</returns>
+    internal static bool IsSecretPropertyName(string name)
+        => SecretNames.Any(secret => name.Contains(secret, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Serializes the explicit projection and redacts credential fields recursively.</summary>
     /// <param name="value">The explicit argument or result projection.</param>
     /// <returns>Sanitized JSON.</returns>
@@ -40,7 +46,7 @@ internal static class AdminAuditSanitizer
         {
             foreach (var name in item.Select(p => p.Key).ToArray())
             {
-                if (SecretNames.Any(secret => name.Contains(secret, StringComparison.OrdinalIgnoreCase))
+                if (IsSecretPropertyName(name)
                     && (item[name] is not JsonValue scalar || scalar.TryGetValue<string>(out _) || SecretNames.Contains(name, StringComparer.OrdinalIgnoreCase)))
                 {
                     item[name] = "[redacted]";

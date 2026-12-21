@@ -57,6 +57,7 @@ public class PlugInConfiguration : INotifyPropertyChanged
     /// <summary>
     /// Gets or sets a custom configuration.
     /// </summary>
+    [Secret]
     public string? CustomConfiguration
     {
         get => this._customConfiguration;

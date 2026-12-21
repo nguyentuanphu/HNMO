@@ -206,6 +206,11 @@ internal sealed class RealmReadiness
                 continue;
             }
 
+            if (!string.Equals(endpoint.PrimaryState, "Bound", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             var port = endpoint.AdvertisedPort > 0 ? endpoint.AdvertisedPort : endpoint.PrimaryPort;
             if (port is >= 1 and <= 65535)
             {
@@ -316,14 +321,29 @@ internal sealed class RealmReadiness
             }
         }
 
-        foreach (var chat in endpoints.Where(e => e.Role == "ChatServer"))
+        foreach (var chat in endpoints.Where(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase)))
         {
-            var ok = chat.BridgeState is "Bound" or "Off";
-            checks.Add(new EndpointCheck("ChatServer", null, "127.0.0.1", chat.AdvertisedPort, chat.BridgePort, "bridge-bind", ok, ok ? null : $"bridge {chat.BridgeState}: {chat.BridgeError}", 0));
+            var primaryOk = string.Equals(chat.PrimaryState, "Bound", StringComparison.Ordinal);
+            var bridgeOk = chat.BridgeState is "Bound" or "Off";
+            var ok = primaryOk && bridgeOk;
+            var step = primaryOk ? "bridge-bind" : "primary-bind";
+            var primaryError = chat.PrimaryError ?? chat.BridgeError;
+            var error = ok
+                ? null
+                : !primaryOk
+                    ? string.IsNullOrWhiteSpace(primaryError)
+                        ? $"primary {chat.PrimaryState ?? "unknown"}"
+                        : $"primary {chat.PrimaryState ?? "unknown"}: {primaryError}"
+                    : $"bridge {chat.BridgeState}: {chat.BridgeError}";
+            checks.Add(new EndpointCheck("ChatServer", null, "127.0.0.1", chat.AdvertisedPort, chat.BridgePort, step, ok, error, 0));
         }
 
         var webReady = checks.Count > 0 && checks.All(c => c.Ok) && serverIds.Count > 0;
-        bool? desktopReady = snapshot is null ? null : snapshot.Endpoints.All(e => e.PrimaryState == "Bound");
+        bool? desktopReady = snapshot is null
+            ? null
+            : snapshot.Endpoints.Count > 0
+              && snapshot.Endpoints.Any(e => string.Equals(e.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
+              && snapshot.Endpoints.All(e => e.PrimaryState == "Bound");
         var previous = this._states.TryGetValue(source.Realm, out var before) ? before : null;
         var sameStart = previous?.ProcessStartedUtc == snapshot?.ProcessStartedUtc;
         var wasReady = sameStart && previous?.ReadySinceUtc is not null;

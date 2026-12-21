@@ -18,6 +18,12 @@ public interface IContext : IDisposable
     bool HasChanges { get; }
 
     /// <summary>
+    /// Gets a snapshot of pending tracked entity changes before saving.
+    /// </summary>
+    /// <returns>The pending changes; empty when change tracking is not supported by the provider.</returns>
+    IReadOnlyList<PendingEntityChange> GetPendingChanges() => [];
+
+    /// <summary>
     /// Saves the changes of the context.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>

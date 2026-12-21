@@ -12,11 +12,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using HNMO.DataModel.Configuration;
 using HNMO.Persistence;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Persistence.InMemory;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Properties;
 using HNMO.Web.Shared.Components.Modal;
 using HNMO.Web.Shared.Components.Toast;
 using HNMO.Web.Shared.Services;
+using HNMO.Web.Tests.Mcp;
 using HNMO.Web.Tests.NetworkAnalyzer;
 
 /// <summary>Exercises a real generic editor which outlives a background configuration-cache invalidation.</summary>
@@ -196,6 +200,17 @@ public sealed class EditorInvalidationTests
         context.Services.AddSingleton<LoadingOverlayService>();
         context.Services.AddSingleton<NavigationHistory>();
         context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+        var auditRepository = new InMemoryAdminAuditRepository();
+        var operationContext = new Mock<IAdminOperationContext>();
+        operationContext.Setup(c => c.GetActorAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AdminActor("admin-1", "admin", "panel", [AdminRoles.Administrator]));
+        context.Services.AddSingleton<IAdminAuditRepository>(auditRepository);
+        context.Services.AddSingleton(new AdminOperationExecutor(
+            operationContext.Object,
+            auditRepository,
+            new AdminWriteSettings(),
+            NullLogger<AdminOperationExecutor>.Instance,
+            new AdminAuditSettings()));
         context.Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>()
             .NavigateTo("/edit-config/" + typeof(GameConfiguration).FullName + "?search=ExperienceRate");
         return toast;

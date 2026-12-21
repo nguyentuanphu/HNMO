@@ -307,11 +307,23 @@ for page in "$OUT/web/wwwroot"/*.html; do
 done
 [ "$missing" = 0 ] || { echo "The packaged pages need scripts that aren't in the folder." >&2; exit 1; }
 
+# Drop PostgreSQL dev/translation assets not needed at runtime while keeping
+# timezone, timezonesets, tsearch_data, extension, and runtime libraries.
+trim_postgres_dir() {
+  local pg="$1"
+  [ -d "$pg" ] || return 0
+  rm -rf "$pg/share/locale" "$pg/lib/pkgconfig" "$pg/include"
+  if [ -d "$pg/lib" ]; then
+    find "$pg/lib" -type f -name '*.lib' -delete
+  fi
+}
+
 # The save game database: bundled, or one installed on the computer
 POSTGRES_BIN_IN_FOLDER="../postgres/bin"
 if [ -n "${POSTGRES_DIR:-}" ] && { [ "$RUNTIME" = portable ] || [ "$RUNTIME" = win-x64 ]; }; then
   mkdir -p "$OUT/postgres"
   for part in bin lib share; do cp -r "$POSTGRES_DIR/$part" "$OUT/postgres/$part"; done
+  trim_postgres_dir "$OUT/postgres"
 else
   POSTGRES_BIN_IN_FOLDER="${POSTGRES_BIN:-/usr/lib/postgresql/16/bin}"
 fi
@@ -328,6 +340,7 @@ if [ -n "${POSTGRES_UNIX_DIR:-}" ] && [ "$RUNTIME" != win-x64 ]; then
     if [ -d "$POSTGRES_UNIX_DIR/$rid" ]; then
       test -x "$POSTGRES_UNIX_DIR/$rid/bin/pg_ctl"
       cp -R "$POSTGRES_UNIX_DIR/$rid" "$OUT/postgres/"
+      trim_postgres_dir "$OUT/postgres/$rid"
     fi
   done
 fi

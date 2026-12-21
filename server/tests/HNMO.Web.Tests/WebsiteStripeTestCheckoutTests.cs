@@ -119,6 +119,127 @@ public sealed class WebsiteStripeTestCheckoutTests
         }
     }
 
+    /// <summary>Settles <c>checkout.session.async_payment_succeeded</c> once when paid and ignores unpaid, wrong-amount, or live events.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task AsyncPaymentSucceededSettlesOnceAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var fixture = await CreateCheckoutFixtureAsync(dir).ConfigureAwait(false);
+            Assert.That(await fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncUnpaid", "checkout.session.async_payment_succeeded", "unpaid", fixture.Package.PriceVnd)).ConfigureAwait(false), Is.EqualTo(200));
+            Assert.That(await fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncShort", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd - 1)).ConfigureAwait(false), Is.EqualTo(200));
+            Assert.That(await fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncLive", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd, live: true)).ConfigureAwait(false), Is.EqualTo(200));
+            Assert.That((await fixture.Wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+
+            var replay = await Task.WhenAll(
+                fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncPaid1", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd)),
+                fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncPaid2", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd))).ConfigureAwait(false);
+            Assert.That(replay, Is.EqualTo(new[] { 200, 200 }));
+            Assert.That((await fixture.Wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants.Select(g => g.Amount), Is.EqualTo(new[] { fixture.Package.Coins }));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    /// <summary>Credits once across <c>completed</c> (unpaid) -> <c>async_payment_succeeded</c> (paid) -> replayed <c>completed</c> and <c>async_payment_succeeded</c>.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task CrossEventReplayCompletedAndAsyncPaymentSucceededCreditsOnceAsync()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var fixture = await CreateCheckoutFixtureAsync(dir).ConfigureAwait(false);
+            Assert.That(await fixture.DeliverAsync(fixture.SessionEvent("evt_CompletedUnpaid", "checkout.session.completed", "unpaid", fixture.Package.PriceVnd)).ConfigureAwait(false), Is.EqualTo(200));
+            Assert.That((await fixture.Wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants, Is.Empty);
+
+            Assert.That(await fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncPaid", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd)).ConfigureAwait(false), Is.EqualTo(200));
+            Assert.That((await fixture.Wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants.Select(g => g.Amount), Is.EqualTo(new[] { fixture.Package.Coins }));
+
+            var replays = await Task.WhenAll(
+                fixture.DeliverAsync(fixture.SessionEvent("evt_CompletedReplay", "checkout.session.completed", "paid", fixture.Package.PriceVnd)),
+                fixture.DeliverAsync(fixture.SessionEvent("evt_AsyncReplay", "checkout.session.async_payment_succeeded", "paid", fixture.Package.PriceVnd))).ConfigureAwait(false);
+            Assert.That(replays, Is.EqualTo(new[] { 200, 200 }));
+            Assert.That((await fixture.Wallet.GetSummaryAsync("buyer").ConfigureAwait(false))!.Grants.Select(g => g.Amount), Is.EqualTo(new[] { fixture.Package.Coins }));
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    private static async Task<StripeCheckoutFixture> CreateCheckoutFixtureAsync(DirectoryInfo dir)
+    {
+        var state = HnmoStateStore.Open(Path.Combine(dir.FullName, HnmoStateStore.StateFileName))!;
+        HnmoPlayerStateRowStoreRegistry.RegisterBackend(state.FilePath, new InMemoryHnmoPlayerStateRowBackend());
+        var keys = new WebsiteStripeTestSettings(state, new EphemeralDataProtectionProvider());
+        keys.Save(true, Origin, TestKey, SigningKey);
+
+        var package = new TestCoinPackage("test", "Fictional", "Hư cấu", 25_000, 10, CashShopCoinType.WCoinC);
+        var store = new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true });
+        store.SaveSettings(new TestTopUpSettings(false, 3, [package]));
+        var database = new InMemoryPersistenceContextProvider();
+        var game = new GameConfiguration();
+        Guid id;
+        using (var context = database.CreateNewPlayerContext(game))
+        {
+            var player = context.CreateNew<Account>();
+            player.LoginName = "buyer";
+            id = player.GetId();
+            await context.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var datasource = new Mock<IDataSource<GameConfiguration>>();
+        datasource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(game);
+        var wallet = new CashShopCoinService(database, datasource.Object);
+        var confirmation = new WebsiteTestBankConfirmation(store, database, datasource.Object, wallet);
+        var order = store.TryCreate(id, Guid.NewGuid(), package.Id, "stripe", stripeEnabled: true)!;
+
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(() => new HttpClient(new CheckoutFixture(order.Id)));
+        var service = new WebsiteStripeTestCheckout(store, keys, confirmation, factory.Object);
+        Assert.That((await service.CreateAsync(order, CancellationToken.None).ConfigureAwait(false))?.Host, Is.EqualTo("checkout.stripe.com"));
+        return new StripeCheckoutFixture(service, wallet, package, order.Id);
+    }
+
+    private sealed class StripeCheckoutFixture(WebsiteStripeTestCheckout service, CashShopCoinService wallet, TestCoinPackage package, Guid orderId)
+    {
+        private readonly DateTimeOffset _now = DateTimeOffset.UtcNow;
+
+        public CashShopCoinService Wallet => wallet;
+
+        public TestCoinPackage Package => package;
+
+        public Task<int> DeliverAsync(object envelope)
+        {
+            var payload = JsonSerializer.SerializeToUtf8Bytes(envelope);
+            return service.HandleWebhookAsync(payload, Sign(payload, this._now), CancellationToken.None);
+        }
+
+        public object SessionEvent(string eventId, string type, string status, int amount, bool live = false) => new
+        {
+            id = eventId,
+            type,
+            livemode = live,
+            data = new
+            {
+                @object = new
+                {
+                    id = "cs_test_Fictional",
+                    payment_intent = "pi_Fictional",
+                    payment_status = status,
+                    currency = "vnd",
+                    amount_total = amount,
+                    metadata = new { hnmo_order = orderId.ToString("N") },
+                },
+            },
+        };
+    }
+
     /// <summary>Rejects wrong keys, missing or malformed headers, duplicated timestamps and times outside the tolerance.</summary>
     [Test]
     public void RejectsForgedOrStaleSignatures()
@@ -162,6 +283,7 @@ public sealed class WebsiteStripeTestCheckoutTests
             Assert.That(request.Headers.GetValues("Idempotency-Key").Single(), Is.EqualTo("hnmo-test-order-" + order.ToString("N")));
             var form = await request.Content!.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             Assert.That(form, Does.Contain("unit_amount%5D=25000"));
+            Assert.That(form, Does.Not.Contain("payment_method_types"));
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"id\":\"cs_test_Fictional\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_Fictional\",\"livemode\":false}"),
