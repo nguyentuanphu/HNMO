@@ -155,9 +155,9 @@ public class LaunchProgressTests
     [Test]
     public void TheLastLinesNameTheAddressToOpen()
     {
-        var first = GameLauncher.ReadyLines(true, "http://localhost:8080/control", "http://localhost:8080/", "http://127.0.0.1:8095", true);
-        Assert.That(first, Does.Contain("Open http://localhost:8080/control to finish the setup"));
-        var later = GameLauncher.ReadyLines(false, "http://localhost:8080/control", "http://localhost:8080/", "http://127.0.0.1:8095", false);
+        var first = GameLauncher.ReadyLines(true, "http://127.0.0.1:8095/create-host-account", "http://localhost:8080/", "http://127.0.0.1:8095", true);
+        Assert.That(first, Does.Contain("Open http://127.0.0.1:8095/create-host-account to finish the setup"));
+        var later = GameLauncher.ReadyLines(false, "http://127.0.0.1:8095/server-control", "http://localhost:8080/", "http://127.0.0.1:8095", false);
         Assert.That(later.Any(l => l.StartsWith("Play: http://localhost:8080/")), Is.True);
         Assert.That(later[0], Does.Contain("No browser opened"));
     }

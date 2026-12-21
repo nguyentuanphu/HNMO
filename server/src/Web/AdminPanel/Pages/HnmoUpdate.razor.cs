@@ -5,8 +5,11 @@
 namespace HNMO.Web.AdminPanel.Pages;
 
 using System.Globalization;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using HNMO.Interfaces;
 using Microsoft.AspNetCore.Components;
@@ -89,6 +92,14 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
         {
             using var request = CreateControlRequest(HttpMethod.Get, $"{LauncherUrl}/api/control/update{(check ? "?check=1" : string.Empty)}");
             using var response = await Client.SendAsync(request, this._stop.Token).ConfigureAwait(true);
+            if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                this._status = null;
+                this._error = L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
+                await this.InvokeAsync(this.StateHasChanged).ConfigureAwait(true);
+                return;
+            }
+
             response.EnsureSuccessStatusCode();
             this._status = await response.Content.ReadFromJsonAsync<Status>(this._stop.Token).ConfigureAwait(true);
             this._error = null;
@@ -116,15 +127,68 @@ public partial class HnmoUpdate : ComponentBase, IDisposable
             using var response = await Client.SendAsync(request, this._stop.Token).ConfigureAwait(true);
             if (!response.IsSuccessStatusCode)
             {
-                this._error = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
+                if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                {
+                    this._status = null;
+                    this._error = L("Open HNMO from the HNMO icon next to the clock → Open admin panel.", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ → Mở trang quản trị.");
+                    return;
+                }
+
+                var raw = await response.Content.ReadAsStringAsync(this._stop.Token).ConfigureAwait(true);
+                this._error = FormatStartError(raw);
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            this._error = ex.Message;
+            this._error = L(
+                "Could not reach the launcher to start the update. Try again, or reopen HNMO from the icon next to the clock.",
+                "Không liên hệ được trình khởi chạy để bắt đầu cập nhật. Hãy thử lại hoặc mở lại HNMO từ biểu tượng cạnh đồng hồ.");
         }
 
         await this.RefreshAsync(false).ConfigureAwait(true);
+    }
+
+    private static string FormatStartError(string raw)
+    {
+        var fallback = L(
+            "Could not start the update right now. Try again, or reopen HNMO from the icon next to the clock.",
+            "Chưa bắt đầu cập nhật được lúc này. Hãy thử lại hoặc mở lại HNMO từ biểu tượng cạnh đồng hồ.");
+        var trimmed = raw.Trim();
+        var candidate = TryReadJsonError(trimmed) ?? (trimmed.StartsWith('{') || trimmed.StartsWith('[') ? null : trimmed);
+        if (string.IsNullOrWhiteSpace(candidate)
+            || candidate.Length > 200
+            || candidate.Contains('<', StringComparison.Ordinal)
+            || candidate.Contains('>', StringComparison.Ordinal)
+            || Regex.IsMatch(candidate, @"\bHTTP\s+[45]\d{2}\b|\b(?:status|code|returned|answered|trả về|trả lời)\s+[45]\d{2}\b", RegexOptions.IgnoreCase))
+        {
+            return fallback;
+        }
+
+        return candidate;
+    }
+
+    private static string? TryReadJsonError(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("error", out var err)
+                && err.ValueKind == JsonValueKind.String)
+            {
+                return err.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return null;
     }
 
     /// <summary>The launcher's answer (Updater.cs UpdateStatus).</summary>

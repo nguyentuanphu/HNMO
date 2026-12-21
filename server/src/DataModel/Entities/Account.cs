@@ -60,6 +60,7 @@ public class Account
     /// <summary>
     /// Gets or sets the hash of the password, preferrably of BCrypt.
     /// </summary>
+    [Secret]
     public string PasswordHash { get; set; } = string.Empty;
 
     /// <summary>

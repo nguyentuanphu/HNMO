@@ -38,6 +38,7 @@ public class AdminRedesignTests
     private static readonly HashSet<string> UtilityExcludedRoutes = new(StringComparer.OrdinalIgnoreCase)
     {
         "login",
+        "create-host-account",
         "error",
         "access-denied",
         "not-found",
