@@ -157,7 +157,21 @@ public sealed class GameLauncherAndIniTests
         Directory.CreateDirectory(clientRoot);
         var legacy = Path.Combine(clientRoot, "config.ini");
         File.WriteAllText(legacy, "[Window]\nWidth=1024\n");
-        File.SetAttributes(legacy, File.GetAttributes(legacy) | FileAttributes.ReadOnly);
+        if (!OperatingSystem.IsWindows())
+        {
+            // POSIX unlink() checks parent directory write permission, not the file's write bit.
+            if (Environment.IsPrivilegedProcess)
+            {
+                Assert.Ignore("Privileged Unix user bypasses directory read-only mode bits.");
+            }
+
+            File.SetUnixFileMode(clientRoot, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        }
+        else
+        {
+            File.SetAttributes(legacy, File.GetAttributes(legacy) | FileAttributes.ReadOnly);
+        }
+
         try
         {
             var warnings = new List<string>();
@@ -173,7 +187,14 @@ public sealed class GameLauncherAndIniTests
         }
         finally
         {
-            File.SetAttributes(legacy, File.GetAttributes(legacy) & ~FileAttributes.ReadOnly);
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(clientRoot, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            else if (File.Exists(legacy))
+            {
+                File.SetAttributes(legacy, File.GetAttributes(legacy) & ~FileAttributes.ReadOnly);
+            }
         }
     }
 
@@ -299,6 +320,77 @@ public sealed class GameLauncherAndIniTests
             Assert.That(ExternalBrowserOpener.TryOpen("javascript:alert(1)"), Is.False);
             Assert.That(ExternalBrowserOpener.TryOpen("file:///etc/passwd"), Is.False);
             Assert.That(ExternalBrowserOpener.TryOpen(null), Is.False);
+        });
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_MigrationSanitizesLegacyLoginCredentialsAndPreservesOtherSections()
+    {
+        var clientRoot = Path.Combine(_tempDir, "cred-client");
+        var userRoot = Path.Combine(_tempDir, "cred-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        File.WriteAllText(
+            legacy,
+            "[Window]\nWidth=1280\n[LOGIN] # legacy\nRememberMe=1\nSavePassword=1\nUsername=hero\nPassword=hunter2\nID=old\nPW=secret\n" +
+            "User=u\nPass=p\nPwd=x\nEncryptedPassword=plaintext123\nEncryptedPassword=0a0b0c0d\nEncryptedUsername=01020304\n" +
+            "[UI]\nLocale=en\n[Render]\nVSync=1\n[Other] ; trailing\nID=42\n",
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot);
+        var text = File.ReadAllText(resolved, Encoding.UTF8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Not.Contain("Username=hero"));
+            Assert.That(text, Does.Not.Contain("Password=hunter2"));
+            Assert.That(text, Does.Not.Contain("ID=old"));
+            Assert.That(text, Does.Not.Contain("PW=secret"));
+            Assert.That(text, Does.Not.Contain("User=u"));
+            Assert.That(text, Does.Not.Contain("Pass=p"));
+            Assert.That(text, Does.Not.Contain("Pwd=x"));
+            Assert.That(text, Does.Not.Contain("plaintext123"));
+            Assert.That(text, Does.Contain("[LOGIN] # legacy\n"));
+            Assert.That(text, Does.Contain("EncryptedPassword=\n"));
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.That(text, Does.Contain("EncryptedPassword=0a0b0c0d\n"));
+                Assert.That(text, Does.Contain("EncryptedUsername=01020304\n"));
+                Assert.That(text, Does.Contain("SavePassword=1\n"));
+            }
+            else
+            {
+                Assert.That(text, Does.Not.Contain("0a0b0c0d"));
+                Assert.That(text, Does.Not.Contain("01020304"));
+                Assert.That(text, Does.Contain("EncryptedUsername=\n"));
+                Assert.That(text, Does.Contain("SavePassword=0\n"));
+            }
+
+            Assert.That(text, Does.Contain("[Window]\nWidth=1280\n"));
+            Assert.That(text, Does.Contain("[UI]\nLocale=en\n"));
+            Assert.That(text, Does.Contain("[Render]\nVSync=1\n"));
+            Assert.That(text, Does.Contain("[Other] ; trailing\nID=42\n"));
+            Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
+
+    [Test]
+    public void MacOsCredentialStore_WithoutKeychainOrHooks_FailsClosedAndWritesNoVaultKey()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            Assert.Ignore("macOS uses the real Keychain when no override hooks are provided.");
+        }
+
+        var vaultDir = Path.Combine(_tempDir, "no-fallback-vault");
+        var store = new MacOsCredentialStore(vaultDir);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(store.Save("srv-1", "hero", "SuperSecretPassword!"), Is.False);
+            Assert.That(File.Exists(Path.Combine(vaultDir, ".vault-key")), Is.False);
+            Assert.That(Directory.Exists(vaultDir), Is.False);
+            Assert.That(store.TryLoad("srv-1"), Is.Null);
         });
     }
 

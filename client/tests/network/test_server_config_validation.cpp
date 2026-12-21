@@ -361,6 +361,53 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK_FALSE(std::filesystem::exists(userDir / "client.ini"));
     }
 
+    SUBCASE("strips plaintext login credentials and blanks non-hex encrypted values during migration")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        const std::string bom("\xEF\xBB\xBF", 3);
+        const std::string payload =
+            bom +
+            "[Window]\r\nWidth=1600\r\nHeight=900\r\n"
+            "[LOGIN] # legacy\r\nRememberMe=1\r\nSavePassword=1\r\nUsername=hero\r\nPassword=hunter2\r\n"
+            "ID=old\r\nPW=secret\r\nUser=u\r\nPass=p\r\nPwd=x\r\n"
+            "EncryptedPassword=plaintext123\r\nEncryptedPassword=0a0b0c0d\r\nEncryptedUsername=01020304\r\n"
+            "[UI]\r\nLocale=vi\r\n[Render]\r\nVSync=1\r\n[Other] ; trailing\r\nID=42\r\n";
+        WriteBinary(legacy, payload);
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.path == userDir / "client.ini");
+        CHECK(res.migrated);
+        CHECK_FALSE(std::filesystem::exists(legacy));
+
+        const std::string migrated = ReadBinary(userDir / "client.ini");
+        CHECK(migrated.starts_with(bom));
+        CHECK(migrated.find("Username=hero") == std::string::npos);
+        CHECK(migrated.find("Password=hunter2") == std::string::npos);
+        CHECK(migrated.find("ID=old") == std::string::npos);
+        CHECK(migrated.find("PW=secret") == std::string::npos);
+        CHECK(migrated.find("User=u") == std::string::npos);
+        CHECK(migrated.find("Pass=p") == std::string::npos);
+        CHECK(migrated.find("Pwd=x") == std::string::npos);
+        CHECK(migrated.find("plaintext123") == std::string::npos);
+        CHECK(migrated.find("[LOGIN] # legacy\r\n") != std::string::npos);
+        CHECK(migrated.find("EncryptedPassword=\r\n") != std::string::npos);
+#ifdef _WIN32
+        CHECK(migrated.find("EncryptedPassword=0a0b0c0d\r\n") != std::string::npos);
+        CHECK(migrated.find("EncryptedUsername=01020304\r\n") != std::string::npos);
+        CHECK(migrated.find("SavePassword=1\r\n") != std::string::npos);
+#else
+        CHECK(migrated.find("0a0b0c0d") == std::string::npos);
+        CHECK(migrated.find("01020304") == std::string::npos);
+        CHECK(migrated.find("EncryptedUsername=\r\n") != std::string::npos);
+        CHECK(migrated.find("SavePassword=0\r\n") != std::string::npos);
+#endif
+        CHECK(migrated.find("RememberMe=1\r\n") != std::string::npos);
+        CHECK(migrated.find("[Window]\r\nWidth=1600\r\nHeight=900\r\n") != std::string::npos);
+        CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+        CHECK(migrated.find("[Render]\r\nVSync=1\r\n") != std::string::npos);
+        CHECK(migrated.find("[Other] ; trailing\r\nID=42\r\n") != std::string::npos);
+    }
+
     CHECK(Data::Config::GetUserConfigFilePath(userDir) == userDir / "client.ini");
     CHECK_FALSE(Data::Config::GetUserConfigDirectory().empty());
 }

@@ -242,4 +242,49 @@ public sealed class ClientConfigMigrationTests
             Assert.That(raw, Does.Contain("Locale=vi"));
         });
     }
+
+    [Test]
+    public void ResolveAndMigrate_SanitizesLegacyLoginCredentialsAndPreservesOtherSections()
+    {
+        var clientRoot = Path.Combine(this._tempDir, "install");
+        var userRoot = Path.Combine(this._tempDir, "appdata", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        var bom = new byte[] { 0xEF, 0xBB, 0xBF };
+        var body = Encoding.UTF8.GetBytes(
+            "[Window]\r\nWidth=1600\r\nHeight=900\r\n" +
+            "[LOGIN] # legacy\r\nRememberMe=1\r\nUsername=hero\r\nPassword=hunter2\r\nID=old\r\nPW=secret\r\nUser=u\r\nPass=p\r\nPwd=x\r\n" +
+            "EncryptedPassword=plaintext123\r\nEncryptedUsername=01020304\r\n" +
+            "[UI]\r\nLocale=vi\r\n[Render]\r\nVSync=1\r\n[Other] ; trailing\r\nID=42\r\n");
+        var payload = new byte[bom.Length + body.Length];
+        bom.CopyTo(payload, 0);
+        body.CopyTo(payload, bom.Length);
+        File.WriteAllBytes(legacy, payload);
+
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot);
+        var migratedBytes = File.ReadAllBytes(resolved);
+        var migratedText = Encoding.UTF8.GetString(migratedBytes.AsSpan(bom.Length));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(migratedBytes.AsSpan(0, 3).SequenceEqual(bom), Is.True);
+            Assert.That(migratedText, Does.Not.Contain("Username=hero"));
+            Assert.That(migratedText, Does.Not.Contain("Password=hunter2"));
+            Assert.That(migratedText, Does.Not.Contain("ID=old"));
+            Assert.That(migratedText, Does.Not.Contain("PW=secret"));
+            Assert.That(migratedText, Does.Not.Contain("User=u"));
+            Assert.That(migratedText, Does.Not.Contain("Pass=p"));
+            Assert.That(migratedText, Does.Not.Contain("Pwd=x"));
+            Assert.That(migratedText, Does.Not.Contain("plaintext123"));
+            Assert.That(migratedText, Does.Contain("[LOGIN] # legacy\r\n"));
+            Assert.That(migratedText, Does.Contain("EncryptedPassword=\r\n"));
+            Assert.That(migratedText, Does.Contain("EncryptedUsername=01020304\r\n"));
+            Assert.That(migratedText, Does.Contain("RememberMe=1\r\n"));
+            Assert.That(migratedText, Does.Contain("[Window]\r\nWidth=1600\r\nHeight=900\r\n"));
+            Assert.That(migratedText, Does.Contain("[UI]\r\nLocale=vi\r\n"));
+            Assert.That(migratedText, Does.Contain("[Render]\r\nVSync=1\r\n"));
+            Assert.That(migratedText, Does.Contain("[Other] ; trailing\r\nID=42\r\n"));
+            Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
 }

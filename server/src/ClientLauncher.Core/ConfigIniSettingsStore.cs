@@ -182,7 +182,7 @@ public static class ConfigIniSettingsStore
         var tmpPath = Path.Combine(targetDir, $"{UserConfigFileName}.tmp-{Environment.ProcessId}");
         try
         {
-            var sourceBytes = File.ReadAllBytes(legacyPath);
+            var sourceBytes = SanitizeLegacyConfigBytes(File.ReadAllBytes(legacyPath));
             using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 fs.Write(sourceBytes, 0, sourceBytes.Length);
@@ -476,6 +476,202 @@ public static class ConfigIniSettingsStore
         File.WriteAllLines(tmpPath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.Move(tmpPath, iniPath, overwrite: true);
     }
+
+    private static byte[] SanitizeLegacyConfigBytes(byte[] rawBytes)
+    {
+        ReadOnlySpan<byte> utf8Bom = [0xEF, 0xBB, 0xBF];
+        using var output = new MemoryStream(rawBytes.Length);
+        var modified = false;
+        var inLoginSection = false;
+        var pos = 0;
+        var isFirstLine = true;
+
+        while (pos < rawBytes.Length)
+        {
+            var lineStart = pos;
+            var lineEnd = pos;
+            while (lineEnd < rawBytes.Length && rawBytes[lineEnd] != (byte)'\r' && rawBytes[lineEnd] != (byte)'\n')
+            {
+                lineEnd++;
+            }
+
+            var nextPos = lineEnd;
+            if (nextPos < rawBytes.Length)
+            {
+                if (rawBytes[nextPos] == (byte)'\r' && nextPos + 1 < rawBytes.Length && rawBytes[nextPos + 1] == (byte)'\n')
+                {
+                    nextPos += 2;
+                }
+                else
+                {
+                    nextPos++;
+                }
+            }
+
+            var fullLine = rawBytes.AsSpan(lineStart, lineEnd - lineStart);
+            var lineEnding = rawBytes.AsSpan(lineEnd, nextPos - lineEnd);
+            var content = fullLine;
+            var bomOffset = 0;
+            if (isFirstLine && content.StartsWith(utf8Bom))
+            {
+                content = content[utf8Bom.Length..];
+                bomOffset = utf8Bom.Length;
+            }
+
+            isFirstLine = false;
+            var trimmed = TrimAscii(content);
+            if (TryParseSectionHeader(trimmed, out var sectionName))
+            {
+                inLoginSection = EqualsIgnoreCaseAscii(sectionName, "LOGIN"u8);
+                output.Write(fullLine);
+                output.Write(lineEnding);
+                pos = nextPos;
+                continue;
+            }
+
+            if (inLoginSection && !trimmed.IsEmpty && trimmed[0] != (byte)';' && trimmed[0] != (byte)'#')
+            {
+                var eq = content.IndexOf((byte)'=');
+                if (eq > 0)
+                {
+                    var key = TrimAscii(content[..eq]);
+                    var value = TrimAscii(content[(eq + 1)..]);
+                    if (IsPlaintextLoginKey(key))
+                    {
+                        modified = true;
+                        pos = nextPos;
+                        continue;
+                    }
+
+                    if (IsEncryptedLoginKey(key))
+                    {
+                        var shouldBlank = OperatingSystem.IsWindows()
+                            ? !value.IsEmpty && !IsValidEvenHex(value)
+                            : !value.IsEmpty;
+                        if (shouldBlank)
+                        {
+                            output.Write(fullLine[..(bomOffset + eq + 1)]);
+                            output.Write(lineEnding);
+                            modified = true;
+                            pos = nextPos;
+                            continue;
+                        }
+                    }
+
+                    if (!OperatingSystem.IsWindows() &&
+                        EqualsIgnoreCaseAscii(key, "savepassword"u8) &&
+                        !value.IsEmpty &&
+                        !value.SequenceEqual("0"u8))
+                    {
+                        output.Write(fullLine[..(bomOffset + eq + 1)]);
+                        output.WriteByte((byte)'0');
+                        output.Write(lineEnding);
+                        modified = true;
+                        pos = nextPos;
+                        continue;
+                    }
+                }
+            }
+
+            output.Write(fullLine);
+            output.Write(lineEnding);
+            pos = nextPos;
+        }
+
+        return modified ? output.ToArray() : rawBytes;
+    }
+
+    private static bool TryParseSectionHeader(ReadOnlySpan<byte> trimmedLine, out ReadOnlySpan<byte> sectionName)
+    {
+        sectionName = default;
+        if (trimmedLine.Length < 2 || trimmedLine[0] != (byte)'[')
+        {
+            return false;
+        }
+
+        var closeBracket = trimmedLine[1..].IndexOf((byte)']');
+        if (closeBracket < 0)
+        {
+            return false;
+        }
+
+        closeBracket += 1;
+        var trailing = TrimAscii(trimmedLine[(closeBracket + 1)..]);
+        if (!trailing.IsEmpty && trailing[0] != (byte)';' && trailing[0] != (byte)'#')
+        {
+            return false;
+        }
+
+        sectionName = TrimAscii(trimmedLine[1..closeBracket]);
+        return true;
+    }
+
+    private static ReadOnlySpan<byte> TrimAscii(ReadOnlySpan<byte> span)
+    {
+        while (!span.IsEmpty && (span[0] == (byte)' ' || span[0] == (byte)'\t'))
+        {
+            span = span[1..];
+        }
+
+        while (!span.IsEmpty && (span[^1] == (byte)' ' || span[^1] == (byte)'\t'))
+        {
+            span = span[..^1];
+        }
+
+        return span;
+    }
+
+    private static bool EqualsIgnoreCaseAscii(ReadOnlySpan<byte> left, ReadOnlySpan<byte> right)
+    {
+        if (left.Length != right.Length)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < left.Length; i++)
+        {
+            var a = left[i] is >= (byte)'A' and <= (byte)'Z' ? (byte)(left[i] - 'A' + 'a') : left[i];
+            var b = right[i] is >= (byte)'A' and <= (byte)'Z' ? (byte)(right[i] - 'A' + 'a') : right[i];
+            if (a != b)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsValidEvenHex(ReadOnlySpan<byte> value)
+    {
+        if (value.Length < 2 || (value.Length % 2) != 0)
+        {
+            return false;
+        }
+
+        foreach (var b in value)
+        {
+            var isHex = b is (>= (byte)'0' and <= (byte)'9') or (>= (byte)'a' and <= (byte)'f') or (>= (byte)'A' and <= (byte)'F');
+            if (!isHex)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsPlaintextLoginKey(ReadOnlySpan<byte> key) =>
+        EqualsIgnoreCaseAscii(key, "username"u8) ||
+        EqualsIgnoreCaseAscii(key, "password"u8) ||
+        EqualsIgnoreCaseAscii(key, "id"u8) ||
+        EqualsIgnoreCaseAscii(key, "pw"u8) ||
+        EqualsIgnoreCaseAscii(key, "user"u8) ||
+        EqualsIgnoreCaseAscii(key, "pass"u8) ||
+        EqualsIgnoreCaseAscii(key, "pwd"u8);
+
+    private static bool IsEncryptedLoginKey(ReadOnlySpan<byte> key) =>
+        EqualsIgnoreCaseAscii(key, "encryptedusername"u8) ||
+        EqualsIgnoreCaseAscii(key, "encryptedpassword"u8);
 
     private static string? FindLegacyConfigIniPath(string clientRoot, string? legacyExeDirectory)
     {

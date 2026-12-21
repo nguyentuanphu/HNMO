@@ -3,11 +3,14 @@
 #include "GameConfigConstants.h"
 #include "Core/Text/Utf8Path.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdlib>
 #include <cwctype>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
 
 #ifdef _WIN32
@@ -104,6 +107,211 @@ bool WriteAllBytes(const std::filesystem::path& file, const std::string& bytes)
     out.flush();
     out.close();
     return static_cast<bool>(out);
+}
+
+bool IsAsciiSpace(char ch)
+{
+    return ch == ' ' || ch == '\t';
+}
+
+std::string_view TrimAscii(std::string_view text)
+{
+    while (!text.empty() && IsAsciiSpace(text.front()))
+    {
+        text.remove_prefix(1);
+    }
+    while (!text.empty() && IsAsciiSpace(text.back()))
+    {
+        text.remove_suffix(1);
+    }
+    return text;
+}
+
+char ToLowerAscii(char ch)
+{
+    return (ch >= 'A' && ch <= 'Z') ? static_cast<char>(ch - 'A' + 'a') : ch;
+}
+
+bool EqualsIgnoreCaseAscii(std::string_view left, std::string_view right)
+{
+    if (left.size() != right.size())
+    {
+        return false;
+    }
+    for (std::size_t i = 0; i < left.size(); ++i)
+    {
+        if (ToLowerAscii(left[i]) != ToLowerAscii(right[i]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+#ifdef _WIN32
+bool IsValidEvenHex(std::string_view value)
+{
+    if (value.size() < 2 || (value.size() % 2) != 0)
+    {
+        return false;
+    }
+    for (char ch : value)
+    {
+        const bool isHex = (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+        if (!isHex)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
+bool IsPlaintextLoginKey(std::string_view key)
+{
+    static constexpr std::array<std::string_view, 7> kPlaintextKeys{
+        "username", "password", "id", "pw", "user", "pass", "pwd",
+    };
+    for (std::string_view candidate : kPlaintextKeys)
+    {
+        if (EqualsIgnoreCaseAscii(key, candidate))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool IsEncryptedLoginKey(std::string_view key)
+{
+    return EqualsIgnoreCaseAscii(key, "encryptedusername") || EqualsIgnoreCaseAscii(key, "encryptedpassword");
+}
+
+bool TryParseSectionHeader(std::string_view trimmedLine, std::string_view& outSectionName)
+{
+    if (trimmedLine.size() < 2 || trimmedLine.front() != '[')
+    {
+        return false;
+    }
+    const std::size_t closeBracket = trimmedLine.find(']', 1);
+    if (closeBracket == std::string_view::npos)
+    {
+        return false;
+    }
+    const std::string_view trailing = TrimAscii(trimmedLine.substr(closeBracket + 1));
+    if (!trailing.empty() && trailing.front() != ';' && trailing.front() != '#')
+    {
+        return false;
+    }
+    outSectionName = TrimAscii(trimmedLine.substr(1, closeBracket - 1));
+    return true;
+}
+
+std::string SanitizeLegacyConfigBytes(const std::string& rawBytes)
+{
+    constexpr std::string_view kUtf8Bom("\xEF\xBB\xBF", 3);
+    std::string sanitized;
+    sanitized.reserve(rawBytes.size());
+
+    bool modified = false;
+    bool inLoginSection = false;
+    std::size_t pos = 0;
+    bool isFirstLine = true;
+
+    while (pos < rawBytes.size())
+    {
+        const std::size_t lineStart = pos;
+        std::size_t lineEnd = pos;
+        while (lineEnd < rawBytes.size() && rawBytes[lineEnd] != '\r' && rawBytes[lineEnd] != '\n')
+        {
+            ++lineEnd;
+        }
+
+        std::size_t nextPos = lineEnd;
+        if (nextPos < rawBytes.size())
+        {
+            if (rawBytes[nextPos] == '\r' && nextPos + 1 < rawBytes.size() && rawBytes[nextPos + 1] == '\n')
+            {
+                nextPos += 2;
+            }
+            else
+            {
+                ++nextPos;
+            }
+        }
+
+        std::string_view fullLine(rawBytes.data() + lineStart, lineEnd - lineStart);
+        std::string_view lineEnding(rawBytes.data() + lineEnd, nextPos - lineEnd);
+        std::string_view content = fullLine;
+        if (isFirstLine && content.starts_with(kUtf8Bom))
+        {
+            content.remove_prefix(kUtf8Bom.size());
+        }
+        isFirstLine = false;
+
+        const std::string_view trimmed = TrimAscii(content);
+        std::string_view sectionName;
+        if (TryParseSectionHeader(trimmed, sectionName))
+        {
+            inLoginSection = EqualsIgnoreCaseAscii(sectionName, "LOGIN");
+            sanitized.append(fullLine);
+            sanitized.append(lineEnding);
+            pos = nextPos;
+            continue;
+        }
+
+        if (inLoginSection && !trimmed.empty() && trimmed.front() != ';' && trimmed.front() != '#')
+        {
+            const std::size_t eq = content.find('=');
+            if (eq != std::string_view::npos && eq > 0)
+            {
+                const std::string_view key = TrimAscii(content.substr(0, eq));
+                const std::string_view value = TrimAscii(content.substr(eq + 1));
+                if (IsPlaintextLoginKey(key))
+                {
+                    modified = true;
+                    pos = nextPos;
+                    continue;
+                }
+
+                if (IsEncryptedLoginKey(key))
+                {
+#ifndef _WIN32
+                    const bool shouldBlank = !value.empty();
+#else
+                    const bool shouldBlank = !value.empty() && !IsValidEvenHex(value);
+#endif
+                    if (shouldBlank)
+                    {
+                        const std::size_t bomOffset = static_cast<std::size_t>(content.data() - fullLine.data());
+                        sanitized.append(fullLine.substr(0, bomOffset + eq + 1));
+                        sanitized.append(lineEnding);
+                        modified = true;
+                        pos = nextPos;
+                        continue;
+                    }
+                }
+#ifndef _WIN32
+                if (EqualsIgnoreCaseAscii(key, "savepassword") && !value.empty() && value != "0")
+                {
+                    const std::size_t bomOffset = static_cast<std::size_t>(content.data() - fullLine.data());
+                    sanitized.append(fullLine.substr(0, bomOffset + eq + 1));
+                    sanitized.push_back('0');
+                    sanitized.append(lineEnding);
+                    modified = true;
+                    pos = nextPos;
+                    continue;
+                }
+#endif
+            }
+        }
+
+        sanitized.append(fullLine);
+        sanitized.append(lineEnding);
+        pos = nextPos;
+    }
+
+    return modified ? sanitized : rawBytes;
 }
 
 enum class AtomicMoveResult
@@ -303,9 +511,10 @@ ClientConfigResolution ResolveAndMigrateClientConfigPath(const std::filesystem::
                 "Could not read legacy config file '" + PathForLog(legacyPath) + "'; continuing with legacy path."};
     }
 
+    const std::string sanitizedBytes = SanitizeLegacyConfigBytes(sourceBytes);
     const std::filesystem::path tmpPath =
         userConfigDir / (std::wstring(CfgFiles::CfgUserFileName) + L".tmp-" + std::to_wstring(CurrentProcessId()));
-    if (!WriteAllBytes(tmpPath, sourceBytes))
+    if (!WriteAllBytes(tmpPath, sanitizedBytes))
     {
         std::error_code ignored;
         std::filesystem::remove(tmpPath, ignored);
@@ -314,7 +523,7 @@ ClientConfigResolution ResolveAndMigrateClientConfigPath(const std::filesystem::
     }
 
     std::string tmpBytes;
-    if (!ReadAllBytes(tmpPath, tmpBytes) || tmpBytes != sourceBytes)
+    if (!ReadAllBytes(tmpPath, tmpBytes) || tmpBytes != sanitizedBytes)
     {
         std::error_code ignored;
         std::filesystem::remove(tmpPath, ignored);
@@ -340,7 +549,7 @@ ClientConfigResolution ResolveAndMigrateClientConfigPath(const std::filesystem::
     }
 
     std::string destBytes;
-    if (!ReadAllBytes(targetPath, destBytes) || destBytes != sourceBytes)
+    if (!ReadAllBytes(targetPath, destBytes) || destBytes != sanitizedBytes)
     {
         return {legacyPath, false, true,
                 "Destination verification failed for '" + PathForLog(targetPath) + "'; keeping legacy config.ini."};
