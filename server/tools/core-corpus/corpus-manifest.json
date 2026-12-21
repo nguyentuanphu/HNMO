@@ -1,0 +1,1460 @@
+{
+  "schemaVersion": 1,
+  "manifestId": "hnmo-core-corpus",
+  "title": "HNMO Core Wave 0 Packet Capture Corpus Manifest",
+  "description": "Scenario matrix for deterministic decrypted packet capture recordings across all 4 HNMO realms (s6, s9, arena, classic) and both clients (desktop, web). Recordings are stored strictly in private HNMspare core-corpus/, never in the public HNMO repository.",
+  "realms": {
+    "s6": {
+      "displayName": "Season 6.3",
+      "shortBadge": "S6.3",
+      "portOffset": 0,
+      "adminPortOffset": 0,
+      "connectPortQa": 47406,
+      "adminPortQa": 18095,
+      "database": "hnmo",
+      "isSecondary": false,
+      "classFamilies": [
+        "dark_wizard",
+        "dark_knight",
+        "fairy_elf",
+        "magic_gladiator",
+        "dark_lord",
+        "summoner",
+        "rage_fighter"
+      ],
+      "notes": "Primary realm. Default connect port 44406 (+3000 QA offset = 47406). Enable S6EventsPlugIn in isolated QA config for event_s6_extras."
+    },
+    "s9": {
+      "displayName": "Season 9",
+      "shortBadge": "S9",
+      "portOffset": 100,
+      "adminPortOffset": 1,
+      "connectPortQa": 47506,
+      "adminPortQa": 18096,
+      "database": "hnmo_s9",
+      "isSecondary": true,
+      "classFamilies": [
+        "dark_wizard",
+        "dark_knight",
+        "fairy_elf",
+        "magic_gladiator",
+        "dark_lord",
+        "summoner",
+        "rage_fighter"
+      ],
+      "notes": "Secondary realm (+100 port offset). Enable SeasonNineEventsPlugIn in isolated QA config for event_s9_* scenarios."
+    },
+    "arena": {
+      "displayName": "Arena",
+      "shortBadge": "Arena",
+      "portOffset": 200,
+      "adminPortOffset": 2,
+      "connectPortQa": 47606,
+      "adminPortQa": 18097,
+      "database": "hnmo_arena",
+      "isSecondary": true,
+      "classFamilies": [
+        "dark_wizard",
+        "dark_knight",
+        "fairy_elf",
+        "magic_gladiator",
+        "dark_lord",
+        "summoner",
+        "rage_fighter"
+      ],
+      "notes": "Fixed-template PvP realm (+200 port offset). ArenaRules forbids trade, store, drop, pick up, warp, chat commands, cash shop, and vault."
+    },
+    "classic": {
+      "displayName": "Classic 0.97d",
+      "shortBadge": "0.97d",
+      "portOffset": 300,
+      "adminPortOffset": 3,
+      "connectPortQa": 47706,
+      "adminPortQa": 18098,
+      "database": "hnmo_classic",
+      "isSecondary": true,
+      "maxLevel": 350,
+      "maxMasterLevel": 0,
+      "classFamilies": [
+        "dark_wizard",
+        "dark_knight",
+        "fairy_elf",
+        "magic_gladiator"
+      ],
+      "notes": "Independent Classic 0.97d realm (+300 port offset). ClassicRules enforces max level 350, no master level, maps 0..16 only, DW/DK/Elf/MG (1st/2nd class) only, and Blood Castle 1-6 / Devil Square 1-4 only."
+    }
+  },
+  "clients": [
+    "desktop",
+    "web"
+  ],
+  "requiredMetadata": [
+    "realm",
+    "client",
+    "scenario",
+    "seed",
+    "clockUtc",
+    "hubOff"
+  ],
+  "captureExtensions": [
+    ".mucap",
+    ".jsonl",
+    ".cap",
+    ".bin"
+  ],
+  "capturePolicy": {
+    "privateStorageTarget": "HNMspare core-corpus/",
+    "forbiddenInPublicRepo": true,
+    "requireHubOff": true,
+    "allowedHosts": [
+      "127.0.0.1",
+      "localhost",
+      "::1"
+    ],
+    "syntheticAccountsOnly": true,
+    "redactLoginPayloadBeforeCommit": true
+  },
+  "scenarios": [
+    {
+      "id": "login",
+      "category": "session",
+      "title": "Login & Server Selection",
+      "description": "ConnectServer server list handshake, GameServer authentication using a synthetic QA account (or web ticket login F5 24), and character list retrieval. Redact plaintext credentials before archival.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include ticket login F5 24 path on web if exercised."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "character_create",
+      "category": "character",
+      "title": "Character Create",
+      "description": "Create a synthetic character on the realm and verify updated character list response.",
+      "minPackets": 2,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Only DW/DK/Elf/MG base classes are allowed per ClassicRules."
+        }
+      }
+    },
+    {
+      "id": "character_delete",
+      "category": "character",
+      "title": "Character Delete",
+      "description": "Delete a disposable synthetic character and verify removal response.",
+      "minPackets": 2,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "disconnect_relog",
+      "category": "session",
+      "title": "Disconnect & Relog",
+      "description": "Return to character select, log out gracefully, reconnect, and verify position/state persistence.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "walk",
+      "category": "movement",
+      "title": "Walk & Movement",
+      "description": "Multi-step movement path updates, facing updates, and safe-zone/field transitions.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include Lorencia walk plus one cross-map warp."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include Lorencia walk plus one cross-map warp."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "In-map movement on Arena (map 6) only; ArenaRules forbids warping to other maps."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Movement and warp restricted to Classic 0.97d maps 0..16."
+        }
+      }
+    },
+    {
+      "id": "fight",
+      "category": "combat",
+      "title": "Basic Combat & Respawn",
+      "description": "Basic melee/ranged attacks, hit/miss/crit damage frames, HP/MP/SD updates, death, and respawn.",
+      "minPackets": 10,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "PvP sparring / duel combat on Arena map 6 using fixed class template."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Classic PvP/combat rules (no SD shield)."
+        }
+      }
+    },
+    {
+      "id": "skills_dark_wizard",
+      "category": "skills",
+      "title": "Skills: Dark Wizard Line",
+      "description": "Cast representative single-target, AoE, teleport, and buff skills for Dark Wizard / Soul Master (plus Grand Master outside Classic).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Dark Wizard / Soul Master (0, 2) only; Grand Master is excluded in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_dark_knight",
+      "category": "skills",
+      "title": "Skills: Dark Knight Line",
+      "description": "Cast representative weapon, AoE, combo, and buff skills for Dark Knight / Blade Knight (plus Blade Master outside Classic).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Dark Knight / Blade Knight (4, 6) only; Blade Master is excluded in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_fairy_elf",
+      "category": "skills",
+      "title": "Skills: Fairy Elf Line",
+      "description": "Cast representative ranged, summon, heal, and damage/defense buff skills for Fairy Elf / Muse Elf (plus High Elf outside Classic).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Fairy Elf / Muse Elf (8, 10) only; High Elf is excluded in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_magic_gladiator",
+      "category": "skills",
+      "title": "Skills: Magic Gladiator Line",
+      "description": "Cast representative energy and strength skills for Magic Gladiator (plus Duel Master outside Classic).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Magic Gladiator (12) only; Duel Master is excluded in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_dark_lord",
+      "category": "skills",
+      "title": "Skills: Dark Lord Line",
+      "description": "Cast representative attack, pet/raven, summon, and buff skills for Dark Lord / Lord Emperor.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d restricts playable classes to DW/DK/Elf/MG (ClassicRules.AllowedCharacterClassNumbers); Dark Lord does not exist in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_summoner",
+      "category": "skills",
+      "title": "Skills: Summoner Line",
+      "description": "Cast representative curse, drain, and AoE skills for Summoner / Bloody Summoner / Dimension Master.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d restricts playable classes to DW/DK/Elf/MG (ClassicRules.AllowedCharacterClassNumbers); Summoner does not exist in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_rage_fighter",
+      "category": "skills",
+      "title": "Skills: Rage Fighter Line",
+      "description": "Cast representative melee, chain, buff, and AoE skills for Rage Fighter / Fist Master.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d restricts playable classes to DW/DK/Elf/MG (ClassicRules.AllowedCharacterClassNumbers); Rage Fighter does not exist in 0.97d."
+        }
+      }
+    },
+    {
+      "id": "skills_master_tree",
+      "category": "skills",
+      "title": "Master Skill Tree & Rank Skills",
+      "description": "Master point allocation, master skill list sync, and active master skill cast (incl. S9 Rank 6-9 / skills 618-621 when unlocked).",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include Rank 6-9 active skills and S9 skills 618-621 where learnable."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena assigns fixed level-300 ArenaClassTemplate characters without master level progression."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables master progression (ClassicRules.MaximumMasterLevel = 0, MasterExperienceRate = 0)."
+        }
+      }
+    },
+    {
+      "id": "item_pick",
+      "category": "items",
+      "title": "Item Pick Up",
+      "description": "Pick up ground Zen and item drops into inventory and verify storage update.",
+      "minPackets": 4,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Action.PickUp explicitly refuses picking up items in the Arena (refusal packet is covered by arena_rules_refusal)."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "item_drop",
+      "category": "items",
+      "title": "Item Drop",
+      "description": "Drop a disposable item onto the map and verify ground spawn and inventory removal.",
+      "minPackets": 4,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Action.Drop explicitly refuses dropping items in the Arena (refusal packet is covered by arena_rules_refusal)."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "item_move",
+      "category": "items",
+      "title": "Item Move & Equip",
+      "description": "Move items between inventory slots and equip/unequip gear slots, verifying appearance/stat updates.",
+      "minPackets": 4,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Reordering/equipping template gear and potions within the Arena character's own inventory."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "item_upgrade",
+      "category": "items",
+      "title": "Item Jewel Upgrade",
+      "description": "Consume upgrade jewels (Bless, Soul, Life; plus Harmony/Guardian on S6/S9) on equipment and verify success/fail state.",
+      "minPackets": 4,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena recreates fixed template gear on every entry with no item economy or upgrades."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Cover 0.97d jewels (Bless, Soul, Life) only."
+        }
+      }
+    },
+    {
+      "id": "item_mix",
+      "category": "items",
+      "title": "Chaos Machine Mix",
+      "description": "Open Chaos Goblin NPC dialog, transfer ingredients, execute mix, and collect result or failure response.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include +10..+15, event tickets, and wings mixes."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include +10..+15, wings, and S9 pentagram/trophy mixes where available."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena recreates fixed template gear on every entry and has no crafting/mix progression."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Limited to ClassicChaosMixNumbers (1..8, 11): Chaos Weapon, DS/BC tickets, +10/+11, Dinorant, Fruit, 1st/2nd Wings."
+        }
+      }
+    },
+    {
+      "id": "trade",
+      "category": "economy",
+      "title": "Player-to-Player Trade",
+      "description": "Initiate trade between two synthetic accounts, exchange item and Zen, verify confirm/cancel flows.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Action.Trade explicitly forbids player trading in the Arena (refusal packet is covered by arena_rules_refusal)."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "party",
+      "category": "social",
+      "title": "Party Lifecycle",
+      "description": "Request, accept, list, share EXP/buffs, kick, and leave a party between two synthetic accounts (include F5 67-69 Party Matching on S9).",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Include F5 67-69 Party Matching frames alongside classic party packets."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "guild",
+      "category": "social",
+      "title": "Guild Lifecycle",
+      "description": "Create guild, invite/join synthetic member, list members, send guild notice, and kick/leave (plus guild war declaration outside Classic).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Guild membership/listing supports Arena Guild War participation."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "chat_and_commands",
+      "category": "social",
+      "title": "Chat & Slash Commands",
+      "description": "Public chat, whisper, party chat, guild chat, and slash commands (e.g. /post, /info, or GM test commands on QA servers).",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Standard chat works; gameplay slash commands are refused per ArenaRules.Action.Command (also covered in arena_rules_refusal)."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "vault",
+      "category": "economy",
+      "title": "Vault / Storage Chest",
+      "description": "Open vault NPC, deposit/withdraw item and Zen, verify lock/unlock state, and close vault.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Action.Vault explicitly forbids vault access in the Arena (refusal packet is covered by arena_rules_refusal)."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "npc_shop",
+      "category": "economy",
+      "title": "NPC Shop Buy/Sell/Repair",
+      "description": "Open merchant NPC, browse item list, buy item, sell item, repair gear, and close dialog.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena characters start with fixed template gear, potions, and 0 Zen with no shop economy."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        }
+      }
+    },
+    {
+      "id": "quests_class_change",
+      "category": "quests",
+      "title": "Class & Progression Quests",
+      "description": "NPC quest dialog open, quest state sync, progress update, and completion reward flow.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Cover 1st/2nd (Sebina 235, Marlon) and 3rd class (Devin / Crywolf Barracks) quests."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Cover 1st/2nd (Sebina 235, Marlon) and 3rd class (Devin / Crywolf Barracks) quests."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena assigns fixed level-300 templates with no quest progression."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Cover 0.97d 1st/2nd class quests only (no 3rd class / Barracks)."
+        }
+      }
+    },
+    {
+      "id": "event_blood_castle",
+      "category": "events",
+      "title": "Event: Blood Castle",
+      "description": "NPC enter, bridge/gate/statue phases, Archangel turn-in, scoreboard, and reward.",
+      "minPackets": 10,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-8; QA trigger /startbc."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-8; QA trigger /startbc."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena is a dedicated PvP realm and does not host PvE Blood Castle instances."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-6 only per ClassicRules.IsMiniGameAllowed."
+        }
+      }
+    },
+    {
+      "id": "event_devil_square",
+      "category": "events",
+      "title": "Event: Devil Square",
+      "description": "NPC enter, monster waves, timer updates, scoreboard, and reward.",
+      "minPackets": 10,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-7; QA trigger /startds."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-7; QA trigger /startds."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena is a dedicated PvP realm and does not host PvE Devil Square instances."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Levels 1-4 only per ClassicRules.IsMiniGameAllowed."
+        }
+      }
+    },
+    {
+      "id": "event_chaos_castle",
+      "category": "events",
+      "title": "Event: Chaos Castle",
+      "description": "Enter with 2+ synthetic accounts (or QA MinimumPlayerCount=1), shrinking floor updates, combat, and payout.",
+      "minPackets": 10,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startcc."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startcc."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena uses ranked duels, 5v5, royale, and guild war instead of Chaos Castle."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "ClassicRules.IsMiniGameAllowed enables only Blood Castle 1-6 and Devil Square 1-4."
+        }
+      }
+    },
+    {
+      "id": "event_illusion_temple",
+      "category": "events",
+      "title": "Event: Illusion Temple",
+      "description": "Two-team match entry, relic pickup/scoring, event skills 210-213, and scoreboard completion.",
+      "minPackets": 10,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startit."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startit."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena hosts its own PvP match modes and does not run Illusion Temple."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables Illusion Temple NPCs and mini-games (ClassicRules.IsMiniGameAllowed, Version097d/DataInitialization.cs)."
+        }
+      }
+    },
+    {
+      "id": "event_doppelganger",
+      "category": "events",
+      "title": "Event: Doppelganger",
+      "description": "Lugard (540) entry, portal defense wave frames, IceWalker chest, and finish/reward.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host PvE Doppelganger instances."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables DoppelgangerFeaturePlugIn and Lugard NPC."
+        }
+      }
+    },
+    {
+      "id": "event_imperial_guardian",
+      "category": "events",
+      "title": "Event: Imperial Guardian",
+      "description": "Jerint (543) entry, zone gates/traps, boss room, and fragment drop/finish.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host PvE Imperial Guardian instances."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables ImperialGuardianFeaturePlugIn and Jerint NPC."
+        }
+      }
+    },
+    {
+      "id": "event_kanturu",
+      "category": "events",
+      "title": "Event: Kanturu (Maya & Nightmare)",
+      "description": "Maya waves, Hands, Nightmare encounter, and Elpis refining tower window.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startkanturu."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startkanturu."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host Kanturu boss/refinery events."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables KanturuStartPlugIn, Kanturu maps, and Elpis NPC."
+        }
+      }
+    },
+    {
+      "id": "event_raklion",
+      "category": "events",
+      "title": "Event: Raklion (Selupan)",
+      "description": "Hatchery door cycle, Spider Eggs, Selupan boss fight, and door reset.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host Raklion boss encounters."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables RaklionPlugIn and post-0.97d maps."
+        }
+      }
+    },
+    {
+      "id": "event_crywolf",
+      "category": "events",
+      "title": "Event: Crywolf Fortress",
+      "description": "Elf altar contracting, Dark Elf/Balgass waves, and fortress status/reward frames.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /crywolf."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /crywolf."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host Crywolf Fortress."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables CrywolfPlugIn and Crywolf map."
+        }
+      }
+    },
+    {
+      "id": "event_kalima",
+      "category": "events",
+      "title": "Event: Kalima (Kundun)",
+      "description": "Lost Map portal summon, Kalima zone entry, and Kundun boss spawn/kill frames.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not host Kalima instances."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Kalima maps are outside ClassicRules.AllowedMaps (0..16)."
+        }
+      }
+    },
+    {
+      "id": "event_invasions_world_boss",
+      "category": "events",
+      "title": "Event: Invasions & World Bosses",
+      "description": "Scheduled invasion notice, boss spawn/kill, and drop/points payout frames.",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena does not run field invasions or world bosses."
+        },
+        "classic": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "0.97d invasions on maps 0..8 only (e.g. Golden, Skeleton King, Red Dragon)."
+        }
+      }
+    },
+    {
+      "id": "event_s6_extras",
+      "category": "events",
+      "title": "Event: Season 6 Extra Events & Exchanges",
+      "description": "Last Man Standing (/lms), Loren Deep (/loren), Mining (/mine), XMas (/xmas), MU Rummy (/rummy), Cherry Blossom (/blossom), and Lucky Coin (/luckycoin). Requires S6EventsPlugIn enabled.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable S6EventsPlugIn (disabled by default via IDisabledByDefault)."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "Season 6 event pack; Season 9 events are captured separately under event_s9_* scenarios."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Arena hosts Arena-specific PvP modes only."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables Lucky Coin, Cherry Blossom, and post-0.97d event NPCs."
+        }
+      }
+    },
+    {
+      "id": "event_s9_acheron_guardian",
+      "category": "events",
+      "title": "Event: S9 Acheron Guardian",
+      "description": "Acheron Guardian start, obelisk/defender wave updates, win/end, and reward delivery. Requires SeasonNineEventsPlugIn enabled.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Acheron Guardian to HNMO_SEASON=s9."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable SeasonNineEventsPlugIn; QA trigger /acheron."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Acheron Guardian to HNMO_SEASON=s9."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables SeasonNineEventsPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_s9_arca_battle",
+      "category": "events",
+      "title": "Event: S9 Arca Battle",
+      "description": "Arca Battle registration, obelisk capture/HP frames, completion, and Trophy of Battle booty mix at Adniel (582).",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Arca Battle to HNMO_SEASON=s9."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable SeasonNineEventsPlugIn; QA trigger /arcabattle."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Arca Battle to HNMO_SEASON=s9."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables SeasonNineEventsPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_s9_chaos_castle_survival",
+      "category": "events",
+      "title": "Event: S9 Chaos Castle Survival",
+      "description": "Chaos Castle Survival round start, floor shrink/elimination frames, and payout.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Chaos Castle Survival to HNMO_SEASON=s9."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable SeasonNineEventsPlugIn; QA trigger /ccs."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Chaos Castle Survival to HNMO_SEASON=s9."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables SeasonNineEventsPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_s9_tormented_square",
+      "category": "events",
+      "title": "Event: S9 Tormented Square",
+      "description": "Tormented Square round progression, combat, completion, and reward delivery.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Tormented Square to HNMO_SEASON=s9."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable SeasonNineEventsPlugIn; QA trigger /tsquare."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Tormented Square to HNMO_SEASON=s9."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables SeasonNineEventsPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_s9_uruk_and_invasions",
+      "category": "events",
+      "title": "Event: S9 Uruk Mountain & Invasions",
+      "description": "Lord Silvester (673) with elemental guards (678-680) and S9 Invasion Manager spawns (Moon Rabbit, Pouch of Blessing, Fire Flame Ghost, New Year).",
+      "minPackets": 6,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Uruk Mountain and S9 invasions to HNMO_SEASON=s9."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Enable SeasonNineEventsPlugIn."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "SeasonNineEventsConfiguration.SeasonNineOnly restricts Uruk Mountain and S9 invasions to HNMO_SEASON=s9."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables SeasonNineEventsPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_arena_ranked_duel",
+      "category": "events",
+      "title": "Event: Arena Ranked 1v1 Duel",
+      "description": "Queue two synthetic Arena characters, matchmake, fight to completion, and verify points/ranking update.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables ArenaPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_arena_team_battle",
+      "category": "events",
+      "title": "Event: Arena Team Battle (5v5 / 3v3 min)",
+      "description": "Team queue, Valley of Loren (map 30) spawn gates, kills/respawn timer, and match points payout.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables ArenaPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_arena_battle_royale",
+      "category": "events",
+      "title": "Event: Arena Battle Royale",
+      "description": "Sign-up, shrinking safe zone updates, elimination damage, winner announcement, and points payout.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startroyale."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables ArenaPlugIn."
+        }
+      }
+    },
+    {
+      "id": "event_arena_guild_war",
+      "category": "events",
+      "title": "Event: Arena Guild War",
+      "description": "Guild sign-up, Valley of Loren flag capture points, periodic scoring, and win/loss guild XP payout.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaPlugIn executes only when HNMO_SEASON=arena (ArenaRules.Active)."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "QA trigger /startguildwar."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Classic 0.97d disables ArenaPlugIn."
+        }
+      }
+    },
+    {
+      "id": "arena_rules_refusal",
+      "category": "events",
+      "title": "Arena Policy Refusal Notices",
+      "description": "Verify ArenaRules refuses trade, store, drop, pick up, cross-map warp, chat commands, cash shop, and vault with EN/VI blue notices.",
+      "minPackets": 8,
+      "realms": {
+        "s6": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Active is false outside HNMO_SEASON=arena."
+        },
+        "s9": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Active is false outside HNMO_SEASON=arena."
+        },
+        "arena": {
+          "status": "required",
+          "clients": ["desktop", "web"]
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "ArenaRules.Active is false outside HNMO_SEASON=arena."
+        }
+      }
+    },
+    {
+      "id": "castle_siege",
+      "category": "siege",
+      "title": "Castle Siege (Valley of Loren)",
+      "description": "Guardsman (224) registration, gate/statue/switch state frames, multi-guild Crown seal attempt, ForceState transitions, and Senior Mix / Land of Trials check.",
+      "minPackets": 12,
+      "realms": {
+        "s6": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Castle Siege is hosted on s6 and s9 persistent guild realms only."
+        },
+        "s9": {
+          "status": "required",
+          "clients": ["desktop", "web"],
+          "notes": "Castle Siege is hosted on s6 and s9 persistent guild realms only."
+        },
+        "arena": {
+          "status": "na",
+          "clients": [],
+          "reason": "Castle Siege is s6/s9 only; Arena is a fixed-template PvP realm governed by ArenaRules with Arena Guild War instead of Castle Siege."
+        },
+        "classic": {
+          "status": "na",
+          "clients": [],
+          "reason": "Castle Siege is s6/s9 only; Classic 0.97d excludes Valley of Loren (map 30) and all Castle Siege NPCs (ClassicRules.AllowedMaps, Version097d/DataInitialization.cs)."
+        }
+      }
+    }
+  ]
+}
