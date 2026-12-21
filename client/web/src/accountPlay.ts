@@ -21,7 +21,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Wrong account name or password.',
     blocked: 'This account is blocked.',
     busy: 'Too many requests from your address. Wait a minute.',
-    setup: "The website isn't connected yet. On the host computer: open the admin panel (the private address on /control), API keys, create an Operator + CashShop key and paste it at localhost:8080/account.html.",
+    setup: "The website isn't connected yet. On the host computer: open the admin panel (http://127.0.0.1:8095/server-control), API keys, create an Operator + CashShop key and save it to save/api-key.txt (or paste it at localhost:8080/account.html).",
     server: "The game server didn't answer. Try again later.",
   },
   vi: {
@@ -43,7 +43,7 @@ const PLAY_TEXT: Record<'en' | 'vi', Record<string, string>> = {
     loginWrong: 'Sai tên tài khoản hoặc mật khẩu.',
     blocked: 'Tài khoản này đang bị khóa.',
     busy: 'Quá nhiều yêu cầu từ địa chỉ của bạn. Hãy đợi một phút.',
-    setup: 'Trang web chưa được kết nối. Trên máy chủ: mở trang quản trị (địa chỉ riêng trên /control), mục API keys, tạo khóa Administrator rồi dán tại localhost:8080/account.html.',
+    setup: 'Trang web chưa được kết nối. Trên máy chủ: mở trang quản trị (http://127.0.0.1:8095/server-control), mục API keys, tạo khóa Operator + CashShop và lưu vào save/api-key.txt (hoặc dán tại localhost:8080/account.html).',
     server: 'Máy chủ game không trả lời. Hãy thử lại sau.',
   },
 };

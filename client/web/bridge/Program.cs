@@ -325,12 +325,12 @@ portalOptions.ResolveConnectServerPort = ResolvePrimaryConnectPort;
 // open its control page instead of failing on the port (owner's report, 2026-11-21: a second start only failed).
 if (launcherOptions.Enabled && await GameLauncher.IsPortOpenAsync(launcherOptions.WebPort, CancellationToken.None).ConfigureAwait(false))
 {
-    var control = $"http://localhost:{launcherOptions.WebPort}/control";
+    var adminControl = $"{ResolvePrimaryAdminUrl().TrimEnd('/')}/server-control";
     if (await AlreadyRunningHnmoAsync(launcherOptions.WebPort).ConfigureAwait(false))
     {
-        Console.WriteLine($"HNMO is already running: {control} / HNMO đang chạy rồi: {control}");
-        GameLauncher.OpenBrowser(control);
-        Console.WriteLine($"Open {control}");
+        Console.WriteLine($"HNMO is already running: {adminControl} / HNMO đang chạy rồi: {adminControl}");
+        GameLauncher.OpenBrowser(adminControl);
+        Console.WriteLine($"Open {adminControl}");
         return;
     }
 
@@ -706,7 +706,8 @@ StartingPage.Map(
     () => StartingPage.NormalizeRealmName(
         HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath))
             ? gameInfo.Item1
-            : HostBrandSettings.DefaultName));
+            : HostBrandSettings.DefaultName),
+    ResolvePrimaryAdminUrl);
 app.MapGet("/", (HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";

@@ -410,10 +410,10 @@ public partial class RepoHygieneGuardTests
     [
         new("server/tests/HNMO.ClientLauncher.Tests/C4LauncherTests.cs", "e6dff71855abf1fecc21f5e6da3d99a732f376dfa425d8470a378834388b47d4"),
         new("client/web/launcher-tests/BackupRestoreEndpointTests.cs", "290ca9c770203fb0c76177777481deaea22ccbfa947ba8913efda626829cc35e"),
-        new("client/web/launcher-tests/ControlEndpointsTests.cs", "c764ff7327bbcec93383d7103ba82571395a2afeb0ebe77f3abef31f75c73574"),
-        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "37cb2a4b6f642f98052398569400cdd5e0256af32df1a1e3ec849de96eacdc36"),
-        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "d0d1a7451270fef780028fd411c6d8019d0b5e7a683ef54268dc3a66bd000ca4"),
-        new("client/web/launcher-tests/HostTokenProxyTests.cs", "79e8e6b687556e8b3dcf46d40dbc8846a4173fa6dae6df8418abba04664a499e"),
+        new("client/web/launcher-tests/ControlEndpointsTests.cs", "79d288827448f575f462c8c8f221639d1ff283bf3c5250cad0d6737d4c50ee20"),
+        new("client/web/launcher-tests/HostAccountSetupMarkerTests.cs", "c5ad4c9310c532c15787ab9099a27be3eab1564aa654852dcef1d76288ad02d1"),
+        new("client/web/launcher-tests/WebsiteKeyFileTests.cs", "1e8b0ddb8c2cb3bbf3a5ba93983c0d2da95afe41807516e4804d64555fb83e7a"),
+        new("client/web/launcher-tests/HostTokenProxyTests.cs", "eb9b211d8db328e64153c0af824f6f1d37702cf435f4311ed02e9068c8418bcd"),
     ];
 
     private static readonly FileSha256Entry[] RequiredLegacyBinaryAllowEntries =

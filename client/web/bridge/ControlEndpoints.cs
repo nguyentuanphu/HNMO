@@ -209,27 +209,6 @@ internal sealed record ControlRestoreRequest(string FileName, string? InstallId 
 
 internal sealed record ControlSnapshotActionRequest(string SnapshotId);
 
-internal sealed record ControlClientUpdatePublishRequest(
-    string Version,
-    string? MinVersion,
-    bool ForceUpdate,
-    string? BrandName);
-
-// AdminPassword: sent by older control pages and ignored; the first admin user is made on the admin panel's /users page.
-internal sealed record ControlSetupRequest(
-    string? AdminPassword,
-    string GameName,
-    string PublicAddress,
-    int WebPort,
-    int AdminPort,
-    int ConnectServerPort,
-    int DatabasePort,
-    string Language,
-    string? GameAddress = null,
-    int? GameAddressRefreshSeconds = null,
-    string? ShortDescription = null,
-    string? AccentColor = null);
-
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
 internal static class ControlEndpoints
@@ -320,19 +299,16 @@ internal static class ControlEndpoints
         string adminUrl,
         Func<string, Task<bool>> probeAdminAsync)
     {
-        if (launcherEnabled && hostAccountReady)
+        _ = launcherEnabled;
+        if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
+            && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
         {
-            if (await probeAdminAsync(adminUrl).ConfigureAwait(false)
-                && Uri.TryCreate(adminUrl, UriKind.Absolute, out var adminUri))
-            {
-                var target = new UriBuilder(adminUri) { Path = "/server-control" }.Uri.AbsoluteUri;
-                return new ControlRouteDecision(target, null);
-            }
-
-            return new ControlRouteDecision(null, "control-recovery.html");
+            var path = hostAccountReady ? "/server-control" : "/create-host-account";
+            var target = new UriBuilder(adminUri) { Path = path, Query = string.Empty, Fragment = string.Empty }.Uri.AbsoluteUri;
+            return new ControlRouteDecision(target, null);
         }
 
-        return new ControlRouteDecision(null, "control.html");
+        return new ControlRouteDecision(null, "control-recovery.html");
     }
 
     public static void Map(
@@ -352,44 +328,6 @@ internal static class ControlEndpoints
         var setupMarker = Path.Combine(saveDir, "setup-complete.json");
         var hostAccountReadyMarker = Path.Combine(saveDir, HostAccountEndpoints.HostAccountReadyFileName);
         var hostStopping = app.Services.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
-        var tunnel = new CloudflaredTunnelService(contentRoot, logger);
-        app.Lifetime.ApplicationStopping.Register(tunnel.Dispose);
-
-        static IEnumerable<string> ActiveAdminTargets(LauncherOptions opts)
-        {
-            var live = !string.IsNullOrWhiteSpace(opts.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(opts.SettingsFilePath)
-                : null;
-            static string UrlAt(string baseUrl, int offset, int? overridePort)
-            {
-                var p = overridePort is > 0 ? overridePort.Value : (Uri.TryCreate(baseUrl, UriKind.Absolute, out var u) ? u.Port : 8095);
-                return new UriBuilder(baseUrl) { Port = p + offset }.Uri.ToString().TrimEnd('/');
-            }
-
-            var s6 = live?.SeasonSixEnabled ?? opts.SeasonSixEnabled;
-            var s9 = live?.SeasonNineEnabled ?? opts.SeasonNineEnabled;
-            var classic = live?.ClassicEnabled ?? opts.ClassicEnabled;
-            var arena = (live?.ArenaEnabled ?? opts.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic);
-            if (s6)
-            {
-                yield return UrlAt(opts.AdminUrl, 0, live?.AdminPort);
-            }
-
-            if (s9)
-            {
-                yield return UrlAt(opts.AdminUrl, 1, live?.AdminPort);
-            }
-
-            if (arena)
-            {
-                yield return UrlAt(opts.AdminUrl, 2, live?.AdminPort);
-            }
-
-            if (classic)
-            {
-                yield return opts.ClassicAdminUrl;
-            }
-        }
 
         static bool IsLoopback(HttpContext ctx) => HostOnly.IsHostRequest(ctx);
 
@@ -397,7 +335,7 @@ internal static class ControlEndpoints
 
         static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
 
-        async Task<IResult> SendControlAsync(HttpContext ctx, string fileName = "control.html")
+        async Task<IResult> SendControlAsync(HttpContext ctx, string fileName = "control-recovery.html")
         {
             var path = Path.Combine(webRoot, fileName);
             if (!File.Exists(path))
@@ -411,11 +349,12 @@ internal static class ControlEndpoints
             return Results.Empty;
         }
 
-        app.MapGet("/control", async (HttpContext ctx) =>
+        async Task HandleControlPageAsync(HttpContext ctx)
         {
             if (!IsLoopback(ctx))
             {
-                return Forbidden();
+                await Forbidden().ExecuteAsync(ctx).ConfigureAwait(false);
+                return;
             }
 
             var decision = await ResolveControlPageAsync(
@@ -426,12 +365,18 @@ internal static class ControlEndpoints
             if (decision.RedirectUrl is not null)
             {
                 ctx.Response.Headers.CacheControl = "no-store";
-                return Results.Redirect(decision.RedirectUrl);
+                // Never forward #host= or any query/fragment secret in a 302 redirect.
+                await Results.Redirect(decision.RedirectUrl).ExecuteAsync(ctx).ConfigureAwait(false);
+                return;
             }
 
             ctx.Response.Headers.ContentSecurityPolicy = "frame-ancestors 'none'";
-            return await SendControlAsync(ctx, decision.HtmlFile!).ConfigureAwait(false);
-        });
+            var pageResult = await SendControlAsync(ctx, decision.HtmlFile!).ConfigureAwait(false);
+            await pageResult.ExecuteAsync(ctx).ConfigureAwait(false);
+        }
+
+        app.MapGet("/control", HandleControlPageAsync);
+        app.MapGet("/control/{**rest}", HandleControlPageAsync);
 
         // The host's way in (i072). HNMO's own window, tray and start scripts open /control#host=<secret> (the part after
         // # never reaches a server or a log); the page sends the secret here and gets it back as a cookie. A page load never
@@ -1307,73 +1252,6 @@ internal static class ControlEndpoints
             return Results.File(path, contentType, fileName);
         });
 
-        app.MapGet("/api/control/maintenance-settings", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(MaintenanceSettings.Load(saveDir));
-        });
-
-        app.MapPost("/api/control/maintenance-settings", (HttpContext ctx, MaintenanceSettings req) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            MaintenanceSettings.Save(saveDir, req);
-            launcher?.RotateLogsIfNeeded();
-            var cfg = MaintenanceSettings.Load(saveDir);
-            ControlOperations.ApplyBackupRetention(saveDir, cfg.BackupKeepDaily, cfg.BackupKeepWeekly, cfg.BackupKeepMonthly);
-            return Results.Ok(new
-            {
-                cfg.MaxLogDays,
-                cfg.MaxLogTotalMb,
-                cfg.MaxLogFileMb,
-                cfg.DbLogRetentionDays,
-                cfg.AutoBackupEnabled,
-                cfg.AutoBackupHourSydney,
-                cfg.BackupKeepDaily,
-                cfg.BackupKeepWeekly,
-                cfg.BackupKeepMonthly,
-                cfg.VacuumIntervalHours,
-                cfg.LowDiskWarningMb,
-                cfg.AutoRestartOnCrash,
-                cfg.MaxCrashRestartsPerHour,
-                cfg.CrashRestartDelaySeconds,
-            });
-        });
-
-        app.MapPost("/api/control/crash-watch/ack", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            var cleared = CrashWatchStore.AcknowledgeAll(saveDir);
-            return Results.Ok(new { ok = true, cleared });
-        });
-
-        app.MapPost("/api/control/vacuum", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            if (maintenance is null)
-            {
-                return Results.BadRequest(new { message = "Maintenance service is unavailable.", messageKey = "maintenanceUnavailable" });
-            }
-
-            var result = await maintenance.RunMaintenanceCycleAsync(forceBackup: false, forceVacuum: true, ctx.RequestAborted).ConfigureAwait(false);
-            return Results.Ok(result);
-        });
-
         app.MapPost("/api/control/autostart", (HttpContext ctx, ControlAutoStartRequest req) =>
         {
             if (!HasHostToken(ctx))
@@ -1702,96 +1580,6 @@ internal static class ControlEndpoints
             }
         });
 
-        app.MapPost("/api/control/setup", async (HttpContext ctx, ControlSetupRequest req) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            int[] ports = [req.WebPort, req.AdminPort, req.ConnectServerPort, req.DatabasePort];
-            if (ports.Any(p => p is < 1 or > 65535) || ports.Distinct().Count() != ports.Length)
-            {
-                return Results.BadRequest(new { message = "Ports must be unique numbers between 1 and 65535.", messageKey = "invalidPorts" });
-            }
-
-            var gameAddress = (req.GameAddress ?? string.Empty).Trim();
-            if (!HostSettingsValidator.IsValidGameAddress(gameAddress))
-            {
-                return Results.BadRequest(new { message = "GameAddress must be empty, \"public\", a DNS name or an IPv4 address.", messageKey = "haInvalidGameAddress" });
-            }
-
-            var refreshSeconds = req.GameAddressRefreshSeconds ?? 300;
-            if (refreshSeconds != 0 && refreshSeconds is < 30 or > 86400)
-            {
-                return Results.BadRequest(new { message = "GameAddressRefreshSeconds must be 0 or between 30 and 86400.", messageKey = "haInvalidGameAddressRefresh" });
-            }
-
-            Directory.CreateDirectory(saveDir);
-            var publicAddr = string.IsNullOrWhiteSpace(req.PublicAddress) ? "localhost" : req.PublicAddress.Trim();
-            // Only the wizard's own fields change: whatever else the host has set before (database password,
-            // relay hosts, paths) stays in the file.
-            var settingsPath = Path.Combine(saveDir, "hnmo-settings.json");
-            System.Text.Json.Nodes.JsonObject settings;
-            try
-            {
-                settings = File.Exists(settingsPath)
-                    ? System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(settingsPath, ctx.RequestAborted).ConfigureAwait(false)) as System.Text.Json.Nodes.JsonObject ?? []
-                    : [];
-            }
-            catch (JsonException)
-            {
-                settings = [];
-            }
-
-            settings["WebPort"] = req.WebPort;
-            settings["AdminPort"] = req.AdminPort;
-            settings["ConnectServerPort"] = req.ConnectServerPort;
-            settings["DatabasePort"] = req.DatabasePort;
-            settings["PublicAddress"] = publicAddr;
-            settings["GameAddress"] = gameAddress;
-            settings["GameAddressRefreshSeconds"] = refreshSeconds;
-            settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
-            settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
-            settings["LauncherEnabled"] = true;
-            if (!TryApplyBrandStep(settings, req.GameName, req.ShortDescription, req.AccentColor, req.Language is "vi", out var brandError))
-            {
-                return Results.BadRequest(new { message = brandError, messageKey = "invalidBrand" });
-            }
-
-            var settingsJson = settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
-            await File.WriteAllTextAsync(settingsPath, settingsJson, ctx.RequestAborted).ConfigureAwait(false);
-            options.SettingsFilePath = settingsPath;
-            options.WebPort = req.WebPort;
-            options.AdminUrl = $"http://127.0.0.1:{req.AdminPort}";
-            options.ConnectServerPort = req.ConnectServerPort;
-            options.DatabasePort = req.DatabasePort;
-            options.GameAddress = gameAddress;
-            options.GameAddressRefreshSeconds = refreshSeconds;
-            options.OpenBrowserUrl = $"http://{publicAddr}:{req.WebPort}/";
-            if (portalOptions is not null)
-            {
-                portalOptions.ConnectServerPort = options.PrimaryConnectServerPort;
-                portalOptions.ApiBaseUrl = options.PrimaryAdminUrl;
-            }
-
-            var setupPayload = JsonSerializer.Serialize(new
-            {
-                gameName = string.IsNullOrWhiteSpace(req.GameName) ? "HNMO" : req.GameName.Trim(),
-                language = req.Language is "vi" ? "vi" : "en",
-                completedUtc = DateTimeOffset.UtcNow,
-            });
-            await File.WriteAllTextAsync(setupMarker, setupPayload, ctx.RequestAborted).ConfigureAwait(false);
-
-            if (launcher is not null)
-            {
-                var op = await launcher.BeginControlOperationRichAsync("start", null, ct => launcher.StartGameCoreAsync(ct), waitToken: hostStopping, operationToken: hostStopping).ConfigureAwait(false);
-                return ToOperationHttpResult(op);
-            }
-
-            return Results.Ok(new { status = "done", ok = true });
-        });
-
         // Public host-branded desktop client update endpoints (i130).
         app.MapGet("/api/client-update/manifest.json", () =>
         {
@@ -1847,113 +1635,6 @@ internal static class ControlEndpoints
             return resolved is null
                 ? Results.NotFound()
                 : Results.File(resolved, "application/octet-stream");
-        });
-
-        // Host control endpoints for managing published desktop client updates (i130).
-        app.MapGet("/api/control/client-update", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            var filesRoot = HNMO.Web.ClientUpdateService.FilesRoot(saveDir);
-            var stagedFileCount = Directory.Exists(filesRoot)
-                ? Directory.EnumerateFiles(filesRoot, "*", SearchOption.AllDirectories).Count()
-                : 0;
-            var manifest = HNMO.Web.ClientUpdateService.ReadManifest(saveDir);
-            return Results.Ok(new
-            {
-                filesDir = filesRoot,
-                stagedFileCount,
-                manifest,
-            });
-        });
-
-        app.MapPost("/api/control/client-update/publish", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            ControlClientUpdatePublishRequest? req;
-            try
-            {
-                req = await ctx.Request.ReadFromJsonAsync<ControlClientUpdatePublishRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (req is null || string.IsNullOrWhiteSpace(req.Version))
-            {
-                return Results.BadRequest(new { error = "Version is required." });
-            }
-
-            var manifest = HNMO.Web.ClientUpdateService.Publish(
-                saveDir,
-                req.Version,
-                req.MinVersion,
-                req.ForceUpdate,
-                req.BrandName);
-            return Results.Ok(new
-            {
-                ok = true,
-                filesDir = HNMO.Web.ClientUpdateService.FilesRoot(saveDir),
-                manifest,
-            });
-        });
-
-        app.MapGet("/api/control/tunnel/status", (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(tunnel.GetStatus());
-        });
-
-        app.MapPost("/api/control/tunnel/start", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            CloudflaredStartRequest? body;
-            try
-            {
-                body = await ctx.Request.ReadFromJsonAsync<CloudflaredStartRequest>(ctx.RequestAborted).ConfigureAwait(false);
-            }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            if (body is null)
-            {
-                return Results.BadRequest(new { error = "Invalid request body." });
-            }
-
-            var (ok, statusCode, error, status) = await tunnel
-                .StartAsync(options.WebPort, body.Mode, body.Token, body.PublicUrl, ctx.RequestAborted)
-                .ConfigureAwait(false);
-            return ok
-                ? Results.Ok(status)
-                : Results.Json(new { error, status }, statusCode: statusCode);
-        });
-
-        app.MapPost("/api/control/tunnel/stop", async (HttpContext ctx) =>
-        {
-            if (!HasHostToken(ctx))
-            {
-                return Forbidden();
-            }
-
-            return Results.Ok(await tunnel.StopAsync().ConfigureAwait(false));
         });
 
         app.MapPost("/api/auto-error", async (HttpContext ctx) =>
@@ -2644,74 +2325,6 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
-    }
-
-    private static bool TryApplyBrandStep(
-        System.Text.Json.Nodes.JsonObject settings,
-        string? gameName,
-        string? shortDescription,
-        string? accentColor,
-        bool isVi,
-        out string? error)
-    {
-        var brandNode = settings["Brand"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
-        var candidate = new HostBrandSettings
-        {
-            Name = brandNode["Name"]?.GetValue<string>() ?? string.Empty,
-            ShortDescription = brandNode["ShortDescription"]?.GetValue<string>() ?? string.Empty,
-            AccentColor = brandNode["AccentColor"]?.GetValue<string>() ?? string.Empty,
-            BackgroundColor = brandNode["BackgroundColor"]?.GetValue<string>() ?? string.Empty,
-            PanelColor = brandNode["PanelColor"]?.GetValue<string>() ?? string.Empty,
-            TextColor = brandNode["TextColor"]?.GetValue<string>() ?? string.Empty,
-            WebsiteLink = brandNode["WebsiteLink"]?.GetValue<string>() ?? string.Empty,
-            DiscordLink = brandNode["DiscordLink"]?.GetValue<string>() ?? string.Empty,
-            ZaloLink = brandNode["ZaloLink"]?.GetValue<string>() ?? string.Empty,
-            FacebookLink = brandNode["FacebookLink"]?.GetValue<string>() ?? string.Empty,
-            LogoFileName = brandNode["LogoFileName"]?.GetValue<string>() ?? string.Empty,
-            LogoVersion = brandNode["LogoVersion"]?.GetValue<string>() ?? string.Empty,
-        };
-
-        if (gameName is not null)
-        {
-            candidate.Name = gameName.Trim();
-        }
-
-        if (shortDescription is not null)
-        {
-            candidate.ShortDescription = shortDescription.Trim();
-        }
-
-        if (accentColor is not null)
-        {
-            candidate.AccentColor = accentColor.Trim();
-        }
-
-        var errors = HostSettingsValidator.ValidateBrand(candidate, requireName: false, vi: isVi);
-        if (errors.Count > 0)
-        {
-            error = errors[0];
-            return false;
-        }
-
-        if (candidate.Name.Length > 0)
-        {
-            brandNode["Name"] = candidate.Name;
-        }
-
-        if (shortDescription is not null && candidate.ShortDescription.Length > 0)
-        {
-            brandNode["ShortDescription"] = candidate.ShortDescription;
-        }
-
-        if (accentColor is not null && candidate.AccentColor.Length > 0)
-        {
-            brandNode["AccentColor"] = candidate.AccentColor;
-        }
-
-        brandNode["MigratedFromSeasonSix"] = true;
-        settings["Brand"] = brandNode;
-        error = null;
-        return true;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)
