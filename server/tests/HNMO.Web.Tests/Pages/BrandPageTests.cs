@@ -614,6 +614,7 @@ public sealed class BrandPageTests
 
         var blockedBrandPage = this._context.Render<Brand>();
         blockedBrandPage.WaitForState(() => blockedBrandPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        Assert.That(blockedBrandPage.Find("#brand-feature-disabled").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("feature policy"));
         Assert.That(blockedBrandPage.FindAll("#brand-save"), Is.Empty);
 
         // 2. Negative control: turning the gate back ON restores custom name, description, logo, colors, and /brand.

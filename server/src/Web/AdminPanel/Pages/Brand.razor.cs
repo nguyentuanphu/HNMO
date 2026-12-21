@@ -229,8 +229,8 @@ public partial class Brand : ComponentBase
         if (!this.IsWhiteLabelAllowed)
         {
             var disabledMsg = L(
-                "Custom host white-labeling is disabled by your server feature policy.",
-                "Tính năng tùy biến thương hiệu đang bị tắt bởi chính sách tính năng.");
+                "Turned off by HNMO for safety.",
+                "Đã tạm tắt bởi HNMO vì lý do an toàn.");
             this._errors.Clear();
             this._errors.Add(disabledMsg);
             this.ToastService.ShowError(disabledMsg);

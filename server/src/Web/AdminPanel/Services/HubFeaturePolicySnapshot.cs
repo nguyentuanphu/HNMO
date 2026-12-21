@@ -22,6 +22,9 @@ internal sealed class HubFeaturePolicySnapshot
     /// <summary>Gets features disabled for this host by Hub policy.</summary>
     public IReadOnlyList<string> HubHostDisabledFeatures { get; init; } = [];
 
+    /// <summary>Gets a value indicating whether any feature is disabled by the Hub (globally or for this host).</summary>
+    public bool HasHubDisabledFeatures => this.HubGlobalDisable.Count > 0 || this.HubHostDisabledFeatures.Count > 0;
+
     /// <summary>Gets features enabled by Hub policy.</summary>
     public IReadOnlyList<string> HubEnabledFeatures { get; init; } = [];
 

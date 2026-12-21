@@ -334,16 +334,16 @@ public partial class HostProfile : ComponentBase, IDisposable
         if (!this.IsAutoTunnelAllowed && tunnel.Length > 0)
         {
             this._phoneReachError = L(
-                "Custom or auto-tunnel URLs are disabled by current Hub feature policy or local pause (whitelabel-classic:auto-tunnel).",
-                "URL tunnel hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).");
+                "Turned off by HNMO for safety.",
+                "Đã tạm tắt bởi HNMO vì lý do an toàn.");
             return Task.CompletedTask;
         }
 
         if (!this.IsDirectoryListingAllowed && this._directoryOptIn)
         {
             this._phoneReachError = L(
-                "Public directory listing is disabled by current Hub feature policy or local pause (directory:listing).",
-                "Hiển thị danh bạ công khai hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (directory:listing).");
+                "Turned off by HNMO for safety.",
+                "Đã tạm tắt bởi HNMO vì lý do an toàn.");
             return Task.CompletedTask;
         }
 

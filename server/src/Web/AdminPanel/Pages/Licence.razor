@@ -9,7 +9,7 @@
 <AdminPageTitle>@ServerPlanText.Name(IsVi)</AdminPageTitle>
 <Breadcrumb IsFirstFromRoot="true" Caption="@ServerPlanText.Name(IsVi)" />
 <h1>@ServerPlanText.Name(IsVi)</h1>
-<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Free plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, in every season, with every HNMO update. If you ever need more players, a paid plan raises the limit; it arrives here by itself and is used at once, without a restart.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Miễn phí cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, mọi season, nhận mọi bản cập nhật HNMO. Khi cần thêm người chơi, gói trả phí nâng giới hạn; gói tự về đây và được dùng ngay, không cần khởi động lại.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
+<PageHelp Text="@(this.IsFree ? L($"The plan this server runs on and the limits in force. The Free plan lets up to {LicensedPlayerLimit.DefaultMaximum} players in at once, with every HNMO update. Hosts signed in with Google run all seasons; offline hosts run 1 season at a time unless grandfathered from an earlier multi-season setup. Arena requires Classic or both Season 6.3 and Season 9. If you ever need more players, a paid plan raises the limit; it arrives here by itself and is used at once, without a restart.", $"Gói máy chủ đang dùng và các giới hạn đang áp dụng. Gói Miễn phí cho tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc, nhận mọi bản cập nhật HNMO. Máy chủ đăng nhập Google chạy được tất cả season; máy chủ offline chạy mỗi lần 1 season trừ khi được giữ nguyên từ cấu hình nhiều season trước đó. Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9. Khi cần thêm người chơi, gói trả phí nâng giới hạn; gói tự về đây và được dùng ngay, không cần khởi động lại.") : L("The plan this server runs on and its limits. Renew or change the plan here and pay by card or bank transfer; the plan arrives here by itself and is used at once, without a restart. Every plan gets every HNMO update.", "Gói máy chủ đang dùng và các giới hạn. Gia hạn hoặc đổi gói ở đây, trả bằng thẻ hoặc chuyển khoản; gói tự về đây và được dùng ngay, không cần khởi động lại. Mọi gói đều nhận mọi bản cập nhật HNMO."))" />
 
 @if (this._message is { Length: > 0 })
 {
@@ -31,7 +31,15 @@
                 {
                     <li id="server-plan-addons">@addonSummary</li>
                 }
-                <li>@L("Seasons", "Season"): @(status.Seasons is { Count: > 0 } seasons ? string.Join(", ", seasons.Select(SeasonText)) : L("all", "tất cả"))</li>
+                @if (status.Seasons is { Count: > 0 } seasons)
+                {
+                    <li id="server-plan-seasons">@L("Seasons", "Season"): @string.Join(", ", seasons.Select(SeasonText))</li>
+                }
+                else
+                {
+                    @this.RenderAdmissionSeasons()
+                }
+                <li>@L("All features included", "Bao gồm mọi tính năng")</li>
                 <li>@(status.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</li>
                 <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>
             </ul>
@@ -41,7 +49,8 @@
             <h2 class="h5" id="server-plan-name">@L("Current plan: Free", "Gói hiện tại: Miễn phí")</h2>
             <ul class="mb-2" id="server-plan-limits">
                 <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
-                <li>@L("Seasons: all", "Season: tất cả")</li>
+                @this.RenderAdmissionSeasons()
+                <li>@L("All features included", "Bao gồm mọi tính năng")</li>
                 @if (this.FolderLimitOn)
                 {
                     <li>@L("One HNMO folder at a time on this computer", "Một thư mục HNMO cùng lúc trên máy này")</li>
@@ -66,58 +75,6 @@
                 <button type="button" class="btn btn-sm btn-outline-primary" id="server-plan-upgrade" title="@L("See the paid plans and what they raise", "Xem các gói trả phí và giới hạn được nâng")" @onclick="() => this._showPlans = true">@L("Upgrade", "Nâng cấp")</button>
             </div>
         }
-    </div>
-</section>
-
-<section class="card mb-3" id="server-plan-feature-switches">
-    <div class="card-body">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-            <h2 class="h5 mb-0">@L("Feature Switches & Host Policy", "Công Tắc Tính Năng & Chính Sách Hub")</h2>
-            <span class="badge @(this._featurePolicy.EnforceFeatureGates ? "bg-warning text-dark" : "bg-success")" id="server-plan-feature-gate-state">
-                @(this._featurePolicy.EnforceFeatureGates
-                    ? L("Feature gates: Enforced by Hub", "Khóa tính năng: Hub đang áp dụng")
-                    : L("All features: Included by default (gates OFF)", "Mọi tính năng: Mở mặc định (khóa TẮT)"))
-            </span>
-        </div>
-        <p class="small text-muted mb-2" id="server-plan-feature-gate-summary">
-            @(this._featurePolicy.EnforceFeatureGates
-                ? L("The HNMO hub enforces feature gating for this host. Paid feature add-ons not paused by the hub are shown below.", "Hub HNMO đang bật khóa tính năng cho máy chủ này. Các gói mở rộng tính năng chưa bị hub tạm ngưng sẽ hiển thị bên dưới.")
-                : L("Hub feature gating is OFF (enforceFeatureGates = false): all features run unlocked by default and linked feature add-ons stay hidden. Hub emergency kill-switches and per-host disables always apply.", "Cổng khóa tính năng từ hub đang TẮT (enforceFeatureGates = false): mọi tính năng chạy mở mặc định và gói mở rộng gắn tính năng được ẩn. Công tắc ngắt khẩn cấp và tắt theo máy từ hub luôn có hiệu lực."))
-        </p>
-
-        <div class="small mb-2" id="server-plan-hub-policy-status">
-            <strong>@L("Hub kill-switch (globalDisable):", "Ngắt khẩn cấp từ Hub (globalDisable):")</strong>
-            @if (this._featurePolicy.HubGlobalDisable.Count > 0)
-            {
-                <span class="text-danger" id="server-plan-hub-global-disable">@string.Join(", ", this._featurePolicy.HubGlobalDisable)</span>
-            }
-            else
-            {
-                <span class="text-muted" id="server-plan-hub-global-disable">@L("None", "Không có")</span>
-            }
-            @if (this._featurePolicy.HubHostDisabledFeatures.Count > 0)
-            {
-                <span class="ms-2"><strong>@L("Hub disabled on host:", "Hub tắt trên máy này:")</strong> <span class="text-warning-emphasis" id="server-plan-hub-host-disabled">@string.Join(", ", this._featurePolicy.HubHostDisabledFeatures)</span></span>
-            }
-        </div>
-
-        <details id="server-plan-feature-overrides" class="border rounded p-2">
-            <summary class="fw-semibold">@L("Local Pause Only (Disable-Only)", "Tạm Ngưng Cục Bộ (Chỉ Tắt Thêm)")</summary>
-            <div class="mt-2">
-                <p class="small text-muted mb-2">
-                    @L("Read-only hub policy controls gates and unlocks. You can only pause extra catalog features locally on this host (never bypass hub gates or hub kill-switches). Catalog IDs:", "Chính sách hub (chỉ đọc) quyết định mở/khóa. Trên máy này bạn chỉ có thể tạm ngưng thêm tính năng cục bộ (không thể bỏ qua khóa hay lệnh tắt từ hub). Mã chuẩn:")
-                    <code>@string.Join(", ", HubFeaturePolicyAdapter.CatalogFeatureIds)</code>
-                </p>
-                <div class="mb-2">
-                    <label class="form-label small" for="server-plan-override-pause">@L("Pause specific features locally on this host (comma-separated, disable-only)", "Tạm ngưng cục bộ các tính năng trên máy này (cách nhau dấu phẩy, chỉ tắt thêm)")</label>
-                    <input class="form-control form-control-sm" id="server-plan-override-pause" maxlength="300" title="@L("Comma-separated catalog feature IDs paused locally on this host", "Danh sách mã tính năng chuẩn tạm ngưng cục bộ trên máy chủ này")" placeholder="@L("e.g. payments-vip, directory", "vd: payments-vip, directory")" @bind="this._overridePauseText" />
-                </div>
-                <div class="d-flex flex-wrap gap-2 align-items-center">
-                    <button type="button" class="btn btn-sm btn-primary" id="server-plan-override-save" disabled="@this._busy" @onclick="this.SaveFeaturePausesAsync" title="@L("Save local pause settings (disable-only)", "Lưu cài đặt tạm ngưng cục bộ (chỉ tắt thêm)")">@L("Save local pause", "Lưu tạm ngưng")</button>
-                    <a class="btn btn-sm btn-outline-secondary" href="plugins">@L("Open Plug-ins", "Mở Plug-ins")</a>
-                </div>
-            </div>
-        </details>
     </div>
 </section>
 
@@ -393,4 +350,22 @@ else
 
 @code {
     private static string BugReportsPlugInTime(DateTime utc) => HNMO.GameLogic.PlugIns.BugReports.BugReportsPlugIn.SydneyText(utc);
+
+    private RenderFragment RenderAdmissionSeasons() => __builder =>
+    {
+        <li id="server-plan-seasons">
+            @if (this._hubLinkStatus.IsLinked)
+            {
+                @L("Seasons: all", "Season: tất cả")
+            }
+            else if (this.GrandfatheredSeasonNames() is { Count: >= 2 } grandfathered)
+            {
+                @L($"Seasons: {string.Join(", ", grandfathered)} (kept from earlier setup)", $"Season: {string.Join(", ", grandfathered)} (giữ nguyên từ cấu hình trước)")
+            }
+            else
+            {
+                @L("Seasons: 1 at a time", "Season: mỗi lần 1 season")<span> (</span><a href="login" id="server-plan-google-link">@L("sign in with Google for all seasons", "đăng nhập Google để mở tất cả")</a><span>)</span>
+            }
+        </li>
+    };
 }

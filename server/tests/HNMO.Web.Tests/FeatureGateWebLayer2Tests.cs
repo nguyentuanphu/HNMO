@@ -295,7 +295,8 @@ public class FeatureGateWebLayer2Tests
         var blockedLayout = context.Render<MainLayout>(p => p.Add(l => l.Body, body));
         Assert.That(blockedLayout.FindAll("#feature-gate-route-guard"), Has.Count.EqualTo(1));
         Assert.That(blockedLayout.Find("#feature-gate-route-guard a[href='server-plan']"), Is.Not.Null);
-        Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Contain("payments-vip:vip"));
+        Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Contain("Turned off by HNMO for safety."));
+        Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Not.Contain("payments-vip:vip").And.Not.Contain("Hub feature policy").And.Not.Contain("local host pause"));
         Assert.That(blockedLayout.FindAll("#page-content-marker"), Is.Empty);
 
         // Switching to core routes renders the page body without blocking.

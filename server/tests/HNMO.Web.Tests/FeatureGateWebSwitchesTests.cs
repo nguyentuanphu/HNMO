@@ -277,13 +277,14 @@ public sealed class FeatureGateWebSwitchesTests
         page.WaitForState(() => page.FindAll("#profile-phone-reach").Count == 1, TimeSpan.FromSeconds(10));
 
         Assert.That(page.Find("#profile-tunnel-url").HasAttribute("disabled"), Is.True);
+        Assert.That(page.Find("#profile-tunnel-disabled-note").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("whitelabel-classic:auto-tunnel"));
         Assert.That(page.Find("#profile-tunnel-disabled-note a[href='server-plan']"), Is.Not.Null);
         Assert.That(page.Find("#profile-phone-url").GetAttribute("value"), Does.StartWith("http://play.example.com"), "Falls back cleanly to publicAddress when tunnel disabled.");
         Assert.That(page.Find("#profile-phone-save"), Is.Not.Null, "Core HostProfile remains open cleanly.");
 
         // Attempt to save tunnel URL via form click when disabled -> blocked with error message.
         await page.Find("#profile-phone-save").ClickAsync(new Microsoft.AspNetCore.Components.Web.MouseEventArgs()).ConfigureAwait(false);
-        Assert.That(page.Find("#profile-phone-error").TextContent, Does.Contain("whitelabel-classic:auto-tunnel"));
+        Assert.That(page.Find("#profile-phone-error").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("whitelabel-classic:auto-tunnel"));
 
         // Lift local pause -> tunnel input unlocks and play URL switches back to tunnel URL.
         gate.SetHostPausedFeatures([], stateFile);
