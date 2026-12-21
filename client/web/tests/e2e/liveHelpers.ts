@@ -812,11 +812,13 @@ export async function collectMatchingDrops(
   page: Page,
   kind: 'zen' | 'item' | 'any',
   timeoutMs = 20_000,
+  emptyGraceMs = 2_000,
 ): Promise<{ pickedZen: number; pickedItems: number }> {
   let pickedZen = 0;
   let pickedItems = 0;
   const failedIds = new Set<number>();
   const deadline = Date.now() + timeoutMs;
+  let emptySince: number | null = null;
 
   while (Date.now() < deadline) {
     const next = await page.evaluate(({ wanted, excluded }) => {
@@ -840,9 +842,13 @@ export async function collectMatchingDrops(
     }, { wanted: kind, excluded: [...failedIds] });
 
     if (!next) {
+      const now = Date.now();
+      if (emptySince === null) emptySince = now;
+      if (now - emptySince >= emptyGraceMs) break;
       await page.waitForTimeout(300);
       continue;
     }
+    emptySince = null;
 
     const pickedUp = await expect.poll(() => page.evaluate((n) => {
       const g = (window as unknown as LiveGameWindow).__game;

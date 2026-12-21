@@ -337,6 +337,18 @@ export class OnlineWorld {
     this.onChange?.();
   }
 
+  /** Removes a dead entity after its death animation finishes, guarding against ID reuse. */
+  removeDead(id: number, character: Character): boolean {
+    if (this.characters.get(id) !== character || !character.dead) return false;
+    this.root.remove(character.group);
+    this.characters.delete(id);
+    this.npcTypes.delete(id);
+    this.onEffects?.(id, null);
+    character.release();
+    this.onChange?.();
+    return true;
+  }
+
   walked(packet: ObjectWalkedPacket): void {
     const id = packet.ObjectId & ID_MASK;
     this.onMovementPacket?.({ kind: 'walked', time: performance.now(), id, targetX: packet.TargetX, targetY: packet.TargetY });
