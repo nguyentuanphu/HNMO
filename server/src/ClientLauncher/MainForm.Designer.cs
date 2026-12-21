@@ -82,6 +82,10 @@ partial class MainForm
         }
 
         base.Dispose(disposing);
+        if (disposing)
+        {
+            this.DisposeCachedFonts();
+        }
     }
 
     private void InitializeComponent()
@@ -133,6 +137,7 @@ partial class MainForm
             Font = new Font("Segoe UI", 11F, FontStyle.Bold),
             ForeColor = darkInk,
             TextAlign = ContentAlignment.MiddleCenter,
+            UseMnemonic = false,
         };
         this._brandTilePanel.Controls.Add(this._brandLogoGlyphLabel);
 
@@ -166,6 +171,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "EN / VI",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -182,6 +188,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             Text = "Support",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -198,6 +205,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             Text = "Settings",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -266,28 +274,31 @@ partial class MainForm
             ForeColor = Color.FromArgb(158, 214, 174),
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "● Ready to play",
+            UseMnemonic = false,
         };
 
         this._heroHeadlineLabel = new Label
         {
-            Location = new Point(22, 64),
-            Size = new Size(460, 46),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Location = new Point(22, 60),
+            AutoSize = true,
+            MaximumSize = new Size(460, 0),
             BackColor = Color.Transparent,
             ForeColor = textLight,
             Font = new Font("Segoe UI", 22F, FontStyle.Bold),
             Text = "Return to HNMO",
+            UseMnemonic = false,
         };
 
         this._heroSubtitleLabel = new Label
         {
             Location = new Point(24, 114),
-            Size = new Size(440, 44),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            AutoSize = true,
+            MaximumSize = new Size(440, 0),
             BackColor = Color.Transparent,
             ForeColor = Color.FromArgb(204, 216, 207),
             Font = new Font("Segoe UI", 10F, FontStyle.Regular),
             Text = "Choose a server and season to continue your adventure with friends.",
+            UseMnemonic = false,
         };
 
         this._heroActionsPanel = new FlowLayoutPanel
@@ -306,6 +317,7 @@ partial class MainForm
         this._viewServerNewsButton = new Button
         {
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(140, 34),
             Height = 34,
             Padding = new Padding(12, 0, 12, 0),
@@ -315,6 +327,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Text = "View server news ›",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -325,6 +338,7 @@ partial class MainForm
         this._resumeButton = new Button
         {
             AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
             MinimumSize = new Size(130, 34),
             Height = 34,
             Padding = new Padding(12, 0, 12, 0),
@@ -334,6 +348,7 @@ partial class MainForm
             ForeColor = gold,
             Font = new Font("Segoe UI", 9F, FontStyle.Bold),
             Text = "↻ Resume Season 6.3",
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
             Visible = false,
@@ -372,10 +387,11 @@ partial class MainForm
         this._selectedServerEyebrowLabel = new Label
         {
             Location = new Point(74, 15),
-            Size = new Size(220, 16),
+            AutoSize = true,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F, FontStyle.Regular),
             Text = "Selected server",
+            UseMnemonic = false,
         };
 
         this._serverNameLabel = new Label
@@ -387,6 +403,7 @@ partial class MainForm
             Font = new Font("Segoe UI", 12F, FontStyle.Bold),
             Text = "HNMO Launcher",
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._serverMetaLabel = new Label
@@ -397,6 +414,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._serverDescriptionLabel = new Label
@@ -407,6 +425,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
         };
 
         this._newsDividerPanel = new Panel
@@ -424,32 +443,37 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 10F, FontStyle.Bold),
             Text = "Server news",
+            UseMnemonic = false,
         };
 
         this._cachedNewsBadgeLabel = new Label
         {
             Location = new Point(164, 124),
             AutoSize = true,
-            AutoEllipsis = true,
             Padding = new Padding(6, 2, 6, 2),
             BackColor = Color.FromArgb(42, 36, 22),
             ForeColor = gold,
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
             Text = "Saved from last connection",
+            UseMnemonic = false,
             Visible = false,
         };
 
         this._viewAllNewsButton = new Button
         {
-            Location = new Point(406, 121),
-            Size = new Size(86, 26),
-            Anchor = AnchorStyles.Top | AnchorStyles.Right,
+            Location = new Point(392, 121),
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            MinimumSize = new Size(86, 26),
+            Padding = new Padding(8, 2, 8, 2),
+            Anchor = AnchorStyles.Top | AnchorStyles.Left,
             FlatStyle = FlatStyle.Flat,
             BackColor = cardBg,
             ForeColor = gold,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
             Text = "View all ›",
             TextAlign = ContentAlignment.MiddleRight,
+            UseMnemonic = false,
             UseVisualStyleBackColor = false,
             Cursor = Cursors.Hand,
         };
@@ -477,6 +501,7 @@ partial class MainForm
             ForeColor = gold,
             Font = new Font("Segoe UI", 7.5F, FontStyle.Bold),
             Text = "News",
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewKindLabel.Click += this.ViewNewsButtonClick;
@@ -485,10 +510,11 @@ partial class MainForm
         {
             Location = new Point(120, 11),
             Size = new Size(340, 16),
-            Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
+            Anchor = AnchorStyles.Top | AnchorStyles.Left,
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8F, FontStyle.Regular),
             TextAlign = ContentAlignment.MiddleRight,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewTimeLabel.Click += this.ViewNewsButtonClick;
@@ -501,6 +527,7 @@ partial class MainForm
             ForeColor = textLight,
             Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
             AutoEllipsis = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewTitleLabel.Click += this.ViewNewsButtonClick;
@@ -513,6 +540,7 @@ partial class MainForm
             ForeColor = textMuted,
             Font = new Font("Segoe UI", 8.5F, FontStyle.Regular),
             AutoEllipsis = true,
+            UseMnemonic = false,
             Cursor = Cursors.Hand,
         };
         this._newsPreviewSummaryLabel.Click += this.ViewNewsButtonClick;

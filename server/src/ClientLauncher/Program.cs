@@ -25,7 +25,7 @@ internal static class Program
     [STAThread]
     internal static void Main(string[] args)
     {
-        Application.SetHighDpiMode(HighDpiMode.SystemAware);
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 
@@ -163,9 +163,25 @@ internal static class Program
                 if (!string.IsNullOrWhiteSpace(line)
                     && UriSchemeRegistrar.TryParseJoinUri(line, out var forwarded)
                     && forwarded is not null
-                    && !form.IsDisposed)
+                    && !cancellationToken.IsCancellationRequested
+                    && form.IsHandleCreated
+                    && !form.IsDisposed
+                    && !form.Disposing)
                 {
-                    form.BeginInvoke(() => form.ReceiveExternalJoinRequest(forwarded));
+                    try
+                    {
+                        form.BeginInvoke(() =>
+                        {
+                            if (!form.IsDisposed && !form.Disposing)
+                            {
+                                form.ReceiveExternalJoinRequest(forwarded);
+                            }
+                        });
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Primary form handle closed or disposed while forwarding join URI.
+                    }
                 }
             }
             catch (OperationCanceledException)
