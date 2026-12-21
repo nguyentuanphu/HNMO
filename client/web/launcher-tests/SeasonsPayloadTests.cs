@@ -94,7 +94,7 @@ public class SeasonsPayloadTests
             Enabled = true,
             SeasonSixEnabled = true,
             SeasonNineEnabled = false,
-            ArenaEnabled = true,
+            ArenaEnabled = false,
             ClassicEnabled = false,
             SettingsFilePath = string.Empty,
         };
@@ -109,11 +109,41 @@ public class SeasonsPayloadTests
         Assert.That(connect.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(chat.GetProperty("s9").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
-        Assert.That(connect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when base dependencies are off");
+        Assert.That(connect.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when turned off");
         Assert.That(chat.GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
         Assert.That(connect.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
         Assert.That(chat.GetProperty("classic").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var arenaAlonePayload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = false,
+                SeasonNineEnabled = false,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null));
+        Assert.That(arenaAlonePayload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null), "arena disabled when no other season is on");
+        Assert.That(arenaAlonePayload.GetProperty("chat").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Null));
+
+        var arenaWithS6Payload = Serialize(ControlEndpoints.BuildSeasonsPayload(
+            new LauncherOptions
+            {
+                Enabled = true,
+                SeasonSixEnabled = true,
+                SeasonNineEnabled = false,
+                ArenaEnabled = true,
+                ClassicEnabled = false,
+                SettingsFilePath = string.Empty,
+            },
+            null,
+            null));
+        Assert.That(arenaWithS6Payload.GetProperty("connect").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number), "arena enabled when Season 6.3 is on");
+        Assert.That(arenaWithS6Payload.GetProperty("chat").GetProperty("arena").ValueKind, Is.EqualTo(JsonValueKind.Number));
     }
 
     [Test]
