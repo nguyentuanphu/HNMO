@@ -2621,6 +2621,9 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
             this._timedEffectsLoadedFor = selectedCharacter;
         }).ConfigureAwait(false);
 
+        // Settle any pending/uncertain coin personal-store sales before restoring the store.
+        await PlayerShopCurrencies.PlayerStorePendingSaleReconciler.ReconcileForPlayerAsync(this).ConfigureAwait(false);
+
         // Restore previously opened Store.
         var openStoreAction = new PlayerActions.PlayerStore.OpenStoreAction();
         await openStoreAction.RestoreAfterEnterWorldAsync(this, this.IsPlayerStoreOpeningAfterEnterSupported).ConfigureAwait(false);

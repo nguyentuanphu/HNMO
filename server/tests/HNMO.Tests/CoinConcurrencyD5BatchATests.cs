@@ -553,6 +553,11 @@ public class CoinConcurrencyD5BatchATests
         Assert.That(sellerGrant, Is.Not.Null);
         Assert.That(sellerGrant!.Amount, Is.EqualTo(30));
         Assert.That(sellerGrant.AccountId, Is.EqualTo(sellerId));
+        var pendingRow = PlayerStorePendingSaleStore.ListAll().SingleOrDefault(p => p.OperationId == opId);
+        Assert.That(pendingRow, Is.Not.Null);
+        Assert.That(pendingRow!.ReceiptReference, Is.EqualTo($"playerstore-buy:{opId:N}"));
+        Assert.That(pendingRow.SellerGrantReference, Is.EqualTo($"playerstore:{opId:N}"));
+        PlayerStorePendingSaleStore.Remove(opId);
     }
 
     /// <summary>

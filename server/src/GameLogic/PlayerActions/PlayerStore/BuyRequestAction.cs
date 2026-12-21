@@ -192,37 +192,75 @@ public class BuyRequestAction
                 return;
             }
 
+            if (PlayerStorePendingSaleStore.IsItemOrSlotLocked(requestedPlayer, item, slot))
+            {
+                player.Logger.LogDebug("Store item {0} in slot {1} of {2} is locked by a pending purchase.", item, slot, requestedPlayer.SelectedCharacter?.Name);
+                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.ItemBlock, null)).ConfigureAwait(false);
+                return;
+            }
+
             player.Logger.LogDebug("BuyRequest, Item Price: {0} {1}", price.Amount, price.PriceItem?.ToString() ?? price.CoinType?.ToString() ?? "zen");
             using var itemContext = requestedPlayer.GameContext.PersistenceContextProvider.CreateNewTradeContext();
-            var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext);
-            var paymentResult = await exchange.TryPayAsync(purchase).ConfigureAwait(false);
-            if (paymentResult != ShopPaymentResult.Success)
+            var purchase = new ShopPurchase(player, requestedPlayer, price, itemContext) { Item = item, ItemSlot = slot };
+            var ownsAttempt = price.Kind == ShopPriceKind.AccountCoin && PlayerStorePendingSaleStore.TryBeginActiveAttempt(purchase.OperationId);
+            try
             {
-                await this.ShowPaymentFailedAsync(player, requestedPlayer, price, paymentResult).ConfigureAwait(false);
-                return;
-            }
+                var paymentResult = await exchange.TryPayAsync(purchase).ConfigureAwait(false);
+                if (paymentResult != ShopPaymentResult.Success)
+                {
+                    await this.ShowPaymentFailedAsync(player, requestedPlayer, price, paymentResult).ConfigureAwait(false);
+                    return;
+                }
 
-            itemContext.Attach(item);
-            await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
-            item.ItemSlot = (byte)freeslot;
-            item.SetStorePrice(null);
-            if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
-            {
-                player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
-            }
+                itemContext.Attach(item);
+                await requestedPlayer.ShopStorage.RemoveItemAsync(item).ConfigureAwait(false);
+                item.ItemSlot = (byte)freeslot;
+                item.SetStorePrice(null);
+                if (!await player.Inventory!.AddItemAsync(item).ConfigureAwait(false))
+                {
+                    player.Logger.LogCritical("Bought item {0} didn't fit into the inventory of {1} after the payment.", item, player.Name);
+                }
 
-            requestedPlayer.PersistenceContext.Detach(item);
-            foreach (var (paymentItem, _) in purchase.PaymentItems)
-            {
-                player.PersistenceContext.Detach(paymentItem);
-            }
+                requestedPlayer.PersistenceContext.Detach(item);
+                foreach (var (paymentItem, _) in purchase.PaymentItems)
+                {
+                    player.PersistenceContext.Detach(paymentItem);
+                }
 
-            if (!await SaveSaleAsync(purchase, item, itemContext).ConfigureAwait(false))
+                if (!await SaveSaleAsync(purchase, item, itemContext).ConfigureAwait(false))
+                {
+                    if (price.Kind == ShopPriceKind.AccountCoin)
+                    {
+                        // Keep PendingPlayerStoreSale persisted and locked; item was moved in memory and detached from seller,
+                        // so disconnect both sessions without saving to prevent stale state from overwriting DB before reconciliation.
+                        player.DisconnectWithoutSave(player.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
+                        requestedPlayer.DisconnectWithoutSave(requestedPlayer.Account?.GetId() ?? Guid.Empty, purchase.OperationId);
+                        if (requestedPlayer.ShopStorage is not null)
+                        {
+                            requestedPlayer.ShopStorage.StoreOpen = false;
+                        }
+
+                        await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                        return;
+                    }
+
+                    // Nothing of the sale was written: the item goes back into its store slot and the Zen back to the buyer.
+                    await UndoZenSaleAsync(purchase, item, slot).ConfigureAwait(false);
+                    await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
+                    return;
+                }
+
+                if (price.Kind == ShopPriceKind.AccountCoin)
+                {
+                    PlayerStorePendingSaleStore.Remove(purchase.OperationId, player.Logger);
+                }
+            }
+            finally
             {
-                // Nothing of the sale was written: the item goes back into its store slot and the Zen back to the buyer.
-                await UndoZenSaleAsync(purchase, item, slot).ConfigureAwait(false);
-                await player.InvokeViewPlugInAsync<IPlayerShopBuyRequestResultPlugIn>(p => p.ShowResultAsync(requestedPlayer, ItemBuyResult.Undefined, null)).ConfigureAwait(false);
-                return;
+                if (ownsAttempt)
+                {
+                    PlayerStorePendingSaleStore.EndActiveAttempt(purchase.OperationId);
+                }
             }
 
             player.PersistenceContext.Attach(item);
@@ -351,6 +389,10 @@ public class BuyRequestAction
                 item,
                 purchase.Seller.Name,
                 purchase.Buyer.Name);
+            if (purchase.Price.Kind == ShopPriceKind.AccountCoin)
+            {
+                return false;
+            }
         }
 
         return true;

@@ -48,95 +48,153 @@ public sealed class AccountCoinShopCurrencyExchange : IShopCurrencyExchange
             return ShopPaymentResult.Failed;
         }
 
+        var receiptRef = $"playerstore-buy:{purchase.OperationId:N}";
         var sellerRef = $"playerstore:{purchase.OperationId:N}";
-        var buyerResult = await purchase.Buyer.RunPersistenceExclusiveAsync(async () =>
+        var ownsAttempt = PlayerStorePendingSaleStore.TryBeginActiveAttempt(purchase.OperationId);
+        ShopPaymentResult buyerResult;
+        try
         {
-            if (await purchase.Buyer.PersistenceContext.GetCashShopCoinGrantByReferenceAsync(sellerRef).ConfigureAwait(false) is not null)
+            buyerResult = await purchase.Buyer.RunPersistenceExclusiveAsync(async () =>
             {
-                purchase.Buyer.Logger.LogWarning("Refused duplicate player store coin payment {Reference} from {buyer} to {seller}.", sellerRef, purchase.Buyer, purchase.Seller);
-                return ShopPaymentResult.Failed;
-            }
-
-            await purchase.Buyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-
-            var buyerBalance = buyerAccount.GetCashShopCoins(coinType);
-            if (buyerBalance < purchase.Price.Amount)
-            {
-                return ShopPaymentResult.LackOfCurrency;
-            }
-
-            var sellerBalance = sellerAccount.GetCashShopCoins(coinType);
-            if ((long)sellerBalance + purchase.Price.Amount > int.MaxValue)
-            {
-                return ShopPaymentResult.SellerOverflow;
-            }
-
-            if (!buyerAccount.TrySubtractCashShopCoins(coinType, purchase.Price.Amount))
-            {
-                return ShopPaymentResult.LackOfCurrency;
-            }
-
-            var receipt = CashShopBalanceReceipt.Record(purchase.Buyer.PersistenceContext, buyerAccount, coinType, -purchase.Price.Amount, CashShopBalanceReason.PlayerStorePurchase, purchase.Seller.SelectedCharacter?.Name);
-            var sellerGrant = CashShopCoinExtensions.CreatePendingCoinGrant(
-                purchase.Buyer.PersistenceContext,
-                sellerAccount.GetId(),
-                coinType,
-                purchase.Price.Amount,
-                CashShopBalanceReason.PlayerStoreSale,
-                GrantedBy,
-                "playerstore",
-                purchase.Buyer.SelectedCharacter?.Name,
-                sellerRef);
-            bool saved;
-            try
-            {
-                saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
-            }
-            catch (PersistenceConflictException ex)
-            {
-                purchase.Buyer.Logger.LogWarning(ex, "Persistence conflict saving the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
-                saved = false;
-            }
-
-            if (!saved)
-            {
-                if (purchase.Buyer.SavesDisabled)
+                if (await purchase.Buyer.PersistenceContext.GetCashShopCoinGrantByReferenceAsync(sellerRef).ConfigureAwait(false) is not null
+                    || await purchase.Buyer.PersistenceContext.GetCashShopCoinGrantByReferenceAsync(receiptRef).ConfigureAwait(false) is not null)
                 {
-                    // H2 fail-safe: uncertain coordinated commit (SaveWithCoordinatedCoinsAsync disables saves and returns false).
-                    // Never refund coins or delete receipt / seller grant until the buyer relogs and state is reconciled.
-                    purchase.Buyer.Logger.LogError(
-                        "Couldn't confirm the save of {buyer} after paying {price} {coinType} in the store of {seller} (SavesDisabled); keeping receipt {ReceiptRef} and seller grant {SellerRef} for reconciliation.",
-                        purchase.Buyer,
-                        purchase.Price.Amount,
-                        coinType,
-                        purchase.Seller,
-                        receipt?.Reference,
-                        sellerRef);
-                    return ShopPaymentResult.Pending;
+                    purchase.Buyer.Logger.LogWarning("Refused duplicate player store coin payment {Reference} from {buyer} to {seller}.", sellerRef, purchase.Buyer, purchase.Seller);
+                    return ShopPaymentResult.Failed;
                 }
 
-                if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
-                        purchase.Buyer.PersistenceContext,
-                        buyerAccount,
-                        coinType,
-                        purchase.Price.Amount,
-                        CashShopBalanceReason.PlayerStorePurchase,
-                        GrantedBy,
-                        "playerstore-refund",
-                        purchase.Seller.SelectedCharacter?.Name,
-                        purchase.Buyer.Logger,
-                        $"playerstore-refund:{purchase.OperationId:N}"))
+                await purchase.Buyer.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
+
+                var buyerBalance = buyerAccount.GetCashShopCoins(coinType);
+                if (buyerBalance < purchase.Price.Amount)
                 {
-                    purchase.Buyer.Logger.LogError("Couldn't restore {price} {coinType} directly to {buyer} after a failed personal store save; queued as a pending grant.", purchase.Price.Amount, coinType, purchase.Buyer);
+                    return ShopPaymentResult.LackOfCurrency;
                 }
 
-                await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, receipt).ConfigureAwait(false);
-                await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, sellerGrant).ConfigureAwait(false);
-                return ShopPaymentResult.Failed;
-            }
+                var sellerBalance = sellerAccount.GetCashShopCoins(coinType);
+                if ((long)sellerBalance + purchase.Price.Amount > int.MaxValue)
+                {
+                    return ShopPaymentResult.SellerOverflow;
+                }
 
-            return ShopPaymentResult.Success;
-        }).ConfigureAwait(false);
+                // Write-ahead reservation locks the seller's store item/slot before debiting or saving so crashes and
+                // uncertain commits can be reconciled against receiptRef / sellerRef.
+                var pendingSale = new PendingPlayerStoreSale
+                {
+                    OperationId = purchase.OperationId,
+                    ReceiptReference = receiptRef,
+                    SellerGrantReference = sellerRef,
+                    BuyerAccountId = buyerAccount.GetId(),
+                    BuyerCharacterId = purchase.Buyer.SelectedCharacter?.GetId() ?? Guid.Empty,
+                    BuyerLogin = buyerAccount.LoginName ?? string.Empty,
+                    BuyerCharacterName = purchase.Buyer.SelectedCharacter?.Name ?? string.Empty,
+                    SellerAccountId = sellerAccount.GetId(),
+                    SellerCharacterId = purchase.Seller.SelectedCharacter?.GetId() ?? Guid.Empty,
+                    SellerLogin = sellerAccount.LoginName ?? string.Empty,
+                    SellerCharacterName = purchase.Seller.SelectedCharacter?.Name ?? string.Empty,
+                    ItemId = purchase.Item?.GetId() ?? Guid.Empty,
+                    ItemSerial = purchase.Item?.Serial,
+                    ItemSlot = purchase.ItemSlot ?? purchase.Item?.ItemSlot ?? 0,
+                    CoinType = coinType,
+                    Price = purchase.Price.Amount,
+                    CreatedAtUtc = DateTime.UtcNow,
+                    State = PendingPlayerStoreSaleState.Pending,
+                };
+                if (!PlayerStorePendingSaleStore.TryRecordPending(pendingSale, purchase.Buyer.Logger))
+                {
+                    purchase.Buyer.Logger.LogWarning("Refused player store coin payment {Reference}: item/slot already locked or store reservation state invalid.", sellerRef);
+                    return ShopPaymentResult.Failed;
+                }
+
+                if (!buyerAccount.TrySubtractCashShopCoins(coinType, purchase.Price.Amount))
+                {
+                    PlayerStorePendingSaleStore.Remove(purchase.OperationId);
+                    return ShopPaymentResult.LackOfCurrency;
+                }
+
+                var receipt = CashShopBalanceReceipt.Record(purchase.Buyer.PersistenceContext, buyerAccount, coinType, -purchase.Price.Amount, CashShopBalanceReason.PlayerStorePurchase, purchase.Seller.SelectedCharacter?.Name);
+                if (receipt is not null)
+                {
+                    receipt.Reference = receiptRef;
+                }
+
+                var sellerGrant = CashShopCoinExtensions.CreatePendingCoinGrant(
+                    purchase.Buyer.PersistenceContext,
+                    sellerAccount.GetId(),
+                    coinType,
+                    purchase.Price.Amount,
+                    CashShopBalanceReason.PlayerStoreSale,
+                    GrantedBy,
+                    "playerstore",
+                    purchase.Buyer.SelectedCharacter?.Name,
+                    sellerRef);
+                bool saved;
+                try
+                {
+                    saved = await purchase.Buyer.SaveProgressAsync().ConfigureAwait(false);
+                }
+                catch (PersistenceConflictException ex)
+                {
+                    purchase.Buyer.Logger.LogWarning(ex, "Persistence conflict saving the account of {buyer} after paying {price} {coinType} in the store of {seller}.", purchase.Buyer, purchase.Price.Amount, coinType, purchase.Seller);
+                    saved = false;
+                }
+
+                if (!saved)
+                {
+                    if (purchase.Buyer.SavesDisabled)
+                    {
+                        // H2 fail-safe: uncertain coordinated commit (SaveWithCoordinatedCoinsAsync disables saves and returns false).
+                        // Keep PendingPlayerStoreSale, receipt, and seller grant for DB-proof reconciliation.
+                        purchase.Buyer.Logger.LogError(
+                            "Couldn't confirm the save of {buyer} after paying {price} {coinType} in the store of {seller} (SavesDisabled); keeping pending sale {OpId}, receipt {ReceiptRef}, and seller grant {SellerRef} for reconciliation.",
+                            purchase.Buyer,
+                            purchase.Price.Amount,
+                            coinType,
+                            purchase.Seller,
+                            purchase.OperationId,
+                            receipt?.Reference,
+                            sellerRef);
+                        return ShopPaymentResult.Pending;
+                    }
+
+                    if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                            purchase.Buyer.PersistenceContext,
+                            buyerAccount,
+                            coinType,
+                            purchase.Price.Amount,
+                            CashShopBalanceReason.PlayerStorePurchase,
+                            GrantedBy,
+                            "playerstore-refund",
+                            purchase.Seller.SelectedCharacter?.Name,
+                            purchase.Buyer.Logger,
+                            $"playerstore-refund:{purchase.OperationId:N}"))
+                    {
+                        purchase.Buyer.Logger.LogError("Couldn't restore {price} {coinType} directly to {buyer} after a failed personal store save; queued as a pending grant.", purchase.Price.Amount, coinType, purchase.Buyer);
+                    }
+
+                    await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, receipt).ConfigureAwait(false);
+                    await CashShopBalanceReceipt.RemoveAsync(purchase.Buyer.PersistenceContext, sellerGrant).ConfigureAwait(false);
+                    PlayerStorePendingSaleStore.Remove(purchase.OperationId);
+                    return ShopPaymentResult.Failed;
+                }
+
+                // When called directly without an item transfer (unit tests), clear the reservation immediately.
+                // When called from BuyRequestAction, BuyRequestAction removes it only after SaveSaleAsync commits.
+                if (purchase.Item is null)
+                {
+                    PlayerStorePendingSaleStore.Remove(purchase.OperationId);
+                }
+
+                return ShopPaymentResult.Success;
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (ownsAttempt)
+            {
+                PlayerStorePendingSaleStore.EndActiveAttempt(purchase.OperationId);
+            }
+        }
 
         if (buyerResult != ShopPaymentResult.Success)
         {
