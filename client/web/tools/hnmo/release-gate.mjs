@@ -44,12 +44,13 @@ export const DEFAULT_SEASON_ONLY = Object.freeze({
   's9-events': Object.freeze({ seasons: Object.freeze(['s9']), hidden: false }),
 });
 
-/** Canonical 110 AdminNavCatalog routes (kept tested synced with AdminNavCatalog.cs). */
+/** Canonical 111 AdminNavCatalog routes (kept tested synced with AdminNavCatalog.cs). */
 export const ADMIN_NAV_ROUTES = Object.freeze([
   '',
   'logged-in',
   'economy-dashboard',
   'finish-setup',
+  'brand',
   'host-profile',
   'website-appearance',
   'email-settings',
@@ -527,6 +528,7 @@ export function startCandidateProcess(pkgRoot, entrypoint, port = 0) {
   const env = {
     ...process.env,
     HNMO_DEVELOPER_HUB: 'off',
+    HNMO_NO_BROWSER: '1',
     DOTNET_CLI_TELEMETRY_OPTOUT: '1',
   };
 

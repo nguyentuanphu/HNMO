@@ -11,9 +11,13 @@ START
            Stop HNMO). Your progress is saved.
            Visible console window (troubleshooting): run `Start HNMO.bat /window` (or
            `--window`), set `HNMO_WINDOW=1`, or set `"ConsoleWindow": true` in
-           `save/hnmo-settings.json`.
+           `save/hnmo-settings.json`. Note: closing a plain console window or logging off
+           on Windows only gives ~5 s before Windows forces it closed; use the tray icon's
+           "Stop HNMO" (or Windows service mode) so realms can finish saving players.
            (Tiếng Việt: Bấm đúp "Start HNMO.bat" để chạy ngầm có biểu tượng khay hệ thống;
-           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.)
+           muốn hiện cửa sổ console hãy chạy `Start HNMO.bat /window` hoặc đặt `"ConsoleWindow": true`.
+           Lưu ý: đóng cửa sổ console thường hoặc đăng xuất trên Windows chỉ cho ~5 giây trước
+           khi bị buộc tắt; hãy dùng "Stop HNMO" ở khay hệ thống hoặc chế độ dịch vụ Windows để lưu xong người chơi.)
   macOS:   extract HNMO-macos.zip and double-click "Start HNMO.app". Your save
            is under Library/Application Support/HNMO in your home folder.
            The portable HNMO.zip still supports Start HNMO.command and
@@ -32,9 +36,14 @@ START
            into a folder in your home directory (for example ~/HNMO) and run
            ./start-hnmo.sh. Requires `libicu` (on RHEL/Oracle Linux/Fedora:
            `sudo dnf install libicu`; on minimal Ubuntu/Debian using tar.gz
-           instead of `.deb`, install the distro `libicu` package). Open the game
-           and web ports in firewalld if needed:
-             sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44405/tcp --add-port=55901/tcp
+           instead of `.deb`, install the distro `libicu` package). Open the public
+           web and desktop game ports in firewalld if needed (web: 8080, or 443
+           with 80->443 behind a reverse proxy/tunnel; desktop S6.3: 44406,
+           45901-45906, 45980; add +100 for S9: 44506, 46001-46006, 46080;
+           +200 for Arena: 44606, 46101-46106, 46180; +300 for Classic 0.97d:
+           44706, 46201-46206, 46280 for each enabled realm; never open
+           loopback-only admin, bridge, or database ports):
+             sudo firewall-cmd --permanent --add-port=8080/tcp --add-port=44406/tcp --add-port=45901-45906/tcp --add-port=45980/tcp
              sudo firewall-cmd --reload
            SELinux: keep SELinux enabled; running from your home folder works
            without changes. If you place files under /opt for systemd, label them
@@ -44,7 +53,12 @@ START
            vào thư mục trong home như ~/HNMO rồi chạy ./start-hnmo.sh. Cần có
            `libicu` (RHEL/Oracle Linux/Fedora: `sudo dnf install libicu`; trên
            Ubuntu/Debian tối giản dùng tar.gz thay vì `.deb` cần cài gói `libicu`).
-           Mở cổng firewalld bằng hai lệnh firewall-cmd ở trên; giữ nguyên SELinux —
+           Mở các cổng TCP công khai trong firewalld bằng hai lệnh ở trên (web:
+           8080, hoặc 443 kèm 80->443 sau reverse proxy/tunnel; desktop S6.3:
+           44406, 45901-45906, 45980; cộng thêm +100 cho S9: 44506, 46001-46006,
+           46080; +200 cho Arena: 44606, 46101-46106, 46180; +300 cho Classic
+           0.97d: 44706, 46201-46206, 46280 cho mỗi cụm đang bật; tuyệt đối không
+           mở các cổng nội bộ chỉ chạy loopback). Giữ nguyên SELinux —
            chạy từ thư mục home không cần chỉnh sửa, còn nếu đặt ở /opt cho
            systemd thì gán nhãn bằng semanage fcontext và restorecon, lưu ý ngữ
            cảnh systemd /opt chưa được kiểm thử trên CI.)
@@ -142,10 +156,31 @@ PLAY WITH FRIENDS
 
   Friends elsewhere, without opening ports - Tailscale (free):
     1. The host and every friend install Tailscale (tailscale.com) and sign in.
-    2. The host shares this computer with each friend: Tailscale admin console,
-       Machines, the host's machine, "Share", and sends them the invite.
+    2. The host shares ONLY this game computer with each friend: Tailscale admin
+       console -> Machines -> this game computer -> "Share", and sends them the
+       invite link. Never use "Invite users" to add friends to your whole tailnet
+       (where your other management devices live).
     3. Friends open http://HOST-TAILSCALE-IP:8080/ (the host's 100.x.y.z address,
        shown in the Tailscale app).
+
+  VPS / public server (host has a public IP or domain):
+    Friends connect directly to your public website address and need NO Tailscale
+    at all. Set GameAddress in the admin panel (Host settings) if behind cloud
+    NAT, and open/forward only the public TCP ports below (never open
+    loopback-only admin, bridge, or database ports):
+      - Web: 8080, or 443 (with 80 -> 443) behind a reverse proxy or tunnel
+      - Desktop S6.3 (base): 44406, 45901-45906, 45980
+      - Desktop S9 (+100, if enabled): 44506, 46001-46006, 46080
+      - Desktop Arena (+200, if enabled): 44606, 46101-46106, 46180
+      - Desktop Classic 0.97d (+300, if enabled): 44706, 46201-46206, 46280
+      - Optional: Only if you use an external Classic Windows client (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).
+    (Tiếng Việt — Máy chủ VPS / IP công khai: Bạn bè truy cập thẳng địa chỉ
+    web công khai và không cần Tailscale. Chỉ mở các cổng TCP công khai gồm
+    Web: 8080 hoặc 443 kèm 80->443 sau reverse proxy/tunnel; Desktop S6.3:
+    44406, 45901-45906, 45980; S9 +100: 44506, 46001-46006, 46080; Arena +200:
+    44606, 46101-46106, 46180; Classic 0.97d +300: 44706, 46201-46206, 46280
+    cho mỗi cụm đang bật; không bao giờ mở các cổng nội bộ chỉ chạy loopback.
+    Chỉ mở nếu dùng client Classic Windows bên ngoài (1.04.03 / 0.97d): TCP 44405 (+100 S9 44505 / +200 Arena 44605 / +300 Classic 44705).)
 
 LICENSES
   HNMO: licenses/LICENSE.txt. Parts made by others: licenses/THIRD-PARTY-NOTICES.txt.

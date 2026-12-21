@@ -284,6 +284,28 @@ public sealed class AdminHostBrandingTests
         Assert.That(counting.PlugInReadCount, Is.EqualTo(readsAfterInvalidate), "Subsequent reads should hit refreshed cache.");
     }
 
+    /// <summary>Verifies <c>#hnmo-dev-credit</c> uses theme tokens rather than hardcoded dark colors so light mode stays high contrast.</summary>
+    [Test]
+    public void DeveloperCreditFooterAndLoginCssAdaptToThemeTokensWithoutHardcodedDarkSurface()
+    {
+        var repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(NUnit.Framework.TestContext.CurrentContext.TestDirectory, "..", "..", "..", "..", ".."));
+        foreach (var rel in new[]
+        {
+            "server/src/Web/AdminPanel/Components/Layout/MainLayout.razor",
+            "server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor",
+            "server/src/Web/AdminPanel/Components/Layout/MainLayout.razor.css",
+            "server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor.css",
+        })
+        {
+            var text = System.IO.File.ReadAllText(System.IO.Path.Combine(repoRoot, rel.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+            Assert.That(text, Does.Contain("hnmo-dev-credit"), rel);
+            Assert.That(text, Does.Contain("--hn-text"), rel);
+            Assert.That(text, Does.Contain("--hn-surface-2"), rel);
+            Assert.That(text, Does.Not.Contain("#141924"), rel);
+            Assert.That(text, Does.Not.Contain("#eef1f7"), rel);
+        }
+    }
+
     private static void AssertSanitizedBoundedHostSegment(string value)
     {
         Assert.That(value.Any(char.IsControl), Is.False, $"Control char leaked: {value}");

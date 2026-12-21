@@ -384,6 +384,51 @@ public sealed class HostSettings
     public string AdminGoogleAllowedOrigin { get; set; } = string.Empty;
 
     /// <summary>
+    /// Gets or sets the unified host brand shared across Season 6.3, Season 9, Arena, Classic 0.97d, AdminPanel, Website, Web Game, Launcher, and Host Window.
+    /// </summary>
+    public HostBrandSettings Brand { get; set; } = new();
+
+    /// <summary>
+    /// Automatically migrates legacy Season 6.3 brand settings once when the shared brand is still unset.
+    /// </summary>
+    /// <param name="s6Name">The legacy Season 6.3 server name.</param>
+    /// <param name="shortDescription">Optional legacy description.</param>
+    /// <param name="accentColor">Optional legacy accent hex color.</param>
+    /// <param name="backgroundColor">Optional legacy background hex color.</param>
+    /// <param name="panelColor">Optional legacy panel hex color.</param>
+    /// <param name="textColor">Optional legacy text hex color.</param>
+    /// <param name="websiteLink">Optional legacy HTTPS website URL.</param>
+    /// <param name="discordLink">Optional legacy HTTPS Discord invite.</param>
+    /// <param name="zaloLink">Optional legacy HTTPS Zalo link.</param>
+    /// <param name="facebookLink">Optional legacy HTTPS Facebook link.</param>
+    /// <returns><c>true</c> if migration updated the shared brand; otherwise <c>false</c>.</returns>
+    public bool ApplySeasonSixBrandMigration(
+        string? s6Name,
+        string? shortDescription = null,
+        string? accentColor = null,
+        string? backgroundColor = null,
+        string? panelColor = null,
+        string? textColor = null,
+        string? websiteLink = null,
+        string? discordLink = null,
+        string? zaloLink = null,
+        string? facebookLink = null)
+    {
+        this.Brand ??= new HostBrandSettings();
+        return this.Brand.ApplySeasonSixMigration(
+            s6Name,
+            shortDescription,
+            accentColor,
+            backgroundColor,
+            panelColor,
+            textColor,
+            websiteLink,
+            discordLink,
+            zaloLink,
+            facebookLink);
+    }
+
+    /// <summary>
     /// IANA ids of common host timezones and their Windows ids, for a program without ICU on Windows
     /// (InvariantGlobalization, as the launcher), where <see cref="TimeZoneInfo.TryConvertIanaIdToWindowsId(string, out string?)"/>
     /// finds nothing.
@@ -633,4 +678,303 @@ public sealed class GiftDelegateRule
 
     /// <summary>Gets or sets the UTC timestamp when the delegation was granted.</summary>
     public DateTimeOffset GrantedAtUtc { get; set; }
+}
+
+/// <summary>
+/// Unified host branding shared across every surface (AdminPanel, Website, Web Game, Desktop Launcher, Host Window)
+/// and every realm (Season 6.3, Season 9, Arena, Classic 0.97d), stored once in <c>hnmo-settings.json</c>.
+/// </summary>
+public sealed class HostBrandSettings
+{
+    /// <summary>Fallback host name shown before a host configures its own name.</summary>
+    public const string DefaultName = "HenryN Mu Online";
+
+    /// <summary>Maximum allowed host brand name length.</summary>
+    public const int MaxNameLength = 60;
+
+    /// <summary>Maximum allowed short description length.</summary>
+    public const int MaxDescriptionLength = 200;
+
+    /// <summary>Maximum allowed social/website link length.</summary>
+    public const int MaxLinkLength = 200;
+
+    /// <summary>Permanent unhideable software credit (English).</summary>
+    public const string DefaultCreditEn = "Powered by HNMO, developed by HenryN";
+
+    /// <summary>Permanent unhideable software credit (Vietnamese).</summary>
+    public const string DefaultCreditVi = "Vận hành bởi HNMO, phát triển bởi HenryN";
+
+    /// <summary>Permanent unhideable software developer disclaimer (English).</summary>
+    public const string DisclaimerEn = "HNMO Developments only develops the software; this server is run by its host.";
+
+    /// <summary>Permanent unhideable software developer disclaimer (Vietnamese).</summary>
+    public const string DisclaimerVi = "HNMO Developments chỉ phát triển phần mềm; máy chủ này do chủ máy chủ vận hành.";
+
+    /// <summary>Gets or sets the public server name shared across all surfaces and realms.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a short plain-text description of the server.</summary>
+    public string ShortDescription { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the sanitized uploaded logo file name stored under the brand directory (e.g. <c>host-logo.png</c>).</summary>
+    public string LogoFileName { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a cache-busting revision token for the uploaded logo.</summary>
+    public string LogoVersion { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional brand accent hex color (<c>#RRGGBB</c>).</summary>
+    public string AccentColor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional brand background hex color (<c>#RRGGBB</c>).</summary>
+    public string BackgroundColor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional brand panel hex color (<c>#RRGGBB</c>).</summary>
+    public string PanelColor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the optional brand text hex color (<c>#RRGGBB</c>).</summary>
+    public string TextColor { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the host's HTTPS website URL.</summary>
+    public string WebsiteLink { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the host's HTTPS Discord invite URL.</summary>
+    public string DiscordLink { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the host's HTTPS Zalo group URL.</summary>
+    public string ZaloLink { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets the host's HTTPS Facebook page URL.</summary>
+    public string FacebookLink { get; set; } = string.Empty;
+
+    /// <summary>Gets or sets a value indicating whether one-time migration from Season 6.3 has already run.</summary>
+    public bool MigratedFromSeasonSix { get; set; }
+
+    /// <summary>Gets the effective public host name (sanitized against HTML/control/bidi/zero-width chars), falling back to <see cref="DefaultName"/> when unset.</summary>
+    [JsonIgnore]
+    public string EffectiveName
+    {
+        get
+        {
+            var sanitized = SanitizeName(this.Name);
+            return sanitized.Length == 0 ? DefaultName : sanitized;
+        }
+    }
+
+    /// <summary>Gets the effective sanitized plain-text short description (control/bidi/zero-width and angle brackets stripped).</summary>
+    [JsonIgnore]
+    public string EffectiveShortDescription => SanitizeDescription(this.ShortDescription);
+
+    /// <summary>Gets the monogram initial for badges when no logo image is configured.</summary>
+    [JsonIgnore]
+    public string Monogram
+    {
+        get
+        {
+            foreach (var ch in this.EffectiveName)
+            {
+                if (char.IsLetterOrDigit(ch))
+                {
+                    return char.ToUpperInvariant(ch).ToString();
+                }
+            }
+
+            return "H";
+        }
+    }
+
+    /// <summary>Gets the effective public website logo URL for bridge/web consumers, or empty when no uploaded logo is stored.</summary>
+    [JsonIgnore]
+    public string EffectiveWebsiteLogoUrl =>
+        !string.IsNullOrWhiteSpace(this.LogoFileName)
+            ? (string.IsNullOrWhiteSpace(this.LogoVersion) ? "/website/brand-logo" : $"/website/brand-logo?v={Uri.EscapeDataString(this.LogoVersion.Trim())}")
+            : string.Empty;
+
+    /// <summary>Gets the effective AdminPanel logo URL, or empty when no uploaded logo is stored.</summary>
+    [JsonIgnore]
+    public string EffectiveAdminLogoUrl =>
+        !string.IsNullOrWhiteSpace(this.LogoFileName)
+            ? (string.IsNullOrWhiteSpace(this.LogoVersion) ? "/api/website/brand-logo" : $"/api/website/brand-logo?v={Uri.EscapeDataString(this.LogoVersion.Trim())}")
+            : string.Empty;
+
+    /// <summary>
+    /// Returns whether <paramref name="ch"/> is a Unicode bidi control, zero-width char, or BOM
+    /// (<c>U+200B–200F</c>, <c>U+202A–202E</c>, <c>U+2066–2069</c>, <c>U+FEFF</c>) not caught by <see cref="char.IsControl(char)"/>.
+    /// </summary>
+    /// <param name="ch">The character to test.</param>
+    /// <returns><c>true</c> if disallowed.</returns>
+    public static bool IsDisallowedHiddenUnicode(char ch) =>
+        ch is (>= '\u200B' and <= '\u200F')
+            or (>= '\u202A' and <= '\u202E')
+            or (>= '\u2066' and <= '\u2069')
+            or '\uFEFF';
+
+    /// <summary>Sanitizes a candidate host name by stripping control/bidi/zero-width chars, angle brackets, and backslashes.</summary>
+    /// <param name="value">Raw candidate name.</param>
+    /// <returns>Sanitized name bounded to <see cref="MaxNameLength"/>, or empty if no letters/digits remain.</returns>
+    public static string SanitizeName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string(value
+            .Where(c => !char.IsControl(c) && !IsDisallowedHiddenUnicode(c) && c != '<' && c != '>' && c != '\\')
+            .ToArray()).Trim();
+        if (cleaned.Length > MaxNameLength)
+        {
+            cleaned = cleaned[..MaxNameLength].Trim();
+        }
+
+        return cleaned.Any(char.IsLetterOrDigit) ? cleaned : string.Empty;
+    }
+
+    /// <summary>Sanitizes a short description by stripping control/bidi/zero-width chars and HTML angle brackets.</summary>
+    /// <param name="value">Raw description.</param>
+    /// <returns>Sanitized description bounded to <see cref="MaxDescriptionLength"/>.</returns>
+    public static string SanitizeDescription(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var cleaned = new string(value
+            .Where(c => !char.IsControl(c) && !IsDisallowedHiddenUnicode(c) && c != '<' && c != '>')
+            .ToArray()).Trim();
+        return cleaned.Length > MaxDescriptionLength ? cleaned[..MaxDescriptionLength].Trim() : cleaned;
+    }
+
+    /// <summary>Returns a trimmed 6-digit hex color (<c>#RRGGBB</c>) or empty string.</summary>
+    /// <param name="value">Raw color string.</param>
+    /// <returns>Valid <c>#RRGGBB</c> color or empty string.</returns>
+    public static string SanitizeHexColor(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        return trimmed.Length == 7 && trimmed[0] == '#' && trimmed.Skip(1).All(Uri.IsHexDigit) ? trimmed : string.Empty;
+    }
+
+    /// <summary>Returns a safe normalized HTTPS link or empty string when invalid or non-HTTPS.</summary>
+    /// <param name="value">Raw link.</param>
+    /// <returns>Valid HTTPS link or empty string.</returns>
+    public static string SanitizeHttpsLink(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length == 0
+            || trimmed.Length > MaxLinkLength
+            || trimmed.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || IsDisallowedHiddenUnicode(c) || c == '\\' || c == '<' || c == '>' || c == '"' || c == '\'')
+            || !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            || uri.Scheme != Uri.UriSchemeHttps
+            || !string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return string.Empty;
+        }
+
+        return uri.AbsoluteUri;
+    }
+
+    /// <summary>Gets the standardized credit line in the given language.</summary>
+    /// <param name="vi">Whether Vietnamese is active.</param>
+    /// <returns>The standardized credit text.</returns>
+    public static string CreditText(bool vi) => vi ? DefaultCreditVi : DefaultCreditEn;
+
+    /// <summary>Gets the standardized software developer disclaimer in the given language.</summary>
+    /// <param name="vi">Whether Vietnamese is active.</param>
+    /// <returns>The developer disclaimer text.</returns>
+    public static string DisclaimerText(bool vi) => vi ? DisclaimerVi : DisclaimerEn;
+
+    /// <summary>Creates a deep copy of this brand configuration.</summary>
+    /// <returns>A cloned instance.</returns>
+    public HostBrandSettings Clone() => new()
+    {
+        Name = this.Name,
+        ShortDescription = this.ShortDescription,
+        LogoFileName = this.LogoFileName,
+        LogoVersion = this.LogoVersion,
+        AccentColor = this.AccentColor,
+        BackgroundColor = this.BackgroundColor,
+        PanelColor = this.PanelColor,
+        TextColor = this.TextColor,
+        WebsiteLink = this.WebsiteLink,
+        DiscordLink = this.DiscordLink,
+        ZaloLink = this.ZaloLink,
+        FacebookLink = this.FacebookLink,
+        MigratedFromSeasonSix = this.MigratedFromSeasonSix,
+    };
+
+    /// <summary>
+    /// Applies and sanitizes legacy Season 6.3 brand fields once when shared brand has not been configured or migrated yet.
+    /// </summary>
+    /// <returns><c>true</c> if migration applied changes; <c>false</c> when already migrated or explicitly set.</returns>
+    internal bool ApplySeasonSixMigration(
+        string? s6Name,
+        string? shortDescription,
+        string? accentColor,
+        string? backgroundColor,
+        string? panelColor,
+        string? textColor,
+        string? websiteLink,
+        string? discordLink,
+        string? zaloLink,
+        string? facebookLink)
+    {
+        if (this.MigratedFromSeasonSix || !string.IsNullOrWhiteSpace(this.Name))
+        {
+            return false;
+        }
+
+        this.MigratedFromSeasonSix = true;
+        var cleanName = SanitizeName(s6Name);
+        if (cleanName.Length > 0)
+        {
+            this.Name = cleanName;
+        }
+
+        if (string.IsNullOrWhiteSpace(this.ShortDescription))
+        {
+            this.ShortDescription = SanitizeDescription(shortDescription);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.AccentColor))
+        {
+            this.AccentColor = SanitizeHexColor(accentColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.BackgroundColor))
+        {
+            this.BackgroundColor = SanitizeHexColor(backgroundColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.PanelColor))
+        {
+            this.PanelColor = SanitizeHexColor(panelColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.TextColor))
+        {
+            this.TextColor = SanitizeHexColor(textColor);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.WebsiteLink))
+        {
+            this.WebsiteLink = SanitizeHttpsLink(websiteLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.DiscordLink))
+        {
+            this.DiscordLink = SanitizeHttpsLink(discordLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.ZaloLink))
+        {
+            this.ZaloLink = SanitizeHttpsLink(zaloLink);
+        }
+
+        if (string.IsNullOrWhiteSpace(this.FacebookLink))
+        {
+            this.FacebookLink = SanitizeHttpsLink(facebookLink);
+        }
+
+        return true;
+    }
 }

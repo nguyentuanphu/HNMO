@@ -568,22 +568,38 @@ public sealed class FinishSetupWizardTests : IDisposable
         Assert.That(settingsService.Load().ArenaEnabled, Is.True);
         Assert.That(settingsService.Load().ClassicEnabled, Is.True);
 
-        // Grandfathered multi-season host stays allowed and re-saveable even while unlinked.
+        // Grandfathered multi-season host (backed by pre-1.0.8 DB probe in OS-protected store) stays allowed and re-saveable while unlinked.
         currentLink = new HostHubLinkStatus(false, null, null, [], null, "unlinked");
         var grandfatheredPath = Path.Combine(this._tempDir.FullName, HostSettingsStore.FileName);
-        File.WriteAllText(grandfatheredPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
-        var grandfatheredSettings = HostSettingsStore.TryLoad(grandfatheredPath)!;
-        Assert.That(grandfatheredSettings.VerifiedGrandfatheredSeasons, Is.EquivalentTo(new[] { "s6", "s9" }));
-        settingsService.ReplaceCurrent(grandfatheredSettings);
-        var grandfatheredSnap = await wizard.LoadAsync(isHostComputer: true).ConfigureAwait(false);
-        var grandfatheredErrors = await wizard.SaveStep3SeasonsAsync(grandfatheredSnap.Seasons, grandfatheredSnap.HubLink, true, false).ConfigureAwait(false);
-        Assert.That(grandfatheredErrors, Is.Empty);
+        var sealDir = Path.Combine(this._tempDir.FullName, "seal");
+        var prevSealDir = GrandfatherSealStore.StoreDirectoryOverrideForTests;
+        var prevMachine = GrandfatherSealStore.MachineEntropyOverrideForTests;
+        var prevProbe = GrandfatherSealStore.Pre108RealmsProbeOverrideForTests;
+        try
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = sealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = "TEST-WIZARD-MACHINE";
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = _ => ["s6", "s9"];
+            File.WriteAllText(grandfatheredPath, """{"seasonNineEnabled":true,"arenaEnabled":false}""");
+            var grandfatheredSettings = HostSettingsStore.TryLoad(grandfatheredPath)!;
+            Assert.That(grandfatheredSettings.VerifiedGrandfatheredSeasons, Is.EquivalentTo(new[] { "s6", "s9" }));
+            settingsService.ReplaceCurrent(grandfatheredSettings);
+            var grandfatheredSnap = await wizard.LoadAsync(isHostComputer: true).ConfigureAwait(false);
+            var grandfatheredErrors = await wizard.SaveStep3SeasonsAsync(grandfatheredSnap.Seasons, grandfatheredSnap.HubLink, true, false).ConfigureAwait(false);
+            Assert.That(grandfatheredErrors, Is.Empty);
+        }
+        finally
+        {
+            GrandfatherSealStore.StoreDirectoryOverrideForTests = prevSealDir;
+            GrandfatherSealStore.MachineEntropyOverrideForTests = prevMachine;
+            GrandfatherSealStore.Pre108RealmsProbeOverrideForTests = prevProbe;
+        }
 
         // Verify DI registrations on Startup register all 3 adapters + ISetupWizardService.
         var startupServices = new ServiceCollection();
         new Startup(new ConfigurationBuilder().Build()).ConfigureServices(startupServices);
         Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardService) && d.ImplementationType == typeof(SetupWizardService)), Is.True);
-        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardBrandAdapter) && d.ImplementationType == typeof(SetupWizardBrandAdapter)), Is.True);
+        Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardBrandAdapter) && d.ImplementationType == typeof(BrandSetupWizardAdapter)), Is.True);
         Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardHubLinkAdapter) && d.ImplementationType == typeof(SetupWizardHubLinkAdapter)), Is.True);
         Assert.That(startupServices.Any(d => d.ServiceType == typeof(ISetupWizardSeasonsAdapter) && d.ImplementationType == typeof(SetupWizardSeasonsAdapter)), Is.True);
     }

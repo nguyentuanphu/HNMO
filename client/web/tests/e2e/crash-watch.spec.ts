@@ -29,7 +29,6 @@ test('guide documents Crash watch and /control renders unread crash notice banne
           autoRestartOnCrash: true,
           maxRestartsPerHour: 5,
           delaySeconds: 3,
-          hasDiscordWebhook: false,
           unacknowledgedCount: ackCalled ? 0 : 1,
           incidents: [
             {
@@ -60,6 +59,7 @@ test('guide documents Crash watch and /control renders unread crash notice banne
   });
 
   await page.goto('/control');
+  await expect(page.locator('#cfgCrashDiscord')).toHaveCount(0);
   const banner = page.locator('#crashBanner');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('139');

@@ -132,6 +132,16 @@ public class ControlEndpointsTests
             Assert.That(saved, Is.Not.Null);
             Assert.That(saved!.GameAddress, Is.EqualTo("public"));
             Assert.That(saved.GameAddressRefreshSeconds, Is.EqualTo(120));
+
+            using var outsideReq = new HttpRequestMessage(HttpMethod.Post, "/api/control/host-window/test-outside");
+            outsideReq.Headers.TryAddWithoutValidation("X-HNMO-Host-Token", Secret);
+            using var outsideResp = await api.SendAsync(outsideReq);
+            Assert.That(outsideResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            var outsideJson = await outsideResp.Content.ReadFromJsonAsync<JsonElement>();
+            var outsideEn = outsideJson.GetProperty("en").GetString()!;
+            var outsideVi = outsideJson.GetProperty("vi").GetString()!;
+            Assert.That(outsideEn, Does.Contain("Share").And.Contain("whole tailnet").And.Contain("VPS").And.Contain("no Tailscale"));
+            Assert.That(outsideVi, Does.Contain("Share").And.Contain("tailnet").And.Contain("VPS").And.Contain("không cần Tailscale"));
         }
         finally
         {

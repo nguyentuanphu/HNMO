@@ -60,6 +60,7 @@ struct RealmObservation
     uint16_t port = 0;
     RealmFailureKind reason = RealmFailureKind::None;
     int httpStatus = 0;
+    uint16_t chatPort = 0;
 };
 
 struct SeasonsDiscoveryResult
@@ -179,6 +180,9 @@ std::optional<std::string> FindWorldSeasonForServerId(const WebsiteDataSnapshot&
 /// Canonical season key ("s6", "s9", "arena", "classic") for `realm`.
 std::string_view SeasonKeyForRealm(RealmKey realm);
 
+/// Default ChatServer TCP port for `realmKey` (`45980` for `s6`, `46080` for `s9`, `46180` for `arena`, `46280` for `classic`).
+uint16_t DefaultChatPortForRealm(std::string_view realmKey);
+
 /// Website metadata endpoint path ("/website/data", "/website/data/s9", "/website/data/arena", "/website/data/classic") for `realm`.
 std::string_view WebsiteDataPathForRealm(RealmKey realm);
 
@@ -214,6 +218,8 @@ public:
 
     RealmKey ActiveRealm() const;
     uint16_t ActiveConnectPort() const;
+    /// Active realm's discovered ChatServer port, or `DefaultChatPortForRealm` when absent (`0`).
+    uint16_t ActiveChatPort() const;
     uint64_t Generation() const;
     bool IsCurrentGeneration(uint64_t generation) const;
 

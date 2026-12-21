@@ -16,6 +16,7 @@ import {
   loadAdminNavCatalog,
   parseArgs,
   runReleaseGate,
+  startCandidateProcess,
   visibleRoutesForSeason,
 } from '../tools/hnmo/release-gate.mjs';
 
@@ -226,7 +227,7 @@ test('AdminNavCatalog routes stay in sync with C# catalog', () => {
     `ADMIN_NAV_ROUTES in release-gate.mjs is out of sync with AdminNavCatalog.cs: missing=${JSON.stringify(missingInScript)} extra=${JSON.stringify(extraInScript)}`,
   );
   assert.deepEqual(ADMIN_NAV_ROUTES, catalog.routes);
-  assert.equal(catalog.routes.length, 110);
+  assert.equal(catalog.routes.length, 111);
 
   const s6Routes = visibleRoutesForSeason(catalog.routes, 's6', { seasonOnly: catalog.seasonOnly });
   assert.ok(!s6Routes.includes('arena'), 'arena-only route hidden on s6');
@@ -377,5 +378,30 @@ test('checkCandidateLayout flags missing required folder entries', async () => {
     assert.ok(bad.missing.includes('Data/'));
   } finally {
     await fsp.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('startCandidateProcess sets HNMO_NO_BROWSER=1 and passes --no-browser', async () => {
+  const pkgRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'hnmo-rg-env-'));
+  try {
+    const scriptPath = path.join(pkgRoot, 'probe.mjs');
+    await fsp.writeFile(
+      scriptPath,
+      'console.log(JSON.stringify({ noBrowser: process.env.HNMO_NO_BROWSER, hasFlag: process.argv.includes("--no-browser") }));\n',
+    );
+    const { child, getOutputTail } = startCandidateProcess(
+      pkgRoot,
+      { command: process.execPath, args: [scriptPath] },
+      18080,
+    );
+    const code = await new Promise((resolve, reject) => {
+      child.on('error', reject);
+      child.on('close', resolve);
+    });
+    assert.equal(code, 0);
+    const lines = getOutputTail().stdout;
+    assert.deepEqual(JSON.parse(lines[lines.length - 1]), { noBrowser: '1', hasFlag: true });
+  } finally {
+    await fsp.rm(pkgRoot, { recursive: true, force: true });
   }
 });

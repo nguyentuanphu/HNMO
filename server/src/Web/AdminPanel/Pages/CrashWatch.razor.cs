@@ -21,8 +21,6 @@ public partial class CrashWatch : ComponentBase
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
     private string _latestSummary = string.Empty;
-    private string _newWebhookUrl = string.Empty;
-    private bool _hasExistingWebhook;
     private bool _isVi;
 
     [Inject]
@@ -65,7 +63,6 @@ public partial class CrashWatch : ComponentBase
     private void Refresh()
     {
         var loaded = MaintenanceSettings.Load(this.SaveDir);
-        this._hasExistingWebhook = !string.IsNullOrWhiteSpace(loaded.CrashDiscordWebhookUrl);
         this._settings = new MaintenanceSettings
         {
             MaxLogDays = loaded.MaxLogDays,
@@ -82,7 +79,6 @@ public partial class CrashWatch : ComponentBase
             AutoRestartOnCrash = loaded.AutoRestartOnCrash,
             MaxCrashRestartsPerHour = loaded.MaxCrashRestartsPerHour,
             CrashRestartDelaySeconds = loaded.CrashRestartDelaySeconds,
-            CrashDiscordWebhookUrl = loaded.CrashDiscordWebhookUrl,
         };
         this._incidents = CrashWatchStore.ListIncidents(this.SaveDir);
         this._unacknowledgedCount = this._incidents.Count(i => !i.Acknowledged);
@@ -116,13 +112,7 @@ public partial class CrashWatch : ComponentBase
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(this._newWebhookUrl))
-        {
-            this._settings.CrashDiscordWebhookUrl = this._newWebhookUrl.Trim();
-        }
-
         MaintenanceSettings.Save(this.SaveDir, this._settings);
-        this._newWebhookUrl = string.Empty;
         this.Refresh();
         this.ToastService.ShowSuccess(this.L("Crash watch policy saved.", "Đã lưu chính sách Giám sát sự cố."));
     }

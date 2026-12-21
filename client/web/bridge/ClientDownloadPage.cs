@@ -828,6 +828,20 @@ internal static class ClientDownloadPage
     .back { margin-top: 18px; display: inline-block; color: var(--muted, #9aa3b2); text-decoration: none; font-size: 13px; }
     .back:hover { color: var(--text, #eef1f7); }
     footer { margin-top: 14px; color: var(--muted, #9aa3b2); font-size: 12px; text-align: center; }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      margin-top: 18px !important;
+      padding: 6px 10px !important;
+      font: 500 12px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif !important;
+      text-align: center !important;
+      color: #eef1f7 !important;
+      background: rgba(12, 16, 24, 0.88) !important;
+      border: 1px solid rgba(212, 166, 74, 0.35) !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body data-website-page="download">
@@ -867,7 +881,9 @@ internal static class ClientDownloadPage
     </div>
     <a id="backHomeLink" class="back" href="{{safeBackHref}}" data-i18n="backHome">← Back to home</a>
   </main>
-  <footer></footer>
+  <footer>
+    <small id="hnmo-dev-credit" class="hnmo-dev-credit website-powered-by" data-i18n="devCredit" style="display:block;visibility:visible;opacity:1;margin-top:18px;padding:6px 10px;font:500 12px/1.5 system-ui,-apple-system,&quot;Segoe UI&quot;,sans-serif;text-align:center;color:#eef1f7;background:rgba(12,16,24,0.88);border:1px solid rgba(212,166,74,0.35);border-radius:6px;">Powered by HNMO, developed by HenryN</small>
+  </footer>
   <script type="module" src="/js/websiteThemeEntry.js"></script>
   <script>{{BuildDownloadClientScript(clientEnabled)}}</script>
 </body>
@@ -1014,6 +1030,7 @@ internal static class ClientDownloadPage
       step2: 'Download hnmo-server.json and place it next to HNMO Launcher.exe.',
       step3: 'Open HNMO Launcher.exe and press Play.',
       backHome: '← Back to home',
+      devCredit: 'Powered by HNMO, developed by HenryN',
       seasonNote: 'ConnectServer profile targets {season} ({host}:{port}). Pick the matching world in the launcher.'
     },
     vi: {
@@ -1028,6 +1045,7 @@ internal static class ClientDownloadPage
       step2: 'Tải tệp hnmo-server.json và đặt cạnh tệp HNMO Launcher.exe.',
       step3: 'Mở HNMO Launcher.exe và bấm Play.',
       backHome: '← Quay lại trang chủ',
+      devCredit: 'Vận hành bởi HNMO, phát triển bởi HenryN',
       seasonNote: 'Hồ sơ ConnectServer chọn sẵn {season} ({host}:{port}). Hãy chọn đúng cụm máy chủ tương ứng trong launcher.'
     }
   };

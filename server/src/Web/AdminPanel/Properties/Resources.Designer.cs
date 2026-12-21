@@ -13742,7 +13742,7 @@ namespace HNMO.Web.AdminPanel.Properties {
             }
         }
 
-        /// <summary>Looks up a localized string similar to Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the server plan..</summary>
+        /// <summary>Looks up a localized string similar to Host settings can only be changed on the host computer: open the admin panel there (http://127.0.0.1:8095). They change ports, folders, the database password and the server plan..</summary>
         public static string HostSettingsHostOnly {
             get {
                 return ResourceManager.GetString("HostSettingsHostOnly", resourceCulture);
@@ -16237,6 +16237,13 @@ namespace HNMO.Web.AdminPanel.Properties {
         }
 
         /// <summary>Looks up a localized string.</summary>
+        public static string AccountCoinHistoryEscrow {
+            get {
+                return ResourceManager.GetString("AccountCoinHistoryEscrow", resourceCulture);
+            }
+        }
+
+        /// <summary>Looks up a localized string.</summary>
         public static string ArenaButton {
             get {
                 return ResourceManager.GetString("ArenaButton", resourceCulture);
@@ -16682,10 +16689,7 @@ namespace HNMO.Web.AdminPanel.Properties {
         public static string AdminUsersManageInTeam => ResourceManager.GetString("AdminUsersManageInTeam", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
-        public static string PoweredByHnmo => ResourceManager.GetString("PoweredByHnmo", resourceCulture)!;
-
-        /// <summary>Looks up a localized string.</summary>
-        public static string PoweredByHnmoMadeBy => ResourceManager.GetString("PoweredByHnmoMadeBy", resourceCulture)!;
+        public static string PoweredByHnmoDevelopedBy => ResourceManager.GetString("PoweredByHnmoDevelopedBy", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string ConfigurationSearchItemGroup => ResourceManager.GetString("ConfigurationSearchItemGroup", resourceCulture)!;
@@ -16869,6 +16873,27 @@ namespace HNMO.Web.AdminPanel.Properties {
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleSignInErrorConflict => ResourceManager.GetString("GoogleSignInErrorConflict", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorCookieMissing => ResourceManager.GetString("GoogleSignInErrorCookieMissing", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorSessionExpired => ResourceManager.GetString("GoogleSignInErrorSessionExpired", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorStateMismatch => ResourceManager.GetString("GoogleSignInErrorStateMismatch", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorOriginMismatch => ResourceManager.GetString("GoogleSignInErrorOriginMismatch", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorMissingCode => ResourceManager.GetString("GoogleSignInErrorMissingCode", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInErrorExchangeFailed => ResourceManager.GetString("GoogleSignInErrorExchangeFailed", resourceCulture)!;
+
+        /// <summary>Looks up a localized string.</summary>
+        public static string GoogleSignInTryAgain => ResourceManager.GetString("GoogleSignInTryAgain", resourceCulture)!;
 
         /// <summary>Looks up a localized string.</summary>
         public static string GoogleInviteStorageUnavailable => ResourceManager.GetString("GoogleInviteStorageUnavailable", resourceCulture)!;

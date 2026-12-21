@@ -45,7 +45,6 @@ interface ControlStatus {
     crashRestartDelaySeconds?: number;
   };
   crashWatch?: {
-    hasDiscordWebhook?: boolean;
     unacknowledgedCount: number;
     incidents?: CrashIncident[];
   };
@@ -183,7 +182,6 @@ const i18n: Record<Locale, Record<string, string>> = {
     lblAutoRestartCrash: 'Auto-restart on crash',
     lblMaxRestartsHour: 'Max crash restarts/hour',
     lblCrashDelay: 'Crash restart delay (sec)',
-    lblCrashDiscord: 'Crash Discord webhook (optional)',
     crashHistoryTitle: 'Recent Crash Watch Incidents (Sydney time)',
     colExit: 'Exit',
     colSummary: 'Summary',
@@ -193,7 +191,6 @@ const i18n: Record<Locale, Record<string, string>> = {
     lblAutoRestartCrash: 'Tự khởi động lại khi sập',
     lblMaxRestartsHour: 'Số lần khởi động lại/giờ',
     lblCrashDelay: 'Độ trễ khởi động lại (giây)',
-    lblCrashDiscord: 'Discord webhook báo sập (tùy chọn)',
     crashHistoryTitle: 'Lịch sử Sự cố Máy chủ gần đây (giờ Sydney)',
     colExit: 'Mã',
     colSummary: 'Chi tiết',
@@ -294,6 +291,22 @@ const dynamicCopy: Record<string, [string, string]> = {
   haPassword: ['Password (12 or more characters)', 'Mật khẩu (từ 12 ký tự)'],
   haConfirm: ['Password again', 'Nhập lại mật khẩu'],
   haHostName: ['Host name (optional)', 'Tên chủ máy chủ (tuỳ chọn)'],
+  haBrandStepTitle: [
+    'Server Brand (applied across Admin, Website, Web Game, Launcher & Host Window)',
+    'Thương hiệu máy chủ (áp dụng cho Quản trị, Website, Web Game, Launcher & Cửa sổ máy chủ)',
+  ],
+  haBrandStepHint: [
+    'Set one server name, description, and accent color while Season 6.3, Season 9, Arena, and 0.97d keep their realm names. Saved and included in backups.',
+    'Đặt một tên máy chủ, mô tả và màu nhấn chung trong khi Season 6.3, Season 9, Arena và 0.97d giữ nguyên tên cụm. Đã lưu và được gộp vào bản sao lưu.',
+  ],
+  haBrandName: ['Server name', 'Tên máy chủ'],
+  haBrandAccent: ['Accent color (#RRGGBB)', 'Màu nhấn (#RRGGBB)'],
+  haBrandDesc: ['Short description (optional)', 'Mô tả ngắn (tuỳ chọn)'],
+  haBrandSaveFailed: [
+    'Brand settings could not be saved right now; you can update them on /brand.',
+    'Chưa lưu được cài đặt thương hiệu lúc này; bạn có thể cập nhật ở trang /brand.',
+  ],
+  ctrlCredit: ['Powered by HNMO, developed by HenryN', 'Vận hành bởi HNMO, phát triển bởi HenryN'],
   haHostContact: ['Contact (optional, Discord/Telegram/e-mail)', 'Liên hệ (tuỳ chọn, Discord/Telegram/e-mail)'],
   haHeardFrom: ['How did you hear about HNMO? (optional)', 'Bạn biết đến HNMO qua đâu? (tuỳ chọn)'],
   haHeardFromNone: ['Prefer not to say', 'Không muốn trả lời'],
@@ -360,7 +373,6 @@ const dynamicCopy: Record<string, [string, string]> = {
   diskSummary: ['Drive ({root}): Free {free} / {total} | save/: {save} (logs: {logs}, backups: {backups}, DB: {db})', 'Ổ đĩa ({root}): Trống {free} / {total} | save/: {save} (nhật ký: {logs}, sao lưu: {backups}, CSDL: {db})'],
   lowDisk: ['Warning: Low free disk space (< {limit} MB)!', 'Cảnh báo: Dung lượng ổ đĩa trống thấp (< {limit} MB)!'],
   lastBackup: ['Last auto backup: {time}', 'Sao lưu tự động gần nhất: {time}'],
-  savedWebhook: ['(saved — enter new URL to replace)', '(đã lưu, nhập URL mới để thay thế)'],
   crashAlert: ['Crash Watch Alert ({count} unacknowledged) — {time} Sydney', 'Cảnh báo sự cố ({count} chưa xác nhận) — {time} giờ Sydney'],
   noCrashes: ['No unexpected server crashes recorded.', 'Chưa ghi nhận sự cố sập máy chủ nào.'],
   crashRestart: ['Server exited unexpectedly (code {code}). Restart in {seconds} s.', 'Máy chủ thoát bất ngờ (mã {code}). Khởi động lại sau {seconds} giây.'],
@@ -449,7 +461,6 @@ const dynamicCopy: Record<string, [string, string]> = {
     'Cập nhật lên HNMO {latest} đã thất bại {attempts} lần ({reason}). HNMO giữ bản {current}; hãy cập nhật bằng nút Cập nhật.',
   ],
   hostUpdateRetry: ['Try again', 'Thử lại'],
-  webhookHelp: ['Optional secret Discord webhook URL alerted when a crash happens', 'URL webhook Discord bí mật để gửi cảnh báo khi có sự cố (không bắt buộc)'],
   tunnelMissing: ['cloudflared is not installed on this machine.', 'Máy tính này chưa cài đặt cloudflared.'],
   tunnelRunning: ['Tunnel active', 'Tunnel đang chạy'],
   tunnelStopped: ['Tunnel stopped', 'Tunnel đã tắt'],
@@ -949,10 +960,6 @@ async function refresh(): Promise<void> {
       (byId<HTMLSelectElement>('cfgAutoRestart')!).value = String(ms.autoRestartOnCrash !== false);
       (byId<HTMLInputElement>('cfgMaxRestarts')!).value = String(ms.maxCrashRestartsPerHour || 5);
       (byId<HTMLInputElement>('cfgCrashDelay')!).value = String(ms.crashRestartDelaySeconds || 3);
-      const whEl = byId<HTMLInputElement>('cfgCrashDiscord');
-      if (whEl) {
-        whEl.placeholder = s.crashWatch?.hasDiscordWebhook ? copy('savedWebhook') : 'https://discord.com/api/webhooks/...';
-      }
     }
 
     const cw = s.crashWatch || { unacknowledgedCount: 0, incidents: [] };
@@ -1120,12 +1127,8 @@ byId('btnSaveMaint')?.addEventListener('click', () => {
     autoRestartOnCrash: byId<HTMLSelectElement>('cfgAutoRestart')?.value === 'true',
     maxCrashRestartsPerHour: Number(byId<HTMLInputElement>('cfgMaxRestarts')?.value),
     crashRestartDelaySeconds: Number(byId<HTMLInputElement>('cfgCrashDelay')?.value),
-    crashDiscordWebhookUrl:
-      byId<HTMLInputElement>('cfgCrashDiscord')?.value.trim() || (currentStatus?.crashWatch?.hasDiscordWebhook ? '__KEEP__' : ''),
   })
     .then(() => {
-      const whEl = byId<HTMLInputElement>('cfgCrashDiscord');
-      if (whEl) whEl.value = '';
       showMsg(copy('retentionSaved'));
       void refresh();
     })
@@ -1670,22 +1673,29 @@ byId('haForm')?.addEventListener('submit', async (event) => {
         hostName: byId<HTMLInputElement>('haHostName')?.value.trim() ?? '',
         hostContact: byId<HTMLInputElement>('haHostContact')?.value.trim() ?? '',
         heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? '',
+        brandName: byId<HTMLInputElement>('haBrandName')?.value.trim() ?? '',
+        brandDescription: byId<HTMLInputElement>('haBrandDesc')?.value.trim() ?? '',
+        brandAccent: byId<HTMLInputElement>('haBrandAccent')?.value.trim() ?? '',
+        language: lang,
         ...(gameAddress ? { gameAddress, gameAddressRefreshSeconds: refreshSeconds } : {}),
       }),
     }).catch(() => null);
-    const data = res ? ((await res.json().catch(() => ({}))) as { websiteConnection?: string; signInToken?: string; status?: string }) : {};
+    const data = res
+      ? ((await res.json().catch(() => ({}))) as { websiteConnection?: string; signInToken?: string; status?: string; brandSaved?: boolean; message?: string })
+      : {};
     passwordEl.value = '';
     confirmEl.value = '';
     if (res && res.ok) {
       const adminUrl = (byId('hostAccountCard')?.dataset.adminUrl || 'http://127.0.0.1:8095').replace(/\/$/, '');
       const site = { created: 'haWebsiteCreated', kept: 'haWebsiteKept' }[data.websiteConnection ?? ''] || 'haWebsiteManual';
-      showMsg(copy(site), site === 'haWebsiteManual');
+      const brandNotice = data.brandSaved === false ? ` (${copy('haBrandSaveFailed')})` : '';
+      showMsg(copy(site) + brandNotice, site === 'haWebsiteManual' || data.brandSaved === false);
       const targetUrl = data.signInToken
         ? `${adminUrl}/api/host-setup/auto-signin?token=${encodeURIComponent(data.signInToken)}`
         : `${adminUrl}/login?user=${encodeURIComponent(name)}`;
       setTimeout(() => {
         location.href = targetUrl;
-      }, site === 'haWebsiteManual' ? 15000 : 1200);
+      }, (site === 'haWebsiteManual' || data.brandSaved === false) ? 15000 : 1200);
       return;
     }
     const keys: Record<string, string> = {
@@ -1700,7 +1710,7 @@ byId('haForm')?.addEventListener('submit', async (event) => {
       InvalidGameAddress: 'haInvalidGameAddress',
       InvalidGameAddressRefresh: 'haInvalidGameAddressRefresh',
     };
-    showMsg(copy(keys[data.status ?? ''] || 'haFailed'), true);
+    showMsg(data.status === 'InvalidBrand' && data.message ? data.message : copy(keys[data.status ?? ''] || 'haFailed'), true);
     void refreshHostAccount();
   } finally {
     hostAccountBusy = false;

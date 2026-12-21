@@ -214,6 +214,9 @@ public static class ItemMoveKinds
 
     /// <summary>The seller took the item back out of a market listing that couldn't be completed.</summary>
     public const string MarketWithdrawn = "MarketWithdrawn";
+
+    /// <summary>Escrow contract hold, delivery, return, or bound-item seizure.</summary>
+    public const string Escrow = "Escrow";
 }
 
 /// <summary>

@@ -46,6 +46,8 @@ public static class GiftCodeClaimAuditWriter
                 reason = claim.Reason,
                 itemCount = claim.ItemCount,
                 coinCount = claim.CoinCount,
+                coinType = claim.CoinType,
+                zen = claim.Zen,
             }),
             ResultJson = """{"delivered":true}""",
             Outcome = "Succeeded",

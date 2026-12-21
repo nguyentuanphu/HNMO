@@ -93,6 +93,36 @@ public class AdminHeaderTests
         }
     }
 
+    /// <summary>When Classic 0.97d is enabled in HostSettings, SeasonSwitcher shows Classic 0.97d across AdminPanel pages.</summary>
+    [Test]
+    public void SeasonSwitcherIncludesClassicWhenEnabled()
+    {
+        using var context = new BunitContext();
+        var hostSettings = new Mock<IHostSettingsService>();
+        hostSettings.Setup(s => s.Load()).Returns(new HostSettings { AdminPort = 8095, SeasonNineEnabled = true, ArenaEnabled = true, ClassicEnabled = true });
+        context.Services.AddSingleton(hostSettings.Object);
+        context.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.Classic));
+
+        var cut = context.Render<SeasonSwitcher>();
+
+        Assert.That(cut.FindAll(".hn-season-switch__option"), Has.Count.EqualTo(4));
+        var classic = cut.Find("#season-switch-classic");
+        Assert.That(classic.TextContent, Is.EqualTo("Classic 0.97d"));
+        Assert.That(classic.GetAttribute("aria-current"), Is.EqualTo("page"));
+
+        var previousUi = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            var cutVi = context.Render<SeasonSwitcher>();
+            Assert.That(cutVi.Find("#season-switch-classic").TextContent, Is.EqualTo("Cổ điển 0.97d"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUi;
+        }
+    }
+
     /// <summary>EN/VI: the one in use is pressed; the address goes through the shared culture controller and back.</summary>
     [Test]
     public void LanguageSwitchUsesTheCultureController()

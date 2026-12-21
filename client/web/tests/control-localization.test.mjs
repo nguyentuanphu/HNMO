@@ -11,8 +11,8 @@ const { i18n, consoleCopy, dynamicCopy, locales } = runInNewContext(
     '\n({ i18n, consoleCopy, dynamicCopy, locales })',
 );
 
-function placeholders(copy) {
-  return [...copy.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+function placeholders(copyText) {
+  return [...copyText.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 }
 
 test('control page exposes English and Vietnamese translations only', () => {

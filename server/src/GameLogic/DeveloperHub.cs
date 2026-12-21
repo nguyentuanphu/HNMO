@@ -40,6 +40,12 @@ public static partial class DeveloperHub
     /// <summary>The days more players than allowed may play once the limit was first passed (owner, 2026-11-20).</summary>
     public const int GraceDays = 7;
 
+    /// <summary>
+    /// The days the hub may stay unreachable (or switched off) before hub-dependent paid features fall back
+    /// to the free limits (owner H1, 2026-12-20: 14 days). Free features are never affected.
+    /// </summary>
+    public const int HubOfflineGraceDays = 14;
+
     /// <summary>The hub's error when the automatic error credential doesn't match this computer.</summary>
     private const string AutomaticCredentialRefused = "automatic report credential";
 
@@ -76,6 +82,12 @@ public static partial class DeveloperHub
 
     /// <summary>Gets or sets the file check's result: ok, modified, unsigned or unknown.</summary>
     public static string Integrity { get; set; } = "unknown";
+
+    /// <summary>Gets or sets a value indicating whether credit-tagged integrity files were tampered with.</summary>
+    public static bool CreditTamperDetected { get; set; }
+
+    /// <summary>Gets or sets the comma-separated list of tampered credit-tagged files reported by the integrity check.</summary>
+    public static string CreditTamperFiles { get; set; } = string.Empty;
 
     /// <summary>Gets or sets the file the hub's state is kept in (<c>save/developer-hub.json</c>); none: in memory only.</summary>
     public static string? StateFile { get; set; }
@@ -219,21 +231,14 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Whether one more player than allowed may come in now: the first time the limit is passed starts a week of grace
-    /// (remembered in the state), during which more may play; after it, not.
+    /// Over-limit grace is retired: always returns <see langword="false"/> so capacity limits apply immediately.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
-    /// <returns><c>true</c>, during the grace week.</returns>
+    /// <returns>Always <see langword="false"/>.</returns>
     public static bool AllowOverLimit(DateTime nowUtc)
     {
-        var started = ReadState().GraceStartedUtc;
-        if (started is null)
-        {
-            ChangeState(s => s.GraceStartedUtc ??= nowUtc);
-            return true;
-        }
-
-        return nowUtc < started.Value.AddDays(GraceDays);
+        _ = nowUtc;
+        return false;
     }
 
     /// <summary>Ends the grace (a valid licence was applied).</summary>
@@ -246,38 +251,65 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
-    /// Gets a value indicating whether the hub has been unreachable without any response for at least <see cref="GraceDays"/>.
+    /// Gets a value indicating whether the HNMO developer's hub has been unreachable without any response
+    /// (or disabled via <c>HNMO_DEVELOPER_HUB=off</c>) for at least <see cref="HubOfflineGraceDays"/>.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
-    /// <returns><c>true</c> if unreachability has persisted past <see cref="GraceDays"/>.</returns>
+    /// <returns><c>true</c> if unreachability has persisted past <see cref="HubOfflineGraceDays"/>.</returns>
     public static bool IsHubUnreachablePastGrace(DateTime nowUtc)
-        => ReadState().FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(GraceDays);
+    {
+        var state = ReadState();
+        if (Url.Length == 0)
+        {
+            // Treat "Hub off" identically to unreachable for Hub-dependent rules (does not affect free update checks).
+            if (state.FirstHubUnreachableUtc is null)
+            {
+                ChangeState(s => s.FirstHubUnreachableUtc ??= nowUtc);
+                return false;
+            }
+
+            return nowUtc >= state.FirstHubUnreachableUtc.Value.AddDays(HubOfflineGraceDays);
+        }
+
+        return state.FirstHubUnreachableUtc is { } firstUnreachable && nowUtc >= firstUnreachable.AddDays(HubOfflineGraceDays);
+    }
 
     /// <summary>
-    /// Gets a value indicating whether the HNMO developer's hub has the licence's folder limit switched on: its last
-    /// answer to the weekly report or an update check said <c>limits.enforce = true</c>, at most
-    /// <see cref="HNMO.Interfaces.HubFolderLimits.KeepDays"/> days ago, and the hub hasn't been unreachable for
-    /// <see cref="GraceDays"/> since. Anything else relaxes the limit: it never locks a folder wrongly.
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
     /// </summary>
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
     {
-        var state = ReadState();
-        return HNMO.Interfaces.HubFolderLimits.IsActive(state.FolderLimits, nowUtc)
-            && !(state.FirstHubUnreachableUtc is { } unreachable && nowUtc >= unreachable.AddDays(GraceDays));
+        if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
+        {
+            return true;
+        }
+
+        var policy = EvaluateFeaturePolicy(nowUtc);
+        return !(policy.IsVerified && policy.FolderLimitEnforced == false);
     }
 
-    /// <summary>Keeps the hub's folder limit switch from one of its answers (missing: off).</summary>
+    /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
     /// <param name="answer">The answer.</param>
     /// <param name="nowUtc">The time.</param>
     /// <param name="trustedServerUtc">Optional Hub HTTP response <c>Date</c> timestamp.</param>
     internal static void RememberFolderLimits(JsonNode? answer, DateTime nowUtc, DateTimeOffset? trustedServerUtc = null)
     {
-        var enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer);
+        if (answer is not JsonObject)
+        {
+            return;
+        }
+
         ChangeState(s =>
         {
-            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = enforce, ReceivedUtc = nowUtc };
+            s.FolderLimits = new HNMO.Interfaces.HubFolderLimits
+            {
+                Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer),
+                ReceivedUtc = nowUtc,
+            };
             ApplyFeaturePolicy(s, answer, nowUtc, trustedServerUtc);
         });
     }
@@ -888,8 +920,11 @@ public static partial class DeveloperHub
                 s.LastWeeklyUtc = now;
                 s.WeeklyNextUtc = null;
 
-                // The hub's folder limit switch (missing: off).
-                s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                if (answer is JsonObject)
+                {
+                    s.FolderLimits = new HNMO.Interfaces.HubFolderLimits { Enforce = HNMO.Interfaces.HubFolderLimits.EnforceOf(answer), ReceivedUtc = now };
+                }
+
                 ApplyFeaturePolicy(s, answer, now, serverDateUtc);
             }
             else if (nextUtc is not null)
@@ -1017,6 +1052,8 @@ public static partial class DeveloperHub
             LastVerifiedKillsByStore.Clear();
             LastVerifiedPoliciesByStore.Clear();
             Volatile.Write(ref _testFeaturePolicyPublicKeyPem, null);
+            CreditTamperDetected = false;
+            CreditTamperFiles = string.Empty;
             Interlocked.Increment(ref _policyCacheEpoch);
             _cachedFeaturePolicy = null;
         }

@@ -171,7 +171,7 @@ public class StartupAndPersistenceReliabilityTests
     public async Task LicensedPlayerLimit_PublishSoon_NeverDropsConcurrentTrailingPublishAsync()
     {
         LicensedPlayerLimit.Reset();
-        LicensedPlayerLimit.Maximum = 50;
+        LicensedPlayerLimit.Maximum = LicensedPlayerLimit.DefaultMaximum;
 
         var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -222,24 +222,24 @@ public class StartupAndPersistenceReliabilityTests
 
             Assert.That(ReadLatest(), Contains.Item("second_acc"));
 
-            // Stress-check rapid concurrent waves so no trailing publication is ever lost.
-            for (var i = 0; i < 40; i++)
+            // Stress-check rapid concurrent waves within the free-plan cap (2 + 8 = 10 accounts) so no trailing publication is ever lost.
+            for (var i = 0; i < 8; i++)
             {
                 var account = $"wave_{i}";
                 Assert.That(LicensedPlayerLimit.TryAdmit(null, account), Is.True);
-                if (i % 5 == 0)
+                if (i % 3 == 0)
                 {
                     await Task.Delay(1).ConfigureAwait(false);
                 }
             }
 
             deadline = DateTime.UtcNow.Add(TestTimeout);
-            while (!ReadLatest().Contains("wave_39", StringComparer.OrdinalIgnoreCase) && DateTime.UtcNow < deadline)
+            while (!ReadLatest().Contains("wave_7", StringComparer.OrdinalIgnoreCase) && DateTime.UtcNow < deadline)
             {
                 await Task.Delay(10).ConfigureAwait(false);
             }
 
-            Assert.That(ReadLatest(), Contains.Item("wave_39"));
+            Assert.That(ReadLatest(), Contains.Item("wave_7"));
         }
         finally
         {

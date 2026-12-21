@@ -10,8 +10,11 @@ using System.Net;
 using System.Net.Http;
 using System.Threading;
 using Bunit;
+using HNMO.GameLogic.PlugIns;
+using HNMO.Web.AdminPanel;
 using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Components;
+using HNMO.Web.AdminPanel.Operations;
 using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
@@ -131,7 +134,7 @@ public sealed class MovedButtonsTests
         Assert.That(AdminNavAccess.PolicyFor("vip"), Is.EqualTo(AdminPolicies.Administrator));
     }
 
-    /// <summary>Stripe has its page in Money, Top-ups &amp; VIP of Host Profile; Top-up milestones links to it.</summary>
+    /// <summary>Stripe has its page in Money, Top-ups &amp; VIP of Host Profile (hidden unless test mode); Top-up milestones links to it in test mode.</summary>
     [Test]
     public void StripeIsInAdminProfileMoney()
     {
@@ -141,11 +144,33 @@ public sealed class MovedButtonsTests
         Assert.That(stripe, Is.GreaterThan(money).And.LessThan(profile.FindIndex(money + 1, e => e.SectionEn is not null)));
         Assert.That(AdminNavAccess.PolicyFor("stripe"), Is.EqualTo(AdminPolicies.Administrator));
 
-        using var context = new BunitContext();
-        context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
-        var page = context.Render<StripeSettings>();
-        Assert.That(page.Find("h1").TextContent, Is.EqualTo("Stripe card payments"));
-        Assert.That(page.FindAll("#stripe-test-only"), Has.Count.EqualTo(1), "outside the test mode it only says why (i048)");
+        var previousTestTools = AdminPanelEnvironment.AreTestToolsAvailable;
+        var tempDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = false;
+            using var context = new BunitContext();
+            context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            var page = context.Render<StripeSettings>();
+            Assert.That(page.Find("h1").TextContent, Is.EqualTo("Not Found"));
+            Assert.That(page.FindAll("#admin-page-unavailable"), Has.Count.EqualTo(1));
+            Assert.That(page.FindAll("#stripe-settings, #stripe-test-only"), Is.Empty);
+            Assert.That(page.Markup, Does.Not.Contain("Stripe").IgnoreCase);
+
+            AdminPanelEnvironment.AreTestToolsAvailable = true;
+            var state = HnmoStateStore.Open(Path.Combine(tempDirectory.FullName, HnmoStateStore.StateFileName))!;
+            using var testContext = new BunitContext();
+            testContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+            testContext.Services.AddSingleton(new WebsiteTestTopUpStore(state, new AdminAuditSettings { IsDemo = true }));
+            var testPage = testContext.Render<StripeSettings>();
+            Assert.That(testPage.Find("h1").TextContent, Is.EqualTo("Stripe card payments"));
+            Assert.That(testPage.FindAll("#stripe-settings"), Has.Count.EqualTo(1));
+        }
+        finally
+        {
+            AdminPanelEnvironment.AreTestToolsAvailable = previousTestTools;
+            tempDirectory.Delete(recursive: true);
+        }
 
         var panel = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/TestTopUpSettingsPanel.razor"));
         Assert.That(panel, Does.Not.Contain("<TestStripeSettingsPanel"));

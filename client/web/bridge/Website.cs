@@ -170,6 +170,57 @@ internal static class Website
         Forward(app, "/website/content", "api/website/content", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/news", "api/website/news", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
         Forward(app, "/website/items", "api/website/items", options, clients, resolveApiBaseUrl: resolveBySeason, rateLimitPolicy: readPolicy);
+        MapBrandLogo(app, options, clients);
+    }
+
+    private static void MapBrandLogo(WebApplication app, PortalOptions options, IHttpClientFactory clients)
+    {
+        app.MapGet("/website/brand-logo", async (HttpContext context) =>
+        {
+            var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+            if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+            {
+                return Results.NotFound();
+            }
+
+            var settings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+            var localLogo = HNMO.Interfaces.HostBrandLogoProcessor.TryLoadLogo(settingsPath, settings?.Brand?.LogoFileName);
+            if (localLogo is { } stored)
+            {
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(stored.Bytes, stored.ContentType);
+            }
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                var target = new Uri(new Uri(options.EffectiveApiBaseUrl), "api/website/brand-logo");
+                using var response = await clients.CreateClient().GetAsync(target, timeout.Token).ConfigureAwait(false);
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Results.NotFound();
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
+                var safeType = HNMO.Interfaces.HostBrandLogoProcessor.DetectRasterContentType(bytes);
+                if (safeType is null)
+                {
+                    return Results.NotFound();
+                }
+
+                context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+                context.Response.Headers.CacheControl = "public, max-age=300";
+                return Results.File(bytes, safeType);
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                return Results.NotFound();
+            }
+        });
     }
 
     internal static (string? Url, IResult? Error) ResolveSeasonApiBaseUrl(

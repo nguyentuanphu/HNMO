@@ -150,6 +150,7 @@ const PAGE_TEXT_CSS = `
 const EXTRA_CSS = `
 #panel { pointer-events: auto; }
 .option-row, .option-tab-btn, .option-close-btn, .option-dropdown-option, .option-dropdown-value, .level-gauge-hit { pointer-events: auto; }
+.level-gauge-hit { touch-action: none; }
 .hnmo-left-out { display: none !important; }
 /* The performance report's button: the window's own dropdown box look. */
 .hnmo-perf-button { pointer-events: auto; cursor: pointer; padding: 0.15rem 0.8rem; border: 1px solid #8a6a30; background: rgba(0, 0, 0, 0.45); color: #ffe9a8; }

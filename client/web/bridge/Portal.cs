@@ -39,6 +39,9 @@ internal sealed class PortalOptions
     /// <summary>Google's token check; replaceable for tests.</summary>
     public string GoogleTokenInfoUrl { get; set; } = "https://oauth2.googleapis.com/tokeninfo";
 
+    /// <summary>Optional path to <c>save/hnmo-settings.json</c> for shared host brand fallback.</summary>
+    public string? SettingsFilePath { get; set; }
+
     public IReadOnlyDictionary<string, string>? SecondaryApiBaseUrls { get; set; }
 
     public Func<string, string?>? ResolveSecondaryApiBaseUrl { get; set; }
@@ -824,8 +827,68 @@ internal sealed class Portal(
         }
         catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
         {
-            return (null, false, "classic", new Dictionary<string, string>(), null, null);
+            return (null, false, "classic", this.ReadFallbackBrand(), null, null);
         }
+    }
+
+    private IReadOnlyDictionary<string, string> ReadFallbackBrand()
+    {
+        var result = new Dictionary<string, string>();
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        if (!HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath)))
+        {
+            return result;
+        }
+
+        var brand = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath)?.Brand;
+        if (brand is null)
+        {
+            return result;
+        }
+
+        if (brand.EffectiveWebsiteLogoUrl is { Length: > 0 } logo)
+        {
+            result["logoUrl"] = logo;
+        }
+
+        if (brand.AccentColor is { Length: 7 } accent)
+        {
+            result["accentColor"] = accent;
+        }
+
+        if (brand.BackgroundColor is { Length: 7 } bg)
+        {
+            result["backgroundColor"] = bg;
+        }
+
+        if (brand.PanelColor is { Length: 7 } panel)
+        {
+            result["panelColor"] = panel;
+        }
+
+        if (brand.TextColor is { Length: 7 } text)
+        {
+            result["textColor"] = text;
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.EffectiveShortDescription))
+        {
+            result["shortDescription"] = brand.EffectiveShortDescription;
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.WebsiteLink))
+        {
+            result["websiteLink"] = brand.WebsiteLink.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(brand.DiscordLink))
+        {
+            result["discordLink"] = brand.DiscordLink.Trim();
+        }
+
+        return result;
     }
 
     // Only the documented public brand fields cross the bridge, never arbitrary settings JSON.
@@ -1046,7 +1109,59 @@ internal sealed class Portal(
             return Results.Content(fallbackJson, "application/json", statusCode: 200);
         }
 
-        return Results.Json(new { error = "server" }, statusCode: 502);
+        return this.FallbackLauncherInfo(context);
+    }
+
+    private IResult FallbackLauncherInfo(HttpContext context)
+    {
+        var settingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+            ? options.SettingsFilePath
+            : HNMO.Interfaces.HostSettingsStore.ResolveDefaultPath(AppContext.BaseDirectory);
+        var hostSettings = HNMO.Interfaces.HostSettingsStore.TryLoad(settingsPath);
+        if (hostSettings is null)
+        {
+            return Results.Json(new { error = "server" }, statusCode: 502);
+        }
+
+        var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", Path.GetDirectoryName(settingsPath));
+        var brand = whiteLabelAllowed ? (hostSettings.Brand ?? new HNMO.Interfaces.HostBrandSettings()) : new HNMO.Interfaces.HostBrandSettings();
+        var connectPort = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(
+            HNMO.Interfaces.HnmoSeasonInstance.SeasonSix,
+            hostSettings.ConnectServerPort is >= 1 and <= 65535 ? hostSettings.ConnectServerPort : options.ConnectServerPort);
+        var s9Port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, connectPort);
+        var seasons = new List<object>
+        {
+            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonSix, name = "Season 6.3", port = connectPort, online = false },
+            new { id = HNMO.Interfaces.HnmoSeasonInstance.SeasonNine, name = "Season 9", port = s9Port, online = false },
+        };
+        if (hostSettings.ClassicEnabled)
+        {
+            seasons.Add(new
+            {
+                id = HNMO.Interfaces.HnmoSeasonInstance.Classic,
+                name = "Classic 0.97d",
+                port = HNMO.Interfaces.HnmoSeasonInstance.ConnectPortFor(HNMO.Interfaces.HnmoSeasonInstance.Classic, connectPort),
+                online = false,
+            });
+        }
+
+        context.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new
+        {
+            serverId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(brand.EffectiveName))).ToLowerInvariant()[..16],
+            name = brand.EffectiveName,
+            description = string.IsNullOrWhiteSpace(brand.EffectiveShortDescription) ? "HNMO — Season 6.3, Season 9, Arena, and Classic 0.97d" : brand.EffectiveShortDescription,
+            news = Array.Empty<string>(),
+            logoUrl = brand.EffectiveWebsiteLogoUrl,
+            accentColor = brand.AccentColor,
+            status = "offline",
+            maintenanceNote = string.Empty,
+            playersOnline = 0,
+            version = "1.0.8",
+            connectPort,
+            seasons,
+            webPlayUrl = "/account.html#play",
+        });
     }
 
     private string? TryBuildFallbackLauncherInfoJson(RealmReadiness? requestReadiness = null)
@@ -1782,7 +1897,8 @@ internal sealed class Portal(
             return true;
         }
 
-        var candidate = options.ResolveSecondaryApiBaseUrl?.Invoke(canonical);
+        var candidate = options.ResolveSecondaryApiBaseUrl?.Invoke(canonical)
+            ?? resolveSecondaryApiBaseUrl?.Invoke(canonical);
         if (string.IsNullOrWhiteSpace(candidate) && options.SecondaryApiBaseUrls is not null)
         {
             candidate = options.SecondaryApiBaseUrls
@@ -1790,7 +1906,7 @@ internal sealed class Portal(
                 .Value;
         }
 
-        if (string.IsNullOrWhiteSpace(candidate) && options.ResolveSecondaryApiBaseUrl is null)
+        if (string.IsNullOrWhiteSpace(candidate) && options.ResolveSecondaryApiBaseUrl is null && resolveSecondaryApiBaseUrl is null)
         {
             candidate = canonical switch
             {

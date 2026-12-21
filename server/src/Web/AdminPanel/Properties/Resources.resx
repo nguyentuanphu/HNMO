@@ -4745,7 +4745,7 @@
     <value>How to use this page</value>
   </data>
   <data name="HostSettingsHelpBody" xml:space="preserve">
-    <value>All host configuration is stored in one file (save/hnmo-settings.json). Changes are validated before saving. Port, URL, path, and database connection changes take effect after clicking Restart HNMO.</value>
+    <value>All host configuration is stored in one file (save/hnmo-settings.json). Changes are validated before saving. Port, URL, path, and database connection changes take effect after clicking Restart HNMO. Home PC + Tailscale: use Share on only this game computer (never invite friends to your whole tailnet). VPS with a public IP/domain: friends connect directly and need no Tailscale.</value>
   </data>
   <data name="HostSettingsRestartNote" xml:space="preserve">
     <value>Changes to ports, URLs, paths, or database connection require a restart to take effect.</value>
@@ -5044,7 +5044,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Configure the top-player level/reset ceiling, tiered catch-up EXP multipliers, and bonus daily reset limits so newer players can catch up smoothly without overtaking veterans.</value>
   </data>
   <data name="PageHelpTextCrashWatch" xml:space="preserve">
-    <value>Monitor background game-server health probes and configure optional auto-restart recovery behavior. Adjust alert webhooks or thresholds and leave test restarts off during live play unless testing recovery.</value>
+    <value>Monitor background game-server health probes and configure optional auto-restart recovery behavior. Adjust restart thresholds carefully and leave test restarts off during live play unless testing recovery.</value>
   </data>
   <data name="PageHelpTextCustomRanks" xml:space="preserve">
     <value>Customize progressive rank tiers (names in EN/VI, badge colors, attribute bonuses, and unlock thresholds) displayed on character nameplates and in-game panels.</value>
@@ -5171,7 +5171,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="SharedSettingsButton" xml:space="preserve"><value>Shared settings</value></data>
   <data name="SharedSettingsButtonHint" xml:space="preserve"><value>Both seasons: accounts, coins, website, news, bans, admin users and host settings.</value></data>
   <data name="SeasonBadgeTitle" xml:space="preserve"><value>This admin panel sets up {0}</value></data>
-  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://localhost:8095). They change ports, folders, the database password and the server plan.</value></data>
+  <data name="HostSettingsHostOnly" xml:space="preserve"><value>Host settings can only be changed on the host computer: open the admin panel there (http://127.0.0.1:8095). They change ports, folders, the database password and the server plan.</value></data>
   <data name="AccountCoinHistoryStackUnlock" xml:space="preserve">
     <value>Item stack unlock</value>
   </data>
@@ -5180,6 +5180,9 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="AccountCoinHistoryMarketAccess" xml:space="preserve">
     <value>Item market access</value>
+  </data>
+  <data name="AccountCoinHistoryEscrow" xml:space="preserve">
+    <value>Escrow contract ({0})</value>
   </data>
   <data name="ArenaButton" xml:space="preserve">
     <value>Arena</value>
@@ -5263,7 +5266,7 @@ On your account page, open Security and paste this code to confirm your new emai
     <value>Season 6.3 always runs as the primary world hosting shared accounts, coins, and website settings. Switch Season 9 or the Arena on or off here, save, and restart HNMO for the launcher to start or stop those servers.</value>
   </data>
   <data name="SeasonsHostOnly" xml:space="preserve">
-    <value>Season switches can only be saved from the host computer (e.g. http://localhost:8095/seasons). Currently shown read-only.</value>
+    <value>Season switches can only be saved from the host computer (e.g. http://127.0.0.1:8095/seasons). Currently shown read-only.</value>
   </data>
   <data name="SeasonsPrimaryBadge" xml:space="preserve">
     <value>Primary (always on)</value>
@@ -5550,10 +5553,7 @@ On your account page, open Security and paste this code to confirm your new emai
   <data name="AdminUsersManageInTeam" xml:space="preserve">
     <value>Manage members, roles &amp; API keys in</value>
   </data>
-  <data name="PoweredByHnmo" xml:space="preserve">
-    <value>Powered by HNMO</value>
-  </data>
-  <data name="PoweredByHnmoMadeBy" xml:space="preserve">
+  <data name="PoweredByHnmoDevelopedBy" xml:space="preserve">
     <value>Powered by HNMO, developed by HenryN</value>
   </data>
   <data name="ConfigurationSearchItemGroup" xml:space="preserve">
@@ -5738,6 +5738,27 @@ On your account page, open Security and paste this code to confirm your new emai
   </data>
   <data name="GoogleSignInErrorConflict" xml:space="preserve">
     <value>That Google account is already linked to another admin user.</value>
+  </data>
+  <data name="GoogleSignInErrorCookieMissing" xml:space="preserve">
+    <value>The Google sign-in cookie was missing. Make sure cookies are enabled and stay on the same address (for example 127.0.0.1 rather than switching between localhost and 127.0.0.1), then try again.</value>
+  </data>
+  <data name="GoogleSignInErrorSessionExpired" xml:space="preserve">
+    <value>Your Google sign-in session expired, was reloaded, or took longer than 5 minutes. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorStateMismatch" xml:space="preserve">
+    <value>Google sign-in could not be verified because the browser state did not match. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorOriginMismatch" xml:space="preserve">
+    <value>Google returned to a different address than where sign-in started (for example localhost instead of 127.0.0.1). Please stay on the same address and try again.</value>
+  </data>
+  <data name="GoogleSignInErrorMissingCode" xml:space="preserve">
+    <value>Google did not return a sign-in code. Please try again.</value>
+  </data>
+  <data name="GoogleSignInErrorExchangeFailed" xml:space="preserve">
+    <value>Google sign-in verification failed. Please try again, or sign in with your username and password. (Details were written to the server log.)</value>
+  </data>
+  <data name="GoogleSignInTryAgain" xml:space="preserve">
+    <value>Try again</value>
   </data>
   <data name="GoogleInviteStorageUnavailable" xml:space="preserve">
     <value>External login storage is unavailable.</value>

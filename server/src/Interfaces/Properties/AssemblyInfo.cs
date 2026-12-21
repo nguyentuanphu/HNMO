@@ -12,3 +12,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("HNMO")]
 [assembly: InternalsVisibleTo("HNMO.Tests")]
 [assembly: InternalsVisibleTo("HNMO.Launcher.Tests")]
+[assembly: InternalsVisibleTo("HNMO.Web.Tests")]

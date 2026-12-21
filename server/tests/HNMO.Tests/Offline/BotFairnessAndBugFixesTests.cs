@@ -598,14 +598,14 @@ public class BotFairnessAndBugFixesTests
                 Assert.That(await ctx.GetCharacterSummaryAsync("RealHuman", Stats.Level.Id, Stats.MasterLevel.Id, Stats.Resets.Id).ConfigureAwait(false), Is.Not.Null);
             }
 
-            // 3. ActivityLog retains both bot and human actions for admin auditing (marking bots via IsBot)
+            // 3. ActivityLog skips bot actions and records only human actions
             var itemDef = new Persistence.BasicModel.ItemDefinition { Group = 14, Number = 13, Name = "Jewel of Bless" };
             var botItem = new Persistence.BasicModel.Item { Definition = itemDef };
             var humanItem = new Persistence.BasicModel.Item { Definition = itemDef };
             actLog.RecordLoot(bot, botItem, "Lorencia");
             actLog.RecordLoot(human, humanItem, "Lorencia");
             var recorded = ActivityLogStore.Open(actLogFile).QueryRecent(DateTime.UtcNow.AddDays(-1), 20);
-            Assert.That(recorded.Select(r => (r.Character, r.IsBot)), Is.EquivalentTo(new[] { ("BotHidden", true), ("RealHuman", false) }));
+            Assert.That(recorded.Select(r => (r.Character, r.IsBot)), Is.EqualTo(new[] { ("RealHuman", false) }));
 
             // 4. LoadIndicatorPlayerCount respects IncludeBotsInLoadIndicators while LoggedInPlayerCount keeps counting both
             Assert.That(gameContext.LoggedInPlayerCount, Is.EqualTo(2));
@@ -883,11 +883,7 @@ public class BotFairnessAndBugFixesTests
             Assert.That(await ItemTraceRegistry.FlushAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false), Is.True);
 
             var entries = ActivityLogStore.Open(actLogFile).Query(new ActivityLogQuery { Account = "bot_audit" });
-            Assert.Multiple(() =>
-            {
-                Assert.That(entries.Select(e => e.Kind), Is.EquivalentTo(new[] { ActivityKind.Loot, ActivityKind.NpcBuy }));
-                Assert.That(entries.All(e => e.Character == "BotAuditor" && e.Account == "bot_audit" && e.IsBot), Is.True);
-            });
+            Assert.That(entries, Is.Empty, "Bot players must not write activityLog.entry rows.");
 
             var serial = lootedItem.EnsureSerial();
             Assert.That(await ItemTraceRegistry.GetOriginAsync(serial).ConfigureAwait(false), Is.Not.Null);

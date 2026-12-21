@@ -40,6 +40,21 @@
     dialog fieldset label { display: flex; gap: 10px; align-items: flex-start; color: var(--text); font-size: 0.92rem; padding: 10px; border: 1px solid var(--border); border-radius: 8px; margin-bottom: 8px; cursor: pointer; }
     dialog fieldset label input { width: auto; margin-top: 4px; }
     dialog fieldset label span small { display: block; color: var(--muted); font-size: 0.85rem; }
+    #hnmo-dev-credit,
+    .hnmo-dev-credit {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      max-width: 980px !important;
+      margin: 0 auto 24px !important;
+      padding: 8px 14px !important;
+      font: 500 12px/1.5 system-ui, -apple-system, sans-serif !important;
+      text-align: center !important;
+      color: #e6edf5 !important;
+      background: #18202c !important;
+      border: 1px solid #2a3648 !important;
+      border-radius: 6px !important;
+    }
   </style>
 </head>
 <body>
@@ -126,6 +141,15 @@
           <div><label for="cfgSetupGameAddressRefresh" data-copy="cfgSetupGameAddressRefresh">Address refresh (sec, optional)</label><input id="cfgSetupGameAddressRefresh" type="number" min="0" max="86400" value="300" /></div>
         </div>
         <p id="haPrivacyNote" class="muted" style="margin:10px 0 0;font-size:13px" data-copy="haPrivacyNote">Privacy: your e-mail stays on this computer. If you pick an answer for “How did you hear about HNMO?”, only that tag (together with your optional host name/contact and basic server info) is sent in the one-time setup report.</p>
+        <div class="card" style="margin-top:14px;margin-bottom:12px;background:#121822">
+          <h3 style="margin:0 0 8px;font-size:0.98rem" data-copy="haBrandStepTitle">Server Brand (Step 2: Identity across Admin, Website, Launcher &amp; Realms)</h3>
+          <p class="muted" style="margin:0 0 10px;font-size:0.86rem" data-copy="haBrandStepHint">Set one server name, description, and accent color used across all surfaces while Season 6.3, Season 9, Arena, and 0.97d keep their own realm names. Saved and included in backups.</p>
+          <div class="grid2">
+            <div><label for="haBrandName" data-copy="haBrandName">Server name</label><input id="haBrandName" type="text" maxlength="60" placeholder="HenryN Mu Online" /></div>
+            <div><label for="haBrandAccent" data-copy="haBrandAccent">Accent color (#RRGGBB)</label><input id="haBrandAccent" type="text" maxlength="7" placeholder="#d4a64a" /></div>
+          </div>
+          <div style="margin-top:8px"><label for="haBrandDesc" data-copy="haBrandDesc">Short description (optional)</label><input id="haBrandDesc" type="text" maxlength="200" /></div>
+        </div>
         <label class="row" style="margin-top:12px;gap:8px;cursor:pointer;color:var(--text)">
           <input id="haDisclaimerCheck" type="checkbox" required style="width:auto" />
           <span data-copy="haDisclaimerCheck">I have read and accept this</span>
@@ -282,7 +306,6 @@
         <div><label data-i18n="lblAutoRestartCrash" data-copy-title="autoRestartHelp" title="Automatically restart the game server if it crashes unexpectedly">Auto-restart on crash</label><select id="cfgAutoRestart"><option value="true">ON</option><option value="false">OFF</option></select></div>
         <div><label data-i18n="lblMaxRestartsHour" data-copy-title="restartLimit" title="Maximum auto-restarts in a 60-minute window">Max crash restarts/hour</label><input id="cfgMaxRestarts" type="number" min="1" max="60" value="5" /></div>
         <div><label data-i18n="lblCrashDelay" data-copy-title="restartDelay" title="Base backoff delay before auto-restarting">Crash restart delay (sec)</label><input id="cfgCrashDelay" type="number" min="1" max="300" value="3" /></div>
-        <div><label data-i18n="lblCrashDiscord" data-copy-title="webhookHelp" title="Optional secret Discord webhook URL alerted when a crash happens">Crash Discord webhook (optional)</label><input id="cfgCrashDiscord" type="password" autocomplete="off" placeholder="https://discord.com/api/webhooks/..." /></div>
       </div>
       <div class="row" style="margin-top:12px">
         <button type="button" id="btnSaveMaint" class="primary" data-i18n="btnSaveMaint">Save retention settings</button>
@@ -347,8 +370,8 @@
   </div>
 
   <script type="module" src="/js/controlPage.js"></script>
-  <footer id="controlFooter" style="text-align:center;color:var(--muted);margin-top:24px;font-size:0.85rem">
-    <div id="controlFooterCredit">Powered by HNMO, developed by HenryN</div>
+  <footer id="hnmo-dev-credit" class="hnmo-dev-credit" style="text-align:center;color:var(--muted);margin-top:24px;font-size:0.85rem">
+    <div id="controlFooterCredit" data-copy="ctrlCredit">Powered by HNMO, developed by HenryN</div>
     <div id="controlFooterDisclaimer" data-copy="haDisclaimerShort" style="margin-top:6px">HNMO Developments only develops the HNMO software; this server is run by its host.</div>
   </footer>
 </body>

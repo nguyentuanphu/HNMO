@@ -226,7 +226,9 @@ internal sealed record ControlSetupRequest(
     int DatabasePort,
     string Language,
     string? GameAddress = null,
-    int? GameAddressRefreshSeconds = null);
+    int? GameAddressRefreshSeconds = null,
+    string? ShortDescription = null,
+    string? AccentColor = null);
 
 internal sealed record ControlRouteDecision(string? RedirectUrl, string? HtmlFile);
 
@@ -479,7 +481,6 @@ internal static class ControlEndpoints
                 AutoRestartOnCrash = settings.AutoRestartOnCrash,
                 MaxCrashRestartsPerHour = settings.MaxCrashRestartsPerHour,
                 CrashRestartDelaySeconds = settings.CrashRestartDelaySeconds,
-                CrashDiscordWebhookUrl = string.Empty,
             };
             var backups = ControlOperations.ListBackups(saveDir);
             var disk = ControlOperations.GetDiskUsage(saveDir, settings.LowDiskWarningMb);
@@ -530,7 +531,6 @@ internal static class ControlEndpoints
                     autoRestartOnCrash = settings.AutoRestartOnCrash,
                     maxRestartsPerHour = settings.MaxCrashRestartsPerHour,
                     delaySeconds = settings.CrashRestartDelaySeconds,
-                    hasDiscordWebhook = !string.IsNullOrWhiteSpace(settings.CrashDiscordWebhookUrl),
                     unacknowledgedCount = incidents.Count(i => !i.Acknowledged),
                     incidents = incidents.Take(20).ToList(),
                 },
@@ -793,9 +793,10 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath);
             var tailscaleIp = HNMO.Web.TailscaleHelper.DetectLocalTailscaleIpv4();
             var tailscaleUrl = tailscaleIp is null ? null : $"http://{tailscaleIp}:{options.WebPort}/";
             var tailscaleQrSvg = tailscaleUrl is null ? null : HNMO.Web.TailscaleHelper.BuildQrSvg(tailscaleUrl);
@@ -854,11 +855,22 @@ internal static class ControlEndpoints
             var backups = ControlOperations.ListBackups(saveDir);
             var maintenanceMode = snapshots.Any(s => s.TryGetProperty("maintenanceMode", out var mm) && mm.ValueKind == JsonValueKind.True);
             var weekendBoost = snapshots.Any(s => s.TryGetProperty("weekendBoost", out var wb) && wb.ValueKind == JsonValueKind.True);
-            var gameName = ReadConfiguredGameName(setupMarker);
+            var whiteLabelAllowed = HNMO.Integrity.BridgeRuntimeFeaturePolicy.IsFeatureAllowed("whitelabel-classic:whitelabel-client", saveDir);
+            var hostBrand = whiteLabelAllowed ? (hostSettings?.Brand ?? new HostBrandSettings()) : new HostBrandSettings();
+            var gameName = !whiteLabelAllowed
+                ? HostBrandSettings.DefaultName
+                : !string.IsNullOrWhiteSpace(hostBrand.Name)
+                    ? hostBrand.EffectiveName
+                    : (TryReadConfiguredGameName(setupMarker) is { Length: > 0 } legacyName
+                        ? legacyName
+                        : hostBrand.EffectiveName);
 
             return Results.Ok(new
             {
                 gameName,
+                logoUrl = hostBrand.EffectiveWebsiteLogoUrl,
+                accentColor = hostBrand.AccentColor,
+                classicEnabled = hostSettings?.ClassicEnabled ?? false,
                 version = PackageBuildInfo.Running?.Version ?? "1.0.7",
                 database = dbUp,
                 webGame = s6Readiness?.WebReady ?? false,
@@ -1074,9 +1086,10 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            var hostSettings = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
-                ? HostSettingsStore.TryLoad(options.SettingsFilePath)
-                : null;
+            var hostSettingsPath = !string.IsNullOrWhiteSpace(options.SettingsFilePath)
+                ? options.SettingsFilePath
+                : Path.Combine(saveDir, "hnmo-settings.json");
+            var hostSettings = HostSettingsStore.TryLoad(hostSettingsPath);
             var primaryConnectPort = ResolvePrimaryConnectServerPort(launcher, options, hostSettings);
             var addr = hostSettings?.GameAddress?.Trim();
             if (string.IsNullOrWhiteSpace(addr) || addr.Equals("public", StringComparison.OrdinalIgnoreCase))
@@ -1084,8 +1097,8 @@ internal static class ControlEndpoints
                 return Results.Ok(new
                 {
                     reachable = false,
-                    en = "No public address is set. Players on your home Wi-Fi or Tailscale can join, or set your public IP/domain in Host Settings and forward TCP ports " + options.WebPort + " and " + primaryConnectPort + " on your router.",
-                    vi = "Chưa đặt địa chỉ công khai. Người chơi trong Wi-Fi nhà hoặc Tailscale có thể vào ngay, hoặc hãy đặt IP/tên miền công khai trong Cài đặt và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " trên router.",
+                    en = "No public address is set. Home PC: friends on Wi-Fi or Tailscale can join (in Tailscale, use \"Share\" on this single game computer only — never invite friends to your whole tailnet). VPS with a public IP/domain: set it in Host Settings and open TCP ports " + options.WebPort + " and " + primaryConnectPort + " — friends connect directly with no Tailscale needed.",
+                    vi = "Chưa đặt địa chỉ công khai. Máy nhà: bạn bè cùng Wi-Fi hoặc qua Tailscale vào được (trên Tailscale chỉ dùng \"Share\" cho riêng máy game này — không mời vào toàn bộ tailnet). VPS có IP/tên miền công khai: nhập trong Cài đặt máy chủ và mở cổng TCP " + options.WebPort + ", " + primaryConnectPort + " — bạn bè vào thẳng, không cần Tailscale.",
                 });
             }
 
@@ -1096,11 +1109,11 @@ internal static class ControlEndpoints
             {
                 reachable,
                 en = reachable
-                    ? $"Outside players can join at {addr}:{options.WebPort} (game port {primaryConnectPort} is open)."
-                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router and allow them in Windows Firewall.",
+                    ? $"Outside players can join directly at {addr}:{options.WebPort} (game port {primaryConnectPort} is open; no Tailscale needed)."
+                    : $"Outside players cannot reach {addr} yet (web {options.WebPort}: {(webOk ? "open" : "closed")}, game {primaryConnectPort}: {(csOk ? "open" : "closed")}). Forward those TCP ports on your router/VPS firewall and allow them in Windows Firewall.",
                 vi = reachable
-                    ? $"Người chơi bên ngoài có thể vào qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở)."
-                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở chuyển tiếp các cổng TCP này trên router và cho phép qua Windows Firewall.",
+                    ? $"Người chơi bên ngoài có thể vào thẳng qua {addr}:{options.WebPort} (cổng game {primaryConnectPort} đang mở; không cần Tailscale)."
+                    : $"Người chơi bên ngoài chưa kết nối được tới {addr} (web {options.WebPort}: {(webOk ? "mở" : "đóng")}, game {primaryConnectPort}: {(csOk ? "mở" : "đóng")}). Hãy mở các cổng TCP này trên router/tường lửa VPS và cho phép qua Windows Firewall.",
             });
         });
         app.MapPost("/api/control/stop", async (HttpContext ctx) =>
@@ -1153,6 +1166,9 @@ internal static class ControlEndpoints
                 allRealmsExited = outcome.AllRealmsExited,
                 databaseStopped = outcome.DatabaseStopped,
                 forceKilledRealms = outcome.ForceKilledRealms,
+                realmsSavedCount = outcome.RealmsSavedCount,
+                realmsExitedCount = outcome.RealmsExitedCount,
+                unconfirmedRealms = outcome.UnconfirmedRealms ?? [],
                 error = outcome.Error,
                 message = outcome.Ok ? outcome.SummaryEn : (outcome.Error ?? outcome.SummaryEn),
                 summaryEn = outcome.SummaryEn,
@@ -1310,11 +1326,6 @@ internal static class ControlEndpoints
                 return Forbidden();
             }
 
-            if (string.Equals(req.CrashDiscordWebhookUrl, "__KEEP__", StringComparison.Ordinal))
-            {
-                req.CrashDiscordWebhookUrl = MaintenanceSettings.Load(saveDir).CrashDiscordWebhookUrl;
-            }
-
             MaintenanceSettings.Save(saveDir, req);
             launcher?.RotateLogsIfNeeded();
             var cfg = MaintenanceSettings.Load(saveDir);
@@ -1335,7 +1346,6 @@ internal static class ControlEndpoints
                 cfg.AutoRestartOnCrash,
                 cfg.MaxCrashRestartsPerHour,
                 cfg.CrashRestartDelaySeconds,
-                hasDiscordWebhook = !string.IsNullOrWhiteSpace(cfg.CrashDiscordWebhookUrl),
             });
         });
 
@@ -1746,6 +1756,11 @@ internal static class ControlEndpoints
             settings["WebUrls"] = $"http://0.0.0.0:{req.WebPort}";
             settings["OpenBrowserUrl"] = $"http://{publicAddr}:{req.WebPort}/";
             settings["LauncherEnabled"] = true;
+            if (!TryApplyBrandStep(settings, req.GameName, req.ShortDescription, req.AccentColor, req.Language is "vi", out var brandError))
+            {
+                return Results.BadRequest(new { message = brandError, messageKey = "invalidBrand" });
+            }
+
             var settingsJson = settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
             await File.WriteAllTextAsync(settingsPath, settingsJson, ctx.RequestAborted).ConfigureAwait(false);
             options.SettingsFilePath = settingsPath;
@@ -2043,9 +2058,28 @@ internal static class ControlEndpoints
         var arena = readiness?.Get(HnmoSeasonInstance.Arena);
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
+        var s6Ready = readiness is null ? s6Enabled : (s6Enabled && (s6?.WebReady ?? false));
         var s9Ready = readiness is null ? s9Enabled : (s9Enabled && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
+
+        const int DefaultChatServerPortBase = 45980;
+        int? ResolveChatPort(string realm, bool ready)
+        {
+            if (!ready)
+            {
+                return null;
+            }
+
+            if (readiness is null)
+            {
+                return DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+            }
+
+            return readiness.GetChatServerPort(realm) is { } livePort and > 0
+                ? livePort
+                : null;
+        }
 
         return new
         {
@@ -2059,6 +2093,13 @@ internal static class ControlEndpoints
                 s9 = s9Ready ? s9Port : (int?)null,
                 arena = arenaReady ? arenaPort : (int?)null,
                 classic = classicReady ? classicPort : (int?)null,
+            },
+            chat = new
+            {
+                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Ready),
+                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Ready),
+                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaReady),
+                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicReady),
             },
             realms = new
             {
@@ -2087,11 +2128,11 @@ internal static class ControlEndpoints
         return Results.BadRequest(new { message = ex.Message, messageKey = "restoreFailed" });
     }
 
-    private static string ReadConfiguredGameName(string setupMarkerPath)
+    private static string? TryReadConfiguredGameName(string setupMarkerPath)
     {
         if (!File.Exists(setupMarkerPath))
         {
-            return "HNMO";
+            return null;
         }
 
         try
@@ -2099,10 +2140,10 @@ internal static class ControlEndpoints
             using var doc = JsonDocument.Parse(File.ReadAllText(setupMarkerPath));
             if (doc.RootElement.TryGetProperty("gameName", out var gn) && gn.ValueKind == JsonValueKind.String)
             {
-                var text = gn.GetString()?.Trim();
-                if (!string.IsNullOrWhiteSpace(text))
+                var clean = HostBrandSettings.SanitizeName(gn.GetString());
+                if (clean.Length > 0)
                 {
-                    return text;
+                    return clean;
                 }
             }
         }
@@ -2110,7 +2151,7 @@ internal static class ControlEndpoints
         {
         }
 
-        return "HNMO";
+        return null;
     }
 
     private static async Task<bool> ProbeTcpAsync(string host, int port, CancellationToken cancellationToken)
@@ -2563,7 +2604,7 @@ internal static class ControlEndpoints
         var (exe, argsPrefix) = BuildLaunchTarget(contentRoot, processPath);
         var dotnetRoot = GetBundledDotnetRoot(exe);
         var envLine = dotnetRoot is not null ? $"Environment=\"DOTNET_ROOT={dotnetRoot}\"\n" : string.Empty;
-        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\n\n[Install]\nWantedBy=default.target\n";
+        return $"[Unit]\nDescription=HNMO Game Server & Web Bridge\nAfter=network.target\n\n[Service]\nWorkingDirectory={contentRoot}\n{envLine}ExecStart=\"{exe}\" {argsPrefix}--contentRoot \"{contentRoot}\" --service\nRestart=on-failure\nTimeoutStopSec=200\nKillMode=mixed\n\n[Install]\nWantedBy=default.target\n";
     }
 
     internal static string BuildWindowsServiceBinPath(string contentRoot, string? processPath = null)
@@ -2612,6 +2653,74 @@ internal static class ControlEndpoints
         {
             throw new PlatformNotSupportedException("System service installation is supported on Windows and Linux.");
         }
+    }
+
+    private static bool TryApplyBrandStep(
+        System.Text.Json.Nodes.JsonObject settings,
+        string? gameName,
+        string? shortDescription,
+        string? accentColor,
+        bool isVi,
+        out string? error)
+    {
+        var brandNode = settings["Brand"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+        var candidate = new HostBrandSettings
+        {
+            Name = brandNode["Name"]?.GetValue<string>() ?? string.Empty,
+            ShortDescription = brandNode["ShortDescription"]?.GetValue<string>() ?? string.Empty,
+            AccentColor = brandNode["AccentColor"]?.GetValue<string>() ?? string.Empty,
+            BackgroundColor = brandNode["BackgroundColor"]?.GetValue<string>() ?? string.Empty,
+            PanelColor = brandNode["PanelColor"]?.GetValue<string>() ?? string.Empty,
+            TextColor = brandNode["TextColor"]?.GetValue<string>() ?? string.Empty,
+            WebsiteLink = brandNode["WebsiteLink"]?.GetValue<string>() ?? string.Empty,
+            DiscordLink = brandNode["DiscordLink"]?.GetValue<string>() ?? string.Empty,
+            ZaloLink = brandNode["ZaloLink"]?.GetValue<string>() ?? string.Empty,
+            FacebookLink = brandNode["FacebookLink"]?.GetValue<string>() ?? string.Empty,
+            LogoFileName = brandNode["LogoFileName"]?.GetValue<string>() ?? string.Empty,
+            LogoVersion = brandNode["LogoVersion"]?.GetValue<string>() ?? string.Empty,
+        };
+
+        if (gameName is not null)
+        {
+            candidate.Name = gameName.Trim();
+        }
+
+        if (shortDescription is not null)
+        {
+            candidate.ShortDescription = shortDescription.Trim();
+        }
+
+        if (accentColor is not null)
+        {
+            candidate.AccentColor = accentColor.Trim();
+        }
+
+        var errors = HostSettingsValidator.ValidateBrand(candidate, requireName: false, vi: isVi);
+        if (errors.Count > 0)
+        {
+            error = errors[0];
+            return false;
+        }
+
+        if (candidate.Name.Length > 0)
+        {
+            brandNode["Name"] = candidate.Name;
+        }
+
+        if (shortDescription is not null && candidate.ShortDescription.Length > 0)
+        {
+            brandNode["ShortDescription"] = candidate.ShortDescription;
+        }
+
+        if (accentColor is not null && candidate.AccentColor.Length > 0)
+        {
+            brandNode["AccentColor"] = candidate.AccentColor;
+        }
+
+        brandNode["MigratedFromSeasonSix"] = true;
+        settings["Brand"] = brandNode;
+        error = null;
+        return true;
     }
 
     private static void RunElevatedSystemTool(string fileName, string arguments)

@@ -15,6 +15,7 @@ import { AccountMobileNavigation } from './accountMobileNavigation.js';
 import { AccountTrackerPrivacy } from './accountTrackerPrivacy.js';
 import { mountEscrowContractsSection, type EscrowAccountHandle } from './escrowAccount.js';
 import { AccountTransactionHistory } from './accountHistory.js';
+import { coinRewardsShown } from './ui/coinRewards.js';
 
 interface Credentials { loginName: string; password: string }
 interface StoredItem {
@@ -35,11 +36,13 @@ interface AccountSnapshot {
   balances: { wCoinC: number; wCoinP: number; goblinPoints: number };
   vipLevel: number;
   vipEnabled?: boolean;
+  cashShopEnabled?: boolean;
   vipNameEn?: string;
   vipNameVi?: string;
   storedItems?: { inventory: StoredItems; vault: StoredItems };
   characters: readonly { name: string; className: string; classNameVi?: string; level: number; resets: number; map: number | null; online?: boolean | null }[];
   history: readonly { id: string; coinType: string; amount: number; reason: string | null; purchase?: { nameEn: string; nameVi: string; giftRecipient: string | null } | null; balanceChange?: { action: string; otherCharacter: string | null } | null; vipPurchase?: { nameEn: string; nameVi: string; days: number } | null; vipDaily?: { nameEn: string; nameVi: string } | null; vipRemoved?: boolean; giftBox?: { titleEn: string; titleVi: string } | null; createdAt: string; pending: boolean }[];
+  bankRequests?: readonly { id: string; code: string; amountVnd: number; coins: number; status: string; createdUtc: string; expiresUtc: string; doneUtc: string | null }[];
   page: number;
   hasMore: boolean;
 }
@@ -94,6 +97,8 @@ const txHistory = new AccountTransactionHistory({
   loginName: () => snapshot?.loginName ?? '',
   request,
   accountHistory: () => (Array.isArray(snapshot?.history) ? snapshot.history : []),
+  accountBankRequests: () => (Array.isArray(snapshot?.bankRequests) ? snapshot.bankRequests : []),
+  showCoinLedger: () => snapshot?.cashShopEnabled !== false && coinRewardsShown(),
 });
 
 function element<T extends HTMLElement>(id: string): T {
@@ -341,7 +346,7 @@ function historyReason(entry: AccountSnapshot['history'][number]): string {
   if (entry.vipPurchase) return t('vipPurchaseReason').replace('{0}', language === 'vi' ? entry.vipPurchase.nameVi : entry.vipPurchase.nameEn).replace('{1}', String(entry.vipPurchase.days));
   if (entry.vipDaily) return t('vipDailyReason').replace('{0}', language === 'vi' ? entry.vipDaily.nameVi : entry.vipDaily.nameEn);
   if (entry.balanceChange) {
-    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess' };
+    const keys: Readonly<Record<string, AccountTextKey>> = { ExtraVault: 'coinExtraVault', MarketPurchase: 'coinMarketPurchase', MarketSale: 'coinMarketSale', PlayerStorePurchase: 'coinPlayerStorePurchase', PlayerStoreSale: 'coinPlayerStoreSale', Reset: 'coinReset', Relife: 'coinRelife', ClearStats: 'coinClearStats', ClearMaster: 'coinClearMaster', PlayTime: 'coinPlayTime', StackUnlock: 'coinStackUnlock', MarketAccess: 'coinMarketAccess', Trade: 'coinTrade', Escrow: 'coinEscrow' };
     const key = keys[entry.balanceChange.action];
     if (key) return t(key).replace('{0}', entry.balanceChange.otherCharacter || t('unknown'));
   }
@@ -462,6 +467,7 @@ async function refresh(page = 0): Promise<boolean> {
     const data = await request<AccountSnapshot>('/portal/account/overview', { page });
     if (current !== generation) return false;
     snapshot = data; signInNotice = null; element('accountMessage').textContent = ''; delete element('accountMessage').dataset.at;
+    document.body?.classList?.toggle('hnmo-no-cash-shop', data.cashShopEnabled === false);
     const vipDisabled = data.vipEnabled === false;
     for (const vipTab of document.querySelectorAll<HTMLElement>('[data-account-section="vip"], [data-mobile-section="vip"]')) {
       vipTab.hidden = vipDisabled;
@@ -629,6 +635,7 @@ function logOut(): void {
   giftBox.reset();
   escrow?.reset();
   txHistory.reset();
+  document.body?.classList?.remove('hnmo-no-cash-shop');
   credentials = null; snapshot = null; renderStoredItems(); trackerPrivacy.reset(); generation++; element<HTMLFormElement>('accountSignIn').reset();
   // Reload clears credentials retained by the existing gift/reset/safety modules as well.
 }

@@ -37,6 +37,6 @@ public sealed class ContractChatCommandPlugIn : IChatCommandPlugIn
         }
 
         var target = command.Length > Command.Length ? command[Command.Length..].Trim() : null;
-        await plugin.HandlePacketAsync(player, 0, null, targetPrefill: target).ConfigureAwait(false);
+        await plugin.HandlePacketAsync(player, 0, null, targetPrefill: target, openWindow: true).ConfigureAwait(false);
     }
 }

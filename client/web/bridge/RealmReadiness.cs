@@ -185,6 +185,37 @@ internal sealed class RealmReadiness
     /// <summary>Whether a Realm may be offered to web players now.</summary>
     public bool IsWebReady(string realm) => this.Get(realm).WebReady;
 
+    /// <summary>Gets the live <c>ChatServer</c> port reported in a Realm's endpoint snapshot or readiness state.</summary>
+    internal int? GetChatServerPort(string realmKey)
+    {
+        if (string.IsNullOrWhiteSpace(realmKey))
+        {
+            return null;
+        }
+
+        var endpoints = this._catalog.Get(realmKey)?.Endpoints;
+        if (endpoints is null || endpoints.Count == 0)
+        {
+            endpoints = this.Get(realmKey).Endpoints;
+        }
+
+        foreach (var endpoint in endpoints)
+        {
+            if (!string.Equals(endpoint.Role, "ChatServer", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var port = endpoint.AdvertisedPort > 0 ? endpoint.AdvertisedPort : endpoint.PrimaryPort;
+            if (port is >= 1 and <= 65535)
+            {
+                return port;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Forgets a Realm's state (it is being stopped or started again): it isn't offered until a new probe passes.</summary>
     public void Reset(string realm, string reason)
     {

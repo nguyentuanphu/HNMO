@@ -42,4 +42,7 @@ public enum CashShopBalanceReason
 
     /// <summary>The item market's one-off access fee.</summary>
     MarketAccess,
+
+    /// <summary>An escrow contract payment, seller security bond, or reservation service fee.</summary>
+    Escrow,
 }
