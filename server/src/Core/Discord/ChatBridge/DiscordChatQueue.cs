@@ -5,154 +5,241 @@
 namespace HNMO.Core.Discord;
 
 using System.Threading;
-using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Outbound per-channel chat bridge queue (hardcoded capacity 100 per OQ-8, 2000-char line batching, immediate cancel on dispose).
+/// Per-channel outbound chat relay pump backed by a fixed 100-slot circular ring and pulse coordinator (OQ-8).
 /// </summary>
 public sealed class DiscordChatQueue : IAsyncDisposable
 {
-    /// <summary>Hardcoded queue capacity per spec OQ-8.</summary>
+    /// <summary>Hardcoded ring slot count per spec OQ-8.</summary>
     public const int Capacity = 100;
 
-    /// <summary>Maximum plain-text Discord message length.</summary>
+    /// <summary>Maximum plain-text Discord message payload length.</summary>
     public const int MaxMessageLength = 2000;
 
-    private readonly Channel<string> _channel;
-    private readonly Func<string, CancellationToken, ValueTask> _sendAsync;
-    private readonly ILogger? _logger;
-    private readonly CancellationTokenSource _cts = new();
-    private readonly object _startLock = new();
-    private Task? _workerTask;
-    private bool _disposed;
+    private readonly object _stateGate = new();
+    private readonly FixedTextRing _outboundRing = new(Capacity);
+    private readonly Func<string, CancellationToken, ValueTask> _deliverPayloadAsync;
+    private readonly ILogger? _diagnosticLog;
+    private readonly CancellationTokenSource _abortSignal = new();
+    private TaskCompletionSource<bool>? _wakePulse;
+    private Task? _pumpExecution;
+    private RelayPumpPhase _phase = RelayPumpPhase.Dormant;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordChatQueue"/> class.
     /// </summary>
-    /// <param name="sendAsync">Channel plain-text send delegate.</param>
-    /// <param name="logger">Optional logger.</param>
+    /// <param name="sendAsync">Asynchronous plain-text channel transmitter.</param>
+    /// <param name="logger">Optional diagnostic logger.</param>
     public DiscordChatQueue(Func<string, CancellationToken, ValueTask> sendAsync, ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(sendAsync);
-        this._sendAsync = sendAsync;
-        this._logger = logger;
-        this._channel = Channel.CreateBounded<string>(new BoundedChannelOptions(Capacity)
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false,
-        });
+        this._deliverPayloadAsync = sendAsync;
+        this._diagnosticLog = logger;
+    }
+
+    private enum RelayPumpPhase : byte
+    {
+        Dormant = 0,
+        Active = 1,
+        Halted = 2,
     }
 
     /// <summary>
-    /// Enqueues a single formatted chat line (truncated to 2000 chars with no ellipsis).
-    /// Silently ignores calls after disposal.
+    /// Buffers a formatted chat line (clipped at 2000 UTF-16 chars without ellipsis) and wakes the pump lazily.
     /// </summary>
-    /// <param name="line">Formatted chat line.</param>
+    /// <param name="line">Formatted outbound chat line.</param>
     public void Enqueue(string line)
     {
-        if (string.IsNullOrEmpty(line))
+        if (line is not { Length: > 0 })
         {
             return;
         }
 
-        var bounded = line.Length <= MaxMessageLength ? line : line[..MaxMessageLength];
-        lock (this._startLock)
+        var clippedSegment = line.Length > MaxMessageLength ? line[..MaxMessageLength] : line;
+        TaskCompletionSource<bool>? signalToFire;
+
+        lock (this._stateGate)
         {
-            if (this._disposed)
+            if (this._phase == RelayPumpPhase.Halted)
             {
                 return;
             }
 
-            this._workerTask ??= Task.Run(() => this.RunLoopAsync(this._cts.Token), CancellationToken.None);
-            this._channel.Writer.TryWrite(bounded);
+            this._outboundRing.PushOverwritingOldest(clippedSegment);
+            if (this._phase == RelayPumpPhase.Dormant)
+            {
+                this._phase = RelayPumpPhase.Active;
+                var token = this._abortSignal.Token;
+                this._pumpExecution = Task.Run(() => this.ExecuteRelayCycleAsync(token), CancellationToken.None);
+            }
+
+            signalToFire = this._wakePulse;
+            this._wakePulse = null;
         }
+
+        signalToFire?.TrySetResult(true);
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => this.HaltImmediateAsync();
+
+    private async ValueTask HaltImmediateAsync()
     {
-        Task? worker;
-        lock (this._startLock)
+        Task? activeRun;
+        TaskCompletionSource<bool>? pendingSignal;
+
+        lock (this._stateGate)
         {
-            if (this._disposed)
+            if (this._phase == RelayPumpPhase.Halted)
             {
                 return;
             }
 
-            this._disposed = true;
-            this._channel.Writer.TryComplete();
-            worker = this._workerTask;
+            this._phase = RelayPumpPhase.Halted;
+            this._outboundRing.ResetSlots();
+            activeRun = this._pumpExecution;
+            pendingSignal = this._wakePulse;
+            this._wakePulse = null;
         }
 
-        await this._cts.CancelAsync().ConfigureAwait(false);
-        if (worker is not null)
+        pendingSignal?.TrySetResult(false);
+        await this._abortSignal.CancelAsync().ConfigureAwait(false);
+        if (activeRun is not null)
         {
-            try
-            {
-                await worker.ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                // Expected immediate shutdown cancellation.
-            }
+            await activeRun.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
 
-        this._cts.Dispose();
+        this._abortSignal.Dispose();
     }
 
-    private async Task RunLoopAsync(CancellationToken cancellationToken)
+    private async Task ExecuteRelayCycleAsync(CancellationToken abortToken)
     {
-        string? pending = null;
-        var builder = new StringBuilder(MaxMessageLength);
-        var reader = this._channel.Reader;
-
-        while (true)
+        while (!abortToken.IsCancellationRequested)
         {
             try
             {
-                if (pending is null && !await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
+                if (!this.ClaimFrameOrRegisterPulse(out var combinedFrame, out var waitHandle))
                 {
-                    break;
+                    return;
                 }
 
-                builder.Clear();
-                if (pending is not null)
+                if (waitHandle is not null)
                 {
-                    builder.Append(pending);
-                    pending = null;
+                    _ = await waitHandle.WaitAsync(abortToken).ConfigureAwait(false);
+                    continue;
                 }
 
-                while (reader.TryRead(out var next))
+                if (combinedFrame is not null)
                 {
-                    if (builder.Length > 0 && builder.Length + 1 + next.Length > MaxMessageLength)
-                    {
-                        pending = next;
-                        break;
-                    }
-
-                    if (builder.Length > 0)
-                    {
-                        builder.Append('\n');
-                    }
-
-                    builder.Append(next);
-                }
-
-                if (builder.Length > 0)
-                {
-                    await this._sendAsync(builder.ToString(), cancellationToken).ConfigureAwait(false);
+                    await this._deliverPayloadAsync(combinedFrame, abortToken).ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException haltNotice) when (abortToken.IsCancellationRequested)
             {
-                break;
+                _ = haltNotice;
+                return;
             }
-            catch (Exception ex)
+            catch (Exception sendFailure)
             {
-                this._logger?.LogWarning("Discord chat queue send failed: {Message}", DiscordSecretRedactor.Redact(ex));
+                this._diagnosticLog?.LogWarning(
+                    "Outbound chat relay dispatch failed: {Reason}",
+                    DiscordSecretRedactor.Redact(sendFailure));
             }
+        }
+    }
+
+    private bool ClaimFrameOrRegisterPulse(out string? combinedFrame, out Task<bool>? waitHandle)
+    {
+        lock (this._stateGate)
+        {
+            if (this._phase == RelayPumpPhase.Halted)
+            {
+                combinedFrame = null;
+                waitHandle = null;
+                return false;
+            }
+
+            if (this._outboundRing.Count == 0)
+            {
+                this._wakePulse ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                combinedFrame = null;
+                waitHandle = this._wakePulse.Task;
+                return true;
+            }
+
+            var leadLine = this._outboundRing.TakeOldest();
+            if (!this._outboundRing.TryInspectOldest(out var follower)
+                || leadLine.Length + 1 + follower.Length > MaxMessageLength)
+            {
+                combinedFrame = leadLine;
+                waitHandle = null;
+                return true;
+            }
+
+            var coalescedLines = new List<string>(4) { leadLine };
+            var charBudget = leadLine.Length;
+            while (this._outboundRing.TryInspectOldest(out var candidate)
+                && charBudget + 1 + candidate.Length <= MaxMessageLength)
+            {
+                coalescedLines.Add(this._outboundRing.TakeOldest());
+                charBudget += 1 + candidate.Length;
+            }
+
+            combinedFrame = string.Join('\n', coalescedLines);
+            waitHandle = null;
+            return true;
+        }
+    }
+
+    private sealed class FixedTextRing(int slotCapacity)
+    {
+        private readonly string?[] _ringBuffer = new string?[slotCapacity];
+        private int _headOffset;
+
+        public int Count { get; private set; }
+
+        public void PushOverwritingOldest(string entry)
+        {
+            if (this.Count == this._ringBuffer.Length)
+            {
+                this._ringBuffer[this._headOffset] = entry;
+                this._headOffset = (this._headOffset + 1) % this._ringBuffer.Length;
+                return;
+            }
+
+            var writeSlot = (this._headOffset + this.Count) % this._ringBuffer.Length;
+            this._ringBuffer[writeSlot] = entry;
+            this.Count++;
+        }
+
+        public bool TryInspectOldest(out string oldest)
+        {
+            if (this.Count == 0)
+            {
+                oldest = string.Empty;
+                return false;
+            }
+
+            oldest = this._ringBuffer[this._headOffset]!;
+            return true;
+        }
+
+        public string TakeOldest()
+        {
+            var value = this._ringBuffer[this._headOffset]!;
+            this._ringBuffer[this._headOffset] = null;
+            this._headOffset = (this._headOffset + 1) % this._ringBuffer.Length;
+            this.Count--;
+            return value;
+        }
+
+        public void ResetSlots()
+        {
+            Array.Clear(this._ringBuffer);
+            this._headOffset = 0;
+            this.Count = 0;
         }
     }
 }

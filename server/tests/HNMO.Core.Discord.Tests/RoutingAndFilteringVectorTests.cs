@@ -5,6 +5,7 @@
 namespace HNMO.Core.Discord.Tests;
 
 using System.ComponentModel;
+using System.IO;
 using System.Text.Json;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
@@ -167,6 +168,35 @@ public sealed class RoutingAndFilteringVectorTests
                 var ex = Assert.Throws<InvalidOperationException>(() => DiscordServerLayout.Parse(json), id);
                 Assert.That(ex!.Message, Is.EqualTo(item.GetProperty("error").GetString()), id);
             }
+        }
+
+        // Comments, trailing commas, case-insensitive keys, and secondary-realm override lookup work cleanly.
+        var tempDir = Path.Combine(Path.GetTempPath(), "hnmo-layout-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(tempDir, "s9"));
+        try
+        {
+            var basePath = Path.Combine(tempDir, "custom.json");
+            var s9Path = Path.Combine(tempDir, "s9", "custom.json");
+            File.WriteAllText(basePath, """{"roles":[{"key":"gm","name":"BaseGM"}],"categories":[]}""");
+            File.WriteAllText(
+                s9Path,
+                """
+                {
+                  // comment allowed
+                  "ROLES": [ { "KEY": "gm", "NAME": "S9GM", "isHoisted": true, }, ],
+                  "categories": [ { "key": "info", "name": "Info", "channels": [ { "key": "ev", "name": "events", "notifications": [ "Events", ], }, ], }, ],
+                }
+                """);
+
+            var s6Loaded = DiscordServerLayout.LoadFromFile(basePath, DiscordRealmProfile.ForSeason("s6"));
+            var s9Loaded = DiscordServerLayout.LoadFromFile(basePath, DiscordRealmProfile.ForSeason("s9"));
+            Assert.That(s6Loaded.GetRoleName("GM"), Is.EqualTo("BaseGM"));
+            Assert.That(s9Loaded.GetRoleName("gm"), Is.EqualTo("S9GM"));
+            Assert.That(s9Loaded.Categories.Single().Channels.Single().Notifications, Is.EqualTo(new[] { DiscordChannelCategory.Events }));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
         }
     }
 

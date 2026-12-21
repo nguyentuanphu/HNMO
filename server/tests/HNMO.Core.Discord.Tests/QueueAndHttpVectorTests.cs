@@ -337,4 +337,74 @@ public sealed class QueueAndHttpVectorTests
         Assert.That(remaining[0].GuildId, Is.EqualTo(expectedRemaining[0].GetProperty("GuildId").GetUInt64()));
         Assert.That(remaining[0].RoleName, Is.EqualTo(expectedRemaining[0].GetProperty("RoleName").GetString()));
     }
+
+    /// <summary>Verifies circular chat ring drop-oldest at capacity 100, post-dispose no-op, and single oversized 6400-char embed delivery.</summary>
+    [Test]
+    public async Task DecoupledQueueRingOverflowAndSingleOversizedEmbedMatchSpecAsync()
+    {
+        // 1. DiscordChatQueue: 100-slot ring drops oldest while 1st send is in-flight, and post-dispose Enqueue is silent no-op.
+        var firstBlocked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var unblockFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var chatDelivered = new List<string>();
+        var secondDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var chatQueue = new DiscordChatQueue(async (payload, _) =>
+        {
+            chatDelivered.Add(payload);
+            if (chatDelivered.Count == 1)
+            {
+                firstBlocked.SetResult();
+                await unblockFirst.Task.ConfigureAwait(false);
+            }
+            else
+            {
+                secondDelivered.SetResult();
+            }
+        });
+
+        chatQueue.Enqueue("in-flight");
+        await firstBlocked.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+        for (var i = 1; i <= 105; i++)
+        {
+            chatQueue.Enqueue($"line-{i:D3}");
+        }
+
+        unblockFirst.SetResult();
+        await secondDelivered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await chatQueue.DisposeAsync().ConfigureAwait(false);
+        chatQueue.Enqueue("ignored-after-dispose");
+
+        var allLinesAfterFirst = string.Join('\n', chatDelivered.Skip(1)).Split('\n');
+        Assert.That(allLinesAfterFirst[0], Is.EqualTo("line-006"));
+        Assert.That(allLinesAfterFirst, Does.Not.Contain("ignored-after-dispose"));
+
+        // 2. DiscordMessageQueue: single embed with 6400 total text length (> 6000 batch limit) is sent alone without stalling,
+        // and capacity <= 0 clamps cleanly to 1.
+        var clampedQueue = new DiscordMessageQueue(0, (_, _) => ValueTask.CompletedTask);
+        Assert.That(clampedQueue.Enqueue(new DiscordEmbed("clamp-ok", "d", 0, TestSupport.FixedUtc)), Is.True);
+        await clampedQueue.DisposeAsync().ConfigureAwait(false);
+
+        var embedBatches = new List<IReadOnlyList<DiscordEmbed>>();
+        var msgQueue = new DiscordMessageQueue(5, (batch, _) =>
+        {
+            embedBatches.Add(batch);
+            return ValueTask.CompletedTask;
+        });
+
+        var hugeEmbed = new DiscordEmbed(
+            new string('T', 256),
+            new string('D', 4096),
+            DiscordMarkdown.EventColor,
+            TestSupport.FixedUtc,
+            new string('F', 2048));
+        Assert.That(hugeEmbed.TextLength, Is.EqualTo(6400));
+        Assert.That(msgQueue.Enqueue(hugeEmbed), Is.True);
+        Assert.That(msgQueue.Enqueue(new DiscordEmbed("after-huge", "ok", 0, TestSupport.FixedUtc)), Is.True);
+        await msgQueue.DisposeAsync().ConfigureAwait(false);
+
+        Assert.That(embedBatches.Count, Is.EqualTo(2));
+        Assert.That(embedBatches[0].Single().TextLength, Is.EqualTo(6400));
+        Assert.That(embedBatches[1].Single().Title, Is.EqualTo("after-huge"));
+    }
 }

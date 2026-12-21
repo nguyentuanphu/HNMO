@@ -205,6 +205,79 @@ internal static class TestSupport
         }
     }
 
+    public sealed class FakeDiscordGuildContext : IGuildServerContext
+    {
+        private readonly IGuildServerContext _inner = new InMemoryPersistenceContextProvider().CreateNewGuildContext();
+
+        public Dictionary<string, GuildMembership> Memberships { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public Dictionary<Guid, string> GuildNames { get; } = [];
+
+        public Dictionary<Guid, List<HNMO.DataModel.Entities.Guild>> Alliances { get; } = [];
+
+        public bool HasChanges => false;
+
+        public ValueTask<bool> SaveChangesAsync(CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
+
+        public IDisposable SuspendChangeNotifications() => this._inner.SuspendChangeNotifications();
+
+        public bool Detach(object item) => false;
+
+        public void Attach(object item)
+        {
+        }
+
+        public T CreateNew<T>(params object?[] args)
+            where T : class => this._inner.CreateNew<T>(args);
+
+        public object CreateNew(Type type, params object?[] args) => this._inner.CreateNew(type, args);
+
+        public ValueTask<bool> DeleteAsync<T>(T obj)
+            where T : class => ValueTask.FromResult(false);
+
+        public Task<T?> GetByIdAsync<T>(Guid id, CancellationToken cancellationToken = default)
+            where T : class => Task.FromResult<T?>(null);
+
+        public Task<object?> GetByIdAsync(Guid id, Type type, CancellationToken cancellationToken = default) => Task.FromResult<object?>(null);
+
+        public ValueTask<IEnumerable<T>> GetAsync<T>(CancellationToken cancellationToken = default)
+            where T : class => ValueTask.FromResult(Enumerable.Empty<T>());
+
+        public ValueTask<IEnumerable> GetAsync(Type type, CancellationToken cancellationToken = default) => ValueTask.FromResult<IEnumerable>(Array.Empty<object>());
+
+        public bool IsSupporting(Type type) => true;
+
+        public void Dispose() => this._inner.Dispose();
+
+        public ValueTask<GuildMembership?> GetGuildMembershipAsync(string characterName) =>
+            ValueTask.FromResult(this.Memberships.TryGetValue(characterName, out var m) ? m : null);
+
+        public ValueTask<IReadOnlyList<HNMO.DataModel.Entities.Guild>> GetAlliancesAsync(Guid guildId) =>
+            ValueTask.FromResult<IReadOnlyList<HNMO.DataModel.Entities.Guild>>(this.Alliances.TryGetValue(guildId, out var list) ? list : []);
+
+        public ValueTask<IReadOnlyDictionary<Guid, string>> GetPersistentGuildNamesAsync(IReadOnlyCollection<Guid> guildIds) =>
+            ValueTask.FromResult<IReadOnlyDictionary<Guid, string>>(
+                this.GuildNames.Where(kv => guildIds.Contains(kv.Key)).ToDictionary(static kv => kv.Key, static kv => kv.Value));
+
+        public ValueTask<bool> GuildWithNameExistsAsync(string name) => this._inner.GuildWithNameExistsAsync(name);
+
+        public ValueTask<Guid?> GetPersistentGuildIdByNameAsync(string name) => this._inner.GetPersistentGuildIdByNameAsync(name);
+
+        public ValueTask<IReadOnlyDictionary<Guid, string>> GetMemberNamesAsync(Guid guildId) => this._inner.GetMemberNamesAsync(guildId);
+
+        public ValueTask<IReadOnlyDictionary<Guid, string>> GetGuildMasterNamesAsync(CancellationToken cancellationToken = default) => this._inner.GetGuildMasterNamesAsync(cancellationToken);
+
+        public ValueTask<IReadOnlyList<HNMO.DataModel.Entities.Guild>> GetGuildsOrderedByNameAsync(int skip, int count, CancellationToken cancellationToken = default) => this._inner.GetGuildsOrderedByNameAsync(skip, count, cancellationToken);
+
+        public ValueTask<IReadOnlyList<HNMO.DataModel.Entities.Guild>> SearchGuildsAsync(string searchTerm, int skip, int count, CancellationToken cancellationToken = default) => this._inner.SearchGuildsAsync(searchTerm, skip, count, cancellationToken);
+
+        public ValueTask<IReadOnlyCollection<Guid>> GetAllianceMasterIdsAsync(IReadOnlyCollection<Guid> guildIds) => this._inner.GetAllianceMasterIdsAsync(guildIds);
+
+        public ValueTask<int> CountGuildsAsync(string? searchTerm = null, CancellationToken cancellationToken = default) => this._inner.CountGuildsAsync(searchTerm!, cancellationToken);
+
+        public ValueTask<GuildStatistics> GetGuildStatisticsAsync(CancellationToken cancellationToken = default) => this._inner.GetGuildStatisticsAsync(cancellationToken);
+    }
+
     public sealed class FakeDiscordPlayerContext : IPlayerContext
     {
         public List<AccountExternalLink> Links { get; } = [];

@@ -213,24 +213,65 @@ public sealed record DiscordGameMasterAnswer(
 public sealed record DiscordDirectMessage(ulong UserId, DiscordEmbed Embed);
 
 /// <summary>
+/// Value type kind for a Discord slash command option.
+/// </summary>
+public enum DiscordCommandOptionKind
+{
+    /// <summary>Text string option.</summary>
+    String = 0,
+
+    /// <summary>Boolean toggle option.</summary>
+    Boolean = 1,
+}
+
+/// <summary>
+/// Predefined choice item attached to a string slash command option.
+/// </summary>
+/// <param name="Name">Localized display label shown in Discord.</param>
+/// <param name="Value">Canonical wire string value.</param>
+public sealed record DiscordCommandChoiceDefinition(string Name, string Value);
+
+/// <summary>
 /// Represents a slash command option definition for localization and registration.
 /// </summary>
 /// <param name="Name">Option name.</param>
 /// <param name="Description">Localized option description.</param>
 /// <param name="IsRequired">Whether the option is required.</param>
-public sealed record DiscordCommandOptionDefinition(string Name, string Description, bool IsRequired);
+/// <param name="Kind">Option data type (<see cref="DiscordCommandOptionKind.String"/> or <see cref="DiscordCommandOptionKind.Boolean"/>).</param>
+/// <param name="Choices">Optional fixed string choices.</param>
+public sealed record DiscordCommandOptionDefinition(
+    string Name,
+    string Description,
+    bool IsRequired,
+    DiscordCommandOptionKind Kind = DiscordCommandOptionKind.String,
+    IReadOnlyList<DiscordCommandChoiceDefinition>? Choices = null);
+
+/// <summary>
+/// Represents a nested slash subcommand definition (e.g. under <c>/guildchat</c> or <c>/hnmo</c>).
+/// </summary>
+/// <param name="Name">Subcommand name.</param>
+/// <param name="Description">Localized subcommand description.</param>
+/// <param name="Options">Subcommand options.</param>
+public sealed record DiscordSubcommandDefinition(
+    string Name,
+    string Description,
+    IReadOnlyList<DiscordCommandOptionDefinition> Options);
 
 /// <summary>
 /// Represents a top-level slash command definition for localization and registration.
 /// </summary>
 /// <param name="Name">Command name.</param>
 /// <param name="Description">Localized command description.</param>
-/// <param name="Options">Command options.</param>
+/// <param name="Options">Top-level command options (empty when <paramref name="Subcommands"/> is populated).</param>
 /// <param name="IsEphemeral">Whether responses are ephemeral.</param>
 /// <param name="GuildOnly">Whether the command is restricted to guild contexts.</param>
+/// <param name="Subcommands">Optional nested subcommands.</param>
+/// <param name="RequiresAdministrator">Whether default member permissions require <c>Administrator</c>.</param>
 public sealed record DiscordCommandDefinition(
     string Name,
     string Description,
     IReadOnlyList<DiscordCommandOptionDefinition> Options,
     bool IsEphemeral,
-    bool GuildOnly);
+    bool GuildOnly,
+    IReadOnlyList<DiscordSubcommandDefinition>? Subcommands = null,
+    bool RequiresAdministrator = false);

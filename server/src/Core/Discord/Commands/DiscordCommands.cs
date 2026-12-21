@@ -6,6 +6,7 @@ namespace HNMO.Core.Discord;
 
 using System.Globalization;
 using System.Threading;
+using global::Discord;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -79,24 +80,170 @@ public sealed class DiscordCommands
     }
 
     /// <summary>
-    /// Returns localized definitions for the 11 core flat slash commands tested by the spec vectors.
+    /// Returns localized definitions for all 15 top-level slash commands (including nested subcommands, choices, and gates) per spec §2.8.
     /// </summary>
     /// <param name="culture">Target localization culture.</param>
     /// <returns>The ordered slash command definitions.</returns>
-    public static IReadOnlyList<DiscordCommandDefinition> GetDefinitions(CultureInfo culture) =>
-    [
-        new("online", DiscordLocalization.Get("Command_Online_Description", culture), [], IsEphemeral: false, GuildOnly: false),
-        new("who", DiscordLocalization.Get("Command_Who_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: false, GuildOnly: false),
-        new("guild", DiscordLocalization.Get("Command_Guild_Description", culture), [new("name", DiscordLocalization.Get("Command_Guild_GuildOption", culture), true)], IsEphemeral: false, GuildOnly: false),
-        new("events", DiscordLocalization.Get("Command_Events_Description", culture), [], IsEphemeral: false, GuildOnly: false),
-        new("rank", DiscordLocalization.Get("Command_Rank_Description", culture), [], IsEphemeral: false, GuildOnly: false),
-        new("link", DiscordLocalization.Get("Command_Link_Description", culture), [new("code", DiscordLocalization.Get("Command_Link_CodeOption", culture), true)], IsEphemeral: true, GuildOnly: false),
-        new("unlink", DiscordLocalization.Get("Command_Unlink_Description", culture), [], IsEphemeral: true, GuildOnly: false),
-        new("character", DiscordLocalization.Get("Command_Character_Description", culture), [new("name", DiscordLocalization.Get("Command_Character_NameOption", culture), true)], IsEphemeral: true, GuildOnly: false),
-        new("announce", DiscordLocalization.Get("Command_Announce_Description", culture), [new("text", DiscordLocalization.Get("Command_Announce_TextOption", culture), true)], IsEphemeral: true, GuildOnly: true),
-        new("kick", DiscordLocalization.Get("Command_Kick_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: true, GuildOnly: true),
-        new("ban", DiscordLocalization.Get("Command_Ban_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: true, GuildOnly: true),
-    ];
+    public static IReadOnlyList<DiscordCommandDefinition> GetDefinitions(CultureInfo culture)
+    {
+        var notifyChoices = new DiscordCommandChoiceDefinition[]
+        {
+            new(DiscordLocalization.Get("Notify_Type_Login", culture), "login"),
+            new(DiscordLocalization.Get("Notify_Type_Letter", culture), "letter"),
+            new(DiscordLocalization.Get("Notify_Type_Friend", culture), "friend"),
+        };
+
+        var scopeOption = new DiscordCommandOptionDefinition(
+            "scope",
+            DiscordLocalization.Get("Command_GuildChat_ScopeOption", culture),
+            IsRequired: false,
+            DiscordCommandOptionKind.String,
+            [
+                new(DiscordLocalization.Get("Command_GuildChat_ScopeGuild", culture), "guild"),
+                new(DiscordLocalization.Get("Command_GuildChat_ScopeAlliance", culture), "alliance"),
+            ]);
+
+        return
+        [
+            new("online", DiscordLocalization.Get("Command_Online_Description", culture), [], IsEphemeral: false, GuildOnly: false),
+            new("who", DiscordLocalization.Get("Command_Who_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: false, GuildOnly: false),
+            new("guild", DiscordLocalization.Get("Command_Guild_Description", culture), [new("name", DiscordLocalization.Get("Command_Guild_GuildOption", culture), true)], IsEphemeral: false, GuildOnly: false),
+            new("events", DiscordLocalization.Get("Command_Events_Description", culture), [], IsEphemeral: false, GuildOnly: false),
+            new("rank", DiscordLocalization.Get("Command_Rank_Description", culture), [], IsEphemeral: false, GuildOnly: false),
+            new("link", DiscordLocalization.Get("Command_Link_Description", culture), [new("code", DiscordLocalization.Get("Command_Link_CodeOption", culture), true)], IsEphemeral: true, GuildOnly: false),
+            new("unlink", DiscordLocalization.Get("Command_Unlink_Description", culture), [], IsEphemeral: true, GuildOnly: false),
+            new("character", DiscordLocalization.Get("Command_Character_Description", culture), [new("name", DiscordLocalization.Get("Command_Character_NameOption", culture), true)], IsEphemeral: true, GuildOnly: false),
+            new(
+                "notify",
+                DiscordLocalization.Get("Command_Notify_Description", culture),
+                [
+                    new("type", DiscordLocalization.Get("Command_Notify_TypeOption", culture), IsRequired: true, DiscordCommandOptionKind.String, notifyChoices),
+                    new("enabled", DiscordLocalization.Get("Command_Notify_EnabledOption", culture), IsRequired: true, DiscordCommandOptionKind.Boolean),
+                ],
+                IsEphemeral: true,
+                GuildOnly: false),
+            new(
+                "say",
+                DiscordLocalization.Get("Command_Say_Description", culture),
+                [new("message", DiscordLocalization.Get("Command_Say_MessageOption", culture), IsRequired: true)],
+                IsEphemeral: true,
+                GuildOnly: true),
+            new(
+                "guildchat",
+                DiscordLocalization.Get("Command_GuildChat_Description", culture),
+                [],
+                IsEphemeral: true,
+                GuildOnly: true,
+                Subcommands:
+                [
+                    new("bind", DiscordLocalization.Get("Command_GuildChat_Bind_Description", culture), [scopeOption]),
+                    new("create", DiscordLocalization.Get("Command_GuildChat_Create_Description", culture), [scopeOption]),
+                    new("unbind", DiscordLocalization.Get("Command_GuildChat_Unbind_Description", culture), [scopeOption]),
+                ]),
+            new(
+                "hnmo",
+                DiscordLocalization.Get("Command_Hnmo_Description", culture),
+                [],
+                IsEphemeral: true,
+                GuildOnly: true,
+                Subcommands:
+                [
+                    new("setup", DiscordLocalization.Get("Command_Setup_Description", culture), []),
+                ],
+                RequiresAdministrator: true),
+            new("announce", DiscordLocalization.Get("Command_Announce_Description", culture), [new("text", DiscordLocalization.Get("Command_Announce_TextOption", culture), true)], IsEphemeral: true, GuildOnly: true),
+            new("kick", DiscordLocalization.Get("Command_Kick_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: true, GuildOnly: true),
+            new("ban", DiscordLocalization.Get("Command_Ban_Description", culture), [new("character", DiscordLocalization.Get("Command_Who_CharacterOption", culture), true)], IsEphemeral: true, GuildOnly: true),
+        ];
+    }
+
+    /// <summary>
+    /// Builds Discord.Net <see cref="SlashCommandProperties"/> payloads for all 15 slash commands (including nested subcommands, choices, contexts, and default permissions).
+    /// </summary>
+    /// <param name="culture">Target localization culture.</param>
+    /// <returns>Built slash command property objects ready for bulk registration.</returns>
+    public static IReadOnlyList<SlashCommandProperties> BuildSlashCommandProperties(CultureInfo culture)
+    {
+        var definitions = GetDefinitions(culture);
+        var built = new List<SlashCommandProperties>(definitions.Count);
+
+        foreach (var def in definitions)
+        {
+            var builder = new SlashCommandBuilder()
+                .WithName(def.Name)
+                .WithDescription(def.Description)
+                .WithContextTypes(def.GuildOnly
+                    ? [InteractionContextType.Guild]
+                    : [InteractionContextType.Guild, InteractionContextType.BotDm, InteractionContextType.PrivateChannel]);
+
+            if (def.RequiresAdministrator)
+            {
+                builder.WithDefaultMemberPermissions(GuildPermission.Administrator);
+            }
+
+            foreach (var opt in def.Options)
+            {
+                builder.AddOption(BuildOptionBuilder(opt));
+            }
+
+            if (def.Subcommands is { Count: > 0 })
+            {
+                foreach (var sub in def.Subcommands)
+                {
+                    var subBuilder = new SlashCommandOptionBuilder()
+                        .WithName(sub.Name)
+                        .WithDescription(sub.Description)
+                        .WithType(ApplicationCommandOptionType.SubCommand);
+
+                    foreach (var subOpt in sub.Options)
+                    {
+                        subBuilder.AddOption(BuildOptionBuilder(subOpt));
+                    }
+
+                    builder.AddOption(subBuilder);
+                }
+            }
+
+            built.Add(builder.Build());
+        }
+
+        return built;
+    }
+
+    /// <summary>
+    /// Executes the <c>/hnmo</c> slash command group (<c>/hnmo setup</c>), enforcing both guild context and runtime <c>Administrator</c> permission.
+    /// </summary>
+    /// <param name="subcommandName">Invoked subcommand name.</param>
+    /// <param name="isGuildContext">Whether invoked inside a Discord guild.</param>
+    /// <param name="callerIsAdministrator">Whether caller holds <c>GuildPermissions.Administrator</c>.</param>
+    /// <param name="runProvisioningAsync">Callback performing idempotent guild provisioning.</param>
+    /// <param name="culture">Response culture.</param>
+    /// <param name="timestampUtc">Embed timestamp.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The reply embed.</returns>
+    public static async ValueTask<DiscordEmbed> ExecuteHnmoSlashAsync(
+        string? subcommandName,
+        bool isGuildContext,
+        bool callerIsAdministrator,
+        Func<CancellationToken, ValueTask<DiscordProvisioningResult>> runProvisioningAsync,
+        CultureInfo culture,
+        DateTime timestampUtc,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(runProvisioningAsync);
+        if (!string.Equals(subcommandName, "setup", StringComparison.Ordinal))
+        {
+            return new DiscordEmbed("hnmo", DiscordLocalization.Get("Command_Failed", culture), DiscordMarkdown.EventColor, timestampUtc);
+        }
+
+        if (!isGuildContext || !callerIsAdministrator)
+        {
+            return FormatSetupAdminRequired(culture, timestampUtc);
+        }
+
+        var result = await runProvisioningAsync(cancellationToken).ConfigureAwait(false);
+        return FormatSetupReport(result, culture, timestampUtc);
+    }
 
     /// <summary>Formats the result of <c>/hnmo setup</c>.</summary>
     /// <param name="result">Provisioning outcome.</param>
@@ -310,5 +457,26 @@ public sealed class DiscordCommands
         }
 
         return string.Join(", ", parts);
+    }
+
+    private static SlashCommandOptionBuilder BuildOptionBuilder(DiscordCommandOptionDefinition opt)
+    {
+        var optionBuilder = new SlashCommandOptionBuilder()
+            .WithName(opt.Name)
+            .WithDescription(opt.Description)
+            .WithRequired(opt.IsRequired)
+            .WithType(opt.Kind == DiscordCommandOptionKind.Boolean
+                ? ApplicationCommandOptionType.Boolean
+                : ApplicationCommandOptionType.String);
+
+        if (opt.Choices is { Count: > 0 })
+        {
+            foreach (var choice in opt.Choices)
+            {
+                optionBuilder.AddChoice(choice.Name, choice.Value);
+            }
+        }
+
+        return optionBuilder;
     }
 }

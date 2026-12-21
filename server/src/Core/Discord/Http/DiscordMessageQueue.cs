@@ -5,166 +5,254 @@
 namespace HNMO.Core.Discord;
 
 using System.Threading;
-using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Bounded drop-oldest embed queue that batches up to 10 embeds or 6000 combined UTF-16 characters per send.
+/// Circular drop-oldest notification embed dispatcher packing up to 10 embeds or 6000 UTF-16 characters per batch.
 /// </summary>
 public sealed class DiscordMessageQueue : IAsyncDisposable
 {
-    /// <summary>Grace period given to flush pending notification embeds during shutdown.</summary>
+    /// <summary>Maximum drain window granted during shutdown before aborting in-flight delivery.</summary>
     public static readonly TimeSpan ShutdownFlushTimeout = TimeSpan.FromSeconds(5);
 
-    private readonly Channel<DiscordEmbed> _channel;
-    private readonly Func<IReadOnlyList<DiscordEmbed>, CancellationToken, ValueTask> _sendBatchAsync;
-    private readonly ILogger? _logger;
-    private readonly CancellationTokenSource _cts = new();
-    private readonly object _startLock = new();
-    private Task? _workerTask;
-    private bool _disposed;
+    private readonly object _syncGate = new();
+    private readonly CircularEmbedWindow _embedWindow;
+    private readonly Func<IReadOnlyList<DiscordEmbed>, CancellationToken, ValueTask> _transmitEnvelopeAsync;
+    private readonly ILogger? _eventLog;
+    private readonly CancellationTokenSource _cancelSource = new();
+    private TaskCompletionSource<bool>? _arrivalPulse;
+    private Task? _dispatcherRun;
+    private DispatcherLifecycle _lifecycle = DispatcherLifecycle.Idle;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="DiscordMessageQueue"/> class.
     /// </summary>
-    /// <param name="capacity">Queue capacity (clamped to at least 1).</param>
-    /// <param name="sendBatchAsync">Batch delivery delegate.</param>
-    /// <param name="logger">Optional logger.</param>
+    /// <param name="capacity">Maximum buffered embeds (clamped to at least 1).</param>
+    /// <param name="sendBatchAsync">Asynchronous batch transmitter.</param>
+    /// <param name="logger">Optional diagnostic logger.</param>
     public DiscordMessageQueue(
         int capacity,
         Func<IReadOnlyList<DiscordEmbed>, CancellationToken, ValueTask> sendBatchAsync,
         ILogger? logger = null)
     {
         ArgumentNullException.ThrowIfNull(sendBatchAsync);
-        this._sendBatchAsync = sendBatchAsync;
-        this._logger = logger;
+        this._transmitEnvelopeAsync = sendBatchAsync;
+        this._eventLog = logger;
+        this._embedWindow = new CircularEmbedWindow(Math.Max(capacity, 1));
+    }
 
-        var boundedOptions = new BoundedChannelOptions(Math.Max(capacity, 1))
-        {
-            FullMode = BoundedChannelFullMode.DropOldest,
-            SingleReader = true,
-            SingleWriter = false,
-        };
-
-        this._channel = Channel.CreateBounded<DiscordEmbed>(boundedOptions, itemDropped: this.OnItemDropped);
+    private enum DispatcherLifecycle : byte
+    {
+        Idle = 0,
+        Running = 1,
+        Draining = 2,
+        Stopped = 3,
     }
 
     /// <summary>
-    /// Enqueues a bounded copy of <paramref name="embed"/> and starts the worker lazily if needed.
+    /// Clamps <paramref name="embed"/> to Discord field limits, appends it to the ring, and starts the pump if idle.
     /// </summary>
-    /// <param name="embed">The embed to enqueue.</param>
-    /// <returns><see langword="true"/> if accepted; <see langword="false"/> if disposed.</returns>
+    /// <param name="embed">Notification embed to buffer.</param>
+    /// <returns><see langword="true"/> when buffered; <see langword="false"/> after shutdown begins.</returns>
     public bool Enqueue(DiscordEmbed embed)
     {
-        lock (this._startLock)
+        var clampedItem = embed.Limit();
+        DiscordEmbed? evictedItem;
+        TaskCompletionSource<bool>? pulseToTrigger;
+
+        lock (this._syncGate)
         {
-            if (this._disposed)
+            if (this._lifecycle is DispatcherLifecycle.Draining or DispatcherLifecycle.Stopped)
             {
                 return false;
             }
 
-            this._workerTask ??= Task.Run(() => this.RunLoopAsync(this._cts.Token), CancellationToken.None);
-            return this._channel.Writer.TryWrite(embed.Limit());
+            this._embedWindow.AppendEvictingOldest(clampedItem, out evictedItem);
+            if (this._lifecycle == DispatcherLifecycle.Idle)
+            {
+                this._lifecycle = DispatcherLifecycle.Running;
+                var token = this._cancelSource.Token;
+                this._dispatcherRun = Task.Run(() => this.PumpEnvelopesAsync(token), CancellationToken.None);
+            }
+
+            pulseToTrigger = this._arrivalPulse;
+            this._arrivalPulse = null;
         }
+
+        if (evictedItem is not null)
+        {
+            this._eventLog?.LogWarning(
+                "Notification embed buffer reached limit; evicted oldest entry '{Title}'.",
+                evictedItem.Title);
+        }
+
+        pulseToTrigger?.TrySetResult(true);
+        return true;
     }
 
     /// <inheritdoc />
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync() => this.FlushAndTerminateAsync();
+
+    private async ValueTask FlushAndTerminateAsync()
     {
-        Task? worker;
-        lock (this._startLock)
+        Task? activePump;
+        TaskCompletionSource<bool>? waitingSignal;
+
+        lock (this._syncGate)
         {
-            if (this._disposed)
+            if (this._lifecycle is DispatcherLifecycle.Draining or DispatcherLifecycle.Stopped)
             {
                 return;
             }
 
-            this._disposed = true;
-            this._channel.Writer.TryComplete();
-            worker = this._workerTask;
+            activePump = this._dispatcherRun;
+            this._lifecycle = activePump is null ? DispatcherLifecycle.Stopped : DispatcherLifecycle.Draining;
+            waitingSignal = this._arrivalPulse;
+            this._arrivalPulse = null;
         }
 
-        if (worker is not null)
+        waitingSignal?.TrySetResult(true);
+        if (activePump is not null)
+        {
+            using var graceTimerSource = new CancellationTokenSource();
+            var delayGuard = Task.Delay(ShutdownFlushTimeout, graceTimerSource.Token);
+            var finishedWithinWindow = await Task.WhenAny(activePump, delayGuard).ConfigureAwait(false) == activePump;
+            await graceTimerSource.CancelAsync().ConfigureAwait(false);
+
+            if (!finishedWithinWindow)
+            {
+                await this._cancelSource.CancelAsync().ConfigureAwait(false);
+            }
+
+            await activePump.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        }
+
+        this._cancelSource.Dispose();
+    }
+
+    private async Task PumpEnvelopesAsync(CancellationToken abortToken)
+    {
+        while (!abortToken.IsCancellationRequested)
         {
             try
             {
-                await worker.WaitAsync(ShutdownFlushTimeout).ConfigureAwait(false);
-            }
-            catch (TimeoutException)
-            {
-                await this._cts.CancelAsync().ConfigureAwait(false);
-                try
+                if (!this.TakeEnvelopeOrAwaitSignal(out var nextEnvelope, out var pulseTask))
                 {
-                    await worker.ConfigureAwait(false);
+                    return;
                 }
-                catch (OperationCanceledException)
+
+                if (pulseTask is not null)
                 {
-                    // Expected on timeout cancel.
+                    _ = await pulseTask.WaitAsync(abortToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (nextEnvelope is not null)
+                {
+                    await this._transmitEnvelopeAsync(nextEnvelope, abortToken).ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException abortNotice) when (abortToken.IsCancellationRequested)
             {
-                // Expected.
+                _ = abortNotice;
+                return;
+            }
+            catch (Exception deliveryFailure)
+            {
+                this._eventLog?.LogError(
+                    "Notification embed batch transmission failed: {Reason}",
+                    DiscordSecretRedactor.Redact(deliveryFailure));
             }
         }
-
-        this._cts.Dispose();
     }
 
-    private void OnItemDropped(DiscordEmbed dropped)
+    private bool TakeEnvelopeOrAwaitSignal(out List<DiscordEmbed>? nextEnvelope, out Task<bool>? pulseTask)
     {
-        this._logger?.LogWarning("Discord message queue overflow; dropped oldest embed '{Title}'.", dropped.Title);
-    }
-
-    private async Task RunLoopAsync(CancellationToken cancellationToken)
-    {
-        DiscordEmbed? pending = null;
-        var reader = this._channel.Reader;
-
-        while (true)
+        lock (this._syncGate)
         {
-            try
+            if (this._lifecycle == DispatcherLifecycle.Stopped)
             {
-                if (pending is null && !await reader.WaitToReadAsync(cancellationToken).ConfigureAwait(false))
-                {
-                    break;
-                }
-
-                var batch = new List<DiscordEmbed>(DiscordEmbed.MaxEmbedsPerMessage);
-                var totalLength = 0;
-
-                if (pending is not null)
-                {
-                    batch.Add(pending);
-                    totalLength = pending.TextLength;
-                    pending = null;
-                }
-
-                while (batch.Count < DiscordEmbed.MaxEmbedsPerMessage && reader.TryRead(out var next))
-                {
-                    if (batch.Count > 0 && totalLength + next.TextLength > DiscordEmbed.MaxTotalTextLength)
-                    {
-                        pending = next;
-                        break;
-                    }
-
-                    batch.Add(next);
-                    totalLength += next.TextLength;
-                }
-
-                if (batch.Count > 0)
-                {
-                    await this._sendBatchAsync(batch, cancellationToken).ConfigureAwait(false);
-                }
+                nextEnvelope = null;
+                pulseTask = null;
+                return false;
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+
+            if (this._embedWindow.StoredItems == 0)
             {
-                break;
+                if (this._lifecycle == DispatcherLifecycle.Draining)
+                {
+                    this._lifecycle = DispatcherLifecycle.Stopped;
+                    nextEnvelope = null;
+                    pulseTask = null;
+                    return false;
+                }
+
+                this._arrivalPulse ??= new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                nextEnvelope = null;
+                pulseTask = this._arrivalPulse.Task;
+                return true;
             }
-            catch (Exception ex)
+
+            var anchorEmbed = this._embedWindow.PopOldest();
+            var packedBatch = new List<DiscordEmbed>(DiscordEmbed.MaxEmbedsPerMessage) { anchorEmbed };
+            var combinedChars = anchorEmbed.TextLength;
+
+            while (packedBatch.Count < DiscordEmbed.MaxEmbedsPerMessage
+                && this._embedWindow.TryPeekOldest(out var candidateEmbed)
+                && combinedChars + candidateEmbed.TextLength <= DiscordEmbed.MaxTotalTextLength)
             {
-                this._logger?.LogError("Discord message queue batch send failed: {Message}", DiscordSecretRedactor.Redact(ex));
+                packedBatch.Add(this._embedWindow.PopOldest());
+                combinedChars += candidateEmbed.TextLength;
             }
+
+            nextEnvelope = packedBatch;
+            pulseTask = null;
+            return true;
+        }
+    }
+
+    private sealed class CircularEmbedWindow(int slotCount)
+    {
+        private readonly DiscordEmbed?[] _slots = new DiscordEmbed?[slotCount];
+        private int _oldestCursor;
+
+        public int StoredItems { get; private set; }
+
+        public void AppendEvictingOldest(DiscordEmbed item, out DiscordEmbed? evicted)
+        {
+            if (this.StoredItems == this._slots.Length)
+            {
+                evicted = this._slots[this._oldestCursor];
+                this._slots[this._oldestCursor] = item;
+                this._oldestCursor = (this._oldestCursor + 1) % this._slots.Length;
+                return;
+            }
+
+            evicted = null;
+            var targetIndex = (this._oldestCursor + this.StoredItems) % this._slots.Length;
+            this._slots[targetIndex] = item;
+            this.StoredItems++;
+        }
+
+        public bool TryPeekOldest(out DiscordEmbed oldest)
+        {
+            if (this.StoredItems == 0)
+            {
+                oldest = default!;
+                return false;
+            }
+
+            oldest = this._slots[this._oldestCursor]!;
+            return true;
+        }
+
+        public DiscordEmbed PopOldest()
+        {
+            var entry = this._slots[this._oldestCursor]!;
+            this._slots[this._oldestCursor] = null;
+            this._oldestCursor = (this._oldestCursor + 1) % this._slots.Length;
+            this.StoredItems--;
+            return entry;
         }
     }
 }

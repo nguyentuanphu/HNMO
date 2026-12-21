@@ -7,6 +7,7 @@ namespace HNMO.Core.Discord.Tests;
 using System.Globalization;
 using System.Text.Json;
 using System.Threading;
+using global::Discord;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
 
@@ -73,6 +74,195 @@ public sealed class CommandParsingAndRepliesVectorTests
             this.VerifyChatBindAnswers(langNode.GetProperty("chatBindAnswers"), culture, isVi);
             await this.VerifyDirectMessagesAsync(langNode.GetProperty("directMessages"), culture).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>Verifies all 15 top-level slash commands, nested subcommands, option types, choices, contexts, and Administrator permissions in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void AllFifteenSlashCommandSchemasAndBuiltPropertiesMatchSpec(string lang)
+    {
+        var culture = DiscordLocalization.ResolveCulture(lang);
+        var definitions = DiscordCommands.GetDefinitions(culture);
+        var expectedOrder = new[]
+        {
+            "online", "who", "guild", "events", "rank",
+            "link", "unlink", "character", "notify", "say",
+            "guildchat", "hnmo", "announce", "kick", "ban",
+        };
+        Assert.That(definitions.Select(static d => d.Name).ToArray(), Is.EqualTo(expectedOrder));
+
+        var builtByName = DiscordCommands.BuildSlashCommandProperties(culture)
+            .ToDictionary(static p => p.Name.Value, StringComparer.Ordinal);
+        Assert.That(builtByName.Count, Is.EqualTo(15));
+
+        // /notify: Global + DM, ephemeral, type choice (login, letter, friend) + enabled bool.
+        var notifyDef = definitions.Single(static d => d.Name == "notify");
+        Assert.That(notifyDef.IsEphemeral, Is.True);
+        Assert.That(notifyDef.GuildOnly, Is.False);
+        var notifyProps = builtByName["notify"];
+        Assert.That(
+            notifyProps.ContextTypes.Value,
+            Is.EquivalentTo(new[] { InteractionContextType.Guild, InteractionContextType.BotDm, InteractionContextType.PrivateChannel }));
+        var notifyOpts = notifyProps.Options.Value.ToList();
+        Assert.That(notifyOpts.Count, Is.EqualTo(2));
+        Assert.That(notifyOpts[0].Name, Is.EqualTo("type"));
+        Assert.That(notifyOpts[0].Type, Is.EqualTo(ApplicationCommandOptionType.String));
+        Assert.That(notifyOpts[0].IsRequired, Is.True);
+        Assert.That(notifyOpts[0].Choices.Select(static c => (string)c.Value).ToArray(), Is.EqualTo(new[] { "login", "letter", "friend" }));
+        if (lang == "vi")
+        {
+            Assert.That(notifyOpts[0].Choices.First(static c => (string)c.Value == "login").Name, Is.EqualTo("Nỗ lực đăng nhập"));
+        }
+
+        Assert.That(notifyOpts[1].Name, Is.EqualTo("enabled"));
+        Assert.That(notifyOpts[1].Type, Is.EqualTo(ApplicationCommandOptionType.Boolean));
+        Assert.That(notifyOpts[1].IsRequired, Is.True);
+
+        // /say: Guild only, ephemeral, required message string.
+        var sayDef = definitions.Single(static d => d.Name == "say");
+        Assert.That(sayDef.IsEphemeral, Is.True);
+        Assert.That(sayDef.GuildOnly, Is.True);
+        var sayProps = builtByName["say"];
+        Assert.That(sayProps.ContextTypes.Value, Is.EquivalentTo(new[] { InteractionContextType.Guild }));
+        var sayOpt = sayProps.Options.Value.Single();
+        Assert.That(sayOpt.Name, Is.EqualTo("message"));
+        Assert.That(sayOpt.Type, Is.EqualTo(ApplicationCommandOptionType.String));
+        Assert.That(sayOpt.IsRequired, Is.True);
+
+        // /guildchat: Guild only, ephemeral, 3 subcommands (bind, create, unbind) with optional scope choices.
+        var gcDef = definitions.Single(static d => d.Name == "guildchat");
+        Assert.That(gcDef.IsEphemeral, Is.True);
+        Assert.That(gcDef.GuildOnly, Is.True);
+        var gcProps = builtByName["guildchat"];
+        Assert.That(gcProps.ContextTypes.Value, Is.EquivalentTo(new[] { InteractionContextType.Guild }));
+        var gcSubs = gcProps.Options.Value.ToList();
+        Assert.That(gcSubs.Select(static s => s.Name).ToArray(), Is.EqualTo(new[] { "bind", "create", "unbind" }));
+        foreach (var sub in gcSubs)
+        {
+            Assert.That(sub.Type, Is.EqualTo(ApplicationCommandOptionType.SubCommand));
+            var scopeOpt = sub.Options.Single();
+            Assert.That(scopeOpt.Name, Is.EqualTo("scope"));
+            Assert.That(scopeOpt.IsRequired, Is.False);
+            Assert.That(scopeOpt.Choices.Select(static c => (string)c.Value).ToArray(), Is.EqualTo(new[] { "guild", "alliance" }));
+        }
+
+        if (lang == "vi")
+        {
+            Assert.That(gcSubs.Single(static s => s.Name == "unbind").Description, Is.EqualTo("Hủy liên kết kênh này với chat trong trò chơi."));
+        }
+
+        // /hnmo: Guild only, ephemeral, Administrator default permission, 1 subcommand (setup).
+        var hnmoDef = definitions.Single(static d => d.Name == "hnmo");
+        Assert.That(hnmoDef.IsEphemeral, Is.True);
+        Assert.That(hnmoDef.GuildOnly, Is.True);
+        Assert.That(hnmoDef.RequiresAdministrator, Is.True);
+        var hnmoProps = builtByName["hnmo"];
+        Assert.That(hnmoProps.ContextTypes.Value, Is.EquivalentTo(new[] { InteractionContextType.Guild }));
+        Assert.That(hnmoProps.DefaultMemberPermissions.Value, Is.EqualTo(GuildPermission.Administrator));
+        var setupSub = hnmoProps.Options.Value.Single();
+        Assert.That(setupSub.Name, Is.EqualTo("setup"));
+        Assert.That(setupSub.Type, Is.EqualTo(ApplicationCommandOptionType.SubCommand));
+        Assert.That(setupSub.Options, Is.Null.Or.Empty);
+    }
+
+    /// <summary>Verifies <c>/hnmo setup</c> runtime administrator &amp; guild gates plus provisioning report formatting in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task HnmoSetupSubcommandEnforcesAdminGateAndProvisionsLayoutAsync(string lang)
+    {
+        var culture = DiscordLocalization.ResolveCulture(lang);
+        var invoked = 0;
+
+        // Rejected in DM even if admin flag were true.
+        var dmDenied = await DiscordCommands.ExecuteHnmoSlashAsync(
+            "setup",
+            isGuildContext: false,
+            callerIsAdministrator: true,
+            _ =>
+            {
+                invoked++;
+                return ValueTask.FromResult(new DiscordProvisioningResult());
+            },
+            culture,
+            TestSupport.FixedUtc).ConfigureAwait(false);
+        Assert.That(invoked, Is.EqualTo(0));
+        Assert.That(dmDenied.Description, Is.EqualTo(DiscordLocalization.Get("Setup_AdministratorRequired", culture)));
+
+        // Rejected when guild member lacks Administrator permission.
+        var nonAdminDenied = await DiscordCommands.ExecuteHnmoSlashAsync(
+            "setup",
+            isGuildContext: true,
+            callerIsAdministrator: false,
+            _ =>
+            {
+                invoked++;
+                return ValueTask.FromResult(new DiscordProvisioningResult());
+            },
+            culture,
+            TestSupport.FixedUtc).ConfigureAwait(false);
+        Assert.That(invoked, Is.EqualTo(0));
+        Assert.That(nonAdminDenied.Description, Is.EqualTo(DiscordLocalization.Get("Setup_AdministratorRequired", culture)));
+
+        // Unknown subcommand returns Command_Failed.
+        var unknownSub = await DiscordCommands.ExecuteHnmoSlashAsync(
+            "unknown",
+            isGuildContext: true,
+            callerIsAdministrator: true,
+            _ => ValueTask.FromResult(new DiscordProvisioningResult()),
+            culture,
+            TestSupport.FixedUtc).ConfigureAwait(false);
+        Assert.That(unknownSub.Description, Is.EqualTo(DiscordLocalization.Get("Command_Failed", culture)));
+
+        // Authorized administrator runs full layout provisioning (with fail-closed private Staff skip when GM role fails).
+        var layout = DiscordServerLayout.LoadDefault();
+        var target = new FakeProvisioningTarget { FailGmRole = true };
+        var okReport = await DiscordCommands.ExecuteHnmoSlashAsync(
+            "setup",
+            isGuildContext: true,
+            callerIsAdministrator: true,
+            ct => DiscordServerProvisioner.ProvisionAsync(layout, target, DiscordLocalization.Get("Setup_PrivateRolesMissing", culture), ct),
+            culture,
+            TestSupport.FixedUtc).ConfigureAwait(false);
+        Assert.That(okReport.Title, Is.EqualTo(DiscordLocalization.Get("Setup_Title", culture)));
+        Assert.That(okReport.Description, Does.Contain("@Linked Player"));
+        Assert.That(okReport.Description, Does.Contain("Staff"));
+        Assert.That(target.CreatedChannelNames, Does.Not.Contain("staff-alerts"));
+        Assert.That(target.CreatedChannelNames, Does.Not.Contain("gm-commands"));
+    }
+
+    /// <summary>Verifies <c>/notify</c> handles all three choice keywords (<c>login</c>, <c>letter</c>, <c>friend</c>) in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task NotifyCommandHandlesAllThreeChoiceKeywordsAsync(string lang)
+    {
+        var culture = DiscordLocalization.ResolveCulture(lang);
+        var ctx = new TestSupport.FakeDiscordPlayerContext();
+        var accountId = Guid.NewGuid();
+        ctx.Links.Add(new AccountExternalLink
+        {
+            AccountId = accountId,
+            Provider = "discord",
+            ExternalUserId = "77",
+            CharacterName = "Hero",
+            Notifications = AccountNotificationTypes.None,
+        });
+        var mgr = new AccountLinkManager(() => ctx, TestSupport.CreateFixedClock());
+        var cmds = new DiscordAccountCommands(mgr, culture, TestSupport.CreateFixedClock());
+
+        await cmds.SetNotificationAsync(77, "login", true).ConfigureAwait(false);
+        await cmds.SetNotificationAsync(77, "letter", true).ConfigureAwait(false);
+        var allOn = await cmds.SetNotificationAsync(77, "friend", true).ConfigureAwait(false);
+
+        Assert.That(
+            ctx.Links.Single().Notifications,
+            Is.EqualTo(AccountNotificationTypes.LoginAttempt | AccountNotificationTypes.LetterReceived | AccountNotificationTypes.FriendOnline));
+        Assert.That(allOn.Embed.Description, Does.Contain(DiscordLocalization.Get("Notify_Type_Friend", culture)));
+
+        await cmds.SetNotificationAsync(77, "login", false).ConfigureAwait(false);
+        await cmds.SetNotificationAsync(77, "letter", false).ConfigureAwait(false);
+        var allOff = await cmds.SetNotificationAsync(77, "friend", false).ConfigureAwait(false);
+        Assert.That(ctx.Links.Single().Notifications, Is.EqualTo(AccountNotificationTypes.None));
+        Assert.That(allOff.Embed.Description, Does.Contain(DiscordLocalization.Get("Notify_None", culture)));
     }
 
     private void VerifySlashDefinitions(JsonElement defs, CultureInfo culture, bool isVi)
@@ -480,6 +670,47 @@ public sealed class CommandParsingAndRepliesVectorTests
                 new("Hero", "Blade Knight", 400, 120, 2, "Server 1"),
                 new("Novice", "Dark Wizard", 50, 0, 0, null),
             ]);
+    }
+
+    private sealed class FakeProvisioningTarget : IDiscordProvisioningTarget
+    {
+        private ulong _nextId = 1000;
+
+        public bool FailGmRole { get; set; }
+
+        public List<string> CreatedChannelNames { get; } = [];
+
+        public ulong BotUserId => 1;
+
+        public ulong EveryoneRoleId => 2;
+
+        public ValueTask<IReadOnlyList<DiscordRoleDescriptor>> GetRolesAsync() =>
+            ValueTask.FromResult<IReadOnlyList<DiscordRoleDescriptor>>([]);
+
+        public ValueTask<ulong> CreateRoleAsync(HnmoDiscordRoleBlueprint role, CancellationToken cancellationToken)
+        {
+            if (this.FailGmRole && string.Equals(role.Key, "gm", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Missing Roles Permission");
+            }
+
+            return ValueTask.FromResult(++this._nextId);
+        }
+
+        public ValueTask<IReadOnlyList<DiscordExistingChannel>> GetCategoriesAsync() =>
+            ValueTask.FromResult<IReadOnlyList<DiscordExistingChannel>>([]);
+
+        public ValueTask<IReadOnlyList<DiscordExistingChannel>> GetChannelsAsync() =>
+            ValueTask.FromResult<IReadOnlyList<DiscordExistingChannel>>([]);
+
+        public ValueTask<ulong> CreateCategoryAsync(HnmoDiscordCategoryBlueprint category, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(++this._nextId);
+
+        public ValueTask<ulong> CreateChannelAsync(HnmoDiscordChannelBlueprint channel, ulong? categoryId, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken)
+        {
+            this.CreatedChannelNames.Add(channel.Name);
+            return ValueTask.FromResult(++this._nextId);
+        }
     }
 }
 

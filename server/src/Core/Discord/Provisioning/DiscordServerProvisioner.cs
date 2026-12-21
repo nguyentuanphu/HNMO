@@ -49,7 +49,7 @@ public interface IDiscordProvisioningTarget
     /// <param name="role">Role specification.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The created role ID.</returns>
-    ValueTask<ulong> CreateRoleAsync(DiscordRoleLayout role, CancellationToken cancellationToken);
+    ValueTask<ulong> CreateRoleAsync(HnmoDiscordRoleBlueprint role, CancellationToken cancellationToken);
 
     /// <summary>Lists existing category channels on the guild.</summary>
     /// <returns>Existing categories.</returns>
@@ -64,7 +64,7 @@ public interface IDiscordProvisioningTarget
     /// <param name="overwrites">Ordered permission overwrites.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The created category ID.</returns>
-    ValueTask<ulong> CreateCategoryAsync(DiscordCategoryLayout category, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken);
+    ValueTask<ulong> CreateCategoryAsync(HnmoDiscordCategoryBlueprint category, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken);
 
     /// <summary>Creates a text or announcement channel inside an optional category with ordered overwrites.</summary>
     /// <param name="channel">Channel layout.</param>
@@ -72,7 +72,7 @@ public interface IDiscordProvisioningTarget
     /// <param name="overwrites">Ordered permission overwrites.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The created channel ID.</returns>
-    ValueTask<ulong> CreateChannelAsync(DiscordChannelLayout channel, ulong? categoryId, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken);
+    ValueTask<ulong> CreateChannelAsync(HnmoDiscordChannelBlueprint channel, ulong? categoryId, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken);
 }
 
 /// <summary>

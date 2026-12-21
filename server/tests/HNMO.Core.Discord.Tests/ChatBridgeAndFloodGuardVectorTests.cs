@@ -5,9 +5,12 @@
 namespace HNMO.Core.Discord.Tests;
 
 using System.ComponentModel;
+using System.IO;
 using System.Text.Json;
+using System.Threading;
 using HNMO.DataModel.Entities;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 
 /// <summary>
 /// Verifies all 44 vectors in <c>chat-bridge-and-flood-guard.json</c> plus end-to-end inbound pipeline rules.
@@ -221,6 +224,163 @@ public sealed class ChatBridgeAndFloodGuardVectorTests
         Assert.That(DiscordHostedChannelPermissions.BuildChannelName(GuildChatScope.Alliance, "Iron_Fist"), Is.EqualTo("alliance-iron-fist"));
     }
 
+    /// <summary>Verifies <c>/say</c> echoes sanitized chat to Discord on <c>Sent</c> and suppresses echo on failure in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task SaySlashCommandEchoesOnSentAndSuppressesEchoOnFailureAsync(string lang)
+    {
+        var culture = DiscordLocalization.ResolveCulture(lang);
+        var ctx = new TestSupport.FakeDiscordPlayerContext();
+        var accId = Guid.NewGuid();
+        ctx.Links.Add(new AccountExternalLink { AccountId = accId, Provider = "discord", ExternalUserId = "55", CharacterName = "Hero_1" });
+        ctx.CharacterAccounts["Hero_1"] = accId;
+
+        var publisher = new TestSupport.FakeEventPublisher();
+        var store = new GuildChatBindingStore(() => ctx, DiscordRealmProfile.ForSeason("s6"));
+        var settings = new DiscordChatBridgeSettings { MaximumMessagesPerMinute = 10, MaximumMessageLength = 50 };
+        var bridge = new DiscordChatBridge(settings, store, () => ctx, () => 888UL, publisher, timeProvider: TestSupport.CreateFixedClock());
+
+        var echoes = new List<string>();
+
+        // Invoked outside guild text channel -> NotBridged, no echo.
+        var dmReply = await bridge.ExecuteSaySlashAsync(55, 888UL, isGuildTextChannel: false, "hello", culture, (line, _) =>
+        {
+            echoes.Add(line);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        Assert.That(dmReply.Description, Is.EqualTo(DiscordLocalization.Get("Chat_NotBridged", culture)));
+        Assert.That(echoes, Is.Empty);
+        Assert.That(publisher.WorldMessages, Is.Empty);
+
+        // Valid world-chat /say -> publishes @Hero_1 to game AND echoes escaped **Hero\_1**: hi there to Discord channel.
+        var sentReply = await bridge.ExecuteSaySlashAsync(55, 888UL, isGuildTextChannel: true, "  *hi*   there @everyone ", culture, (line, _) =>
+        {
+            echoes.Add(line);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        Assert.That(sentReply.Description, Is.EqualTo(DiscordLocalization.Format("Chat_Sent", culture, "Hero\\_1")));
+        Assert.That(publisher.WorldMessages.Single(), Is.EqualTo(("@Hero_1", "hi there")));
+        Assert.That(echoes.Single(), Is.EqualTo("**Hero\\_1**: hi there"));
+
+        // Empty after sanitization -> Chat_Empty, no second echo.
+        var emptyReply = await bridge.ExecuteSaySlashAsync(55, 888UL, isGuildTextChannel: true, "***", culture, (line, _) =>
+        {
+            echoes.Add(line);
+            return ValueTask.CompletedTask;
+        }).ConfigureAwait(false);
+        Assert.That(emptyReply.Description, Is.EqualTo(DiscordLocalization.Get("Chat_Empty", culture)));
+        Assert.That(echoes.Count, Is.EqualTo(1));
+    }
+
+    /// <summary>Verifies <c>/guildchat bind</c>, <c>/guildchat create</c>, and <c>/guildchat unbind</c> subcommand flows, gates, race cleanup, and offline recovery in EN and VI.</summary>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task GuildChatSubcommandsBindCreateAndUnbindMatchSpecAsync(string lang)
+    {
+        var culture = DiscordLocalization.ResolveCulture(lang);
+        var ctx = new TestSupport.FakeDiscordPlayerContext();
+        var guildCtx = new TestSupport.FakeDiscordGuildContext();
+        var masterAccountId = Guid.NewGuid();
+        var memberAccountId = Guid.NewGuid();
+        var masterGuildId = Guid.NewGuid();
+        var allyGuildId = Guid.NewGuid();
+
+        ctx.CharacterAccounts["MasterHero"] = masterAccountId;
+        ctx.CharacterAccounts["MemberElf"] = memberAccountId;
+        ctx.Links.Add(new AccountExternalLink
+        {
+            Id = Guid.NewGuid(),
+            AccountId = masterAccountId,
+            Provider = "discord",
+            ExternalUserId = "101",
+            CharacterName = "MasterHero",
+        });
+        ctx.Links.Add(new AccountExternalLink
+        {
+            Id = Guid.NewGuid(),
+            AccountId = memberAccountId,
+            Provider = "discord",
+            ExternalUserId = "202",
+            CharacterName = "MemberElf",
+        });
+
+        guildCtx.GuildNames[masterGuildId] = "Legends";
+        guildCtx.GuildNames[allyGuildId] = "Vanguard";
+        guildCtx.Memberships["MasterHero"] = new GuildMembership(Guid.NewGuid(), GuildId: masterGuildId, Position: GuildPosition.GuildMaster, AllianceMasterGuildId: masterGuildId);
+        guildCtx.Memberships["MemberElf"] = new GuildMembership(Guid.NewGuid(), GuildId: masterGuildId, Position: default, AllianceMasterGuildId: masterGuildId);
+        guildCtx.Alliances[masterGuildId] = [new HNMO.DataModel.Entities.Guild { Id = allyGuildId, Name = "Vanguard" }];
+
+        var settings = new DiscordChatBridgeSettings { BindingMode = DiscordGuildChatBindingMode.Both };
+        var store = new GuildChatBindingStore(() => ctx, DiscordRealmProfile.ForSeason("s6"), TestSupport.CreateFixedClock());
+        var bridge = new DiscordChatBridge(
+            settings,
+            store,
+            () => ctx,
+            () => null,
+            createGuildContext: () => guildCtx,
+            timeProvider: TestSupport.CreateFixedClock());
+
+        var hosted = new FakeHostedGuildAdapter(500UL);
+
+        // 1. DM invocation rejected with Bind_NotInChannel.
+        var dmRes = await bridge.ExecuteGuildChatSlashAsync("bind", null, 101, null, 700UL, true, true, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(dmRes.Description, Is.EqualTo(DiscordLocalization.Get("Bind_NotInChannel", culture)));
+
+        // 2. /guildchat bind on the hosted routing server directs user to /guildchat create (Bind_UseCreate).
+        var onHostedRes = await bridge.ExecuteGuildChatSlashAsync("bind", null, 101, 500UL, 700UL, true, true, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(onHostedRes.Description, Is.EqualTo(DiscordLocalization.Get("Bind_UseCreate", culture)));
+
+        // 3. /guildchat bind on guild-owned server without ManageChannel rejected with Bind_ManageChannelRequired.
+        var noPermRes = await bridge.ExecuteGuildChatSlashAsync("bind", null, 101, 600UL, 701UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(noPermRes.Description, Is.EqualTo(DiscordLocalization.Get("Bind_ManageChannelRequired", culture)));
+
+        // 4. /guildchat bind succeeds for guild master on external server 600, channel 701.
+        var bindGuildOk = await bridge.ExecuteGuildChatSlashAsync("bind", "guild", 101, 600UL, 701UL, true, true, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(bindGuildOk.Description, Is.EqualTo(DiscordLocalization.Format("Bind_GuildBound", culture, "Legends")));
+
+        // 5. Re-binding same guild to another channel returns AlreadyBound referencing <#701>.
+        var alreadyBound = await bridge.ExecuteGuildChatSlashAsync("bind", "guild", 101, 600UL, 702UL, true, true, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(alreadyBound.Description, Does.Contain("<#701>"));
+
+        // 6. /guildchat unbind by non-master without ManageChannel rejected; unbind by master succeeds (ignoring optional scope="alliance").
+        var unbindDenied = await bridge.ExecuteGuildChatSlashAsync("unbind", "alliance", 202, 600UL, 701UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(unbindDenied.Description, Is.EqualTo(DiscordLocalization.Get("Bind_NotGuildMaster", culture)));
+
+        var unbindOk = await bridge.ExecuteGuildChatSlashAsync("unbind", "alliance", 101, 600UL, 701UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(unbindOk.Description, Is.EqualTo(DiscordLocalization.Get("Bind_Unbound", culture)));
+
+        // 7. /guildchat create when routing server unavailable returns Bind_HostedServerUnavailable.
+        var unavailable = await bridge.ExecuteGuildChatSlashAsync("create", "guild", 101, 500UL, 700UL, true, false, null, null, culture).ConfigureAwait(false);
+        Assert.That(unavailable.Description, Is.EqualTo(DiscordLocalization.Get("Bind_HostedServerUnavailable", culture)));
+
+        // 8. /guildchat create succeeds for guild & overflow (>500) appends Bind_TooManyMembers on alliance create.
+        var createGuild = await bridge.ExecuteGuildChatSlashAsync("create", "guild", 101, 500UL, 700UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(hosted.CreatedSlugs, Does.Contain("guild-legends"));
+        Assert.That(createGuild.Description, Is.EqualTo(DiscordLocalization.Format("Bind_Created", culture, "Legends", "<#9001>")));
+
+        // Simulate hosted channel 9001 deleted while bot offline (spec §6): next /guildchat create purges stale binding and creates replacement #9002.
+        hosted.ExistingChannels.Remove(9001UL);
+        var recreatedGuild = await bridge.ExecuteGuildChatSlashAsync("create", "guild", 101, 500UL, 700UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(recreatedGuild.Description, Is.EqualTo(DiscordLocalization.Format("Bind_Created", culture, "Legends", "<#9002>")));
+
+        // Alliance create with overflow warning (>500 members).
+        hosted.SimulatedOverflowCount = 4;
+        var createAlliance = await bridge.ExecuteGuildChatSlashAsync("create", "alliance", 101, 500UL, 700UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(hosted.CreatedSlugs, Does.Contain("alliance-legends"));
+        Assert.That(createAlliance.Description, Does.Contain("<#9003>"));
+        Assert.That(createAlliance.Description, Does.Contain("500"));
+
+        // Race cleanup: if a concurrent bind inserts between FindByGuild and BindAsync, newly created channel is deleted.
+        _ = await bridge.ExecuteGuildChatSlashAsync("unbind", null, 101, 500UL, 9002UL, true, true, 500UL, hosted, culture).ConfigureAwait(false);
+        hosted.OnCreateHook = async () =>
+        {
+            _ = await store.BindAsync(masterGuildId, GuildChatScope.Guild, 500UL, 9999UL, true, "MasterHero").ConfigureAwait(false);
+        };
+        var raced = await bridge.ExecuteGuildChatSlashAsync("create", "guild", 101, 500UL, 700UL, true, false, 500UL, hosted, culture).ConfigureAwait(false);
+        Assert.That(raced.Description, Does.Contain("<#9999>"));
+        Assert.That(hosted.DeletedChannels, Does.Contain(9004UL));
+    }
+
     private sealed class CancelFilter : IExternalChatMessageReceivedPlugIn
     {
         public bool ShouldCancel { get; set; }
@@ -232,5 +392,53 @@ public sealed class ChatBridgeAndFloodGuardVectorTests
                 cancelEventArgs.Cancel = true;
             }
         }
+    }
+
+    private sealed class FakeHostedGuildAdapter(ulong guildId) : IHnmoHostedGuildAdapter
+    {
+        private ulong _nextChannelId = 9000;
+
+        public ulong GuildId => guildId;
+
+        public HashSet<ulong> ExistingChannels { get; } = [];
+
+        public List<string> CreatedSlugs { get; } = [];
+
+        public List<ulong> DeletedChannels { get; } = [];
+
+        public int SimulatedOverflowCount { get; set; }
+
+        public Func<ValueTask>? OnCreateHook { get; set; }
+
+        public ValueTask<bool> ChannelExistsAsync(ulong channelId, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(this.ExistingChannels.Contains(channelId));
+
+        public async ValueTask<ulong> CreateHostedChannelAsync(string channelName, CancellationToken cancellationToken = default)
+        {
+            var id = ++this._nextChannelId;
+            this.CreatedSlugs.Add(channelName);
+            this.ExistingChannels.Add(id);
+            if (this.OnCreateHook is not null)
+            {
+                await this.OnCreateHook().ConfigureAwait(false);
+            }
+
+            return id;
+        }
+
+        public ValueTask DeleteChannelAsync(ulong channelId, CancellationToken cancellationToken = default)
+        {
+            this.ExistingChannels.Remove(channelId);
+            this.DeletedChannels.Add(channelId);
+            return ValueTask.CompletedTask;
+        }
+
+        public ValueTask<int> SyncHostedChannelMembersAsync(
+            ulong channelId,
+            Guid persistentGuildId,
+            GuildChatScope scope,
+            ulong? moderatorUserId,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(this.SimulatedOverflowCount);
     }
 }

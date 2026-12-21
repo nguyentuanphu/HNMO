@@ -12,6 +12,47 @@ using HNMO.Interfaces;
 using HNMO.Persistence;
 
 /// <summary>
+/// Port abstracting Discord guild mutations required by hosted guild/alliance chat channels (<c>/guildchat create</c> and periodic sync).
+/// </summary>
+public interface IHnmoHostedGuildAdapter
+{
+    /// <summary>Gets the hosted routing Discord guild snowflake ID.</summary>
+    ulong GuildId { get; }
+
+    /// <summary>Checks whether a hosted text channel still exists on the Discord server.</summary>
+    /// <param name="channelId">Channel snowflake ID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><see langword="true"/> when the channel exists.</returns>
+    ValueTask<bool> ChannelExistsAsync(ulong channelId, CancellationToken cancellationToken = default);
+
+    /// <summary>Creates a private hosted text channel under the layout <c>Guilds</c> category with bot-first overwrites.</summary>
+    /// <param name="channelName">Sanitized channel slug name.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Created channel snowflake ID.</returns>
+    ValueTask<ulong> CreateHostedChannelAsync(string channelName, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a newly created hosted channel if a concurrent bind won the race.</summary>
+    /// <param name="channelId">Channel snowflake ID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Completion task.</returns>
+    ValueTask DeleteChannelAsync(ulong channelId, CancellationToken cancellationToken = default);
+
+    /// <summary>Reconciles member permission overwrites on a hosted channel and returns the count of overflow members exceeding 500 overwrites.</summary>
+    /// <param name="channelId">Hosted channel snowflake ID.</param>
+    /// <param name="persistentGuildId">Persistent guild ID (alliance master guild ID for alliances).</param>
+    /// <param name="scope">Guild or alliance scope.</param>
+    /// <param name="moderatorUserId">Optional linked guild/alliance master Discord user ID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Count of linked members omitted due to Discord's 500-overwrite cap.</returns>
+    ValueTask<int> SyncHostedChannelMembersAsync(
+        ulong channelId,
+        Guid persistentGuildId,
+        GuildChatScope scope,
+        ulong? moderatorUserId,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
 /// Coordinates bidirectional chat bridging, guild/alliance channel binding rules,
 /// flood guarding, and localized reply formatting (spec §5.8, OQ-13).
 /// </summary>
@@ -370,6 +411,216 @@ public sealed class DiscordChatBridge
 
         await this._bindingStore.RemoveAsync(guildId: null, channelId, cancellationToken).ConfigureAwait(false);
         return DiscordChatBindResult.Success;
+    }
+
+    /// <summary>
+    /// Executes the <c>/say</c> slash command, echoing sanitized messages into the Discord channel on <see cref="DiscordChatPostResult.Sent"/>.
+    /// </summary>
+    /// <param name="userId">Caller Discord user snowflake ID.</param>
+    /// <param name="channelId">Invoked channel snowflake ID, if any.</param>
+    /// <param name="isGuildTextChannel">Whether invoked inside a Discord guild text channel.</param>
+    /// <param name="rawMessage">Raw message option value.</param>
+    /// <param name="culture">Response culture.</param>
+    /// <param name="echoToChannelAsync">Optional callback echoing <c>**Name**: message</c> to the Discord channel.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Ephemeral reply embed.</returns>
+    public async ValueTask<DiscordEmbed> ExecuteSaySlashAsync(
+        ulong userId,
+        ulong? channelId,
+        bool isGuildTextChannel,
+        string rawMessage,
+        CultureInfo culture,
+        Func<string, CancellationToken, ValueTask>? echoToChannelAsync = null,
+        CancellationToken cancellationToken = default)
+    {
+        var now = this._timeProvider.GetUtcNow().UtcDateTime;
+        if (!isGuildTextChannel || channelId is not { } targetChannelId)
+        {
+            return FormatPostAnswer(DiscordChatPostResult.NotBridged, null, culture, now);
+        }
+
+        var (result, characterName, sanitized) = await this.PostToGameAsync(
+            userId,
+            targetChannelId,
+            rawMessage ?? string.Empty,
+            cancellationToken).ConfigureAwait(false);
+
+        if (result == DiscordChatPostResult.Sent && characterName is not null && echoToChannelAsync is not null)
+        {
+            await echoToChannelAsync(DiscordChatText.ToDiscord(characterName, sanitized), cancellationToken).ConfigureAwait(false);
+        }
+
+        return FormatPostAnswer(result, characterName, culture, now);
+    }
+
+    /// <summary>
+    /// Executes the <c>/guildchat</c> slash command group (<c>bind</c>, <c>create</c>, <c>unbind</c>) per spec §2.8, §5.7, §5.8, and §6.
+    /// </summary>
+    /// <param name="subcommand">Subcommand name (<c>bind</c>, <c>create</c>, or <c>unbind</c>).</param>
+    /// <param name="scopeOption">Optional <c>scope</c> choice string (<c>guild</c> or <c>alliance</c>).</param>
+    /// <param name="callerUserId">Caller Discord user snowflake ID.</param>
+    /// <param name="commandGuildId">Discord guild snowflake ID where the command was invoked, or <see langword="null"/> in DM.</param>
+    /// <param name="commandChannelId">Discord channel snowflake ID where the command was invoked.</param>
+    /// <param name="isTextChannel">Whether the invoked channel is a guild text channel.</param>
+    /// <param name="callerManagesChannel">Whether caller holds <c>ManageChannel</c> on the invoked channel.</param>
+    /// <param name="routingServerId">Active routing Discord server snowflake ID, if any.</param>
+    /// <param name="hostedAdapter">Optional adapter for hosted channel creation/sync on the routing guild.</param>
+    /// <param name="culture">Response culture.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Ephemeral reply embed.</returns>
+    public async ValueTask<DiscordEmbed> ExecuteGuildChatSlashAsync(
+        string? subcommand,
+        string? scopeOption,
+        ulong callerUserId,
+        ulong? commandGuildId,
+        ulong? commandChannelId,
+        bool isTextChannel,
+        bool callerManagesChannel,
+        ulong? routingServerId,
+        IHnmoHostedGuildAdapter? hostedAdapter,
+        CultureInfo culture,
+        CancellationToken cancellationToken = default)
+    {
+        var now = this._timeProvider.GetUtcNow().UtcDateTime;
+        var title = DiscordLocalization.Get("Bind_Title", culture);
+
+        if (commandGuildId is not { } invokedGuildId)
+        {
+            return new DiscordEmbed(title, DiscordLocalization.Get("Bind_NotInChannel", culture), DiscordMarkdown.EventColor, now);
+        }
+
+        switch (subcommand)
+        {
+            case "bind":
+            {
+                if (!isTextChannel || commandChannelId is not { } bindChannelId)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_NotInChannel", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                if (routingServerId is { } hostedId && invokedGuildId == hostedId)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_UseCreate", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                if (!callerManagesChannel)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_ManageChannelRequired", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                var scope = ParseScope(scopeOption);
+                var (bindOutcome, guildName, existingCid) = await this.BindChannelAsync(
+                    callerUserId,
+                    invokedGuildId,
+                    bindChannelId,
+                    scope,
+                    isHosted: false,
+                    cancellationToken).ConfigureAwait(false);
+                return FormatBindAnswer(bindOutcome, scope, guildName, existingCid, culture, now);
+            }
+
+            case "create":
+            {
+                var scope = ParseScope(scopeOption);
+                if (routingServerId is null || hostedAdapter is null)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_HostedServerUnavailable", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                var modeOutcome = CheckAllowed(this._settings, isHosted: true, hostedAdapter.GuildId);
+                if (modeOutcome != DiscordChatBindResult.Success)
+                {
+                    return FormatBindAnswer(modeOutcome, scope, null, null, culture, now);
+                }
+
+                var master = await this.ValidateMasterAsync(callerUserId, scope, cancellationToken).ConfigureAwait(false);
+                if (master.Result != DiscordChatBindResult.Success)
+                {
+                    return FormatBindAnswer(master.Result, scope, master.GuildName, null, culture, now);
+                }
+
+                var priorBinding = this._bindingStore.FindByGuild(master.TargetGuildId, scope);
+                if (priorBinding is not null)
+                {
+                    _ = ulong.TryParse(priorBinding.ExternalChannelId, NumberStyles.None, CultureInfo.InvariantCulture, out var priorChannelId);
+                    var staleHostedDeleted = priorBinding.IsHosted
+                        && priorChannelId != 0
+                        && !await hostedAdapter.ChannelExistsAsync(priorChannelId, cancellationToken).ConfigureAwait(false);
+                    if (!staleHostedDeleted)
+                    {
+                        return FormatBindAnswer(
+                            DiscordChatBindResult.AlreadyBound,
+                            scope,
+                            master.GuildName,
+                            priorChannelId == 0 ? null : priorChannelId,
+                            culture,
+                            now);
+                    }
+
+                    _ = await this._bindingStore.RemoveByIdAsync(priorBinding.Id, cancellationToken).ConfigureAwait(false);
+                }
+
+                var slugName = DiscordHostedChannelPermissions.BuildChannelName(scope, master.GuildName ?? "guild");
+                var createdChannelId = await hostedAdapter.CreateHostedChannelAsync(slugName, cancellationToken).ConfigureAwait(false);
+
+                var (storeResult, raceConflict) = await this._bindingStore.BindAsync(
+                    master.TargetGuildId,
+                    scope,
+                    hostedAdapter.GuildId,
+                    createdChannelId,
+                    isHosted: true,
+                    master.CharacterName!,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (storeResult != DiscordChatBindResult.Success)
+                {
+                    await hostedAdapter.DeleteChannelAsync(createdChannelId, cancellationToken).ConfigureAwait(false);
+                    ulong? winnerChannelId = raceConflict is not null
+                        && ulong.TryParse(raceConflict.ExternalChannelId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedWinner)
+                        ? parsedWinner
+                        : null;
+                    return FormatBindAnswer(storeResult, scope, master.GuildName, winnerChannelId, culture, now);
+                }
+
+                var overflowCount = await hostedAdapter.SyncHostedChannelMembersAsync(
+                    createdChannelId,
+                    master.TargetGuildId,
+                    scope,
+                    callerUserId,
+                    cancellationToken).ConfigureAwait(false);
+
+                var escapedGuild = DiscordMarkdown.Escape(master.GuildName ?? string.Empty);
+                var description = DiscordLocalization.Format("Bind_Created", culture, escapedGuild, $"<#{createdChannelId}>");
+                if (overflowCount > 0)
+                {
+                    description = string.Concat(
+                        description,
+                        "\n",
+                        DiscordLocalization.Format("Bind_TooManyMembers", culture, DiscordHostedChannelPermissions.MaximumPermissionOverwrites));
+                }
+
+                return new DiscordEmbed(title, description, DiscordMarkdown.EventColor, now);
+            }
+
+            case "unbind":
+            {
+                if (!isTextChannel || commandChannelId is not { } unbindChannelId)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_NotInChannel", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                var unbindOutcome = await this.UnbindChannelAsync(callerUserId, unbindChannelId, callerManagesChannel, cancellationToken).ConfigureAwait(false);
+                if (unbindOutcome == DiscordChatBindResult.Success)
+                {
+                    return new DiscordEmbed(title, DiscordLocalization.Get("Bind_Unbound", culture), DiscordMarkdown.EventColor, now);
+                }
+
+                return FormatBindAnswer(unbindOutcome, GuildChatScope.Guild, null, null, culture, now);
+            }
+
+            default:
+                return new DiscordEmbed(title, DiscordLocalization.Get("Command_Failed", culture), DiscordMarkdown.EventColor, now);
+        }
     }
 
     private async ValueTask<bool> IsMemberAsync(string characterName, GuildChatBinding binding, CancellationToken cancellationToken)

@@ -678,19 +678,9 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
 
         try
         {
-            var commands = DiscordCommands.GetDefinitions(this._culture)
-                .Select(static def =>
-                {
-                    var builder = new SlashCommandBuilder()
-                        .WithName(def.Name)
-                        .WithDescription(def.Description);
-                    foreach (var opt in def.Options)
-                    {
-                        builder.AddOption(opt.Name, ApplicationCommandOptionType.String, opt.Description, isRequired: opt.IsRequired);
-                    }
-
-                    return (ApplicationCommandProperties)builder.Build();
-                }).ToArray();
+            var commands = DiscordCommands.BuildSlashCommandProperties(this._culture)
+                .Cast<ApplicationCommandProperties>()
+                .ToArray();
 
             await this._client.BulkOverwriteGlobalApplicationCommandsAsync(commands).ConfigureAwait(false);
             if (this._settings.Bot.GuildId is { } guildId && this._client.GetGuild(guildId) is { } guild)
@@ -912,12 +902,16 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
                         .ConfigureAwait(false),
                 "link" => (await this.HandleLinkCommandAsync(command).ConfigureAwait(false)).Embed,
                 "unlink" => (await this.HandleUnlinkCommandAsync(command).ConfigureAwait(false)).Embed,
-                "character" => (await this._accountCommands.SelectCharacterAsync(command.User.Id, command.Data.Options.First().Value.ToString() ?? string.Empty).ConfigureAwait(false)).Embed,
+                "character" => (await this._accountCommands.SelectCharacterAsync(
+                    command.User.Id,
+                    command.Data.Options.FirstOrDefault(static o => o.Name == "name")?.Value?.ToString() ?? string.Empty).ConfigureAwait(false)).Embed,
                 "notify" => (await this._accountCommands.SetNotificationAsync(
                     command.User.Id,
-                    command.Data.Options.First(static o => o.Name == "type").Value.ToString() ?? string.Empty,
-                    (bool)command.Data.Options.First(static o => o.Name == "enabled").Value).ConfigureAwait(false)).Embed,
-                "say" => await this.HandleSayAsync(command, now).ConfigureAwait(false),
+                    command.Data.Options.FirstOrDefault(static o => o.Name == "type")?.Value?.ToString() ?? string.Empty,
+                    command.Data.Options.FirstOrDefault(static o => o.Name == "enabled")?.Value is true).ConfigureAwait(false)).Embed,
+                "say" => await this.HandleSayAsync(command).ConfigureAwait(false),
+                "guildchat" => await this.HandleGuildChatCommandAsync(command).ConfigureAwait(false),
+                "hnmo" => await this.HandleHnmoCommandAsync(command, now).ConfigureAwait(false),
                 "announce" or "kick" or "ban" => await this.HandleGmCommandAsync(command, now).ConfigureAwait(false),
                 _ => new DiscordEmbed(command.CommandName, DiscordLocalization.Get("Command_Failed", this._culture), DiscordMarkdown.EventColor, now),
             };
@@ -933,7 +927,7 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
 
     private async ValueTask<DiscordCommandAnswer> HandleLinkCommandAsync(SocketSlashCommand command)
     {
-        var code = command.Data.Options.First().Value.ToString() ?? string.Empty;
+        var code = command.Data.Options.FirstOrDefault(static o => o.Name == "code")?.Value?.ToString() ?? string.Empty;
         var answer = await this._accountCommands.LinkAsync(command.User.Id, command.User.Username, code).ConfigureAwait(false);
         await this.ApplyRoleChangesAsync(answer.RoleChanges).ConfigureAwait(false);
         return answer;
@@ -989,16 +983,74 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
         }
     }
 
-    private async ValueTask<DiscordEmbed> HandleSayAsync(SocketSlashCommand command, DateTime now)
+    private ValueTask<DiscordEmbed> HandleSayAsync(SocketSlashCommand command)
     {
-        var message = command.Data.Options.First().Value.ToString() ?? string.Empty;
-        var (result, characterName, sanitized) = await this._chatBridge.PostToGameAsync(command.User.Id, command.Channel.Id, message).ConfigureAwait(false);
-        if (result == DiscordChatPostResult.Sent && characterName is not null && command.Channel is IMessageChannel channel)
+        var message = command.Data.Options.FirstOrDefault(static o => o.Name == "message")?.Value?.ToString() ?? string.Empty;
+        var isGuildText = command.GuildId is not null && command.Channel is ITextChannel;
+        return this._chatBridge.ExecuteSaySlashAsync(
+            command.User.Id,
+            command.Channel?.Id,
+            isGuildText,
+            message,
+            this._culture,
+            async (echoLine, _) =>
+            {
+                if (command.Channel is IMessageChannel msgChannel)
+                {
+                    await msgChannel.SendMessageAsync(echoLine, allowedMentions: AllowedMentions.None).ConfigureAwait(false);
+                }
+            });
+    }
+
+    private ValueTask<DiscordEmbed> HandleGuildChatCommandAsync(SocketSlashCommand command)
+    {
+        var subOption = command.Data.Options.FirstOrDefault();
+        var scopeArg = subOption?.Options.FirstOrDefault(static o => o.Name == "scope")?.Value?.ToString();
+        var isTextChannel = command.Channel is ITextChannel;
+        var managesChannel = command.User is SocketGuildUser guildUser
+            && command.Channel is IGuildChannel guildChannel
+            && guildUser.GetPermissions(guildChannel).ManageChannel;
+
+        SocketHostedGuildAdapter? hostedAdapter = null;
+        if (this.RoutingServerId is { } routingId
+            && this._client?.GetGuild(routingId) is { } routingGuild
+            && this._client.CurrentUser is { } botUser)
         {
-            await channel.SendMessageAsync(DiscordChatText.ToDiscord(characterName, sanitized), allowedMentions: AllowedMentions.None).ConfigureAwait(false);
+            hostedAdapter = new SocketHostedGuildAdapter(
+                this._client,
+                routingGuild,
+                botUser.Id,
+                this._layout,
+                this._createContext,
+                this._createGuildContext);
         }
 
-        return DiscordChatBridge.FormatPostAnswer(result, characterName, this._culture, now);
+        return this._chatBridge.ExecuteGuildChatSlashAsync(
+            subOption?.Name,
+            scopeArg,
+            command.User.Id,
+            command.GuildId,
+            command.Channel?.Id,
+            isTextChannel,
+            managesChannel,
+            this.RoutingServerId,
+            hostedAdapter,
+            this._culture);
+    }
+
+    private ValueTask<DiscordEmbed> HandleHnmoCommandAsync(SocketSlashCommand command, DateTime now)
+    {
+        var subOption = command.Data.Options.FirstOrDefault();
+        var isGuild = command.GuildId is not null;
+        var isAdmin = command.User is SocketGuildUser guildUser && guildUser.GuildPermissions.Administrator;
+
+        return DiscordCommands.ExecuteHnmoSlashAsync(
+            subOption?.Name,
+            isGuild,
+            isAdmin,
+            ct => this.SetUpDiscordServerAsync(command.GuildId!.Value, ct),
+            this._culture,
+            now);
     }
 
     private async ValueTask<DiscordEmbed> HandleGmCommandAsync(SocketSlashCommand command, DateTime now)
@@ -1167,7 +1219,7 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
             ValueTask.FromResult<IReadOnlyList<DiscordRoleDescriptor>>(
                 this._guild.Roles.Select(static r => new DiscordRoleDescriptor(r.Id, r.Name, r.Position)).ToList());
 
-        public async ValueTask<ulong> CreateRoleAsync(DiscordRoleLayout role, CancellationToken cancellationToken)
+        public async ValueTask<ulong> CreateRoleAsync(HnmoDiscordRoleBlueprint role, CancellationToken cancellationToken)
         {
             Color? color = null;
             if (!string.IsNullOrWhiteSpace(role.Color)
@@ -1192,7 +1244,7 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
                     c.CategoryId,
                     c.GetPermissionOverwrite(this._guild.EveryoneRole)?.ViewChannel == PermValue.Deny)).ToList());
 
-        public async ValueTask<ulong> CreateCategoryAsync(DiscordCategoryLayout category, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken)
+        public async ValueTask<ulong> CreateCategoryAsync(HnmoDiscordCategoryBlueprint category, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken)
         {
             var created = await this._guild.CreateCategoryChannelAsync(category.Name, props =>
             {
@@ -1201,7 +1253,7 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
             return created.Id;
         }
 
-        public async ValueTask<ulong> CreateChannelAsync(DiscordChannelLayout channel, ulong? categoryId, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken)
+        public async ValueTask<ulong> CreateChannelAsync(HnmoDiscordChannelBlueprint channel, ulong? categoryId, IReadOnlyList<DiscordChannelOverwriteSpec> overwrites, CancellationToken cancellationToken)
         {
             if (channel.IsAnnouncement)
             {
@@ -1244,6 +1296,166 @@ public sealed class DiscordBot : IManageableServer, IGameEventListener, IAsyncDi
             }
 
             return PermValue.Inherit;
+        }
+    }
+
+    private sealed class SocketHostedGuildAdapter(
+        DiscordSocketClient client,
+        SocketGuild routingGuild,
+        ulong botUserId,
+        DiscordServerLayout layout,
+        Func<IPlayerContext> createContext,
+        Func<IGuildServerContext>? createGuildContext) : IHnmoHostedGuildAdapter
+    {
+        public ulong GuildId => routingGuild.Id;
+
+        public ValueTask<bool> ChannelExistsAsync(ulong channelId, CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(routingGuild.GetTextChannel(channelId) is not null);
+
+        public async ValueTask<ulong> CreateHostedChannelAsync(string channelName, CancellationToken cancellationToken = default)
+        {
+            var guildsBlueprint = layout.Categories.FirstOrDefault(static c =>
+                string.Equals(c.Key, "guilds", StringComparison.OrdinalIgnoreCase));
+            var categoryId = guildsBlueprint is null
+                ? null
+                : routingGuild.CategoryChannels
+                    .FirstOrDefault(c => string.Equals(c.Name, guildsBlueprint.Name, StringComparison.OrdinalIgnoreCase))?.Id;
+
+            Overwrite[] initialOverwrites =
+            [
+                new(botUserId, PermissionTarget.User, new OverwritePermissions(viewChannel: PermValue.Allow, sendMessages: PermValue.Allow)),
+                new(routingGuild.EveryoneRole.Id, PermissionTarget.Role, new OverwritePermissions(viewChannel: PermValue.Deny)),
+            ];
+
+            var created = await routingGuild.CreateTextChannelAsync(channelName, props =>
+            {
+                props.CategoryId = categoryId;
+                props.PermissionOverwrites = initialOverwrites;
+            }).ConfigureAwait(false);
+            return created.Id;
+        }
+
+        public async ValueTask DeleteChannelAsync(ulong channelId, CancellationToken cancellationToken = default)
+        {
+            if (routingGuild.GetTextChannel(channelId) is { } channel)
+            {
+                try
+                {
+                    await channel.DeleteAsync().ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore cleanup transport errors.
+                }
+            }
+        }
+
+        public async ValueTask<int> SyncHostedChannelMembersAsync(
+            ulong channelId,
+            Guid persistentGuildId,
+            GuildChatScope scope,
+            ulong? moderatorUserId,
+            CancellationToken cancellationToken = default)
+        {
+            if (routingGuild.GetTextChannel(channelId) is not { } channel)
+            {
+                return 0;
+            }
+
+            var retainedOverwrites = new List<Overwrite>();
+            var currentUsers = new Dictionary<ulong, ulong>();
+            foreach (var ow in channel.PermissionOverwrites)
+            {
+                if (ow.TargetType == PermissionTarget.User && ow.TargetId != botUserId)
+                {
+                    currentUsers[ow.TargetId] = ow.Permissions.AllowValue;
+                }
+                else
+                {
+                    retainedOverwrites.Add(ow);
+                }
+            }
+
+            var desiredMembers = new HashSet<ulong>();
+            if (createGuildContext is not null)
+            {
+                using var guildCtx = createGuildContext();
+                var memberNames = new HashSet<string>(
+                    (await guildCtx.GetMemberNamesAsync(persistentGuildId).ConfigureAwait(false)).Values,
+                    StringComparer.OrdinalIgnoreCase);
+
+                if (scope == GuildChatScope.Alliance)
+                {
+                    var alliedGuilds = await guildCtx.GetAlliancesAsync(persistentGuildId).ConfigureAwait(false);
+                    foreach (var allied in alliedGuilds)
+                    {
+                        foreach (var allyMember in (await guildCtx.GetMemberNamesAsync(allied.Id).ConfigureAwait(false)).Values)
+                        {
+                            memberNames.Add(allyMember);
+                        }
+                    }
+                }
+
+                if (memberNames.Count > 0)
+                {
+                    using var playerCtx = createContext();
+                    var accountsByChar = await playerCtx.GetAccountIdsByCharacterNamesAsync(memberNames, cancellationToken).ConfigureAwait(false);
+                    if (accountsByChar.Count > 0)
+                    {
+                        var links = await playerCtx.GetAccountExternalLinksAsync(
+                            DiscordRealmProfile.AccountLinkProvider,
+                            accountsByChar.Values.Distinct().ToList(),
+                            cancellationToken).ConfigureAwait(false);
+                        foreach (var link in links)
+                        {
+                            if (ulong.TryParse(link.ExternalUserId, NumberStyles.None, CultureInfo.InvariantCulture, out var linkedUid)
+                                && await client.Rest.GetGuildUserAsync(routingGuild.Id, linkedUid).ConfigureAwait(false) is not null)
+                            {
+                                desiredMembers.Add(linkedUid);
+                            }
+                        }
+                    }
+                }
+            }
+
+            ulong? confirmedModerator = null;
+            if (moderatorUserId is { } modId
+                && await client.Rest.GetGuildUserAsync(routingGuild.Id, modId).ConfigureAwait(false) is not null)
+            {
+                desiredMembers.Add(modId);
+                confirmedModerator = modId;
+            }
+
+            var plan = DiscordHostedChannelPermissions.Plan(
+                retainedOverwrites.Count,
+                currentUsers,
+                desiredMembers,
+                confirmedModerator);
+
+            if (plan.Removals.Count > 0 || plan.Changes.Count > 0)
+            {
+                var updatedUsers = new Dictionary<ulong, Overwrite>();
+                foreach (var ow in channel.PermissionOverwrites)
+                {
+                    if (ow.TargetType == PermissionTarget.User && ow.TargetId != botUserId && !plan.Removals.Contains(ow.TargetId))
+                    {
+                        updatedUsers[ow.TargetId] = ow;
+                    }
+                }
+
+                foreach (var change in plan.Changes)
+                {
+                    updatedUsers[change.UserId] = new Overwrite(
+                        change.UserId,
+                        PermissionTarget.User,
+                        new OverwritePermissions(change.Allow, change.Deny));
+                }
+
+                var atomicOverwrites = retainedOverwrites.Concat(updatedUsers.Values).ToArray();
+                await channel.ModifyAsync(props => props.PermissionOverwrites = atomicOverwrites).ConfigureAwait(false);
+            }
+
+            return plan.NotFitting.Count;
         }
     }
 }
