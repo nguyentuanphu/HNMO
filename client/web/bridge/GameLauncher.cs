@@ -45,6 +45,10 @@ internal sealed class LauncherOptions
 
     public string? OpenBrowserUrl { get; set; } = "http://localhost:8080/";
 
+    public bool NoBrowser { get; set; }
+
+    public bool HeadlessNoBrowser { get; set; }
+
     public string? SettingsFilePath { get; set; }
 
     public int WebPort { get; set; } = 8080;
@@ -2938,15 +2942,52 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return Task.CompletedTask;
     }
 
-    private void OpenStartingPageOnce()
+    internal Func<string?, ILogger?, bool> OpenBrowserForTest { get; set; } = OpenBrowser;
+
+    internal bool ShouldOpenBrowserOnStart
     {
-        if (Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
+        get
+        {
+            if (options.HeadlessNoBrowser)
+            {
+                return false;
+            }
+
+            if (options.NoBrowser)
+            {
+                // Tray passes --no-browser: still open the first-run account page once until host-account-ready.json exists.
+                return !this.HasHostAccountReady();
+            }
+
+            return !string.IsNullOrEmpty(options.OpenBrowserUrl);
+        }
+    }
+
+    internal static bool ShouldSuppressBrowserHeadless(string[] args, string? noBrowserEnv)
+    {
+        if (args.Any(arg => string.Equals(arg, "--service", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        var env = noBrowserEnv?.Trim();
+        return string.Equals(env, "1", StringComparison.Ordinal)
+            || string.Equals(env, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(env, "yes", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool HasHostAccountReady()
+        => File.Exists(Path.Combine(this.SaveFullPath, HostAccountEndpoints.HostAccountReadyFileName));
+
+    internal void OpenStartingPageOnce()
+    {
+        if (!this.ShouldOpenBrowserOnStart || Interlocked.Exchange(ref this._earlyOpenRequested, 1) != 0)
         {
             return;
         }
 
         var url = this.WithHostSecret($"http://localhost:{options.WebPort}{StartingPage.PagePath}");
-        this._earlyOpen = Task.Run(() => OpenBrowser(url, logger));
+        this._earlyOpen = Task.Run(() => this.OpenBrowserForTest(url, logger));
     }
 
     // The pages this program opens itself carry the host secret after the # (i072): it never reaches a server or a log, and
@@ -2955,7 +2996,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     private string? WithHostSecret(string? url)
         => url is { Length: > 0 } && options.HostSetupToken.Length > 0 ? $"{url}#host={options.HostSetupToken}" : url;
 
-    private async Task<bool> EarlyOpenSucceededAsync()
+    internal async Task<bool> EarlyOpenSucceededAsync()
     {
         return this._earlyOpen is { } attempt && await attempt.ConfigureAwait(false);
     }
@@ -4074,7 +4115,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    private async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
+    internal async Task<DetailedLifecycleOutcome> LaunchDetailedUnlockedAsync(CancellationToken cancellationToken, bool openControlOnFailure = false)
     {
         LaunchProgressReporter? progress = null;
         try
@@ -4312,7 +4353,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             // The starting page is open already and goes on by itself (the first run to the control page): no second tab.
             // Only when the early attempt found no browser is another one tried here, with the final address.
             // A start the person asked for later (the control page's Start, a crash restart) opens nothing: they are in a browser already.
-            var opened = !openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false) || OpenBrowser(firstRun ? this.WithHostSecret(target) : target, logger);
+            var opened = await this.OpenReadyBrowserIfNeededAsync(openControlOnFailure, firstRun, target).ConfigureAwait(false);
             // The last lines of the window: the exact addresses, whether or not a browser opened by itself.
             foreach (var line in ReadyLines(firstRun, controlUrl, options.OpenBrowserUrl, primaryAdminUrl, opened))
             {
@@ -4343,9 +4384,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 // This window stays and keeps the web port: the control page shows why and has the Start button,
                 // so the host doesn't start the folder again (which only fails on the web port as well).
                 // (The starting page, when it opened, shows the same error with a link to the control page.)
-                if (!await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+                if (this.ShouldOpenBrowserOnStart && !await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
                 {
-                    OpenBrowser(this.WithHostSecret($"http://localhost:{options.WebPort}/control"));
+                    this.OpenBrowserForTest(this.WithHostSecret($"http://localhost:{options.WebPort}/control"), null);
                 }
             }
 
@@ -4367,6 +4408,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             this._progress = null;
             progress?.Dispose();
         }
+    }
+
+    internal async Task<bool> OpenReadyBrowserIfNeededAsync(bool openControlOnFailure, bool firstRun, string? target)
+    {
+        if (!openControlOnFailure || await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
+        {
+            return true;
+        }
+
+        if (!this.ShouldOpenBrowserOnStart)
+        {
+            return false;
+        }
+
+        var trayFirstRunControl = options.NoBrowser && !this.HasHostAccountReady();
+        var url = trayFirstRunControl
+            ? this.WithHostSecret($"http://localhost:{options.WebPort}/control")
+            : firstRun
+                ? this.WithHostSecret(target)
+                : target;
+        return this.OpenBrowserForTest(url, logger);
     }
 
     /// <summary>The last lines of the start window: where to go next (first run: the control page's setup).</summary>
