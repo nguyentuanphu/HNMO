@@ -97,7 +97,7 @@ public sealed class FolderSeatBannerTests
             (Entry: "   ", Name: "?", FullPath: false),
             (Entry: "/", Name: "?", FullPath: true),
             (Entry: WinPath(string.Empty), Name: "?", FullPath: true),
-            (Entry: "c:/", Name: "?", FullPath: true),
+            (Entry: WinPath(string.Empty).ToLowerInvariant().Replace('\\', '/'), Name: "?", FullPath: true),
             (Entry: "\\\\", Name: "?", FullPath: true),
         };
 
