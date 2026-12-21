@@ -213,6 +213,7 @@ public sealed partial class GameServer : IGameServer, IDisposable, IAsyncDisposa
                 await listener.StartAsync().ConfigureAwait(false);
             }
 
+            (this._gameContext as GameContext)?.ResumePeriodicTasks();
             this.ServerState = ServerState.Started;
         }
         catch (Exception e)

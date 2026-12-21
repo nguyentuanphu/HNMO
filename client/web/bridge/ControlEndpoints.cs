@@ -1897,8 +1897,9 @@ internal static class ControlEndpoints
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var s9Effective = s9Enabled && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
-        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
@@ -1911,7 +1912,7 @@ internal static class ControlEndpoints
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
         var s6Ready = readiness is null ? s6Enabled : (s6Enabled && (s6?.WebReady ?? false));
-        var s9Ready = readiness is null ? s9Enabled : (s9Enabled && (s9?.WebReady ?? false));
+        var s9Ready = readiness is null ? s9Effective : (s9Effective && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
 
@@ -1936,7 +1937,7 @@ internal static class ControlEndpoints
         return new
         {
             s6 = s6Enabled,
-            s9 = seasonNineDataAvailable,
+            s9 = s9Effective,
             arena = arenaEnabled,
             classic = classicEnabled,
             connect = new
@@ -1956,7 +1957,7 @@ internal static class ControlEndpoints
             realms = new
             {
                 s6 = new { state = s6Enabled ? (s6?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s6Enabled && (s6?.WebReady ?? false) },
-                s9 = new { state = s9Enabled ? (s9?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s9Ready },
+                s9 = new { state = s9Effective ? (s9?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = s9Ready },
                 arena = new { state = arenaEnabled ? (arena?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = arenaReady },
                 classic = new { state = classicEnabled ? (classic?.State ?? ReadinessStates.Off) : ReadinessStates.Off, ready = classicReady },
             },

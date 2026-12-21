@@ -276,7 +276,31 @@ public sealed class WebsiteJewelBankController(
         }
 
         var reservation = RandomNumberGenerator.GetInt32(byte.MaxValue + 1, int.MaxValue);
-        if (!await loginServer.TryReserveAccountAsync(login, reservation).AsTask().WaitAsync(cancellationToken).ConfigureAwait(false))
+        var reserveTask = loginServer.TryReserveAccountAsync(login, reservation).AsTask();
+        bool reserved;
+        try
+        {
+            reserved = await reserveTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Release cleanly if TryReserveAccountAsync completed (or later completes) with true after cancellation raced.
+            if (reserveTask.IsCompletedSuccessfully)
+            {
+                if (await reserveTask.ConfigureAwait(false))
+                {
+                    await ReleaseReservationSafelyAsync(loginServer, login, reservation, logger).ConfigureAwait(false);
+                }
+            }
+            else
+            {
+                _ = ReleaseReservationWhenReserveCompletesAsync(loginServer, login, reservation, reserveTask, logger);
+            }
+
+            throw;
+        }
+
+        if (!reserved)
         {
             Account? readAccount = null;
             using (var readCtx = persistence.CreateNewPlayerContext(configuration))
@@ -438,14 +462,39 @@ public sealed class WebsiteJewelBankController(
         }
         finally
         {
-            try
+            await ReleaseReservationSafelyAsync(loginServer, login, reservation, logger).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ReleaseReservationSafelyAsync(ILoginServer loginServer, string login, int reservation, ILogger logger)
+    {
+        try
+        {
+            await loginServer.ReleaseAccountReservationAsync(login, reservation).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Jewel Bank (website): could not release reservation for {Login}.", login);
+        }
+    }
+
+    private static async Task ReleaseReservationWhenReserveCompletesAsync(
+        ILoginServer loginServer,
+        string login,
+        int reservation,
+        Task<bool> reserveTask,
+        ILogger logger)
+    {
+        try
+        {
+            if (await reserveTask.ConfigureAwait(false))
             {
-                await loginServer.ReleaseAccountReservationAsync(login, reservation).ConfigureAwait(false);
+                await ReleaseReservationSafelyAsync(loginServer, login, reservation, logger).ConfigureAwait(false);
             }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Jewel Bank (website): could not release reservation for {Login}.", login);
-            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Jewel Bank (website): canceled reservation task faulted for {Login}.", login);
         }
     }
 
