@@ -781,6 +781,18 @@ public sealed class AdminGoogleAuthService
 
         if (exchangeResult.Outcome is not { } exchangeOutcome)
         {
+            if (tx.FlowKind == AdminGoogleFlowKind.FirstHostSetup)
+            {
+                var verifyReason = MapVerificationFailureReasonCode(exchangeResult.FailureReason);
+                this.LogCallbackRejection(
+                    "google-verify-failed",
+                    exchangeResult.FailureReason ?? "exchange_failed",
+                    flowLabel,
+                    currentOrigin,
+                    callbackPath);
+                return Results.Redirect(BuildPageErrorRedirect(pathBase, flowFailurePage, "google-verify-failed", verifyReason));
+            }
+
             this.LogCallbackRejection(
                 "google-exchange-failed",
                 exchangeResult.FailureReason ?? "exchange_failed",
@@ -803,8 +815,47 @@ public sealed class AdminGoogleAuthService
         return await this.CompleteSignInCallbackAsync(httpContext, effective, tx, exchangeOutcome, pathBase, cancellationToken).ConfigureAwait(false);
     }
 
-    internal static string GetLocalizedHubErrorMessage(string errorCode, bool isVi)
-        => errorCode switch
+    internal static string MapVerificationFailureReasonCode(string? failureReason)
+        => failureReason?.Trim().ToLowerInvariant() switch
+        {
+            "hub_claim_nonce_mismatch" or "direct_claim_nonce_mismatch" => "nonce",
+            "hub_signature_invalid" or "hub_signature_length_invalid" or "direct_jwt_signature_invalid" => "signature",
+            "hub_key_id_mismatch" or "hub_admin_key_unavailable" or "direct_jwks_key_unavailable" => "key",
+            "hub_claim_iss_mismatch" or "direct_claim_iss_invalid" => "issuer",
+            "hub_claim_aud_mismatch" or "direct_claim_aud_mismatch" => "audience",
+            "hub_claim_expired" or "hub_claim_exp_missing" or "hub_claim_iat_future" or "hub_claim_nbf_future"
+                or "direct_claim_expired" or "direct_claim_exp_missing" => "expired",
+            "hub_jti_missing_or_replayed" or "direct_jti_missing_or_replayed" => "replay",
+            "hub_claim_machine_mismatch" or "hub_claim_folder_mismatch" => "machine",
+            _ => "claims",
+        };
+
+    internal static string NormalizeVerifyReasonCode(string? rawReason)
+        => rawReason?.Trim().ToLowerInvariant() switch
+        {
+            "nonce" => "nonce",
+            "signature" => "signature",
+            "key" => "key",
+            "issuer" => "issuer",
+            "audience" => "audience",
+            "expired" => "expired",
+            "replay" => "replay",
+            "machine" => "machine",
+            "claims" => "claims",
+            _ => "claims",
+        };
+
+    internal static string GetLocalizedHubErrorMessage(string errorCode, bool isVi, string? reasonCode = null)
+    {
+        if (errorCode is "google-verify-failed" or "google-exchange-failed")
+        {
+            var code = NormalizeVerifyReasonCode(reasonCode);
+            return isVi
+                ? $"Không thể xác minh đăng nhập Google (mã: {code}). Hãy thử lại; nếu vẫn lỗi, hãy dùng đăng ký ngoại tuyến bên dưới."
+                : $"Google sign-in could not be verified (code: {code}). Try again; if it keeps failing, use the offline sign-up below.";
+        }
+
+        return errorCode switch
         {
             "google-hub-account-disabled" or "google-account-disabled" or "account-disabled" or "account_disabled" => isVi
                 ? "Tài khoản HNMO Hub / Google này đã bị vô hiệu hóa. Hãy liên hệ hỗ trợ HNMO hoặc dùng tài khoản khác."
@@ -822,6 +873,7 @@ public sealed class AdminGoogleAuthService
                 ? "Không thể kết nối Google / HNMO Hub lúc này. Bạn có thể thử lại hoặc dùng mục đăng ký ngoại tuyến ngay bên dưới."
                 : "Could not reach Google / HNMO Hub right now. Try again or use the offline sign-up option right below.",
         };
+    }
 
     private static string MapUpstreamQueryError(string rawError)
         => rawError.Trim().ToLowerInvariant() switch
@@ -937,8 +989,10 @@ public sealed class AdminGoogleAuthService
             path);
     }
 
-    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode)
-        => $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}";
+    private static string BuildPageErrorRedirect(string pathBase, string pagePath, string errorCode, string? reasonCode = null)
+        => string.IsNullOrEmpty(reasonCode)
+            ? $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}"
+            : $"{pathBase}{pagePath}?error={Uri.EscapeDataString(errorCode)}&reason={Uri.EscapeDataString(reasonCode)}";
 
     private static string BuildSuccessRedirect(string pathBase, string safeReturnUrl)
     {
@@ -2019,15 +2073,24 @@ public sealed class AdminGoogleAuthService
             return false;
         }
 
-        var hasValidNonceHash = TryGetJsonString(claims, "nonceHash", out var nonceHash) && FixedTimeEqualsUtf8(nonceHash, tx.NonceHash);
-        var hasValidRawNonce = TryGetJsonString(claims, "nonce", out var rawNonce) && FixedTimeEqualsUtf8(rawNonce, tx.Nonce);
-        if (!hasValidNonceHash && !hasValidRawNonce)
+        var hasNonceHash = TryGetJsonString(claims, "nonceHash", out var nonceHash);
+        var hasNonce = TryGetJsonString(claims, "nonce", out var claimNonce);
+        var hasValidNonceHash = hasNonceHash && FixedTimeEqualsUtf8(nonceHash, tx.NonceHash);
+        var hasValidNonceAsHash = hasNonce && FixedTimeEqualsUtf8(claimNonce, tx.NonceHash);
+        var hasValidRawNonce = hasNonce && FixedTimeEqualsUtf8(claimNonce, tx.Nonce);
+        if (!hasValidNonceHash && !hasValidNonceAsHash && !hasValidRawNonce)
         {
             failureReason = "hub_claim_nonce_mismatch";
             return false;
         }
 
-        if (TryGetJsonString(claims, "nonce", out var explicitNonce) && !FixedTimeEqualsUtf8(explicitNonce, tx.Nonce))
+        if (hasNonceHash && !hasValidNonceHash)
+        {
+            failureReason = "hub_claim_nonce_mismatch";
+            return false;
+        }
+
+        if (hasNonce && !hasValidNonceAsHash && !hasValidRawNonce)
         {
             failureReason = "hub_claim_nonce_mismatch";
             return false;

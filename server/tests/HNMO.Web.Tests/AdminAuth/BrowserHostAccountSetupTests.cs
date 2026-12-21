@@ -434,9 +434,11 @@ public sealed class BrowserHostAccountSetupTests
         var save = Path.Combine(root, "save");
         Directory.CreateDirectory(save);
         var settingsPath = Path.Combine(save, "hnmo-settings.json");
+        var prevHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
 
         try
         {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
             using var ctx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath);
             var createPage = ctx.Render<CreateHostAccount>();
             Assert.That(createPage.FindAll("#haGoogleBtn"), Has.Count.EqualTo(1));
@@ -473,6 +475,7 @@ public sealed class BrowserHostAccountSetupTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, prevHubEnv);
             TryDelete(root);
         }
     }
@@ -545,9 +548,11 @@ public sealed class BrowserHostAccountSetupTests
         Directory.CreateDirectory(save);
         var settingsPath = Path.Combine(save, "hnmo-settings.json");
         var previousUi = CultureInfo.CurrentUICulture;
+        var prevHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
 
         try
         {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
             using (var viCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
             {
@@ -639,6 +644,111 @@ public sealed class BrowserHostAccountSetupTests
         }
         finally
         {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, prevHubEnv);
+            CultureInfo.CurrentUICulture = previousUi;
+            TryDelete(root);
+        }
+    }
+
+    /// <summary>
+    /// Verifies honest EN/VI verification error text (never blaming the network), strict reason allow-listing,
+    /// and <c>HNMO_DEVELOPER_HUB=off</c> UX (hides Google button, opens offline form, shows turned-off notice).
+    /// </summary>
+    [Test]
+    public void CreateHostAccountShowsHonestVerifyErrorAndHandlesHubDisabled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "hnmo-l3-verify-off-" + Guid.NewGuid().ToString("N"));
+        var save = Path.Combine(root, "save");
+        Directory.CreateDirectory(save);
+        var settingsPath = Path.Combine(save, "hnmo-settings.json");
+        var previousUi = CultureInfo.CurrentUICulture;
+        var prevHubEnv = Environment.GetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName);
+
+        try
+        {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var enCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                enCtx.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-verify-failed&reason=nonce");
+                var cut = enCtx.Render<CreateHostAccount>();
+                var msg = cut.Find("#haStatusMsg").TextContent;
+                Assert.That(msg, Does.Contain("could not be verified"));
+                Assert.That(msg, Does.Contain("(code: nonce)"));
+                Assert.That(msg, Does.Not.Contain("Could not reach"));
+                Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+                Assert.That(cut.Find("#haOfflineSection").GetAttribute("aria-hidden"), Is.EqualTo("false"));
+            }
+
+            using (var badReasonCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                badReasonCtx.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-verify-failed&reason=evil-raw-value");
+                var cut = badReasonCtx.Render<CreateHostAccount>();
+                var msg = cut.Find("#haStatusMsg").TextContent;
+                Assert.That(msg, Does.Contain("(code: claims)"));
+                Assert.That(msg, Does.Not.Contain("evil-raw-value"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var viCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                viCtx.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-verify-failed&reason=nonce");
+                var cut = viCtx.Render<CreateHostAccount>();
+                var msg = cut.Find("#haStatusMsg").TextContent;
+                Assert.That(msg, Does.Contain("Không thể xác minh đăng nhập Google"));
+                Assert.That(msg, Does.Contain("(mã: nonce)"));
+                Assert.That(msg, Does.Not.Contain("Không thể kết nối"));
+                Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+            }
+
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var offEnCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                var cut = offEnCtx.Render<CreateHostAccount>();
+                Assert.That(cut.FindAll("#haGoogleBtn"), Is.Empty);
+                Assert.That(cut.Find("#haGoogleDisabledNotice").TextContent, Does.Contain("Google sign-in is turned off on this computer."));
+                Assert.That(cut.FindAll("#haDisclaimerBox"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("#haDisclaimerCheck"), Is.Empty);
+                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+                Assert.That(cut.Find("#haOfflineSection").GetAttribute("aria-hidden"), Is.EqualTo("false"));
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var offViCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                offViCtx.ComponentFactories.Clear();
+                var cut = offViCtx.Render<CreateHostAccount>();
+                Assert.That(cut.FindAll("#haGoogleBtn"), Is.Empty);
+                Assert.That(cut.Find("#haGoogleDisabledNotice").TextContent, Does.Contain("Đăng nhập Google đang tắt trên máy tính này."));
+                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+                Assert.That(cut.Find("#page-help .page-help__label").TextContent, Is.EqualTo("Trợ giúp"));
+                Assert.That(cut.Find("#page-help .page-help__text").TextContent, Does.Contain("Tạo tài khoản quản trị viên đầu tiên"));
+            }
+
+            // Owner 14:42 UX: both checkboxes exist when Google is enabled, neither has native required blocking inline EN/VI prompt.
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example.test");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+            using (var dualCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                dualCtx.ComponentFactories.Clear();
+                var cut = dualCtx.Render<CreateHostAccount>();
+                Assert.That(cut.FindAll("#haDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.FindAll("#haOfflineDisclaimerCheck"), Has.Count.EqualTo(1));
+                Assert.That(cut.Find("#haDisclaimerCheck").HasAttribute("required"), Is.False);
+                Assert.That(cut.Find("#haOfflineDisclaimerCheck").HasAttribute("required"), Is.False);
+                Assert.That(cut.Find("#page-help .page-help__label").TextContent, Is.EqualTo("Help"));
+                Assert.That(cut.Find("#page-help .page-help__text").TextContent, Does.Contain("Create the first administrator account"));
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, prevHubEnv);
             CultureInfo.CurrentUICulture = previousUi;
             TryDelete(root);
         }
@@ -766,8 +876,26 @@ public sealed class BrowserHostAccountSetupTests
 
             Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
 
-            // 5. Success: passwordless Admin created, HostAdminUserId pinned, zero accountToken persisted, markers written, /finish-setup redirect.
+            // 4b. Nonce mismatch redirects to google-verify-failed&reason=nonce (never blames network!).
             fakeHub.ExchangeError = null;
+            fakeHub.EmitLiveNonceAsHash = true;
+            fakeHub.OverrideRelayNonce = "wrong-nonce";
+            using (var startRes = await StartAsync(new { disclaimerAccepted = true, language = "en" }))
+            {
+                Assert.That(startRes.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var startDoc = await startRes.Content.ReadFromJsonAsync<JsonElement>();
+                var state = ParseQueryValue(startDoc.GetProperty("redirectUrl").GetString()!, "state");
+                using var cbRes = await client.GetAsync($"{AdminAuthenticationDefaults.GoogleCallbackEndpointPath}?code=c-nonce&state={Uri.EscapeDataString(state)}");
+                Assert.That(cbRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+                Assert.That(cbRes.Headers.Location?.ToString(), Is.EqualTo("/create-host-account?error=google-verify-failed&reason=nonce"));
+            }
+
+            Assert.That(await users.GetCountAsync(), Is.EqualTo(0));
+
+            // 5. Success with exact live Hub shape ({ nonce: nonceHash, nonceHash }): passwordless Admin created, HostAdminUserId pinned, zero accountToken persisted, markers written, /finish-setup redirect.
+            fakeHub.ExchangeError = null;
+            fakeHub.EmitLiveNonceAsHash = true;
+            fakeHub.OverrideRelayNonce = null;
             using (var startRes = await StartAsync(new
             {
                 disclaimerAccepted = true,
@@ -1274,6 +1402,10 @@ public sealed class BrowserHostAccountSetupTests
 
         public string? ExchangeError { get; set; }
 
+        public bool EmitLiveNonceAsHash { get; set; }
+
+        public string? OverrideRelayNonce { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri?.AbsolutePath ?? string.Empty;
@@ -1331,6 +1463,10 @@ public sealed class BrowserHostAccountSetupTests
                     ["email"] = "owner@example.com",
                     ["emailVerified"] = true,
                 };
+                if (this.EmitLiveNonceAsHash || this.OverrideRelayNonce is not null)
+                {
+                    claims["nonce"] = this.OverrideRelayNonce ?? this._lastNonceHash ?? string.Empty;
+                }
                 var payloadBytes = System.Text.Encoding.UTF8.GetBytes(claims.ToJsonString());
                 var prefix = System.Text.Encoding.UTF8.GetBytes("HNMO-ADMIN-AUTH-V1\n");
                 var signed = new byte[prefix.Length + payloadBytes.Length];

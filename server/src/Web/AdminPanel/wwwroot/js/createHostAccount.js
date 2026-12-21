@@ -57,6 +57,14 @@ const COPY = {
         'Could not reach Google / HNMO Hub right now. Try again or use the offline sign-up option right below.',
         'Không thể kết nối Google / HNMO Hub lúc này. Bạn có thể thử lại hoặc dùng mục đăng ký ngoại tuyến ngay bên dưới.',
     ],
+    haGoogleVerifyFailed: [
+        'Google sign-in could not be verified (code: {code}). Try again; if it keeps failing, use the offline sign-up below.',
+        'Không thể xác minh đăng nhập Google (mã: {code}). Hãy thử lại; nếu vẫn lỗi, hãy dùng đăng ký ngoại tuyến bên dưới.',
+    ],
+    haGoogleDisabled: [
+        'Google sign-in is turned off on this computer.',
+        'Đăng nhập Google đang tắt trên máy tính này.',
+    ],
     haGoogleCancelled: [
         'Google sign-in was cancelled.',
         'Đã hủy đăng nhập Google.',
@@ -68,7 +76,23 @@ const COPY = {
     haShort: ['The password needs 12 or more characters.', 'Mật khẩu cần tối thiểu 12 ký tự.'],
     haDifferent: ['The two passwords differ.', 'Hai mật khẩu không khớp.'],
     haInvalidName: ['The name needs 3 to 100 characters.', 'Tên cần từ 3 đến 100 ký tự.'],
-    haDisclaimerRequired: ['Please accept the host disclaimer first.', 'Vui lòng đồng ý với lưu ý chủ máy chủ trước.'],
+    haDisclaimerRequired: [
+        "Tick 'I have read and accept this' first",
+        "Hãy tích ô 'Tôi đã đọc và đồng ý' trước",
+    ],
+    haPageHelpTitle: ['Help', 'Trợ giúp'],
+    haPageHelpToggleHint: [
+        'Show or hide the help for this page.',
+        'Hiện hoặc ẩn trợ giúp của trang này.',
+    ],
+    haPageHelpLine: [
+        'Create the first administrator account on the host computer with Google, or with a local username and password when offline.',
+        'Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng.',
+    ],
+    haPageHelpText: [
+        'Create the first administrator account on the host computer with Google, or with a local username and password when offline. All other server details are configured in the setup wizard afterward.',
+        'Tạo tài khoản quản trị viên đầu tiên trên máy chủ bằng Google hoặc tên đăng nhập và mật khẩu cục bộ khi không có mạng. Các thiết lập máy chủ khác sẽ được hỏi trong trình hướng dẫn sau bước này.',
+    ],
     haExists: ['An admin account already exists. Redirecting to sign in…', 'Đã có tài khoản quản trị. Đang chuyển về trang đăng nhập…'],
     haNotReady: ['The database is not ready yet. Wait a moment and try again.', 'Cơ sở dữ liệu chưa sẵn sàng. Hãy chờ một chút rồi thử lại.'],
     haRate: ['Too many attempts. Wait a minute.', 'Quá nhiều lần thử. Vui lòng đợi một phút.'],
@@ -93,6 +117,29 @@ let busy = false;
 let dbReady = false;
 let pollTimer = 0;
 let activeStatusKey = null;
+let activeStatusReason = null;
+const VERIFY_REASON_CODES = new Set([
+    'nonce',
+    'signature',
+    'key',
+    'issuer',
+    'audience',
+    'expired',
+    'replay',
+    'machine',
+    'claims',
+]);
+function normalizeVerifyReason(raw) {
+    const normalized = (raw ?? '').trim().toLowerCase();
+    return VERIFY_REASON_CODES.has(normalized) ? normalized : 'claims';
+}
+function formatStatusText(key, reason) {
+    const base = text(key);
+    if (key === 'haGoogleVerifyFailed') {
+        return base.replace('{code}', normalizeVerifyReason(reason));
+    }
+    return base;
+}
 function byId(id) {
     return document.getElementById(id);
 }
@@ -131,6 +178,21 @@ function applyLang() {
             ? 'Vận hành bởi HNMO, phát triển bởi HenryN'
             : 'Powered by HNMO, developed by HenryN';
     }
+    const pageHelp = byId('page-help');
+    if (pageHelp) {
+        const summary = pageHelp.querySelector('.page-help__summary');
+        const label = pageHelp.querySelector('.page-help__label');
+        const line = pageHelp.querySelector('.page-help__line');
+        const bodyText = pageHelp.querySelector('.page-help__text');
+        if (summary)
+            summary.setAttribute('title', text('haPageHelpToggleHint'));
+        if (label)
+            label.textContent = text('haPageHelpTitle');
+        if (line)
+            line.textContent = text('haPageHelpLine');
+        if (bodyText)
+            bodyText.textContent = text('haPageHelpText');
+    }
     const googleBtn = byId('haGoogleBtn');
     if (googleBtn) {
         googleBtn.setAttribute('title', text('haGoogleBtnTitle'));
@@ -154,7 +216,7 @@ function applyLang() {
     if (activeStatusKey && COPY[activeStatusKey]) {
         const el = byId('haStatusMsg');
         if (el && !el.classList.contains('d-none')) {
-            el.textContent = text(activeStatusKey);
+            el.textContent = formatStatusText(activeStatusKey, activeStatusReason);
         }
     }
 }
@@ -169,6 +231,9 @@ function mapErrorCodeToCopyKey(rawCode) {
         case 'machine-owned':
         case 'machine_owned':
             return 'haGoogleMachineOwned';
+        case 'google-verify-failed':
+        case 'google-exchange-failed':
+            return 'haGoogleVerifyFailed';
         case 'google-cancelled':
             return 'haGoogleCancelled';
         case 'google-requires-https':
@@ -177,11 +242,12 @@ function mapErrorCodeToCopyKey(rawCode) {
             return 'haGoogleUnavailable';
     }
 }
-function showMsg(message, isError, copyKey = null) {
+function showMsg(message, isError, copyKey = null, reason = null) {
     const el = byId('haStatusMsg');
     if (!el)
         return;
     activeStatusKey = copyKey;
+    activeStatusReason = copyKey === 'haGoogleVerifyFailed' ? normalizeVerifyReason(reason) : null;
     el.textContent = message;
     el.className = `alert ${isError ? 'alert-danger' : 'alert-success'}`;
 }
@@ -216,15 +282,45 @@ function isSafeRedirectUrl(raw) {
         return false;
     }
 }
+function getDisclaimerChecks() {
+    const checks = [];
+    const primary = byId('haDisclaimerCheck');
+    const offline = byId('haOfflineDisclaimerCheck');
+    if (primary)
+        checks.push(primary);
+    if (offline)
+        checks.push(offline);
+    return checks;
+}
+function isDisclaimerAccepted() {
+    return getDisclaimerChecks().some((el) => el.checked);
+}
+function syncDisclaimerChecks(checked) {
+    getDisclaimerChecks().forEach((el) => {
+        el.checked = checked;
+    });
+    if (checked && activeStatusKey === 'haDisclaimerRequired') {
+        activeStatusKey = null;
+        activeStatusReason = null;
+        hideEl('haStatusMsg', true);
+    }
+}
+function promptAcceptDisclaimer(preferredId) {
+    showMsg(text('haDisclaimerRequired'), true, 'haDisclaimerRequired');
+    const target = byId(preferredId) ?? getDisclaimerChecks()[0] ?? null;
+    if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        target.focus();
+    }
+}
 function setActionButtonsEnabled() {
     const googleBtn = byId('haGoogleBtn');
     if (googleBtn) {
         googleBtn.disabled = !dbReady || busy;
     }
-    const check = byId('haDisclaimerCheck');
     const submitBtn = byId('haSubmit');
     if (submitBtn) {
-        submitBtn.disabled = !dbReady || busy || !check?.checked;
+        submitBtn.disabled = !dbReady || busy;
     }
 }
 async function waitForClaim() {
@@ -244,6 +340,7 @@ function showRefused() {
         pollTimer = 0;
     }
     activeStatusKey = null;
+    activeStatusReason = null;
     hideEl('haStatusMsg', true);
     hideEl('haWaitBox', true);
     hideEl('haGoogleSection', true);
@@ -303,18 +400,19 @@ function schedulePoll() {
 function readDisclaimerVersion() {
     return byId('hostAccountCard')?.dataset.disclaimerVersion?.trim() ?? '';
 }
-function isUnavailableError(rawCode) {
+function isAutoOfflineError(rawCode) {
     const normalized = rawCode.trim().toLowerCase();
-    return normalized === 'google-unavailable' || normalized === 'unavailable';
+    return normalized === 'google-unavailable'
+        || normalized === 'unavailable'
+        || normalized === 'google-verify-failed'
+        || normalized === 'google-exchange-failed';
 }
 async function handleGoogleStart(event) {
     event.preventDefault();
     if (busy)
         return;
-    const check = byId('haDisclaimerCheck');
-    if (!check?.checked) {
-        showMsg(text('haDisclaimerRequired'), true, 'haDisclaimerRequired');
-        check?.focus();
+    if (!isDisclaimerAccepted()) {
+        promptAcceptDisclaimer('haDisclaimerCheck');
         return;
     }
     busy = true;
@@ -353,10 +451,10 @@ async function handleGoogleStart(event) {
         }
         if (data.error) {
             const key = mapErrorCodeToCopyKey(data.error);
-            if (isUnavailableError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
+            if (isAutoOfflineError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
                 setOfflineExpanded(true);
             }
-            showMsg(data.message || text(key), true, key);
+            showMsg(data.message || formatStatusText(key, null), true, key, null);
             return;
         }
         const map = {
@@ -386,9 +484,8 @@ async function handleSubmit(event) {
     if (busy)
         return;
     setOfflineExpanded(true);
-    const check = byId('haDisclaimerCheck');
-    if (!check?.checked) {
-        showMsg(text('haDisclaimerRequired'), true, 'haDisclaimerRequired');
+    if (!isDisclaimerAccepted()) {
+        promptAcceptDisclaimer('haOfflineDisclaimerCheck');
         return;
     }
     const name = byId('haName')?.value.trim() ?? '';
@@ -482,15 +579,17 @@ export function initCreateHostAccount() {
     initialized = true;
     lang = detectLocale();
     const statusEl = byId('haStatusMsg');
-    const queryError = new URLSearchParams(location.search).get('error') || statusEl?.dataset.errorCode || '';
+    const params = new URLSearchParams(location.search);
+    const queryError = params.get('error') || statusEl?.dataset.errorCode || '';
+    const queryReason = params.get('reason') || statusEl?.dataset.reasonCode || '';
     if (queryError) {
         const key = mapErrorCodeToCopyKey(queryError);
-        showMsg(text(key), true, key);
+        showMsg(formatStatusText(key, queryReason), true, key, queryReason);
     }
     applyLang();
     const card = byId('hostAccountCard');
-    const offlineParam = new URLSearchParams(location.search).get('offline');
-    if (card?.dataset.openOffline === 'true' || offlineParam === '1' || offlineParam === 'true') {
+    const offlineParam = params.get('offline');
+    if (card?.dataset.openOffline === 'true' || offlineParam === '1' || offlineParam === 'true' || (queryError && isAutoOfflineError(queryError))) {
         setOfflineExpanded(true);
     }
     byId('langEn')?.addEventListener('click', () => {
@@ -509,12 +608,11 @@ export function initCreateHostAccount() {
         catch { /* ignore */ }
         applyLang();
     });
-    const check = byId('haDisclaimerCheck');
-    if (check) {
+    getDisclaimerChecks().forEach((check) => {
         check.addEventListener('change', () => {
-            setActionButtonsEnabled();
+            syncDisclaimerChecks(check.checked);
         });
-    }
+    });
     byId('haOfflineToggle')?.addEventListener('click', () => {
         const section = byId('haOfflineSection');
         const isHidden = section ? section.classList.contains('d-none') : true;

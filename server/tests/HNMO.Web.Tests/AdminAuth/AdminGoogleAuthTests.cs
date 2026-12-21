@@ -952,6 +952,54 @@ public sealed class AdminGoogleAuthTests
     }
 
     /// <summary>
+    /// Verifies the live Hub-relay claim shape (<c>nonce == nonceHash</c>) passes validation while any mismatch
+    /// in <c>nonce</c> or <c>nonceHash</c> fails closed with <c>hub_claim_nonce_mismatch</c> mapped to <c>nonce</c>.
+    /// </summary>
+    [Test]
+    public async Task HubRelayNonceClaimMatchesLiveContractAndFailsClosedOnMismatchAsync()
+    {
+        await using var harness = await TestHarness.StartAsync(
+            useDirectModelB: false,
+            modeOverride: nameof(AdminGoogleSignInMode.HubRelay),
+            configureDirectClientId: string.Empty,
+            configureDirectClientSecret: string.Empty).ConfigureAwait(false);
+        var admin = await harness.CreateUserAsync("livehubhost", AdminRoles.Administrator).ConfigureAwait(false);
+        await harness.ExternalLogins.BindDirectAsync(admin.Id, ExternalLoginProviders.Google, "sub-live-hub", "owner@example.com", admin.Id).ConfigureAwait(false);
+        harness.MockUpstream.NextIdentity = new MockGoogleIdentity("sub-live-hub", "owner@example.com", EmailVerified: true);
+
+        // Live Hub shape: { nonce: <nonceHash>, nonceHash: <nonceHash> } succeeds.
+        harness.MockUpstream.EmitLiveNonceAsHash = true;
+        harness.MockUpstream.OverrideRelayNonce = null;
+        harness.MockUpstream.OverrideRelayNonceHash = null;
+        var (okRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        Assert.That(okRes.StatusCode, Is.EqualTo(HttpStatusCode.Redirect));
+        Assert.That(okRes.Headers.Location?.ToString(), Is.EqualTo("/"));
+
+        // Negative 1: wrong nonce with valid nonceHash fails closed.
+        harness.MockUpstream.OverrideRelayNonce = "wrong-nonce";
+        harness.MockUpstream.OverrideRelayNonceHash = null;
+        var (badNonceRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(badNonceRes, "google-exchange-failed");
+        Assert.That(harness.Logs.Any(l => l.Contains("hub_claim_nonce_mismatch", StringComparison.Ordinal)), Is.True);
+
+        // Negative 2: wrong nonceHash with valid nonce fails closed.
+        harness.MockUpstream.OverrideRelayNonce = null;
+        harness.MockUpstream.OverrideRelayNonceHash = "wrong-nonce-hash";
+        var (badHashRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(badHashRes, "google-exchange-failed");
+
+        // Negative 3: both nonce and nonceHash wrong fails closed.
+        harness.MockUpstream.OverrideRelayNonce = "wrong-nonce";
+        harness.MockUpstream.OverrideRelayNonceHash = "wrong-nonce-hash";
+        var (bothBadRes, _) = await harness.ExecuteFullGoogleFlowAsync(fromAfar: false).ConfigureAwait(false);
+        AssertRedirectError(bothBadRes, "google-exchange-failed");
+
+        Assert.That(AdminGoogleAuthService.MapVerificationFailureReasonCode("hub_claim_nonce_mismatch"), Is.EqualTo("nonce"));
+        Assert.That(AdminGoogleAuthService.NormalizeVerifyReasonCode("nonce"), Is.EqualTo("nonce"));
+        Assert.That(AdminGoogleAuthService.NormalizeVerifyReasonCode("raw-internal-exception"), Is.EqualTo("claims"));
+    }
+
+    /// <summary>
     /// Should-Fix 5: Invites carry 24h <c>ExpiresUtc</c> &amp; one-time consumption, ALWAYS require actor re-auth
     /// (even for non-Administrator targets), and set <c>AdminUser.ExternalLoginNotice</c> for target users.
     /// </summary>
@@ -2013,6 +2061,12 @@ public sealed class AdminGoogleAuthTests
 
         public bool UseRawAdminAuthSignature { get; set; }
 
+        public bool EmitLiveNonceAsHash { get; set; }
+
+        public string? OverrideRelayNonce { get; set; }
+
+        public string? OverrideRelayNonceHash { get; set; }
+
         public byte[] HostLinkPublicKeyBytes => Encoding.UTF8.GetBytes(this._hostLinkPem);
 
         public void SetLastCallbackUrl(string url) => this.LastCallbackUrl = url;
@@ -2105,7 +2159,7 @@ public sealed class AdminGoogleAuthTests
                     ["jti"] = this.FixedJti ?? Guid.NewGuid().ToString("N"),
                     ["iat"] = nowSec,
                     ["exp"] = exp,
-                    ["nonceHash"] = this.OverrideNonce ?? this._lastRelayNonceHash ?? string.Empty,
+                    ["nonceHash"] = this.OverrideRelayNonceHash ?? this.OverrideNonce ?? this._lastRelayNonceHash ?? string.Empty,
                     ["machine"] = this._lastRelayMachine ?? HostMachineIdentity.MachineId,
                     ["legacyMachine"] = this._lastRelayLegacyMachine,
                     ["folder"] = this._lastRelayFolder,
@@ -2114,6 +2168,10 @@ public sealed class AdminGoogleAuthTests
                     ["email"] = this.NextIdentity.Email,
                     ["emailVerified"] = this.NextIdentity.EmailVerified,
                 };
+                if (this.EmitLiveNonceAsHash || this.OverrideRelayNonce is not null)
+                {
+                    assertionClaims["nonce"] = this.OverrideRelayNonce ?? this._lastRelayNonceHash ?? string.Empty;
+                }
 
                 var assertionBytes = Encoding.UTF8.GetBytes(assertionClaims.ToJsonString());
                 var adminAuthPrefix = this.UseRawAdminAuthSignature ? [] : Encoding.UTF8.GetBytes("HNMO-ADMIN-AUTH-V1\n");
