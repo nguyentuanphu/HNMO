@@ -85,6 +85,13 @@ FORBIDDEN_BY_TARGET: dict[str, tuple[str, ...]] = {
 }
 
 
+FORBIDDEN_ALWAYS: tuple[str, ...] = (
+    "control.html",
+    "controlpage.js",
+    "controlpage.min.js",
+)
+
+
 FORBIDDEN_PG_TRIM_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("postgres share/locale", re.compile(r"^postgres/(?:[^/]+/)?share/locale/")),
     ("postgres lib/pkgconfig", re.compile(r"^postgres/(?:[^/]+/)?lib/pkgconfig/")),
@@ -107,6 +114,10 @@ FORBIDDEN_LEGACY_DATA_S9 = "data_s9/"
 def _check_name(target: str, raw_name: str, source: str, bad: list[str]) -> None:
     norm = raw_name.replace("\\", "/").lstrip("./").lower()
     if not norm or norm.endswith("/"):
+        return
+    base = os.path.basename(norm)
+    if base in FORBIDDEN_ALWAYS:
+        bad.append(f"{source}: {raw_name} (removed legacy /control UI file {base!r} must not ship)")
         return
     # Strip leading HNMO/ or Start HNMO.app/Contents/Resources/HNMO/ for consistent matching.
     for prefix in ("start hnmo.app/contents/resources/", "usr/lib/hnmo/"):

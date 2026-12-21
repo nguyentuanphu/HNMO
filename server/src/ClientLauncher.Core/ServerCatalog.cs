@@ -696,8 +696,8 @@ public static class ServerCatalog
         server.Tagline = GetOptionalString(root, "tagline")
             ?? GetOptionalString(root, "description")
             ?? server.Tagline;
-        server.ServerVersion = GetOptionalString(root, "version") ?? GetOptionalString(root, "serverVersion") ?? server.ServerVersion;
-        server.MinClientVersion = GetOptionalString(root, "minClientVersion") ?? server.MinClientVersion;
+        server.ServerVersion = NormalizeVersionString(GetOptionalString(root, "version") ?? GetOptionalString(root, "serverVersion")) ?? server.ServerVersion;
+        server.MinClientVersion = NormalizeVersionString(GetOptionalString(root, "minClientVersion")) ?? server.MinClientVersion;
         server.LogoUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "logoUrl")) ?? server.LogoUrl;
         server.LogoHash = GetOptionalString(root, "logoHash") ?? server.LogoHash;
         server.WebPlayUrl = ResolveWebsiteAssetUrl(origin, GetOptionalString(root, "webPlayUrl")) ?? server.WebPlayUrl;
@@ -805,8 +805,8 @@ public static class ServerCatalog
             Key = key,
             Label = label,
             Port = port,
-            Version = GetOptionalString(item, "version"),
-            MinClientVersion = GetOptionalString(item, "minClientVersion"),
+            Version = NormalizeVersionString(GetOptionalString(item, "version")),
+            MinClientVersion = NormalizeVersionString(GetOptionalString(item, "minClientVersion")),
             Status = itemStatus,
             IsPlayable = playable,
         };
@@ -874,6 +874,20 @@ public static class ServerCatalog
         }
 
         return null;
+    }
+
+    /// <summary>Strips whitespace and repeated leading <c>v</c>/<c>V</c> prefixes from a version string.</summary>
+    /// <param name="raw">Raw version string.</param>
+    /// <returns>Normalized version string, or <c>null</c> when empty.</returns>
+    public static string? NormalizeVersionString(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var stripped = raw.Trim().TrimStart('v', 'V');
+        return string.IsNullOrWhiteSpace(stripped) ? null : stripped;
     }
 
     private static string? GetOptionalString(JsonElement obj, string propertyName)
