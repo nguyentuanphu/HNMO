@@ -365,9 +365,14 @@ public partial class ConfigurationSearch : IDisposable
 
     private void OnUiPreferencesChanged(string userKey)
     {
-        if (!this._disposed && string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
         {
-            this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
+            return;
+        }
+
+        this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
+        try
+        {
             _ = this.InvokeAsync(async () =>
             {
                 if (!this._disposed)
@@ -376,6 +381,10 @@ public partial class ConfigurationSearch : IDisposable
                     this.StateHasChanged();
                 }
             });
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 

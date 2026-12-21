@@ -99,7 +99,7 @@ public sealed class RawEditorsUiSafetyTests
         AdminPanelEnvironment.IsHostingEmbedded = this._previousEmbedded;
     }
 
-    /// <summary>All 4 realms hide raw editors by default and show all 8 sub-headings and 38 editors only inside "Advanced: raw data" when switched ON.</summary>
+    /// <summary>All 4 realms hide raw editors by default and show all 8 sub-headings and 37 allow-listed editors only inside "Advanced: raw data" when switched ON.</summary>
     /// <param name="season">The realm key.</param>
     /// <param name="culture">EN or VI culture.</param>
     [TestCase(HnmoSeasonInstance.SeasonSix, "en")]
@@ -107,8 +107,10 @@ public sealed class RawEditorsUiSafetyTests
     [TestCase(HnmoSeasonInstance.Arena, "en")]
     [TestCase(HnmoSeasonInstance.Classic, "en")]
     [TestCase(HnmoSeasonInstance.SeasonSix, "vi")]
+    [TestCase(HnmoSeasonInstance.SeasonNine, "vi")]
+    [TestCase(HnmoSeasonInstance.Arena, "vi")]
     [TestCase(HnmoSeasonInstance.Classic, "vi")]
-    public void NavMenu_HiddenByDefault_AndSwitchOnShows8SubHeadingsAnd38Editors_AcrossRealmsAndCultures(string season, string culture)
+    public void NavMenu_HiddenByDefault_AndSwitchOnShows8SubHeadingsAnd37Editors_AcrossRealmsAndCultures(string season, string culture)
     {
         SetCulture(culture);
         var uiPrefs = new AdminUserUiPreferencesService();
@@ -143,8 +145,9 @@ public sealed class RawEditorsUiSafetyTests
         var rawAnywhere = menu.FindAll("a[href^='edit-config'], a[href^='/edit-config']").Select(a => a.GetAttribute("href") ?? string.Empty).ToList();
         Assert.Multiple(() =>
         {
-            Assert.That(rawInsideGroup, Has.Count.EqualTo(38));
+            Assert.That(rawInsideGroup, Has.Count.EqualTo(37));
             Assert.That(rawInsideGroup, Is.Unique);
+            Assert.That(rawInsideGroup.Any(h => h.Contains("HNMO.DataModel.Entities.Character/", StringComparison.Ordinal)), Is.False, "Character is handled by Character Tools / Account editor and refused by RawEditorTypeAllowList.");
             Assert.That(rawAnywhere, Is.EquivalentTo(rawInsideGroup), "No raw editor link may appear outside #nav-group-items-advanced-raw.");
             Assert.That(menu.FindAll("#nav-group-skills"), Is.Empty, "Skills catalog group stays empty and hidden.");
         });
@@ -425,7 +428,7 @@ public sealed class RawEditorsUiSafetyTests
                 .Add(b => b.ModelType, typeof(CastleSiegeConfiguration))
                 .Add(b => b.ShowWarning, true));
             Assert.That(castleBanner.Find("div[role='alert'].alert-danger").TextContent, Does.Contain(expectedWarning));
-            Assert.That(castleBanner.Markup, Does.Not.Contain("github.com"));
+            Assert.That(castleBanner.Markup, Does.Not.Contain("github" + ".com"));
 
             if (season == HnmoSeasonInstance.Arena)
             {
@@ -563,9 +566,9 @@ public sealed class RawEditorsUiSafetyTests
         Assert.That(RawEditorRecommendations.ForType(typeof(SystemConfiguration), HnmoSeasonInstance.SeasonSix)?.Href, Is.EqualTo("/host-settings"));
     }
 
-    /// <summary>Every one of the 37 unique raw editor types (including the 7 previously missing types and fixed typos) resolves in both EN and VI.</summary>
+    /// <summary>Every one of the 36 unique allow-listed raw editor types plus Character (including the 7 previously missing types and fixed typos) resolves in both EN and VI.</summary>
     [Test]
-    public void All37RawEditorTypeCaptions_AndFixedTypos_ResolveInEnAndVi()
+    public void AllRawEditorTypeCaptions_AndFixedTypos_ResolveInEnAndVi()
     {
         var en = CultureInfo.GetCultureInfo("en");
         var vi = CultureInfo.GetCultureInfo("vi");
@@ -600,7 +603,7 @@ public sealed class RawEditorsUiSafetyTests
             Assert.That(type.GetPluralizedTypeCaption(vi), Is.EqualTo(viExpected), $"{type.Name} VI");
         }
 
-        // All 37 unique types from ConfigNavMenu resolve non-empty in EN and VI.
+        // All 36 unique types from ConfigNavMenu resolve non-empty in EN and VI and are allowed by RawEditorTypeAllowList.
         var allTypes = ConfigNavMenu.RawEditorAreas
             .SelectMany(a => ConfigNavMenu.EntriesFor(a.AreaId, Guid.NewGuid()))
             .Select(e => e.Href.Split('/', StringSplitOptions.RemoveEmptyEntries)[1])
@@ -611,12 +614,497 @@ public sealed class RawEditorsUiSafetyTests
                 .FirstOrDefault(t => t is not null))
             .ToList();
 
-        Assert.That(allTypes, Has.Count.EqualTo(37));
-        Assert.That(allTypes.All(t => t is not null), Is.True);
+        Assert.That(allTypes, Has.Count.EqualTo(36));
+        Assert.That(allTypes.All(t => t is not null && RawEditorTypeAllowList.IsAllowed(t)), Is.True);
         foreach (var type in allTypes)
         {
             Assert.That(type!.GetPluralizedTypeCaption(en), Is.Not.Empty, $"{type!.Name} EN");
             Assert.That(type.GetPluralizedTypeCaption(vi), Is.Not.Empty, $"{type.Name} VI");
+        }
+
+        // Character caption also stays localized for EditAccount.
+        Assert.That(typeof(Character).GetPluralizedTypeCaption(en), Is.Not.Empty);
+        Assert.That(typeof(Character).GetPluralizedTypeCaption(vi), Is.Not.Empty);
+    }
+
+    /// <summary>IsRawEditorUrl normalizes leading dot-relative/slash prefixes and strips query/fragment strings.</summary>
+    [TestCase("edit-config", true)]
+    [TestCase("/edit-config", true)]
+    [TestCase("./edit-config/Type/id", true)]
+    [TestCase("edit-config?search=x", true)]
+    [TestCase("/edit-config#top", true)]
+    [TestCase("./edit-config-grid/Type?page=2#rows", true)]
+    [TestCase("edit-config-grid", true)]
+    [TestCase("edit-configuration", false)]
+    [TestCase("edit-config-extra/Type", false)]
+    [TestCase("edit-account/1/2/3", false)]
+    [TestCase("", false)]
+    [TestCase(null, false)]
+    public void IsRawEditorUrl_HandlesEdgeCases(string? url, bool expected)
+    {
+        Assert.That(AdminUserUiPreferencesService.IsRawEditorUrl(url), Is.EqualTo(expected));
+    }
+
+    /// <summary>Corrupt JSON fails closed (both cold and after a true load), and null user entries never throw.</summary>
+    [Test]
+    public void Preferences_CorruptJsonFailsClosed_AndNullEntriesAreIgnored()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-ui-prefs-corrupt-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, AdminUserUiPreferencesService.FileName);
+            var admin = CreatePrincipal("33333333-3333-3333-3333-333333333333", "adminC");
+
+            // Cold corrupt JSON -> false.
+            File.WriteAllText(path, "{not valid json");
+            var coldStore = new AdminUserUiPreferencesService(path);
+            Assert.That(coldStore.GetShowAdvancedTools(admin), Is.False);
+
+            // Null entry value -> no throw, false.
+            File.WriteAllText(path, """{"users":{"id:33333333-3333-3333-3333-333333333333":null,"id:44444444-4444-4444-4444-444444444444":{"showAdvancedTools":true}}}""");
+            Assert.That(coldStore.GetShowAdvancedTools(admin), Is.False);
+            Assert.That(coldStore.GetShowAdvancedTools("id:44444444-4444-4444-4444-444444444444"), Is.True);
+
+            // Previously loaded true MUST revert to false when file becomes corrupt later!
+            Assert.That(coldStore.SetShowAdvancedTools(admin, true), Is.True);
+            Assert.That(coldStore.GetShowAdvancedTools(admin), Is.True);
+            File.WriteAllText(path, "corrupted!");
+            Assert.That(coldStore.GetShowAdvancedTools(admin), Is.False);
+
+            // Empty file also fails closed.
+            File.WriteAllText(path, string.Empty);
+            Assert.That(coldStore.GetShowAdvancedTools(admin), Is.False);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Concurrent writes across multiple service instances sharing one file preserve every user without lost updates.</summary>
+    [Test]
+    public void Preferences_ConcurrentMultiInstanceWrites_PreserveAllUsers()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-ui-prefs-conc-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, AdminUserUiPreferencesService.FileName);
+            const int userCount = 12;
+            var users = Enumerable.Range(0, userCount)
+                .Select(i => CreatePrincipal($"00000000-0000-0000-0000-{i:D12}", $"admin{i}"))
+                .ToArray();
+
+            Parallel.For(0, userCount, i =>
+            {
+                var instance = new AdminUserUiPreferencesService(path);
+                Assert.That(instance.SetShowAdvancedTools(users[i], true), Is.True);
+            });
+
+            var verifier = new AdminUserUiPreferencesService(path);
+            foreach (var user in users)
+            {
+                Assert.That(verifier.GetShowAdvancedTools(user), Is.True, user.Identity!.Name);
+            }
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Reparse-point/junction parent directories are rejected and fail closed for both reads and writes.</summary>
+    [Test]
+    public void Preferences_ReparsePointDirectory_FailsClosed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("Directory junction check runs on Windows.");
+            return;
+        }
+
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-ui-prefs-link-");
+        var junctionPath = Path.Combine(tempDir.FullName, "junction");
+        try
+        {
+            var targetDir = Directory.CreateDirectory(Path.Combine(tempDir.FullName, "target")).FullName;
+            var targetFile = Path.Combine(targetDir, AdminUserUiPreferencesService.FileName);
+            var admin = CreatePrincipal("77777777-7777-7777-7777-777777777777", "adminLink");
+            var seedStore = new AdminUserUiPreferencesService(targetFile);
+            Assert.That(seedStore.SetShowAdvancedTools(admin, true), Is.True);
+
+            using var proc = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = "cmd.exe",
+                Arguments = $"/c mklink /J \"{junctionPath}\" \"{targetDir}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            });
+            proc!.WaitForExit();
+            Assert.That(proc.ExitCode, Is.EqualTo(0));
+
+            var linkedFile = Path.Combine(junctionPath, AdminUserUiPreferencesService.FileName);
+            var linkedStore = new AdminUserUiPreferencesService(linkedFile);
+            Assert.That(linkedStore.GetShowAdvancedTools(admin), Is.False);
+            Assert.That(linkedStore.SetShowAdvancedTools(admin, true), Is.False);
+        }
+        finally
+        {
+            if (Directory.Exists(junctionPath))
+            {
+                Directory.Delete(junctionPath, recursive: false);
+            }
+
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Write failure returns false, keeps prior value in memory, does not fire Changed, and shows an error in NavMenu.</summary>
+    [Test]
+    public void Preferences_WriteFailure_DoesNotMutateOrFireChanged_AndShowsNavError()
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-ui-prefs-fail-");
+        try
+        {
+            // Point the file path at an existing directory so atomic write/move fails cleanly.
+            var dirAsFile = Path.Combine(tempDir.FullName, "dir-as-prefs");
+            Directory.CreateDirectory(dirAsFile);
+            var admin = CreatePrincipal("55555555-5555-5555-5555-555555555555", "adminFail");
+            var store = new AdminUserUiPreferencesService(dirAsFile);
+            var changedCount = 0;
+            store.Changed += _ => changedCount++;
+
+            Assert.That(store.SetShowAdvancedTools(admin, true), Is.False);
+            Assert.That(store.GetShowAdvancedTools(admin), Is.False);
+            Assert.That(changedCount, Is.EqualTo(0));
+
+            using var ctx = CreateNavMenuContext(HnmoSeasonInstance.SeasonSix, admin, store, AllPolicies);
+            var menu = RenderLoaded(ctx);
+            menu.Find("#nav-show-advanced-tools").Change(true);
+            menu.WaitForState(() => menu.FindAll("#nav-advanced-tools-error").Count == 1, TimeSpan.FromSeconds(5));
+            Assert.That(menu.FindAll("#nav-group-advanced-raw"), Is.Empty);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Non-Administrator (Operator/Viewer) never sees raw editor links even if preferences JSON manually enables them.</summary>
+    /// <param name="role">Role under test (Operator or Viewer).</param>
+    /// <returns>Async task.</returns>
+    [TestCase("Operator")]
+    [TestCase("Viewer")]
+    public async Task NonAdministrator_WithPreferenceTrueOnDisk_SeesZeroRawEditorLinksEverywhereAsync(string role)
+    {
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-ui-prefs-nonadmin-");
+        try
+        {
+            var path = Path.Combine(tempDir.FullName, AdminUserUiPreferencesService.FileName);
+            const string userId = "66666666-6666-6666-6666-666666666666";
+            var principal = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim(ClaimTypes.NameIdentifier, userId), new Claim(ClaimTypes.Name, "staff1"), new Claim(ClaimTypes.Role, role)],
+                "test"));
+            var uiPrefs = new AdminUserUiPreferencesService(path);
+            Assert.That(uiPrefs.SetShowAdvancedTools(principal, true), Is.True);
+            var policy = role == AdminRoles.Operator ? AdminPolicies.Operator : AdminPolicies.Viewer;
+
+            // 1. NavMenu
+            using (var navCtx = CreateNavMenuContext(HnmoSeasonInstance.SeasonSix, principal, uiPrefs, policy))
+            {
+                var menu = navCtx.Render<NavMenu>();
+                menu.WaitForState(() => menu.FindAll("#nav-group-dashboard").Count == 1 && menu.FindAll(".oi-clock").Count == 0, TimeSpan.FromSeconds(10));
+                OpenAllGroups(menu);
+                Assert.That(menu.FindAll("#nav-show-advanced-tools, #nav-group-advanced-raw, a[href^='edit-config']"), Is.Empty);
+            }
+
+            // 2. Dashboard (Index)
+            using (var dashCtx = new BunitContext())
+            {
+                dashCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                var auth = dashCtx.AddAuthorization();
+                auth.SetAuthorized("staff1");
+                auth.SetRoles(role);
+                auth.SetPolicies(policy);
+                auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, userId));
+                var serverProvider = new Mock<IServerProvider>();
+                serverProvider.Setup(s => s.Servers).Returns([]);
+                dashCtx.Services.AddSingleton(serverProvider.Object);
+                dashCtx.Services.AddSingleton(Mock.Of<ILoginServer>());
+                dashCtx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+                dashCtx.Services.AddSingleton<IPersistenceContextProvider>(new InMemoryPersistenceContextProvider());
+                dashCtx.Services.AddSingleton(uiPrefs);
+                dashCtx.Services.AddLogging();
+                dashCtx.Services.AddSingleton<IAdminReadModel, TestReadModel>();
+                dashCtx.Services.AddAdminReadOperations();
+                dashCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+                dashCtx.ComponentFactories.AddStub<OnlinePlayersChart>();
+                dashCtx.ComponentFactories.AddStub<HostOverviewPanel>();
+                dashCtx.ComponentFactories.AddStub<CastleSiegeCard>();
+                dashCtx.ComponentFactories.AddStub<SystemInfoCard>();
+                dashCtx.ComponentFactories.AddStub<ConfigurationUpdatesCard>();
+                dashCtx.ComponentFactories.AddStub<SeasonChooser>();
+                var dash = dashCtx.Render<AdminIndex>();
+                Assert.That(dash.FindAll("#dashboard-raw-config-links, a[href^='edit-config']"), Is.Empty);
+            }
+
+            // 3. Guild page
+            var guildId = Guid.NewGuid();
+            using (var guildCtx = new BunitContext())
+            {
+                guildCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                var auth = guildCtx.AddAuthorization();
+                auth.SetAuthorized("staff1");
+                auth.SetRoles(role);
+                auth.SetPolicies(policy);
+                auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, userId));
+                var guildSvc = new Mock<IGuildService>();
+                guildSvc.Setup(g => g.GetGuildAsync(guildId))
+                    .ReturnsAsync(new GuildListItem { Id = guildId, Name = "Knights", Score = 10, MemberCount = 1 });
+                guildSvc.Setup(g => g.GetGuildMembersAsync(guildId)).ReturnsAsync([]);
+                guildCtx.Services.AddSingleton(guildSvc.Object);
+                guildCtx.Services.AddSingleton<LoadingOverlayService>();
+                guildCtx.Services.AddSingleton(uiPrefs);
+                guildCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+                var guildPage = guildCtx.Render<GuildPage>(p => p.Add(g => g.GuildId, guildId));
+                guildPage.WaitForState(() => guildPage.FindAll("h1").Count == 1, TimeSpan.FromSeconds(5));
+                Assert.That(guildPage.FindAll("a[href^='edit-config']"), Is.Empty);
+            }
+
+            // 4. ServerItem
+            using (var srvCtx = new BunitContext())
+            {
+                var auth = srvCtx.AddAuthorization();
+                auth.SetAuthorized("staff1");
+                auth.SetRoles(role);
+                auth.SetPolicies(policy);
+                auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, userId));
+                var serverMock = new Mock<IManageableServer>();
+                serverMock.SetupGet(s => s.Id).Returns(1);
+                serverMock.SetupGet(s => s.ConfigurationId).Returns(Guid.NewGuid());
+                serverMock.SetupGet(s => s.Type).Returns(ServerType.GameServer);
+                serverMock.SetupGet(s => s.Description).Returns("Realm 1");
+                serverMock.SetupGet(s => s.ServerState).Returns(ServerState.Stopped);
+                srvCtx.Services.AddSingleton(uiPrefs);
+                srvCtx.Services.AddSingleton(Mock.Of<IToastService>());
+                srvCtx.Services.AddSingleton(Mock.Of<IModalService>());
+                srvCtx.Services.AddSingleton(Mock.Of<IGameServerInstanceManager>());
+                srvCtx.Services.AddSingleton(Mock.Of<IConnectServerInstanceManager>());
+                srvCtx.Services.AddSingleton(Mock.Of<IPersistenceContextProvider>());
+                srvCtx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+                srvCtx.Services.AddSingleton(new ServerWriteOperations(Mock.Of<IServerProvider>(), AdminOperationTestServices.CreateExecutor(), new AdminWriteSettings { ReadOnly = false }));
+                srvCtx.Services.AddScoped<AdminPolicyGuard>();
+                var item = srvCtx.Render<ServerItem>(p => p.Add(s => s.Server, serverMock.Object));
+                Assert.That(item.FindAll("a[href^='edit-config']"), Is.Empty);
+            }
+
+            // 5. ConfigurationSearch: non-admin with preference true on disk sees zero /edit-config hits.
+            var cfgProvider = new InMemoryPersistenceContextProvider();
+            using var cfgDataCtx = cfgProvider.CreateNewContext();
+            var cfgObj = cfgDataCtx.CreateNew<HNMO.Persistence.BasicModel.GameConfiguration>();
+            cfgObj.ExperienceRate = 2f;
+            await cfgDataCtx.SaveChangesAsync().ConfigureAwait(false);
+            var cfgSource = new Mock<IDataSource<GameConfiguration>>();
+            cfgSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(cfgObj);
+            var cfgDbProvider = new Mock<IMigratableDatabaseContextProvider>();
+            var cfgCtxMock = new Mock<IConfigurationContext>();
+            cfgCtxMock.Setup(c => c.GetDefaultGameConfigurationIdAsync(It.IsAny<CancellationToken>()))
+                .Returns(new ValueTask<Guid?>(cfgObj.Id));
+            cfgDbProvider.Setup(p => p.CanConnectToDatabaseAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            cfgDbProvider.Setup(p => p.DatabaseExistsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
+            cfgDbProvider.Setup(p => p.CreateNewConfigurationContext()).Returns(cfgCtxMock.Object);
+            var cfgSetup = new SetupService(cfgDbProvider.Object, new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+            var cfgCache = new ConfigurationSearchIndexCache(cfgDbProvider.Object, cfgSource.Object, NullLogger<ConfigurationSearchIndexCache>.Instance, cfgSetup);
+            await cfgCache.EnsureLoadedAsync().ConfigureAwait(false);
+
+            using (var searchCtx = new BunitContext())
+            {
+                searchCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                var auth = searchCtx.AddAuthorization();
+                auth.SetAuthorized("staff1");
+                auth.SetRoles(role);
+                auth.SetPolicies(policy);
+                auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, userId));
+                searchCtx.Services.AddSingleton(cfgCache);
+                searchCtx.Services.AddSingleton(cfgSetup);
+                searchCtx.Services.AddSingleton<NavigationHistory>();
+                searchCtx.Services.AddSingleton(uiPrefs);
+                searchCtx.Services.AddSingleton<Microsoft.Extensions.Logging.ILogger<ConfigurationSearch>>(NullLogger<ConfigurationSearch>.Instance);
+                searchCtx.Renderer.SetRendererInfo(new RendererInfo("Server", true));
+
+                var search = searchCtx.Render<ConfigurationSearch>();
+                search.Find("#admin-global-search-input").Input("ExperienceRate");
+                search.Find("#admin-global-search-input").Focus();
+                await Task.Delay(300).ConfigureAwait(false);
+                Assert.That(search.FindAll(".configuration-search__result-caption").Where(e => e.TextContent.Contains("Experience Rate", StringComparison.OrdinalIgnoreCase)), Is.Empty);
+            }
+
+            // 6. MainLayout cascades ShowRawEditorLinks = false for non-admin even when preference is true on disk.
+            using (var layoutCtx = new BunitContext())
+            {
+                layoutCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+                var auth = layoutCtx.AddAuthorization();
+                auth.SetAuthorized("staff1");
+                auth.SetRoles(role);
+                auth.SetPolicies(policy);
+                auth.SetClaims(new Claim(ClaimTypes.NameIdentifier, userId));
+                layoutCtx.Services.AddSingleton(uiPrefs);
+                layoutCtx.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new AdminPanelAuthOptions()));
+                layoutCtx.Services.AddSingleton(new AdminNavigationPreferences());
+                layoutCtx.Services.AddSingleton<NavigationHistory>();
+                layoutCtx.Services.AddSingleton(Mock.Of<IMigratableDatabaseContextProvider>());
+                layoutCtx.Services.AddSingleton(new SetupService(Mock.Of<IMigratableDatabaseContextProvider>(), new PlugInManager(null, NullLoggerFactory.Instance, null, null)));
+                layoutCtx.Services.AddSingleton(new DataUpdateService(Mock.Of<IMigratableDatabaseContextProvider>(), new PlugInManager(null, NullLoggerFactory.Instance, null, null)));
+                layoutCtx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+                layoutCtx.ComponentFactories.AddStub<NavMenu>();
+                layoutCtx.ComponentFactories.AddStub<SeasonSwitcher>();
+                layoutCtx.ComponentFactories.AddStub<ConfigurationSearch>();
+                layoutCtx.ComponentFactories.AddStub<LanguageSwitch>();
+                layoutCtx.ComponentFactories.AddStub<HostClock>();
+                layoutCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.ThemeSelector>();
+                layoutCtx.ComponentFactories.AddStub<LoginDisplay>();
+                layoutCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.BreadcrumbNavigation>();
+                layoutCtx.ComponentFactories.AddStub<ToastContainer>();
+                layoutCtx.ComponentFactories.AddStub<HostUpdateBanner>();
+                layoutCtx.ComponentFactories.AddStub<GoogleNoticeBanner>();
+                layoutCtx.ComponentFactories.AddStub<CreationPanel>();
+                layoutCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Form.Modal.ModalLoadingIndicator>();
+
+                var layoutProvider = new InMemoryPersistenceContextProvider();
+                using var layoutDataCtx = layoutProvider.CreateNewContext();
+                var layoutCc = layoutDataCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+                layoutCc.Name = "Fairy Elf";
+                ICollection<CharacterClass> layoutClasses = new List<CharacterClass> { layoutCc };
+                var layoutEditCtx = new Microsoft.AspNetCore.Components.Forms.EditContext(layoutClasses);
+                layoutCtx.Services.AddSingleton(Mock.Of<IModalService>());
+                layoutCtx.Renderer.SetRendererInfo(new RendererInfo("Server", true));
+
+                var layout = layoutCtx.Render<MainLayout>(p => p.Add(l => l.Body, (RenderFragment)(builder =>
+                {
+                    builder.OpenComponent<CascadingValue<Microsoft.AspNetCore.Components.Forms.EditContext>>(0);
+                    builder.AddAttribute(1, "Value", layoutEditCtx);
+                    builder.AddAttribute(2, "ChildContent", (RenderFragment)(b2 =>
+                    {
+                        b2.OpenComponent<CascadingValue<IContext>>(0);
+                        b2.AddAttribute(1, "Value", layoutDataCtx);
+                        b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 =>
+                        {
+                            b3.OpenComponent<ItemTable<CharacterClass>>(0);
+                            b3.AddAttribute(1, nameof(ItemTable<CharacterClass>.Value), layoutClasses);
+                            b3.AddAttribute(2, nameof(ItemTable<CharacterClass>.ValueExpression), (System.Linq.Expressions.Expression<Func<ICollection<CharacterClass>>>)(() => layoutClasses));
+                            b3.CloseComponent();
+                        }));
+                        b2.CloseComponent();
+                    }));
+                    builder.CloseComponent();
+                })));
+                Assert.That(layout.FindAll("a[href^='edit-config']"), Is.Empty);
+            }
+
+            // 7. ItemTable<CharacterClass> inside EditAccount-like read-only/default cascading context
+            var provider = new InMemoryPersistenceContextProvider();
+            using var dataCtx = provider.CreateNewContext();
+            var charClass = dataCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+            charClass.Name = "Dark Knight";
+            ICollection<CharacterClass> unlocked = new List<CharacterClass> { charClass };
+            var editCtx = new Microsoft.AspNetCore.Components.Forms.EditContext(unlocked);
+            using (var tableCtx = new BunitContext())
+            {
+                tableCtx.Services.AddSingleton(Mock.Of<IModalService>());
+                var tableOff = tableCtx.Render<ItemTable<CharacterClass>>(p => p
+                    .Add(t => t.Value, unlocked)
+                    .Add(t => t.ValueExpression, () => unlocked)
+                    .AddCascadingValue(editCtx)
+                    .AddCascadingValue<IContext>(dataCtx)
+                    .AddCascadingValue("IsReadOnly", true)
+                    .AddCascadingValue("ShowRawEditorLinks", false));
+                Assert.That(tableOff.FindAll("a[href^='edit-config']"), Is.Empty);
+            }
+
+            // Even with ShowRawEditorLinks=true, IsReadOnly=true MUST hide raw edit-config links!
+            using (var tableRoCtx = new BunitContext())
+            {
+                tableRoCtx.Services.AddSingleton(Mock.Of<IModalService>());
+                var tableRo = tableRoCtx.Render<ItemTable<CharacterClass>>(p => p
+                    .Add(t => t.Value, unlocked)
+                    .Add(t => t.ValueExpression, () => unlocked)
+                    .AddCascadingValue(editCtx)
+                    .AddCascadingValue<IContext>(dataCtx)
+                    .AddCascadingValue("IsReadOnly", true)
+                    .AddCascadingValue("ShowRawEditorLinks", true));
+                Assert.That(tableRo.FindAll("a[href^='edit-config']"), Is.Empty);
+            }
+
+            // Admin with ShowRawEditorLinks=true and IsReadOnly=false DOES see the link.
+            using (var tableAdminCtx = new BunitContext())
+            {
+                tableAdminCtx.Services.AddSingleton(Mock.Of<IModalService>());
+                var tableOn = tableAdminCtx.Render<ItemTable<CharacterClass>>(p => p
+                    .Add(t => t.Value, unlocked)
+                    .Add(t => t.ValueExpression, () => unlocked)
+                    .AddCascadingValue(editCtx)
+                    .AddCascadingValue<IContext>(dataCtx)
+                    .AddCascadingValue("IsReadOnly", false)
+                    .AddCascadingValue("ShowRawEditorLinks", true));
+                Assert.That(tableOn.FindAll("a[href^='edit-config']"), Has.Count.EqualTo(1));
+            }
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>EditAccount hides ItemTable edit-config/ links for Operator and for Administrator with switch OFF, and shows them for Administrator with switch ON.</summary>
+    [Test]
+    public void EditAccount_GatesItemTableRawConfigLinksByShowRawEditorLinks()
+    {
+        var provider = new InMemoryPersistenceContextProvider();
+        using var dataCtx = provider.CreateNewContext();
+        var acc = dataCtx.CreateNew<HNMO.Persistence.BasicModel.Account>();
+        acc.LoginName = "hero2";
+        var cc = dataCtx.CreateNew<HNMO.Persistence.BasicModel.CharacterClass>();
+        cc.Name = "Dark Wizard";
+        acc.UnlockedCharacterClasses.Add(cc);
+
+        foreach (var (isAdmin, showRawLinks, expectConfigLink) in new[] { (false, false, false), (false, true, false), (true, false, false), (true, true, true) })
+        {
+            using var ctx = new BunitContext();
+            ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+            var auth = ctx.AddAuthorization();
+            auth.SetAuthorized(isAdmin ? "admin" : "op");
+            auth.SetRoles(isAdmin ? AdminRoles.Administrator : AdminRoles.Operator);
+            auth.SetPolicies(isAdmin ? [AdminPolicies.Administrator, AdminPolicies.Operator] : [AdminPolicies.Operator]);
+            var accDs = new Mock<IDataSource<Account>>();
+            accDs.Setup(s => s.GetOwnerAsync(acc.Id, It.IsAny<CancellationToken>())).ReturnsAsync(acc);
+            accDs.Setup(s => s.IsSupporting(typeof(Account))).Returns(true);
+            accDs.Setup(s => s.Get(acc.Id)).Returns((HNMO.Persistence.IIdentifiable)acc);
+            accDs.Setup(s => s.GetAll(typeof(Account))).Returns(new[] { acc });
+            accDs.Setup(s => s.GetContextAsync(It.IsAny<CancellationToken>())).ReturnsAsync(dataCtx);
+            ctx.Services.AddSingleton(accDs.Object);
+            ctx.Services.AddSingleton(Mock.Of<IDataSource<GameConfiguration>>());
+            ctx.Services.AddSingleton<IPersistenceContextProvider>(provider);
+            ctx.Services.AddSingleton(Mock.Of<IToastService>());
+            ctx.Services.AddSingleton(Mock.Of<IModalService>());
+            ctx.Services.AddSingleton<LoadingOverlayService>();
+            ctx.Services.AddSingleton<NavigationHistory>();
+            ctx.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
+            ctx.Services.AddSingleton(Mock.Of<ILookupController>());
+            ctx.Services.AddSingleton(AdminOperationTestServices.CreateExecutor());
+            ctx.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+            ctx.Services.AddScoped<AdminPolicyGuard>();
+            ctx.Services.AddLogging();
+            ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+            var cut = ctx.Render<CascadingValue<bool>>(p => p
+                .Add(c => c.Name, "ShowRawEditorLinks")
+                .Add(c => c.Value, showRawLinks)
+                .AddChildContent<EditAccount>(child => child
+                    .Add(e => e.AccountId, acc.Id)
+                    .Add(e => e.TypeString, typeof(Account).FullName!)
+                    .Add(e => e.Id, acc.Id)));
+            cut.WaitForState(() => cut.FindAll("form").Count >= 1, TimeSpan.FromSeconds(5));
+            Assert.That(cut.FindAll("a[href^='edit-config']"), expectConfigLink ? Has.Count.GreaterThan(0) : Is.Empty,
+                $"isAdmin={isAdmin}, showRawLinks={showRawLinks}");
         }
     }
 

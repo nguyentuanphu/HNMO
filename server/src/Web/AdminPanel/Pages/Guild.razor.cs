@@ -4,9 +4,11 @@
 
 namespace HNMO.Web.AdminPanel.Pages;
 
+using HNMO.Web.AdminPanel.Auth;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Models;
 using HNMO.Web.Shared.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +27,8 @@ public partial class Guild : ComponentBase, IDisposable
     private AdminUserUiPreferencesService? _uiPrefs;
 
     private string? _currentUserKey;
+
+    private bool _isAdministrator;
 
     private bool _showAdvancedTools;
 
@@ -103,21 +107,35 @@ public partial class Guild : ComponentBase, IDisposable
         if (authTask is null)
         {
             this._currentUserKey = null;
+            this._isAdministrator = false;
             this._showAdvancedTools = false;
             return;
         }
 
         var state = await authTask.ConfigureAwait(true);
+        var authorization = this.ServiceProvider.GetService<IAuthorizationService>();
+        this._isAdministrator = state.User.Identity?.IsAuthenticated is true
+            && authorization is not null
+            && (await authorization.AuthorizeAsync(state.User, null, AdminPolicies.Administrator).ConfigureAwait(true)).Succeeded;
         this._currentUserKey = AdminUserUiPreferencesService.ResolveUserKey(state.User);
-        this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false;
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(this._currentUserKey) ?? false);
     }
 
     private void OnUiPreferencesChanged(string userKey)
     {
-        if (!this._isDisposed && string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
         {
-            this._showAdvancedTools = this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false;
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
             _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 }

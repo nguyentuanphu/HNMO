@@ -151,7 +151,7 @@ public class NavMenuTests
         var advancedGroup = menu.Find("#nav-group-items-advanced-raw");
         var expectedEditors = new Dictionary<string, string[]>
         {
-            ["players"] = ["HNMO.DataModel.Entities.Character", "HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
+            ["players"] = ["HNMO.DataModel.Entities.LetterBody", "HNMO.DataModel.Entities.CrywolfData"],
             ["shops"] = ["HNMO.DataModel.Configuration.CashShopConfiguration"],
             ["events"] = ["HNMO.DataModel.Configuration.MiniGameDefinition", "HNMO.DataModel.Configuration.CastleSiegeConfiguration"],
             ["rules"] = ["/hide-collections", "HNMO.DataModel.Configuration.DuelConfiguration"],
@@ -173,8 +173,8 @@ public class NavMenuTests
 
         // Each raw data editor is listed once in the whole menu, exclusively inside #nav-group-items-advanced-raw.
         Assert.That(allEditors, Is.Unique);
-        Assert.That(allEditors, Has.Count.EqualTo(38));
-        Assert.That(menu.FindAll(".hn-nav-raw a[href]"), Has.Count.EqualTo(38));
+        Assert.That(allEditors, Has.Count.EqualTo(37));
+        Assert.That(menu.FindAll(".hn-nav-raw a[href]"), Has.Count.EqualTo(37));
     }
 
     /// <summary>A raw data editor (or an item opened from its grid) opens the group which lists it.</summary>
@@ -183,7 +183,8 @@ public class NavMenuTests
     {
         var groups = AdminNavCatalog.Groups.Select(g => g.Id).ToList();
         var id = Guid.NewGuid();
-        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.letterbody", groups, id), Is.EqualTo("players"));
+        Assert.That(ConfigNavMenu.GroupOf("edit-config-grid/hnmo.datamodel.entities.character", groups, id), Is.Null);
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.items.itemdefinition/" + Guid.NewGuid(), groups, id), Is.EqualTo("items"));
         Assert.That(ConfigNavMenu.GroupOf($"edit-config/hnmo.datamodel.configuration.gameconfiguration/{id}/hide-collections", groups, id), Is.EqualTo("rules"));
         Assert.That(ConfigNavMenu.GroupOf("edit-config/hnmo.datamodel.configuration.gameconfiguration", groups, id), Is.EqualTo("system"));

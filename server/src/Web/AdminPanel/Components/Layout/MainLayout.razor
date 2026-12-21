@@ -84,10 +84,19 @@
 
     private void OnUiPreferencesChanged(string userKey)
     {
-        if (!this._disposed && string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        if (this._disposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
         {
-            this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+            return;
+        }
+
+        this._showAdvancedTools = this._isAdministrator && (this._uiPrefs?.GetShowAdvancedTools(userKey) ?? false);
+        try
+        {
             _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 

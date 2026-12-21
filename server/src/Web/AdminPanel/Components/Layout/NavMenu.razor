@@ -205,6 +205,10 @@
                         @Resources.NavShowAdvancedTools
                     </label>
                 </div>
+                @if (!string.IsNullOrEmpty(this._advancedToolsSaveError))
+                {
+                    <div id="nav-advanced-tools-error" class="small text-danger mt-1" role="alert">@this._advancedToolsSaveError</div>
+                }
             </div>
         }
         @if (!this.IsLimitedMenu)

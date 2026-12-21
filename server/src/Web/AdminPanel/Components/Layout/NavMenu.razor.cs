@@ -43,6 +43,8 @@ public partial class NavMenu : IDisposable
 
     private string? _currentUserKey;
 
+    private string? _advancedToolsSaveError;
+
     private HostBrandState? _brandState;
 
     private IHubFeatureGate? _featureGate;
@@ -124,9 +126,18 @@ public partial class NavMenu : IDisposable
 
     private void OnUiPreferencesChanged(string userKey)
     {
-        if (!this._isDisposed && string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        if (this._isDisposed || !string.Equals(userKey, this._currentUserKey, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        try
         {
             _ = this.InvokeAsync(this.StateHasChanged);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The circuit was closed before the callback ran.
         }
     }
 
@@ -140,7 +151,16 @@ public partial class NavMenu : IDisposable
         var enabled = args.Value is bool flag
             ? flag
             : string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
-        this._uiPrefs!.SetShowAdvancedTools(this._currentUserKey, enabled);
+        if (this._uiPrefs!.SetShowAdvancedTools(this._currentUserKey, enabled))
+        {
+            this._advancedToolsSaveError = null;
+        }
+        else
+        {
+            this._advancedToolsSaveError = L(
+                "Could not save this preference. Check save folder permissions.",
+                "Không thể lưu tùy chọn này. Hãy kiểm tra quyền ghi thư mục save.");
+        }
     }
 
     private string CurrentPath
