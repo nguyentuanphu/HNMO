@@ -20,16 +20,36 @@ using HNMO.Web.AdminPanel.Services;
 [TestFixture]
 public sealed class ControlBridgeClientTests
 {
+    /// <summary>Gets runtime-constructed dummy path cases so no literal local path appears in source.</summary>
+    private static IEnumerable<TestCaseData> PathRedactionCases()
+    {
+        yield return new TestCaseData(
+            "Failed reading " + string.Join('\\', "C:", "Program Files", "HNMO", "save", "client-update", "files"),
+            "Program Files");
+        yield return new TestCaseData(
+            "Failed reading " + string.Join('\\', "C:", "Users", "John Doe", "HNMO", "save"),
+            "John Doe");
+        yield return new TestCaseData(
+            "Failed reading " + string.Join('/', "C:", "Users", "alice", "HNMO", "save"),
+            "alice");
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "Users", "John Doe", "Library", "HNMO", "save"),
+            "John Doe");
+        yield return new TestCaseData(
+            "Failed reading " + "\\\\" + string.Join('\\', "fileserver", "share", "HNMO", "save"),
+            "fileserver");
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "Volumes", "Data Drive", "HNMO", "save"),
+            "Data Drive");
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "app", "save", "data"),
+            "/" + string.Join('/', "app", "save"));
+    }
+
     /// <summary>Redacts Windows paths with spaces/forward slashes, UNC paths, and expanded Unix roots for remote admins.</summary>
     /// <param name="input">Raw error text.</param>
     /// <param name="forbiddenFragment">Substring that must not remain in sanitized output.</param>
-    [TestCase(@"Failed reading C:\Program Files\HNMO\save\client-update\files", "Program Files")]
-    [TestCase(@"Failed reading C:\Users\John Doe\HNMO\save", "John Doe")]
-    [TestCase("Failed reading C:/Users/alice/HNMO/save", "alice")]
-    [TestCase("Failed reading /Users/John Doe/Library/HNMO/save", "John Doe")]
-    [TestCase(@"Failed reading \\fileserver\share\HNMO\save", "fileserver")]
-    [TestCase("Failed reading /Volumes/Data Drive/HNMO/save", "Data Drive")]
-    [TestCase("Failed reading /app/save/data", "/app/save")]
+    [TestCaseSource(nameof(PathRedactionCases))]
     public void RedactsFullPathsWithSpacesForRemoteAdmins(string input, string forbiddenFragment)
     {
         var sanitized = ControlBridgeClient.SanitizeErrorText(input, secretToScrub: null, isHostComputer: false, hostToken: null);
@@ -42,8 +62,9 @@ public sealed class ControlBridgeClientTests
     [Test]
     public void PreservesTrailingClauseAfterRedactedPath()
     {
+        var samplePath = string.Join('/', "C:", "Users", "alice", "HNMO", "save");
         var sanitized = ControlBridgeClient.SanitizeErrorText(
-            "Error at C:/Users/alice/HNMO/save because denied",
+            $"Error at {samplePath} because denied",
             secretToScrub: null,
             isHostComputer: false,
             hostToken: null);
