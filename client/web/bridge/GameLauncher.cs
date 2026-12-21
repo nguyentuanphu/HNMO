@@ -4362,8 +4362,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 // (The starting page, when it opened, shows the same error with a link to the control page.)
                 if (this.ShouldOpenBrowserOnStart && !await this.EarlyOpenSucceededAsync().ConfigureAwait(false))
                 {
-                    var failurePath = this.HasHostAccountReady() ? "/server-control" : "/create-host-account";
-                    this.OpenBrowserForTest(this.WithHostSecret($"{this.PrimaryAdminUrl.TrimEnd('/')}{failurePath}"), null);
+                    this.OpenBrowserForTest(this.WithHostSecret($"http://localhost:{options.WebPort}/control"), null);
                 }
             }
 

@@ -239,7 +239,7 @@ public class NoBrowserOnStartTests
             var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
 
             Assert.That(outcome.Ok, Is.False);
-            Assert.That(opened, Is.EqualTo(new[] { "http://127.0.0.1:8095/create-host-account#host=secret-token" }));
+            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/control#host=secret-token" }));
         }
         finally
         {
@@ -364,7 +364,7 @@ public class NoBrowserOnStartTests
             var outcome = await launcher.LaunchDetailedUnlockedAsync(CancellationToken.None, openControlOnFailure: true).ConfigureAwait(false);
 
             Assert.That(outcome.Ok, Is.False);
-            Assert.That(opened, Is.EqualTo(new[] { "http://127.0.0.1:8095/create-host-account#host=secret-token" }));
+            Assert.That(opened, Is.EqualTo(new[] { "http://localhost:18080/control#host=secret-token" }));
         }
         finally
         {
