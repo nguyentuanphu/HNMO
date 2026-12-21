@@ -261,8 +261,68 @@ public sealed class ClientUpdatesTabTests
         Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("64"));
 
         cut.Find("#client-update-version").Change("1.2.3");
+        cut.Find("#client-update-min-version").Change(new string('8', 65));
+        await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
+        Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("Minimum version"));
+
+        cut.Find("#client-update-min-version").Change("1.0\u00070");
+        await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
+        Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("control"));
+
+        cut.Find("#client-update-min-version").Change("1.0.0");
+        cut.Find("#client-update-brand").Change(new string('B', 81));
+        await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
+        Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("80"));
+
+        cut.Find("#client-update-brand").Change("Brand\u0001Name");
+        await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
+        Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("Brand name"));
+
+        cut.Find("#client-update-brand").Change("TestBrand");
         await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
         Assert.That(cut.FindAll("#client-update-error"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#client-update-message"), Is.Empty);
+        Assert.That(cut.Find("#client-update-error").TextContent, Does.Contain("Manifest published"));
+    }
+
+    /// <summary>Preserves the manifest-published context when post-publish reload returns a reachable non-OK response.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="reloadStatus">HTTP status returned on post-publish GET.</param>
+    /// <param name="expectedPrefix">Expected localized published-context substring.</param>
+    [TestCase("en", HttpStatusCode.InternalServerError, "Manifest published, but reloading status failed.")]
+    [TestCase("vi", HttpStatusCode.Forbidden, "Đã phát hành manifest, nhưng không tải lại được trạng thái.")]
+    public async Task PreservesPublishedContextWhenPostPublishReloadReturnsNonOkAsync(string culture, HttpStatusCode reloadStatus, string expectedPrefix)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var getCount = 0;
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/control/client-update" && req.Method == HttpMethod.Get)
+            {
+                getCount++;
+                return getCount == 1
+                    ? JsonResponse(HttpStatusCode.OK, new { filesDir = "save/client-update/files", stagedFileCount = 2, manifest = (object?)null })
+                    : new HttpResponseMessage(reloadStatus);
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/control/client-update/publish" && req.Method == HttpMethod.Post)
+            {
+                return JsonResponse(HttpStatusCode.OK, new { ok = true, filesDir = "save/client-update/files", manifest = (object?)null });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        using var context = CreateContext(isHostComputer: false, new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "cu-secret"));
+        var cut = context.Render<ClientUpdatesTab>();
+        cut.WaitForAssertion(() => Assert.That(cut.Find("#client-update-staged-count").TextContent, Is.EqualTo("2")));
+
+        cut.Find("#client-update-version").Change("2.0.0");
+        await cut.InvokeAsync(() => cut.Find("#client-update-publish").Click());
+
+        var errorText = cut.Find("#client-update-error").TextContent;
+        Assert.That(errorText, Does.Contain(expectedPrefix));
+        Assert.That(errorText, Does.Not.Contain("HTTP 500").And.Not.Contain("HTTP 403"));
         Assert.That(cut.FindAll("#client-update-message"), Is.Empty);
     }
 

@@ -44,6 +44,21 @@ public sealed class ControlBridgeClientTests
         yield return new TestCaseData(
             "Failed reading /" + string.Join('/', "app", "save", "data"),
             "/" + string.Join('/', "app", "save"));
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "private", "var", "folders", "abc", "T", "hnmo"),
+            "folders");
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "private", "tmp", "hnmo-stage", "save"),
+            "hnmo-stage");
+        yield return new TestCaseData(
+            "Failed reading " + string.Join('\\', "C:", "Program Files (x86)", "HNMO", "save"),
+            "HNMO");
+        yield return new TestCaseData(
+            "Failed reading " + string.Join('\\', "C:", "Users", "O'Brien", "HNMO", "save"),
+            "Brien");
+        yield return new TestCaseData(
+            "Failed reading /" + string.Join('/', "Users", "O'Brien", "Library (old)", "HNMO"),
+            "HNMO");
     }
 
     /// <summary>Redacts Windows paths with spaces/forward slashes, UNC paths, and expanded Unix roots for remote admins.</summary>
@@ -80,6 +95,18 @@ public sealed class ControlBridgeClientTests
     [TestCase("Bad token=super-secret-value", "super-secret-value")]
     [TestCase("{\"token\":\"json-secret-value\"}", "json-secret-value")]
     [TestCase("Header X-HNMO-Host-Token: header-secret-value rejected", "header-secret-value")]
+    [TestCase("Header X-HNMO-Shutdown-Token: shutdown-secret-value rejected", "shutdown-secret-value")]
+    [TestCase("Header X-Api-Key: apikey-header-secret rejected", "apikey-header-secret")]
+    [TestCase("Authorization: Basic dXNlcjpzZWNyZXQ=", "dXNlcjpzZWNyZXQ=")]
+    [TestCase("Connection failed password=db-secret-pass;Database=hnmo", "db-secret-pass")]
+    [TestCase("Connection failed pwd=\"my secret pwd\";Database=hnmo", "my secret pwd")]
+    [TestCase("Invalid db_password=nested-pass-value", "nested-pass-value")]
+    [TestCase("Invalid secret=top-secret-val", "top-secret-val")]
+    [TestCase("Invalid client_secret=nested-secret-val", "nested-secret-val")]
+    [TestCase("Bad api_key=my-api-key-value", "my-api-key-value")]
+    [TestCase("{\"password\":\"json-pass-value\"}", "json-pass-value")]
+    [TestCase("{\"secret\":\"json-secret-value\"}", "json-secret-value")]
+    [TestCase("{\"api_key\":\"json-apikey-value\"}", "json-apikey-value")]
     public void RedactsCommonSecretPatterns(string input, string secretFragment)
     {
         var sanitized = ControlBridgeClient.SanitizeErrorText(input, secretToScrub: null, isHostComputer: true, hostToken: null);
@@ -130,10 +157,73 @@ public sealed class ControlBridgeClientTests
         }));
 
         var client = new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok");
-        var result = await client.GetClientUpdateStatusAsync();
+        var result = await client.GetMaintenanceSettingsAsync();
         Assert.That(result.Reachable, Is.True);
         Assert.That(result.Ok, Is.False);
         Assert.That(result.MessageKey, Is.EqualTo("responseTooLarge"));
+    }
+
+    /// <summary>Allows client-update manifests above 512 KiB up to 4 MiB and rejects responses beyond 4 MiB.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task AppliesLargerResponseLimitForClientUpdateManifestsAsync()
+    {
+        var padding = new string('x', 600 * 1024);
+        var largeJson = JsonSerializer.Serialize(new
+        {
+            filesDir = "save/client-update/files",
+            stagedFileCount = 1,
+            manifest = new
+            {
+                version = "1.0.0",
+                brandName = padding,
+                forceUpdate = false,
+            },
+        });
+        var oversized = new byte[(4 * 1024 * 1024) + 64];
+        Array.Fill(oversized, (byte)'a');
+        var returnOversized = false;
+
+        using var http = new HttpClient(new StubHandler(_ => returnOversized
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(oversized)) }
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(largeJson, Encoding.UTF8, "application/json") }));
+
+        var client = new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok");
+        var okResult = await client.GetClientUpdateStatusAsync();
+        Assert.That(okResult.Ok, Is.True);
+        Assert.That(okResult.Value?.Manifest?.Version, Is.EqualTo("1.0.0"));
+
+        returnOversized = true;
+        var tooLarge = await client.GetClientUpdateStatusAsync();
+        Assert.That(tooLarge.Reachable, Is.True);
+        Assert.That(tooLarge.Ok, Is.False);
+        Assert.That(tooLarge.MessageKey, Is.EqualTo("responseTooLarge"));
+    }
+
+    /// <summary>Returns Reachable=false cleanly when the response stream drops with IOException or HttpIOException mid-body.</summary>
+    /// <param name="exceptionKind">Exception type to throw while reading the stream.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("io")]
+    [TestCase("httpio")]
+    public async Task MidStreamIoExceptionReturnsUnreachableAsync(string exceptionKind)
+    {
+        Exception CreateError() => exceptionKind == "httpio"
+            ? new HttpIOException(HttpRequestError.ResponseEnded, "truncated")
+            : new IOException("connection reset");
+
+        using var http = new HttpClient(new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new ThrowingReadStream(CreateError)),
+        }));
+
+        var client = new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok");
+        var jsonResult = await client.GetMaintenanceSettingsAsync();
+        Assert.That(jsonResult.Reachable, Is.False);
+        Assert.That(jsonResult.Ok, Is.False);
+
+        var tunnelResult = await client.StartTunnelAsync(new CloudflaredStartRequestDto("quick", null, null));
+        Assert.That(tunnelResult.Reachable, Is.False);
+        Assert.That(tunnelResult.Ok, Is.False);
     }
 
     /// <summary>Returns Reachable=true when a 2xx response contains malformed JSON so callers do not spuriously fall back locally.</summary>
@@ -160,6 +250,13 @@ public sealed class ControlBridgeClientTests
     [TestCase("http://evil.example.com:18480")]
     [TestCase("https://127.0.0.1:18480")]
     [TestCase("http://user@127.0.0.1:18480")]
+    [TestCase("http://127.0.0.1:18480/extra")]
+    [TestCase("http://127.0.0.1:18480//")]
+    [TestCase("http://127.0.0.1:18480?a=1")]
+    [TestCase("http://127.0.0.1:18480/?")]
+    [TestCase("http://127.0.0.1:18480#frag")]
+    [TestCase("http://127.0.0.1")]
+    [TestCase("http://127.0.0.1:0")]
     public async Task RejectsNonLoopbackOrUnsafeBaseUrlAsync(string baseUrl)
     {
         var sent = 0;
@@ -188,5 +285,37 @@ public sealed class ControlBridgeClientTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class ThrowingReadStream(Func<Exception> exceptionFactory) : Stream
+    {
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush()
+        {
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw exceptionFactory();
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            ValueTask.FromException<int>(exceptionFactory());
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

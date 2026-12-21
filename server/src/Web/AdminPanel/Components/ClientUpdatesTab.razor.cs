@@ -127,12 +127,19 @@ public partial class ClientUpdatesTab : ComponentBase
         if (!result.Ok || result.Value is null)
         {
             this._bridgeUnavailable = false;
+            var reloadError = this.FormatError(result.StatusCode, result.Error, result.MessageKey, isPublish: false);
             if (afterPublish)
             {
                 this._message = null;
+                this._error = L(
+                    $"Manifest published, but reloading status failed. {reloadError}",
+                    $"Đã phát hành manifest, nhưng không tải lại được trạng thái. {reloadError}");
+            }
+            else
+            {
+                this._error = reloadError;
             }
 
-            this._error = this.FormatError(result.StatusCode, result.Error, result.MessageKey, isPublish: false);
             return;
         }
 

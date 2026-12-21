@@ -66,8 +66,7 @@
                                    autocomplete="off"
                                    maxlength="2048"
                                    disabled="@(!this.IsAutoTunnelAllowed || this._busy)"
-                                   @bind="this._token"
-                                   @bind:event="oninput" />
+                                   @bind="this._token" />
                             <div class="form-text">@L("Used only for this start request and cleared immediately from memory.", "Chỉ dùng cho lần khởi động này và được xóa khỏi bộ nhớ ngay sau đó.")</div>
                         </div>
                         <div class="col-md-6">

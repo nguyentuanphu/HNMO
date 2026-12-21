@@ -53,6 +53,13 @@ public sealed record ControlBridgeResult<T>(
     string? Error,
     string? MessageKey = null);
 
+/// <summary>Last automatic backup and vacuum timestamps returned by <c>GET /api/control/status</c>.</summary>
+/// <param name="LastAutoBackupSydney">Last automatic backup Sydney timestamp, if any.</param>
+/// <param name="LastVacuumSydney">Last vacuum Sydney timestamp, if any.</param>
+public sealed record ControlMaintenanceTimestampsDto(
+    string? LastAutoBackupSydney,
+    string? LastVacuumSydney);
+
 /// <summary>Result payload returned by <c>POST /api/control/vacuum</c>.</summary>
 /// <param name="VacuumRan">Whether PostgreSQL <c>VACUUM ANALYZE</c> ran successfully.</param>
 /// <param name="LastAutoBackupSydney">Last automatic backup Sydney timestamp, if any.</param>
@@ -149,6 +156,11 @@ public interface IControlBridgeClient
     /// <returns>Bridge call result.</returns>
     Task<ControlBridgeResult<MaintenanceSettings>> GetMaintenanceSettingsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Reads last automatic backup and vacuum timestamps from <c>GET /api/control/status</c>.</summary>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Bridge call result.</returns>
+    Task<ControlBridgeResult<ControlMaintenanceTimestampsDto>> GetMaintenanceTimestampsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>Saves maintenance settings via <c>POST /api/control/maintenance-settings</c>.</summary>
     /// <param name="settings">Settings to persist and apply immediately on Bridge.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -191,6 +203,7 @@ public interface IControlBridgeClient
 /// <inheritdoc />
 public sealed partial class ControlBridgeClient : IControlBridgeClient
 {
+    private const string StatusRoute = "/api/control/status";
     private const string MaintenanceSettingsRoute = "/api/control/maintenance-settings";
     private const string VacuumRoute = "/api/control/vacuum";
     private const string ClientUpdateRoute = "/api/control/client-update";
@@ -200,9 +213,11 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
     private const string TunnelStopRoute = "/api/control/tunnel/stop";
 
     private const int MaxResponseBytes = 512 * 1024;
+    private const int MaxManifestResponseBytes = 4 * 1024 * 1024;
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan QuickTunnelTimeout = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan VacuumTimeout = TimeSpan.FromSeconds(120);
+    private static readonly TimeSpan PublishClientUpdateTimeout = TimeSpan.FromMinutes(5);
 
     private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler
     {
@@ -349,6 +364,10 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         this.SendJsonAsync<MaintenanceSettings>(HttpMethod.Get, MaintenanceSettingsRoute, body: null, secretToScrub: null, DefaultTimeout, cancellationToken);
 
     /// <inheritdoc />
+    public Task<ControlBridgeResult<ControlMaintenanceTimestampsDto>> GetMaintenanceTimestampsAsync(CancellationToken cancellationToken = default) =>
+        this.SendJsonAsync<ControlMaintenanceTimestampsDto>(HttpMethod.Get, StatusRoute, body: null, secretToScrub: null, DefaultTimeout, cancellationToken);
+
+    /// <inheritdoc />
     public Task<ControlBridgeResult<MaintenanceSettings>> SaveMaintenanceSettingsAsync(MaintenanceSettings settings, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -361,13 +380,13 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
 
     /// <inheritdoc />
     public Task<ControlBridgeResult<ClientUpdateStatusDto>> GetClientUpdateStatusAsync(CancellationToken cancellationToken = default) =>
-        this.SendJsonAsync<ClientUpdateStatusDto>(HttpMethod.Get, ClientUpdateRoute, body: null, secretToScrub: null, DefaultTimeout, cancellationToken);
+        this.SendJsonAsync<ClientUpdateStatusDto>(HttpMethod.Get, ClientUpdateRoute, body: null, secretToScrub: null, DefaultTimeout, cancellationToken, MaxManifestResponseBytes);
 
     /// <inheritdoc />
     public Task<ControlBridgeResult<ClientUpdatePublishResponseDto>> PublishClientUpdateAsync(ClientUpdatePublishRequestDto request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return this.SendJsonAsync<ClientUpdatePublishResponseDto>(HttpMethod.Post, ClientUpdatePublishRoute, request, secretToScrub: null, DefaultTimeout, cancellationToken);
+        return this.SendJsonAsync<ClientUpdatePublishResponseDto>(HttpMethod.Post, ClientUpdatePublishRoute, request, secretToScrub: null, PublishClientUpdateTimeout, cancellationToken, MaxManifestResponseBytes);
     }
 
     /// <inheritdoc />
@@ -405,10 +424,15 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         }
 
         sanitized = AuthBearerRegex().Replace(sanitized, "Authorization: Bearer [redacted]");
+        sanitized = AuthBasicRegex().Replace(sanitized, "Authorization: Basic [redacted]");
         sanitized = BareBearerRegex().Replace(sanitized, "Bearer [redacted]");
         sanitized = HostTokenHeaderRegex().Replace(sanitized, "X-HNMO-Host-Token: [redacted]");
+        sanitized = ShutdownTokenHeaderRegex().Replace(sanitized, "X-HNMO-Shutdown-Token: [redacted]");
+        sanitized = ApiKeyHeaderRegex().Replace(sanitized, "X-Api-Key: [redacted]");
         sanitized = JsonTokenFieldRegex().Replace(sanitized, "\"token\":\"[redacted]\"");
+        sanitized = JsonCredentialFieldRegex().Replace(sanitized, "\"$1\":\"[redacted]\"");
         sanitized = KeyValueTokenRegex().Replace(sanitized, "token=[redacted]");
+        sanitized = KeyValueCredentialRegex().Replace(sanitized, "$1=[redacted]");
         sanitized = JwtLikeTokenRegex().Replace(sanitized, "[redacted]");
 
         if (sanitized.Contains("TUNNEL_TOKEN", StringComparison.OrdinalIgnoreCase)
@@ -441,9 +465,9 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         return string.IsNullOrWhiteSpace(token) ? null : token;
     }
 
-    private static async Task<(bool TooLarge, string Text)> ReadBoundedStringAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<(bool TooLarge, string Text)> ReadBoundedStringAsync(HttpResponseMessage response, int maxResponseBytes, CancellationToken cancellationToken)
     {
-        if (response.Content.Headers.ContentLength is > MaxResponseBytes)
+        if (response.Content.Headers.ContentLength is { } contentLength && contentLength > maxResponseBytes)
         {
             return (true, string.Empty);
         }
@@ -461,7 +485,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
             }
 
             totalRead += read;
-            if (totalRead > MaxResponseBytes)
+            if (totalRead > maxResponseBytes)
             {
                 return (true, string.Empty);
             }
@@ -512,9 +536,25 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
             return null;
         }
 
-        if (!Uri.TryCreate($"{baseUrl.TrimEnd('/')}{relativePath}", UriKind.Absolute, out var uri)
+        var trimmedBase = baseUrl.Trim();
+        var normalizedBase = trimmedBase.TrimEnd('/');
+        if (!Uri.TryCreate(trimmedBase, UriKind.Absolute, out var baseUri)
+            || !string.Equals(baseUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(baseUri.Host, "127.0.0.1", StringComparison.Ordinal)
+            || !string.IsNullOrEmpty(baseUri.UserInfo)
+            || !string.Equals(baseUri.AbsolutePath, "/", StringComparison.Ordinal)
+            || !string.IsNullOrEmpty(baseUri.Query)
+            || !string.IsNullOrEmpty(baseUri.Fragment)
+            || baseUri.Port is < 1 or > 65535
+            || !string.Equals(normalizedBase, $"http://127.0.0.1:{baseUri.Port}", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (!Uri.TryCreate(baseUri, relativePath, out var uri)
             || !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(uri.Host, "127.0.0.1", StringComparison.Ordinal)
+            || uri.Port != baseUri.Port
             || !string.IsNullOrEmpty(uri.UserInfo))
         {
             return null;
@@ -551,7 +591,8 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         object? body,
         string? secretToScrub,
         TimeSpan timeout,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int maxResponseBytes = MaxResponseBytes)
     {
         using var request = this.CreateRequest(method, relativePath, body);
         if (request is null)
@@ -566,7 +607,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         {
             using var response = await this._http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             var statusCode = (int)response.StatusCode;
-            var (tooLarge, raw) = await ReadBoundedStringAsync(response, timeoutCts.Token).ConfigureAwait(false);
+            var (tooLarge, raw) = await ReadBoundedStringAsync(response, maxResponseBytes, timeoutCts.Token).ConfigureAwait(false);
             if (tooLarge)
             {
                 return new ControlBridgeResult<T>(false, true, statusCode, default, null, "responseTooLarge");
@@ -601,9 +642,12 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or HttpIOException or IOException or TaskCanceledException or OperationCanceledException)
         {
-            return new ControlBridgeResult<T>(false, false, 0, default, null);
+            var key = ex is OperationCanceledException && timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested
+                ? "timeout"
+                : null;
+            return new ControlBridgeResult<T>(false, false, 0, default, null, key);
         }
     }
 
@@ -628,7 +672,7 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         {
             using var response = await this._http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeoutCts.Token).ConfigureAwait(false);
             var statusCode = (int)response.StatusCode;
-            var (tooLarge, raw) = await ReadBoundedStringAsync(response, timeoutCts.Token).ConfigureAwait(false);
+            var (tooLarge, raw) = await ReadBoundedStringAsync(response, MaxResponseBytes, timeoutCts.Token).ConfigureAwait(false);
             if (tooLarge)
             {
                 return new ControlBridgeResult<CloudflaredTunnelStatusDto>(false, true, statusCode, null, null, "responseTooLarge");
@@ -682,26 +726,32 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or HttpIOException or IOException or TaskCanceledException or OperationCanceledException)
         {
-            return new ControlBridgeResult<CloudflaredTunnelStatusDto>(false, false, 0, null, null);
+            var key = ex is OperationCanceledException && timeoutCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested
+                ? "timeout"
+                : null;
+            return new ControlBridgeResult<CloudflaredTunnelStatusDto>(false, false, 0, null, null, key);
         }
     }
 
-    [GeneratedRegex(@"[A-Za-z]:[\\/](?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""'<>|;,)])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[A-Za-z]:[\\/](?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""<>|;,])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WindowsDrivePathRegex();
 
-    [GeneratedRegex(@"\\\\(?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""'<>|;,)])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\\\\(?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""<>|;,])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UncPathRegex();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9_:])/(?:home|Users|opt|var|tmp|etc|srv|root|app|data|Applications|Volumes|Library|run|usr|mnt|media)/(?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""'<>|;,)])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![A-Za-z0-9_:])/(?:private|home|Users|opt|var|tmp|etc|srv|root|app|data|Applications|Volumes|Library|run|usr|mnt|media)/(?:(?!\s+(?:because|was|is|were|are|does|did|exited|failed|returned|timed|not\s+found|does\s+not|could\s+not|cannot)\b)[^\r\n""<>|;,])+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UnixPathRegex();
 
-    [GeneratedRegex(@"file://[^\r\n""'<>|;,)]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"file://[^\r\n""<>|;,]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileUriRegex();
 
     [GeneratedRegex(@"Authorization\s*:\s*Bearer\s+\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AuthBearerRegex();
+
+    [GeneratedRegex(@"Authorization\s*:\s*Basic\s+\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AuthBasicRegex();
 
     [GeneratedRegex(@"\bBearer\s+[A-Za-z0-9._~+/-]+=*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BareBearerRegex();
@@ -709,11 +759,23 @@ public sealed partial class ControlBridgeClient : IControlBridgeClient
     [GeneratedRegex(@"X-HNMO-Host-Token\s*[:=]\s*\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HostTokenHeaderRegex();
 
+    [GeneratedRegex(@"X-HNMO-Shutdown-Token\s*[:=]\s*\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ShutdownTokenHeaderRegex();
+
+    [GeneratedRegex(@"X-Api-Key\s*[:=]\s*\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ApiKeyHeaderRegex();
+
     [GeneratedRegex(@"""token""\s*:\s*""[^""]*""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex JsonTokenFieldRegex();
 
-    [GeneratedRegex(@"(?<![A-Za-z0-9_-])token\s*[:=]\s*[""']?[^\s""'&,;)}\]]+[""']?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"""(password|pwd|secret|api_?key)""\s*:\s*""[^""]*""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex JsonCredentialFieldRegex();
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9_-])token\s*[:=]\s*(?:""[^""]*""|'[^']*'|[^\s""'&,;)}\]]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex KeyValueTokenRegex();
+
+    [GeneratedRegex(@"(?<!X-)(?<![A-Za-z0-9])(password|pwd|secret|api[_-]?key)\s*[:=]\s*(?:""[^""]*""|'[^']*'|[^\s""'&,;)}\]]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex KeyValueCredentialRegex();
 
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_-]{16,}\.?[A-Za-z0-9._-]*", RegexOptions.CultureInvariant)]
     private static partial Regex JwtLikeTokenRegex();

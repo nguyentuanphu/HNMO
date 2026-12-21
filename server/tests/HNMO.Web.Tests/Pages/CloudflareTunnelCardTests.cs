@@ -201,8 +201,11 @@ public sealed class CloudflareTunnelCardTests
         Assert.That(cut.Find("#tunnel-token").GetAttribute("type"), Is.EqualTo("password"));
         Assert.That(cut.Find("#tunnel-token").GetAttribute("autocomplete"), Is.EqualTo("off"));
 
+        // Confirm keystrokes are not streamed via oninput over SignalR.
+        Assert.Throws<Bunit.MissingEventHandlerException>(() => cut.Find("#tunnel-token").Input(secretToken));
+
         // Reject invalid URL before calling Bridge.
-        cut.Find("#tunnel-token").Input(secretToken);
+        cut.Find("#tunnel-token").Change(secretToken);
         cut.Find("#tunnel-public-url").Input("http://insecure.example.com");
         await cut.InvokeAsync(() => cut.Find("#tunnel-start").Click());
         Assert.That(cut.Find("#tunnel-error").TextContent, Does.Contain("HTTPS"));
@@ -210,7 +213,7 @@ public sealed class CloudflareTunnelCardTests
         Assert.That(calls.Any(c => c.Path == "/api/control/tunnel/start"), Is.False);
 
         // Start valid named tunnel and confirm token cleared from DOM and sent cleanly.
-        cut.Find("#tunnel-token").Input(secretToken);
+        cut.Find("#tunnel-token").Change(secretToken);
         cut.Find("#tunnel-public-url").Input("https://play.example.com/extra");
         await cut.InvokeAsync(() => cut.Find("#tunnel-start").Click());
 
@@ -262,12 +265,55 @@ public sealed class CloudflareTunnelCardTests
 
         var cut = context.Render<CloudflareTunnelCard>();
         cut.Find("#tunnel-mode").Change("named");
-        cut.Find("#tunnel-token").Input(secretToken);
+        cut.Find("#tunnel-token").Change(secretToken);
         await cut.InvokeAsync(() => cut.Find("#tunnel-start").Click());
 
         Assert.That(cut.Markup, Does.Not.Contain(secretToken));
         Assert.That(cut.Find("#tunnel-error").TextContent, Does.Contain("[redacted]"));
         Assert.That(cut.Find("#tunnel-token").GetAttribute("value"), Is.Null.Or.Empty);
+    }
+
+    /// <summary>Preserves auto-tunnel policy reason on 403 start responses and clears the tunnel token.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task PreservesAutoTunnel403ErrorAndClearsTokenAsync()
+    {
+        const string secretToken = "policy-denied-secret-token";
+        var errorMessage = "auto-tunnel is disabled by policy";
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/control/tunnel/status")
+            {
+                return JsonResponse(HttpStatusCode.OK, new { installed = true, running = false, mode = "named" });
+            }
+
+            return JsonResponse(HttpStatusCode.Forbidden, new { error = errorMessage });
+        }));
+        var gate = new Mock<IHubFeatureGate>();
+        gate.Setup(g => g.IsFeatureAllowed("whitelabel-classic:auto-tunnel")).Returns(true);
+
+        using var context = CreateAdminContext(
+            isHostComputer: false,
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "host-tok"),
+            gate.Object);
+
+        var cut = context.Render<CloudflareTunnelCard>();
+        cut.Find("#tunnel-mode").Change("named");
+        cut.Find("#tunnel-token").Change(secretToken);
+        await cut.InvokeAsync(() => cut.Find("#tunnel-start").Click());
+
+        Assert.That(cut.Find("#tunnel-error").TextContent, Does.Contain("auto-tunnel"));
+        Assert.That(cut.Find("#tunnel-error").TextContent, Does.Not.Contain("Open admin panel"));
+        Assert.That(cut.Find("#tunnel-token").GetAttribute("value"), Is.Null.Or.Empty);
+        Assert.That(cut.Markup, Does.Not.Contain(secretToken));
+
+        errorMessage = "bad host token";
+        cut.Find("#tunnel-token").Change(secretToken);
+        await cut.InvokeAsync(() => cut.Find("#tunnel-start").Click());
+
+        Assert.That(cut.Find("#tunnel-error").TextContent, Does.Contain("Open HNMO from the HNMO icon next to the clock"));
+        Assert.That(cut.Find("#tunnel-token").GetAttribute("value"), Is.Null.Or.Empty);
+        Assert.That(cut.Markup, Does.Not.Contain(secretToken));
     }
 
     /// <summary>Shows tray-icon guidance on 401/403 and plain guidance without raw HTTP codes on 500.</summary>

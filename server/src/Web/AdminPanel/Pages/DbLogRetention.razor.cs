@@ -19,6 +19,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 /// <summary>
 /// Admin page for configuring database chat/audit retention (<c>DbLogRetentionDays</c>),
@@ -70,6 +71,19 @@ public partial class DbLogRetention : ComponentBase
             {
                 this._settings = result.Value;
                 this._bridgeOnline = true;
+                var timestamps = await this.Bridge.GetMaintenanceTimestampsAsync().ConfigureAwait(true);
+                if (timestamps.Ok && timestamps.Value is not null)
+                {
+                    if (!string.IsNullOrWhiteSpace(timestamps.Value.LastAutoBackupSydney))
+                    {
+                        this._lastAutoBackupSydney = timestamps.Value.LastAutoBackupSydney;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(timestamps.Value.LastVacuumSydney))
+                    {
+                        this._lastVacuumSydney = timestamps.Value.LastVacuumSydney;
+                    }
+                }
             }
             else
             {
@@ -166,7 +180,14 @@ public partial class DbLogRetention : ComponentBase
                 {
                     current = currentRemote.Value;
                 }
-                else if (!currentRemote.Reachable)
+                else if (currentRemote.Reachable)
+                {
+                    this._bridgeOnline = true;
+                    this._lastMessage = this.FormatBridgeFailure(currentRemote.StatusCode, currentRemote.Error, currentRemote.MessageKey, "save");
+                    this.ToastService.ShowError(this._lastMessage);
+                    return;
+                }
+                else
                 {
                     bridgeReachable = false;
                 }
@@ -193,6 +214,17 @@ public partial class DbLogRetention : ComponentBase
                     this.ToastService.ShowError(this._lastMessage);
                     return;
                 }
+
+                this._bridgeOnline = false;
+                this._lastMessage = string.Equals(saveResult.MessageKey, "timeout", StringComparison.Ordinal)
+                    ? L(
+                        "Saving via the launcher timed out. Refresh to check whether the changes were applied before retrying.",
+                        "Việc lưu qua trình khởi chạy đã quá thời gian chờ. Hãy tải lại để kiểm tra thay đổi đã được áp dụng chưa trước khi thử lại.")
+                    : L(
+                        "Connection to the launcher was interrupted while saving. Refresh to check whether the changes were applied before retrying.",
+                        "Kết nối tới trình khởi chạy bị gián đoạn khi đang lưu. Hãy tải lại để kiểm tra thay đổi đã được áp dụng chưa trước khi thử lại.");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
             }
 
             MaintenanceSettings.Save(saveDir, toSave);
@@ -244,10 +276,12 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            var sanitized = ControlBridgeClient.SanitizeErrorText(ex.Message, secretToScrub: null, this._isHostComputer)
-                ?? L("Database log export failed.", "Xuất nhật ký CSDL thất bại.");
-            this._lastMessage = sanitized;
-            this.ToastService.ShowError(sanitized);
+            this.ServiceProvider.GetService<ILogger<DbLogRetention>>()?.LogError(ex, "Database log export and purge failed.");
+            var message = L(
+                "Database log export failed. Check the server logs for details.",
+                "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký máy chủ để biết chi tiết.");
+            this._lastMessage = message;
+            this.ToastService.ShowError(message);
         }
         finally
         {

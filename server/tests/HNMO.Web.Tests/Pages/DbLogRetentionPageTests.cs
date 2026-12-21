@@ -23,6 +23,7 @@ using HNMO.Web.AdminPanel.Pages;
 using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 /// <summary>
@@ -340,6 +341,190 @@ public sealed class DbLogRetentionPageTests
 
         Assert.That(postCalls, Is.EqualTo(0));
         Assert.That(MaintenanceSettings.Load(this._saveDir).MaxLogFileMb, Is.EqualTo(18));
+    }
+
+    /// <summary>Skips POST and local fallback when pre-save GET returns a reachable non-OK response.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="kind">Failure mode returned by the second GET.</param>
+    /// <param name="expectedText">Expected localized error substring.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("en", "500", "Could not save settings via the launcher")]
+    [TestCase("vi", "401", "Mở HNMO từ biểu tượng HNMO cạnh đồng hồ")]
+    [TestCase("en", "malformed", "unreadable response")]
+    [TestCase("en", "tooLarge", "maximum allowed size")]
+    public async Task SaveSkipsPostAndLocalFallbackWhenGetIsReachableNonOkAsync(string culture, string kind, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings
+        {
+            MaxLogFileMb = 10,
+            AutoRestartOnCrash = false,
+            MaxCrashRestartsPerHour = 7,
+            CrashRestartDelaySeconds = 12,
+        });
+
+        var getCalls = 0;
+        var postCalls = 0;
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            if (req.Method == HttpMethod.Post)
+            {
+                postCalls++;
+                return new HttpResponseMessage(HttpStatusCode.OK);
+            }
+
+            if (req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings")
+            {
+                getCalls++;
+                if (getCalls == 1)
+                {
+                    return JsonResponse(HttpStatusCode.OK, new MaintenanceSettings { MaxLogFileMb = 10 });
+                }
+
+                return kind switch
+                {
+                    "500" => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+                    "401" => new HttpResponseMessage(HttpStatusCode.Unauthorized),
+                    "malformed" => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent("{bad-json", Encoding.UTF8, "application/json"),
+                    },
+                    _ => new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(new string('x', (512 * 1024) + 32), Encoding.UTF8, "application/json"),
+                    },
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.Find("#dbr-log-file-mb").Change("42");
+        await cut.InvokeAsync(() => cut.Find("#dbr-save").Click());
+
+        Assert.That(postCalls, Is.EqualTo(0));
+        Assert.That(MaintenanceSettings.Load(this._saveDir).MaxLogFileMb, Is.EqualTo(10));
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain(expectedText));
+    }
+
+    /// <summary>Does not race local save or backup rotation when POST is interrupted after a successful pre-save GET.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task SaveDoesNotRaceLocalFallbackAfterPostIoFailureAsync()
+    {
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings { MaxLogFileMb = 10 });
+        using var http = new HttpClient(new StubHandler((Func<HttpRequestMessage, HttpResponseMessage>)(req =>
+        {
+            if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings")
+            {
+                return JsonResponse(HttpStatusCode.OK, new MaintenanceSettings { MaxLogFileMb = 10 });
+            }
+
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings")
+            {
+                throw new IOException("connection reset");
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        })));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.Find("#dbr-log-file-mb").Change("33");
+        await cut.InvokeAsync(() => cut.Find("#dbr-save").Click());
+
+        Assert.That(MaintenanceSettings.Load(this._saveDir).MaxLogFileMb, Is.EqualTo(10));
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("interrupted while saving"));
+    }
+
+    /// <summary>Populates last auto-backup and last VACUUM timestamps on initial load from GET /api/control/status.</summary>
+    [Test]
+    public void LoadsInitialBackupAndVacuumTimestampsFromStatus()
+    {
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings")
+            {
+                return JsonResponse(HttpStatusCode.OK, new MaintenanceSettings());
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/control/status")
+            {
+                return JsonResponse(HttpStatusCode.OK, new
+                {
+                    lastAutoBackupSydney = "2026-12-20 04:00:00",
+                    lastVacuumSydney = "2026-12-20 06:30:00",
+                });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#dbr-last-backup").TextContent, Is.EqualTo("2026-12-20 04:00:00"));
+            Assert.That(cut.Find("#dbr-last-vacuum").TextContent, Is.EqualTo("2026-12-20 06:30:00"));
+        });
+    }
+
+    /// <summary>Shows a generic localized error message and logs exception details server-side when export fails.</summary>
+    /// <param name="culture">Culture code.</param>
+    /// <param name="expectedText">Expected localized failure message.</param>
+    /// <returns>Async test task.</returns>
+    [TestCase("en", "Database log export failed. Check the server logs for details.")]
+    [TestCase("vi", "Xuất nhật ký CSDL thất bại. Kiểm tra nhật ký máy chủ để biết chi tiết.")]
+    public async Task ExportAndPurgeHidesRawExceptionMessageAndLogsErrorAsync(string culture, string expectedText)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        const string sensitiveDetail = "NpgsqlException SQL syntax detail leaked-secret-fragment";
+        var toastMock = new Mock<IToastService>();
+        var loggerMock = new Mock<ILogger<DbLogRetention>>();
+        var exporterMock = new Mock<IDbLogRetentionExporter>();
+        exporterMock
+            .Setup(e => e.ExportAndPurgeOlderThan(It.IsAny<DateTime>(), It.IsAny<string>()))
+            .Throws(new InvalidOperationException(sensitiveDetail));
+
+        using var localContext = new BunitContext();
+        localContext.JSInterop.Mode = JSRuntimeMode.Loose;
+        localContext.Services.AddSingleton(toastMock.Object);
+        localContext.Services.AddSingleton(loggerMock.Object);
+        var auth = localContext.AddAuthorization();
+        auth.SetAuthorized("admin");
+        auth.SetRoles(AdminRoles.Administrator);
+        auth.SetPolicies(AdminPolicies.Administrator);
+        localContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var prevExporter = DbLogRetentionRegistry.Current;
+        DbLogRetentionRegistry.Current = exporterMock.Object;
+        try
+        {
+            var cut = localContext.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+            await cut.InvokeAsync(() => cut.Find("#dbr-purge").Click());
+
+            var msg = cut.Find("#dbr-msg").TextContent;
+            Assert.That(msg, Is.EqualTo(expectedText));
+            Assert.That(msg, Does.Not.Contain("SQL").And.Not.Contain("leaked-secret-fragment"));
+            toastMock.Verify(t => t.ShowError(expectedText, null), Times.Once);
+            loggerMock.Verify(
+                l => l.Log(
+                    LogLevel.Error,
+                    It.IsAny<EventId>(),
+                    It.IsAny<It.IsAnyType>(),
+                    It.Is<Exception>(ex => ex.Message.Contains(sensitiveDetail, StringComparison.Ordinal)),
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+        finally
+        {
+            DbLogRetentionRegistry.Current = prevExporter;
+        }
     }
 
     /// <summary>Shows tray-icon guidance on 401/403 and plain guidance without raw HTTP codes on 500.</summary>
