@@ -50,6 +50,13 @@ public partial class Brand : ComponentBase
 
     private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
 
+    private bool IsWhiteLabelHostPaused =>
+        !this.IsWhiteLabelAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused(HostBrandResolver.WhiteLabelFeatureId);
+
+    private string WhiteLabelDisabledMessage => this.IsWhiteLabelHostPaused
+        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+        : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
+
     private string PreviewDisplayName => string.IsNullOrWhiteSpace(this._brand.Name) ? HostBrandSettings.DefaultName : this._brand.Name.Trim();
 
     private string PreviewDescription => string.IsNullOrWhiteSpace(this._brand.ShortDescription)
@@ -228,9 +235,7 @@ public partial class Brand : ComponentBase
 
         if (!this.IsWhiteLabelAllowed)
         {
-            var disabledMsg = L(
-                "Turned off by HNMO for safety.",
-                "Đã tạm tắt bởi HNMO vì lý do an toàn.");
+            var disabledMsg = this.WhiteLabelDisabledMessage;
             this._errors.Clear();
             this._errors.Add(disabledMsg);
             this.ToastService.ShowError(disabledMsg);

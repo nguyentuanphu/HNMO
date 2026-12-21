@@ -128,9 +128,17 @@ else
                                 <input id="profile-tunnel-url" class="form-control form-control-sm" type="url" maxlength="200" placeholder="https://" disabled="@(!this.IsAutoTunnelAllowed)" @bind="this._tunnelUrl" @bind:event="oninput" />
                                 @if (!this.IsAutoTunnelAllowed)
                                 {
+                                    var tunnelHostPaused = this.IsAutoTunnelHostPaused;
                                     <div class="form-text text-warning-emphasis" id="profile-tunnel-disabled-note">
-                                        @L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.")
-                                        <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                                        @DisabledFeatureMessage(tunnelHostPaused)
+                                        @if (tunnelHostPaused)
+                                        {
+                                            <a href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+                                        }
+                                        else
+                                        {
+                                            <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                                        }
                                     </div>
                                 }
                                 else

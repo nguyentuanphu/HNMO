@@ -655,16 +655,34 @@ public sealed class LicencePageTests
             var cleanPage = this._context.Render<Plugins>();
             Assert.That(cleanPage.FindAll("#plugins-feature-gate-banner"), Is.Empty);
 
+            var vi = language == "vi";
+            var safetyText = vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety.";
+            var pausedText = vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings).";
+
+            // Local pause only -> shows "Paused by you (Server settings)." and links to host-settings#settings-paused-features.
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, ["directory"]);
+            var pausedPage = this._context.Render<Plugins>();
+            var pausedBanner = pausedPage.Find("#plugins-feature-gate-banner");
+            Assert.That(pausedBanner.TextContent, Does.Contain(pausedText).And.Not.Contain(safetyText));
+            Assert.That(pausedBanner.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+
+            // Hub kill-switch only -> shows "Turned off by HNMO for safety." and NOT "Paused by you".
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, []);
             ApplySignedFeaturePolicy(enforceFeatureGates: false, globalDisable: ["directory"]);
             var killedPage = this._context.Render<Plugins>();
             var banner = killedPage.Find("#plugins-feature-gate-banner").TextContent;
-            var vi = language == "vi";
-            Assert.That(banner, Does.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+            Assert.That(banner, Does.Contain(safetyText).And.Not.Contain(pausedText));
             Assert.That(banner, Does.Not.Contain("globalDisable").IgnoreCase
                 .And.Not.Contain("Hub kill-switch").IgnoreCase
                 .And.Not.Contain("Hub feature gates").IgnoreCase
                 .And.Not.Contain("View hub policy").IgnoreCase
                 .And.Not.Contain("directory").IgnoreCase);
+
+            // Both active -> shows both distinct messages.
+            HubFeaturePolicyAdapter.SaveHostPauses(stateFile, ["directory"]);
+            var bothPage = this._context.Render<Plugins>();
+            var bothBanner = bothPage.Find("#plugins-feature-gate-banner").TextContent;
+            Assert.That(bothBanner, Does.Contain(safetyText).And.Contain(pausedText));
         }
         finally
         {

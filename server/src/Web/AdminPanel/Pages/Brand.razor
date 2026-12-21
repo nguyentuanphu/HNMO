@@ -14,7 +14,11 @@
 else if (!this.IsWhiteLabelAllowed)
 {
     <div class="alert alert-warning" id="brand-feature-disabled" role="status">
-        @L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.")
+        @this.WhiteLabelDisabledMessage
+        @if (this.IsWhiteLabelHostPaused)
+        {
+            <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+        }
     </div>
 }
 else

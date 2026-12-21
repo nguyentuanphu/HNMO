@@ -296,8 +296,30 @@ public class FeatureGateWebLayer2Tests
         Assert.That(blockedLayout.FindAll("#feature-gate-route-guard"), Has.Count.EqualTo(1));
         Assert.That(blockedLayout.Find("#feature-gate-route-guard a[href='server-plan']"), Is.Not.Null);
         Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Contain("Turned off by HNMO for safety."));
-        Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Not.Contain("payments-vip:vip").And.Not.Contain("Hub feature policy").And.Not.Contain("local host pause"));
+        Assert.That(blockedLayout.Find("#feature-gate-route-guard").TextContent, Does.Not.Contain("payments-vip:vip").And.Not.Contain("Hub feature policy").And.Not.Contain("local host pause").And.Not.Contain("Paused by you"));
         Assert.That(blockedLayout.FindAll("#page-content-marker"), Is.Empty);
+
+        // Local host pause shows distinct "Paused by you (Server settings)." wording and links to host-settings.
+        foreach (var culture in new[] { "en", "vi" })
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+            var vi = culture == "vi";
+            var pausedVipGate = new HubFeatureGate(
+                _ => AllowAllFree(),
+                () => null,
+                () => ["payments-vip:vip"],
+                subscribeToDeveloperHub: false);
+            using var pausedCtx = CreateMainLayoutContext(pausedVipGate);
+            var pausedNav = pausedCtx.Services.GetRequiredService<NavigationManager>();
+            pausedNav.NavigateTo("http://localhost/vip");
+            var pausedLayout = pausedCtx.Render<MainLayout>(p => p.Add(l => l.Body, body));
+            var guard = pausedLayout.Find("#feature-gate-route-guard");
+            Assert.That(guard.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings)."));
+            Assert.That(guard.TextContent, Does.Not.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+            Assert.That(guard.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+        }
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
 
         // Switching to core routes renders the page body without blocking.
         foreach (var safePath in new[] { string.Empty, "server-plan", "licence", "account/security", "host-profile" })

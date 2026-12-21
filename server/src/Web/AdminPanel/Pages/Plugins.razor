@@ -9,10 +9,20 @@
 <h1>@Resources.Plugins</h1>
 <PageHelp Text="@HelpResources.PageHelpTextPlugins" />
 
-@if (this._featurePolicy.HasHubDisabledFeatures)
+@if (this._featurePolicy.HasHubDisabledFeatures || this._featurePolicy.HasHostPausedFeatures)
 {
     <div class="alert alert-warning py-2 mb-3" id="plugins-feature-gate-banner" role="status">
-        @L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.")
+        @if (this._featurePolicy.HasHubDisabledFeatures)
+        {
+            <div>@L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.")</div>
+        }
+        @if (this._featurePolicy.HasHostPausedFeatures)
+        {
+            <div>
+                @L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+                <a class="alert-link ms-1" href="host-settings#settings-paused-features">@L("Server settings", "Cài đặt máy chủ")</a>
+            </div>
+        }
     </div>
 }
 

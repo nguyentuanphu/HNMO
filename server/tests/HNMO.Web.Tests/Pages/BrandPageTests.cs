@@ -614,7 +614,7 @@ public sealed class BrandPageTests
 
         var blockedBrandPage = this._context.Render<Brand>();
         blockedBrandPage.WaitForState(() => blockedBrandPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
-        Assert.That(blockedBrandPage.Find("#brand-feature-disabled").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("feature policy"));
+        Assert.That(blockedBrandPage.Find("#brand-feature-disabled").TextContent, Does.Contain("Turned off by HNMO for safety.").And.Not.Contain("feature policy").And.Not.Contain("Paused by you"));
         Assert.That(blockedBrandPage.FindAll("#brand-save"), Is.Empty);
 
         // 2. Negative control: turning the gate back ON restores custom name, description, logo, colors, and /brand.
@@ -633,6 +633,73 @@ public sealed class BrandPageTests
         Assert.That(await AdminHostBranding.ResolveHostNameAsync(this._context.Services).ConfigureAwait(false), Is.EqualTo("Titan MU"));
         var restoredBrandPage = this._context.Render<Brand>();
         restoredBrandPage.WaitForState(() => restoredBrandPage.FindAll("#brand-save").Count == 1, Timeout);
+    }
+
+    /// <summary>Verifies <c>/brand</c> distinguishes local host pauses from Hub safety disables in EN and VI.</summary>
+    /// <param name="culture">en or vi.</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void BrandPage_DistinguishesLocalPauseFromHubDisable(string culture)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        var vi = culture == "vi";
+        var pausedGate = new HubFeatureGate(
+            _ => new HNMO.Integrity.EffectiveFeaturePolicyState(
+                HNMO.Security.Core.FeaturePolicyStatus.Missing,
+                false,
+                false,
+                [],
+                [],
+                [],
+                0,
+                null,
+                null,
+                string.Empty),
+            () => null,
+            () => [HostBrandResolver.WhiteLabelFeatureId],
+            subscribeToDeveloperHub: false);
+        this._context.Services.AddSingleton<IHubFeatureGate>(pausedGate);
+
+        var pausedPage = this._context.Render<Brand>();
+        pausedPage.WaitForState(() => pausedPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        var pausedBanner = pausedPage.Find("#brand-feature-disabled");
+        Assert.That(pausedBanner.TextContent, Does.Contain(vi ? "Bạn đã tạm dừng (Cài đặt máy chủ)." : "Paused by you (Server settings)."));
+        Assert.That(pausedBanner.TextContent, Does.Not.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+        Assert.That(pausedBanner.QuerySelector("a[href='host-settings#settings-paused-features']"), Is.Not.Null);
+
+        var hubGate = new HubFeatureGate(
+            _ => new HNMO.Integrity.EffectiveFeaturePolicyState(
+                HNMO.Security.Core.FeaturePolicyStatus.Valid,
+                true,
+                false,
+                [HostBrandResolver.WhiteLabelFeatureId],
+                [],
+                [],
+                1,
+                DateTimeOffset.UtcNow,
+                DateTimeOffset.UtcNow.AddDays(13),
+                string.Empty),
+            () => null,
+            () => [HostBrandResolver.WhiteLabelFeatureId],
+            subscribeToDeveloperHub: false);
+        using var hubCtx = new BunitContext();
+        hubCtx.JSInterop.Mode = JSRuntimeMode.Loose;
+        hubCtx.Services.AddLogging();
+        hubCtx.Services.AddDataProtection();
+        hubCtx.Services.AddSingleton<IPersistenceContextProvider>(this._provider);
+        hubCtx.Services.AddSingleton<IHostSettingsService>(new HostSettingsService(this._tempDir));
+        hubCtx.Services.AddSingleton<IHubFeatureGate>(hubGate);
+        hubCtx.Services.AddToasts();
+        var auth = hubCtx.AddAuthorization();
+        auth.SetAuthorized("henry");
+        auth.SetRoles(AdminRoles.Administrator);
+        auth.SetPolicies(AdminPolicies.Administrator);
+        hubCtx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var hubPage = hubCtx.Render<Brand>();
+        hubPage.WaitForState(() => hubPage.FindAll("#brand-feature-disabled").Count == 1, Timeout);
+        Assert.That(hubPage.Find("#brand-feature-disabled").TextContent, Does.Contain(vi ? "Đã tạm tắt bởi HNMO vì lý do an toàn." : "Turned off by HNMO for safety."));
+        Assert.That(hubPage.Find("#brand-feature-disabled").TextContent, Does.Not.Contain(vi ? "Bạn đã tạm dừng" : "Paused by you"));
     }
 
     private sealed class ToggleWhiteLabelGate : IHubFeatureGate
