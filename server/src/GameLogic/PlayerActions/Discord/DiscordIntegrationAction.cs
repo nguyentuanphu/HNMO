@@ -20,9 +20,15 @@ using HNMO.Persistence;
 public class DiscordIntegrationAction
 {
     /// <summary>
+    /// The shared cooldown tracker used by both the packet handler and the <c>/discord link</c> chat command.
+    /// Weak, so it doesn't keep players which left alive.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Player, StrongBox<DateTimeOffset>> SharedLastLinkCodes = new();
+
+    /// <summary>
     /// The last time each player got a link code. Weak, so it doesn't keep players which left alive.
     /// </summary>
-    private readonly ConditionalWeakTable<Player, StrongBox<DateTimeOffset>> _lastLinkCodes = new();
+    private readonly ConditionalWeakTable<Player, StrongBox<DateTimeOffset>> _lastLinkCodes;
 
     private readonly TimeProvider _timeProvider;
 
@@ -33,6 +39,7 @@ public class DiscordIntegrationAction
     public DiscordIntegrationAction(TimeProvider? timeProvider = null)
     {
         this._timeProvider = timeProvider ?? TimeProvider.System;
+        this._lastLinkCodes = timeProvider is null ? SharedLastLinkCodes : new();
     }
 
     /// <summary>
@@ -178,8 +185,11 @@ public class DiscordIntegrationAction
     /// <summary>
     /// Takes the cooldown of the player, if it has passed.
     /// </summary>
-    private bool TryStartLinkCode(Player player)
+    /// <param name="player">The player.</param>
+    /// <returns><c>true</c>, if a new link code may be created; <c>false</c>, if the player is still on cooldown.</returns>
+    public bool TryStartLinkCode(Player player)
     {
+        ArgumentNullException.ThrowIfNull(player);
         var now = this._timeProvider.GetUtcNow();
         var last = this._lastLinkCodes.GetValue(player, _ => new StrongBox<DateTimeOffset>(DateTimeOffset.MinValue));
         lock (last)

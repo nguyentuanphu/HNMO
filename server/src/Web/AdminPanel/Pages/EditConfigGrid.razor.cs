@@ -201,8 +201,11 @@ public partial class EditConfigGrid : ComponentBase, IAsyncDisposable
 
     private Type? DetermineTypeByTypeString()
     {
-        return AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
+        var resolved = AppDomain.CurrentDomain.GetAssemblies().Where(assembly => assembly.FullName?.StartsWith(nameof(HNMO)) ?? false)
             .Select(assembly => assembly.GetType(this.TypeString)).FirstOrDefault(t => t != null);
+        return resolved is not null && typeof(HNMO.PlugIns.PlugInConfiguration).IsAssignableFrom(resolved)
+            ? null
+            : resolved;
     }
 
     private async Task OnDeleteButtonClickAsync(ViewModel viewModel)

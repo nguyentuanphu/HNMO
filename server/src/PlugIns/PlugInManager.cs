@@ -27,6 +27,12 @@ public class PlugInManager
     public const string DisableGeneratedRegistriesSwitch = "HNMO.PlugIns.DisableGeneratedRegistries";
 
     /// <summary>
+    /// The name of the <see cref="AppContext"/> switch which opts in to loading external plugin assemblies
+    /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) from disk. Disabled by default.
+    /// </summary>
+    public const string EnableExternalPlugInAssembliesSwitch = "HNMO.PlugIns.EnableExternalAssemblies";
+
+    /// <summary>
     /// The name of the directory below the application directory, from which external plugin assemblies
     /// (<see cref="PlugInConfiguration.ExternalAssemblyName"/>) are loaded.
     /// </summary>
@@ -579,6 +585,9 @@ public class PlugInManager
     /// <param name="assemblyName">The file name of the assembly.</param>
     /// <returns>The absolute path.</returns>
     /// <exception cref="ArgumentException">The name is not a plain file name.</exception>
+    private static bool IsExternalAssemblyLoadingEnabled()
+        => AppContext.TryGetSwitch(EnableExternalPlugInAssembliesSwitch, out var enabled) && enabled;
+
     private static string GetExternalAssemblyPath(string assemblyName)
     {
         // Assembly.LoadFile requires an absolute path, and the path must not depend on the current directory.
@@ -669,6 +678,16 @@ public class PlugInManager
                 && !loadedAssemblies.Contains(configuration.ExternalAssemblyName.ToLower()))
             {
                 loadedAssemblies.Add(configuration.ExternalAssemblyName.ToLower());
+
+                if (!IsExternalAssemblyLoadingEnabled())
+                {
+                    this._logger.LogWarning(
+                        "External plugin assembly loading is disabled by default (AppContext switch {Switch}); ignoring external assembly {ExternalAssemblyName} for plugin {TypeId}.",
+                        EnableExternalPlugInAssembliesSwitch,
+                        configuration.ExternalAssemblyName,
+                        configuration.TypeId);
+                    return;
+                }
 
                 try
                 {

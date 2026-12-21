@@ -52,7 +52,7 @@ public class DiscordSetupPageTests
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
         this._filePath = Path.GetTempFileName();
-        File.WriteAllText(this._filePath, """{ "Serilog": { }, "Discord": { "Webhooks": { "Events": "https://discord.example/api/webhooks/1/secret" } } }""");
+        File.WriteAllText(this._filePath, """{ "Serilog": { }, "Discord": { "Webhooks": { "Events": "https://discord.com/api/webhooks/1/fake-secret" } } }""");
 
         var gameConfigurationSource = new Mock<IDataSource<GameConfiguration>>();
         var gameConfiguration = new Mock<GameConfiguration>();
@@ -110,7 +110,7 @@ public class DiscordSetupPageTests
         Assert.That(discord["Bot"]!["GuildId"]?.ToString(), Is.EqualTo("987654321098765432"));
         Assert.That(discord["Bot"]!["Channels"]!["CastleSiege"]?.ToString(), Is.EqualTo("42"));
         Assert.That(discord["Bot"]!["ChatBridge"]!["ReadMessages"]?.GetValue<bool>(), Is.True);
-        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Is.EqualTo("https://discord.example/api/webhooks/1/secret"));
+        Assert.That(discord["Webhooks"]!["Events"]?.ToString(), Is.EqualTo("https://discord.com/api/webhooks/1/fake-secret"));
     }
 
     /// <summary>
@@ -382,6 +382,74 @@ public class DiscordSetupPageTests
         Assert.That(cut.Find("#discordMode").GetAttribute("value"), Is.EqualTo("webhooks"));
         Assert.That(cut.FindAll("#discordToken"), Is.Empty);
         Assert.That(JsonNode.Parse(File.ReadAllText(this._filePath))!["Discord"]!["UseBot"]!.GetValue<bool>(), Is.False);
+    }
+
+    /// <summary>
+    /// Invalid webhook URLs entered in the admin UI are rejected before saving without echoing the token.
+    /// </summary>
+    [TestCase("en", "/api/webhooks/")]
+    [TestCase("vi", "/api/webhooks/")]
+    public void DoesNotSaveInvalidWebhookUrlAndLocalizesError(string culture, string prefix)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            var original = File.ReadAllText(this._filePath);
+            var cut = this.RenderLoaded();
+            const string badUrl = "https://evil.example/api/webhooks/999/fake-ui-secret-token";
+            cut.Find("tbody input[type=password]").Change(badUrl);
+            cut.FindAll("button").First(b => b.TextContent.Contains(Resources.Save)).Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                var errorElement = cut.Find(".invalid-feedback");
+                Assert.That(errorElement.TextContent, Does.Contain(prefix));
+                Assert.That(errorElement.TextContent, Does.Not.Contain("fake-ui-secret-token"));
+                Assert.That(errorElement.TextContent, culture == "vi" ? Does.Contain("phải dùng https://") : Does.Contain("must use https://"));
+            });
+            Assert.That(File.ReadAllText(this._filePath), Is.EqualTo(original));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+
+    /// <summary>
+    /// Load errors shown in the admin UI redact embedded Discord secrets.
+    /// </summary>
+    [Test]
+    public void LoadErrorRedactsEmbeddedSecrets()
+    {
+        var fakeToken = string.Join('.', "MTIzNDU2Nzg5MDEyMzQ1Njc4", "fake01", "fakehmacvalue" + new string('0', 18));
+        var logged = new List<string>();
+        this._context.Services.AddSingleton<ILogger<DiscordSetup>>(new CapturingLogger<DiscordSetup>(logged));
+        File.WriteAllText(this._filePath, $$"""{ "Discord": { "Bot": { "Token": "{{fakeToken}}" } """);
+
+        var cut = this._context.Render<DiscordSetup>();
+        cut.WaitForState(() => cut.Markup.Contains("alert-danger"));
+        Assert.That(cut.Markup, Does.Not.Contain(fakeToken));
+        Assert.That(string.Join("\n", logged), Does.Not.Contain(fakeToken));
+    }
+
+    private sealed class CapturingLogger<T>(List<string> messages) : ILogger<T>
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            var entry = formatter(state, exception);
+            if (exception is not null)
+            {
+                entry += " | " + exception;
+            }
+
+            messages.Add(entry);
+        }
     }
 
     /// <summary>
