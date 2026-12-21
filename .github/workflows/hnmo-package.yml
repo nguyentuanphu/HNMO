@@ -9,15 +9,21 @@ name: HNMO package
 # uploads them with the release, a pull request only builds them.
 on:
   workflow_dispatch:
+  # PR fast lane (CI speed, 1.0.8): on a pull request these heavy packaging and install matrices run only when the PR
+  # carries the label "ready-to-merge" (when it is added, or on a new push while it is on). Without the label every
+  # job below is skipped; pushes to main and manual runs are unchanged. The fast gates (builds, unit tests, web-e2e,
+  # hygiene) still run on every PR push in their own workflows.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
   push:
     branches: [main]
     paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
 
-# Only the newest push builds; an older build still running is cancelled.
+# Only the newest push builds; an older build still running is cancelled. Adding any other label to a PR gets a
+# group of its own, so it never cancels a running ready-to-merge build (its jobs are all skipped anyway).
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ready-to-merge') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default; only the release job writes (the GitHub release page mirror).
@@ -31,6 +37,8 @@ env:
 
 jobs:
   changes:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -61,6 +69,8 @@ jobs:
   # AL-2a: check early whether VERSION is already published on R2 or Hub /api/latest, so pushes to main without a
   # VERSION bump skip signing and release cleanly with a notice instead of failing release on version_conflict.
   version-check:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -172,6 +182,8 @@ jobs:
           fi
 
   postgres:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     strategy:
       fail-fast: false
       matrix:
@@ -354,6 +366,8 @@ jobs:
   # a download of its own (HNMO-client.zip) next to HNMO.zip. A player build (preset windows-x64: no editor, no
   # control socket). Not part of the signed update folder: the client has no updater; the release stores its SHA-256.
   client:
+    # PR fast lane: on a pull request only with the ready-to-merge label (see on: above).
+    if: ${{ github.event_name != 'pull_request' || (contains(github.event.pull_request.labels.*.name, 'ready-to-merge') && (github.event.action != 'labeled' || github.event.label.name == 'ready-to-merge')) }}
     runs-on: windows-2022
     timeout-minutes: 150
     steps:
