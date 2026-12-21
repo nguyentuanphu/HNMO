@@ -181,7 +181,20 @@ public class DiscordConfigurationService
     public async ValueTask<DiscordSettings> LoadForEditingAsync(CancellationToken cancellationToken)
     {
         var fileSettings = await this.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var effective = this._configuration.GetSection(DiscordSettings.SectionName).Get<DiscordSettings>() ?? new DiscordSettings();
+        DiscordSettings effective;
+        try
+        {
+            effective = this._configuration.GetSection(DiscordSettings.SectionName).Get<DiscordSettings>() ?? new DiscordSettings();
+        }
+        catch (FormatException ex)
+        {
+            throw new FormatException(DiscordSecretRedactor.Redact(ex.Message));
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new InvalidOperationException(DiscordSecretRedactor.FormatException(ex));
+        }
+
         var editable = JsonSerializer.SerializeToNode(fileSettings, SerializerOptions)!.AsObject();
         this.CopyManagedValues(editable, JsonSerializer.SerializeToNode(effective, SerializerOptions)!.AsObject());
         return editable.Deserialize<DiscordSettings>(SerializerOptions)!;

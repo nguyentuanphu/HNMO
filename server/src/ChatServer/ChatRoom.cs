@@ -100,6 +100,9 @@ internal sealed class ChatRoom : IDisposable
                 throw new ObjectDisposedException("Chat room is already disposed.");
             }
 
+            var now = DateTime.Now;
+            this._registeredClients.RemoveAll(entry => entry.Info.AuthenticationRequiredUntil < now);
+
             this.AuthenticationRequiredUntil = authenticationInfo.AuthenticationRequiredUntil;
             this._registeredClients.Add(new RegisteredClient(authenticationInfo, normalizedAddress));
         }
@@ -393,6 +396,7 @@ internal sealed class ChatRoom : IDisposable
 
     private static bool TokensEqualConstantTime(string expected, string provided)
     {
+        const int FixedBufferSize = 64;
         var expectedByteCount = Encoding.UTF8.GetByteCount(expected);
         var providedByteCount = Encoding.UTF8.GetByteCount(provided);
         if (expectedByteCount == 0 || providedByteCount == 0)
@@ -400,11 +404,23 @@ internal sealed class ChatRoom : IDisposable
             return false;
         }
 
-        Span<byte> expectedBytes = expectedByteCount <= 64 ? stackalloc byte[expectedByteCount] : new byte[expectedByteCount];
-        Span<byte> providedBytes = providedByteCount <= 64 ? stackalloc byte[providedByteCount] : new byte[providedByteCount];
-        Encoding.UTF8.GetBytes(expected, expectedBytes);
-        Encoding.UTF8.GetBytes(provided, providedBytes);
-        return CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes);
+        if (expectedByteCount > FixedBufferSize || providedByteCount > FixedBufferSize)
+        {
+            var maxLength = Math.Max(expectedByteCount, providedByteCount);
+            var expectedFallback = new byte[maxLength];
+            var providedFallback = new byte[maxLength];
+            Encoding.UTF8.GetBytes(expected, expectedFallback);
+            Encoding.UTF8.GetBytes(provided, providedFallback);
+            return CryptographicOperations.FixedTimeEquals(expectedFallback, providedFallback) & (expectedByteCount == providedByteCount);
+        }
+
+        Span<byte> expectedBuf = stackalloc byte[FixedBufferSize];
+        Span<byte> providedBuf = stackalloc byte[FixedBufferSize];
+        expectedBuf.Clear();
+        providedBuf.Clear();
+        Encoding.UTF8.GetBytes(expected, expectedBuf);
+        Encoding.UTF8.GetBytes(provided, providedBuf);
+        return CryptographicOperations.FixedTimeEquals(expectedBuf, providedBuf) & (expectedByteCount == providedByteCount);
     }
 
     private sealed record RegisteredClient(ChatServerAuthenticationInfo Info, IPAddress? BoundAddress);
