@@ -213,8 +213,8 @@ public partial class CloudflareTunnelCard : ComponentBase, IDisposable
             if (!this.IsAutoTunnelAllowed)
             {
                 this._error = L(
-                    "Auto-tunnel is disabled by current Hub feature policy or local host pause (whitelabel-classic:auto-tunnel).",
-                    "Auto-tunnel hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).");
+                    "Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.",
+                    "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.");
                 return;
             }
 
