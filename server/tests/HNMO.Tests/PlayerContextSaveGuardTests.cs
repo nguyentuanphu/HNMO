@@ -241,8 +241,7 @@ public sealed class PlayerContextSaveGuardTests
             [("GameLogic/PlayerPersistence.cs", "SaveProgressAsync")] = "gated by SavesDisabled",
             [("GameLogic/Seasons/SeasonSharedAccounts.cs", "SaveWithCoordinatedCoinsAsync")] = "gated by SavesDisabled, called by the progress save",
             [("GameLogic/AssetOperationCommitter.cs", "CommitAsync")] = "gated centrally (Refused when saves are off)",
-            [("Web/Shared/Components/Form/ItemTable.razor.cs", "OnCreateClickAsync")] = "the admin panel's own context, not a player's",
-            [("Web/Shared/Components/Form/ItemTable.razor.cs", "OnRemoveClickAsync")] = "the admin panel's own context, not a player's",
+            [("Web/Shared/Components/Form/ItemTable.razor.cs", "SaveChangesAsync")] = "the admin panel's own context, not a player's",
             [("Web/Shared/Components/MapEditor/MapEditor.razor.cs", "ImportFileSelectedAsync")] = "the map editor's own context, not a player's",
         };
 
