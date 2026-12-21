@@ -1,0 +1,1254 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="AggregateType_AddFinal" xml:space="preserve">
+    <value>Add Final</value>
+  </data>
+  <data name="AggregateType_AddRaw" xml:space="preserve">
+    <value>Add Raw</value>
+  </data>
+  <data name="AggregateType_Maximum" xml:space="preserve">
+    <value>Maximum</value>
+  </data>
+  <data name="AggregateType_Multiplicate" xml:space="preserve">
+    <value>Multiplicate</value>
+  </data>
+  <data name="Description_AbilityUsageReduction" xml:space="preserve">
+    <value>Reduces ability (AG) consumed when using skills.</value>
+  </data>
+  <data name="Description_AgilityRequirementreduction" xml:space="preserve">
+    <value>Reduces the agility required to equip items.</value>
+  </data>
+  <data name="Description_AmmunitionDamageBonus" xml:space="preserve">
+    <value>Adds bonus damage when ammunition is equipped.</value>
+  </data>
+  <data name="Description_ArcheryAttackMode" xml:space="preserve">
+    <value>Indicates whether archery attack mode is active.</value>
+  </data>
+  <data name="Description_ArcheryMaximumDamage" xml:space="preserve">
+    <value>Maximum damage dealt in archery attack mode.</value>
+  </data>
+  <data name="Description_ArcheryMinimumDamage" xml:space="preserve">
+    <value>Minimum damage dealt in archery attack mode.</value>
+  </data>
+  <data name="Description_ArmorDamageDecrease" xml:space="preserve">
+    <value>Reduces incoming damage based on equipped armor.</value>
+  </data>
+  <data name="Description_AttackSpeedAny" xml:space="preserve">
+    <value>Combined attack speed modifier applying to physical and magic attacks.</value>
+  </data>
+  <data name="Description_BaseAgility" xml:space="preserve">
+    <value>Base agility points invested by the character.</value>
+  </data>
+  <data name="Description_BaseDamageBonusphysicalandwizardryminandmax" xml:space="preserve">
+    <value>Adds flat bonus to minimum and maximum physical and wizardry base damage.</value>
+  </data>
+  <data name="Description_BaseMaxDamageBonusphysicalandwizardry" xml:space="preserve">
+    <value>Adds flat bonus to maximum physical and wizardry base damage.</value>
+  </data>
+  <data name="Description_BaseMinDamageBonusphysicalandwizardry" xml:space="preserve">
+    <value>Adds flat bonus to minimum physical and wizardry base damage.</value>
+  </data>
+  <data name="Description_BaseStrength" xml:space="preserve">
+    <value>Base strength points invested by the character.</value>
+  </data>
+  <data name="Description_BerserkerCurseMultiplierMST" xml:space="preserve">
+    <value>Master skill multiplier applied to curse damage during Berserker.</value>
+  </data>
+  <data name="Description_BerserkerHealthDecrement" xml:space="preserve">
+    <value>Reduces maximum health while Berserker is active.</value>
+  </data>
+  <data name="Description_BerserkerManaMultiplier" xml:space="preserve">
+    <value>Multiplies maximum mana while Berserker is active.</value>
+  </data>
+  <data name="Description_BerserkerProficiencyMultiplierMST" xml:space="preserve">
+    <value>Master skill proficiency multiplier during Berserker.</value>
+  </data>
+  <data name="Description_BerserkerWizardryMultiplier" xml:space="preserve">
+    <value>Multiplies wizardry damage while Berserker is active.</value>
+  </data>
+  <data name="Description_BonusExperienceRate" xml:space="preserve">
+    <value>Additional experience gain multiplier from bonuses.</value>
+  </data>
+  <data name="Description_Chancetofullyrecoverhealthwhengettinghit" xml:space="preserve">
+    <value>Probability to restore full health upon taking a hit.</value>
+  </data>
+  <data name="Description_Chancetofullyrecovermanawhengettinghit" xml:space="preserve">
+    <value>Probability to restore full mana upon taking a hit.</value>
+  </data>
+  <data name="Description_Chancetofullyreflectdamagewhengettinghit" xml:space="preserve">
+    <value>Probability to reflect full incoming damage back at the attacker.</value>
+  </data>
+  <data name="Description_CharactertoMonstertransformation" xml:space="preserve">
+    <value>Monster skin identifier used when the character is transformed.</value>
+  </data>
+  <data name="Description_CriticalDamageBonus" xml:space="preserve">
+    <value>Adds bonus damage to critical hits.</value>
+  </data>
+  <data name="Description_CurseAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Multiplier applied to outgoing curse attack damage.</value>
+  </data>
+  <data name="Description_DefenseDecrement" xml:space="preserve">
+    <value>Reduces defense value from active debuffs.</value>
+  </data>
+  <data name="Description_EnergyRequirementreduction" xml:space="preserve">
+    <value>Reduces the energy required to equip items.</value>
+  </data>
+  <data name="Description_ExcellentDamageBonus" xml:space="preserve">
+    <value>Adds bonus damage to excellent hits.</value>
+  </data>
+  <data name="Description_ExperienceRate" xml:space="preserve">
+    <value>Base multiplier controlling experience gained from monsters.</value>
+  </data>
+  <data name="Description_ExplosionBonusDamageMST" xml:space="preserve">
+    <value>Master skill bonus damage for Explosion.</value>
+  </data>
+  <data name="Description_ExtraProjectiles" xml:space="preserve">
+    <value>Additional projectiles fired by supported skills.</value>
+  </data>
+  <data name="Description_Flagifthecharacterislocatedinasafezoneofagamemap" xml:space="preserve">
+    <value>Characters at the safezone recover additional health and shield.</value>
+  </data>
+  <data name="Description_Flagifthecharacterislocatedonanunderwatergamemap" xml:space="preserve">
+    <value>Indicates whether the character is currently on an underwater map.</value>
+  </data>
+  <data name="Description_Flagifthecharacterisrestingsittingleaningorhanging" xml:space="preserve">
+    <value>Indicates whether the character is resting (sitting, leaning, or hanging).</value>
+  </data>
+  <data name="Description_HasDoubleWield" xml:space="preserve">
+    <value>Indicates whether the character class can wield two weapons.</value>
+  </data>
+  <data name="Description_Healthlossafterhittingatarget" xml:space="preserve">
+    <value>Health drained from the attacker after striking a target.</value>
+  </data>
+  <data name="Description_InnovationDefenseDecrement" xml:space="preserve">
+    <value>Defense reduction applied by the Innovation debuff.</value>
+  </data>
+  <data name="Description_Isasleep" xml:space="preserve">
+    <value>Indicates whether the target is affected by sleep.</value>
+  </data>
+  <data name="Description_Isbleeding" xml:space="preserve">
+    <value>Indicates whether the target is bleeding.</value>
+  </data>
+  <data name="Description_Isfrozen" xml:space="preserve">
+    <value>Indicates whether the target is frozen solid.</value>
+  </data>
+  <data name="Description_Isiced" xml:space="preserve">
+    <value>Indicates whether the target is slowed by ice.</value>
+  </data>
+  <data name="Description_Isinvisible" xml:space="preserve">
+    <value>Indicates whether the character is invisible.</value>
+  </data>
+  <data name="Description_Ispoisoned" xml:space="preserve">
+    <value>Indicates whether the target is poisoned.</value>
+  </data>
+  <data name="Description_IsShieldRecoveryActiveEverwhere" xml:space="preserve">
+    <value>Allows shield recovery to run outside safe zones.</value>
+  </data>
+  <data name="Description_Isstunned" xml:space="preserve">
+    <value>Indicates whether the target is stunned.</value>
+  </data>
+  <data name="Description_IsVIP" xml:space="preserve">
+    <value>Indicates whether the account has VIP status.</value>
+  </data>
+  <data name="Description_LateDamageBonusanytype" xml:space="preserve">
+    <value>Final flat damage bonus added after multipliers for any damage type.</value>
+  </data>
+  <data name="Description_LeadershipRequirementreduction" xml:space="preserve">
+    <value>Reduces the leadership required to equip items.</value>
+  </data>
+  <data name="Description_Level" xml:space="preserve">
+    <value>Current character level.</value>
+  </data>
+  <data name="Description_ManaUsageReduction" xml:space="preserve">
+    <value>Reduces mana consumed when casting skills.</value>
+  </data>
+  <data name="Description_MasterLevel" xml:space="preserve">
+    <value>Current master level of the character.</value>
+  </data>
+  <data name="Description_MasterpointspermasterLevelup" xml:space="preserve">
+    <value>Master skill points earned on each master level up.</value>
+  </data>
+  <data name="Description_MasterSkillPhysicalBonusDamageMST" xml:space="preserve">
+    <value>Physical bonus damage granted by master skills.</value>
+  </data>
+  <data name="Description_MasteryMoveTargetChanceMST" xml:space="preserve">
+    <value>Chance from master skills to knock back or move the target.</value>
+  </data>
+  <data name="Description_MasteryStunChanceMST" xml:space="preserve">
+    <value>Chance from master skills to stun the target.</value>
+  </data>
+  <data name="Description_Maximumshieldlevelpowintermediate" xml:space="preserve">
+    <value>Intermediate calculation value for maximum shield scaling with level.</value>
+  </data>
+  <data name="Description_MeleeAttackMode" xml:space="preserve">
+    <value>Indicates whether melee attack mode is active.</value>
+  </data>
+  <data name="Description_MeleeMaximumDamage" xml:space="preserve">
+    <value>Maximum damage dealt in melee attack mode.</value>
+  </data>
+  <data name="Description_MeleeMinimumDamage" xml:space="preserve">
+    <value>Minimum damage dealt in melee attack mode.</value>
+  </data>
+  <data name="Description_MoneyDropAmountRate" xml:space="preserve">
+    <value>Multiplier applied to dropped currency amounts.</value>
+  </data>
+  <data name="Description_MovementSpeed" xml:space="preserve">
+    <value>Effective movement speed of the entity.</value>
+  </data>
+  <data name="Description_MovementSpeedFactor" xml:space="preserve">
+    <value>Multiplier applied to base movement speed.</value>
+  </data>
+  <data name="Description_Nearbypartymembercount" xml:space="preserve">
+    <value>Number of party members currently nearby.</value>
+  </data>
+  <data name="Description_NovaStageDamage" xml:space="preserve">
+    <value>Bonus damage accumulated per Nova charge stage.</value>
+  </data>
+  <data name="Description_PointsperLevelup" xml:space="preserve">
+    <value>Stat points awarded on each character level up.</value>
+  </data>
+  <data name="Description_PointsPerReset" xml:space="preserve">
+    <value>Stat points awarded for each character reset.</value>
+  </data>
+  <data name="Description_PollutionBonusDamageMST" xml:space="preserve">
+    <value>Master skill bonus damage for Pollution.</value>
+  </data>
+  <data name="Description_RandomExperienceMaxMultiplier" xml:space="preserve">
+    <value>Upper bound multiplier for randomized experience rewards.</value>
+  </data>
+  <data name="Description_RandomExperienceMinMultiplier" xml:space="preserve">
+    <value>Lower bound multiplier for randomized experience rewards.</value>
+  </data>
+  <data name="Description_RavenAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Multiplier applied to Dark Raven attack damage.</value>
+  </data>
+  <data name="Description_RegisteredRenas" xml:space="preserve">
+    <value>Number of Renas currently registered by the character.</value>
+  </data>
+  <data name="Description_RequiemBonusDamageMST" xml:space="preserve">
+    <value>Master skill bonus damage for Requiem.</value>
+  </data>
+  <data name="Description_RequirementoftheIcarusmap" xml:space="preserve">
+    <value>Indicates whether the entity meets the entry requirement for Icarus.</value>
+  </data>
+  <data name="Description_RequirementoftheKanturuEventMapduringtheevent" xml:space="preserve">
+    <value>Indicates whether the entity meets the requirement for the Kanturu event map.</value>
+  </data>
+  <data name="Description_Resets" xml:space="preserve">
+    <value>Total number of resets completed by the character.</value>
+  </data>
+  <data name="Description_SDdecreaserateincrease" xml:space="preserve">
+    <value>Increases the shield (SD) depletion rate on received damage.</value>
+  </data>
+  <data name="Description_SDRateIncrease" xml:space="preserve">
+    <value>Increases the portion of damage absorbed by shield (SD).</value>
+  </data>
+  <data name="Description_ShieldRecoveryActiveEverywhere" xml:space="preserve">
+    <value>Enables shield recovery regardless of safe zone status.</value>
+  </data>
+  <data name="Description_ShieldRecoveryHiatus" xml:space="preserve">
+    <value>Delay before shield recovery begins after taking damage.</value>
+  </data>
+  <data name="Description_ShieldRecoveryRampFactor" xml:space="preserve">
+    <value>Scaling factor accelerating shield recovery over time.</value>
+  </data>
+  <data name="Description_SkillDamageBonus" xml:space="preserve">
+    <value>Flat bonus damage added when casting skills.</value>
+  </data>
+  <data name="Description_Skillextramanacost" xml:space="preserve">
+    <value>Additional mana required to cast a skill.</value>
+  </data>
+  <data name="Description_SkillExtraProjectiles" xml:space="preserve">
+    <value>Extra projectiles added by skill-specific effects.</value>
+  </data>
+  <data name="Description_Skilllevel" xml:space="preserve">
+    <value>Level of the active skill.</value>
+  </data>
+  <data name="Description_SoulBarrierDamageReceiveDecrement" xml:space="preserve">
+    <value>Percentage of incoming damage reduced by Soul Barrier.</value>
+  </data>
+  <data name="Description_SoulBarrierManaTollPerReceivedHit" xml:space="preserve">
+    <value>Mana consumed per hit absorbed by Soul Barrier.</value>
+  </data>
+  <data name="Description_StrengthRequirementreduction" xml:space="preserve">
+    <value>Reduces the strength required to equip items.</value>
+  </data>
+  <data name="Description_Theamountofammowhichisequipped" xml:space="preserve">
+    <value>Amount of ammunition currently equipped.</value>
+  </data>
+  <data name="Description_Theamountofammowhichisrequiredtoperformcertainskills" xml:space="preserve">
+    <value>Amount of ammunition consumed to perform certain skills.</value>
+  </data>
+  <data name="Description_TotalAgility" xml:space="preserve">
+    <value>Total effective agility including base points and bonuses.</value>
+  </data>
+  <data name="Description_TotalAgilityRequirementValue" xml:space="preserve">
+    <value>Effective agility counted toward item equip requirements.</value>
+  </data>
+  <data name="Description_TotalEnergyminus15" xml:space="preserve">
+    <value>Intermediate value equal to total energy minus 15.</value>
+  </data>
+  <data name="Description_TotalEnergyRequirementValue" xml:space="preserve">
+    <value>Effective energy counted toward item equip requirements.</value>
+  </data>
+  <data name="Description_TotalLeadershipRequirementValue" xml:space="preserve">
+    <value>Effective leadership counted toward item equip requirements.</value>
+  </data>
+  <data name="Description_TotalLevel" xml:space="preserve">
+    <value>Combined normal level and master level.</value>
+  </data>
+  <data name="Description_TotalRegisteredRenas" xml:space="preserve">
+    <value>Total Renas registered across submissions.</value>
+  </data>
+  <data name="Description_TotalStrength" xml:space="preserve">
+    <value>Total effective strength including base points and bonuses.</value>
+  </data>
+  <data name="Description_TotalStrengthRequirementValue" xml:space="preserve">
+    <value>Effective strength counted toward item equip requirements.</value>
+  </data>
+  <data name="Description_TotalVitalityRequirementValue" xml:space="preserve">
+    <value>Effective vitality counted toward item equip requirements.</value>
+  </data>
+  <data name="Description_TripleShotExtraProjectiles" xml:space="preserve">
+    <value>Additional arrows fired by Triple Shot.</value>
+  </data>
+  <data name="Description_TwoHandedWeaponPhysicalDamageIncreaseAncientOption" xml:space="preserve">
+    <value>Ancient option bonus increasing physical damage with two-handed weapons.</value>
+  </data>
+  <data name="Description_UnderwaterMovementSpeed" xml:space="preserve">
+    <value>Movement speed applied on underwater maps.</value>
+  </data>
+  <data name="Description_VitalityRequirementreduction" xml:space="preserve">
+    <value>Reduces the vitality required to equip items.</value>
+  </data>
+  <data name="Description_WeaknessPhysicalDamageDecrement" xml:space="preserve">
+    <value>Physical damage reduction applied by the Weakness debuff.</value>
+  </data>
+  <data name="Description_WeaponMasteryBonusAttackSpeedMST" xml:space="preserve">
+    <value>Bonus attack speed granted by weapon mastery skills.</value>
+  </data>
+  <data name="Description_WizardryAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Multiplier applied to outgoing wizardry attack damage.</value>
+  </data>
+  <data name="Name_AbilityrecoverafterMonsterkillabsolute" xml:space="preserve">
+    <value>Ability recover after Monster kill, absolute</value>
+  </data>
+  <data name="Name_AbilityrecoverafterMonsterkillmultiplierofmaxability" xml:space="preserve">
+    <value>Ability recover after Monster kill, multiplier of max ability</value>
+  </data>
+  <data name="Name_AbilityRecoveryAbsoluteIncrease" xml:space="preserve">
+    <value>Ability Recovery Absolute Increase</value>
+  </data>
+  <data name="Name_AbilityRecoveryMultiplier" xml:space="preserve">
+    <value>Ability Recovery Multiplier</value>
+  </data>
+  <data name="Name_AbilityUsageReduction" xml:space="preserve">
+    <value>Ability Usage Reduction</value>
+  </data>
+  <data name="Name_AgilityRequirementreduction" xml:space="preserve">
+    <value>Agility Requirement reduction</value>
+  </data>
+  <data name="Name_AmmunitionDamageBonus" xml:space="preserve">
+    <value>Ammunition Damage Bonus</value>
+  </data>
+  <data name="Name_Ammunitiondamageincrease" xml:space="preserve">
+    <value>Ammunition damage increase</value>
+  </data>
+  <data name="Name_ArcheryAttackMode" xml:space="preserve">
+    <value>Archery Attack Mode</value>
+  </data>
+  <data name="Name_ArcheryMaximumDamage" xml:space="preserve">
+    <value>Archery Maximum Damage</value>
+  </data>
+  <data name="Name_ArcheryMinimumDamage" xml:space="preserve">
+    <value>Archery Minimum Damage</value>
+  </data>
+  <data name="Name_Aretwoweaponsequipped" xml:space="preserve">
+    <value>Are two weapons equipped</value>
+  </data>
+  <data name="Name_ArmorDamageDecrease" xml:space="preserve">
+    <value>Armor Damage Decrease</value>
+  </data>
+  <data name="Name_AttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Attack Damage Increase Multiplier</value>
+  </data>
+  <data name="Name_Attackrateofthedarkraven" xml:space="preserve">
+    <value>Attack rate of the dark raven.</value>
+  </data>
+  <data name="Name_AttackRatePvM" xml:space="preserve">
+    <value>Attack Rate (PvM)</value>
+  </data>
+  <data name="Name_AttackRatePvP" xml:space="preserve">
+    <value>Attack Rate (PvP)</value>
+  </data>
+  <data name="Name_AttackSpeed" xml:space="preserve">
+    <value>Attack Speed</value>
+  </data>
+  <data name="Name_AttackSpeedAny" xml:space="preserve">
+    <value>Attack Speed Any</value>
+  </data>
+  <data name="Name_AttackSpeedbyWeapons" xml:space="preserve">
+    <value>Attack Speed by Weapons</value>
+  </data>
+  <data name="Name_Attackspeedofthedarkraven" xml:space="preserve">
+    <value>Attack speed of the dark raven.</value>
+  </data>
+  <data name="Name_BaseAgility" xml:space="preserve">
+    <value>Base Agility</value>
+  </data>
+  <data name="Name_BaseDamageBonusphysicalandwizardryminandmax" xml:space="preserve">
+    <value>Base Damage Bonus (physical and wizardry, min and max)</value>
+  </data>
+  <data name="Name_BaseDefense" xml:space="preserve">
+    <value>Base Defense</value>
+  </data>
+  <data name="Name_BaseEnergy" xml:space="preserve">
+    <value>Base Energy</value>
+  </data>
+  <data name="Name_BaseLeadership" xml:space="preserve">
+    <value>Base Leadership</value>
+  </data>
+  <data name="Name_BaseMaxDamageBonusphysicalandwizardry" xml:space="preserve">
+    <value>Base Max Damage Bonus (physical and wizardry)</value>
+  </data>
+  <data name="Name_BaseMinDamageBonusphysicalandwizardry" xml:space="preserve">
+    <value>Base Min Damage Bonus (physical and wizardry)</value>
+  </data>
+  <data name="Name_BaseStrength" xml:space="preserve">
+    <value>Base Strength</value>
+  </data>
+  <data name="Name_BaseVitality" xml:space="preserve">
+    <value>Base Vitality</value>
+  </data>
+  <data name="Name_BerserkerCurseMultiplierMST" xml:space="preserve">
+    <value>Berserker Curse Multiplier (MST)</value>
+  </data>
+  <data name="Name_BerserkerHealthDecrement" xml:space="preserve">
+    <value>Berserker Health Decrement</value>
+  </data>
+  <data name="Name_BerserkerManaMultiplier" xml:space="preserve">
+    <value>Berserker Mana Multiplier</value>
+  </data>
+  <data name="Name_BerserkerMaximumCurseDamageBonus" xml:space="preserve">
+    <value>Berserker Maximum Curse Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerMaximumPhysicalDamageBonus" xml:space="preserve">
+    <value>Berserker Maximum Physical Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerMaximumWizardryDamageBonus" xml:space="preserve">
+    <value>Berserker Maximum Wizardry Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerMinimumCurseDamageBonus" xml:space="preserve">
+    <value>Berserker Minimum Curse Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerMinimumPhysicalDamageBonus" xml:space="preserve">
+    <value>Berserker Minimum Physical Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerMinimumWizardryDamageBonus" xml:space="preserve">
+    <value>Berserker Minimum Wizardry Damage Bonus</value>
+  </data>
+  <data name="Name_BerserkerProficiencyMultiplierMST" xml:space="preserve">
+    <value>Berserker Proficiency Multiplier (MST)</value>
+  </data>
+  <data name="Name_BerserkerWizardryMultiplier" xml:space="preserve">
+    <value>Berserker Wizardry Multiplier</value>
+  </data>
+  <data name="Name_BleedingDamageMultiplier" xml:space="preserve">
+    <value>Bleeding Damage Multiplier</value>
+  </data>
+  <data name="Name_BonusExperienceRate" xml:space="preserve">
+    <value>Bonus Experience Rate</value>
+  </data>
+  <data name="Name_BookBonusBaseDamageMST" xml:space="preserve">
+    <value>Book Bonus Base Damage (MST)</value>
+  </data>
+  <data name="Name_BookRisePercentage" xml:space="preserve">
+    <value>Book Rise Percentage</value>
+  </data>
+  <data name="Name_BowStrengthenerBonusDamageMST" xml:space="preserve">
+    <value>Bow Strengthener Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_Chancetofullyrecoverhealthwhengettinghit" xml:space="preserve">
+    <value>Chance to fully recover health when getting hit</value>
+  </data>
+  <data name="Name_Chancetofullyrecovermanawhengettinghit" xml:space="preserve">
+    <value>Chance to fully recover mana when getting hit</value>
+  </data>
+  <data name="Name_Chancetofullyreflectdamagewhengettinghit" xml:space="preserve">
+    <value>Chance to fully reflect damage when getting hit</value>
+  </data>
+  <data name="Name_CharactertoMonstertransformation" xml:space="preserve">
+    <value>Character to Monster transformation</value>
+  </data>
+  <data name="Name_ComboBonus" xml:space="preserve">
+    <value>Combo Bonus</value>
+  </data>
+  <data name="Name_CriticalDamageBonus" xml:space="preserve">
+    <value>Critical Damage Bonus</value>
+  </data>
+  <data name="Name_CriticalDamageChance" xml:space="preserve">
+    <value>Critical Damage Chance</value>
+  </data>
+  <data name="Name_CrossBowMasteryPvPBonusDamageMST" xml:space="preserve">
+    <value>Cross Bow Mastery PvP Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_CrossBowStrengthenerBonusDamageMST" xml:space="preserve">
+    <value>Cross Bow Strengthener Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_CurrentAbility" xml:space="preserve">
+    <value>Current Ability</value>
+  </data>
+  <data name="Name_CurrentHealth" xml:space="preserve">
+    <value>Current Health</value>
+  </data>
+  <data name="Name_CurrentMana" xml:space="preserve">
+    <value>Current Mana</value>
+  </data>
+  <data name="Name_CurrentShield" xml:space="preserve">
+    <value>Current Shield</value>
+  </data>
+  <data name="Name_CurseAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Curse Attack Damage Increase Multiplier</value>
+  </data>
+  <data name="Name_CurseBaseDamageminandmax" xml:space="preserve">
+    <value>Curse Base Damage (min and max)</value>
+  </data>
+  <data name="Name_DamageIncreaseBonusabsoluteWithequippedScepter" xml:space="preserve">
+    <value>Damage Increase Bonus (absolute) With equipped Scepter</value>
+  </data>
+  <data name="Name_DamageIncreaseBonusabsoluteWithequippedScepterCommandDivisorMST" xml:space="preserve">
+    <value>Damage Increase Bonus (absolute) With equipped Scepter Command Divisor (MST)</value>
+  </data>
+  <data name="Name_DamageReceiveFromDarkHorseMultiplier" xml:space="preserve">
+    <value>Damage Receive From Dark Horse Multiplier</value>
+  </data>
+  <data name="Name_DamageReceiveMultiplier" xml:space="preserve">
+    <value>Damage Receive Multiplier</value>
+  </data>
+  <data name="Name_DamageReflection" xml:space="preserve">
+    <value>Damage Reflection</value>
+  </data>
+  <data name="Name_DarkHorseLevel" xml:space="preserve">
+    <value>Dark Horse Level</value>
+  </data>
+  <data name="Name_DarkRavenBonusDamageMST" xml:space="preserve">
+    <value>Dark Raven Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_DarkRavenLevel" xml:space="preserve">
+    <value>Dark Raven Level</value>
+  </data>
+  <data name="Name_DefenseDecrement" xml:space="preserve">
+    <value>Defense Decrement</value>
+  </data>
+  <data name="Name_DefenseIgnoreChance" xml:space="preserve">
+    <value>Defense Ignore Chance</value>
+  </data>
+  <data name="Name_DefenseIncreaseBonusabsoluteWithequippedHorseMST" xml:space="preserve">
+    <value>Defense Increase Bonus (absolute) With equipped Horse (MST)</value>
+  </data>
+  <data name="Name_DefenseIncreaseBonusabsoluteWithequippedShieldMST" xml:space="preserve">
+    <value>Defense Increase Bonus (absolute) With equipped Shield (MST)</value>
+  </data>
+  <data name="Name_DefenseIncreaseMultiplierWithEquippedShield" xml:space="preserve">
+    <value>Defense Increase Multiplier With Equipped Shield</value>
+  </data>
+  <data name="Name_DefensePvM" xml:space="preserve">
+    <value>Defense (PvM)</value>
+  </data>
+  <data name="Name_DefensePvP" xml:space="preserve">
+    <value>Defense (PvP)</value>
+  </data>
+  <data name="Name_DefenseRatePvM" xml:space="preserve">
+    <value>Defense Rate (PvM)</value>
+  </data>
+  <data name="Name_DefenseRatePvMIncreaseBonusabsoluteWithequippedShieldMST" xml:space="preserve">
+    <value>Defense Rate (PvM) Increase Bonus (absolute) With equipped Shield (MST)</value>
+  </data>
+  <data name="Name_DefenseRatePvP" xml:space="preserve">
+    <value>Defense Rate (PvP)</value>
+  </data>
+  <data name="Name_DoubleDamageChance" xml:space="preserve">
+    <value>Double Damage Chance</value>
+  </data>
+  <data name="Name_DoubleWieldWeaponCount" xml:space="preserve">
+    <value>Double Wield Weapon Count</value>
+  </data>
+  <data name="Name_DrainLifeStrengthenerBonusHealingMST" xml:space="preserve">
+    <value>Drain Life Strengthener Bonus Healing (MST)</value>
+  </data>
+  <data name="Name_DurabilityReductionFactor" xml:space="preserve">
+    <value>Durability Reduction Factor</value>
+  </data>
+  <data name="Name_EarthDamageBonus" xml:space="preserve">
+    <value>Earth Damage Bonus</value>
+  </data>
+  <data name="Name_EarthResistance" xml:space="preserve">
+    <value>Earth Resistance</value>
+  </data>
+  <data name="Name_EnergyRequirementreduction" xml:space="preserve">
+    <value>Energy Requirement reduction</value>
+  </data>
+  <data name="Name_EquippedWeaponCount" xml:space="preserve">
+    <value>Equipped Weapon Count</value>
+  </data>
+  <data name="Name_ExcellentDamageBonus" xml:space="preserve">
+    <value>Excellent Damage Bonus</value>
+  </data>
+  <data name="Name_ExcellentDamageChance" xml:space="preserve">
+    <value>Excellent Damage Chance</value>
+  </data>
+  <data name="Name_ExperienceRate" xml:space="preserve">
+    <value>Experience Rate</value>
+  </data>
+  <data name="Name_ExplosionBonusDamageMST" xml:space="preserve">
+    <value>Explosion Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_ExtraProjectiles" xml:space="preserve">
+    <value>Extra Projectiles</value>
+  </data>
+  <data name="Name_FenrirBaseDamage" xml:space="preserve">
+    <value>Fenrir Base Damage</value>
+  </data>
+  <data name="Name_FinalBerserkerhealthdecrement" xml:space="preserve">
+    <value>Final Berserker health decrement</value>
+  </data>
+  <data name="Name_FinalDamageIncreasePvP" xml:space="preserve">
+    <value>Final Damage Increase (PvP)</value>
+  </data>
+  <data name="Name_FinalDefense" xml:space="preserve">
+    <value>Final Defense</value>
+  </data>
+  <data name="Name_FireDamageBonus" xml:space="preserve">
+    <value>Fire Damage Bonus</value>
+  </data>
+  <data name="Name_FireResistance" xml:space="preserve">
+    <value>Fire Resistance</value>
+  </data>
+  <data name="Name_Flagifthecharacterislocatedinasafezoneofagamemap" xml:space="preserve">
+    <value>Flag, if the character is located in a safezone of a game map</value>
+  </data>
+  <data name="Name_Flagifthecharacterislocatedonanunderwatergamemap" xml:space="preserve">
+    <value>Flag, if the character is located on an underwater game map</value>
+  </data>
+  <data name="Name_Flagifthecharacterisrestingsittingleaningorhanging" xml:space="preserve">
+    <value>Flag, if the character is resting (sitting, leaning or hanging)</value>
+  </data>
+  <data name="Name_GloveWeaponBonusDamageMST" xml:space="preserve">
+    <value>Glove Weapon Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_GloveWeaponMasteryDoubleDamageChanceMST" xml:space="preserve">
+    <value>Glove Weapon Mastery Double Damage Chance (MST)</value>
+  </data>
+  <data name="Name_GreaterDamageBonus" xml:space="preserve">
+    <value>Greater Damage Bonus</value>
+  </data>
+  <data name="Name_GreaterDefenseBonus" xml:space="preserve">
+    <value>Greater Defense Bonus</value>
+  </data>
+  <data name="Name_HasDoubleWield" xml:space="preserve">
+    <value>Has Double Wield</value>
+  </data>
+  <data name="Name_Healthlossafterhittingatarget" xml:space="preserve">
+    <value>Health loss after hitting a target</value>
+  </data>
+  <data name="Name_HealthrecoverafterMonsterkillabsolute" xml:space="preserve">
+    <value>Health recover after Monster kill, absolute</value>
+  </data>
+  <data name="Name_HealthrecoverafterMonsterkillmultiplierofmaxhealth" xml:space="preserve">
+    <value>Health recover after Monster kill, multiplier of max health</value>
+  </data>
+  <data name="Name_HealthRecoveryAbsoluteIncrease" xml:space="preserve">
+    <value>Health Recovery Absolute Increase</value>
+  </data>
+  <data name="Name_HealthRecoveryMultiplier" xml:space="preserve">
+    <value>Health Recovery Multiplier</value>
+  </data>
+  <data name="Name_IceDamageBonus" xml:space="preserve">
+    <value>Ice Damage Bonus</value>
+  </data>
+  <data name="Name_IceResistance" xml:space="preserve">
+    <value>Ice Resistance</value>
+  </data>
+  <data name="Name_IncreaseBlockBonus" xml:space="preserve">
+    <value>Increase Block Bonus</value>
+  </data>
+  <data name="Name_InnovationDefenseDecrement" xml:space="preserve">
+    <value>Innovation Defense Decrement</value>
+  </data>
+  <data name="Name_Isasleep" xml:space="preserve">
+    <value>Is asleep</value>
+  </data>
+  <data name="Name_Isbleeding" xml:space="preserve">
+    <value>Is bleeding</value>
+  </data>
+  <data name="Name_IsBookEquipped" xml:space="preserve">
+    <value>Is Book Equipped</value>
+  </data>
+  <data name="Name_IsBowEquipped" xml:space="preserve">
+    <value>Is Bow Equipped</value>
+  </data>
+  <data name="Name_IsCrossBowEquipped" xml:space="preserve">
+    <value>Is Cross Bow Equipped</value>
+  </data>
+  <data name="Name_IsDinorantEquipped" xml:space="preserve">
+    <value>Is Dinorant Equipped</value>
+  </data>
+  <data name="Name_Isfrozen" xml:space="preserve">
+    <value>Is frozen</value>
+  </data>
+  <data name="Name_IsGainHeroStatusQuestcompleted" xml:space="preserve">
+    <value>Is &apos;Gain Hero Status&apos; Quest completed?</value>
+  </data>
+  <data name="Name_IsGloveWeaponEquipped" xml:space="preserve">
+    <value>Is Glove Weapon Equipped</value>
+  </data>
+  <data name="Name_IsHorseEquipped" xml:space="preserve">
+    <value>Is Horse Equipped</value>
+  </data>
+  <data name="Name_Isiced" xml:space="preserve">
+    <value>Is iced</value>
+  </data>
+  <data name="Name_Isinvisible" xml:space="preserve">
+    <value>Is invisible</value>
+  </data>
+  <data name="Name_IsMaceEquipped" xml:space="preserve">
+    <value>Is Mace Equipped</value>
+  </data>
+  <data name="Name_IsMUHelperactive" xml:space="preserve">
+    <value>Is auto play active</value>
+  </data>
+  <data name="Name_IsOneHandedStaffEquipped" xml:space="preserve">
+    <value>Is One Handed Staff Equipped</value>
+  </data>
+  <data name="Name_IsOneHandedSwordEquipped" xml:space="preserve">
+    <value>Is One Handed Sword Equipped</value>
+  </data>
+  <data name="Name_IsPetSkeletonEquipped" xml:space="preserve">
+    <value>Is Pet Skeleton Equipped</value>
+  </data>
+  <data name="Name_Ispoisoned" xml:space="preserve">
+    <value>Is poisoned</value>
+  </data>
+  <data name="Name_IsScepterEquipped" xml:space="preserve">
+    <value>Is Scepter Equipped</value>
+  </data>
+  <data name="Name_IsShieldEquipped" xml:space="preserve">
+    <value>Is Shield Equipped</value>
+  </data>
+  <data name="Name_IsShieldRecoveryActive" xml:space="preserve">
+    <value>Is Shield Recovery Active</value>
+  </data>
+  <data name="Name_IsShieldRecoveryActiveEverwhere" xml:space="preserve">
+    <value>Is Shield Recovery Active Everywhere</value>
+  </data>
+  <data name="Name_IsSkillComboAvailable" xml:space="preserve">
+    <value>Is Skill Combo Available</value>
+  </data>
+  <data name="Name_IsSpearEquipped" xml:space="preserve">
+    <value>Is Spear Equipped</value>
+  </data>
+  <data name="Name_IsStickEquipped" xml:space="preserve">
+    <value>Is Stick Equipped</value>
+  </data>
+  <data name="Name_Isstunned" xml:space="preserve">
+    <value>Is stunned</value>
+  </data>
+  <data name="Name_IsTwoHandedStaffEquipped" xml:space="preserve">
+    <value>Is Two Handed Staff Equipped</value>
+  </data>
+  <data name="Name_IsTwoHandedSwordEquipped" xml:space="preserve">
+    <value>Is Two Handed Sword Equipped</value>
+  </data>
+  <data name="Name_IsTwoHandedWeaponEquipped" xml:space="preserve">
+    <value>Is Two-Handed Weapon Equipped</value>
+  </data>
+  <data name="Name_IsVIP" xml:space="preserve">
+    <value>Is VIP</value>
+  </data>
+  <data name="Name_ItemDurationIncrease" xml:space="preserve">
+    <value>Item Duration Increase</value>
+  </data>
+  <data name="Name_JewelryAndWingsDurationIncreaseMST" xml:space="preserve">
+    <value>Jewelry And Wings Duration Increase (MST)</value>
+  </data>
+  <data name="Name_LateDamageBonusanytype" xml:space="preserve">
+    <value>Late Damage Bonus (any type)</value>
+  </data>
+  <data name="Name_LeadershipRequirementreduction" xml:space="preserve">
+    <value>Leadership Requirement reduction</value>
+  </data>
+  <data name="Name_Level" xml:space="preserve">
+    <value>Level</value>
+  </data>
+  <data name="Name_LightningDamageBonus" xml:space="preserve">
+    <value>Lightning Damage Bonus</value>
+  </data>
+  <data name="Name_LightningResistance" xml:space="preserve">
+    <value>Lightning Resistance</value>
+  </data>
+  <data name="Name_MaceBonusDamageMST" xml:space="preserve">
+    <value>Mace Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_MaceMasteryStunChanceMST" xml:space="preserve">
+    <value>Mace Mastery Stun Chance (MST)</value>
+  </data>
+  <data name="Name_MagicSpeed" xml:space="preserve">
+    <value>Magic Speed</value>
+  </data>
+  <data name="Name_ManarecoverafterMonsterkillabsolute" xml:space="preserve">
+    <value>Mana recover after Monster kill, absolute</value>
+  </data>
+  <data name="Name_ManarecoverafterMonsterkillmultiplierofmaxmana" xml:space="preserve">
+    <value>Mana recover after Monster kill, multiplier of max mana</value>
+  </data>
+  <data name="Name_ManaRecoveryAbsoluteIncrease" xml:space="preserve">
+    <value>Mana Recovery Absolute Increase</value>
+  </data>
+  <data name="Name_ManaRecoveryMultiplier" xml:space="preserve">
+    <value>Mana Recovery Multiplier</value>
+  </data>
+  <data name="Name_ManaUsageReduction" xml:space="preserve">
+    <value>Mana Usage Reduction</value>
+  </data>
+  <data name="Name_MasterExperienceRate" xml:space="preserve">
+    <value>Master Experience Rate</value>
+  </data>
+  <data name="Name_MasterLevel" xml:space="preserve">
+    <value>Master Level</value>
+  </data>
+  <data name="Name_MasterpointspermasterLevelup" xml:space="preserve">
+    <value>Master points per master Level up</value>
+  </data>
+  <data name="Name_MasterSkillPhysicalBonusDamageMST" xml:space="preserve">
+    <value>Master Skill Physical Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_MasterSkillValueskillattribute" xml:space="preserve">
+    <value>Master Skill Value (skill attribute)</value>
+  </data>
+  <data name="Name_MasteryMoveTargetChanceMST" xml:space="preserve">
+    <value>Mastery Move Target Chance (MST)</value>
+  </data>
+  <data name="Name_MasteryStunChanceMST" xml:space="preserve">
+    <value>Mastery Stun Chance (MST)</value>
+  </data>
+  <data name="Name_MaximumAbility" xml:space="preserve">
+    <value>Maximum Ability</value>
+  </data>
+  <data name="Name_MaximumAllianceSize" xml:space="preserve">
+    <value>Maximum Alliance Size</value>
+  </data>
+  <data name="Name_MaximumCurseBaseDamage" xml:space="preserve">
+    <value>Maximum Curse Base Damage</value>
+  </data>
+  <data name="Name_Maximumdamageofthedarkraven" xml:space="preserve">
+    <value>Maximum damage of the dark raven.</value>
+  </data>
+  <data name="Name_MaximumGuildSize" xml:space="preserve">
+    <value>Maximum Guild Size</value>
+  </data>
+  <data name="Name_MaximumHealth" xml:space="preserve">
+    <value>Maximum Health</value>
+  </data>
+  <data name="Name_MaximumMana" xml:space="preserve">
+    <value>Maximum Mana</value>
+  </data>
+  <data name="Name_MaximumPhysicalBaseDamage" xml:space="preserve">
+    <value>Maximum Physical Base Damage</value>
+  </data>
+  <data name="Name_MaximumPhysicalBaseDamageByRightWeapon" xml:space="preserve">
+    <value>Maximum Physical Base Damage By Right Weapon</value>
+  </data>
+  <data name="Name_MaximumPhysicalBaseDamageByWeapon" xml:space="preserve">
+    <value>Maximum Physical Base Damage By Weapon</value>
+  </data>
+  <data name="Name_MaximumShield" xml:space="preserve">
+    <value>Maximum Shield</value>
+  </data>
+  <data name="Name_Maximumshieldlevelpowintermediate" xml:space="preserve">
+    <value>Maximum shield level pow intermediate</value>
+  </data>
+  <data name="Name_MaximumWizardryBaseDamage" xml:space="preserve">
+    <value>Maximum Wizardry Base Damage</value>
+  </data>
+  <data name="Name_MeleeAttackMode" xml:space="preserve">
+    <value>Melee Attack Mode</value>
+  </data>
+  <data name="Name_MeleeMaximumDamage" xml:space="preserve">
+    <value>Melee Maximum Damage</value>
+  </data>
+  <data name="Name_MeleeMinimumDamage" xml:space="preserve">
+    <value>Melee Minimum Damage</value>
+  </data>
+  <data name="Name_MinBerserkerhealthdecrement" xml:space="preserve">
+    <value>Min Berserker health decrement</value>
+  </data>
+  <data name="Name_MinimumCurseBaseDamage" xml:space="preserve">
+    <value>Minimum Curse Base Damage</value>
+  </data>
+  <data name="Name_Minimumdamageofthedarkraven" xml:space="preserve">
+    <value>Minimum damage of the dark raven.</value>
+  </data>
+  <data name="Name_MinimumPhysicalBaseDamage" xml:space="preserve">
+    <value>Minimum Physical Base Damage</value>
+  </data>
+  <data name="Name_MinimumPhysicalBaseDamageByRightWeapon" xml:space="preserve">
+    <value>Minimum Physical Base Damage By Right Weapon</value>
+  </data>
+  <data name="Name_MinimumPhysicalBaseDamageByWeapon" xml:space="preserve">
+    <value>Minimum Physical Base Damage By Weapon</value>
+  </data>
+  <data name="Name_MinimumWizardryAndCurseBaseDamageBonusMST" xml:space="preserve">
+    <value>Minimum Wizardry And Curse Base Damage Bonus (MST)</value>
+  </data>
+  <data name="Name_MinimumWizardryBaseDamage" xml:space="preserve">
+    <value>Minimum Wizardry Base Damage</value>
+  </data>
+  <data name="Name_MoneyDropAmountRate" xml:space="preserve">
+    <value>Money Drop Amount Rate</value>
+  </data>
+  <data name="Name_MovementSpeed" xml:space="preserve">
+    <value>Movement Speed</value>
+  </data>
+  <data name="Name_MovementSpeedFactor" xml:space="preserve">
+    <value>Movement Speed Factor</value>
+  </data>
+  <data name="Name_Nearbypartymembercount" xml:space="preserve">
+    <value>Nearby party member count</value>
+  </data>
+  <data name="Name_NovaStageDamage" xml:space="preserve">
+    <value>Nova Stage Damage</value>
+  </data>
+  <data name="Name_OneHandedStaffBonusBaseDamageMST" xml:space="preserve">
+    <value>One Handed Staff Bonus Base Damage (MST)</value>
+  </data>
+  <data name="Name_OneHandedSwordBonusDamageMST" xml:space="preserve">
+    <value>One Handed Sword Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_PetDurationIncrease" xml:space="preserve">
+    <value>Pet Duration Increase</value>
+  </data>
+  <data name="Name_PetDurationIncreaseMST" xml:space="preserve">
+    <value>Pet Duration Increase (MST)</value>
+  </data>
+  <data name="Name_PhysicalBaseDamageIncrease" xml:space="preserve">
+    <value>Physical Base Damage Increase</value>
+  </data>
+  <data name="Name_PhysicalBaseDamageminandmax" xml:space="preserve">
+    <value>Physical Base Damage (min and max)</value>
+  </data>
+  <data name="Name_PointsperLevelup" xml:space="preserve">
+    <value>Points per Level up</value>
+  </data>
+  <data name="Name_PointsPerReset" xml:space="preserve">
+    <value>Points Per Reset</value>
+  </data>
+  <data name="Name_PoisonDamageBonus" xml:space="preserve">
+    <value>Poison Damage Bonus</value>
+  </data>
+  <data name="Name_PoisonDamageMultiplier" xml:space="preserve">
+    <value>Poison Damage Multiplier</value>
+  </data>
+  <data name="Name_PoisonResistance" xml:space="preserve">
+    <value>Poison Resistance</value>
+  </data>
+  <data name="Name_PollutionBonusDamageMST" xml:space="preserve">
+    <value>Pollution Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_RagefulBlowMasteryDurabilityDecreaseChanceMST" xml:space="preserve">
+    <value>Rageful Blow Mastery Durability Decrease Chance (MST)</value>
+  </data>
+  <data name="Name_RandomExperienceMaxMultiplier" xml:space="preserve">
+    <value>Random Experience Max Multiplier</value>
+  </data>
+  <data name="Name_RandomExperienceMinMultiplier" xml:space="preserve">
+    <value>Random Experience Min Multiplier</value>
+  </data>
+  <data name="Name_RavenAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Raven Attack Damage Increase Multiplier</value>
+  </data>
+  <data name="Name_Ravencriticaldamagechance" xml:space="preserve">
+    <value>Raven critical damage chance</value>
+  </data>
+  <data name="Name_Ravenexcdamagechance" xml:space="preserve">
+    <value>Raven exc damage chance</value>
+  </data>
+  <data name="Name_RegisteredRenas" xml:space="preserve">
+    <value>Registered Renas</value>
+  </data>
+  <data name="Name_RequiemBonusDamageMST" xml:space="preserve">
+    <value>Requiem Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_RequirementoftheIcarusmap" xml:space="preserve">
+    <value>Requirement of the Icarus map.</value>
+  </data>
+  <data name="Name_RequirementoftheKanturuEventMapduringtheevent" xml:space="preserve">
+    <value>Requirement of the Kanturu Event Map during the event.</value>
+  </data>
+  <data name="Name_Resets" xml:space="preserve">
+    <value>Resets</value>
+  </data>
+  <data name="Name_ScepterMasteryPvPBonusDamageMST" xml:space="preserve">
+    <value>Scepter Mastery PvP Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_ScepterPetBonusDamageMST" xml:space="preserve">
+    <value>Scepter Pet Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_ScepterRisePercentage" xml:space="preserve">
+    <value>Scepter Rise Percentage</value>
+  </data>
+  <data name="Name_ScepterStrengthenerBonusDamageMST" xml:space="preserve">
+    <value>Scepter Strengthener Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_SDdecreaserateincrease" xml:space="preserve">
+    <value>SD decrease rate increase</value>
+  </data>
+  <data name="Name_SDRateIncrease" xml:space="preserve">
+    <value>SD Rate Increase</value>
+  </data>
+  <data name="Name_ShieldBypassChance" xml:space="preserve">
+    <value>Shield Bypass Chance</value>
+  </data>
+  <data name="Name_ShieldDefenseitem" xml:space="preserve">
+    <value>Shield Defense (item)</value>
+  </data>
+  <data name="Name_ShieldItemDefenseIncreaseMultiplier" xml:space="preserve">
+    <value>Shield Item Defense Increase Multiplier</value>
+  </data>
+  <data name="Name_ShieldrecoverafterMonsterkillabsolute" xml:space="preserve">
+    <value>Shield recover after Monster kill, absolute</value>
+  </data>
+  <data name="Name_ShieldrecoverafterMonsterkillmultiplierofmaxshield" xml:space="preserve">
+    <value>Shield recover after Monster kill, multiplier of max shield</value>
+  </data>
+  <data name="Name_ShieldRecoveryAbsolute" xml:space="preserve">
+    <value>Shield Recovery Absolute</value>
+  </data>
+  <data name="Name_ShieldRecoveryActiveEverywhere" xml:space="preserve">
+    <value>Shield Recovery Active Everywhere</value>
+  </data>
+  <data name="Name_ShieldRecoveryHiatus" xml:space="preserve">
+    <value>Shield Recovery Hiatus</value>
+  </data>
+  <data name="Name_ShieldRecoveryMultiplier" xml:space="preserve">
+    <value>Shield Recovery Multiplier</value>
+  </data>
+  <data name="Name_ShieldRecoveryRampFactor" xml:space="preserve">
+    <value>Shield Recovery Ramp Factor</value>
+  </data>
+  <data name="Name_SkillBaseDamageBonusskillattribute" xml:space="preserve">
+    <value>Skill Base Damage Bonus (skill attribute)</value>
+  </data>
+  <data name="Name_SkillBaseDamageMultiplierskillattribute" xml:space="preserve">
+    <value>Skill Base Damage Multiplier (skill attribute)</value>
+  </data>
+  <data name="Name_SkillDamageBonus" xml:space="preserve">
+    <value>Skill Damage Bonus</value>
+  </data>
+  <data name="Name_SkillDamageMultiplier" xml:space="preserve">
+    <value>Skill Damage Multiplier</value>
+  </data>
+  <data name="Name_Skillextramanacost" xml:space="preserve">
+    <value>Skill extra mana cost</value>
+  </data>
+  <data name="Name_SkillExtraProjectiles" xml:space="preserve">
+    <value>Skill Extra Projectiles</value>
+  </data>
+  <data name="Name_SkillFinalDamageBonusskillattribute" xml:space="preserve">
+    <value>Skill Final Damage Bonus (skill attribute)</value>
+  </data>
+  <data name="Name_SkillFinalDamageMultiplierPvEskillattribute" xml:space="preserve">
+    <value>Skill Final Damage Multiplier (PvE) (skill attribute)</value>
+  </data>
+  <data name="Name_SkillFinalDamageMultiplierskillattribute" xml:space="preserve">
+    <value>Skill Final Damage Multiplier (skill attribute)</value>
+  </data>
+  <data name="Name_Skilllevel" xml:space="preserve">
+    <value>Skill level</value>
+  </data>
+  <data name="Name_SleepStrengthenerBonusChanceMST" xml:space="preserve">
+    <value>Sleep Strengthener Bonus Chance (MST)</value>
+  </data>
+  <data name="Name_SoulBarrierDamageReceiveDecrement" xml:space="preserve">
+    <value>Soul Barrier Damage Receive Decrement</value>
+  </data>
+  <data name="Name_SoulBarrierManaTollPerReceivedHit" xml:space="preserve">
+    <value>Soul Barrier Mana Toll Per Received Hit</value>
+  </data>
+  <data name="Name_SpearBonusDamageMST" xml:space="preserve">
+    <value>Spear Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_SpearMasteryDoubleDamageChanceMST" xml:space="preserve">
+    <value>Spear Mastery Double Damage Chance (MST)</value>
+  </data>
+  <data name="Name_StaffRisePercentage" xml:space="preserve">
+    <value>Staff Rise Percentage</value>
+  </data>
+  <data name="Name_Statsdefense" xml:space="preserve">
+    <value>Stats defense</value>
+  </data>
+  <data name="Name_Statsmaxwizandcursebasedmg" xml:space="preserve">
+    <value>Stats max wiz and curse base dmg</value>
+  </data>
+  <data name="Name_Statsminwizandcursebasedmg" xml:space="preserve">
+    <value>Stats min wiz and curse base dmg</value>
+  </data>
+  <data name="Name_StickBonusBaseDamageMST" xml:space="preserve">
+    <value>Stick Bonus Base Damage (MST)</value>
+  </data>
+  <data name="Name_StickMasteryPvPBonusDamageMST" xml:space="preserve">
+    <value>Stick Mastery PvP Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_StrengthRequirementreduction" xml:space="preserve">
+    <value>Strength Requirement reduction</value>
+  </data>
+  <data name="Name_SummonedMonsterDefenseIncrease" xml:space="preserve">
+    <value>Summoned Monster Defense Increase</value>
+  </data>
+  <data name="Name_SummonedMonsterHealthIncrease" xml:space="preserve">
+    <value>Summoned Monster Health Increase %</value>
+  </data>
+  <data name="Name_SwellLifeHealthIncrease" xml:space="preserve">
+    <value>Swell Life Health Increase</value>
+  </data>
+  <data name="Name_SwellLifeManaIncrease" xml:space="preserve">
+    <value>Swell Life Mana Increase</value>
+  </data>
+  <data name="Name_TempDefenseBonusmultiplierwithShield" xml:space="preserve">
+    <value>Temp Defense Bonus multiplier with Shield</value>
+  </data>
+  <data name="Name_TempHalfweaponattackspeed" xml:space="preserve">
+    <value>Temp Half weapon attack speed</value>
+  </data>
+  <data name="Name_TempInnovationdefensedecrement" xml:space="preserve">
+    <value>Temp Innovation defense decrement</value>
+  </data>
+  <data name="Name_Theamountofammowhichisequipped" xml:space="preserve">
+    <value>The amount of ammo which is equipped.</value>
+  </data>
+  <data name="Name_Theamountofammowhichisrequiredtoperformcertainskills" xml:space="preserve">
+    <value>The amount of ammo which is required to perform certain skills.</value>
+  </data>
+  <data name="Name_TotalAgility" xml:space="preserve">
+    <value>Total Agility</value>
+  </data>
+  <data name="Name_TotalAgilityRequirementValue" xml:space="preserve">
+    <value>Total Agility Requirement Value</value>
+  </data>
+  <data name="Name_TotalEnergy" xml:space="preserve">
+    <value>Total Energy</value>
+  </data>
+  <data name="Name_TotalEnergyminus15" xml:space="preserve">
+    <value>Total Energy minus 15</value>
+  </data>
+  <data name="Name_TotalEnergyRequirementValue" xml:space="preserve">
+    <value>Total Energy Requirement Value</value>
+  </data>
+  <data name="Name_TotalLeadership" xml:space="preserve">
+    <value>Total Leadership</value>
+  </data>
+  <data name="Name_TotalLeadershipRequirementValue" xml:space="preserve">
+    <value>Total Leadership Requirement Value</value>
+  </data>
+  <data name="Name_TotalLevel" xml:space="preserve">
+    <value>Total Level</value>
+  </data>
+  <data name="Name_TotalRegisteredRenas" xml:space="preserve">
+    <value>Total Registered Renas</value>
+  </data>
+  <data name="Name_TotalStrength" xml:space="preserve">
+    <value>Total Strength</value>
+  </data>
+  <data name="Name_TotalStrengthandAgility" xml:space="preserve">
+    <value>Total Strength and Agility</value>
+  </data>
+  <data name="Name_TotalStrengthRequirementValue" xml:space="preserve">
+    <value>Total Strength Requirement Value</value>
+  </data>
+  <data name="Name_TotalVitality" xml:space="preserve">
+    <value>Total Vitality</value>
+  </data>
+  <data name="Name_TotalVitalityRequirementValue" xml:space="preserve">
+    <value>Total Vitality Requirement Value</value>
+  </data>
+  <data name="Name_TrainablePetDurationIncreaseMST" xml:space="preserve">
+    <value>Trainable Pet Duration Increase (MST)</value>
+  </data>
+  <data name="Name_TripleShotExtraProjectiles" xml:space="preserve">
+    <value>Triple Shot Extra Projectiles</value>
+  </data>
+  <data name="Name_TwoHandedStaffBonusBaseDamageMST" xml:space="preserve">
+    <value>Two Handed Staff Bonus Base Damage (MST)</value>
+  </data>
+  <data name="Name_TwoHandedStaffMasteryPvPBonusDamageMST" xml:space="preserve">
+    <value>Two Handed Staff Mastery PvP Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_TwoHandedSwordMasteryPvPBonusDamageMST" xml:space="preserve">
+    <value>Two Handed Sword Mastery PvP Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_TwoHandedSwordStrengthenerBonusDamageMST" xml:space="preserve">
+    <value>Two Handed Sword Strengthener Bonus Damage (MST)</value>
+  </data>
+  <data name="Name_TwoHandedWeaponPhysicalDamageIncreaseAncientOption" xml:space="preserve">
+    <value>Two-Handed Weapon Physical Damage Increase (Ancient Option)</value>
+  </data>
+  <data name="Name_UnderwaterMovementSpeed" xml:space="preserve">
+    <value>Underwater Movement Speed</value>
+  </data>
+  <data name="Name_VitalityRequirementreduction" xml:space="preserve">
+    <value>Vitality Requirement reduction</value>
+  </data>
+  <data name="Name_VitalitySkillDamageMultiplier" xml:space="preserve">
+    <value>Vitality Skill Damage Multiplier</value>
+  </data>
+  <data name="Name_WalkSpeed" xml:space="preserve">
+    <value>Walk Speed</value>
+  </data>
+  <data name="Name_WaterDamageBonus" xml:space="preserve">
+    <value>Water Damage Bonus</value>
+  </data>
+  <data name="Name_WaterResistance" xml:space="preserve">
+    <value>Water Resistance</value>
+  </data>
+  <data name="Name_WeaknessPhysicalDamageDecrement" xml:space="preserve">
+    <value>Weakness Physical Damage Decrement</value>
+  </data>
+  <data name="Name_WeaponAndArmorDurationIncreaseMST" xml:space="preserve">
+    <value>Weapon And Armor Duration Increase (MST)</value>
+  </data>
+  <data name="Name_WeaponDurationIncrease" xml:space="preserve">
+    <value>Weapon Duration Increase</value>
+  </data>
+  <data name="Name_WeaponMasteryBonusAttackSpeedMST" xml:space="preserve">
+    <value>Weapon Mastery Bonus Attack Speed (MST)</value>
+  </data>
+  <data name="Name_WindDamageBonus" xml:space="preserve">
+    <value>Wind Damage Bonus</value>
+  </data>
+  <data name="Name_WindResistance" xml:space="preserve">
+    <value>Wind Resistance</value>
+  </data>
+  <data name="Name_WizardryAndCurseBaseDamageBonusminandmaxMST" xml:space="preserve">
+    <value>Wizardry And Curse Base Damage Bonus (min and max, MST)</value>
+  </data>
+  <data name="Name_WizardryAttackDamageIncreaseMultiplier" xml:space="preserve">
+    <value>Wizardry Attack Damage Increase Multiplier</value>
+  </data>
+  <data name="Name_WizardryBaseDamageIncrease" xml:space="preserve">
+    <value>Wizardry Base Damage Increase</value>
+  </data>
+  <data name="Name_WizardryBaseDamageminandmax" xml:space="preserve">
+    <value>Wizardry Base Damage (min and max)</value>
+  </data>
+</root>
