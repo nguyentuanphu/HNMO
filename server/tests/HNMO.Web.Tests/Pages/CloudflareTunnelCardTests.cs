@@ -93,6 +93,10 @@ public sealed class CloudflareTunnelCardTests
         Assert.That(cut.FindAll("#tunnel-disabled-note"), Has.Count.EqualTo(1));
         Assert.That(cut.Find("#tunnel-mode").HasAttribute("disabled"), Is.True);
         Assert.That(cut.Find("#tunnel-start").HasAttribute("disabled"), Is.True);
+        var note = cut.Find("#tunnel-disabled-note").TextContent;
+        Assert.That(note, Does.Not.Contain("whitelabel-classic"));
+        Assert.That(note, Does.Not.Contain("Hub"));
+        Assert.That(cut.Find("#tunnel-disabled-note a").GetAttribute("href"), Does.StartWith("host-settings"));
     }
 
     /// <summary>Validates named mode requirements and HTTPS URL normalization matching Bridge rules.</summary>
