@@ -13,6 +13,8 @@ using System.Threading;
 using HNMO.GameLogic;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Security.Core;
+using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
@@ -586,6 +588,206 @@ public class FolderLimitTests
         signer.BlockUpdate(payload, 0, payload.Length);
         var signature = signer.GenerateSignature();
         return Encoding.UTF8.GetBytes($$"""{"payload":"{{Convert.ToBase64String(payload)}}","signature":"{{Convert.ToBase64String(signature)}}"}""");
+    }
+
+    /// <summary>Exempt developer machine: 3 distinct folders all return Off, write no seat file, and log the info line once.</summary>
+    [Test]
+    public void DeveloperMachineExemptionAllowsThreeDistinctFoldersWithoutSeatFiles()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        var logger = new RecordingLogger();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.True);
+            Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.False);
+        });
+
+        var folders = new[]
+        {
+            ("aaaaaaaaaaaaaaaa", "/srv/dev-A"),
+            ("bbbbbbbbbbbbbbbb", "/srv/dev-B"),
+            ("cccccccccccccccc", "/srv/dev-C"),
+        };
+        foreach (var (code, path) in folders)
+        {
+            FolderSeat.Configure(this.Seats(seatDir, code, path), logger);
+            var status = FolderSeat.Evaluate(this._now);
+            Assert.Multiple(() =>
+            {
+                Assert.That(status, Is.EqualTo(FolderSeatStatus.Off));
+                Assert.That(status.IsBlocked, Is.False);
+            });
+        }
+
+        Assert.That(Directory.Exists(seatDir), Is.False, "exempt machine writes no seat file");
+        Assert.That(
+            logger.Messages.Count(m => m.Level == LogLevel.Information && m.Text == "Developer machine: no folder limit"),
+            Is.EqualTo(1),
+            "logs the developer-machine line exactly once");
+
+        // Expired policy (>14d) fails closed.
+        var expiredUtc = this._now.AddDays(15);
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(expiredUtc), Is.False);
+            Assert.That(DeveloperHub.FolderLimitEnforced(expiredUtc), Is.True);
+        });
+    }
+
+    /// <summary>Normal machine without exemption still refuses a 2nd distinct folder.</summary>
+    [Test]
+    public void NormalMachineRefusesSecondDistinctFolder()
+    {
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False);
+            Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True);
+        });
+
+        FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A"), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False);
+
+        FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True);
+    }
+
+    /// <summary>Developer exemption signed for a different machine fails closed when copied.</summary>
+    [Test]
+    public void CopiedDeveloperExemptionToAnotherMachineFailsClosed()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "dev-machine-owner", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+
+        // Running on a different machine id must fail closed.
+        DeveloperHub.MachineId = "machine1";
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False);
+            Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True);
+        });
+
+        var seatDir = Path.Combine(this._dir.FullName, "seats");
+        FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A"), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False);
+
+        FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True);
+    }
+
+    /// <summary>Requires both <c>developerMachine: true</c> and <c>folderLimitEnforced: false</c> in the verified policy.</summary>
+    [TestCase(true, true)]
+    [TestCase(null, true)]
+    [TestCase(false, false)]
+    [TestCase(false, null)]
+    public void DeveloperMachineExemptionRequiresBothSignedFlags(bool? folderLimitEnforced, bool? developerMachine)
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced, developerMachine, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+
+        Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False);
+    }
+
+    /// <summary>Environment variables never grant developer-machine exemption or bypass FolderSeat.</summary>
+    [Test]
+    public void EnvironmentVariablesDoNotBypassFolderSeatOrSetDeveloperExemption()
+    {
+        var oldTestHost = Environment.GetEnvironmentVariable("HNMO_TEST_HOST");
+        var oldSkipSeat = Environment.GetEnvironmentVariable("HNMO_DEV_SKIP_FOLDER_SEAT");
+        try
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_HOST", "1");
+            Environment.SetEnvironmentVariable("HNMO_DEV_SKIP_FOLDER_SEAT", "1");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(DeveloperHub.IsTestHost, Is.True);
+                Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False);
+                Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True);
+            });
+
+            var seatDir = Path.Combine(this._dir.FullName, "seats");
+            FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A"), null);
+            Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False);
+
+            FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
+            Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HNMO_TEST_HOST", oldTestHost);
+            Environment.SetEnvironmentVariable("HNMO_DEV_SKIP_FOLDER_SEAT", oldSkipSeat);
+        }
+    }
+
+    private void PersistSignedPolicy(
+        Ed25519PrivateKeyParameters key,
+        string machineId,
+        bool? folderLimitEnforced,
+        bool? developerMachine,
+        DateTimeOffset issuedAt,
+        DateTimeOffset expiresAt,
+        long revision = 1)
+    {
+        var claims = new JsonObject
+        {
+            ["version"] = 1,
+            ["machine"] = machineId,
+            ["enforceFeatureGates"] = false,
+            ["globalDisable"] = new JsonArray(),
+            ["enabledFeatures"] = new JsonArray(),
+            ["disabledFeatures"] = new JsonArray(),
+            ["revision"] = revision,
+            ["issuedAt"] = issuedAt.ToString("O"),
+            ["expiresAt"] = expiresAt.ToString("O"),
+        };
+        if (folderLimitEnforced.HasValue)
+        {
+            claims["folderLimitEnforced"] = folderLimitEnforced.Value;
+        }
+
+        if (developerMachine.HasValue)
+        {
+            claims["developerMachine"] = developerMachine.Value;
+        }
+
+        var payloadBytes = Encoding.UTF8.GetBytes(claims.ToJsonString());
+        byte[] signingInput = [.. FeaturePolicyVerifier.FeaturePolicyDomainPrefix, .. payloadBytes];
+        var signer = new Ed25519Signer();
+        signer.Init(true, key);
+        signer.BlockUpdate(signingInput, 0, signingInput.Length);
+        claims["payload"] = Convert.ToBase64String(payloadBytes);
+        claims["signature"] = Convert.ToBase64String(signer.GenerateSignature());
+
+        DeveloperHub.ChangeState(s =>
+        {
+            s.FeaturePolicy = claims;
+            s.FeaturePolicyRevision = revision;
+            s.FeaturePolicyIssuedAtUtc = issuedAt.ToString("O");
+        });
+    }
+
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<(LogLevel Level, string Text)> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => this.Messages.Add((logLevel, formatter(state, exception)));
     }
 
     private static DateTime SinceIn(FolderSeats seats)

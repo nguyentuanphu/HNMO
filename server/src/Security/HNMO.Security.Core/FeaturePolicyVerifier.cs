@@ -384,6 +384,17 @@ public static class FeaturePolicyVerifier
             folderLimitEnforced = folderLimitEl.GetBoolean();
         }
 
+        bool? developerMachine = null;
+        if (root.TryGetProperty("developerMachine", out var developerMachineEl) && developerMachineEl.ValueKind != JsonValueKind.Null)
+        {
+            if (developerMachineEl.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            {
+                return false;
+            }
+
+            developerMachine = developerMachineEl.GetBoolean();
+        }
+
         claims = new FeaturePolicyClaims(
             version,
             machine.Trim(),
@@ -394,7 +405,8 @@ public static class FeaturePolicyVerifier
             revision,
             issuedAt,
             expiresAt,
-            folderLimitEnforced);
+            folderLimitEnforced,
+            developerMachine);
         return true;
     }
 
@@ -410,7 +422,9 @@ public static class FeaturePolicyVerifier
             || outerClaims.EnforceFeatureGates != signed.EnforceFeatureGates
             || outerClaims.Revision != signed.Revision
             || outerClaims.IssuedAt != signed.IssuedAt
-            || outerClaims.ExpiresAt != signed.ExpiresAt)
+            || outerClaims.ExpiresAt != signed.ExpiresAt
+            || outerClaims.FolderLimitEnforced != signed.FolderLimitEnforced
+            || outerClaims.DeveloperMachine != signed.DeveloperMachine)
         {
             return false;
         }

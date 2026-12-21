@@ -20,6 +20,7 @@ using HNMO.Security.Core;
 /// <param name="ExpiresAt">Verified policy expiration timestamp, if any.</param>
 /// <param name="Message">Diagnostic message.</param>
 /// <param name="FolderLimitEnforced">Optional signed folder-limit override (<see langword="null"/> when absent or unverified).</param>
+/// <param name="DeveloperMachine">Optional signed developer-machine exemption flag (<see langword="null"/> when absent or unverified).</param>
 public sealed record EffectiveFeaturePolicyState(
     FeaturePolicyStatus Status,
     bool IsVerified,
@@ -31,7 +32,8 @@ public sealed record EffectiveFeaturePolicyState(
     DateTimeOffset? IssuedAt,
     DateTimeOffset? ExpiresAt,
     string Message,
-    bool? FolderLimitEnforced = null)
+    bool? FolderLimitEnforced = null,
+    bool? DeveloperMachine = null)
 {
     /// <summary>
     /// Checks whether a feature is permitted under the effective runtime state. Every non-<see cref="FeaturePolicyStatus.Valid"/>

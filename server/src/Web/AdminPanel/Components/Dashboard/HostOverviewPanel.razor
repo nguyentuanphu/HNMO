@@ -114,7 +114,11 @@ else
                     <p class="mb-1">@L($"Current plan: Free (up to {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} players at once).", $"Gói hiện tại: Miễn phí (tối đa {HNMO.GameLogic.LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc).")</p>
                 }
 
-                @if (o.FolderSeat.Enforced)
+                @if (o.DeveloperMachineExempt)
+                {
+                    <p class="mb-1" id="host-folders">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</p>
+                }
+                else if (o.FolderSeat.Enforced)
                 {
                     <p class="mb-1" id="host-folders">@L("Folders", "Thư mục"): @(o.FolderSeat.OtherHolders.Count + (o.FolderSeat.HasSeat ? 1 : 0)) / @o.FolderSeat.Allowed</p>
                 }

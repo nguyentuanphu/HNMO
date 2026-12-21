@@ -275,6 +275,27 @@ public static partial class DeveloperHub
     }
 
     /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Environment variables such as <c>HNMO_TEST_HOST</c> or
+    /// <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <param name="nowUtc">The current UTC time.</param>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt(DateTime nowUtc)
+    {
+        if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
+        {
+            return false;
+        }
+
+        return IsDeveloperMachineExempt(EvaluateFeaturePolicy(nowUtc));
+    }
+
+    private static bool IsDeveloperMachineExempt(HNMO.Integrity.EffectiveFeaturePolicyState policy)
+        => policy.IsVerified && policy.DeveloperMachine == true && policy.FolderLimitEnforced == false;
+
+    /// <summary>
     /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
     /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
     /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
@@ -289,6 +310,11 @@ public static partial class DeveloperHub
         }
 
         var policy = EvaluateFeaturePolicy(nowUtc);
+        if (IsDeveloperMachineExempt(policy))
+        {
+            return false;
+        }
+
         return !(policy.IsVerified && policy.FolderLimitEnforced == false);
     }
 

@@ -24,6 +24,7 @@ public static class FolderSeat
     private static Timer? _timer;
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
+    private static bool _developerMachineLogged;
     private static FileStream? _fallbackSlotLock;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
@@ -77,6 +78,7 @@ public static class FolderSeat
             var previous = _status;
             if (_seats is not { } seats || !DeveloperHub.FolderLimitEnforced(nowUtc))
             {
+                var exempt = DeveloperHub.IsDeveloperMachineExempt(nowUtc);
                 if (previous.Enforced)
                 {
                     _seats?.Release();
@@ -84,9 +86,24 @@ public static class FolderSeat
                     _logger?.LogInformation("HNMO licence: the HNMO developer switched the folder limit off; this folder runs freely.");
                 }
 
+                if (exempt)
+                {
+                    if (_logger is { } exemptLogger && !_developerMachineLogged)
+                    {
+                        _developerMachineLogged = true;
+                        exemptLogger.LogInformation("Developer machine: no folder limit");
+                    }
+                }
+                else
+                {
+                    _developerMachineLogged = false;
+                }
+
                 Volatile.Write(ref _status, FolderSeatStatus.Off);
                 return FolderSeatStatus.Off;
             }
+
+            _developerMachineLogged = false;
 
             var allowed = LicensedPlayerLimit.FoldersAllowed(nowUtc);
             FolderSeatStatus status;
@@ -132,6 +149,7 @@ public static class FolderSeat
             _seats = null;
             _logger = null;
             _directoryFailed = false;
+            _developerMachineLogged = false;
             ReleaseFallbackLock();
             Volatile.Write(ref _status, FolderSeatStatus.Off);
         }

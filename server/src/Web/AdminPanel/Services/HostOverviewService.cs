@@ -97,6 +97,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
+/// <param name="DeveloperMachineExempt">Whether this computer holds a verified Hub-signed developer-machine exemption from the folder limit.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -112,7 +113,8 @@ public sealed record HostOverview(
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
     LoginCaseConflictReport? AccountLoginCaseConflicts = null,
-    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
+    bool DeveloperMachineExempt = false);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -221,7 +223,8 @@ public sealed class HostOverviewService
             arenaNotice,
             sharedOutage,
             caseConflicts,
-            this._readNameDuplicates());
+            this._readNameDuplicates(),
+            DeveloperHub.IsDeveloperMachineExempt(this._clock()));
         return result with { Problems = Problems(result, incidents) };
     }
 

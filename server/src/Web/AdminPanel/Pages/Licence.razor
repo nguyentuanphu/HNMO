@@ -32,6 +32,10 @@
                     <li id="server-plan-addons">@addonSummary</li>
                 }
                 <li>@L("Seasons", "Season"): @(status.Seasons is { Count: > 0 } seasons ? string.Join(", ", seasons.Select(SeasonText)) : L("all", "tất cả"))</li>
+                @if (this.DeveloperMachineExempt)
+                {
+                    <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
+                }
                 <li>@(status.Expires is { } end ? L($"Plan ends on {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}", $"Gói kết thúc ngày {end.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)}") : L("No end date", "Không có ngày kết thúc"))</li>
                 <li>@L("Every HNMO update", "Mọi bản cập nhật HNMO")</li>
             </ul>
@@ -42,7 +46,11 @@
             <ul class="mb-2" id="server-plan-limits">
                 <li>@L($"Up to {LicensedPlayerLimit.DefaultMaximum} players at once", $"Tối đa {LicensedPlayerLimit.DefaultMaximum} người chơi cùng lúc")</li>
                 <li>@L("Seasons: all", "Season: tất cả")</li>
-                @if (this.FolderLimitOn)
+                @if (this.DeveloperMachineExempt)
+                {
+                    <li id="server-plan-developer-machine">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</li>
+                }
+                else if (this.FolderLimitOn)
                 {
                     <li>@L("One HNMO folder at a time on this computer", "Một thư mục HNMO cùng lúc trên máy này")</li>
                 }
