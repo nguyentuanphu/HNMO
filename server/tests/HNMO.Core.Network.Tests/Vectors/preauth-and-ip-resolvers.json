@@ -1,0 +1,272 @@
+{
+  "schema_version": 1,
+  "origin": "static-from-source-and-existing-test-cases",
+  "executed_against_legacy_dotnet": false,
+  "preauth_defaults": {
+    "max_concurrent_per_ip": 64,
+    "burst_per_ip": 48,
+    "replenish_per_second": 12.0,
+    "malformed_strike_threshold": 5,
+    "malformed_ip_strike_threshold": 25,
+    "strike_window_seconds": 60,
+    "ban_duration_seconds": 120,
+    "connection_rate_burst": 60,
+    "connection_rate_replenish_per_second": 30.0,
+    "authenticated_connection_rate_burst": 500,
+    "authenticated_connection_rate_replenish_per_second": 250.0,
+    "exempt_loopback": true,
+    "max_tracked_entries": 50000,
+    "idle_entry_expiry_seconds": 120
+  },
+  "preauth_scenarios": [
+    {
+      "id": "ipv4-mapped-ipv6-unmapped",
+      "input": "::ffff:198.51.100.7",
+      "tracking_key": "198.51.100.7"
+    },
+    {
+      "id": "ipv6-slash64-bucketing",
+      "input_a": "2001:db8:abcd:0001::1",
+      "input_b": "2001:db8:abcd:0001:ffff:ffff:ffff:ffff",
+      "shared_tracking_key": "2001:db8:abcd:1::/64"
+    },
+    {
+      "id": "loopback-exempt-default",
+      "inputs": [
+        "127.0.0.1",
+        "::1",
+        "::ffff:127.0.0.1"
+      ],
+      "exempt": true,
+      "lease": null
+    },
+    {
+      "id": "strike-window-strict-gt",
+      "strike_window_ms": 60000,
+      "first_strike_ms": 1000,
+      "at_61000_ms": "same-window-increments",
+      "at_61001_ms": "new-window-resets-to-1"
+    },
+    {
+      "id": "nat-isolation-connection-vs-ip",
+      "malformed_conn_threshold": 5,
+      "malformed_ip_threshold": 25,
+      "after_5_on_conn_a": {
+        "conn_a_blocked": true,
+        "conn_b_same_ip_blocked": false,
+        "ip_banned": false
+      },
+      "after_25_across_ip": {
+        "ip_banned": true,
+        "active_tracked_sockets_queued_disconnect": true
+      }
+    },
+    {
+      "id": "map-eviction-target",
+      "max_tracked_entries": 50000,
+      "target_after_prune": 45000,
+      "forced_eviction_order": "unbanned_before_banned, idle_before_active, oldest_last_seen_first"
+    }
+  ],
+  "listener_limits": {
+    "default_backlog": 512,
+    "default_max_pending_handshakes": 256,
+    "accept_retry_delays_ms": [
+      25,
+      50,
+      100,
+      200,
+      400,
+      800,
+      1000
+    ],
+    "bridge_retry_delays_ms": [
+      250,
+      500,
+      1000,
+      2000,
+      4000,
+      5000
+    ],
+    "bridge_check_interval_ms": 1000,
+    "tcp_keepalive": {
+      "enabled": true,
+      "time_s": 10,
+      "interval_s": 2,
+      "retry_count": 3
+    },
+    "connection_send_flush_timeout_s": 5,
+    "default_game_idle_timeout_s": 120,
+    "default_connect_idle_timeout_s": 60,
+    "min_host_settings_idle_timeout_s": 5,
+    "max_host_settings_idle_timeout_s": 600
+  },
+  "public_ip_strict_ipv4_cases": [
+    {
+      "body": "198.51.100.42\n",
+      "accepted": true,
+      "address": "198.51.100.42"
+    },
+    {
+      "body": "Current IP Address: 198.51.100.42",
+      "accepted": true,
+      "address": "198.51.100.42"
+    },
+    {
+      "body": "<!DOCTYPE html><html><body>10.20.30.40</body></html>",
+      "accepted": false
+    },
+    {
+      "body": "<html><body>Proxy error 192.168.0.1</body></html>",
+      "accepted": false
+    },
+    {
+      "body": "{\"error\":\"upstream 10.0.0.1 failed\"}",
+      "accepted": false
+    },
+    {
+      "body": "::ffff:198.51.100.42",
+      "accepted": false
+    },
+    {
+      "body": "2001:db8::198.51.100.42",
+      "accepted": false
+    },
+    {
+      "body": "198.51.100.42.5",
+      "accepted": false
+    },
+    {
+      "body": "line1\n198.51.100.42",
+      "accepted": false
+    },
+    {
+      "body": "198.51.100.1 198.51.100.2",
+      "accepted": false,
+      "reason": "multiple IPv4 matches"
+    }
+  ],
+  "advertised_address_policy_cases": [
+    {
+      "registered_on_host": true,
+      "registered": "127.127.127.127",
+      "client_local": "192.168.1.10",
+      "client_remote": "192.168.1.50",
+      "gateway_mode": false,
+      "in_container": false,
+      "echo": "192.168.1.10"
+    },
+    {
+      "registered_on_host": true,
+      "registered": "192.168.1.10",
+      "client_local": "192.168.1.10",
+      "client_remote": "192.168.1.50",
+      "gateway_mode": false,
+      "in_container": false,
+      "echo": null
+    },
+    {
+      "registered_on_host": false,
+      "registered": "198.51.100.5",
+      "client_local": "127.0.0.1",
+      "client_remote": "203.0.113.9",
+      "gateway_mode": true,
+      "in_container": false,
+      "echo": "127.0.0.1"
+    },
+    {
+      "registered_on_host": false,
+      "registered": "198.51.100.5",
+      "client_local": "192.168.1.10",
+      "client_remote": "192.168.1.50",
+      "gateway_mode": true,
+      "in_container": false,
+      "echo": "192.168.1.10"
+    },
+    {
+      "registered_on_host": false,
+      "registered": "198.51.100.5",
+      "client_local": "192.168.1.10",
+      "client_remote": "203.0.113.9",
+      "gateway_mode": true,
+      "in_container": false,
+      "echo": null
+    },
+    {
+      "registered_on_host": false,
+      "registered": "198.51.100.5",
+      "client_local": "192.168.1.10",
+      "client_remote": "192.168.1.50",
+      "gateway_mode": false,
+      "in_container": false,
+      "echo": null
+    },
+    {
+      "registered_on_host": true,
+      "registered": "127.127.127.127",
+      "client_local": "192.168.1.10",
+      "client_remote": "192.168.1.50",
+      "gateway_mode": true,
+      "in_container": true,
+      "echo": null
+    },
+    {
+      "registered_on_host": true,
+      "registered": "127.127.127.127",
+      "client_local": "::1",
+      "client_remote": "::1",
+      "gateway_mode": true,
+      "in_container": false,
+      "echo": null,
+      "reason": "non-IPv4 local endpoint"
+    }
+  ],
+  "refresher_parse_interval_cases": [
+    {
+      "env": null,
+      "seconds": 300
+    },
+    {
+      "env": "",
+      "seconds": 300
+    },
+    {
+      "env": "abc",
+      "seconds": 300
+    },
+    {
+      "env": "0",
+      "seconds": null
+    },
+    {
+      "env": "-10",
+      "seconds": null
+    },
+    {
+      "env": "5",
+      "seconds": 30,
+      "note": "clamped to MinimumInterval (30s)"
+    },
+    {
+      "env": "999999",
+      "seconds": 86400,
+      "note": "clamped to MaximumInterval (1 day)"
+    }
+  ],
+  "client_version_compare_quirk": {
+    "a": {
+      "season": 6,
+      "episode": 3,
+      "language": "English"
+    },
+    "b": {
+      "season": 6,
+      "episode": 3,
+      "language": "English"
+    },
+    "compare_to": 0,
+    "operator_gte_actual": false,
+    "operator_lte_actual": false,
+    "note": "Existing >= and <= operators use strict > 0 and < 0; verify owner intent before changing."
+  }
+}

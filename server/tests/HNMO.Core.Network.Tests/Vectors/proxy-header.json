@@ -1,0 +1,233 @@
+{
+  "schema_version": 1,
+  "origin": "static-from-source-and-existing-test-cases",
+  "executed_against_legacy_dotnet": false,
+  "constants": {
+    "maximum_length_bytes": 107,
+    "default_bridge_port_offset": 10000,
+    "maximum_bridge_port_offset": 65534,
+    "bridge_port_offset_env": "HNMO_BRIDGE_PORT_OFFSET",
+    "required_deadline_seconds": 5,
+    "bridge_bind_address": "127.0.0.1",
+    "prefix_ascii": "PROXY "
+  },
+  "parse_cases": [
+    {
+      "input": "PROXY TCP4 203.0.113.7 127.0.0.1 51234 44405",
+      "expected": "203.0.113.7:51234"
+    },
+    {
+      "input": "PROXY TCP6 2001:db8::1 ::1 4000 55901",
+      "expected": "[2001:db8::1]:4000"
+    },
+    {
+      "input": "PROXY UNKNOWN",
+      "expected": null
+    },
+    {
+      "input": "PROXY TCP4 nope 127.0.0.1 1 2",
+      "expected": null
+    },
+    {
+      "input": "PROXY TCP4 203.0.113.7 ::1 51234 44405",
+      "expected": null,
+      "reason": "mismatched address families"
+    },
+    {
+      "input": "PROXY TCP4 203.0.113.7 127.0.0.1 0 44405",
+      "expected": null,
+      "reason": "port must be 1..65535"
+    },
+    {
+      "input": "PROXY TCP4 203.0.113.7 127.0.0.1 51234 65536",
+      "expected": null,
+      "reason": "destination port out of range"
+    },
+    {
+      "input": "PROXY TCP4 203.0.113.7 127.0.0.1 +80 44405",
+      "expected": null,
+      "reason": "NumberStyles.None rejects sign"
+    },
+    {
+      "input": "PROXY  TCP4 203.0.113.7 127.0.0.1 51234 44405",
+      "expected": null,
+      "reason": "Split(' ') yields != 6 tokens"
+    }
+  ],
+  "line_format_cases": [
+    {
+      "source": "[::ffff:203.0.113.7]:51234",
+      "destination": "127.0.0.1:55901",
+      "expected_ascii": "PROXY TCP4 203.0.113.7 127.0.0.1 51234 55901\r\n"
+    },
+    {
+      "source": "203.0.113.7:51234",
+      "destination": "[::1]:55901",
+      "expected_ascii": "PROXY TCP4 203.0.113.7 127.0.0.1 51234 55901\r\n",
+      "note": "Cross-family destination rewritten to matching loopback."
+    },
+    {
+      "source": "[2001:db8::1]:4000",
+      "destination": "127.0.0.1:55901",
+      "expected_ascii": "PROXY TCP6 2001:db8::1 ::1 4000 55901\r\n"
+    }
+  ],
+  "parse_offset_cases": [
+    {
+      "env": null,
+      "offset": 10000,
+      "has_error": false,
+      "enabled": true
+    },
+    {
+      "env": "",
+      "offset": 10000,
+      "has_error": false,
+      "enabled": true
+    },
+    {
+      "env": "  ",
+      "offset": 10000,
+      "has_error": false,
+      "enabled": true
+    },
+    {
+      "env": "0",
+      "offset": 0,
+      "has_error": false,
+      "enabled": false
+    },
+    {
+      "env": " 2000 ",
+      "offset": 2000,
+      "has_error": false,
+      "enabled": true
+    },
+    {
+      "env": "65534",
+      "offset": 65534,
+      "has_error": false,
+      "enabled": true
+    },
+    {
+      "env": "65535",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "-1",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "abc",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "10k",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "1.5",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "99999999999999999999",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    },
+    {
+      "env": "2147483648",
+      "offset": 0,
+      "has_error": true,
+      "enabled": false
+    }
+  ],
+  "bridge_port_for_cases": [
+    {
+      "port": 44405,
+      "offset": 10000,
+      "expected": 54405
+    },
+    {
+      "port": 55535,
+      "offset": 10000,
+      "expected": 65535
+    },
+    {
+      "port": 55536,
+      "offset": 10000,
+      "expected": null
+    },
+    {
+      "port": 44405,
+      "offset": 0,
+      "expected": null
+    },
+    {
+      "port": 44405,
+      "offset": -1,
+      "expected": null
+    },
+    {
+      "port": 0,
+      "offset": 10000,
+      "expected": null
+    },
+    {
+      "port": 44405,
+      "offset": 2147483647,
+      "expected": null,
+      "note": "64-bit sum prevents wraparound."
+    },
+    {
+      "port": 1,
+      "offset": 65534,
+      "expected": 65535
+    }
+  ],
+  "read_required_failures": [
+    {
+      "condition": "remote peer not loopback (nor ::ffff:127.x.x.x)",
+      "failure": "NotLoopback"
+    },
+    {
+      "condition": "0 bytes received before deadline",
+      "failure": "Missing"
+    },
+    {
+      "condition": "1+ bytes received, no CRLF before deadline",
+      "failure": "Incomplete"
+    },
+    {
+      "condition": "prefix mismatch within first 6 bytes (e.g. game packet 0xC1...)",
+      "failure": "Malformed",
+      "note": "Consumes up to mismatched byte inclusive before returning."
+    },
+    {
+      "condition": "CRLF found but Parse() returned null",
+      "failure": "Malformed"
+    },
+    {
+      "condition": "107 bytes read without CRLF",
+      "failure": "TooLong"
+    },
+    {
+      "condition": "socket closed/reset before CRLF",
+      "failure": "Closed"
+    },
+    {
+      "condition": "listener stop cancellation token fired",
+      "failure": "Cancelled"
+    }
+  ]
+}

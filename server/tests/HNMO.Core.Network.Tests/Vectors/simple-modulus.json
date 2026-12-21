@@ -1,0 +1,160 @@
+{
+  "schema_version": 1,
+  "origin": "static-from-source-spec-and-python-math",
+  "executed_against_legacy_dotnet": false,
+  "warning": "SYNTHETIC toy keys only! Zero real SimpleModulus keys, zero Version075 keys, zero file-mask constants.",
+  "format_constants": {
+    "block_size_xor_key": "0x3D",
+    "block_checksum_xor_key": "0xF8",
+    "key_file_magic_header": "12 11",
+    "new_variant": {
+      "decrypted_block_size": 8,
+      "encrypted_block_size": 11,
+      "word_count": 4,
+      "uses_counter": true
+    },
+    "old_variant": {
+      "decrypted_block_size": 32,
+      "encrypted_block_size": 38,
+      "word_count": 16,
+      "uses_counter": false
+    }
+  },
+  "synthetic_keys_new_variant": {
+    "modulus": [
+      65537,
+      65539,
+      65543,
+      65551
+    ],
+    "encrypt": [
+      17,
+      19,
+      23,
+      29
+    ],
+    "decrypt": [
+      30841,
+      24146,
+      28497,
+      47468
+    ],
+    "xor": [
+      4660,
+      9029,
+      13398,
+      17767
+    ],
+    "invariant_check": "(encrypt[i] * decrypt[i]) mod modulus[i] == 1 for i in 0..3"
+  },
+  "bit_packing_18bit_vector": {
+    "values_hex": [
+      "0x00001",
+      "0x2FFFF",
+      "0x15555",
+      "0x3ABCD"
+    ],
+    "packed_bytes_0_to_8": "01 00 3F FF E5 55 57 36 AF",
+    "trailer_bytes_untouched": "00 00",
+    "bit_positions": [
+      {
+        "index": 0,
+        "bit_index": 0,
+        "byte_offset": 0,
+        "bit_offset": 0
+      },
+      {
+        "index": 1,
+        "bit_index": 18,
+        "byte_offset": 2,
+        "bit_offset": 2
+      },
+      {
+        "index": 2,
+        "bit_index": 36,
+        "byte_offset": 4,
+        "bit_offset": 4
+      },
+      {
+        "index": 3,
+        "bit_index": 54,
+        "byte_offset": 6,
+        "bit_offset": 6
+      }
+    ]
+  },
+  "cases": [
+    {
+      "id": "new-c3-single-block-counter-0",
+      "counter": 0,
+      "plaintext_packet": "C3 06 F1 01 AA 55",
+      "first_block_input_8": "00 F1 01 AA 55 00 00 00",
+      "first_block_size": 5,
+      "intermediate_r_after_step_b": [
+        "0x0CB03",
+        "0x07FBA",
+        "0x0F481",
+        "0x0537A"
+      ],
+      "wire_packet": "C3 0D 03 CB 2E 9F C8 1F 41 E9 4C CF F7",
+      "expected_counter_after": 1
+    },
+    {
+      "id": "new-c3-two-blocks-counter-1",
+      "counter": 1,
+      "plaintext_packet": "C3 0C 0E 11 22 33 44 55 66 77 88 99",
+      "wire_packet": "C3 18 F0 44 2F 32 CB 9D C1 5A 24 B5 80 34 18 21 44 81 26 73 B5 58 A0 9E",
+      "wire_length": 24,
+      "expected_counter_after": 2
+    },
+    {
+      "id": "failure-wrong-checksum-strict",
+      "wire_packet": "C3 0D 03 CB 2E 9F C8 1F 41 E9 4C CE F6",
+      "accept_wrong_block_checksum": false,
+      "expected_error": "InvalidBlockChecksumException",
+      "counter_incremented": false
+    },
+    {
+      "id": "quirk-wrong-checksum-accepted",
+      "wire_packet": "C3 0D 03 CB 2E 9F C8 1F 41 E9 4C CE F6",
+      "accept_wrong_block_checksum": true,
+      "expected_block_size": 5,
+      "expected_plaintext_packet": "C3 06 F1 01 AA 55",
+      "note": "AcceptWrongBlockChecksum=true logs only via Debug.WriteLine and returns decoded data."
+    },
+    {
+      "id": "failure-block-size-exceeds-8",
+      "wire_packet": "C3 0D 03 CB 2E 9F C8 1F 41 E9 4C C3 F7",
+      "decoded_block_size": 9,
+      "expected_error": "InvalidBlockSizeException",
+      "counter_incremented": false
+    },
+    {
+      "id": "failure-counter-mismatch",
+      "wire_packet": "C3 0D 03 CB 2E 9F C8 1F 41 E9 4C CF F7",
+      "expected_counter": 1,
+      "actual_counter_in_block0": 0,
+      "expected_error": "InvalidPacketCounterException",
+      "counter_incremented": false
+    },
+    {
+      "id": "failure-non-multiple-content-size",
+      "wire_packet": "C3 0C 00 00 00 00 00 00 00 00 00 00",
+      "content_size": 10,
+      "expected_error": "ArgumentException",
+      "note": "10 is not a multiple of 11; Connection.OnCompleteAsync treats ArgumentException as malformed."
+    },
+    {
+      "id": "failure-key-file-bad-magic",
+      "file_bytes": "12 10 30 00 00 00",
+      "expected_result": false,
+      "note": "Header must be exactly 0x12 0x11."
+    },
+    {
+      "id": "failure-key-file-zero-or-misaligned-length",
+      "file_bytes": "12 11 0D 00 00 00",
+      "expected_result": false,
+      "note": "length must be > 0, <= remainingBytes, multiple of 12, and keyCount <= 16."
+    }
+  ]
+}
