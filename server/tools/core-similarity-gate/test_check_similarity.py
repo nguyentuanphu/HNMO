@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -24,13 +25,19 @@ def _write_text(path: Path, text: str) -> Path:
     return path
 
 
-def _run_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run_cli(
+    *args: str,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT_PATH), *args],
         cwd=str(cwd) if cwd else None,
+        env=env,
         capture_output=True,
         text=True,
         encoding="utf-8",
+        errors="replace",
         check=False,
     )
 
@@ -667,6 +674,380 @@ class SimilarityGateTests(unittest.TestCase):
             "HEAD",
         )
         self.assertEqual(proc_head.returncode, 2)
+
+        proc_bad_base = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--git-base",
+            "-not-a-ref",
+        )
+        self.assertEqual(proc_bad_base.returncode, 2)
+
+        proc_bad_head = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--git-base",
+            "HEAD",
+            "--git-head",
+            "--help",
+        )
+        self.assertEqual(proc_bad_head.returncode, 2)
+
+    def test_multiline_strings_with_block_comment_marker_do_not_hide_code(self) -> None:
+        # C# verbatim, @$"...", $@"...", and C# 11 raw strings with /* inside.
+        cs_source = "\n".join(
+            [
+                'var s1 = @"line one /* not comment',
+                'still inside verbatim ""quoted"" */ end";',
+                "var copied1 = EvaluateUpstreamFormula(0 * 3);",
+                'var s2 = @$"interp /* not comment',
+                'still inside interp */ end";',
+                'var s3 = $@"interp2 /* not comment',
+                'still inside interp2 */ end";',
+                'var raw = """',
+                "raw /* not a comment",
+                '"" still inside raw',
+                '""";',
+                'var raw4 = """"',
+                "raw4 /* not a comment",
+                '""" still inside raw4',
+                '"""";',
+                "var copied2 = EvaluateUpstreamFormula(1 * 3);",
+            ]
+        )
+        extracted_cs = check_similarity.extract_normalized_lines(cs_source, ".cs", 12)
+        cs_texts = [item.text for item in extracted_cs]
+        self.assertIn("var copied1 = EvaluateUpstreamFormula(0 * 3);", cs_texts)
+        self.assertIn("var copied2 = EvaluateUpstreamFormula(1 * 3);", cs_texts)
+
+        # SQL multiline single-quoted and double-quoted strings with /* and '' / "".
+        sql_source = "\n".join(
+            [
+                "SELECT 'line1 /* not comment",
+                "it''s still in string */ end';",
+                'SELECT "col""name /* still not comment',
+                'end */" FROM AccountCharacters;',
+                "CREATE TABLE RealTable (Id INT NOT NULL);",
+            ]
+        )
+        extracted_sql = check_similarity.extract_normalized_lines(sql_source, ".sql", 12)
+        sql_texts = [item.text for item in extracted_sql]
+        self.assertIn("CREATE TABLE RealTable (Id INT NOT NULL);", sql_texts)
+        self.assertEqual(extracted_sql[-1].line_number, 5)
+
+        # F# nested (* (* *) *) block comments, triple-quoted strings, and 'a type var.
+        fs_source = "\n".join(
+            [
+                "(* outer (* nested *) still outer *) let valueAfterNested = 42",
+                'let triple = """contains (* not comment',
+                'still triple """',
+                "let identity (x: 'a) = x // trailing comment",
+            ]
+        )
+        extracted_fs = check_similarity.extract_normalized_lines(fs_source, ".fs", 12)
+        fs_texts = [item.text for item in extracted_fs]
+        self.assertIn("let valueAfterNested = 42", fs_texts)
+        self.assertIn("let identity (x: 'a) = x", fs_texts)
+
+        # VB ' comments and "" escaped double quotes.
+        vb_source = "\n".join(
+            [
+                "' VB comment line that should be stripped",
+                "Dim msg = \"don't strip \"\"this\"\" text\" ' trailing vb comment",
+            ]
+        )
+        extracted_vb = check_similarity.extract_normalized_lines(vb_source, ".vb", 12)
+        self.assertEqual(
+            [item.text for item in extracted_vb],
+            ["Dim msg = \"don't strip \"\"this\"\" text\""],
+        )
+
+    def test_inline_block_comment_preserves_token_separator(self) -> None:
+        extracted_cs = check_similarity.extract_normalized_lines(
+            "var/**/alpha = ComputeOne(1);\nfoo/*comment*/bar = ComputeTwo(2);\n",
+            ".cs",
+            12,
+        )
+        self.assertEqual(
+            [item.text for item in extracted_cs],
+            ["var alpha = ComputeOne(1);", "foo bar = ComputeTwo(2);"],
+        )
+
+        extracted_fs = check_similarity.extract_normalized_lines(
+            "let(*gap*)result = ComputeValue 1\n",
+            ".fs",
+            12,
+        )
+        self.assertEqual([item.text for item in extracted_fs], ["let result = ComputeValue 1"])
+
+    def test_strict_line_splitting_and_whitelist_rejects_separators(self) -> None:
+        # Embedded \x0b, \x0c, and \u2028 must NOT split lines in source scanning.
+        src = 'var label = "a\x0bb\x0cc\u2028d";\nvar nextLine = ComputeOriginal(42);\n'
+        extracted = check_similarity.extract_normalized_lines(src, ".cs", 12)
+        self.assertEqual(extracted[-1].line_number, 2)
+        self.assertEqual(extracted[-1].text, "var nextLine = ComputeOriginal(42);")
+
+        # Whitelist must reject C0/C1 control characters and Unicode line separators.
+        _write_text(self.core / "One.cs", "\n".join(_make_clean_lines("one", 3)) + "\n")
+        for sep in ("\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+            wl = self.root / f"bad-sep-{ord(sep):04x}.txt"
+            wl.write_bytes(f"valid entry\nfoo{sep}bar\n".encode("utf-8"))
+            proc = _run_cli(
+                "--target-dir",
+                str(self.core),
+                "--upstream-dir",
+                str(self.upstream),
+                "--whitelist",
+                str(wl),
+            )
+            self.assertEqual(proc.returncode, 2, f"U+{ord(sep):04X} was not rejected")
+            self.assertIn("control character", proc.stderr)
+
+    def test_literal_whitelist_validation_boundaries_and_anti_stacking(self) -> None:
+        _write_text(self.core / "One.cs", "\n".join(_make_clean_lines("one", 3)) + "\n")
+
+        # Reject too-short and punctuation-only literal: entries.
+        for bad_entry in ("literal: abc", "literal: ====", "literal: a.b", "literal: ____"):
+            wl = self.root / "bad-lit.txt"
+            _write_text(wl, bad_entry + "\n")
+            proc = _run_cli(
+                "--target-dir",
+                str(self.core),
+                "--upstream-dir",
+                str(self.upstream),
+                "--whitelist",
+                str(wl),
+            )
+            self.assertEqual(proc.returncode, 2, bad_entry)
+
+        # Multiple unrelated literals must NOT combine to wipe out a copied formula line.
+        formula = "x = Strength + Agility + Vitality + Energy;"
+        _write_text(self.upstream / "src" / "Stats.cs", formula + "\n")
+        _write_text(self.core / "Stats.cs", formula + "\n")
+        wl_multi = self.root / "multi-lit.txt"
+        _write_text(
+            wl_multi,
+            "literal: Strength\nliteral: Agility\nliteral: Vitality\nliteral: Energy\n",
+        )
+        proc_multi = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl_multi),
+        )
+        self.assertEqual(proc_multi.returncode, 1, proc_multi.stderr + proc_multi.stdout)
+
+        # Identifier boundary check: AccountCharacters must NOT match AccountCharactersCount.
+        boundary_line = "AccountCharactersCount;"
+        _write_text(self.upstream / "src" / "Boundary.cs", boundary_line + "\n")
+        _write_text(self.core / "Boundary.cs", boundary_line + "\n")
+        wl_bound = self.root / "bound-lit.txt"
+        _write_text(wl_bound, "literal: AccountCharacters\n")
+        proc_bound = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl_bound),
+        )
+        self.assertEqual(proc_bound.returncode, 1, proc_bound.stderr + proc_bound.stdout)
+
+    def test_case_insensitive_guid_contract_lines(self) -> None:
+        guid_upper = "AABBCCDD-1122-3344-5566-77889900AABB"
+        guid_lower = guid_upper.lower()
+        contract_lines = [
+            f'[Guid("{guid_upper}")]',
+            f'[GuidAttribute("{guid_upper}")]',
+            f'public static readonly Guid PacketId = new Guid("{guid_upper}");',
+            f'new Guid("{guid_upper}");',
+        ]
+        _write_text(self.upstream / "src" / "Guids.cs", "\n".join(contract_lines) + "\n")
+        _write_text(self.core / "Guids.cs", "\n".join(contract_lines) + "\n")
+        wl = self.root / "guid-wl.txt"
+        _write_text(wl, guid_lower + "\n")
+
+        proc_pass = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl),
+        )
+        self.assertEqual(proc_pass.returncode, 0, proc_pass.stderr + proc_pass.stdout)
+
+        # A copied logic line that merely mentions the GUID must still FAIL.
+        logic_line = f'if (id == new Guid("{guid_upper}")) {{ ExecuteCopiedWork(); }}'
+        _write_text(self.upstream / "src" / "GuidLogic.cs", logic_line + "\n")
+        _write_text(self.core / "GuidLogic.cs", logic_line + "\n")
+        proc_fail = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl),
+        )
+        self.assertEqual(proc_fail.returncode, 1, proc_fail.stderr + proc_fail.stdout)
+
+    def test_git_diff_head_blob_plus_plus_line_and_noprefix(self) -> None:
+        _git(self.repo, "init")
+        _git(self.repo, "config", "user.email", "test@example.invalid")
+        _git(self.repo, "config", "user.name", "Test Runner")
+        _git(self.repo, "config", "diff.noprefix", "true")
+        _git(self.repo, "config", "diff.mnemonicPrefix", "true")
+
+        target_file = self.core / "Tricky.cs"
+        base_lines = _make_clean_lines("base", 20)
+        _write_text(target_file, "\n".join(base_lines) + "\n")
+        _git(self.repo, "add", ".")
+        _git(self.repo, "commit", "-m", "base")
+
+        # Add a line starting with `++ ` (rendered as `+++ ...` in diff) directly
+        # before a copied upstream line so naive header parsing would drop the copy.
+        head_lines = [
+            *base_lines,
+            "++ counterValueForDelta;",
+            _make_upstream_lines("up", 1)[0],
+        ]
+        _write_text(target_file, "\n".join(head_lines) + "\n")
+        _git(self.repo, "add", ".")
+        _git(self.repo, "commit", "-m", "head")
+
+        # Dirty working tree by prepending 10 blank lines; git_diff MUST still read
+        # from git show <head>:<path> so line numbers stay exact (L22, not L32).
+        _write_text(target_file, ("\n" * 10) + "\n".join(head_lines) + "\n")
+
+        json_out = self.root / "tricky_diff.json"
+        proc = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--git-base",
+            "HEAD~1",
+            "--git-head",
+            "HEAD",
+            "--json-out",
+            str(json_out),
+            cwd=self.repo,
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["summary"]["pr_matched_lines"], 1)
+        self.assertEqual(report["summary"]["pr_compared_lines"], 2)
+        self.assertEqual(report["files"][0]["sample_matches"][0]["line"], 22)
+
+    def test_git_diff_handles_pure_rename_and_pure_copy(self) -> None:
+        _git(self.repo, "init")
+        _git(self.repo, "config", "user.email", "test@example.invalid")
+        _git(self.repo, "config", "user.name", "Test Runner")
+
+        copied_body = "\n".join([*_make_upstream_lines("up", 5), *_make_clean_lines("ok", 5)]) + "\n"
+        original_path = self.core / "Original.cs"
+        _write_text(original_path, copied_body)
+        _git(self.repo, "add", ".")
+        _git(self.repo, "commit", "-m", "base")
+
+        # Pure 100%-similarity rename inside Core.
+        _git(self.repo, "mv", "server/src/Core/Original.cs", "server/src/Core/Renamed.cs")
+        _git(self.repo, "commit", "-m", "pure-rename")
+
+        json_rename = self.root / "rename.json"
+        proc_rename = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--git-base",
+            "HEAD~1",
+            "--git-head",
+            "HEAD",
+            "--json-out",
+            str(json_rename),
+            cwd=self.repo,
+        )
+        self.assertEqual(proc_rename.returncode, 1, proc_rename.stderr + proc_rename.stdout)
+        report_rename = json.loads(json_rename.read_text(encoding="utf-8"))
+        self.assertEqual(report_rename["summary"]["failing_files"], 1)
+        self.assertEqual(report_rename["summary"]["pr_compared_lines"], 0)
+        self.assertEqual(report_rename["files"][0]["path"], "server/src/Core/Renamed.cs")
+
+        # Pure 100%-similarity copy inside Core.
+        _write_text(self.core / "Duplicated.cs", copied_body)
+        _git(self.repo, "add", ".")
+        _git(self.repo, "commit", "-m", "pure-copy")
+
+        json_copy = self.root / "copy.json"
+        proc_copy = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--git-base",
+            "HEAD~1",
+            "--git-head",
+            "HEAD",
+            "--json-out",
+            str(json_copy),
+            cwd=self.repo,
+        )
+        self.assertEqual(proc_copy.returncode, 1, proc_copy.stderr + proc_copy.stdout)
+        report_copy = json.loads(json_copy.read_text(encoding="utf-8"))
+        self.assertEqual(report_copy["summary"]["failing_files"], 1)
+        self.assertEqual(report_copy["summary"]["pr_matched_lines"], 5)
+        self.assertEqual(report_copy["summary"]["pr_compared_lines"], 10)
+        self.assertEqual(report_copy["files"][0]["path"], "server/src/Core/Duplicated.cs")
+
+    def test_unquote_git_path(self) -> None:
+        self.assertEqual(
+            check_similarity._unquote_git_path(r'"b/dir/a\"b\\c\t\303\251.cs"'),
+            'b/dir/a"b\\c\t\u00e9.cs',
+        )
+        self.assertEqual(
+            check_similarity._strip_dst_prefix(r'"b/dir/a\"b.cs"'),
+            'dir/a"b.cs',
+        )
+
+    def test_cp1252_stdout_does_not_crash_and_json_uses_lf(self) -> None:
+        # Include non-cp1252 Unicode and an invalid UTF-8 byte (producing U+FFFD).
+        raw_line = 'var label = "Ti\u1ebfng Vi\u1ec7t \u4e2d\u6587";\n'.encode("utf-8") + b"var bad = '\xff';\n"
+        self.core.mkdir(parents=True, exist_ok=True)
+        (self.upstream / "src" / "Unicode.cs").write_bytes(raw_line)
+        (self.core / "Unicode.cs").write_bytes(raw_line)
+
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "cp1252"
+        json_out = self.root / "lf.json"
+        proc = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--json-out",
+            str(json_out),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+        self.assertNotIn("UnicodeEncodeError", proc.stderr)
+        self.assertNotIn(b"\r", json_out.read_bytes())
 
 
 if __name__ == "__main__":

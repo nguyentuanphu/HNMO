@@ -49,6 +49,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          # Full history is needed so `git diff <base>...<head>` and
+          # `git show <head>:<path>` match exact PR line numbers without
+          # relying on working-tree files.
           fetch-depth: 0
 
       - name: Set up Python 3.12
@@ -111,6 +114,13 @@ jobs:
 
 - When bumping `<PINNED_UPSTREAM_SHA>`, the cache key updates automatically and
   refreshes the cached snapshot cleanly.
+- In `--git-base` / `--git-head` mode, the gate reads scanned file contents
+  directly from `<git-head>` via `git show` (not the working tree), keeping
+  1-based diff line numbers exact even on merge commits, moved bases, or dirty
+  working trees. Keep `fetch-depth: 0` (or fetch both base and head SHAs).
+- Pure 100%-similarity renames are still checked against `--max-file-ratio`,
+  and pure copies are checked against both `--max-file-ratio` and
+  `--max-pr-verbatim-ratio`.
 - The bash guard passes `--whitelist server/src/Core` only when
   `server/src/Core` exists, so Wave 0 runs return exit `0` (`skipped_empty`)
   while explicit missing `--whitelist` paths still fail fast with exit `2`.

@@ -76,9 +76,28 @@ python server/tools/core-similarity-gate/check_similarity.py \
   SDK boilerplate.
 - **Ignored directories**: `.git`, `bin`, `obj`, `node_modules`, `__pycache__`,
   `.vs`, `.idea`.
-- **Comment stripping**: Strips single-line comments (`//`, `///` in C-style
-  files; `--` in `.sql`) and `/* ... */` block comments while preserving string
-  literals (including C# verbatim `@"..."` strings and escaped quotes).
+- **Comment & string handling**: Maintains lexer state across lines so `/*`
+  inside multiline strings cannot hide subsequent code.
+  - `.cs` / `.csx`: strips `//`, `///`, and `/* ... */` while preserving
+    `"..."`, `@"..."`, `@$"..."`, `$@"..."`, and C# 11 raw strings (`"""..."""`).
+  - `.proto`: strips `//` and `/* ... */` while preserving `\`-escaped strings.
+  - `.sql`: strips `--` and `/* ... */` while preserving multiline `'...'`
+    (`''` escaping) and multiline `"..."` (`""` escaping).
+  - `.fs`: strips `//` and nested `(* ... *)` while preserving triple-quoted
+    `"""..."""` and `\`-escaped strings (type variables like `'a` are not
+    treated as char literals).
+  - `.vb`: strips `'` line comments while preserving `"..."` (`""` escaping).
+  - Closing a block comment emits a single space so adjacent tokens
+    (`var/**/x`) normalize to `var x` rather than `varx`.
+- **Line splitting**: Splits source files, whitelists, and `git diff` output
+  strictly on CRLF (`\r\n`) or LF (`\n`) so embedded Unicode/control separators
+  cannot shift line numbers.
+- **Git diff scoping**: Reads scanned file contents from `<git-head>:<path>` via
+  `git show` (preventing line-number drift from dirty working trees or moved
+  bases), forces standard `a/` and `b/` prefixes, decodes C-quoted paths, tracks
+  hunk line counts so added `++ ` lines (`+++ ...`) cannot prematurely close a
+  file, checks pure 100%-similarity renames against `--max-file-ratio`, and
+  checks pure copies against both thresholds.
 - **Whitespace**: Strips outer whitespace and collapses internal whitespace runs
   to a single space. Matching is case-sensitive.
 - **Skipped boilerplate**:
@@ -101,23 +120,29 @@ discovered recursively from a directory). Whitelisted lines are excluded from bo
 numerator and denominator so contract declarations cannot hide copied logic.
 
 - Blank lines and `#` comment lines are ignored.
-- Control characters (other than tab) and invalid UTF-8 fail with exit code `2`.
+- Control characters (C0 except tab, C1 `U+007F..U+009F`, and Unicode line
+  separators `U+2028`/`U+2029`) and invalid UTF-8 fail with exit code `2`.
 - Plain lines match exact normalized source lines (for example packet field
   declarations or `[Table(...)]` attributes).
 - `exact: <line>` explicitly registers an exact normalized line entry.
-- `literal: <text>` registers a contract literal token (such as a table name,
-  column name, or enum identifier). A literal only exempts a line when stripping
-  the whitelisted literal(s) reduces the remaining content below `--min-line-len`,
-  preventing a single identifier from whitewashing a long copied algorithm line.
-- Standalone RFC GUIDs (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`) are registered
-  as both exact and literal entries so attribute lines like `[Guid("...")]` are
-  exempted cleanly.
+- `literal: <text>` registers a contract literal token (minimum 4 characters,
+  at least 3 alphanumeric characters) matched on token/identifier boundaries.
+  Each literal is evaluated **independently** — a line is exempted only when
+  stripping a single whitelisted literal reduces the remaining content below
+  `--min-line-len`. Multiple unrelated identifier literals cannot combine to
+  mask a copied formula or multi-token logic line.
+- Standalone RFC GUIDs (`xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`) are matched
+  case-insensitively inside `[Guid("...")]`, `[GuidAttribute("...")]`, and
+  standalone `new Guid("...")` / GUID field-declaration lines, as well as when
+  stripping the GUID leaves fewer than `--min-line-len` characters.
 - `regex:` entries are intentionally rejected (exit code `2`).
 
 ## Privacy / path handling
 
 By default, JSON output emits repo-relative POSIX paths (and upstream-relative
-paths for sample matches), never absolute host paths. Pass `--include-abs-paths`
+paths for sample matches), never absolute host paths, and writes LF line
+endings. Stdout/stderr reconfigure error handling to `replace` so non-cp1252
+characters never crash output on Windows consoles. Pass `--include-abs-paths`
 only when local absolute paths are explicitly desired.
 
 ## Tests

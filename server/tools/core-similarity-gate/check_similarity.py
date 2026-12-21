@@ -36,24 +36,45 @@ SCHEMA_VERSION = 1
 SOURCE_EXTENSIONS = frozenset({".cs", ".csx", ".fs", ".vb", ".sql", ".proto"})
 C_STYLE_COMMENT_EXTENSIONS = frozenset({".cs", ".csx", ".proto"})
 SQL_COMMENT_EXTENSIONS = frozenset({".sql"})
+FS_COMMENT_EXTENSIONS = frozenset({".fs"})
+VB_COMMENT_EXTENSIONS = frozenset({".vb"})
 CS_DIRECTIVE_EXTENSIONS = frozenset({".cs", ".csx"})
+RAW_STRING_EXTENSIONS = frozenset({".cs", ".csx", ".fs"})
 
 IGNORED_DIRS = frozenset(
     {".git", "bin", "obj", "node_modules", "__pycache__", ".vs", ".idea"}
 )
 WHITELIST_FILENAME = "contract-whitelist.txt"
 
+MIN_LITERAL_LEN = 4
+MIN_LITERAL_ALNUM = 3
+
 WHITESPACE_RE = re.compile(r"\s+")
+STRICT_LINE_SPLIT_RE = re.compile(r"\r\n|\n")
 PUNCTUATION_ONLY_RE = re.compile(r"^[\s{}()\[\];,.:]+$")
 USING_DIRECTIVE_RE = re.compile(
     r"^(?:global\s+)?using\s+(?:static\s+)?"
     r"[A-Za-z_][A-Za-z0-9_.]*(?:\s*=\s*[A-Za-z_][A-Za-z0-9_.]*)?\s*;$"
 )
-GUID_RE = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
-    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+GUID_PATTERN = (
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
 )
-DIFF_HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+GUID_RE = re.compile(rf"^{GUID_PATTERN}$")
+STANDALONE_GUID_CONTRACT_RE = re.compile(
+    rf"^(?:"
+    rf"\[(?:assembly:\s*)?(?:System\.Runtime\.InteropServices\.)?"
+    rf"Guid(?:Attribute)?\(\s*\"(?P<attr>{GUID_PATTERN})\"\s*\)\]"
+    rf"|(?:(?:public|private|protected|internal)\s+)?(?:static\s+)?"
+    rf"(?:readonly\s+)?(?:const\s+)?(?:Guid|string|var)\s+"
+    rf"[A-Za-z_][A-Za-z0-9_]*\s*=\s*"
+    rf"(?:new(?:\s+Guid)?\s*\(\s*\"(?P<decl>{GUID_PATTERN})\"\s*\)"
+    rf"|Guid\.Parse\(\s*\"(?P<parse>{GUID_PATTERN})\"\s*\)"
+    rf"|\"(?P<str>{GUID_PATTERN})\")\s*;"
+    rf"|new(?:\s+Guid)?\s*\(\s*\"(?P<expr>{GUID_PATTERN})\"\s*\)\s*[,;]?"
+    rf")$"
+)
+DIFF_HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 # Exact normalized lines treated as trivial language boilerplate.
 TRIVIAL_BOILERPLATE_LINES = frozenset(
@@ -96,6 +117,19 @@ CS_TRIVIAL_DIRECTIVE_PREFIXES = (
 )
 
 MAX_SAMPLE_MATCHES_PER_FILE = 10
+UNICODE_LINE_SEPARATORS = frozenset({0x85, 0x2028, 0x2029})
+
+_GIT_UNQUOTE_SIMPLE = {
+    "a": 0x07,
+    "b": 0x08,
+    "f": 0x0C,
+    "n": 0x0A,
+    "r": 0x0D,
+    "t": 0x09,
+    "v": 0x0B,
+    "\\": ord("\\"),
+    '"': ord('"'),
+}
 
 
 class GateUsageError(Exception):
@@ -103,12 +137,32 @@ class GateUsageError(Exception):
 
 
 @dataclass(frozen=True)
+class LiteralRule:
+    """Compiled boundary-aware matcher for a single ``literal:`` whitelist entry."""
+
+    text: str
+    pattern: re.Pattern[str]
+
+
+@dataclass(frozen=True)
 class Whitelist:
     """Loaded contract whitelist entries."""
 
     exact: frozenset[str] = field(default_factory=frozenset)
-    literals: tuple[str, ...] = ()
+    literals: tuple[LiteralRule, ...] = ()
+    guids: frozenset[str] = field(default_factory=frozenset)
     source_count: int = 0
+
+
+@dataclass
+class LexerState:
+    """Cross-line comment and multiline-string lexer state."""
+
+    block_comment_depth: int = 0
+    in_verbatim_string: bool = False
+    raw_string_quotes: int = 0
+    in_sql_single_string: bool = False
+    in_sql_double_string: bool = False
 
 
 @dataclass(frozen=True)
@@ -144,60 +198,173 @@ class FileReport:
     sample_matches: list[SampleMatch] = field(default_factory=list)
 
 
+@dataclass
+class GitDiffScope:
+    """Tracked diff scope for a single repo-relative file path."""
+
+    repo_rel_path: str
+    added_lines: set[int] = field(default_factory=set)
+    is_full_copy: bool = False
+
+
+def _configure_stdio() -> None:
+    """Ensure stdout/stderr never crash on unencodable chars (e.g., Windows cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except (AttributeError, OSError, ValueError):
+                pass
+
+
+def _split_strict_lines(text: str) -> list[str]:
+    """Split text strictly on CRLF or LF, ignoring other Unicode separators."""
+    if not text:
+        return []
+    lines = STRICT_LINE_SPLIT_RE.split(text)
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
 def normalize_line_text(text: str) -> str:
     """Strip outer whitespace and collapse internal whitespace runs."""
     return WHITESPACE_RE.sub(" ", text).strip()
 
 
+def _count_consecutive(line: str, start: int, target: str) -> int:
+    end = start
+    n = len(line)
+    while end < n and line[end] == target:
+        end += 1
+    return end - start
+
+
 def _strip_comments_from_line(
     line: str,
     ext: str,
-    in_block_comment: bool,
-) -> tuple[str, bool]:
-    """Strip single-line and block comments while respecting string literals.
+    state: LexerState,
+) -> tuple[str, LexerState]:
+    """Strip comments while persisting multiline comment and string state.
 
     Handles:
-    - C-style ``//`` and ``/* ... */`` for ``.cs``, ``.csx``, and ``.proto``
-      (including C# verbatim ``@"..."`` strings and ``\\`` escapes).
-    - SQL ``--`` and ``/* ... */`` for ``.sql`` (including ``'...'`` strings).
+    - ``.cs`` / ``.csx``: ``//``, ``/* ... */``, ``@"..."``, ``@$"..."``,
+      ``$@"..."``, C# 11 raw strings (``\"\"\"...\"\"\"``), and ``\\`` escapes.
+    - ``.proto``: ``//``, ``/* ... */``, and ``\\``-escaped strings.
+    - ``.sql``: ``--``, ``/* ... */``, multiline ``'...'`` with ``''`` escapes,
+      and multiline ``"..."`` with ``""`` escapes.
+    - ``.fs``: ``//``, nested ``(* ... *)``, triple-quoted ``\"\"\"...\"\"\"``,
+      and ``\\``-escaped strings (without treating type variables like ``'a`` as
+      character literals).
+    - ``.vb``: ``'`` single-line comments and ``"..."`` with ``""`` escapes.
+
+    Closing a block comment emits a single space so adjacent tokens
+    (``var/**/x``) do not merge into ``varx``.
     """
     use_c_comments = ext in C_STYLE_COMMENT_EXTENSIONS
     use_sql_comments = ext in SQL_COMMENT_EXTENSIONS
-    if not (use_c_comments or use_sql_comments):
-        return line, False
+    use_fs_comments = ext in FS_COMMENT_EXTENSIONS
+    use_vb_comments = ext in VB_COMMENT_EXTENSIONS
+    use_cs_strings = ext in CS_DIRECTIVE_EXTENSIONS
+    use_raw_strings = ext in RAW_STRING_EXTENSIONS
+
+    if not (
+        use_c_comments
+        or use_sql_comments
+        or use_fs_comments
+        or use_vb_comments
+    ):
+        return line, state
 
     out: list[str] = []
     i = 0
     n = len(line)
     in_double_string = False
-    in_verbatim_string = False
     in_single_string = False
 
     while i < n:
         ch = line[i]
         nxt = line[i + 1] if i + 1 < n else ""
+        nxt2 = line[i + 2] if i + 2 < n else ""
 
-        if in_block_comment:
-            if ch == "*" and nxt == "/":
-                in_block_comment = False
-                i += 2
+        if state.block_comment_depth > 0:
+            if use_fs_comments:
+                if ch == "(" and nxt == "*":
+                    state.block_comment_depth += 1
+                    i += 2
+                    continue
+                if ch == "*" and nxt == ")":
+                    state.block_comment_depth -= 1
+                    if state.block_comment_depth == 0:
+                        out.append(" ")
+                    i += 2
+                    continue
             else:
-                i += 1
+                if ch == "*" and nxt == "/":
+                    state.block_comment_depth = 0
+                    out.append(" ")
+                    i += 2
+                    continue
+            i += 1
             continue
 
-        if in_verbatim_string:
+        if state.raw_string_quotes > 0:
+            if ch == '"':
+                run_len = _count_consecutive(line, i, '"')
+                out.append(line[i : i + run_len])
+                i += run_len
+                if run_len >= state.raw_string_quotes:
+                    state.raw_string_quotes = 0
+                continue
+            out.append(ch)
+            i += 1
+            continue
+
+        if state.in_verbatim_string:
             out.append(ch)
             if ch == '"':
                 if nxt == '"':
                     out.append(nxt)
                     i += 2
                     continue
-                in_verbatim_string = False
+                state.in_verbatim_string = False
+            i += 1
+            continue
+
+        if state.in_sql_single_string:
+            out.append(ch)
+            if ch == "'":
+                if nxt == "'":
+                    out.append(nxt)
+                    i += 2
+                    continue
+                state.in_sql_single_string = False
+            i += 1
+            continue
+
+        if state.in_sql_double_string:
+            out.append(ch)
+            if ch == '"':
+                if nxt == '"':
+                    out.append(nxt)
+                    i += 2
+                    continue
+                state.in_sql_double_string = False
             i += 1
             continue
 
         if in_double_string:
             out.append(ch)
+            if use_vb_comments:
+                if ch == '"':
+                    if nxt == '"':
+                        out.append(nxt)
+                        i += 2
+                        continue
+                    in_double_string = False
+                i += 1
+                continue
             if ch == "\\" and i + 1 < n:
                 out.append(nxt)
                 i += 2
@@ -209,11 +376,7 @@ def _strip_comments_from_line(
 
         if in_single_string:
             out.append(ch)
-            if use_sql_comments and ch == "'" and nxt == "'":
-                out.append(nxt)
-                i += 2
-                continue
-            if not use_sql_comments and ch == "\\" and i + 1 < n:
+            if ch == "\\" and i + 1 < n:
                 out.append(nxt)
                 i += 2
                 continue
@@ -222,38 +385,84 @@ def _strip_comments_from_line(
             i += 1
             continue
 
-        # Check comment starts outside strings.
-        if use_c_comments and ch == "/" and nxt == "/":
+        # Comment starts outside strings.
+        if (use_c_comments or use_fs_comments) and ch == "/" and nxt == "/":
             break
         if use_sql_comments and ch == "-" and nxt == "-":
             break
-        if ch == "/" and nxt == "*":
-            in_block_comment = True
+        if use_vb_comments and ch == "'":
+            break
+        if (use_c_comments or use_sql_comments) and ch == "/" and nxt == "*":
+            state.block_comment_depth = 1
+            i += 2
+            continue
+        if use_fs_comments and ch == "(" and nxt == "*":
+            state.block_comment_depth = 1
             i += 2
             continue
 
-        # Check string starts.
-        if use_c_comments and ch == "@" and nxt == '"':
-            in_verbatim_string = True
-            out.append(ch)
-            out.append(nxt)
-            i += 2
-            continue
+        # String starts.
+        if use_cs_strings:
+            if ch == "@" and nxt == '"':
+                state.in_verbatim_string = True
+                out.append('@"')
+                i += 2
+                continue
+            if (
+                (ch == "@" and nxt == "$" and nxt2 == '"')
+                or (ch == "$" and nxt == "@" and nxt2 == '"')
+            ):
+                state.in_verbatim_string = True
+                out.append(line[i : i + 3])
+                i += 3
+                continue
+
+        if use_raw_strings and ch == '"':
+            run_len = _count_consecutive(line, i, '"')
+            if run_len >= 3:
+                state.raw_string_quotes = run_len
+                out.append(line[i : i + run_len])
+                i += run_len
+                continue
+
+        if use_sql_comments:
+            if ch == "'":
+                state.in_sql_single_string = True
+                out.append(ch)
+                i += 1
+                continue
+            if ch == '"':
+                state.in_sql_double_string = True
+                out.append(ch)
+                i += 1
+                continue
+
         if ch == '"':
             in_double_string = True
             out.append(ch)
             i += 1
             continue
-        if ch == "'":
+
+        if ch == "'" and use_c_comments:
             in_single_string = True
             out.append(ch)
             i += 1
             continue
 
+        if ch == "'" and use_fs_comments:
+            # F# char literals look like 'a' or '\n'; skip type variables like 'a.
+            if (nxt == "\\" and i + 3 < n and line[i + 3] == "'") or (
+                i + 2 < n and line[i + 2] == "'"
+            ):
+                in_single_string = True
+                out.append(ch)
+                i += 1
+                continue
+
         out.append(ch)
         i += 1
 
-    return "".join(out), in_block_comment
+    return "".join(out), state
 
 
 def is_trivial_line(normalized: str, ext: str) -> bool:
@@ -282,12 +491,10 @@ def extract_normalized_lines(
 ) -> list[NormalizedLine]:
     """Extract non-trivial normalized lines with 1-based line numbers."""
     results: list[NormalizedLine] = []
-    in_block_comment = False
+    state = LexerState()
 
-    for line_number, raw_line in enumerate(content.splitlines(), start=1):
-        stripped_code, in_block_comment = _strip_comments_from_line(
-            raw_line, ext, in_block_comment
-        )
+    for line_number, raw_line in enumerate(_split_strict_lines(content), start=1):
+        stripped_code, state = _strip_comments_from_line(raw_line, ext, state)
         normalized = normalize_line_text(stripped_code)
         if is_trivial_line(normalized, ext):
             continue
@@ -299,8 +506,9 @@ def extract_normalized_lines(
 
 
 def _read_source_text(path: Path) -> str:
-    """Read source text tolerating stray legacy encodings in upstream trees."""
-    return path.read_text(encoding="utf-8-sig", errors="replace")
+    """Read source text preserving exact line endings and tolerating legacy bytes."""
+    with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as fh:
+        return fh.read()
 
 
 def _discover_source_files(root: Path) -> list[Path]:
@@ -325,19 +533,56 @@ def _discover_source_files(root: Path) -> list[Path]:
     return files
 
 
+def _is_word_char(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def _compile_literal_rule(entry: str) -> LiteralRule:
+    """Compile a boundary-aware regex for a validated literal whitelist entry."""
+    prefix = r"(?<![A-Za-z0-9_])" if _is_word_char(entry[0]) else ""
+    suffix = r"(?![A-Za-z0-9_])" if _is_word_char(entry[-1]) else ""
+    flags = re.IGNORECASE if GUID_RE.match(entry) else 0
+    return LiteralRule(
+        text=entry,
+        pattern=re.compile(f"{prefix}{re.escape(entry)}{suffix}", flags),
+    )
+
+
 def _validate_whitelist_line(raw_line: str, file_label: str, line_no: int) -> None:
-    """Reject control characters or malformed characters in whitelist files."""
+    """Reject control characters and Unicode line separators in whitelist files."""
     for ch in raw_line:
         code = ord(ch)
-        if (code < 32 and ch != "\t") or code == 127:
+        if (
+            (code < 32 and ch != "\t")
+            or (0x7F <= code <= 0x9F)
+            or code in UNICODE_LINE_SEPARATORS
+        ):
             raise GateUsageError(
                 f"Malformed whitelist {file_label}:{line_no}: "
                 f"unexpected control character U+{code:04X}"
             )
 
 
+def _validate_literal_entry(entry: str, file_label: str, line_no: int) -> None:
+    if not entry:
+        raise GateUsageError(
+            f"Malformed whitelist {file_label}:{line_no}: empty 'literal:' entry"
+        )
+    if len(entry) < MIN_LITERAL_LEN:
+        raise GateUsageError(
+            f"Malformed whitelist {file_label}:{line_no}: "
+            f"'literal:' entry must be at least {MIN_LITERAL_LEN} characters"
+        )
+    if sum(ch.isalnum() for ch in entry) < MIN_LITERAL_ALNUM:
+        raise GateUsageError(
+            f"Malformed whitelist {file_label}:{line_no}: "
+            f"'literal:' entry must contain at least {MIN_LITERAL_ALNUM} "
+            "alphanumeric characters"
+        )
+
+
 def load_whitelist(whitelist_path: Path | None) -> Whitelist:
-    """Load exact lines and contract literals from a file or directory.
+    """Load exact lines, contract literals, and GUIDs from a file or directory.
 
     When a directory is provided, all ``contract-whitelist.txt`` files inside
     it are loaded recursively in deterministic order.
@@ -356,20 +601,27 @@ def load_whitelist(whitelist_path: Path | None) -> Whitelist:
                 p
                 for p in whitelist_path.rglob(WHITELIST_FILENAME)
                 if p.is_file()
-                and not any(part in IGNORED_DIRS for part in p.relative_to(whitelist_path).parts[:-1])
+                and not any(
+                    part in IGNORED_DIRS
+                    for part in p.relative_to(whitelist_path).parts[:-1]
+                )
             ),
             key=lambda p: p.relative_to(whitelist_path).as_posix().lower(),
         )
     else:
-        raise GateUsageError(f"Whitelist path is neither file nor directory: {whitelist_path.name}")
+        raise GateUsageError(
+            f"Whitelist path is neither file nor directory: {whitelist_path.name}"
+        )
 
     exact: set[str] = set()
-    literals: set[str] = set()
+    literal_texts: set[str] = set()
+    guids: set[str] = set()
 
     for wf in files:
         file_label = wf.name
         try:
-            content = wf.read_text(encoding="utf-8-sig")
+            with wf.open("r", encoding="utf-8-sig", newline="") as fh:
+                content = fh.read()
         except UnicodeDecodeError as exc:
             raise GateUsageError(
                 f"Malformed whitelist {file_label}: invalid UTF-8 ({exc.reason})"
@@ -377,7 +629,7 @@ def load_whitelist(whitelist_path: Path | None) -> Whitelist:
         except OSError as exc:
             raise GateUsageError(f"Unable to read whitelist {file_label}: {exc}") from exc
 
-        for line_no, raw_line in enumerate(content.splitlines(), start=1):
+        for line_no, raw_line in enumerate(_split_strict_lines(content), start=1):
             _validate_whitelist_line(raw_line, file_label, line_no)
             stripped = raw_line.strip()
             if not stripped or stripped.startswith("#"):
@@ -398,29 +650,52 @@ def load_whitelist(whitelist_path: Path | None) -> Whitelist:
                         "empty 'exact:' entry"
                     )
                 exact.add(entry)
+                if GUID_RE.match(entry):
+                    guids.add(entry.lower())
                 continue
             if lowered.startswith("literal:"):
                 entry = normalize_line_text(stripped[len("literal:") :])
-                if not entry:
-                    raise GateUsageError(
-                        f"Malformed whitelist {file_label}:{line_no}: "
-                        "empty 'literal:' entry"
-                    )
-                literals.add(entry)
+                _validate_literal_entry(entry, file_label, line_no)
+                if GUID_RE.match(entry):
+                    guids.add(entry.lower())
+                    literal_texts.add(entry.lower())
+                else:
+                    literal_texts.add(entry)
                 continue
 
             normalized = normalize_line_text(stripped)
             exact.add(normalized)
             if GUID_RE.match(normalized):
-                literals.add(normalized)
+                guid_lower = normalized.lower()
+                guids.add(guid_lower)
+                literal_texts.add(guid_lower)
 
-    # Sort literals longest-first so overlapping entries mask deterministically.
-    ordered_literals = tuple(sorted(literals, key=lambda s: (-len(s), s)))
+    ordered_literals = tuple(
+        _compile_literal_rule(text)
+        for text in sorted(literal_texts, key=lambda s: (-len(s), s))
+    )
     return Whitelist(
         exact=frozenset(exact),
         literals=ordered_literals,
+        guids=frozenset(guids),
         source_count=len(files),
     )
+
+
+def _matches_standalone_guid_contract(normalized: str, guids: frozenset[str]) -> bool:
+    if not guids:
+        return False
+    match = STANDALONE_GUID_CONTRACT_RE.match(normalized)
+    if not match:
+        return False
+    found = (
+        match.group("attr")
+        or match.group("decl")
+        or match.group("parse")
+        or match.group("str")
+        or match.group("expr")
+    )
+    return found is not None and found.lower() in guids
 
 
 def is_line_whitelisted(
@@ -430,25 +705,24 @@ def is_line_whitelisted(
 ) -> bool:
     """Return True if a normalized source line is exempted by the whitelist.
 
-    Exact entries exempt matching full normalized lines. Literal entries (and
-    standalone GUIDs) only exempt a line when stripping the whitelisted
-    literal(s) reduces the remaining content below ``min_line_len``, preventing
-    a single contract identifier from masking a copied multi-token code line.
+    Exact entries match full normalized lines (standalone GUID entries match
+    case-insensitively inside ``[Guid("...")]``, ``[GuidAttribute("...")]``,
+    and standalone ``new Guid("...")`` / declaration lines). Each ``literal:``
+    entry is evaluated independently on token/identifier boundaries and only
+    exempts a line when stripping that single literal reduces the remaining
+    content below ``min_line_len``, preventing multiple unrelated literals from
+    masking a copied formula or multi-token logic line.
     """
     if normalized in whitelist.exact:
+        return True
+    if _matches_standalone_guid_contract(normalized, whitelist.guids):
         return True
     if not whitelist.literals:
         return False
 
-    residual = normalized
-    matched_any = False
-    for literal in whitelist.literals:
-        if literal in residual:
-            residual = residual.replace(literal, "")
-            matched_any = True
-    if matched_any:
-        residual = normalize_line_text(residual)
-        if len(residual) < min_line_len:
+    for rule in whitelist.literals:
+        residual, count = rule.pattern.subn("", normalized)
+        if count > 0 and len(normalize_line_text(residual)) < min_line_len:
             return True
     return False
 
@@ -485,16 +759,13 @@ def _detect_repo_root(start_dir: Path) -> Path | None:
         proc = subprocess.run(
             ["git", "-C", str(probe), "rev-parse", "--show-toplevel"],
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             check=False,
         )
     except OSError:
         return None
     if proc.returncode != 0:
         return None
-    out = proc.stdout.strip()
+    out = proc.stdout.decode("utf-8", errors="replace").strip()
     return Path(out).resolve() if out else None
 
 
@@ -531,13 +802,119 @@ def _is_within(child: Path, parent: Path) -> bool:
         return False
 
 
-def _collect_git_diff_lines(
+def _unquote_git_path(token: str) -> str:
+    """Decode git C-quoted path tokens (handling ``\"``, ``\\``, ``\\t``, octal)."""
+    if len(token) < 2 or token[0] != '"' or token[-1] != '"':
+        return token
+
+    raw = bytearray()
+    inner = token[1:-1]
+    i = 0
+    n = len(inner)
+    while i < n:
+        ch = inner[i]
+        if ch != "\\" or i + 1 >= n:
+            raw.extend(ch.encode("utf-8"))
+            i += 1
+            continue
+        nxt = inner[i + 1]
+        if nxt in _GIT_UNQUOTE_SIMPLE:
+            raw.append(_GIT_UNQUOTE_SIMPLE[nxt])
+            i += 2
+            continue
+        if (
+            i + 3 < n
+            and "0" <= inner[i + 1] <= "7"
+            and "0" <= inner[i + 2] <= "7"
+            and "0" <= inner[i + 3] <= "7"
+        ):
+            raw.append(int(inner[i + 1 : i + 4], 8))
+            i += 4
+            continue
+        raw.extend(nxt.encode("utf-8"))
+        i += 2
+    return raw.decode("utf-8", errors="replace")
+
+
+def _normalize_target_repo_rel(repo_rel: str, target_rel: str) -> str | None:
+    """Validate and normalize a git repo-relative path inside ``target_rel``."""
+    norm = repo_rel.replace("\\", "/")
+    if norm.startswith("./"):
+        norm = norm[2:]
+    if norm.startswith("/"):
+        return None
+    parts = norm.split("/")
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return None
+
+    clean_target = target_rel.strip("/")
+    if clean_target in ("", "."):
+        sub_parts = parts
+    else:
+        target_parts = clean_target.split("/")
+        if len(parts) <= len(target_parts):
+            return None
+        prefix = parts[: len(target_parts)]
+        if sys.platform == "win32":
+            if [p.lower() for p in prefix] != [t.lower() for t in target_parts]:
+                return None
+        elif prefix != target_parts:
+            return None
+        sub_parts = parts[len(target_parts) :]
+
+    if any(part in IGNORED_DIRS for part in sub_parts[:-1]):
+        return None
+    filename = sub_parts[-1]
+    if filename.lower() == WHITELIST_FILENAME:
+        return None
+    ext_idx = filename.rfind(".")
+    if ext_idx < 0 or filename[ext_idx:].lower() not in SOURCE_EXTENSIONS:
+        return None
+    return "/".join(parts)
+
+
+def _strip_dst_prefix(token: str) -> str:
+    unquoted = _unquote_git_path(token)
+    if unquoted == "/dev/null":
+        return "/dev/null"
+    if unquoted.startswith("b/"):
+        return unquoted[2:]
+    return unquoted
+
+
+def _read_git_blob(repo_root: Path, git_ref: str, repo_rel_path: str) -> str:
+    """Read file content at ``<git_ref>:<repo_rel_path>`` from git object storage."""
+    cmd = ["git", "-C", str(repo_root), "show", f"{git_ref}:{repo_rel_path}"]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, check=False)
+    except OSError as exc:
+        raise GateUsageError(f"Failed to invoke git show: {exc}") from exc
+    if proc.returncode != 0:
+        err = (
+            proc.stderr.decode("utf-8", errors="replace").strip()
+            or f"git show exited with code {proc.returncode}"
+        )
+        raise GateUsageError(f"git show failed for {repo_rel_path}: {err}")
+    return proc.stdout.decode("utf-8-sig", errors="replace")
+
+
+def _collect_git_diff_scopes(
     repo_root: Path,
     target_dir: Path,
     git_base: str,
     git_head: str,
-) -> tuple[list[Path], dict[Path, set[int]]]:
-    """Return touched files and added 1-based line numbers under ``target_dir``."""
+) -> list[GitDiffScope]:
+    """Parse ``git diff`` safely and return scoped repo-relative paths and hunks.
+
+    - Forces ``diff.noprefix=false``, ``diff.mnemonicPrefix=false``, and explicit
+      ``a/`` / ``b/`` prefixes.
+    - Tracks remaining hunk line counts so added lines starting with ``++ ``
+      (rendered as ``+++ ...``) are never misread as diff headers.
+    - Decodes raw bytes strictly on CRLF/LF so embedded Unicode separators never
+      shift line numbers.
+    - Includes pure 100%-similarity renames (checked against ``max_file_ratio``)
+      and copies (``is_full_copy=True``, checked against both thresholds).
+    """
     if not _is_within(target_dir, repo_root):
         raise GateUsageError(
             "Target directory must lie inside the git repository when using --git-base"
@@ -547,80 +924,122 @@ def _collect_git_diff_lines(
         "git",
         "-c",
         "core.quotepath=false",
+        "-c",
+        "diff.noprefix=false",
+        "-c",
+        "diff.mnemonicPrefix=false",
         "-C",
         str(repo_root),
         "diff",
         "--unified=0",
         "--no-color",
         "--no-ext-diff",
+        "--find-renames",
+        "--find-copies",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
         "--diff-filter=ACMR",
         f"{git_base}...{git_head}",
         "--",
         target_rel,
     ]
     try:
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            check=False,
-        )
+        proc = subprocess.run(cmd, capture_output=True, check=False)
     except OSError as exc:
         raise GateUsageError(f"Failed to invoke git: {exc}") from exc
 
     if proc.returncode != 0:
-        err = proc.stderr.strip() or f"git diff exited with code {proc.returncode}"
+        err = (
+            proc.stderr.decode("utf-8", errors="replace").strip()
+            or f"git diff exited with code {proc.returncode}"
+        )
         raise GateUsageError(f"git diff failed: {err}")
 
-    added_lines: dict[Path, set[int]] = {}
-    current_path: Path | None = None
+    scopes: dict[str, GitDiffScope] = {}
+    current_rel: str | None = None
+    in_hunk = False
+    old_remaining = 0
+    new_remaining = 0
     next_new_line = 0
 
-    for line in proc.stdout.splitlines():
-        if line.startswith("+++ "):
-            target_token = line[4:].strip()
-            if target_token == "/dev/null":
-                current_path = None
-                continue
-            if target_token.startswith("b/"):
-                target_token = target_token[2:]
-            candidate = (repo_root / target_token).resolve()
-            if (
-                candidate.is_file()
-                and _is_within(candidate, target_dir)
-                and candidate.suffix.lower() in SOURCE_EXTENSIONS
-                and candidate.name.lower() != WHITELIST_FILENAME
-                and not any(
-                    part in IGNORED_DIRS
-                    for part in candidate.relative_to(target_dir.resolve()).parts[:-1]
-                )
-            ):
-                current_path = candidate
-                added_lines.setdefault(candidate, set())
+    stdout_text = proc.stdout.decode("utf-8", errors="replace")
+    for line in _split_strict_lines(stdout_text):
+        if in_hunk:
+            if line.startswith("+"):
+                if current_rel is not None:
+                    scopes[current_rel].added_lines.add(next_new_line)
+                next_new_line += 1
+                new_remaining -= 1
+            elif line.startswith("-"):
+                old_remaining -= 1
+            elif line.startswith(" "):
+                next_new_line += 1
+                old_remaining -= 1
+                new_remaining -= 1
+            elif line.startswith("\\"):
+                pass
+            if old_remaining <= 0 and new_remaining <= 0:
+                in_hunk = False
+            continue
+
+        if line.startswith("diff --git "):
+            current_rel = None
+            in_hunk = False
+            old_remaining = 0
+            new_remaining = 0
+            continue
+
+        if line.startswith("rename to "):
+            candidate = _normalize_target_repo_rel(
+                _unquote_git_path(line[len("rename to ") :]),
+                target_rel,
+            )
+            if candidate is not None:
+                scopes.setdefault(candidate, GitDiffScope(repo_rel_path=candidate))
+                current_rel = candidate
             else:
-                current_path = None
+                current_rel = None
+            continue
+
+        if line.startswith("copy to "):
+            candidate = _normalize_target_repo_rel(
+                _unquote_git_path(line[len("copy to ") :]),
+                target_rel,
+            )
+            if candidate is not None:
+                scope = scopes.setdefault(
+                    candidate,
+                    GitDiffScope(repo_rel_path=candidate, is_full_copy=True),
+                )
+                scope.is_full_copy = True
+                current_rel = candidate
+            else:
+                current_rel = None
+            continue
+
+        if line.startswith("+++ "):
+            dst_token = _strip_dst_prefix(line[4:])
+            if dst_token == "/dev/null":
+                current_rel = None
+                continue
+            candidate = _normalize_target_repo_rel(dst_token, target_rel)
+            if candidate is not None:
+                scopes.setdefault(candidate, GitDiffScope(repo_rel_path=candidate))
+                current_rel = candidate
+            else:
+                current_rel = None
             continue
 
         if line.startswith("@@ "):
             match = DIFF_HUNK_RE.match(line)
             if match:
-                next_new_line = int(match.group(1))
+                old_remaining = int(match.group(2)) if match.group(2) is not None else 1
+                next_new_line = int(match.group(3))
+                new_remaining = int(match.group(4)) if match.group(4) is not None else 1
+                in_hunk = old_remaining > 0 or new_remaining > 0
             continue
 
-        if current_path is None:
-            continue
-
-        if line.startswith("+") and not line.startswith("+++"):
-            added_lines[current_path].add(next_new_line)
-            next_new_line += 1
-
-    touched_files = sorted(
-        added_lines.keys(),
-        key=lambda p: p.relative_to(target_dir.resolve()).as_posix().lower(),
-    )
-    return touched_files, added_lines
+    return sorted(scopes.values(), key=lambda s: s.repo_rel_path.lower())
 
 
 def _resolve_changed_files(
@@ -670,6 +1089,12 @@ def _validate_ratio(value: float, flag_name: str) -> float:
         raise GateUsageError(
             f"Invalid {flag_name}={value!r}: must be a finite float in [0.0, 1.0]"
         )
+    return value
+
+
+def _validate_git_ref(value: str, flag_name: str) -> str:
+    if not value or value.startswith("-"):
+        raise GateUsageError(f"Invalid {flag_name} git reference: {value!r}")
     return value
 
 
@@ -760,10 +1185,8 @@ def _build_parser() -> argparse.ArgumentParser:
 def _write_json_report(json_out: Path, report: dict[str, object]) -> None:
     try:
         json_out.parent.mkdir(parents=True, exist_ok=True)
-        json_out.write_text(
-            json.dumps(report, indent=2, sort_keys=False) + "\n",
-            encoding="utf-8",
-        )
+        with json_out.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(json.dumps(report, indent=2, sort_keys=False) + "\n")
     except OSError as exc:
         raise GateUsageError(f"Failed to write JSON report {json_out.name}: {exc}") from exc
 
@@ -802,7 +1225,9 @@ def _render_human_summary(report: dict[str, object]) -> str:
     if isinstance(files, list):
         failing_entries = [f for f in files if f.get("exceeds_file_threshold")]
         matching_entries = [
-            f for f in files if not f.get("exceeds_file_threshold") and f.get("matched_lines", 0) > 0
+            f
+            for f in files
+            if not f.get("exceeds_file_threshold") and f.get("matched_lines", 0) > 0
         ]
         for entry in failing_entries + matching_entries:
             marker = "FAIL" if entry.get("exceeds_file_threshold") else "INFO"
@@ -837,6 +1262,10 @@ def _evaluate(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
         )
     if args.git_head is not None and args.git_base is None:
         raise GateUsageError("Option --git-head requires --git-base")
+    if args.git_base is not None:
+        _validate_git_ref(args.git_base, "--git-base")
+    if args.git_head is not None:
+        _validate_git_ref(args.git_head, "--git-head")
 
     upstream_dir = Path(args.upstream_dir)
     if not upstream_dir.exists() or not upstream_dir.is_dir():
@@ -950,39 +1379,68 @@ def _evaluate(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
             "message": message,
         }
 
-    # Resolve target files early, while still having validated upstream & whitelist.
-    added_lines_by_file: dict[Path, set[int]] | None = None
-    if not target_dir.exists():
-        message = (
-            f"No target source directory found at {target_display}; "
-            "skipping similarity gate."
-        )
-        return 0, build_base_report("skipped_empty", 0, message)
-
+    scan_items: list[tuple[str, str, str, set[int] | None]] = []
     if mode == "git_diff":
         git_head = args.git_head or "HEAD"
-        git_root = _detect_repo_root(target_dir)
+        git_root = (
+            repo_root
+            if args.repo_root is not None
+            else _detect_repo_root(target_dir)
+        )
         if git_root is None:
             raise GateUsageError(
                 "Target directory is not inside a git repository for --git-base"
             )
-        target_files, added_lines_by_file = _collect_git_diff_lines(
+        scopes = _collect_git_diff_scopes(
             git_root, target_dir, args.git_base, git_head
         )
-    elif mode == "changed_files":
-        target_files = _resolve_changed_files(
-            args.changed_files or [], target_dir, repo_root
-        )
+        if not scopes:
+            exts = ", ".join(sorted(SOURCE_EXTENSIONS))
+            message = (
+                f"No eligible source files to scan under {target_display} "
+                f"(extensions: {exts}); skipping similarity gate."
+            )
+            return 0, build_base_report("skipped_empty", 0, message)
+        for scope in scopes:
+            content = _read_git_blob(git_root, git_head, scope.repo_rel_path)
+            display_path = (
+                str((git_root / scope.repo_rel_path).resolve())
+                if args.include_abs_paths
+                else scope.repo_rel_path
+            )
+            ext = Path(scope.repo_rel_path).suffix.lower()
+            scoped_lines = None if scope.is_full_copy else scope.added_lines
+            scan_items.append((display_path, ext, content, scoped_lines))
     else:
-        target_files = _discover_source_files(target_dir)
+        if not target_dir.exists():
+            message = (
+                f"No target source directory found at {target_display}; "
+                "skipping similarity gate."
+            )
+            return 0, build_base_report("skipped_empty", 0, message)
 
-    if not target_files:
-        exts = ", ".join(sorted(SOURCE_EXTENSIONS))
-        message = (
-            f"No eligible source files to scan under {target_display} "
-            f"(extensions: {exts}); skipping similarity gate."
-        )
-        return 0, build_base_report("skipped_empty", 0, message)
+        if mode == "changed_files":
+            target_files = _resolve_changed_files(
+                args.changed_files or [], target_dir, repo_root
+            )
+        else:
+            target_files = _discover_source_files(target_dir)
+
+        if not target_files:
+            exts = ", ".join(sorted(SOURCE_EXTENSIONS))
+            message = (
+                f"No eligible source files to scan under {target_display} "
+                f"(extensions: {exts}); skipping similarity gate."
+            )
+            return 0, build_base_report("skipped_empty", 0, message)
+
+        for file_path in target_files:
+            display_path = _format_display_path(
+                file_path, repo_root, target_dir, args.include_abs_paths
+            )
+            scan_items.append(
+                (display_path, file_path.suffix.lower(), _read_source_text(file_path), None)
+            )
 
     upstream_index, upstream_files_indexed = index_upstream(
         upstream_dir.resolve(), args.min_line_len, args.include_abs_paths
@@ -997,19 +1455,8 @@ def _evaluate(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
     pr_compared = 0
     pr_matched = 0
 
-    for file_path in target_files:
-        display_path = _format_display_path(
-            file_path, repo_root, target_dir, args.include_abs_paths
-        )
-        content = _read_source_text(file_path)
-        extracted = extract_normalized_lines(
-            content, file_path.suffix.lower(), args.min_line_len
-        )
-        scoped_lines = (
-            added_lines_by_file.get(file_path.resolve(), set())
-            if added_lines_by_file is not None
-            else None
-        )
+    for display_path, ext, content, scoped_lines in scan_items:
+        extracted = extract_normalized_lines(content, ext, args.min_line_len)
 
         f_non_trivial = len(extracted)
         f_whitelisted = 0
@@ -1111,6 +1558,7 @@ def _evaluate(args: argparse.Namespace) -> tuple[int, dict[str, object]]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     """CLI entry point returning process exit code (0, 1, or 2)."""
+    _configure_stdio()
     parser = _build_parser()
     try:
         args = parser.parse_args(argv)
