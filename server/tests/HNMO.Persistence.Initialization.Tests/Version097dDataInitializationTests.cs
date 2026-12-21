@@ -51,6 +51,18 @@ internal class Version097dDataInitializationTests
                 Is.True,
                 "Only Blood Castle 1-6 and Devil Square 1-4 may be active in 0.97d.");
 
+            var bc6 = activeMiniGames.Single(m => m.Type == MiniGameType.BloodCastle && m.GameLevel == 6);
+            Assert.That(bc6.MaximumCharacterLevel, Is.EqualTo(350));
+            Assert.That(bc6.MaximumSpecialCharacterLevel, Is.EqualTo(350));
+
+            var ds4 = activeMiniGames.Single(m => m.Type == MiniGameType.DevilSquare && m.GameLevel == 4);
+            Assert.That(ds4.MaximumCharacterLevel, Is.EqualTo(350));
+            Assert.That(ds4.MaximumSpecialCharacterLevel, Is.EqualTo(350));
+
+            var castleSiegePlugIn = config.PlugInConfigurations
+                .Single(p => p.TypeId == typeof(HNMO.GameLogic.CastleSiege.CastleSiegePlugIn).GUID);
+            Assert.That(castleSiegePlugIn.IsActive, Is.False, "CastleSiegePlugIn must be inactive by default in 0.97d.");
+
             var activeMaps = config.Maps.Where(m => m.IsActive).Select(m => m.Number).ToHashSet();
             Assert.That(activeMaps, Does.Contain((short)0), "Lorencia active");
             Assert.That(activeMaps, Does.Contain((short)2), "Devias active");
