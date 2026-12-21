@@ -31,6 +31,7 @@ public partial class DonationStrip : ComponentBase, IDisposable
     private HubCheckout? _checkout;
     private string? _qrSvg;
     private string? _errorMessage;
+    private string? _manualCopyText;
 
     /// <summary>Gets or sets the optional catalogue loader used by tests.</summary>
     [Parameter]
@@ -45,6 +46,17 @@ public partial class DonationStrip : ComponentBase, IDisposable
 
     [Inject]
     private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    private long MinCardVnd => this._donate?.EffectiveMinCardVnd ?? DeveloperHub.DefaultMinimumCardDonateVnd;
+
+    private bool IsStripeBelowMinimum
+    {
+        get
+        {
+            var amount = this.ResolveAmount();
+            return amount is not null && amount.Value < this.MinCardVnd;
+        }
+    }
 
     /// <inheritdoc />
     public void Dispose() => this._closing.Cancel();
@@ -87,6 +99,15 @@ public partial class DonationStrip : ComponentBase, IDisposable
     private static string FormatVnd(long amount)
         => string.Format(CultureInfo.InvariantCulture, "{0:N0} VND", amount);
 
+    private static string FormatVndVi(long amount)
+        => FormatVnd(amount).Replace(',', '.');
+
+    private static string FormatMinAmountError(long minVnd)
+        => L($"Enter an amount of at least {FormatVnd(minVnd)}.", $"Hãy nhập số tiền từ {FormatVndVi(minVnd)} trở lên.");
+
+    private static string FormatCardMinimumNote(long minCardVnd)
+        => L($"Card, Apple Pay, and Google Pay require at least {FormatVnd(minCardVnd)}.", $"Thẻ, Apple Pay và Google Pay yêu cầu tối thiểu {FormatVndVi(minCardVnd)}.");
+
     private static string RenderQrSvg(string payload)
     {
         using var generator = new QRCodeGenerator();
@@ -98,12 +119,14 @@ public partial class DonationStrip : ComponentBase, IDisposable
     {
         this._screenOpen = true;
         this._errorMessage = null;
+        this._manualCopyText = null;
     }
 
     private void CloseScreen()
     {
         // Only closes the modal; the top strip stays visible and never hides by itself.
         this._screenOpen = false;
+        this._manualCopyText = null;
     }
 
     private void SelectAmount(long amount)
@@ -146,12 +169,19 @@ public partial class DonationStrip : ComponentBase, IDisposable
         var amount = this.ResolveAmount();
         if (amount is null)
         {
-            this._errorMessage = L("Enter an amount of at least 10,000 VND.", "Hãy nhập số tiền từ 10.000 VND trở lên.");
+            this._errorMessage = FormatMinAmountError(DeveloperHub.MinimumDonateVnd);
+            return;
+        }
+
+        if (provider == "stripe" && amount.Value < this.MinCardVnd)
+        {
+            this._errorMessage = FormatMinAmountError(this.MinCardVnd);
             return;
         }
 
         this._busy = true;
         this._errorMessage = null;
+        this._manualCopyText = null;
         this._activeProvider = provider;
         this._activeAmount = amount.Value;
         this._checkout = null;
@@ -200,11 +230,12 @@ public partial class DonationStrip : ComponentBase, IDisposable
         try
         {
             await this.JsRuntime.InvokeVoidAsync("navigator.clipboard.writeText", this._closing.Token, text).ConfigureAwait(true);
+            this._manualCopyText = null;
             this.ServiceProvider.GetService<IToastService>()?.ShowSuccess(L("Copied.", "Đã copy."));
         }
         catch (JSException)
         {
-            this._errorMessage = text;
+            this._manualCopyText = text;
         }
     }
 }

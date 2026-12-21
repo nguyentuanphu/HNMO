@@ -7,6 +7,7 @@ namespace HNMO.Web.Tests.Dashboard;
 using Bunit;
 using HNMO.GameLogic;
 using HNMO.Web.AdminPanel.Components.Dashboard;
+using Microsoft.JSInterop;
 
 /// <summary>
 /// bUnit UI tests for <see cref="DonationStrip"/> (<c>i308</c>).
@@ -14,15 +15,22 @@ using HNMO.Web.AdminPanel.Components.Dashboard;
 [TestFixture]
 public class DonationStripTests
 {
-    private static HubDonateSettings SampleDonate(bool enabled = true, bool qr = true, bool transfer = true, bool other = true) =>
+    private static HubDonateSettings SampleDonate(
+        bool enabled = true,
+        bool qr = true,
+        bool transfer = true,
+        bool other = true,
+        IReadOnlyList<long>? amounts = null,
+        long minCardVnd = DeveloperHub.DefaultMinimumCardDonateVnd) =>
         new(
             enabled,
             new HubDonateMethods(qr, transfer, other),
-            [50_000, 100_000],
+            amounts ?? [50_000, 100_000],
             new HubLocalizedText("Support HNMO", "Ủng hộ HNMO"),
             new HubLocalizedText("Help keep HNMO updated.", "Chung tay duy trì cập nhật HNMO."),
             new HubLocalizedText("Donate", "Ủng hộ"),
-            new HubLocalizedText("Thank you for your support!", "Cảm ơn bạn đã ủng hộ!"));
+            new HubLocalizedText("Thank you for your support!", "Cảm ơn bạn đã ủng hộ!"),
+            minCardVnd);
 
     /// <summary>Strip hides when Hub is unreachable or disabled or when all methods are off.</summary>
     [Test]
@@ -98,5 +106,85 @@ public class DonationStripTests
         cut.Find("#donate-screen-later").Click();
         Assert.That(cut.FindAll("#donate-screen"), Is.Empty);
         Assert.That(cut.FindAll("#dashboard-donation-strip").Count, Is.EqualTo(1));
+    }
+
+    /// <summary>Clipboard copy failure shows a separate manual-copy field instead of putting copied text inside the error alert.</summary>
+    [Test]
+    public void CopyFallbackShowsManualCopyBoxInsteadOfErrorAlert()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.JSInterop.SetupVoid("navigator.clipboard.writeText", _ => true).SetException(new JSException("clipboard denied"));
+
+        var cut = ctx.Render<DonationStrip>(p => p
+            .Add(c => c.LoadCatalogueAsync, () => Task.FromResult(new HubLicenceCatalogue(true, [], true, true, string.Empty, true, SampleDonate())))
+            .Add(c => c.StartCheckoutAsync, (amount, _, _, _) =>
+                Task.FromResult(new HubCheckout(null, new HubBankTransfer("970436", "Vietcombank", "0123456789", "NGUYEN VAN DONATE", amount, "HNMODN1", "don-1"), "Started", "Đã tạo"))));
+
+        cut.Find("#donate-strip-open").Click();
+        cut.Find("#donate-method-transfer").Click();
+        cut.Find("#donate-copy-account").Click();
+
+        Assert.That(cut.FindAll("#donate-error"), Is.Empty);
+        var fallback = cut.Find("#donate-copy-fallback");
+        Assert.That(fallback.TextContent, Does.Contain("Could not copy automatically"));
+        Assert.That(cut.Find("#donate-copy-fallback-value").GetAttribute("value"), Is.EqualTo("0123456789"));
+    }
+
+    /// <summary>Stripe card/wallet button is disabled with a note below minCardVnd while Bank QR and Bank transfer remain usable at 10,000 VND.</summary>
+    [Test]
+    public void StripeCardOptionDisabledBelowMinCardVndWhileBankAndQrRemainEnabled()
+    {
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+
+        var calls = new List<(long Amount, string Provider)>();
+        var cut = ctx.Render<DonationStrip>(p => p
+            .Add(c => c.LoadCatalogueAsync, () => Task.FromResult(new HubLicenceCatalogue(true, [], true, true, string.Empty, true, SampleDonate(amounts: [10_000, 15_000, 50_000]))))
+            .Add(c => c.StartCheckoutAsync, (amount, provider, _, _) =>
+            {
+                calls.Add((amount, provider));
+                return Task.FromResult(provider switch
+                {
+                    "payos" => new HubCheckout("https://pay.payos.vn/web/fixture", null, "Started", "Đã tạo", QrCode: "00020101021238570010A000000727"),
+                    "bank" => new HubCheckout(null, new HubBankTransfer("970436", "Vietcombank", "0123456789", "NGUYEN VAN DONATE", amount, "HNMODN1", "don-1"), "Started", "Đã tạo"),
+                    _ => new HubCheckout("https://checkout.stripe.com/c/pay/cs_test_1", null, "Started", "Đã tạo"),
+                });
+            }));
+
+        cut.Find("#donate-strip-open").Click();
+
+        // 10,000 VND preset: Stripe disabled + note shown; PayOS and Bank transfer enabled and work.
+        Assert.That(cut.Find("#donate-method-other").HasAttribute("disabled"), Is.True);
+        Assert.That(cut.Find("#donate-card-min-note").TextContent, Does.Contain("20,000 VND"));
+        Assert.That(cut.Find("#donate-method-qr").HasAttribute("disabled"), Is.False);
+        Assert.That(cut.Find("#donate-method-transfer").HasAttribute("disabled"), Is.False);
+
+        cut.Find("#donate-method-qr").Click();
+        cut.Find("#donate-method-transfer").Click();
+        Assert.That(calls, Is.EqualTo(new[] { (10_000L, "payos"), (10_000L, "bank") }));
+
+        // 15,000 VND preset: Stripe still disabled.
+        cut.Find("button[data-donate-amount='15000']").Click();
+        Assert.That(cut.Find("#donate-method-other").HasAttribute("disabled"), Is.True);
+
+        // 50,000 VND preset: Stripe enabled and note hidden.
+        cut.Find("button[data-donate-amount='50000']").Click();
+        Assert.That(cut.Find("#donate-method-other").HasAttribute("disabled"), Is.False);
+        Assert.That(cut.FindAll("#donate-card-min-note"), Is.Empty);
+        cut.Find("#donate-method-other").Click();
+        Assert.That(calls[^1], Is.EqualTo((50_000L, "stripe")));
+
+        // Custom amount 19,999 VND disables Stripe again.
+        cut.Find("#donate-amount-other").Click();
+        cut.Find("#donate-custom-amount").Change("19999");
+        Assert.That(cut.Find("#donate-method-other").HasAttribute("disabled"), Is.True);
+
+        // Custom hub minCardVnd (25,000 VND) disables Stripe at 20,000 VND.
+        var customMinCut = ctx.Render<DonationStrip>(p => p
+            .Add(c => c.LoadCatalogueAsync, () => Task.FromResult(new HubLicenceCatalogue(true, [], true, true, string.Empty, true, SampleDonate(amounts: [20_000, 30_000], minCardVnd: 25_000)))));
+        customMinCut.Find("#donate-strip-open").Click();
+        Assert.That(customMinCut.Find("#donate-method-other").HasAttribute("disabled"), Is.True);
+        Assert.That(customMinCut.Find("#donate-card-min-note").TextContent, Does.Contain("25,000 VND"));
     }
 }

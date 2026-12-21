@@ -107,10 +107,17 @@
                                     id="donate-method-other"
                                     class="btn btn-link btn-sm p-0 text-decoration-underline"
                                     title="@L("Open Stripe payment page for Apple Pay, Google Pay, or card", "Mở trang Stripe hỗ trợ Apple Pay, Google Pay hoặc thẻ")"
-                                    disabled="@this._busy"
+                                    disabled="@(this._busy || this.IsStripeBelowMinimum)"
+                                    aria-describedby="@(this.IsStripeBelowMinimum ? "donate-card-min-note" : null)"
                                     @onclick='() => this.StartProviderAsync("stripe")'>
                                 @L("Other: Apple Pay, Google Pay, card", "Khác: Apple Pay, Google Pay, thẻ")
                             </button>
+                            @if (this.IsStripeBelowMinimum)
+                            {
+                                <div id="donate-card-min-note" class="small text-body-secondary mt-1">
+                                    @FormatCardMinimumNote(this.MinCardVnd)
+                                </div>
+                            }
                             @if (this._activeProvider == "stripe")
                             {
                                 <div id="donate-fee-note" class="small text-body-secondary mt-1">
@@ -178,6 +185,14 @@
                             <a id="donate-stripe-link" href="@stripeUrl" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
                                 @L("Open payment page", "Mở trang thanh toán")
                             </a>
+                        </div>
+                    }
+
+                    @if (!string.IsNullOrEmpty(this._manualCopyText))
+                    {
+                        <div id="donate-copy-fallback" class="alert alert-secondary py-2 small mb-2" role="status">
+                            <label class="form-label mb-1" for="donate-copy-fallback-value">@L("Could not copy automatically. Select and copy this value:", "Không thể copy tự động. Hãy chọn và copy nội dung bên dưới:")</label>
+                            <input id="donate-copy-fallback-value" type="text" class="form-control form-control-sm font-monospace" readonly value="@this._manualCopyText" />
                         </div>
                     }
 

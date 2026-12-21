@@ -172,6 +172,7 @@ public sealed record HubDonateMethods(bool Qr, bool Transfer, bool Other)
 /// <param name="StripMessage">Strip message text.</param>
 /// <param name="ButtonLabel">Strip action button label.</param>
 /// <param name="ThankYou">Post-checkout thank-you text (never claims funds were received).</param>
+/// <param name="MinCardVnd">Minimum donation amount in VND for Stripe card/wallet payments (defaults to 20,000 VND when omitted).</param>
 public sealed record HubDonateSettings(
     bool Enabled,
     HubDonateMethods Methods,
@@ -179,10 +180,16 @@ public sealed record HubDonateSettings(
     HubLocalizedText StripTitle,
     HubLocalizedText StripMessage,
     HubLocalizedText ButtonLabel,
-    HubLocalizedText ThankYou)
+    HubLocalizedText ThankYou,
+    long MinCardVnd = DeveloperHub.DefaultMinimumCardDonateVnd)
 {
     /// <summary>Gets a value indicating whether the dashboard strip should be shown.</summary>
     public bool ShowStrip => this.Enabled && this.Methods.Any;
+
+    /// <summary>Gets the effective minimum VND amount for Stripe card/wallet donations.</summary>
+    public long EffectiveMinCardVnd => this.MinCardVnd >= DeveloperHub.MinimumDonateVnd && this.MinCardVnd <= DeveloperHub.MaximumDonateVnd
+        ? this.MinCardVnd
+        : DeveloperHub.DefaultMinimumCardDonateVnd;
 }
 
 /// <summary>The hub's packages and which payment ways it offers.</summary>

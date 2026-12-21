@@ -4,6 +4,7 @@
 
 namespace HNMO.GameLogic;
 
+using System.Globalization;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,6 +20,9 @@ public static partial class DeveloperHub
 {
     /// <summary>The minimum host donation amount in VND.</summary>
     public const long MinimumDonateVnd = 10_000;
+
+    /// <summary>The default minimum host donation amount in VND for Stripe card/wallet payments when the hub omits <c>minCardVnd</c>.</summary>
+    public const long DefaultMinimumCardDonateVnd = 20_000;
 
     /// <summary>The maximum host donation amount in VND.</summary>
     public const long MaximumDonateVnd = 500_000_000;
@@ -256,17 +260,20 @@ public static partial class DeveloperHub
     /// <summary>
     /// Starts a host donation checkout against <c>POST api/donate-checkout</c>; never creates or alters any licence state.
     /// </summary>
-    /// <param name="amountVnd">Whole VND amount (&gt;= 10,000).</param>
+    /// <param name="amountVnd">Whole VND amount (&gt;= 10,000, or &gt;= the hub card minimum for Stripe).</param>
     /// <param name="provider">payos, bank, or stripe.</param>
-    /// <param name="hostName">The host's name when the server has no request id yet.</param>
-    /// <param name="hostContact">The host's contact when the server has no request id yet.</param>
+    /// <param name="hostName">Unused; kept for signature compatibility. Donations never create a licence request.</param>
+    /// <param name="hostContact">Unused; kept for signature compatibility. Donations never create a licence request.</param>
     /// <param name="client">The HTTP client (tests).</param>
     /// <returns>The payment page/QR or bank transfer details, or an EN/VI refusal.</returns>
     public static async Task<HubCheckout> StartDonationCheckoutAsync(long amountVnd, string provider, string hostName, string hostContact, HttpClient? client = null)
     {
+        _ = hostName;
+        _ = hostContact;
+
         if (amountVnd < MinimumDonateVnd || amountVnd > MaximumDonateVnd)
         {
-            return new HubCheckout(null, null, "Enter an amount of at least 10,000 VND.", "Hãy nhập số tiền từ 10.000 VND trở lên.", "amount");
+            return AmountTooSmallCheckout(MinimumDonateVnd);
         }
 
         if (provider is not ("payos" or "bank" or "stripe"))
@@ -274,20 +281,23 @@ public static partial class DeveloperHub
             return new HubCheckout(null, null, "Unsupported donation method.", "Phương thức ủng hộ không hợp lệ.", "provider");
         }
 
-        var request = await EnsureRequestAsync(hostName, hostContact, client).ConfigureAwait(false);
-        if (request is null)
+        var minCardVnd = CurrentMinimumCardDonateVnd();
+        if (provider == "stripe" && amountVnd < minCardVnd)
         {
-            return new HubCheckout(null, null, "The HNMO developer's hub can't be reached; try again in a minute.", "Không kết nối được hub của nhà phát triển HNMO; thử lại sau một phút.");
+            return AmountTooSmallCheckout(minCardVnd);
         }
 
         var message = new JsonObject
         {
-            ["request"] = request.Id,
-            ["token"] = request.Token,
             ["amount"] = amountVnd,
             ["currency"] = "vnd",
             ["provider"] = provider,
         };
+        if (ReadState().Request is { Id.Length: > 0, Token.Length: > 0 } existing)
+        {
+            message["request"] = existing.Id;
+            message["token"] = existing.Token;
+        }
 
         var (ok, answer, en, vi) = await PostAsync("api/donate-checkout", message, client).ConfigureAwait(false);
         var order = answer?["order"] is JsonValue o && o.TryGetValue<string>(out var id) ? id : string.Empty;
@@ -296,7 +306,7 @@ public static partial class DeveloperHub
             return new HubCheckout(null, bank, "Transfer the amount with this reference.", "Chuyển khoản đúng số tiền kèm nội dung tham chiếu này.");
         }
 
-        if (!ok && ReadDonationRefusal(answer) is { } refusal)
+        if (!ok && ReadDonationRefusal(answer, provider, minCardVnd) is { } refusal)
         {
             return refusal;
         }
@@ -319,14 +329,34 @@ public static partial class DeveloperHub
         return new HubCheckout(validUrl, null, "Donation checkout started.", "Đã tạo giao dịch ủng hộ.", QrCode: qrCode);
     }
 
-    private static HubCheckout? ReadDonationRefusal(JsonNode? answer)
+    private static long CurrentMinimumCardDonateVnd()
+    {
+        lock (PackageLock)
+        {
+            return _packages?.Donate?.EffectiveMinCardVnd ?? DefaultMinimumCardDonateVnd;
+        }
+    }
+
+    private static long? ReadValidDonateAmount(JsonNode? node) =>
+        node is JsonValue v && v.TryGetValue<long>(out var amount) && amount >= MinimumDonateVnd && amount <= MaximumDonateVnd
+            ? amount
+            : null;
+
+    private static HubCheckout AmountTooSmallCheckout(long minVnd, string code = "amount")
+    {
+        var en = minVnd.ToString("N0", CultureInfo.InvariantCulture);
+        var vi = en.Replace(',', '.');
+        return new HubCheckout(null, null, $"Enter an amount of at least {en} VND.", $"Hãy nhập số tiền từ {vi} VND trở lên.", code);
+    }
+
+    private static HubCheckout? ReadDonationRefusal(JsonNode? answer, string provider, long minCardVnd)
     {
         var code = answer?["error"] is JsonValue e && e.TryGetValue<string>(out var c) ? c : string.Empty;
         return code switch
         {
             "donation-disabled" or "method-disabled" => new HubCheckout(null, null, "This donation method is currently turned off on the HNMO hub.", "Phương thức ủng hộ này hiện đang tắt trên hub HNMO.", code),
             "offline" => new HubCheckout(null, null, "This donation payment provider is not configured on the HNMO hub yet.", "Kênh thanh toán ủng hộ này chưa được cấu hình trên hub HNMO.", code),
-            "amount" => new HubCheckout(null, null, "Enter an amount of at least 10,000 VND.", "Hãy nhập số tiền từ 10.000 VND trở lên.", code),
+            "amount" or "card-minimum" => AmountTooSmallCheckout(ReadValidDonateAmount(answer?["minCardVnd"]) ?? (provider == "stripe" ? minCardVnd : MinimumDonateVnd), code),
             "busy" => new HubCheckout(null, null, "The hub is busy; try again in a moment.", "Hub đang bận; hãy thử lại sau giây lát.", code),
             _ => null,
         };
@@ -378,7 +408,8 @@ public static partial class DeveloperHub
             return null;
         }
 
-        return new HubDonateSettings(enabled, methods, amounts, stripTitle, stripMessage, buttonLabel, thankYou);
+        var minCardVnd = ReadValidDonateAmount(obj["minCardVnd"]) ?? DefaultMinimumCardDonateVnd;
+        return new HubDonateSettings(enabled, methods, amounts, stripTitle, stripMessage, buttonLabel, thankYou, minCardVnd);
     }
 
     /// <summary>The hub's own refusal of a checkout (an error code), in English and Vietnamese; null for any other answer.</summary>
