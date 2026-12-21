@@ -1,0 +1,177 @@
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Services
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <Authorized>
+        <section class="card" id="client-updates-panel" aria-labelledby="client-updates-heading">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h2 class="h5 mb-0" id="client-updates-heading">@L("Desktop client updates", "Cập nhật client máy tính")</h2>
+                <button type="button"
+                        class="btn btn-sm btn-outline-secondary"
+                        id="client-update-refresh"
+                        disabled="@this._isBusy"
+                        title="@L("Reload staged file count and current manifest from the launcher", "Tải lại số tệp đã chuẩn bị và manifest hiện tại từ trình khởi chạy")"
+                        @onclick="this.RefreshAsync">
+                    @L("Refresh", "Làm mới")
+                </button>
+            </div>
+            <div class="card-body">
+                <p class="text-muted small mb-3">
+                    @L("Stage updated desktop client files in the staging folder below, then publish a signed manifest for connected launchers.", "Đặt các tệp client máy tính mới vào thư mục chuẩn bị bên dưới, sau đó phát hành manifest có chữ ký cho các launcher.")
+                </p>
+
+                @if (this._bridgeUnavailable)
+                {
+                    <div class="alert alert-warning" id="client-update-unavailable" role="status">
+                        @L("Launcher control service is unreachable. Start HNMO via the launcher to inspect staged files or publish client updates.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy. Hãy khởi động HNMO qua launcher để xem tệp đã chuẩn bị hoặc phát hành bản cập nhật client.")
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(this._error))
+                {
+                    <div class="alert alert-danger" id="client-update-error" role="alert">@this._error</div>
+                }
+
+                @if (!string.IsNullOrEmpty(this._message))
+                {
+                    <div class="alert alert-success" id="client-update-message" role="status">@this._message</div>
+                }
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-8">
+                        <div class="border rounded p-3 h-100">
+                            <div class="small text-muted mb-1">@L("Staging directory", "Thư mục chuẩn bị")</div>
+                            <code id="client-update-dir">@this.DisplayedFilesDir</code>
+                            @if (!this._isHostComputer)
+                            {
+                                <div class="form-text mt-1" id="client-update-dir-remote-note">
+                                    @L("Full host folder paths are hidden from remote sessions.", "Đường dẫn đầy đủ trên máy chủ được ẩn với phiên từ xa.")
+                                </div>
+                            }
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="border rounded p-3 h-100">
+                            <div class="small text-muted mb-1">@L("Staged files", "Số tệp đã chuẩn bị")</div>
+                            <div class="fs-4 fw-semibold" id="client-update-staged-count">@this._stagedFileCount</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="border rounded p-3 mb-3" id="client-update-manifest">
+                    <h3 class="h6 mb-2">@L("Current published manifest", "Manifest đang phát hành")</h3>
+                    @if (this._manifest is { } manifest)
+                    {
+                        <dl class="row mb-2 small">
+                            <dt class="col-sm-3">@L("Version", "Phiên bản")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-version">@manifest.Version</dd>
+
+                            <dt class="col-sm-3">@L("Minimum version", "Phiên bản tối thiểu")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-min-version">@(string.IsNullOrWhiteSpace(manifest.MinVersion) ? "-" : manifest.MinVersion)</dd>
+
+                            <dt class="col-sm-3">@L("Force update", "Bắt buộc cập nhật")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-force">@(manifest.ForceUpdate ? L("Yes", "Có") : L("No", "Không"))</dd>
+
+                            <dt class="col-sm-3">@L("Brand name", "Tên thương hiệu")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-brand">@(string.IsNullOrWhiteSpace(manifest.BrandName) ? "-" : manifest.BrandName)</dd>
+
+                            <dt class="col-sm-3">@L("Published (UTC)", "Phát hành (UTC)")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-published">@(string.IsNullOrWhiteSpace(manifest.PublishedUtc) ? "-" : manifest.PublishedUtc)</dd>
+
+                            <dt class="col-sm-3">@L("Generation", "Mã thế hệ")</dt>
+                            <dd class="col-sm-9"><code>@(string.IsNullOrWhiteSpace(manifest.GenerationId) ? "-" : manifest.GenerationId)</code></dd>
+
+                            <dt class="col-sm-3">@L("Files", "Số tệp")</dt>
+                            <dd class="col-sm-9" id="client-update-manifest-file-count">@(manifest.Files?.Count ?? 0)</dd>
+                        </dl>
+
+                        @if (manifest.Files is { Count: > 0 } files)
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>@L("Relative path", "Đường dẫn tương đối")</th>
+                                            <th class="text-end">@L("Size (bytes)", "Dung lượng (byte)")</th>
+                                            <th>@L("SHA-256 checksum", "Mã kiểm tra SHA-256")</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var file in files)
+                                        {
+                                            <tr>
+                                                <td><code>@file.Path</code></td>
+                                                <td class="text-end">@file.Size</td>
+                                                <td><code>@ShortHash(file.Sha256)</code></td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-0" id="client-update-manifest-empty">
+                            @L("No client update manifest has been published yet.", "Chưa có manifest cập nhật client nào được phát hành.")
+                        </p>
+                    }
+                </div>
+
+                <div class="border rounded p-3" id="client-update-publish-form">
+                    <h3 class="h6 mb-3">@L("Publish new manifest", "Phát hành manifest mới")</h3>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label" for="client-update-version">@L("Version (required)", "Phiên bản (bắt buộc)")</label>
+                            <input id="client-update-version"
+                                   class="form-control"
+                                   type="text"
+                                   maxlength="64"
+                                   placeholder="1.0.0"
+                                   @bind="this._version" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="client-update-min-version">@L("Minimum version (optional)", "Phiên bản tối thiểu (tùy chọn)")</label>
+                            <input id="client-update-min-version"
+                                   class="form-control"
+                                   type="text"
+                                   maxlength="64"
+                                   placeholder="1.0.0"
+                                   @bind="this._minVersion" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label" for="client-update-brand">@L("Brand name (optional)", "Tên thương hiệu (tùy chọn)")</label>
+                            <input id="client-update-brand"
+                                   class="form-control"
+                                   type="text"
+                                   maxlength="80"
+                                   @bind="this._brandName" />
+                        </div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input id="client-update-force"
+                               class="form-check-input"
+                               type="checkbox"
+                               @bind="this._forceUpdate" />
+                        <label class="form-check-label" for="client-update-force">
+                            @L("Force update (require players to install before playing)", "Bắt buộc cập nhật (yêu cầu người chơi cài đặt trước khi chơi)")
+                        </label>
+                    </div>
+                    <button type="button"
+                            class="btn btn-primary"
+                            id="client-update-publish"
+                            disabled="@this._isBusy"
+                            title="@L("Sign and publish the staged files as the active desktop client update", "Ký và phát hành các tệp đã chuẩn bị thành bản cập nhật client đang hoạt động")"
+                            @onclick="this.PublishAsync">
+                        @L("Publish client update", "Phát hành bản cập nhật client")
+                    </button>
+                </div>
+            </div>
+        </section>
+    </Authorized>
+    <NotAuthorized>
+        <div class="alert alert-warning" id="client-update-unauthorized" role="alert">
+            @L("Administrator permission is required to manage desktop client updates.", "Cần quyền Quản trị viên để quản lý cập nhật client máy tính.")
+        </div>
+    </NotAuthorized>
+</AuthorizeView>

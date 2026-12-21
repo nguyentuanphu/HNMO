@@ -18,21 +18,30 @@
 
 <ul class="nav nav-tabs mb-3" role="tablist" id="updates-tabs">
     <li class="nav-item" role="presentation">
-        <a class="nav-link @(this.IsData ? null : "active")" id="updates-tab-hnmo" href="updates?tab=hnmo" role="tab"
-           aria-selected="@(this.IsData ? "false" : "true")" title="@L("The running and the newest HNMO version; update HNMO", "Phiên bản HNMO đang chạy và mới nhất; cập nhật HNMO")">@L("HNMO version", "Phiên bản HNMO")</a>
+        <a class="nav-link @(this.IsHnmo ? "active" : null)" id="updates-tab-hnmo" href="updates?tab=hnmo" role="tab"
+           aria-selected="@(this.IsHnmo ? "true" : "false")" title="@L("The running and the newest HNMO version; update HNMO", "Phiên bản HNMO đang chạy và mới nhất; cập nhật HNMO")">@L("HNMO version", "Phiên bản HNMO")</a>
     </li>
     <li class="nav-item" role="presentation">
         <a class="nav-link @(this.IsData ? "active" : null)" id="updates-tab-data" href="updates?tab=data" role="tab"
            aria-selected="@(this.IsData ? "true" : "false")" title="@L("Built-in updates of this season's game data", "Bản cập nhật có sẵn cho dữ liệu game của mùa này")">@L("Game data updates", "Cập nhật dữ liệu game")</a>
     </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link @(this.IsClient ? "active" : null)" id="updates-tab-client" href="updates?tab=client" role="tab"
+           aria-selected="@(this.IsClient ? "true" : "false")" title="@L("Publish desktop client update files and manifest", "Phát hành tệp và manifest cập nhật client máy tính")">@L("Client updates", "Cập nhật client")</a>
+    </li>
 </ul>
 
-<div role="tabpanel" id="@(this.IsData ? "updates-panel-data" : "updates-panel-hnmo")">
+<div role="tabpanel" id="@this.PanelId">
     @if (this.IsData)
     {
         <p class="mb-3"><ScopeBadge Badge="@AdminNavScopeBadge.ThisSeason" Id="updates-data-scope" />
             <span class="text-muted small ms-2">@L("Each season has its own game data: apply these on every season's admin panel.", "Mỗi mùa có dữ liệu game riêng: hãy áp dụng trên trang quản trị của từng mùa.")</span></p>
         <Updates />
+    }
+    else if (this.IsClient)
+    {
+        <p class="mb-3"><ScopeBadge Badge="@AdminNavScopeBadge.Shared" Id="updates-client-scope" /></p>
+        <ClientUpdatesTab />
     }
     else
     {
@@ -48,15 +57,30 @@
     /// <summary>The tab of the game data updates.</summary>
     internal const string DataTab = "data";
 
-    /// <summary>Gets or sets the tab to show (<c>hnmo</c> or <c>data</c>).</summary>
+    /// <summary>The tab of the desktop client updates.</summary>
+    internal const string ClientTab = "client";
+
+    /// <summary>Gets or sets the tab to show (<c>hnmo</c>, <c>data</c>, or <c>client</c>).</summary>
     [SupplyParameterFromQuery(Name = "tab")]
     public string? Tab { get; set; }
 
     private bool IsData => string.Equals(this.Tab, DataTab, StringComparison.OrdinalIgnoreCase);
 
+    private bool IsClient => string.Equals(this.Tab, ClientTab, StringComparison.OrdinalIgnoreCase);
+
+    private bool IsHnmo => !this.IsData && !this.IsClient;
+
+    private string PanelId => this.IsData
+        ? "updates-panel-data"
+        : this.IsClient
+            ? "updates-panel-client"
+            : "updates-panel-hnmo";
+
     private string HelpText => this.IsData
         ? Resources.PageHelpTextUpdates
-        : L("The version of this HNMO and the newest one offered. 'Update' downloads only the files that changed, backs up the save game (the database included), stops HNMO, puts the new files in place and starts it again: the players are disconnected for a minute or two. If the new version doesn't start, the old one and the save game from before come back by themselves. Your save game (accounts, characters, settings) is never replaced. The Game data updates tab applies the built-in updates of this season's game data.", "Phiên bản HNMO đang chạy và bản mới nhất được đưa ra. 'Cập nhật' chỉ tải những file đã đổi, sao lưu dữ liệu (cả database), tắt HNMO, đặt file mới vào rồi bật lại: người chơi bị ngắt một hai phút. Nếu bản mới không chạy được, bản cũ và dữ liệu trước khi cập nhật tự quay về. Dữ liệu của bạn (tài khoản, nhân vật, cài đặt) không bao giờ bị thay. Thẻ Cập nhật dữ liệu game áp dụng các bản cập nhật có sẵn cho dữ liệu game của mùa này.");
+        : this.IsClient
+            ? L("Inspect staged desktop client update files and publish a signed manifest via the local launcher.", "Xem các tệp cập nhật client máy tính đã chuẩn bị và phát hành manifest có chữ ký qua trình khởi chạy.")
+            : L("The version of this HNMO and the newest one offered. 'Update' downloads only the files that changed, backs up the save game (the database included), stops HNMO, puts the new files in place and starts it again: the players are disconnected for a minute or two. If the new version doesn't start, the old one and the save game from before come back by themselves. Your save game (accounts, characters, settings) is never replaced. The Game data updates tab applies the built-in updates of this season's game data.", "Phiên bản HNMO đang chạy và bản mới nhất được đưa ra. 'Cập nhật' chỉ tải những file đã đổi, sao lưu dữ liệu (cả database), tắt HNMO, đặt file mới vào rồi bật lại: người chơi bị ngắt một hai phút. Nếu bản mới không chạy được, bản cũ và dữ liệu trước khi cập nhật tự quay về. Dữ liệu của bạn (tài khoản, nhân vật, cài đặt) không bao giờ bị thay. Thẻ Cập nhật dữ liệu game áp dụng các bản cập nhật có sẵn cho dữ liệu game của mùa này.");
 
     /// <summary>Gets the merged page's address for an old page address, or <c>null</c> when it is not an old one.</summary>
     /// <param name="path">The base-relative path.</param>
