@@ -84,7 +84,10 @@ public sealed class PaymentsBetaNoticeTests
         using var context = new BunitContext();
         var notice = context.Render<PaymentsBetaNotice>();
 
-        Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo("Beta"));
+        var expectedBadge = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Thử nghiệm (Beta)"
+            : "Beta";
+        Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo(expectedBadge));
         var alert = notice.Find("div.alert.alert-warning");
         Assert.That(alert.TextContent, Does.Contain(expectedText));
         Assert.That(alert.TextContent, Does.Contain("beta").IgnoreCase);
@@ -241,7 +244,10 @@ public sealed class PaymentsBetaNoticeTests
         Assert.That(heading.QuerySelector("[data-payments-beta]"), Is.Null);
 
         var notice = page.FindComponent<PaymentsBetaNotice>();
-        Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo("Beta"));
+        var expectedBadge = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Thử nghiệm (Beta)"
+            : "Beta";
+        Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo(expectedBadge));
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
     }
 }
