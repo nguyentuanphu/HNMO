@@ -107,6 +107,10 @@ public sealed class GlobalLanguageSwitchRenderTests
     [TestCase("GET", "/anti-cheat", "?lang=VI", null, "http", "vi", "vi")]
     [TestCase("GET", "/anti-cheat", "?lang=fr", "en", "http", "en", null)]
     [TestCase("GET", "/anti-cheat", "?lang=fr", "vi", "http", "vi", null)]
+    [TestCase("GET", "/api/health", "?lang=vi", "en", "http", "vi", null)]
+    [TestCase("GET", "/item-icons/0/0", "?lang=vi", "en", "http", "vi", null)]
+    [TestCase("GET", "/_blazor", "?lang=vi", "en", "http", "vi", null)]
+    [TestCase("GET", "/anti-cheat", "?culture=en&ui-culture=en&lang=vi", "vi", "http", "en", null)]
     [TestCase("POST", "/_blazor", "", "vi", "http", "vi", null)]
     [TestCase("GET", "/anti-cheat", "", null, "http", "en", null)]
     public async Task RequestLocalizationMiddlewareResolvesCulturesAndPersistsCircuitCookieAsync(
@@ -164,6 +168,7 @@ public sealed class GlobalLanguageSwitchRenderTests
                 CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(expectedSetCookieCulture, expectedSetCookieCulture)));
             Assert.That(setCookies, Does.Contain($"{CookieRequestCultureProvider.DefaultCookieName}={expectedEncoded}"));
             Assert.That(setCookies, Does.Contain("samesite=lax").IgnoreCase);
+            Assert.That(setCookies, Does.Contain("httponly").IgnoreCase);
             if (scheme == "https")
             {
                 Assert.That(setCookies, Does.Contain("secure").IgnoreCase);

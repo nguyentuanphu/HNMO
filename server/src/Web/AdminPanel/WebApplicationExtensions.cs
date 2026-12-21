@@ -264,7 +264,11 @@ public static class WebApplicationExtensions
     {
         app.Use(async (context, next) =>
         {
-            if (HttpMethods.IsGet(context.Request.Method) && ResolveLangQueryCulture(context) is { } langCulture)
+            if (HttpMethods.IsGet(context.Request.Method)
+                && !IsNonPageLocalizationPath(context.Request.Path)
+                && !context.Request.Query.ContainsKey("culture")
+                && !context.Request.Query.ContainsKey("ui-culture")
+                && ResolveLangQueryCulture(context) is { } langCulture)
             {
                 context.Response.Cookies.Append(
                     CookieRequestCultureProvider.DefaultCookieName,
@@ -273,7 +277,7 @@ public static class WebApplicationExtensions
                     {
                         SameSite = SameSiteMode.Lax,
                         IsEssential = true,
-                        HttpOnly = false,
+                        HttpOnly = true,
                         Secure = context.Request.IsHttps,
                     });
             }
@@ -282,6 +286,17 @@ public static class WebApplicationExtensions
         });
 
         app.UseRequestLocalization();
+    }
+
+    private static bool IsNonPageLocalizationPath(PathString path)
+    {
+        var value = path.Value ?? string.Empty;
+        return value.Equals("/api", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("/api/", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("/_blazor", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("/_blazor/", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("/item-icons", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("/item-icons/", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? ResolveClientDataDirectory()
