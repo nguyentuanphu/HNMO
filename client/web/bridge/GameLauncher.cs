@@ -16,7 +16,9 @@ using System.Text;
 using System.Text.Json;
 using HNMO.Integrity;
 using HNMO.Interfaces;
+using HNMO.Persistence.EntityFramework;
 using HNMO.Web;
+using Npgsql;
 
 internal sealed class LauncherOptions
 {
@@ -542,6 +544,86 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         {
             logger.LogError(ex, "Failed cascade-stopping Arena after required realm unexpected exit.");
         }
+    }
+
+    private static bool IsLoopbackDatabaseHost(string host) =>
+        string.Equals(host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(host, "::1", StringComparison.OrdinalIgnoreCase);
+
+    // Read host/database/user from live host settings when customized (so a 1.0.7 host with a custom
+    // DatabaseName in hnmo-settings.json cannot be sealed empty), while keeping DatabasePort and
+    // DatabasePassword aligned with the PostgreSQL instance started by EnsureDatabaseRunningUnlockedAsync.
+    // Normalize loopback hosts ("localhost" / "::1") to "127.0.0.1" because StartDatabaseAsync binds
+    // PostgreSQL strictly to IPv4 listen_addresses=127.0.0.1, avoiding IPv6 fallback delays on Windows.
+    private string BuildOwnerConnectionString(HostSettings? settings = null)
+    {
+        var live = settings ?? this.EffectiveHostSettings();
+        var configuredHost = live.DatabaseHost?.Trim();
+        var host = string.IsNullOrWhiteSpace(configuredHost) || IsLoopbackDatabaseHost(configuredHost)
+            ? "127.0.0.1"
+            : configuredHost;
+        var database = !string.IsNullOrWhiteSpace(live.DatabaseName) ? live.DatabaseName.Trim() : MainDatabaseName;
+        var username = !string.IsNullOrWhiteSpace(live.DatabaseUser) ? live.DatabaseUser.Trim() : "postgres";
+        return new NpgsqlConnectionStringBuilder
+        {
+            Host = host,
+            Port = options.DatabasePort,
+            Database = database,
+            Username = username,
+            Password = options.DatabasePassword,
+        }.ConnectionString;
+    }
+
+    internal (HostSettings Settings, SeasonAdmissionBootPlan BootPlan) ProbePre108GrandfatherAndReevaluateBoot()
+    {
+        try
+        {
+            var currentSettings = this.EffectiveHostSettings();
+            var host = !string.IsNullOrWhiteSpace(currentSettings.DatabaseHost) ? currentSettings.DatabaseHost.Trim() : "127.0.0.1";
+            if (!IsLoopbackDatabaseHost(host))
+            {
+                logger.LogWarning(
+                    "Skipping pre-1.0.8 grandfather database probe because configured DatabaseHost '{DatabaseHost}' is not loopback; the check will be retried on a future start.",
+                    host);
+                return (currentSettings, this.CreateAdmissionService().EvaluateBoot(currentSettings));
+            }
+
+            Pre108RealmDatabaseProbe.Register(this.BuildOwnerConnectionString(currentSettings));
+            _ = GrandfatherSealStore.EvaluateOrRecordFirstStart(this.SaveFullPath);
+            if (!GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                logger.LogWarning(
+                    "Could not record the pre-1.0.8 grandfather seal for '{SaveDir}'; the probe will retry on the next start.",
+                    this.SaveFullPath);
+            }
+
+            var liveSettings = this.EffectiveHostSettings();
+            var bootPlan = this.CreateAdmissionService().EvaluateBoot(liveSettings);
+            return (liveSettings, bootPlan);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Pre-1.0.8 grandfather database probe failed during boot; continuing with standard admission evaluation.");
+            var fallbackSettings = this.EffectiveHostSettings();
+            return (fallbackSettings, this.CreateAdmissionService().EvaluateBoot(fallbackSettings));
+        }
+    }
+
+    private DetailedLifecycleOutcome BuildPortInUseOutcome(int connectPort)
+    {
+        var owner = PortOwner.Describe(connectPort);
+        var portMsg =
+            $"Another program uses port {connectPort}"
+            + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
+            + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
+            + $"Một chương trình khác đang dùng cổng {connectPort}"
+            + (owner is null ? string.Empty : $": {owner}")
+            + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.";
+        this.LastError = portMsg;
+        this._lastPrimaryError = portMsg;
+        this._stage = (int)StartupStage.Failed;
+        return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsg, portMsg);
     }
 
     private void ApplyUnpermittedBootDownReasons(SeasonAdmissionBootPlan bootPlan)
@@ -2921,7 +3003,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
             }
 
-            this.ApplyUnpermittedBootDownReasons(bootPlan);
+            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                this.ApplyUnpermittedBootDownReasons(bootPlan);
+            }
 
             var allAlreadyUp = (!bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix) || this._server is { HasExited: false })
                 && this._secondary.All(s => !s.Enabled() || !bootPlan.PermittedSeasons.Contains(s.Season) || s.Process is { HasExited: false });
@@ -3063,7 +3148,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
             }
 
-            this.ApplyUnpermittedBootDownReasons(bootPlan);
+            if (this.OverrideAdmissionServiceForTest is not null || GrandfatherSealStore.IsChecked(this.SaveFullPath))
+            {
+                this.ApplyUnpermittedBootDownReasons(bootPlan);
+            }
 
             if (!this.HasServerBinary())
             {
@@ -4027,28 +4115,10 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
             s6Enabled = s6Enabled && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
 
-            if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
-            {
-                logger.LogWarning(
-                    "Multi-season configuration on unattended boot is falling back to primary season without mutating disk settings: {Reason}",
-                    bootPlan.Decision.ReasonEn);
-            }
-
             await this.StopLeftoverServerAsync(cancellationToken).ConfigureAwait(false);
             if (s6Enabled && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
             {
-                var owner = PortOwner.Describe(connectPort);
-                var portMsg =
-                    $"Another program uses port {connectPort}"
-                    + (owner is null ? " (another HNMO folder, or a game server started by hand)" : $": {owner}")
-                    + ". Close it (Task Manager: \".NET Host\" / \"dotnet\" / \"HNMO\"), or restart the computer, then press Start on the control page. / "
-                    + $"Một chương trình khác đang dùng cổng {connectPort}"
-                    + (owner is null ? string.Empty : $": {owner}")
-                    + ". Hãy tắt nó (Task Manager) hoặc khởi động lại máy, rồi bấm Start trên trang điều khiển.";
-                this.LastError = portMsg;
-                this._lastPrimaryError = portMsg;
-                this._stage = (int)StartupStage.Failed;
-                return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "portInUse", portMsg, portMsg);
+                return this.BuildPortInUseOutcome(connectPort);
             }
 
             await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
@@ -4056,6 +4126,43 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             {
                 await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "cancelled", "Cancelled because a stop was requested.", "Đã hủy vì có yêu cầu dừng.");
+            }
+
+            if (this.OverrideAdmissionServiceForTest is null
+                && !GrandfatherSealStore.IsChecked(this.SaveFullPath)
+                && await IsPortOpenAsync(options.DatabasePort, cancellationToken).ConfigureAwait(false))
+            {
+                var s6EnabledBeforeProbe = s6Enabled;
+                (liveSettings, bootPlan) = this.ProbePre108GrandfatherAndReevaluateBoot();
+                if (bootPlan.PermittedSeasons.Count == 0)
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return this.BuildAdmissionFailureOutcome(
+                        bootPlan.Decision,
+                        [HnmoSeasonInstance.SeasonSix, .. this._secondary.Where(s => s.Enabled()).Select(s => s.Season)]);
+                }
+
+                s6Enabled = this.IsSeasonSixEnabled() && bootPlan.PermittedSeasons.Contains(HnmoSeasonInstance.SeasonSix);
+                if (!s6EnabledBeforeProbe && s6Enabled && await IsPortOpenAsync(connectPort, cancellationToken).ConfigureAwait(false))
+                {
+                    await this.StopNowUnlockedAsync(stopDatabase: true, forRestart: false, CancellationToken.None).ConfigureAwait(false);
+                    return this.BuildPortInUseOutcome(connectPort);
+                }
+
+                foreach (var sec in this._secondary)
+                {
+                    if (sec.DownReason == SeasonAdmissionRules.HubLinkRequiredDownReason && bootPlan.PermittedSeasons.Contains(sec.Season))
+                    {
+                        sec.DownReason = null;
+                    }
+                }
+            }
+
+            if (!bootPlan.Decision.Allowed && bootPlan.Decision.ReasonKey == SeasonAdmissionRules.HubLinkRequiredErrorKey)
+            {
+                logger.LogWarning(
+                    "Multi-season configuration on unattended boot is falling back to primary season without mutating disk settings: {Reason}",
+                    bootPlan.Decision.ReasonEn);
             }
 
             var runnableSecondaries = new List<SecondaryProgram>();
