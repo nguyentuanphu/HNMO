@@ -10,6 +10,10 @@ namespace HNMO.Pathfinding;
 public class NodeComparer : IComparer<Node>
 {
     /// <inheritdoc />
-    public int Compare(Node? a, Node? b)
-        => a!.PredictedTotalCost - b!.PredictedTotalCost;
+    public int Compare(Node? x, Node? y)
+    {
+        int leftPriority = x!.PredictedTotalCost;
+        int rightPriority = y!.PredictedTotalCost;
+        return unchecked(leftPriority - rightPriority);
+    }
 }

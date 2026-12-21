@@ -4,29 +4,27 @@
 
 namespace HNMO.Pathfinding;
 
+using System.Diagnostics.CodeAnalysis;
+
 /// <summary>
 /// Shared neighbor expansion and terrain filtering logic for 2D byte-coordinate grids.
 /// </summary>
 public abstract class BaseGridNetwork : INetwork
 {
-    private const byte SafezoneMask = 0x80;
-    private const byte CostMask = 0x7F;
+    private const byte SafezoneBitFlag = 0x80;
+    private const byte EntryCostBitMask = 0x7F;
+    private const int CardinalDirectionLimit = 4;
+    private const int OctileDirectionLimit = 8;
 
-    private static readonly (int Dx, int Dy)[] NeighborOffsets =
+    private static readonly CompassStep[] ClockwiseCompassSteps =
     [
-        (0, -1),
-        (1, 0),
-        (0, 1),
-        (-1, 0),
-        (1, -1),
-        (1, 1),
-        (-1, 1),
-        (-1, -1),
+        new(0, -1), new(1, 0), new(0, 1), new(-1, 0),
+        new(1, -1), new(1, 1), new(-1, 1), new(-1, -1),
     ];
 
-    private readonly int _directionCount;
-    private byte[,]? _grid;
-    private bool _includeSafezone;
+    private readonly int _activeDirectionLimit;
+    private byte[,]? _activeTerrain;
+    private bool _permitSafezoneTraversal;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BaseGridNetwork"/> class.
@@ -34,27 +32,24 @@ public abstract class BaseGridNetwork : INetwork
     /// <param name="allowDiagonals">Whether diagonal neighbors are considered after cardinal ones.</param>
     protected BaseGridNetwork(bool allowDiagonals)
     {
-        this._directionCount = allowDiagonals ? 8 : 4;
+        this._activeDirectionLimit = allowDiagonals ? OctileDirectionLimit : CardinalDirectionLimit;
     }
 
     /// <summary>
-    /// Gets the active terrain grid width derived from its upper bound.
+    /// Gets the active terrain X-axis span.
     /// </summary>
-    private protected int GridWidth { get; private set; }
+    private protected int MapSpanX { get; private set; }
 
     /// <summary>
-    /// Gets the active terrain grid height derived from its upper bound.
+    /// Gets the active terrain Y-axis span.
     /// </summary>
-    private protected int GridHeight { get; private set; }
+    private protected int MapSpanY { get; private set; }
 
     /// <inheritdoc />
     public virtual bool Prepare(Point start, Point end, byte[,] grid, bool includeSafezone)
     {
-        this.GridWidth = grid.GetUpperBound(0) + 1;
-        this.GridHeight = grid.GetUpperBound(1) + 1;
-        this._grid = grid;
-        this._includeSafezone = includeSafezone;
-        return true;
+        this.BindTerrainSurface(grid, includeSafezone);
+        return this._activeTerrain is not null;
     }
 
     /// <inheritdoc />
@@ -63,12 +58,13 @@ public abstract class BaseGridNetwork : INetwork
     /// <inheritdoc />
     public virtual IEnumerable<Node> GetPossibleNextNodes(Node node)
     {
-        if (this._grid is null)
+        byte[,]? terrainSnapshot = this._activeTerrain;
+        if (terrainSnapshot is null)
         {
-            throw new InvalidOperationException("Prepare must be called before enumerating neighbors.");
+            throw new InvalidOperationException("Network.Prepare must be invoked before enumerating successor nodes.");
         }
 
-        return this.EnumerateNeighbors(node, this._grid, this._includeSafezone);
+        return this.EnumerateRelaxedTransitions(node, terrainSnapshot, this._permitSafezoneTraversal);
     }
 
     /// <summary>
@@ -78,54 +74,75 @@ public abstract class BaseGridNetwork : INetwork
     /// <param name="y">The Y coordinate.</param>
     /// <returns><c>true</c> if the coordinate is in bounds; otherwise, <c>false</c>.</returns>
     protected virtual bool IsWithinBounds(byte x, byte y)
-        => x < this.GridWidth && y < this.GridHeight;
+        => x < this.MapSpanX && y < this.MapSpanY;
 
-    private IEnumerable<Node> EnumerateNeighbors(Node node, byte[,] grid, bool includeSafezone)
+    private static bool TryDecodeEntryCost(byte encodedCell, bool permitSafezone, out int stepEntryCost)
     {
-        for (int i = 0; i < this._directionCount; i++)
+        bool blockedBySafezone = !permitSafezone && (encodedCell & SafezoneBitFlag) != 0;
+        stepEntryCost = blockedBySafezone ? 0 : encodedCell & EntryCostBitMask;
+        return stepEntryCost > 0;
+    }
+
+    private void BindTerrainSurface(byte[,] terrainGrid, bool permitSafezone)
+    {
+        this.MapSpanX = terrainGrid.GetLength(0);
+        this.MapSpanY = terrainGrid.GetLength(1);
+        this._activeTerrain = terrainGrid;
+        this._permitSafezoneTraversal = permitSafezone;
+    }
+
+    private IEnumerable<Node> EnumerateRelaxedTransitions(Node sourceNode, byte[,] terrainSnapshot, bool permitSafezone)
+    {
+        for (int dirSlot = 0; dirSlot < this._activeDirectionLimit; dirSlot++)
         {
-            var (dx, dy) = NeighborOffsets[i];
-            int cx = node.X + dx;
-            int cy = node.Y + dy;
-
-            if ((uint)cx > byte.MaxValue || (uint)cy > byte.MaxValue)
+            CompassStep step = ClockwiseCompassSteps[dirSlot];
+            if (!this.TryStepWithinMap(sourceNode.Position, step, out Point destinationPos))
             {
                 continue;
             }
 
-            byte bx = (byte)cx;
-            byte by = (byte)cy;
-            if (!this.IsWithinBounds(bx, by))
+            if (!TryDecodeEntryCost(terrainSnapshot[destinationPos.X, destinationPos.Y], permitSafezone, out int stepEntryCost))
             {
                 continue;
             }
 
-            byte cell = grid[bx, by];
-            if (!includeSafezone && (cell & SafezoneMask) != 0)
+            int tentativeCost = sourceNode.CostUntilNow + stepEntryCost;
+            if (this.TryRelaxNeighborAt(destinationPos, tentativeCost, out Node? relaxedNeighbor))
             {
-                continue;
+                yield return relaxedNeighbor;
             }
-
-            int cost = cell & CostMask;
-            if (cost == 0)
-            {
-                continue;
-            }
-
-            Node? nextNode = this.GetNodeAt(new Point(bx, by));
-            if (nextNode is null || nextNode.Status == NodeStatus.Closed)
-            {
-                continue;
-            }
-
-            int tentativeCost = node.CostUntilNow + cost;
-            if (nextNode.Status == NodeStatus.Open && nextNode.CostUntilNow <= tentativeCost)
-            {
-                continue;
-            }
-
-            nextNode.CostUntilNow = tentativeCost;
-            yield return nextNode;
         }
     }
+
+    private bool TryStepWithinMap(Point originPos, CompassStep step, out Point destinationPos)
+    {
+        int projectedX = originPos.X + step.DeltaX;
+        int projectedY = originPos.Y + step.DeltaY;
+        bool withinByteGrid = (uint)projectedX <= byte.MaxValue
+            && (uint)projectedY <= byte.MaxValue
+            && this.IsWithinBounds((byte)projectedX, (byte)projectedY);
+
+        destinationPos = withinByteGrid ? new Point((byte)projectedX, (byte)projectedY) : default;
+        return withinByteGrid;
+    }
+
+    private bool TryRelaxNeighborAt(Point destinationPos, int tentativeAccumulatedCost, [NotNullWhen(true)] out Node? relaxedNeighbor)
+    {
+        Node? targetNode = this.GetNodeAt(destinationPos);
+        bool canRelax = targetNode is not null
+            && targetNode.Status != NodeStatus.Closed
+            && (targetNode.Status != NodeStatus.Open || targetNode.CostUntilNow > tentativeAccumulatedCost);
+
+        if (canRelax)
+        {
+            targetNode!.CostUntilNow = tentativeAccumulatedCost;
+            relaxedNeighbor = targetNode;
+            return canRelax;
+        }
+
+        relaxedNeighbor = null;
+        return canRelax;
+    }
+
+    private readonly record struct CompassStep(sbyte DeltaX, sbyte DeltaY);
 }

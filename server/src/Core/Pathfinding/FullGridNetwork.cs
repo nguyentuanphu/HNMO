@@ -5,15 +5,11 @@
 namespace HNMO.Pathfinding;
 
 /// <summary>
-/// Full 256 x 256 grid network using generation stamping for O(1) search resets.
+/// Full 256 x 256 coordinate network backed by an <see cref="EpochStampTable"/> for constant-time search resets.
 /// </summary>
 public class FullGridNetwork : BaseGridNetwork
 {
-    private const int TotalSlots = 0x10000;
-
-    private readonly Node?[] _nodes = new Node?[TotalSlots];
-    private readonly int[] _generations = new int[TotalSlots];
-    private int _currentGeneration;
+    private readonly EpochStampTable _stampTable = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FullGridNetwork"/> class.
@@ -27,42 +23,16 @@ public class FullGridNetwork : BaseGridNetwork
     /// <inheritdoc />
     public override bool Prepare(Point start, Point end, byte[,] grid, bool includeSafezone)
     {
-        if (!base.Prepare(start, end, grid, includeSafezone))
+        bool canProceed = base.Prepare(start, end, grid, includeSafezone);
+        if (canProceed)
         {
-            return false;
+            this._stampTable.AdvanceEpoch();
         }
 
-        if (this._currentGeneration == int.MaxValue)
-        {
-            Array.Clear(this._generations);
-            this._currentGeneration = 1;
-        }
-        else
-        {
-            this._currentGeneration++;
-        }
-
-        return true;
+        return canProceed;
     }
 
     /// <inheritdoc />
     public override Node? GetNodeAt(Point point)
-    {
-        int slot = (point.Y << 8) + point.X;
-        Node? node = this._nodes[slot];
-
-        if (node is null)
-        {
-            node = new Node { Position = point };
-            this._nodes[slot] = node;
-            this._generations[slot] = this._currentGeneration;
-        }
-        else if (this._generations[slot] != this._currentGeneration)
-        {
-            node.Status = NodeStatus.Undefined;
-            this._generations[slot] = this._currentGeneration;
-        }
-
-        return node;
-    }
+        => this._stampTable.AcquireSlotNode(point);
 }

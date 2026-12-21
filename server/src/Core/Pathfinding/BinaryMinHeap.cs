@@ -4,23 +4,25 @@
 
 namespace HNMO.Pathfinding;
 
+using System.Diagnostics.CodeAnalysis;
+
 /// <summary>
-/// Zero-indexed array-backed binary min-heap implementing exact deterministic tie-breaking.
+/// Zero-indexed array-backed binary min-heap preserving deterministic left-child and insertion tie order.
 /// </summary>
 /// <typeparam name="T">The element type stored in the heap.</typeparam>
 public class BinaryMinHeap<T> : IPriorityQueue<T>
 {
-    private const int DefaultInitialCapacity = 16;
+    private const int DefaultSeedCapacity = 16;
 
-    private readonly IComparer<T> _comparer;
-    private T[] _items;
-    private int _count;
+    private readonly IComparer<T> _priorityOrder;
+    private T[] _heapBuffer;
+    private int _liveCount;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="BinaryMinHeap{T}"/> class using the default comparer.
     /// </summary>
     public BinaryMinHeap()
-        : this(Comparer<T>.Default, DefaultInitialCapacity)
+        : this(Comparer<T>.Default, DefaultSeedCapacity)
     {
     }
 
@@ -29,7 +31,7 @@ public class BinaryMinHeap<T> : IPriorityQueue<T>
     /// </summary>
     /// <param name="comparer">The comparer used to order elements.</param>
     public BinaryMinHeap(IComparer<T> comparer)
-        : this(comparer, DefaultInitialCapacity)
+        : this(comparer, DefaultSeedCapacity)
     {
     }
 
@@ -43,99 +45,136 @@ public class BinaryMinHeap<T> : IPriorityQueue<T>
         ArgumentNullException.ThrowIfNull(comparer);
         ArgumentOutOfRangeException.ThrowIfNegative(capacity);
 
-        this._comparer = comparer;
-        this._items = capacity == 0 ? [] : new T[capacity];
+        this._priorityOrder = comparer;
+        this._heapBuffer = capacity == 0 ? [] : new T[capacity];
     }
 
     /// <inheritdoc />
-    public int Count => this._count;
+    public int Count => this._liveCount;
 
     /// <inheritdoc />
     public void Push(T item)
     {
-        if (this._count == this._items.Length)
-        {
-            int nextCapacity = this._items.Length == 0 ? DefaultInitialCapacity : this._items.Length * 2;
-            Array.Resize(ref this._items, nextCapacity);
-        }
-
-        int index = this._count++;
-        this._items[index] = item;
-
-        while (index > 0)
-        {
-            int parent = (index - 1) >> 1;
-            if (this._comparer.Compare(this._items[index], this._items[parent]) < 0)
-            {
-                (this._items[index], this._items[parent]) = (this._items[parent], this._items[index]);
-                index = parent;
-            }
-            else
-            {
-                break;
-            }
-        }
+        this.EnsureFreeSlot();
+        int leafSlot = this._liveCount++;
+        this._heapBuffer[leafSlot] = item;
+        this.BubbleUpFromLeaf(leafSlot);
     }
 
     /// <inheritdoc />
     public T Pop()
     {
-        if (this._count == 0)
+        if (this._liveCount == 0)
         {
-            throw new InvalidOperationException("The priority queue is empty.");
+            ThrowQueueEmpty();
         }
 
-        T root = this._items[0];
-        this._count--;
-        this._items[0] = this._items[this._count];
-        this._items[this._count] = default!;
-
-        int index = 0;
-        while (true)
+        T minElement = this._heapBuffer[0];
+        int tailSlot = --this._liveCount;
+        if (tailSlot > 0)
         {
-            int smallest = index;
-            int left = (smallest << 1) + 1;
-            int right = left + 1;
-
-            if (left < this._count && this._comparer.Compare(this._items[index], this._items[left]) > 0)
-            {
-                index = left;
-            }
-
-            if (right < this._count && this._comparer.Compare(this._items[index], this._items[right]) > 0)
-            {
-                index = right;
-            }
-
-            if (index == smallest)
-            {
-                break;
-            }
-
-            (this._items[smallest], this._items[index]) = (this._items[index], this._items[smallest]);
+            this._heapBuffer[0] = this._heapBuffer[tailSlot];
+            this._heapBuffer[tailSlot] = default!;
+            this.SinkRootElement(tailSlot);
+        }
+        else
+        {
+            this._heapBuffer[0] = default!;
         }
 
-        return root;
+        return minElement;
     }
 
     /// <inheritdoc />
     public T Peek()
     {
-        if (this._count == 0)
+        if (this._liveCount == 0)
         {
-            throw new InvalidOperationException("The priority queue is empty.");
+            ThrowQueueEmpty();
         }
 
-        return this._items[0];
+        return this._heapBuffer[0];
     }
 
     /// <inheritdoc />
     public void Clear()
     {
-        if (this._count > 0)
+        int occupied = this._liveCount;
+        if (occupied > 0)
         {
-            Array.Clear(this._items, 0, this._count);
-            this._count = 0;
+            this._heapBuffer.AsSpan(0, occupied).Clear();
+            this._liveCount = 0;
         }
+    }
+
+    [DoesNotReturn]
+    private static void ThrowQueueEmpty()
+        => throw new InvalidOperationException("Cannot read or remove an element from an empty priority queue.");
+
+    private void EnsureFreeSlot()
+    {
+        int currentLength = this._heapBuffer.Length;
+        if (this._liveCount < currentLength)
+        {
+            return;
+        }
+
+        int expandedLength = currentLength == 0 ? DefaultSeedCapacity : currentLength << 1;
+        T[] expandedBuffer = new T[expandedLength];
+        if (currentLength > 0)
+        {
+            Array.Copy(this._heapBuffer, expandedBuffer, currentLength);
+        }
+
+        this._heapBuffer = expandedBuffer;
+    }
+
+    private void BubbleUpFromLeaf(int startSlot)
+    {
+        for (int cursorSlot = startSlot; cursorSlot > 0;)
+        {
+            int ancestorSlot = (cursorSlot - 1) / 2;
+            if (!this.PrecedesInOrder(cursorSlot, ancestorSlot))
+            {
+                return;
+            }
+
+            this.SwapBufferSlots(cursorSlot, ancestorSlot);
+            cursorSlot = ancestorSlot;
+        }
+    }
+
+    private void SinkRootElement(int activeBound)
+    {
+        int parentSlot = 0;
+        for (int leftChildSlot = 1; leftChildSlot < activeBound; leftChildSlot = (parentSlot * 2) + 1)
+        {
+            int dominantChildSlot = this.SelectDominantChild(leftChildSlot, activeBound);
+            if (!this.PrecedesInOrder(dominantChildSlot, parentSlot))
+            {
+                return;
+            }
+
+            this.SwapBufferSlots(parentSlot, dominantChildSlot);
+            parentSlot = dominantChildSlot;
+        }
+    }
+
+    private int SelectDominantChild(int leftChildSlot, int activeBound)
+    {
+        int rightChildSlot = leftChildSlot + 1;
+        return rightChildSlot < activeBound && this.PrecedesInOrder(rightChildSlot, leftChildSlot)
+            ? rightChildSlot
+            : leftChildSlot;
+    }
+
+    private bool PrecedesInOrder(int candidateSlot, int baselineSlot)
+        => this._priorityOrder.Compare(this._heapBuffer[candidateSlot], this._heapBuffer[baselineSlot]) < 0;
+
+    private void SwapBufferSlots(int firstSlot, int secondSlot)
+    {
+        T displaced = this._heapBuffer[firstSlot];
+        this._heapBuffer[firstSlot] = this._heapBuffer[secondSlot];
+        this._heapBuffer[secondSlot] = displaced;
     }
 }

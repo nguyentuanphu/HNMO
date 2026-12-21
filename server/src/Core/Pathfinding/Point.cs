@@ -84,7 +84,10 @@ public struct Point : IEquatable<Point>
     /// <param name="other">The target point.</param>
     /// <returns>The IEEE 754 Euclidean distance.</returns>
     public readonly double EuclideanDistanceTo(Point other)
-        => Math.Sqrt(this.EuclideanDistanceSquaredTo(other));
+    {
+        double squaredSpan = this.EuclideanDistanceSquaredTo(other);
+        return Math.Sqrt(squaredSpan);
+    }
 
     /// <summary>
     /// Computes the squared Euclidean distance to another point.
@@ -93,9 +96,9 @@ public struct Point : IEquatable<Point>
     /// <returns>The squared distance <c>dx*dx + dy*dy</c>.</returns>
     public readonly int EuclideanDistanceSquaredTo(Point other)
     {
-        int dx = this.X - other.X;
-        int dy = this.Y - other.Y;
-        return (dx * dx) + (dy * dy);
+        int horizontalSpan = other.X - this.X;
+        int verticalSpan = other.Y - this.Y;
+        return (horizontalSpan * horizontalSpan) + (verticalSpan * verticalSpan);
     }
 
     /// <inheritdoc />

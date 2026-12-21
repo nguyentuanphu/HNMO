@@ -11,13 +11,10 @@ using System.Numerics;
 /// </summary>
 public sealed class ScopedGridNetwork : BaseGridNetwork
 {
-    private readonly int _maxSide;
-    private readonly int _minSide;
-    private readonly Node?[] _nodes;
-    private int _sideLength;
-    private int _sideShift;
-    private byte _offsetX;
-    private byte _offsetY;
+    private readonly int _maximumEdge;
+    private readonly int _minimumEdge;
+    private readonly Node?[] _windowSlots;
+    private ActiveSegmentBox _activeBox;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScopedGridNetwork"/> class.
@@ -32,109 +29,158 @@ public sealed class ScopedGridNetwork : BaseGridNetwork
         byte minimumSegmentSideLength = 8)
         : base(allowDiagonals)
     {
-        if (!IsPowerOfTwo(maximumSegmentSideLength))
+        if (!BitOperations.IsPow2((uint)maximumSegmentSideLength))
         {
             throw new ArgumentOutOfRangeException(
                 nameof(maximumSegmentSideLength),
                 maximumSegmentSideLength,
-                "Segment side length must be a non-zero power of two.");
+                "Maximum segment side length must be a positive power of two.");
         }
 
-        if (!IsPowerOfTwo(minimumSegmentSideLength) || minimumSegmentSideLength > maximumSegmentSideLength)
+        if (!BitOperations.IsPow2((uint)minimumSegmentSideLength) || minimumSegmentSideLength > maximumSegmentSideLength)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(minimumSegmentSideLength),
                 minimumSegmentSideLength,
-                "Minimum segment side length must be a non-zero power of two not exceeding maximumSegmentSideLength.");
+                "Minimum segment side length must be a positive power of two not exceeding the maximum.");
         }
 
-        this._maxSide = maximumSegmentSideLength;
-        this._minSide = minimumSegmentSideLength;
-        this._nodes = new Node?[this._maxSide * this._maxSide];
+        this._maximumEdge = maximumSegmentSideLength;
+        this._minimumEdge = minimumSegmentSideLength;
+        this._windowSlots = new Node?[this._maximumEdge * this._maximumEdge];
     }
 
     /// <inheritdoc />
     public override bool Prepare(Point start, Point end, byte[,] grid, bool includeSafezone)
     {
-        if (!base.Prepare(start, end, grid, includeSafezone))
+        ActiveSegmentBox computedBox = default;
+        bool windowPrepared = base.Prepare(start, end, grid, includeSafezone)
+            && ActiveSegmentBox.TryCompute(
+                start,
+                end,
+                this.MapSpanX,
+                this.MapSpanY,
+                this._minimumEdge,
+                this._maximumEdge,
+                out computedBox);
+
+        if (windowPrepared)
         {
-            return false;
+            this._activeBox = computedBox;
+            this.ResetAllocatedWindowSlots(in computedBox);
         }
 
-        int diffX = Math.Abs(end.X - start.X);
-        int diffY = Math.Abs(end.Y - start.Y);
-        if (diffX >= this._maxSide || diffY >= this._maxSide)
-        {
-            return false;
-        }
-
-        int side = this._minSide;
-        while ((diffX > side - 1 || diffY > side - 1) && side < this._maxSide)
-        {
-            side <<= 1;
-        }
-
-        int originX = ComputeAxisOffset(start.X, end.X, diffX, this.GridWidth, side);
-        int originY = ComputeAxisOffset(start.Y, end.Y, diffY, this.GridHeight, side);
-
-        this._sideLength = side;
-        this._sideShift = BitOperations.TrailingZeroCount(side);
-        this._offsetX = (byte)originX;
-        this._offsetY = (byte)originY;
-
-        for (int y = originY; y < originY + side; y++)
-        {
-            int rowBase = (y - originY) << this._sideShift;
-            for (int x = originX; x < originX + side; x++)
-            {
-                Node? existing = this._nodes[rowBase + (x - originX)];
-                if (existing is not null && x <= byte.MaxValue && y <= byte.MaxValue)
-                {
-                    existing.Status = NodeStatus.Undefined;
-                    existing.Position = new Point((byte)x, (byte)y);
-                }
-            }
-        }
-
-        return true;
+        return windowPrepared;
     }
 
     /// <inheritdoc />
     public override Node? GetNodeAt(Point point)
-    {
-        int localX = point.X - this._offsetX;
-        int localY = point.Y - this._offsetY;
-        if ((uint)localX >= (uint)this._sideLength || (uint)localY >= (uint)this._sideLength)
-        {
-            return null;
-        }
-
-        int slot = (localY << this._sideShift) + localX;
-        Node? node = this._nodes[slot];
-        if (node is null)
-        {
-            node = new Node { Position = point };
-            this._nodes[slot] = node;
-        }
-
-        return node;
-    }
+        => this._activeBox.TryResolveSlotOffset(point, out int slotOffset)
+            ? (this._windowSlots[slotOffset] ??= new Node { Position = point })
+            : null;
 
     /// <inheritdoc />
     protected override bool IsWithinBounds(byte x, byte y)
-        => base.IsWithinBounds(x, y)
-            && x >= this._offsetX
-            && x < this._offsetX + this._sideLength
-            && y >= this._offsetY
-            && y < this._offsetY + this._sideLength;
+        => base.IsWithinBounds(x, y) && this._activeBox.ContainsCoordinate(x, y);
 
-    private static bool IsPowerOfTwo(byte value)
-        => value != 0 && (value & (value - 1)) == 0;
-
-    private static int ComputeAxisOffset(int startCoord, int endCoord, int diff, int gridSize, int side)
+    private void ResetAllocatedWindowSlots(in ActiveSegmentBox box)
     {
-        int raw = Math.Min(startCoord, endCoord) - ((side - 1 - diff) / 2);
-        int maxOffset = Math.Max(gridSize - side, 0);
-        return Math.Min(Math.Max(raw, 0), maxOffset);
+        for (int localRow = 0; localRow < box.EdgeLength; localRow++)
+        {
+            int worldY = box.OriginY + localRow;
+            if (worldY > byte.MaxValue)
+            {
+                break;
+            }
+
+            int rowBaseOffset = localRow << box.RowShift;
+            for (int localCol = 0; localCol < box.EdgeLength; localCol++)
+            {
+                int worldX = box.OriginX + localCol;
+                if (worldX > byte.MaxValue)
+                {
+                    break;
+                }
+
+                if (this._windowSlots[rowBaseOffset + localCol] is { } cachedNode)
+                {
+                    cachedNode.Status = NodeStatus.Undefined;
+                    cachedNode.Position = new Point((byte)worldX, (byte)worldY);
+                }
+            }
+        }
+    }
+
+    private readonly struct ActiveSegmentBox
+    {
+        internal ActiveSegmentBox(byte originX, byte originY, int edgeLength, int rowShift)
+        {
+            this.OriginX = originX;
+            this.OriginY = originY;
+            this.EdgeLength = edgeLength;
+            this.RowShift = rowShift;
+        }
+
+        internal byte OriginX { get; }
+
+        internal byte OriginY { get; }
+
+        internal int EdgeLength { get; }
+
+        internal int RowShift { get; }
+
+        internal static bool TryCompute(
+            Point start,
+            Point end,
+            int mapSpanX,
+            int mapSpanY,
+            int minEdge,
+            int maxEdge,
+            out ActiveSegmentBox box)
+        {
+            int deltaX = Math.Abs(end.X - start.X);
+            int deltaY = Math.Abs(end.Y - start.Y);
+            bool fitsWithinCap = deltaX < maxEdge && deltaY < maxEdge;
+            if (!fitsWithinCap)
+            {
+                box = default;
+                return fitsWithinCap;
+            }
+
+            int dominantSpan = Math.Max(deltaX, deltaY);
+            int chosenEdge = minEdge;
+            while (chosenEdge <= dominantSpan && chosenEdge < maxEdge)
+            {
+                chosenEdge *= 2;
+            }
+
+            byte clampedOriginX = ClampAxisOrigin(start.X, end.X, deltaX, mapSpanX, chosenEdge);
+            byte clampedOriginY = ClampAxisOrigin(start.Y, end.Y, deltaY, mapSpanY, chosenEdge);
+            int shiftBits = BitOperations.TrailingZeroCount(chosenEdge);
+            box = new ActiveSegmentBox(clampedOriginX, clampedOriginY, chosenEdge, shiftBits);
+            return fitsWithinCap;
+        }
+
+        internal bool ContainsCoordinate(byte x, byte y)
+            => (uint)(x - this.OriginX) < (uint)this.EdgeLength
+                && (uint)(y - this.OriginY) < (uint)this.EdgeLength;
+
+        internal bool TryResolveSlotOffset(Point coordinate, out int slotOffset)
+        {
+            int relX = coordinate.X - this.OriginX;
+            int relY = coordinate.Y - this.OriginY;
+            bool insideSegment = (uint)relX < (uint)this.EdgeLength && (uint)relY < (uint)this.EdgeLength;
+            slotOffset = insideSegment ? (relY << this.RowShift) | relX : -1;
+            return insideSegment;
+        }
+
+        private static byte ClampAxisOrigin(int firstCoord, int secondCoord, int axisSpan, int mapExtent, int windowEdge)
+        {
+            int lowerEndpoint = Math.Min(firstCoord, secondCoord);
+            int centeredSlack = (windowEdge - 1 - axisSpan) / 2;
+            int rawOrigin = lowerEndpoint - centeredSlack;
+            int maxPermittedOrigin = Math.Max(mapExtent - windowEdge, 0);
+            return (byte)Math.Clamp(rawOrigin, 0, maxPermittedOrigin);
+        }
     }
 }

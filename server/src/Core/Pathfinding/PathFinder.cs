@@ -4,7 +4,6 @@
 
 namespace HNMO.Pathfinding;
 
-using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Threading;
 
@@ -18,15 +17,10 @@ public class PathFinder
     /// </summary>
     public const string MeterName = "HNMO.Pathfinding.PathFinder";
 
-    private static readonly Meter TelemetryMeter = new(MeterName);
-    private static readonly Counter<long> CurrentSearches = TelemetryMeter.CreateCounter<long>("CurrentSearches");
-    private static readonly Counter<long> CompletedSearches = TelemetryMeter.CreateCounter<long>("CompletedSearches");
-    private static readonly Counter<long> FailedSearches = TelemetryMeter.CreateCounter<long>("FailedSearches");
-    private static readonly Histogram<double> DurationCompletedMs = TelemetryMeter.CreateHistogram<double>("DurationCompletedMs");
-    private static readonly Histogram<double> DurationFailedMs = TelemetryMeter.CreateHistogram<double>("DurationFailedMs");
+    private const int OriginSeedPriority = 2;
 
-    private readonly INetwork _network;
-    private readonly IPriorityQueue<Node> _openList;
+    private readonly INetwork _topology;
+    private readonly IPriorityQueue<Node> _frontier;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PathFinder"/> class with a default <see cref="BinaryMinHeap{T}"/>.
@@ -47,8 +41,15 @@ public class PathFinder
         ArgumentNullException.ThrowIfNull(network);
         ArgumentNullException.ThrowIfNull(openList);
 
-        this._network = network;
-        this._openList = openList;
+        this._topology = network;
+        this._frontier = openList;
+    }
+
+    private enum FrontierStopReason
+    {
+        ExhaustedOrCancelled = 0,
+        GoalReached = 1,
+        BudgetExceeded = 2,
     }
 
     /// <summary>
@@ -67,15 +68,15 @@ public class PathFinder
     public int HeuristicEstimate { get; set; } = 2;
 
     /// <summary>
-    /// Gets or sets the heuristic used during search (defaults to an internal zero heuristic).
+    /// Gets or sets the heuristic used during search (defaults to an internal zero estimator).
     /// </summary>
-    public IHeuristic Heuristic { get; set; } = new ZeroHeuristic();
+    public IHeuristic Heuristic { get; set; } = new UniformZeroHeuristic();
 
     /// <summary>
     /// Clears the open list priority queue.
     /// </summary>
     public void ResetPathFinder()
-        => this._openList.Clear();
+        => this._frontier.Clear();
 
     /// <summary>
     /// Finds a path from <paramref name="start"/> to <paramref name="end"/> on <paramref name="terrain"/>.
@@ -96,136 +97,129 @@ public class PathFinder
         bool includeSafezone,
         CancellationToken cancellationToken = default)
     {
-        CurrentSearches.Add(1);
-        long startTimestamp = Stopwatch.GetTimestamp();
+        long enteredTimestamp = PathSearchTelemetry.EnterSearchScope();
 
         try
         {
-            int maxDistance = this.MaximumDistance;
-            int maxDistanceSquared = maxDistance * maxDistance;
-            if (maxDistance != 0 && start.EuclideanDistanceSquaredTo(end) > maxDistanceSquared)
+            var rangeBound = new EllipticalSearchBound(start, end, this.MaximumDistance);
+            if (rangeBound.RejectsDirectEndpoints())
             {
-                RecordFailure(startTimestamp);
-                return null;
+                return PathSearchTelemetry.RecordRejection(enteredTimestamp);
             }
 
-            this._openList.Clear();
-            if (!this._network.Prepare(start, end, terrain, includeSafezone))
+            this._frontier.Clear();
+            if (!this._topology.Prepare(start, end, terrain, includeSafezone))
             {
-                RecordFailure(startTimestamp);
-                return null;
+                return PathSearchTelemetry.RecordRejection(enteredTimestamp);
             }
 
-            IHeuristic heuristic = this.Heuristic;
-            heuristic.HeuristicEstimateMultiplier = this.HeuristicEstimate;
+            IHeuristic estimator = this.Heuristic;
+            estimator.HeuristicEstimateMultiplier = this.HeuristicEstimate;
 
-            int closedCount = 0;
-            Node? startNode = this._network.GetNodeAt(start);
-            if (startNode is null)
+            Node? originNode = this._topology.GetNodeAt(start);
+            if (originNode is null)
             {
-                RecordFailure(startTimestamp);
-                return null;
+                return PathSearchTelemetry.RecordRejection(enteredTimestamp);
             }
 
-            startNode.CostUntilNow = 0;
-            startNode.PredictedTotalCost = 2;
-            startNode.PreviousNode = startNode;
-            startNode.Status = NodeStatus.Open;
-            this._openList.Push(startNode);
+            this.SeedOriginFrontier(originNode);
 
-            bool pathFound = false;
-            int searchLimit = this.SearchLimit;
+            FrontierStopReason stopReason = this.AdvanceFrontierUntilGoal(
+                end,
+                in rangeBound,
+                estimator,
+                this.SearchLimit,
+                cancellationToken);
 
-            while (this._openList.Count > 0 && !cancellationToken.IsCancellationRequested)
-            {
-                Node current = this._openList.Pop();
-                if (current.Status == NodeStatus.Closed)
-                {
-                    continue;
-                }
-
-                if (current.X == end.X && current.Y == end.Y)
-                {
-                    current.Status = NodeStatus.Closed;
-                    pathFound = true;
-                    break;
-                }
-
-                if (closedCount > searchLimit)
-                {
-                    RecordFailure(startTimestamp);
-                    return null;
-                }
-
-                foreach (Node neighbor in this._network.GetPossibleNextNodes(current))
-                {
-                    if (maxDistance != 0 && ExceedsMaximumDistance(neighbor.Position, start, end, maxDistance, maxDistanceSquared))
-                    {
-                        continue;
-                    }
-
-                    neighbor.PredictedTotalCost = neighbor.CostUntilNow + heuristic.CalculateHeuristicDistance(neighbor.Position, end);
-                    neighbor.Status = NodeStatus.Open;
-                    neighbor.PreviousNode = current;
-                    this._openList.Push(neighbor);
-                }
-
-                current.Status = NodeStatus.Closed;
-                closedCount++;
-            }
-
-            if (!pathFound)
-            {
-                RecordFailure(startTimestamp);
-                return null;
-            }
-
-            List<PathResultNode> path = ReconstructPath(this._network.GetNodeAt(end));
-            CompletedSearches.Add(1);
-            DurationCompletedMs.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
-            return path;
+            return stopReason == FrontierStopReason.GoalReached
+                ? PathSearchTelemetry.RecordSuccess(enteredTimestamp, TraceResolvedSteps(this._topology.GetNodeAt(end)))
+                : PathSearchTelemetry.RecordRejection(enteredTimestamp);
         }
         finally
         {
-            CurrentSearches.Add(-1);
+            PathSearchTelemetry.ExitSearchScope();
         }
     }
 
-    private static bool ExceedsMaximumDistance(Point candidate, Point start, Point end, int maxDistance, int maxDistanceSquared)
+    private static List<PathResultNode> TraceResolvedSteps(Node? terminalNode)
     {
-        int distStartSq = start.EuclideanDistanceSquaredTo(candidate);
-        if (distStartSq > maxDistanceSquared)
+        List<PathResultNode> reversedSteps = [];
+        Node? traceCursor = terminalNode;
+
+        while (traceCursor?.PreviousNode is { } predecessor && !ReferenceEquals(predecessor, traceCursor))
         {
-            return true;
+            reversedSteps.Add(new PathResultNode(traceCursor.Position, predecessor.Position));
+            traceCursor = predecessor;
         }
 
-        int distEndSq = candidate.EuclideanDistanceSquaredTo(end);
-        if (distEndSq > maxDistanceSquared)
-        {
-            return true;
-        }
-
-        return Math.Sqrt(distStartSq) + Math.Sqrt(distEndSq) > maxDistance;
+        reversedSteps.Reverse();
+        return reversedSteps;
     }
 
-    private static List<PathResultNode> ReconstructPath(Node? endNode)
+    private void SeedOriginFrontier(Node originNode)
     {
-        List<PathResultNode> path = [];
-        Node? cursor = endNode;
-
-        while (cursor is not null && cursor.PreviousNode is not null && cursor.PreviousNode != cursor)
-        {
-            path.Add(new PathResultNode(cursor.Position, cursor.PreviousNode.Position));
-            cursor = cursor.PreviousNode;
-        }
-
-        path.Reverse();
-        return path;
+        originNode.CostUntilNow = 0;
+        originNode.PredictedTotalCost = OriginSeedPriority;
+        originNode.PreviousNode = originNode;
+        originNode.Status = NodeStatus.Open;
+        this._frontier.Push(originNode);
     }
 
-    private static void RecordFailure(long startTimestamp)
+    private FrontierStopReason AdvanceFrontierUntilGoal(
+        Point goalTile,
+        in EllipticalSearchBound rangeBound,
+        IHeuristic estimator,
+        int closedNodeBudget,
+        CancellationToken cancellationToken)
     {
-        FailedSearches.Add(1);
-        DurationFailedMs.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalMilliseconds);
+        int closedNodeTally = 0;
+
+        while (this._frontier.Count > 0 && !cancellationToken.IsCancellationRequested)
+        {
+            Node candidate = this._frontier.Pop();
+            if (candidate.Status == NodeStatus.Closed)
+            {
+                continue;
+            }
+
+            if (candidate.Position == goalTile)
+            {
+                candidate.Status = NodeStatus.Closed;
+                return FrontierStopReason.GoalReached;
+            }
+
+            if (closedNodeTally > closedNodeBudget)
+            {
+                return FrontierStopReason.BudgetExceeded;
+            }
+
+            this.ExpandCandidateNeighbors(candidate, goalTile, in rangeBound, estimator);
+            candidate.Status = NodeStatus.Closed;
+            closedNodeTally++;
+        }
+
+        return FrontierStopReason.ExhaustedOrCancelled;
+    }
+
+    private void ExpandCandidateNeighbors(
+        Node parentNode,
+        Point goalTile,
+        in EllipticalSearchBound rangeBound,
+        IHeuristic estimator)
+    {
+        foreach (Node adjacent in this._topology.GetPossibleNextNodes(parentNode))
+        {
+            Point adjacentPos = adjacent.Position;
+            if (rangeBound.RejectsWaypoint(adjacentPos))
+            {
+                continue;
+            }
+
+            int remainingEstimate = estimator.CalculateHeuristicDistance(adjacentPos, goalTile);
+            adjacent.PredictedTotalCost = adjacent.CostUntilNow + remainingEstimate;
+            adjacent.Status = NodeStatus.Open;
+            adjacent.PreviousNode = parentNode;
+            this._frontier.Push(adjacent);
+        }
     }
 }
