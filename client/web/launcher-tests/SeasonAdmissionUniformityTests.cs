@@ -241,6 +241,7 @@ public sealed class SeasonAdmissionUniformityTests
         });
         Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid));
 
+        HostSettingsStore.Save(settingsPath, updated);
         using var s9StartResp = await env.Http.PostAsync("/api/control/realms/s9/start", null).ConfigureAwait(false);
         Assert.That(s9StartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         var s9StartBody = await s9StartResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);
@@ -364,6 +365,7 @@ public sealed class SeasonAdmissionUniformityTests
         });
         Assert.That(await env.QueryLiveAdminPidAsync("classic").ConfigureAwait(false), Is.EqualTo(classicPid));
 
+        HostSettingsStore.Save(settingsPath, updated);
         using var arenaStartResp = await env.Http.PostAsync("/api/control/realms/arena/start", null).ConfigureAwait(false);
         Assert.That(arenaStartResp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
         var arenaStartBody = await arenaStartResp.Content.ReadFromJsonAsync<JsonElement>().ConfigureAwait(false);

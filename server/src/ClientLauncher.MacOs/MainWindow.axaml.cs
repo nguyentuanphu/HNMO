@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
     private bool _localFilesHealthy = true;
     private string _installedVersion = "0.0.0";
     private string? _lastErrorOrInfo;
+    private bool _isClosed;
+    private Bitmap? _activeLogoBitmap;
     private CancellationTokenSource _lifecycleCts = new();
 
     private Button? _optionsButton;
@@ -135,7 +137,7 @@ public sealed partial class MainWindow : Window
 
         this.Opened += (_, _) =>
         {
-            if (autoRefreshOnOpen)
+            if (autoRefreshOnOpen && !this._isClosed)
             {
                 this.RunUiTask(() => this.RefreshAllAsync(this._lifecycleCts.Token));
             }
@@ -143,8 +145,10 @@ public sealed partial class MainWindow : Window
 
         this.Closed += (_, _) =>
         {
+            this._isClosed = true;
             this._lifecycleCts.Cancel();
             this._lifecycleCts.Dispose();
+            this.DisposeActiveLogoBitmap();
             if (this._ownsHttpClient)
             {
                 this._httpClient.Dispose();
@@ -262,13 +266,14 @@ public sealed partial class MainWindow : Window
         this.PersistCatalog();
         this.RenderAllUi();
 
-        if (!string.IsNullOrWhiteSpace(req.Username) &&
+        if (!this._isClosed &&
+            !string.IsNullOrWhiteSpace(req.Username) &&
             !string.IsNullOrWhiteSpace(req.Ticket) &&
             !string.IsNullOrWhiteSpace(entry.WebsiteUrl))
         {
             this.RunUiTask(() => this.RefreshAndRedeemJoinAsync(entry, req.Username, req.Ticket, this._lifecycleCts.Token));
         }
-        else
+        else if (!this._isClosed)
         {
             this.RunUiTask(() => this.RefreshServerAsync(entry, this._lifecycleCts.Token));
         }
@@ -462,7 +467,13 @@ public sealed partial class MainWindow : Window
 
         if (this._menuScanLan is not null)
         {
-            this._menuScanLan.Click += (_, _) => this.RunUiTask(() => this.ScanLanAsync(this._lifecycleCts.Token));
+            this._menuScanLan.Click += (_, _) =>
+            {
+                if (!this._isClosed)
+                {
+                    this.RunUiTask(() => this.ScanLanAsync(this._lifecycleCts.Token));
+                }
+            };
         }
 
         if (this._menuRemoveServer is not null)
@@ -647,10 +658,7 @@ public sealed partial class MainWindow : Window
                 this._serverMonogramText.Text = "HN";
             }
 
-            if (this._serverLogoImage is not null)
-            {
-                this._serverLogoImage.IsVisible = false;
-            }
+            this.DisposeActiveLogoBitmap();
 
             if (this._noticePreviewTitleText is not null)
             {
@@ -705,7 +713,8 @@ public sealed partial class MainWindow : Window
             var pingStr = server.LastPingMs.HasValue
                 ? LauncherLocalization.Get("PingMs", this._language, server.LastPingMs.Value)
                 : LauncherLocalization.Get("PingUnavailable", this._language);
-            var verStr = !string.IsNullOrWhiteSpace(server.ServerVersion) ? $"v{server.ServerVersion}" : $"v{this._installedVersion}";
+            var displayVer = ServerCatalog.NormalizeVersionString(server.ServerVersion) ?? this._installedVersion;
+            var verStr = $"v{displayVer}";
             this._selectedServerMetaText.Text = $"{server.Host}:{selectedSeason.Port}  •  {verStr}  •  {pingStr}";
         }
 
@@ -834,6 +843,11 @@ public sealed partial class MainWindow : Window
                 this._settings.SelectedServerKey = server.GetStableKey();
                 ClientSettings.Save(this._settings, ClientSettings.GetDefaultFilePath(this._userDataDir));
                 this.RenderAllUi();
+                if (this._isClosed)
+                {
+                    return;
+                }
+
                 this.RunUiTask(() => this.RefreshServerAsync(server, this._lifecycleCts.Token));
             };
 
@@ -854,7 +868,7 @@ public sealed partial class MainWindow : Window
             ? (server.Seasons is { Count: > 0 } ? server.Seasons : ServerCatalog.BuildOfflineFallbackSeasons(server.Port, server.SelectedSeason, server.Status))
             : ServerCatalog.BuildOfflineFallbackSeasons(44406, "s6", "unknown");
 
-        this._seasonChipsGrid.Columns = Math.Max(1, Math.Min(4, seasons.Count));
+        this._seasonChipsGrid.Columns = seasons.Count <= 1 ? 1 : 2;
         var activeKey = server is not null ? UriSchemeRegistrar.NormalizeSeason(server.SelectedSeason) : "s6";
 
         foreach (var season in seasons)
@@ -953,6 +967,11 @@ public sealed partial class MainWindow : Window
     {
         var pakCheck = await PakRepairAndUpdater.VerifyLocalFilesAsync(this._clientRoot, forceFullHash: false, cancellationToken: cancellationToken)
             .ConfigureAwait(true);
+        if (this._isClosed || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         var hasGameBinary = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
         this._localFilesHealthy = pakCheck.IsValid && hasGameBinary;
         if (!pakCheck.IsValid && !string.IsNullOrWhiteSpace(pakCheck.ErrorMessage))
@@ -962,24 +981,36 @@ public sealed partial class MainWindow : Window
 
         foreach (var server in this._servers.ToList())
         {
-            if (cancellationToken.IsCancellationRequested)
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
             {
-                break;
+                return;
             }
 
             await this.RefreshServerAsync(server, cancellationToken).ConfigureAwait(true);
         }
 
-        this.RenderAllUi();
+        if (!this._isClosed && !cancellationToken.IsCancellationRequested)
+        {
+            this.RenderAllUi();
+        }
     }
 
     private async Task RefreshServerAsync(SavedServerEntry server, CancellationToken cancellationToken)
     {
         await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
+        if (this._isClosed || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         this.PersistCatalog();
         if (ReferenceEquals(server, this._selectedServer))
         {
             await this.LoadServerLogoAsync(server, cancellationToken).ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
         }
 
         this.RenderAllUi();
@@ -992,8 +1023,18 @@ public sealed partial class MainWindow : Window
         CancellationToken cancellationToken)
     {
         await ServerCatalog.RefreshLauncherInfoAsync(server, this._httpClient, cancellationToken).ConfigureAwait(true);
+        if (this._isClosed || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         var redeemed = await ServerCatalog.RedeemDesktopTicketAsync(server, loginName, webTicket, this._httpClient, cancellationToken)
             .ConfigureAwait(true);
+        if (this._isClosed || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         if (redeemed is { } tokenPair)
         {
             server.LastUsername = tokenPair.Username;
@@ -1008,21 +1049,42 @@ public sealed partial class MainWindow : Window
         if (ReferenceEquals(server, this._selectedServer))
         {
             await this.LoadServerLogoAsync(server, cancellationToken).ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
         }
 
         this.RenderAllUi();
     }
 
+    private void DisposeActiveLogoBitmap()
+    {
+        if (this._serverLogoImage is not null)
+        {
+            this._serverLogoImage.Source = null;
+            this._serverLogoImage.IsVisible = false;
+        }
+
+        var previous = this._activeLogoBitmap;
+        this._activeLogoBitmap = null;
+        previous?.Dispose();
+    }
+
     private async Task LoadServerLogoAsync(SavedServerEntry server, CancellationToken cancellationToken)
     {
-        if (this._serverLogoImage is null)
+        if (this._isClosed || cancellationToken.IsCancellationRequested || this._serverLogoImage is null)
         {
             return;
         }
 
         if (string.IsNullOrWhiteSpace(server.LogoUrl))
         {
-            this._serverLogoImage.IsVisible = false;
+            if (ReferenceEquals(server, this._selectedServer))
+            {
+                this.DisposeActiveLogoBitmap();
+            }
+
             return;
         }
 
@@ -1034,44 +1096,54 @@ public sealed partial class MainWindow : Window
             System.IO.Path.Combine(this._userDataDir, "logo-cache"),
             cancellationToken).ConfigureAwait(true);
 
-        if (bytes is null || !ReferenceEquals(server, this._selectedServer))
+        if (this._isClosed || cancellationToken.IsCancellationRequested || !ReferenceEquals(server, this._selectedServer))
         {
-            this._serverLogoImage.IsVisible = false;
+            return;
+        }
+
+        if (bytes is null)
+        {
+            this.DisposeActiveLogoBitmap();
             return;
         }
 
         try
         {
             using var ms = new MemoryStream(bytes);
-            this._serverLogoImage.Source = new Bitmap(ms);
+            var nextBitmap = new Bitmap(ms);
+            var previous = this._activeLogoBitmap;
+            this._activeLogoBitmap = nextBitmap;
+            this._serverLogoImage.Source = nextBitmap;
             this._serverLogoImage.IsVisible = true;
+            previous?.Dispose();
         }
         catch (Exception)
         {
-            this._serverLogoImage.IsVisible = false;
+            this.DisposeActiveLogoBitmap();
         }
     }
 
     private async Task ExecutePrimaryCtaAsync()
     {
-        if (this._isBusy)
+        if (this._isBusy || this._isClosed)
         {
             return;
         }
 
+        var ct = this._lifecycleCts.Token;
         var cta = this.GetPrimaryCtaAction();
         switch (cta)
         {
             case PrimaryCtaAction.CheckConnection:
                 if (this._selectedServer is not null)
                 {
-                    await this.RefreshServerAsync(this._selectedServer, this._lifecycleCts.Token).ConfigureAwait(true);
+                    await this.RefreshServerAsync(this._selectedServer, ct).ConfigureAwait(true);
                 }
 
                 break;
 
             case PrimaryCtaAction.UpdateAndPlay:
-                if (await this.ApplyAvailableUpdateAsync(this._lifecycleCts.Token).ConfigureAwait(true))
+                if (await this.ApplyAvailableUpdateAsync(ct).ConfigureAwait(true) && !this._isClosed && !ct.IsCancellationRequested)
                 {
                     this.TryLaunchSelectedServer();
                 }
@@ -1085,7 +1157,7 @@ public sealed partial class MainWindow : Window
                 }
                 else
                 {
-                    await this.RepairLocalFilesAsync(this._lifecycleCts.Token).ConfigureAwait(true);
+                    await this.RepairLocalFilesAsync(ct).ConfigureAwait(true);
                 }
 
                 break;
@@ -1098,7 +1170,8 @@ public sealed partial class MainWindow : Window
 
     private async Task<bool> ApplyAvailableUpdateAsync(CancellationToken cancellationToken)
     {
-        var manifestUrl = ClientHostUpdater.BuildManifestUrl(this._selectedServer);
+        var selected = this._selectedServer;
+        var manifestUrl = ClientHostUpdater.BuildManifestUrl(selected);
         if (manifestUrl is null)
         {
             return await this.RepairLocalFilesAsync(cancellationToken).ConfigureAwait(true);
@@ -1115,19 +1188,30 @@ public sealed partial class MainWindow : Window
                 manifestUrl,
                 this._httpClient,
                 cancellationToken: cancellationToken,
-                server: this._selectedServer,
+                server: selected,
                 pinDirectory: this._userDataDir)
                 .ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
             if (plan.FilesToUpdate.Count == 0)
             {
+                this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
                 this._localFilesHealthy = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+                if (this._localFilesHealthy && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
+                {
+                    await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
+                }
+
                 return this._localFilesHealthy;
             }
 
             var sizeMb = $"{Math.Max(0.1, plan.TotalDownloadBytes / (1024.0 * 1024.0)):F1} MB";
             var confirmDialog = new UpdateConfirmWindow(plan.TargetVersion, sizeMb, this._language);
             var confirmed = await confirmDialog.ShowDialog<bool>(this).ConfigureAwait(true);
-            if (!confirmed)
+            if (!confirmed || this._isClosed || cancellationToken.IsCancellationRequested)
             {
                 return false;
             }
@@ -1137,28 +1221,50 @@ public sealed partial class MainWindow : Window
                 plan,
                 this._httpClient,
                 frac => Dispatcher.UIThread.Post(() =>
-                    this.SetProgress(frac, LauncherLocalization.Get("ProgressDownloading", this._language, (int)Math.Round(frac * 100)))),
+                {
+                    if (!this._isClosed)
+                    {
+                        this.SetProgress(frac, LauncherLocalization.Get("ProgressDownloading", this._language, (int)Math.Round(frac * 100)));
+                    }
+                }),
                 cancellationToken).ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
 
             this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
             this._localFilesHealthy = ok && GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
+            if (ok && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
+            {
+                await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
+            }
+
             return this._localFilesHealthy;
         }
         catch (Exception exception)
         {
-            this._lastErrorOrInfo = exception.Message;
+            if (!this._isClosed)
+            {
+                this._lastErrorOrInfo = exception.Message;
+            }
+
             return false;
         }
         finally
         {
             this._isBusy = false;
-            this.HideProgress();
-            this.RenderAllUi();
+            if (!this._isClosed)
+            {
+                this.HideProgress();
+                this.RenderAllUi();
+            }
         }
     }
 
     private async Task<bool> RepairLocalFilesAsync(CancellationToken cancellationToken)
     {
+        var selected = this._selectedServer;
         this._isBusy = true;
         this.SetProgress(0.35, LauncherLocalization.Get("ProgressVerifying", this._language, 35));
         this.RenderPrimaryActions();
@@ -1167,29 +1273,53 @@ public sealed partial class MainWindow : Window
         {
             var result = await PakRepairAndUpdater.VerifyLocalFilesAsync(this._clientRoot, forceFullHash: true, cancellationToken: cancellationToken)
                 .ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+
+            this._installedVersion = PakRepairAndUpdater.ReadInstalledClientVersion(this._clientRoot);
             var hasGame = GameLauncher.LocateGameExecutable(this._clientRoot) is not null;
             this._localFilesHealthy = result.IsValid && hasGame;
             this._lastErrorOrInfo = this._localFilesHealthy
                 ? LauncherLocalization.Get("ProgressRepairComplete", this._language, result.CheckedFileCount)
                 : result.ErrorMessage ?? LauncherLocalization.Get("ErrorGameMissing", this._language);
+            if (this._localFilesHealthy && selected is not null && !this._isClosed && !cancellationToken.IsCancellationRequested)
+            {
+                await this.RefreshServerAsync(selected, cancellationToken).ConfigureAwait(true);
+            }
+
             return this._localFilesHealthy;
         }
         finally
         {
             this._isBusy = false;
-            this.HideProgress();
-            this.RenderAllUi();
+            if (!this._isClosed)
+            {
+                this.HideProgress();
+                this.RenderAllUi();
+            }
         }
     }
 
     private async Task OpenOptionsAsync()
     {
+        if (this._isClosed)
+        {
+            return;
+        }
+
         var dialog = new SettingsWindow(this._clientRoot, this._language, this._settings);
         _ = await dialog.ShowDialog<bool>(this).ConfigureAwait(true);
     }
 
     private async Task OpenSupportAsync()
     {
+        if (this._isClosed)
+        {
+            return;
+        }
+
         var dialog = new SupportWindow(
             this._clientRoot,
             this._language,
@@ -1198,6 +1328,11 @@ public sealed partial class MainWindow : Window
             this._credentialStore,
             async () =>
             {
+                if (this._isClosed)
+                {
+                    return string.Empty;
+                }
+
                 await this.RepairLocalFilesAsync(this._lifecycleCts.Token).ConfigureAwait(true);
                 return this._lastErrorOrInfo ?? string.Empty;
             },
@@ -1211,7 +1346,7 @@ public sealed partial class MainWindow : Window
 
     private async Task OpenNewsModalAsync()
     {
-        if (this._selectedServer is null)
+        if (this._isClosed || this._selectedServer is null)
         {
             return;
         }
@@ -1222,9 +1357,15 @@ public sealed partial class MainWindow : Window
 
     private async Task PromptAddServerAsync()
     {
+        if (this._isClosed)
+        {
+            return;
+        }
+
+        var ct = this._lifecycleCts.Token;
         var dialog = new ServerInputWindow(this._language);
         var added = await dialog.ShowDialog<SavedServerEntry?>(this).ConfigureAwait(true);
-        if (added is null)
+        if (added is null || this._isClosed || ct.IsCancellationRequested)
         {
             return;
         }
@@ -1241,7 +1382,7 @@ public sealed partial class MainWindow : Window
         this._settings.SelectedServerKey = upserted.GetStableKey();
         this.PersistCatalog();
         this.RenderAllUi();
-        await this.RefreshServerAsync(upserted, this._lifecycleCts.Token).ConfigureAwait(true);
+        await this.RefreshServerAsync(upserted, ct).ConfigureAwait(true);
     }
 
     private async Task ScanLanAsync(CancellationToken cancellationToken)
@@ -1250,6 +1391,11 @@ public sealed partial class MainWindow : Window
         try
         {
             var found = await LanServerDiscovery.DiscoverAsync(cancellationToken: cancellationToken).ConfigureAwait(true);
+            if (this._isClosed || cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             foreach (var item in found)
             {
                 var merged = ServerCatalog.UpsertServer(this._servers, item.Host, item.Port, item.Name, item.SelectedSeason, item.WebsiteUrl, item.ServerId);
@@ -1262,7 +1408,10 @@ public sealed partial class MainWindow : Window
         }
         finally
         {
-            this.HideProgress();
+            if (!this._isClosed)
+            {
+                this.HideProgress();
+            }
         }
     }
 
@@ -1320,8 +1469,11 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception exception)
         {
-            this._lastErrorOrInfo = exception.Message;
-            this.RenderPrimaryActions();
+            if (!this._isClosed)
+            {
+                this._lastErrorOrInfo = exception.Message;
+                this.RenderPrimaryActions();
+            }
         }
     }
 }
