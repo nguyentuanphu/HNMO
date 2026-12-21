@@ -153,7 +153,18 @@ public sealed class DiscordSecretStartupMigrator : IHostedService
                     continue;
                 }
 
-                if (JsonNode.Parse(row.CustomConfiguration) is not JsonObject obj)
+                JsonObject? obj;
+                try
+                {
+                    obj = JsonNode.Parse(row.CustomConfiguration) as JsonObject;
+                }
+                catch (JsonException ex)
+                {
+                    this._logger.LogWarning(ex, "Skipping malformed JSON in PlugInConfiguration {TypeId} during startup Discord secret migration.", target.TypeId);
+                    continue;
+                }
+
+                if (obj is null)
                 {
                     continue;
                 }

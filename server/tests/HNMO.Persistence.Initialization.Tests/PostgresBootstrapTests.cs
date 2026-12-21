@@ -235,6 +235,59 @@ internal class PostgresBootstrapTests
         }
     }
 
+    /// <summary>
+    /// Verifies DatabaseSnapshotService's maintenance-DB lock and PostgresBootstrap's lock share the exact same
+    /// PostgreSQL database OID scope and therefore mutually exclude each other.
+    /// </summary>
+    /// <returns>A task.</returns>
+    [Test]
+    public async Task SnapshotLockAndBootstrapLockMutuallyExcludeOnSameDatabaseScopeAsync()
+    {
+        if (Environment.GetEnvironmentVariable("HNMO_TEST_POSTGRES") != "1")
+        {
+            Assert.Ignore("Needs a PostgreSQL database; set HNMO_TEST_POSTGRES=1.");
+        }
+
+        if (!ConnectionConfigurator.IsInitialized)
+        {
+            ConnectionConfigurator.Initialize(new ConfigFileDatabaseConnectionStringProvider());
+        }
+
+        var targetCs = PersistenceContextProvider.ResolveConnectionString()!;
+        var maintenanceCs = DatabaseMigrationLockKey.BuildMaintenanceLockConnectionString(targetCs);
+        var snapshotLockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSnapshotLock = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bootstrapEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var snapshotTask = DatabaseMigrationLockKey.WithLockAsync(
+            targetCs,
+            DatabaseMigrationLockKey.MigrationPurpose,
+            async _ =>
+            {
+                snapshotLockHeld.SetResult();
+                await releaseSnapshotLock.Task.ConfigureAwait(false);
+            },
+            CancellationToken.None,
+            lockConnectionString: maintenanceCs);
+
+        await snapshotLockHeld.Task.ConfigureAwait(false);
+        var bootstrapTask = PostgresBootstrap.WithDatabaseBootstrapLockAsync(
+            targetCs,
+            _ =>
+            {
+                bootstrapEntered.SetResult();
+                return Task.CompletedTask;
+            },
+            CancellationToken.None);
+
+        var enteredWhileHeld = await Task.WhenAny(bootstrapEntered.Task, Task.Delay(300)).ConfigureAwait(false) == bootstrapEntered.Task;
+        releaseSnapshotLock.SetResult();
+        await Task.WhenAll(snapshotTask, bootstrapTask).ConfigureAwait(false);
+
+        Assert.That(enteredWhileHeld, Is.False, "bootstrap lock must block until snapshot maintenance-DB lock is released");
+        Assert.That(bootstrapEntered.Task.IsCompletedSuccessfully, Is.True);
+    }
+
     private static PostgresException MissingDatabase()
         => new("database \"hnmo_s9\" does not exist", "FATAL", "FATAL", PostgresErrorCodes.InvalidCatalogName);
 }

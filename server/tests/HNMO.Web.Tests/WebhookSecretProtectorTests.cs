@@ -342,7 +342,7 @@ public sealed class WebhookSecretProtectorTests
     {
         var filePath = Path.Combine(this._tempDir, "appsettings.json");
         const string eventsSecret = "https://discord.example/api/webhooks/111/PLAINTEXT_EVENTS";
-        const string botSecret = "PLAINTEXT_BOT_TOKEN_987654";
+        var botSecret = "PLAINTEXT_BOT_" + Guid.NewGuid().ToString("N");
         const string envManagedSecret = "ENV_MANAGED_BOT_OR_WEBHOOK";
         const string alertSecret = "https://discord.example/api/webhooks/222/PLAINTEXT_ALERTS";
         const string bugSecret = "https://discord.example/api/webhooks/333/PLAINTEXT_BUGS";
@@ -489,6 +489,41 @@ public sealed class WebhookSecretProtectorTests
         {
             WebhookSecretProtection.Configure(previousCurrent);
         }
+    }
+
+    /// <summary>Verifies a malformed JSON PlugInConfiguration row logs a warning without aborting migration of remaining rows.</summary>
+    [Test]
+    public async Task DiscordSecretStartupMigratorSkipsMalformedRowAndMigratesRemainingRowsAsync()
+    {
+        var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        const string validSecret = "https://discord.example/api/webhooks/999/VALID_ALERT";
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var badBugRow = ctx.CreateNew<PlugInConfiguration>();
+            badBugRow.TypeId = typeof(BugReportsPlugIn).GUID;
+            badBugRow.IsActive = true;
+            badBugRow.CustomConfiguration = "{not-valid-json";
+
+            var goodAlertRow = ctx.CreateNew<PlugInConfiguration>();
+            goodAlertRow.TypeId = typeof(EventAlertsPlugIn).GUID;
+            goodAlertRow.IsActive = true;
+            goodAlertRow.CustomConfiguration = JsonSerializer.Serialize(new EventAlertsConfiguration { DiscordWebhookUrl = validSecret });
+
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var logger = new CapturingLogger<DiscordSecretStartupMigrator>();
+        var migrator = new DiscordSecretStartupMigrator(null, protector, new RequireUncachedWithoutGameConfigProvider(persistence), logger);
+        var migrated = await migrator.MigrateOnceAsync().ConfigureAwait(false);
+
+        Assert.That(migrated, Is.EqualTo(new[] { "EventAlertsPlugIn.DiscordWebhookUrl" }));
+        Assert.That(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("malformed JSON", StringComparison.OrdinalIgnoreCase)), Is.True);
+        using var verifyCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false);
+        var rows = (await verifyCtx.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
+        Assert.That(rows.First(r => r.TypeId == typeof(BugReportsPlugIn).GUID).CustomConfiguration, Is.EqualTo("{not-valid-json"));
+        var storedAlert = JsonDocument.Parse(rows.First(r => r.TypeId == typeof(EventAlertsPlugIn).GUID).CustomConfiguration!).RootElement.GetProperty("DiscordWebhookUrl").GetString();
+        Assert.That(protector.Unprotect(storedAlert, WebhookSecretProtection.EventAlertsWebhookContext), Is.EqualTo(validSecret));
     }
 
     private sealed class RequireUncachedWithoutGameConfigProvider(HNMO.Persistence.IPersistenceContextProvider inner) : HNMO.Persistence.IPersistenceContextProvider

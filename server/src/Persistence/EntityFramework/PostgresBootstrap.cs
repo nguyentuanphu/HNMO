@@ -177,35 +177,21 @@ public static class PostgresBootstrap
         await ProcessGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var lockAcquired = false;
-            try
-            {
-                await DatabaseMigrationLockKey.WithLockAsync(
-                    connectionString,
-                    DatabaseMigrationLockKey.MigrationPurpose,
-                    conn =>
-                    {
-                        lockAcquired = true;
-                        return action(conn);
-                    },
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch (PostgresException ex) when (!lockAcquired && ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
-            {
-                await using (await OpenCreatingDatabaseAsync(
-                    connectionString,
-                    static (c, ct) => c.OpenAsync(ct),
-                    CreateDatabaseAsync,
-                    cancellationToken).ConfigureAwait(false))
+            // Hold the advisory lock on the maintenance database (matching DatabaseSnapshotService and AdminUserRepository)
+            // because pg_advisory_lock(bigint) is scoped to the connected database OID; then open/create the target DB inside it.
+            await DatabaseMigrationLockKey.WithLockAsync(
+                connectionString,
+                DatabaseMigrationLockKey.MigrationPurpose,
+                async _ =>
                 {
-                }
-
-                await DatabaseMigrationLockKey.WithLockAsync(
-                    connectionString,
-                    DatabaseMigrationLockKey.MigrationPurpose,
-                    action,
-                    cancellationToken).ConfigureAwait(false);
-            }
+                    await using var targetConn = await OpenCreatingDatabaseAsync(
+                        connectionString,
+                        static (c, ct) => c.OpenAsync(ct),
+                        CreateDatabaseAsync,
+                        cancellationToken).ConfigureAwait(false);
+                    await action(targetConn).ConfigureAwait(false);
+                },
+                cancellationToken).ConfigureAwait(false);
         }
         finally
         {

@@ -22,7 +22,7 @@ using NUnit.Framework;
 [TestFixture]
 public class BackupRestoreEndpointTests
 {
-    private const string Secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static readonly string Secret = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
     private const string OldInstallId = "0123456789abcdef0123456789abcdef";
     private const string ThisInstallId = "fedcba9876543210fedcba9876543210";
 

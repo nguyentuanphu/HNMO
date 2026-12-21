@@ -1712,16 +1712,19 @@ internal sealed class HostWindowForm : Form
             },
             serverMsg => MessageBox.Show(
                 this,
-                TrayState.BuildLegacyUnverifiedRestorePrompt(backup.FileName, serverMsg, this.CurrentLanguage),
+                TrayState.BuildLegacyUnverifiedRestorePrompt(backup.FileName, null, this.CurrentLanguage),
                 this.T("Older unverified backup", "Bản sao lưu cũ chưa xác minh"),
                 MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) == DialogResult.Yes,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes,
             serverMsg => MessageBox.Show(
                 this,
-                TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, serverMsg, this.CurrentLanguage),
+                TrayState.BuildMissingRealmsRestorePrompt(backup.FileName, null, this.CurrentLanguage),
                 this.T("Missing realm database", "Thiếu cơ sở dữ liệu cụm"),
                 MessageBoxButtons.YesNo,
-                MessageBoxIcon.Warning) == DialogResult.Yes).ConfigureAwait(true);
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.Yes,
+            this.CurrentLanguage).ConfigureAwait(true);
         await this.RefreshSummaryOnceAsync().ConfigureAwait(true);
         if (res.Cancelled)
         {

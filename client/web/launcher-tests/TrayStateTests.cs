@@ -358,5 +358,45 @@ public class TrayStateTests
         Assert.That(failed.IsSuccess, Is.False);
         Assert.That(failed.StatusCode, Is.EqualTo(400));
         Assert.That(promptedOn400, Is.False);
+
+        // Reverse chaining order: restoreMissingRealms -> legacyBackupUnverified -> 200 OK.
+        var reverseBodies = new List<string>();
+        var reverse = await TrayState.PostRestoreWithConfirmationsAsync(
+            "hnmo-107.zip",
+            "takeBackup",
+            body =>
+            {
+                reverseBodies.Add(JsonSerializer.Serialize(body));
+                return reverseBodies.Count switch
+                {
+                    1 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, missingDoc.RootElement.Clone(), "missing hnmo_s9")),
+                    2 => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older backup")),
+                    _ => Task.FromResult(new TrayState.TrayRestoreResponse(true, 200, okDoc.RootElement.Clone(), null)),
+                };
+            },
+            _ => true,
+            _ => true,
+            "vi");
+        Assert.That(reverse.IsSuccess, Is.True);
+        Assert.That(reverseBodies[1], Does.Contain("\"allowMissingRealms\":true").And.Not.Contain("allowLegacyUnverified"));
+        Assert.That(reverseBodies[2], Does.Contain("\"allowMissingRealms\":true").And.Contain("\"allowLegacyUnverified\":true").And.Contain("takeBackup"));
+
+        // Repeated legacyBackupUnverified after user already confirmed returns the 409 error without looping or re-prompting.
+        var repeatedPrompts = 0;
+        var repeated = await TrayState.PostRestoreWithConfirmationsAsync(
+            "loop.zip",
+            null,
+            _ => Task.FromResult(new TrayState.TrayRestoreResponse(false, 409, legacyDoc.RootElement.Clone(), "older")),
+            _ =>
+            {
+                repeatedPrompts++;
+                return true;
+            },
+            _ => true,
+            "vi");
+        Assert.That(repeated.IsSuccess, Is.False);
+        Assert.That(repeated.StatusCode, Is.EqualTo(409));
+        Assert.That(repeated.ErrorMessage, Is.EqualTo("older"));
+        Assert.That(repeatedPrompts, Is.EqualTo(1));
     }
 }

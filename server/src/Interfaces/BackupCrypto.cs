@@ -537,20 +537,44 @@ public static class BackupCrypto
 
     private static void RejectSymlinkIfExists(string path, string description)
     {
-        FileSystemInfo info = Directory.Exists(path) ? new DirectoryInfo(path) : new FileInfo(path);
-        var existsOrIsLink = File.Exists(path) || Directory.Exists(path) || info.LinkTarget is not null;
-        if (!existsOrIsLink)
+        var fullPath = Path.GetFullPath(path);
+        var current = fullPath;
+        while (!string.IsNullOrEmpty(current))
         {
+            // On macOS, /var is a system-owned symlink to /private/var; temp roots under /var/tmp and /var/folders are already rejected.
+            if (!(OperatingSystem.IsMacOS() && string.Equals(current, "/var", StringComparison.Ordinal)))
+            {
+                RejectSinglePathIfSymlink(current, description);
+            }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || string.Equals(parent, current, StringComparison.Ordinal))
+            {
+                break;
+            }
+
+            current = parent;
+        }
+    }
+
+    private static void RejectSinglePathIfSymlink(string path, string description)
+    {
+        var fileInfo = new FileInfo(path);
+        var dirInfo = new DirectoryInfo(path);
+        var attrs = fileInfo.Attributes;
+        if (attrs == (FileAttributes)(-1))
+        {
+            if (fileInfo.LinkTarget is not null || dirInfo.LinkTarget is not null)
+            {
+                throw new InvalidOperationException($"Refusing to use symlink for {description}.");
+            }
+
             return;
         }
 
-        if (info.LinkTarget is not null)
-        {
-            throw new InvalidOperationException($"Refusing to use symlink for {description}.");
-        }
-
-        var attributes = File.GetAttributes(path);
-        if ((attributes & FileAttributes.ReparsePoint) != 0)
+        if (fileInfo.LinkTarget is not null
+            || dirInfo.LinkTarget is not null
+            || (attrs & FileAttributes.ReparsePoint) != 0)
         {
             throw new InvalidOperationException($"Refusing to use symlink or reparse point for {description}.");
         }
@@ -565,6 +589,18 @@ public static class BackupCrypto
             if (OperatingSystem.IsWindows())
             {
                 ApplyRestrictedWindowsDirectoryAcl(new DirectoryInfo(directoryPath));
+            }
+            else
+            {
+                const UnixFileMode forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+                var mode = File.GetUnixFileMode(directoryPath);
+                if ((mode & forbidden) != 0)
+                {
+                    File.SetUnixFileMode(
+                        directoryPath,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                }
             }
 
             return;
@@ -630,10 +666,27 @@ public static class BackupCrypto
     private static void EnsureSafeWindowsKeyFileAcl(string keyPath)
     {
         var security = new FileInfo(keyPath).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        EnsureSafeWindowsSecurity(security, "backup encryption key file");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void EnsureSafeWindowsDirectoryAcl(string directoryPath)
+    {
+        var security = new DirectoryInfo(directoryPath).GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
+        EnsureSafeWindowsSecurity(security, "backup encryption key directory");
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void EnsureSafeWindowsSecurity(FileSystemSecurity security, string description)
+    {
         var localSystem = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
         var administrators = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         var currentUser = WindowsIdentity.GetCurrent().User;
         var owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (owner is null || !IsAllowedWindowsPrincipal(owner, localSystem, administrators, currentUser))
+        {
+            throw new InvalidOperationException($"Refusing to load {description} because its owner '{owner?.Value ?? "<unknown>"}' is not trusted.");
+        }
 
         const FileSystemRights unsafeRights =
             FileSystemRights.ReadData
@@ -659,15 +712,10 @@ public static class BackupCrypto
 
             if (fsRule.IdentityReference is not SecurityIdentifier sid)
             {
-                throw new InvalidOperationException("Refusing to load backup encryption key file because its ACL contains an unrecognized identity.");
+                throw new InvalidOperationException($"Refusing to load {description} because its ACL contains an unrecognized identity.");
             }
 
-            if (sid == localSystem || sid == administrators || (currentUser is not null && sid == currentUser))
-            {
-                continue;
-            }
-
-            if (owner is not null && sid == owner && !IsBroadWindowsPrincipal(sid))
+            if (IsAllowedWindowsPrincipal(sid, localSystem, administrators, currentUser))
             {
                 continue;
             }
@@ -675,21 +723,20 @@ public static class BackupCrypto
             if ((fsRule.FileSystemRights & unsafeRights) != 0
                 || ((uint)fsRule.FileSystemRights & genericReadWriteAll) != 0)
             {
-                throw new InvalidOperationException($"Refusing to load backup encryption key file because its ACL grants unsafe access to SID '{sid.Value}'.");
+                throw new InvalidOperationException($"Refusing to load {description} because its ACL grants unsafe access to SID '{sid.Value}'.");
             }
         }
     }
 
     [SupportedOSPlatform("windows")]
-    private static bool IsBroadWindowsPrincipal(SecurityIdentifier sid) =>
-        sid.IsWellKnown(WellKnownSidType.WorldSid)
-        || sid.IsWellKnown(WellKnownSidType.AuthenticatedUserSid)
-        || sid.IsWellKnown(WellKnownSidType.BuiltinUsersSid)
-        || sid.IsWellKnown(WellKnownSidType.BuiltinGuestsSid)
-        || sid.IsWellKnown(WellKnownSidType.AnonymousSid)
-        || sid.IsWellKnown(WellKnownSidType.BuiltinPowerUsersSid)
-        || sid.IsWellKnown(WellKnownSidType.NetworkSid)
-        || sid.IsWellKnown(WellKnownSidType.InteractiveSid);
+    private static bool IsAllowedWindowsPrincipal(
+        SecurityIdentifier sid,
+        SecurityIdentifier localSystem,
+        SecurityIdentifier administrators,
+        SecurityIdentifier? currentUser) =>
+        sid == localSystem
+        || sid == administrators
+        || (currentUser is not null && sid == currentUser);
 
     private static byte[] ReadKeyFile(string keyPath)
     {
@@ -702,12 +749,22 @@ public static class BackupCrypto
         RejectSymlinkIfExists(keyPath, "backup key file");
         if (OperatingSystem.IsWindows())
         {
+            if (!string.IsNullOrEmpty(parent))
+            {
+                EnsureSafeWindowsDirectoryAcl(parent);
+            }
+
             EnsureSafeWindowsKeyFileAcl(keyPath);
         }
         else
         {
             const UnixFileMode forbidden = UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
                 | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+            if (!string.IsNullOrEmpty(parent) && (File.GetUnixFileMode(parent) & forbidden) != 0)
+            {
+                throw new InvalidOperationException("Refusing to load backup encryption key file because its parent directory is accessible to group or other users.");
+            }
+
             var mode = File.GetUnixFileMode(keyPath);
             if ((mode & forbidden) != 0)
             {

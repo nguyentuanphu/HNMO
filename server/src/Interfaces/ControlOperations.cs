@@ -232,8 +232,7 @@ public static class ControlOperations
         }
 
         var info = new FileInfo(zipPath);
-        BackupDumpCache[Path.GetFullPath(zipPath)] = (info.Length, info.LastWriteTimeUtc.Ticks, hasDatabaseDump);
-        return new BackupInfo(
+        var backupInfo = new BackupInfo(
             fileName,
             info.Length,
             FormatSydneyTime(utcNow ?? DateTimeOffset.UtcNow),
@@ -242,6 +241,9 @@ public static class ControlOperations
             IsEncrypted: isEncrypted,
             HasChecksums: true,
             IsLegacyFormat: false);
+        var keyFingerprint = isEncrypted && effectiveKey is not null ? ComputeKeyFingerprint(effectiveKey) : string.Empty;
+        BackupDumpCache[Path.GetFullPath(zipPath)] = new CachedBackupInfo(info.Length, info.LastWriteTimeUtc.Ticks, keyFingerprint, backupInfo);
+        return backupInfo;
     }
 
     /// <summary>
@@ -339,25 +341,13 @@ public static class ControlOperations
 
         try
         {
-            var fullPath = Path.GetFullPath(zipPath);
-            var info = new FileInfo(fullPath);
+            var info = new FileInfo(Path.GetFullPath(zipPath));
             if (!info.Exists)
             {
                 return false;
             }
 
-            var ticks = info.LastWriteTimeUtc.Ticks;
-            if (BackupDumpCache.TryGetValue(fullPath, out var cached)
-                && cached.Length == info.Length
-                && cached.LastWriteTicks == ticks)
-            {
-                return cached.HasDump;
-            }
-
-            using var zip = OpenBackupArchive(fullPath, out _, encryptionKey: null);
-            var hasDump = zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
-            BackupDumpCache[fullPath] = (info.Length, ticks, hasDump);
-            return hasDump;
+            return InspectBackupFileInfo(info, encryptionKey: null).HasDatabaseDump;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or CryptographicException)
         {
@@ -381,12 +371,14 @@ public static class ControlOperations
     /// <returns>The list of backups.</returns>
     public static IReadOnlyList<BackupInfo> ListBackups(string saveDirectory, byte[]? encryptionKey)
     {
-        var backupsDir = Path.Combine(saveDirectory, "backups");
+        var fullSaveDir = Path.GetFullPath(saveDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var backupsDir = Path.Combine(fullSaveDir, "backups");
         if (!Directory.Exists(backupsDir))
         {
             return Array.Empty<BackupInfo>();
         }
 
+        EnsureNoReparsePointAlongPath(fullSaveDir, backupsDir);
         return Directory.GetFiles(backupsDir, "*.zip", SearchOption.TopDirectoryOnly)
             .Select(path => new FileInfo(path))
             .OrderByDescending(f => f.LastWriteTimeUtc)
@@ -1444,13 +1436,22 @@ public static class ControlOperations
             return null;
         }
 
-        var dest = Path.GetFullPath(Path.Combine(fullSaveDir, entry.FullName["save/".Length..]));
-        if (!dest.StartsWith(fullSaveDir + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+        var entryRel = entry.FullName["save/".Length..];
+        if (entryRel.Contains(':') || Path.IsPathRooted(entryRel))
         {
             return null;
         }
 
-        return Path.GetRelativePath(fullSaveDir, dest).Replace(Path.DirectorySeparatorChar, '/');
+        var trimmedRoot = fullSaveDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var dest = Path.GetFullPath(Path.Combine(trimmedRoot, entryRel));
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!dest.StartsWith(trimmedRoot + Path.DirectorySeparatorChar, comparison))
+        {
+            return null;
+        }
+
+        var rel = Path.GetRelativePath(trimmedRoot, dest).Replace(Path.DirectorySeparatorChar, '/');
+        return rel.Contains(':') ? null : rel;
     }
 
     /// <summary>The archive's entries that resolve to an identity file (<see cref="IdentityFileNames"/>); the last one wins.</summary>
@@ -1531,6 +1532,7 @@ public static class ControlOperations
         using var zip = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
         if (Directory.Exists(fullSaveDir))
         {
+            RejectLeafReparsePoint(fullSaveDir, "save directory");
             foreach (var file in Directory.EnumerateFiles(fullSaveDir, "*", SearchOption.AllDirectories))
             {
                 var rel = Path.GetRelativePath(fullSaveDir, file).Replace('\\', '/');
@@ -1539,6 +1541,12 @@ public static class ControlOperations
                     continue;
                 }
 
+                if (rel.Contains(':'))
+                {
+                    throw new InvalidDataException($"Refusing to archive file with disallowed ':' in path '{rel}'.");
+                }
+
+                EnsureNoReparsePointAlongPath(fullSaveDir, file);
                 var entryName = $"save/{rel}";
                 if (IsRedactedInBackup(rel))
                 {
@@ -1576,6 +1584,12 @@ public static class ControlOperations
 
         if (hasDatabaseDump && databaseDumpSqlPath is not null)
         {
+            if (Path.GetFileName(databaseDumpSqlPath).Contains(':'))
+            {
+                throw new InvalidDataException("Refusing to archive database dump with disallowed ':' in file name.");
+            }
+
+            RejectLeafReparsePoint(databaseDumpSqlPath, "database dump");
             var entry = zip.CreateEntry("database.sql", CompressionLevel.Optimal);
             using (var entryStream = entry.Open())
             using (var dumpStream = File.OpenRead(databaseDumpSqlPath))
@@ -1900,11 +1914,20 @@ public static class ControlOperations
 
     private static BackupContents? ReadBackupContents(ZipArchive zip)
     {
-        var entry = zip.GetEntry(BackupContentsEntryName);
-        if (entry is null)
+        var matches = zip.Entries
+            .Where(e => e.FullName.Equals(BackupContentsEntryName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (matches.Count == 0)
         {
             return null;
         }
+
+        if (matches.Count > 1)
+        {
+            throw new InvalidDataException($"Backup archive contains duplicate manifest entries for '{BackupContentsEntryName}'.");
+        }
+
+        var entry = matches[0];
 
         if (entry.Length > MaxBackupContentsBytes)
         {
@@ -1943,7 +1966,7 @@ public static class ControlOperations
                 $"This is an older backup, not checksum-verified (missing manifest '{BackupContentsEntryName}'). Confirm to restore it anyway. / Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra (thiếu tệp kê khai '{BackupContentsEntryName}'). Hãy xác nhận nếu bạn vẫn muốn khôi phục.");
         }
 
-        if (contents.Format < BackupContents.CurrentFormatVersion)
+        if (contents.Format == BackupContents.LegacyFormatVersion)
         {
             // Genuine 1.0.7 format-1 backups never carry EntrySha256; a downgraded format carrying partial or forged hashes is always rejected.
             if (contents.EntrySha256 is not null)
@@ -1959,6 +1982,12 @@ public static class ControlOperations
 
             throw new LegacyBackupUnverifiedException(
                 $"This is an older backup, not checksum-verified (format {contents.Format}). Confirm to restore it anyway. / Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra (định dạng {contents.Format}). Hãy xác nhận nếu bạn vẫn muốn khôi phục.");
+        }
+
+        if (contents.Format != BackupContents.CurrentFormatVersion)
+        {
+            throw new InvalidDataException(
+                $"Backup archive uses unsupported manifest format {contents.Format} (expected {BackupContents.CurrentFormatVersion} or legacy {BackupContents.LegacyFormatVersion}).");
         }
 
         if (contents.EntrySha256 is null || contents.EntrySha256.Count == 0)
@@ -1996,9 +2025,19 @@ public static class ControlOperations
 
         foreach (var (entryName, expectedHex) in expectedByName)
         {
+            if (string.IsNullOrWhiteSpace(entryName))
+            {
+                throw new InvalidDataException("Backup manifest contains an empty checksum entry name.");
+            }
+
             if (!entriesByName.TryGetValue(entryName, out var entry))
             {
                 throw new InvalidDataException($"Backup integrity check failed: missing entry '{entryName}'.");
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedHex))
+            {
+                throw new InvalidDataException($"Backup integrity check failed: missing checksum for '{entryName}'.");
             }
 
             byte[] expectedBytes;
@@ -2031,6 +2070,7 @@ public static class ControlOperations
     {
         var fullRoot = Path.GetFullPath(rootDirectory).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var fullTarget = Path.GetFullPath(targetPath);
+        RejectLeafReparsePoint(fullRoot, "root directory");
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         if (!fullTarget.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison))
         {
@@ -2043,7 +2083,9 @@ public static class ControlOperations
         }
 
         var relative = Path.GetRelativePath(fullRoot, fullTarget);
-        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        if (relative.StartsWith("..", StringComparison.Ordinal)
+            || Path.IsPathRooted(relative)
+            || relative.Contains(':'))
         {
             throw new InvalidDataException($"Refusing to extract archive entry outside '{fullRoot}'.");
         }
@@ -2052,33 +2094,70 @@ public static class ControlOperations
         foreach (var segment in relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar], StringSplitOptions.RemoveEmptyEntries))
         {
             current = Path.Combine(current, segment);
-            var fileInfo = new FileInfo(current);
-            var dirInfo = new DirectoryInfo(current);
-            var attrs = fileInfo.Attributes;
-            if (attrs == (FileAttributes)(-1))
-            {
-                if (fileInfo.LinkTarget is not null || dirInfo.LinkTarget is not null)
-                {
-                    throw new InvalidDataException($"Refusing to write through symlink or reparse point '{current}'.");
-                }
+            RejectLeafReparsePoint(current, "path");
+        }
+    }
 
-                continue;
+    private static void RejectLeafReparsePoint(string path, string description)
+    {
+        var fileInfo = new FileInfo(path);
+        var dirInfo = new DirectoryInfo(path);
+        var attrs = fileInfo.Attributes;
+        if (attrs == (FileAttributes)(-1))
+        {
+            if (fileInfo.LinkTarget is not null || dirInfo.LinkTarget is not null)
+            {
+                throw new InvalidDataException($"Refusing to access symlink or reparse point {description} '{path}'.");
             }
 
-            if ((attrs & FileAttributes.ReparsePoint) != 0
-                || fileInfo.LinkTarget is not null
-                || dirInfo.LinkTarget is not null)
-            {
-                throw new InvalidDataException($"Refusing to write through symlink or reparse point '{current}'.");
-            }
+            return;
+        }
+
+        if ((attrs & FileAttributes.ReparsePoint) != 0
+            || fileInfo.LinkTarget is not null
+            || dirInfo.LinkTarget is not null)
+        {
+            throw new InvalidDataException($"Refusing to access symlink or reparse point {description} '{path}'.");
+        }
+    }
+
+    private static string ComputeKeyFingerprint(ReadOnlySpan<byte> key)
+    {
+        var prefix = "hnmo-backup-key-fp-v1|"u8;
+        var input = new byte[prefix.Length + key.Length];
+        prefix.CopyTo(input);
+        key.CopyTo(input.AsSpan(prefix.Length));
+        try
+        {
+            return Convert.ToHexStringLower(SHA256.HashData(input));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(input);
         }
     }
 
     private static BackupInfo InspectBackupFileInfo(FileInfo file, byte[]? encryptionKey)
     {
         var created = FormatSydneyTime(new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero));
-        var isEncrypted = BackupCrypto.IsEncryptedFile(file.FullName);
+        var fullPath = Path.GetFullPath(file.FullName);
+        if (file.Name.Contains(':'))
+        {
+            return new BackupInfo(file.Name, file.Length, created, HasDatabaseDump: false, Databases: null, IsEncrypted: false, HasChecksums: false, IsLegacyFormat: false);
+        }
+
+        try
+        {
+            RejectLeafReparsePoint(fullPath, "backup archive");
+        }
+        catch (InvalidDataException)
+        {
+            return new BackupInfo(file.Name, file.Length, created, HasDatabaseDump: false, Databases: null, IsEncrypted: false, HasChecksums: false, IsLegacyFormat: false);
+        }
+
+        var isEncrypted = BackupCrypto.IsEncryptedFile(fullPath);
         byte[]? resolvedKey = null;
+        var keyFingerprint = string.Empty;
         if (isEncrypted)
         {
             try
@@ -2094,19 +2173,32 @@ public static class ControlOperations
             {
                 return new BackupInfo(file.Name, file.Length, created, HasDatabaseDump: false, Databases: null, IsEncrypted: true, HasChecksums: false, IsLegacyFormat: false);
             }
+
+            keyFingerprint = ComputeKeyFingerprint(resolvedKey);
+        }
+
+        if (BackupDumpCache.TryGetValue(fullPath, out var cached)
+            && cached.Length == file.Length
+            && cached.LastWriteTicks == file.LastWriteTimeUtc.Ticks
+            && string.Equals(cached.KeyFingerprint, keyFingerprint, StringComparison.Ordinal))
+        {
+            if (resolvedKey is not null)
+            {
+                CryptographicOperations.ZeroMemory(resolvedKey);
+            }
+
+            return cached.Info;
         }
 
         try
         {
-            using var zip = OpenBackupArchive(file.FullName, out _, resolvedKey ?? encryptionKey);
+            using var zip = OpenBackupArchive(fullPath, out _, resolvedKey ?? encryptionKey);
             var hasDump = zip.Entries.Any(e => e.FullName.Equals("database.sql", StringComparison.OrdinalIgnoreCase));
             var contents = ReadBackupContents(zip);
-            var isLegacy = contents is null || contents.Format < BackupContents.CurrentFormatVersion;
-            var hasChecksums = !isLegacy
-                && contents!.EntrySha256 is { Count: > 0 } entryChecksums
+            var isLegacy = contents is null || (contents.Format == BackupContents.LegacyFormatVersion && contents.EntrySha256 is null);
+            var hasChecksums = contents is { Format: BackupContents.CurrentFormatVersion, EntrySha256: { Count: > 0 } entryChecksums }
                 && AllArchiveEntriesCovered(zip, entryChecksums);
-            BackupDumpCache[Path.GetFullPath(file.FullName)] = (file.Length, file.LastWriteTimeUtc.Ticks, hasDump);
-            return new BackupInfo(
+            var result = new BackupInfo(
                 file.Name,
                 file.Length,
                 created,
@@ -2115,6 +2207,8 @@ public static class ControlOperations
                 IsEncrypted: isEncrypted,
                 HasChecksums: hasChecksums,
                 IsLegacyFormat: isLegacy);
+            BackupDumpCache[fullPath] = new CachedBackupInfo(file.Length, file.LastWriteTimeUtc.Ticks, keyFingerprint, result);
+            return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException or JsonException or CryptographicException)
         {
@@ -2212,5 +2306,7 @@ public static class ControlOperations
         }
     }
 
-    private static readonly ConcurrentDictionary<string, (long Length, long LastWriteTicks, bool HasDump)> BackupDumpCache = new(PathComparer);
+    private sealed record CachedBackupInfo(long Length, long LastWriteTicks, string KeyFingerprint, BackupInfo Info);
+
+    private static readonly ConcurrentDictionary<string, CachedBackupInfo> BackupDumpCache = new(PathComparer);
 }

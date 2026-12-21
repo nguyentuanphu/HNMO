@@ -770,7 +770,160 @@ public sealed class DbSafetyBatch1Tests
 
         var info = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == downgradeName);
         Assert.That(info.HasChecksums, Is.False);
-        Assert.That(info.IsLegacyFormat, Is.True);
+        Assert.That(info.IsLegacyFormat, Is.False, "downgraded format-1 archive with partial EntrySha256 is not a genuine legacy backup");
+    }
+
+    /// <summary>Verifies BuildMaintenanceLockConnectionString scopes advisory locks to postgres while preserving target-DB key separation.</summary>
+    [Test]
+    public void DatabaseMigrationLockKeyDefaultsToMaintenanceDatabaseScope()
+    {
+        const string targetCs = "Host=127.0.0.1;Port=55432;Database=hnmo_s9;Username=hnmo_app;Password=synth-pw";
+        var lockBuilder = new Npgsql.NpgsqlConnectionStringBuilder(DatabaseMigrationLockKey.BuildMaintenanceLockConnectionString(targetCs));
+        Assert.That(lockBuilder.Database, Is.EqualTo(DatabaseMigrationLockKey.MaintenanceDatabase));
+        Assert.That(lockBuilder.Pooling, Is.False);
+        Assert.That(lockBuilder.Host, Is.EqualTo("127.0.0.1"));
+        Assert.That(lockBuilder.Port, Is.EqualTo(55432));
+        Assert.That(lockBuilder.Username, Is.EqualTo("hnmo_app"));
+        Assert.That(lockBuilder.Password, Is.EqualTo("synth-pw"));
+        Assert.That(DatabaseMigrationLockKey.Compute(targetCs), Is.Not.EqualTo(DatabaseMigrationLockKey.Compute("Host=127.0.0.1;Port=55432;Database=hnmo;Username=hnmo_app;Password=synth-pw")));
+    }
+
+    /// <summary>Verifies duplicate case-colliding manifests, Format 0/3, null checksums, snapshot extra files, and key-scoped BackupDumpCache.</summary>
+    [Test]
+    public async Task ManifestValidationRejectsDuplicatesUnsupportedFormatsAndNullChecksumsAsync()
+    {
+        var saveDir = Path.Combine(this._tempDir, "save");
+        var backupsDir = Path.Combine(saveDir, "backups");
+        Directory.CreateDirectory(backupsDir);
+
+        // Duplicate case-colliding backup manifest entries.
+        const string dupManifestName = "dup-manifest.zip";
+        using (var zip = ZipFile.Open(Path.Combine(backupsDir, dupManifestName), ZipArchiveMode.Create))
+        {
+            using (var s = new StreamWriter(zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open()))
+            {
+                s.Write("""{"Format":2,"Databases":[],"EntrySha256":{}}""");
+            }
+
+            using (var s = new StreamWriter(zip.CreateEntry("BACKUP-CONTENTS.JSON").Open()))
+            {
+                s.Write("""{"Format":1,"Databases":[]}""");
+            }
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, dupManifestName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>().With.Message.Contain("duplicate manifest"));
+
+        // Unsupported Format == 0 and Format == 3 rejected even with allowLegacyUnverified: true, and not flagged as legacy.
+        foreach (var badFormat in new[] { 0, 3 })
+        {
+            var badName = $"format-{badFormat}.zip";
+            using (var zip = ZipFile.Open(Path.Combine(backupsDir, badName), ZipArchiveMode.Create))
+            {
+                using (var s = new StreamWriter(zip.CreateEntry("save/a.json").Open()))
+                {
+                    s.Write("{}");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open()))
+                {
+                    s.Write($$"""{"Format":{{badFormat}},"Databases":[]}""");
+                }
+            }
+
+            Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, badName, InstallIdChoice.NotGiven, null, allowLegacyUnverified: true), Throws.TypeOf<InvalidDataException>().With.Message.Contain("unsupported"));
+            var badInfo = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == badName);
+            Assert.That(badInfo.IsLegacyFormat, Is.False);
+            Assert.That(badInfo.HasChecksums, Is.False);
+        }
+
+        // Null checksum value throws InvalidDataException instead of NullReferenceException.
+        const string nullChecksumName = "null-checksum.zip";
+        using (var zip = ZipFile.Open(Path.Combine(backupsDir, nullChecksumName), ZipArchiveMode.Create))
+        {
+            using (var s = new StreamWriter(zip.CreateEntry("save/a.json").Open()))
+            {
+                s.Write("{}");
+            }
+
+            using (var s = new StreamWriter(zip.CreateEntry(ControlOperations.BackupContentsEntryName).Open()))
+            {
+                s.Write("""{"Format":2,"Databases":[],"EntrySha256":{"save/a.json":null}}""");
+            }
+        }
+
+        Assert.That(() => ControlOperations.RestoreBackupZip(saveDir, nullChecksumName), Throws.TypeOf<InvalidDataException>().With.Message.Contain("missing checksum"));
+
+        // Snapshot service rejects duplicate case-colliding manifest.json and unexpected non-.bin entries.
+        var service = new DatabaseSnapshotService();
+        using (var dupSnap = new MemoryStream())
+        {
+            using (var zip = new ZipArchive(dupSnap, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var s = new StreamWriter(zip.CreateEntry("manifest.json").Open()))
+                {
+                    s.Write("{}");
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("MANIFEST.JSON").Open()))
+                {
+                    s.Write("{}");
+                }
+            }
+
+            dupSnap.Position = 0;
+            Assert.That(await service.GetRestoreBlockingReasonAsync(dupSnap).ConfigureAwait(false), Does.Contain("duplicate manifest"));
+        }
+
+        using (var extraSnap = new MemoryStream())
+        {
+            var tableBytes = "tbl"u8.ToArray();
+            using (var zip = new ZipArchive(extraSnap, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                using (var s = zip.CreateEntry("data.Sample.bin").Open())
+                {
+                    s.Write(tableBytes);
+                }
+
+                using (var s = new StreamWriter(zip.CreateEntry("evil.txt").Open()))
+                {
+                    s.Write("payload");
+                }
+
+                using (var s = zip.CreateEntry("manifest.json").Open())
+                {
+                    JsonSerializer.Serialize(
+                        s,
+                        new
+                        {
+                            FormatVersion = 3,
+                            CreatedAt = DateTime.UtcNow,
+                            Migrations = Array.Empty<string>(),
+                            AdminPanelMigrations = Array.Empty<string>(),
+                            Tables = new[] { "data.Sample" },
+                            TableSha256 = new Dictionary<string, string>
+                            {
+                                ["data.Sample.bin"] = Convert.ToHexStringLower(SHA256.HashData(tableBytes)),
+                            },
+                        });
+                }
+            }
+
+            extraSnap.Position = 0;
+            Assert.That(await service.GetRestoreBlockingReasonAsync(extraSnap).ConfigureAwait(false), Does.Contain("evil.txt"));
+        }
+
+        // BackupDumpCache is scoped by key fingerprint: wrong key must never hit the valid-key cache entry.
+        var cacheSave = Path.Combine(this._tempDir, "cache-save");
+        Directory.CreateDirectory(cacheSave);
+        File.WriteAllText(Path.Combine(cacheSave, "hnmo-state.json"), "{\"ok\":true}");
+        var rightKey = RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes);
+        var wrongKey = RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes);
+        var created = ControlOperations.CreateBackupZip(cacheSave, databaseDumpSqlPath: null, utcNow: null, encrypt: true, encryptionKey: rightKey);
+        var rightList = ControlOperations.ListBackups(cacheSave, rightKey).Single(b => b.FileName == created.FileName);
+        Assert.That(rightList.HasChecksums, Is.True);
+        var wrongList = ControlOperations.ListBackups(cacheSave, wrongKey).Single(b => b.FileName == created.FileName);
+        Assert.That(wrongList.HasChecksums, Is.False);
+        Assert.That(wrongList.Databases, Is.Null);
     }
 
     /// <summary>Verifies BackupPath rejects drive-relative paths, ADS colons, rooted names, and dangling symlinks.</summary>

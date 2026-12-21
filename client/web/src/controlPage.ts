@@ -385,6 +385,8 @@ const dynamicCopy: Record<string, [string, string]> = {
   installIdChoiceInvalid: ["The identity choice wasn't understood: pick one of the two options again.", 'Không hiểu lựa chọn danh tính: hãy chọn lại một trong hai mục.'],
   restoreMissingRealms: ['This backup lacks a realm this server has', 'Bản sao lưu thiếu một cụm mà máy chủ này có'],
   restoreAnyway: ['{detail}\n\nRestore anyway? The realms it lacks keep today\'s data.', '{detail}\n\nVẫn khôi phục? Các cụm thiếu trong bản sao lưu giữ dữ liệu hiện tại.'],
+  legacyBackupUnverified: ['This is an older backup, not checksum-verified', 'Đây là bản sao lưu cũ, chưa được xác minh mã kiểm tra'],
+  restoreLegacyAnyway: ['{detail}\n\nThis is an older backup, not checksum-verified. Restore it anyway?', '{detail}\n\nĐây là bản sao lưu cũ, chưa được xác minh mã kiểm tra. Vẫn khôi phục?'],
   backupRealmsUnknown: ['Realms: unknown (older backup)', 'Cụm: không rõ (bản cũ)'],
   backupRealmsNone: ['Save files only', 'Chỉ file lưu'],
   backupRealms: ['Realms: {list}', 'Cụm: {list}'],
@@ -609,6 +611,39 @@ class ApiError extends Error {
   constructor(message: string, readonly messageKey: string, readonly detail: string) {
     super(message);
   }
+}
+
+/** Posts /api/control/restore, chaining legacyBackupUnverified and restoreMissingRealms confirmations in either order. */
+async function postRestoreWithConfirmations<T>(
+  baseBody: Record<string, unknown>,
+  postFn: (body: Record<string, unknown>) => Promise<T>,
+  confirmFn: (message: string) => boolean,
+  formatPrompt: (key: 'restoreAnyway' | 'restoreLegacyAnyway', detail: string) => string,
+): Promise<T | null> {
+  let allowLegacyUnverified = false;
+  let allowMissingRealms = false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const body: Record<string, unknown> = { ...baseBody };
+    if (allowLegacyUnverified) body.allowLegacyUnverified = true;
+    if (allowMissingRealms) body.allowMissingRealms = true;
+    try {
+      return await postFn(body);
+    } catch (e) {
+      if (!(e instanceof ApiError)) throw e;
+      if (e.messageKey === 'legacyBackupUnverified' && !allowLegacyUnverified) {
+        if (!confirmFn(formatPrompt('restoreLegacyAnyway', e.detail || e.message))) return null;
+        allowLegacyUnverified = true;
+        continue;
+      }
+      if (e.messageKey === 'restoreMissingRealms' && !allowMissingRealms) {
+        if (!confirmFn(formatPrompt('restoreAnyway', e.detail || e.message))) return null;
+        allowMissingRealms = true;
+        continue;
+      }
+      throw e;
+    }
+  }
+  throw new Error('Restore confirmation limit reached.');
 }
 
 /** The realms a backup holds, in the host's words (i273). */
@@ -1071,15 +1106,13 @@ async function refresh(): Promise<void> {
           }
           try {
             const body: Record<string, unknown> = installId ? { fileName: file, installId } : { fileName: file };
-            let r: { dbRestored?: boolean };
-            try {
-              r = await api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', body);
-            } catch (e) {
-              // i273: the backup lacks a realm database this server has; nothing changed. Ask before restoring anyway.
-              if (!(e instanceof ApiError) || e.messageKey !== 'restoreMissingRealms') throw e;
-              if (!window.confirm(copy('restoreAnyway', { detail: e.detail || e.message }))) return;
-              r = await api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', { ...body, allowMissingRealms: true });
-            }
+            const r = await postRestoreWithConfirmations(
+              body,
+              (payload) => api<{ dbRestored?: boolean }>('/api/control/restore', 'POST', payload),
+              (msg) => window.confirm(msg),
+              (key, detail) => copy(key, { detail }),
+            );
+            if (!r) return;
             showMsg(copy(r.dbRestored ? 'restoredDatabase' : 'restoredFiles'));
             void refresh();
           } catch (e) {

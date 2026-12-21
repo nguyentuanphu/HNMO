@@ -553,9 +553,11 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
         foreach (var entryName in entriesByName.Keys)
         {
-            if (entryName.EndsWith(TableEntryExtension, StringComparison.OrdinalIgnoreCase) && !coveredEntries.Contains(entryName))
+            if (!coveredEntries.Contains(entryName))
             {
-                return $"Snapshot integrity check failed: unhashed table entry '{entryName}' is not listed in the manifest.";
+                return entryName.EndsWith(TableEntryExtension, StringComparison.OrdinalIgnoreCase)
+                    ? $"Snapshot integrity check failed: unhashed table entry '{entryName}' is not listed in the manifest."
+                    : $"Snapshot integrity check failed: unexpected entry '{entryName}' is not listed in the manifest.";
             }
         }
 
@@ -761,10 +763,20 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
 
     private static async ValueTask<SnapshotManifest?> ReadManifestAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
-        if (archive.GetEntry(ManifestEntryName) is not { } entry)
+        var manifestEntries = archive.Entries
+            .Where(e => e.FullName.Equals(ManifestEntryName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        if (manifestEntries.Count == 0)
         {
             return null;
         }
+
+        if (manifestEntries.Count > 1)
+        {
+            throw new InvalidDataException($"Snapshot archive contains duplicate manifest entries for '{ManifestEntryName}'.");
+        }
+
+        var entry = manifestEntries[0];
 
         if (entry.Length > MaxManifestBytes)
         {

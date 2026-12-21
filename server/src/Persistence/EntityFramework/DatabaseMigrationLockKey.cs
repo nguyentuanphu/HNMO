@@ -26,8 +26,28 @@ public static class DatabaseMigrationLockKey
     /// <summary>Default advisory lock purpose for schema migrations and snapshot restores.</summary>
     public const string MigrationPurpose = "migration";
 
+    /// <summary>PostgreSQL maintenance database used as the uniform session scope for all advisory locks.</summary>
+    public const string MaintenanceDatabase = "postgres";
+
     /// <summary>Default PostgreSQL TCP port used when a connection string omits an explicit port.</summary>
     private const int DefaultPostgresPort = 5432;
+
+    /// <summary>
+    /// Builds a dedicated unpooled connection string targeting the maintenance database (<c>postgres</c>) so
+    /// <c>pg_advisory_lock(bigint)</c> always shares the same PostgreSQL database OID across migrations,
+    /// schema bootstrap, admin-auth setup, and temp-DB snapshot swaps.
+    /// </summary>
+    /// <param name="targetConnectionString">Connection string for the target realm database.</param>
+    /// <returns>Unpooled connection string targeting the maintenance database on the same PostgreSQL server.</returns>
+    public static string BuildMaintenanceLockConnectionString(string targetConnectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(targetConnectionString);
+        return new NpgsqlConnectionStringBuilder(targetConnectionString)
+        {
+            Database = MaintenanceDatabase,
+            Pooling = false,
+        }.ConnectionString;
+    }
 
     /// <summary>Normalizes a PostgreSQL host string so loopback aliases map to a single canonical identifier.</summary>
     /// <param name="host">Configured host name, IP address, or Unix socket directory path.</param>
@@ -198,10 +218,9 @@ public static class DatabaseMigrationLockKey
         ArgumentNullException.ThrowIfNull(action);
 
         var key = Compute(targetConnectionString, purpose);
-        var openString = new NpgsqlConnectionStringBuilder(lockConnectionString ?? targetConnectionString)
-        {
-            Pooling = false,
-        }.ConnectionString;
+        var openString = lockConnectionString is not null
+            ? new NpgsqlConnectionStringBuilder(lockConnectionString) { Pooling = false }.ConnectionString
+            : BuildMaintenanceLockConnectionString(targetConnectionString);
 
         await using var conn = new NpgsqlConnection(openString);
         await conn.OpenAsync(cancellationToken).ConfigureAwait(false);

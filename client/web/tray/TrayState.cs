@@ -827,7 +827,8 @@ public static class TrayState
         string? installId,
         Func<Dictionary<string, object>, Task<TrayRestoreResponse>> postAsync,
         Func<string?, bool> confirmLegacyUnverified,
-        Func<string?, bool> confirmMissingRealms)
+        Func<string?, bool> confirmMissingRealms,
+        string? language = null)
     {
         var allowLegacyUnverified = false;
         var allowMissingRealms = false;
@@ -866,6 +867,10 @@ public static class TrayState
             return res;
         }
 
-        return new TrayRestoreResponse(false, 409, null, "Restore confirmation limit reached.");
+        return new TrayRestoreResponse(
+            false,
+            409,
+            null,
+            L("Restore confirmation limit reached.", "Đã đạt giới hạn xác nhận khôi phục.", language));
     }
 }
