@@ -806,6 +806,194 @@ public sealed class RealmLifecycleControlTests
         }
     }
 
+    [Test]
+    public async Task RestartAlreadyExitedRealm_SingleRealmS6AndS9_ProceedsOnFirstClickAndReportsNotSavedAsync()
+    {
+        // Part 1: Secondary realm (Season 9) crashed -> one restart click brings it back and reports not saved.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = false,
+                MaxCrashRestartsPerHour = 1,
+                CrashRestartDelaySeconds = 60,
+            });
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var s6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var oldS9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            using (var s9Proc = Process.GetProcessById(oldS9Pid))
+            {
+                s9Proc.Kill(entireProcessTree: true);
+                await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            await Task.Delay(250).ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsJsonAsync("/api/control/realms/s9/restart", new { }).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("done"), body);
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("restartedWithoutSaveConfirmation"), body);
+            Assert.That(doc.RootElement.GetProperty("messageEn").GetString(), Does.Contain("Season 9").And.Contain("without confirming saved"), body);
+
+            var newS9Pid = await env.ReadNewPidAsync("s9", oldS9Pid).ConfigureAwait(false);
+            Assert.That(ProcessAlive(newS9Pid), Is.True);
+            Assert.That(await env.QueryLiveAdminPidAsync("s6").ConfigureAwait(false), Is.EqualTo(s6Pid), "Restarting crashed S9 must leave S6 untouched.");
+
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s9Events, Does.Not.Contain($"SAVED:{oldS9Pid}"));
+            Assert.That(logger.Warnings, Has.Some.Contains("Season 9").And.Contains("already exited"));
+            Assert.That(logger.Warnings, Has.Some.Contains("Season 9").And.Contains("realmsSaved=false"));
+
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+
+        // Part 2: Primary realm (Season 6.3) crashed -> one restart click brings it back and reports not saved.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = false,
+                MaxCrashRestartsPerHour = 1,
+                CrashRestartDelaySeconds = 60,
+            });
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var s9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            using (var s6Proc = Process.GetProcessById(oldS6Pid))
+            {
+                s6Proc.Kill(entireProcessTree: true);
+                await s6Proc.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            await Task.Delay(250).ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsJsonAsync("/api/control/realms/s6/restart", new { }).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("done"), body);
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("restartedWithoutSaveConfirmation"), body);
+            Assert.That(doc.RootElement.GetProperty("messageEn").GetString(), Does.Contain("Season 6.3").And.Contain("without confirming saved"), body);
+
+            var newS6Pid = await env.ReadNewPidAsync("s6", oldS6Pid).ConfigureAwait(false);
+            Assert.That(ProcessAlive(newS6Pid), Is.True);
+            Assert.That(await env.QueryLiveAdminPidAsync("s9").ConfigureAwait(false), Is.EqualTo(s9Pid), "Restarting crashed S6 must leave S9 untouched.");
+
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Not.Contain($"SAVED:{oldS6Pid}"));
+            Assert.That(logger.Warnings, Has.Some.Contains("Season 6.3").And.Contains("already exited"));
+            Assert.That(logger.Warnings, Has.Some.Contains("Season 6.3").And.Contains("realmsSaved=false"));
+
+            Assert.That((await env.Launcher.StopGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+        }
+    }
+
+    [Test]
+    public async Task RestartAllWithAlreadyExitedRealm_ProceedsOnFirstClickAndReportsNotSavedAsync()
+    {
+        // Part 1: S6 live, S9 already crashed -> single restart-all brings both back while reporting S9 not saved.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = false,
+                MaxCrashRestartsPerHour = 1,
+                CrashRestartDelaySeconds = 60,
+            });
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var oldS9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+
+            using (var s9Proc = Process.GetProcessById(oldS9Pid))
+            {
+                s9Proc.Kill(entireProcessTree: true);
+                await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            await Task.Delay(250).ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsJsonAsync("/api/control/restart", new { }).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.True, body);
+            Assert.That(doc.RootElement.GetProperty("status").GetString(), Is.EqualTo("done"), body);
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("restartedWithoutSaveConfirmation"), body);
+            Assert.That(doc.RootElement.GetProperty("messageEn").GetString(), Does.Contain("Season 9").And.Contain("without confirming saved"), body);
+
+            var newS6Pid = await env.ReadNewPidAsync("s6", oldS6Pid).ConfigureAwait(false);
+            var newS9Pid = await env.ReadNewPidAsync("s9", oldS9Pid).ConfigureAwait(false);
+            Assert.That(ProcessAlive(newS6Pid), Is.True);
+            Assert.That(ProcessAlive(newS9Pid), Is.True);
+
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            var s9Events = await env.ReadEventsAsync("s9").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVED:{oldS6Pid}").And.Contain($"EXITED:{oldS6Pid}:0"));
+            Assert.That(s9Events, Does.Not.Contain($"SAVED:{oldS9Pid}"));
+            Assert.That(logger.Warnings, Has.Some.Contains("saved=1, exited=2, unconfirmed=1 (Season 9)"));
+            Assert.That(logger.Warnings, Has.Some.Contains("realmsSaved=false"));
+
+            using var shutdownResp = await env.Http.PostAsync("/api/control/shutdown", null).ConfigureAwait(false);
+            var shutdownBody = await shutdownResp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(shutdownResp.StatusCode, Is.EqualTo(HttpStatusCode.OK), shutdownBody);
+            using var shutdownDoc = JsonDocument.Parse(shutdownBody);
+            Assert.That(shutdownDoc.RootElement.GetProperty("realmsSaved").GetBoolean(), Is.True, shutdownBody);
+            Assert.That(shutdownDoc.RootElement.GetProperty("realmsSavedCount").GetInt32(), Is.EqualTo(2), shutdownBody);
+            Assert.That(shutdownDoc.RootElement.GetProperty("realmsExitedCount").GetInt32(), Is.EqualTo(2), shutdownBody);
+        }
+
+        // Part 2: S6 live save fails while S9 is already crashed -> restart-all must STILL refuse with gracefulStopFailed.
+        {
+            var logger = new CapturingLogger<GameLauncher>();
+            await using var env = await TestHostEnv.CreateAsync(s6Enabled: true, s9Enabled: true, arenaEnabled: false, logger: logger).ConfigureAwait(false);
+            MaintenanceSettings.Save(env.SaveDir, new MaintenanceSettings
+            {
+                AutoRestartOnCrash = false,
+                MaxCrashRestartsPerHour = 1,
+                CrashRestartDelaySeconds = 60,
+            });
+            Assert.That((await env.Launcher.StartGameOutcomeAsync().ConfigureAwait(false)).State, Is.EqualTo(RealmOperationState.Done));
+
+            var oldS6Pid = await env.ReadCurrentPidAsync("s6").ConfigureAwait(false);
+            var oldS9Pid = await env.ReadCurrentPidAsync("s9").ConfigureAwait(false);
+            env.SetDirective("s6", "fail-save-exit", string.Empty);
+
+            using (var s9Proc = Process.GetProcessById(oldS9Pid))
+            {
+                s9Proc.Kill(entireProcessTree: true);
+                await s9Proc.WaitForExitAsync().ConfigureAwait(false);
+            }
+
+            await Task.Delay(250).ConfigureAwait(false);
+
+            using var resp = await env.Http.PostAsJsonAsync("/api/control/restart", new { }).ConfigureAwait(false);
+            var body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.InternalServerError), body);
+
+            using var doc = JsonDocument.Parse(body);
+            Assert.That(doc.RootElement.GetProperty("ok").GetBoolean(), Is.False, body);
+            Assert.That(doc.RootElement.GetProperty("messageKey").GetString(), Is.EqualTo("gracefulStopFailed"), body);
+            var s6Events = await env.ReadEventsAsync("s6").ConfigureAwait(false);
+            Assert.That(s6Events, Does.Contain($"SAVE_FAILED:{oldS6Pid}"));
+            Assert.That(s6Events.Count(e => e.StartsWith("STARTED:", StringComparison.Ordinal)), Is.EqualTo(1), "Must not respawn when a live realm failed graceful save.");
+        }
+    }
+
     private static Task<StopOutcome> InvokeStopProcessGracefullyAsync(
         GameLauncher launcher,
         Process? process,

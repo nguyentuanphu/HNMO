@@ -865,7 +865,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(operationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -977,7 +977,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 var outcome = await work(cancellationToken).ConfigureAwait(false);
                 if (outcome.Ok)
                 {
-                    state.Complete(true, null);
+                    state.Complete(true, null, StatusCodes.Status200OK, outcome.MessageKey, outcome.MessageEn, outcome.MessageVi);
                 }
                 else
                 {
@@ -1502,7 +1502,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         var err = stopOutcome.FailureReason ?? "Season 6.3 did not confirm player save and graceful exit before stopping.";
                         this._lastPrimaryError = err;
                         this.LastError = err;
-                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        if (!stopOutcome.AlreadyExited)
+                        {
+                            return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, "Season 6.3 chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                        }
+
+                        logger.LogWarning("Season 6.3 had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.");
                     }
 
                     var connectPort = LoadLiveHostSettings(options)?.ConnectServerPort ?? options.ConnectServerPort;
@@ -1522,6 +1527,15 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     if (!startOutcome.Ok)
                     {
                         this.LastError = startOutcome.Error;
+                    }
+                    else if (stopOutcome.AlreadyExited)
+                    {
+                        return startOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = "Season 6.3 restarted after exiting previously without confirming saved player progress.",
+                            MessageVi = "Season 6.3 đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
                     }
 
                     return startOutcome;
@@ -1555,7 +1569,12 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 {
                     var err = stopOutcome.FailureReason ?? $"{secondary.Name} did not confirm player save and graceful exit before stopping.";
                     secondary.LastError = err;
-                    return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    if (!stopOutcome.AlreadyExited)
+                    {
+                        return DetailedLifecycleOutcome.Failure(StatusCodes.Status500InternalServerError, "gracefulStopFailed", err, $"{secondary.Name} chưa xác nhận lưu người chơi và thoát an toàn trước khi dừng.");
+                    }
+
+                    logger.LogWarning("{Name} had already exited without confirming saved player progress (realmsSaved=false); proceeding with restart.", secondary.Name);
                 }
 
                 var connectPort = secondary.ConnectPort();
@@ -1569,7 +1588,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 secondary.ZeroExitCount = 0;
                 var secPoolCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: false, [secondary]);
-                return await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+                var secStartOutcome = await this.StartSecondaryDetailedUnlockedAsync(secondary, cancellationToken, secPoolCount).ConfigureAwait(false);
+                if (stopOutcome.AlreadyExited && secStartOutcome.Ok)
+                {
+                    return secStartOutcome with
+                    {
+                        MessageKey = "restartedWithoutSaveConfirmation",
+                        MessageEn = $"{secondary.Name} restarted after exiting previously without confirming saved player progress.",
+                        MessageVi = $"{secondary.Name} đã khởi động lại sau khi thoát trước đó mà chưa xác nhận lưu người chơi.",
+                    };
+                }
+
+                return secStartOutcome;
             }
             finally
             {
@@ -3212,11 +3242,27 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             try
             {
                 var stopReport = await this.StopNowWithReportUnlockedAsync(stopDatabase: true, forRestart: true, cancellationToken).ConfigureAwait(false);
-                if (!stopReport.Ok)
+                var onlyAlreadyExitedFailures = !stopReport.Ok
+                    && stopReport.AllRealmsExited
+                    && stopReport.DatabaseStoppedOk
+                    && stopReport.ForceKilledRealms.Count == 0
+                    && stopReport.UnconfirmedRealms is { Count: > 0 } unconfirmed
+                    && stopReport.AlreadyExitedRealms is { Count: > 0 } alreadyExited
+                    && unconfirmed.Count == alreadyExited.Count
+                    && unconfirmed.All(r => alreadyExited.Contains(r, StringComparer.OrdinalIgnoreCase));
+                if (!stopReport.Ok && !onlyAlreadyExitedFailures)
                 {
                     var code = !stopReport.AllRealmsExited ? StatusCodes.Status409Conflict : StatusCodes.Status500InternalServerError;
                     var key = !stopReport.AllRealmsExited ? "processStillRunning" : "gracefulStopFailed";
                     return DetailedLifecycleOutcome.Failure(code, key, stopReport.Error ?? "Failed to stop realms cleanly.", stopReport.Error);
+                }
+
+                if (onlyAlreadyExitedFailures)
+                {
+                    var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                    logger.LogWarning(
+                        "Proceeding with restart-all after realm(s) ({Names}) had already exited without confirming saved player progress (realmsSaved=false).",
+                        alreadyExitedNames);
                 }
 
                 Interlocked.Exchange(ref this._stopped, 0);
@@ -3235,7 +3281,19 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                 using (linked)
                 {
-                    return await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    var launchOutcome = await this.LaunchDetailedUnlockedAsync(linked.Token).ConfigureAwait(false);
+                    if (onlyAlreadyExitedFailures && launchOutcome.Ok)
+                    {
+                        var alreadyExitedNames = string.Join(", ", stopReport.AlreadyExitedRealms!);
+                        return launchOutcome with
+                        {
+                            MessageKey = "restartedWithoutSaveConfirmation",
+                            MessageEn = $"HNMO restarted; realm(s) ({alreadyExitedNames}) had already exited without confirming saved player progress.",
+                            MessageVi = $"HNMO đã khởi động lại; các cụm ({alreadyExitedNames}) đã thoát trước đó mà chưa xác nhận lưu người chơi.",
+                        };
+                    }
+
+                    return launchOutcome;
                 }
             }
             finally
@@ -3579,6 +3637,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         var failures = new List<string>();
         var forceKilledRealms = new List<string>();
         var unconfirmedRealms = new List<string>();
+        var alreadyExitedRealms = new List<string>();
         var allRealmsExited = true;
         var realmsSaved = true;
         var realmsSavedCount = 0;
@@ -3612,6 +3671,11 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (outcome.WasForceKilled)
             {
                 forceKilledRealms.Add(realmName);
+            }
+
+            if (outcome.AlreadyExited)
+            {
+                alreadyExitedRealms.Add(realmName);
             }
 
             if (!outcome.ProcessExited || !outcome.GracefulSaveCommitted)
@@ -3686,7 +3750,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 forceKilledRealms.Count);
             var combined = string.Join(" ", failures);
             this.LastError = combined;
-            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms);
+            return new StopAllReport(false, allRealmsExited, databaseStoppedOk, forceKilledRealms, combined, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
         }
 
         if (realmsExitedCount > 0)
@@ -3697,7 +3761,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 realmsExitedCount);
         }
 
-        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms);
+        return new StopAllReport(true, allRealmsExited, databaseStoppedOk, forceKilledRealms, null, realmsSaved, realmsSavedCount, realmsExitedCount, unconfirmedRealms, alreadyExitedRealms);
     }
 
     private ShutdownOutcome RecordShutdownOutcome(StopAllReport report, long epoch)
@@ -6319,7 +6383,8 @@ internal sealed record StopAllReport(
     bool RealmsSaved = true,
     int RealmsSavedCount = 0,
     int RealmsExitedCount = 0,
-    IReadOnlyList<string>? UnconfirmedRealms = null);
+    IReadOnlyList<string>? UnconfirmedRealms = null,
+    IReadOnlyList<string>? AlreadyExitedRealms = null);
 
 internal sealed record ShutdownOutcome(
     bool Ok,
@@ -6424,9 +6489,9 @@ internal sealed class ControlOperationState(string operationId, string action, s
             this._ok = ok;
             this._error = ok ? null : error;
             this._httpStatusCode = httpStatusCode ?? (ok ? StatusCodes.Status200OK : StatusCodes.Status409Conflict);
-            this._messageKey = ok ? null : messageKey;
-            this._messageEn = ok ? null : (messageEn ?? error);
-            this._messageVi = ok ? null : (messageVi ?? messageEn ?? error);
+            this._messageKey = messageKey;
+            this._messageEn = ok ? messageEn : (messageEn ?? error);
+            this._messageVi = ok ? (messageVi ?? messageEn) : (messageVi ?? messageEn ?? error);
             this._completedUtc = now;
             this._updatedUtc = now;
         }
