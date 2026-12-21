@@ -5,14 +5,25 @@
 namespace HNMO.Web.Tests.Pages;
 
 using System;
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Bunit;
+using HNMO.Interfaces;
+using HNMO.Persistence.AdminAuth;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Pages;
+using HNMO.Web.AdminPanel.Services;
+using HNMO.Web.Shared.Components.Toast;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
-using HNMO.Interfaces;
-using HNMO.Web.AdminPanel.Pages;
-using HNMO.Web.Shared.Components.Toast;
 
 /// <summary>
 /// bUnit tests for <see cref="DbLogRetention"/> (<c>/db-log-retention</c>).
@@ -21,6 +32,8 @@ using HNMO.Web.Shared.Components.Toast;
 [NonParallelizable]
 public sealed class DbLogRetentionPageTests
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     private BunitContext _context = null!;
     private CultureInfo _prevCulture = null!;
     private string _saveDir = null!;
@@ -36,6 +49,10 @@ public sealed class DbLogRetentionPageTests
         this._context = new BunitContext();
         this._context.JSInterop.Mode = JSRuntimeMode.Loose;
         this._context.Services.AddSingleton(Mock.Of<IToastService>());
+        var auth = this._context.AddAuthorization();
+        auth.SetAuthorized("admin");
+        auth.SetRoles(AdminRoles.Administrator);
+        auth.SetPolicies(AdminPolicies.Administrator);
         this._context.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
     }
 
@@ -51,7 +68,7 @@ public sealed class DbLogRetentionPageTests
         }
     }
 
-    /// <summary>Edits and persists retention settings into <c>host-settings.json</c>.</summary>
+    /// <summary>Edits and persists retention settings locally when Bridge is unavailable.</summary>
     [Test]
     public void SavesRetentionSettingsAndTogglesHelp()
     {
@@ -65,8 +82,264 @@ public sealed class DbLogRetentionPageTests
         Assert.That(loaded.DbLogRetentionDays, Is.EqualTo(45));
         Assert.That(loaded.MaxLogDays, Is.EqualTo(21));
         Assert.That(loaded.MaxLogTotalMb, Is.EqualTo(500));
-
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("next maintenance cycle"));
         Assert.That(cut.FindAll("details.page-help"), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Loads and saves all 8 new maintenance fields via Bridge IPC while preserving CrashWatch fields and clamping bounds.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task LoadsAndSavesAllFieldsViaBridgePreservingCrashWatchAndClampingAsync()
+    {
+        var bridgeSettings = new MaintenanceSettings
+        {
+            DbLogRetentionDays = 60,
+            MaxLogDays = 10,
+            MaxLogTotalMb = 300,
+            MaxLogFileMb = 12,
+            AutoBackupEnabled = false,
+            AutoBackupHourSydney = 3,
+            BackupKeepDaily = 5,
+            BackupKeepWeekly = 2,
+            BackupKeepMonthly = 1,
+            VacuumIntervalHours = 48,
+            LowDiskWarningMb = 4096,
+            AutoRestartOnCrash = false,
+            MaxCrashRestartsPerHour = 17,
+            CrashRestartDelaySeconds = 9,
+        };
+        var calls = new ConcurrentQueue<(HttpMethod Method, string Path, string? Token)>();
+        MaintenanceSettings? posted = null;
+        var getCount = 0;
+
+        using var http = new HttpClient(new StubHandler(async req =>
+        {
+            var token = req.Headers.TryGetValues(HostSetupEndpoints.TokenHeaderName, out var vals) ? vals.SingleOrDefault() : null;
+            calls.Enqueue((req.Method, req.RequestUri!.AbsolutePath, token));
+
+            if (req.RequestUri.AbsolutePath == "/api/control/maintenance-settings" && req.Method == HttpMethod.Get)
+            {
+                getCount++;
+                if (getCount == 2)
+                {
+                    // Simulate CrashWatch updating restart fields while the page is open.
+                    bridgeSettings.AutoRestartOnCrash = false;
+                    bridgeSettings.MaxCrashRestartsPerHour = 23;
+                    bridgeSettings.CrashRestartDelaySeconds = 19;
+                }
+
+                return JsonResponse(HttpStatusCode.OK, bridgeSettings);
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/control/maintenance-settings" && req.Method == HttpMethod.Post)
+            {
+                var body = await req.Content!.ReadAsStringAsync().ConfigureAwait(false);
+                posted = JsonSerializer.Deserialize<MaintenanceSettings>(body, WebJson)!;
+                posted.Clamp();
+                bridgeSettings = posted;
+                return JsonResponse(HttpStatusCode.OK, posted);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "test-maint-token"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.That(cut.Find("#dbr-log-file-mb").GetAttribute("value"), Is.EqualTo("12"));
+            Assert.That(cut.Find("#dbr-low-disk-mb").GetAttribute("value"), Is.EqualTo("4096"));
+        });
+
+        cut.Find("#dbr-log-file-mb").Change("9999");
+        cut.Find("#dbr-auto-backup-enabled").Change(true);
+        cut.Find("#dbr-auto-backup-hour").Change("99");
+        cut.Find("#dbr-backup-daily").Change("0");
+        cut.Find("#dbr-backup-weekly").Change("200");
+        cut.Find("#dbr-backup-monthly").Change("-3");
+        cut.Find("#dbr-vacuum-hours").Change("900");
+        cut.Find("#dbr-low-disk-mb").Change("10");
+
+        await cut.InvokeAsync(() => cut.Find("#dbr-save").Click());
+
+        Assert.That(posted, Is.Not.Null);
+        Assert.That(posted!.MaxLogFileMb, Is.EqualTo(1024));
+        Assert.That(posted.AutoBackupEnabled, Is.True);
+        Assert.That(posted.AutoBackupHourSydney, Is.EqualTo(23));
+        Assert.That(posted.BackupKeepDaily, Is.EqualTo(1));
+        Assert.That(posted.BackupKeepWeekly, Is.EqualTo(104));
+        Assert.That(posted.BackupKeepMonthly, Is.EqualTo(0));
+        Assert.That(posted.VacuumIntervalHours, Is.EqualTo(720));
+        Assert.That(posted.LowDiskWarningMb, Is.EqualTo(64));
+        Assert.That(posted.AutoRestartOnCrash, Is.False);
+        Assert.That(posted.MaxCrashRestartsPerHour, Is.EqualTo(23));
+        Assert.That(posted.CrashRestartDelaySeconds, Is.EqualTo(19));
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("executed immediately"));
+        Assert.That(calls.Select(c => c.Token), Has.All.EqualTo("test-maint-token"));
+        Assert.That(calls.Any(c => c.Method == HttpMethod.Get && c.Path == "/api/control/maintenance-settings"), Is.True);
+        Assert.That(calls.Any(c => c.Method == HttpMethod.Post && c.Path == "/api/control/maintenance-settings"), Is.True);
+    }
+
+    /// <summary>Runs Bridge offline fallback saving settings, preserving CrashWatch fields, and applying backup retention.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task OfflineFallbackSavesLocallyPreservesCrashWatchAndAppliesRetentionAsync()
+    {
+        MaintenanceSettings.Save(this._saveDir, new MaintenanceSettings
+        {
+            AutoRestartOnCrash = false,
+            MaxCrashRestartsPerHour = 11,
+            CrashRestartDelaySeconds = 14,
+            BackupKeepDaily = 1,
+            BackupKeepWeekly = 0,
+            BackupKeepMonthly = 0,
+        });
+        var backupsDir = Path.Combine(this._saveDir, "backups");
+        Directory.CreateDirectory(backupsDir);
+        var older = Path.Combine(backupsDir, "hnmo-backup-20261201-040000.zip");
+        var newer = Path.Combine(backupsDir, "hnmo-backup-20261202-040000.zip");
+        File.WriteAllBytes(older, [1]);
+        File.WriteAllBytes(newer, [2]);
+        File.SetLastWriteTimeUtc(older, new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc));
+        File.SetLastWriteTimeUtc(newer, new DateTime(2026, 12, 2, 0, 0, 0, DateTimeKind.Utc));
+
+        using var http = new HttpClient(new StubHandler((Func<HttpRequestMessage, HttpResponseMessage>)(_ => throw new HttpRequestException("offline"))));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "offline-token"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.Find("#dbr-backup-daily").Change("1");
+        cut.Find("#dbr-backup-weekly").Change("0");
+        cut.Find("#dbr-backup-monthly").Change("0");
+        cut.Find("#dbr-log-file-mb").Change("25");
+        await cut.InvokeAsync(() => cut.Find("#dbr-save").Click());
+
+        var loaded = MaintenanceSettings.Load(this._saveDir);
+        Assert.That(loaded.MaxLogFileMb, Is.EqualTo(25));
+        Assert.That(loaded.AutoRestartOnCrash, Is.False);
+        Assert.That(loaded.MaxCrashRestartsPerHour, Is.EqualTo(11));
+        Assert.That(loaded.CrashRestartDelaySeconds, Is.EqualTo(14));
+        Assert.That(File.Exists(newer), Is.True);
+        Assert.That(File.Exists(older), Is.False);
+        Assert.That(cut.Find("#dbr-bridge-offline-note").TextContent, Does.Contain("next maintenance cycle"));
+    }
+
+    /// <summary>Executes PostgreSQL VACUUM via Bridge IPC and handles success, unavailability, and refusal without leaking tokens.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task VacuumHandlesSuccessRefusalAndUnavailableAsync()
+    {
+        var mode = "ok";
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/api/control/maintenance-settings")
+            {
+                return JsonResponse(HttpStatusCode.OK, new MaintenanceSettings());
+            }
+
+            if (req.RequestUri.AbsolutePath == "/api/control/vacuum" && req.Method == HttpMethod.Post)
+            {
+                Assert.That(req.Headers.GetValues(HostSetupEndpoints.TokenHeaderName).Single(), Is.EqualTo("secret-vacuum-token"));
+                return mode switch
+                {
+                    "ok" => JsonResponse(HttpStatusCode.OK, new
+                    {
+                        vacuumRan = true,
+                        lastAutoBackupSydney = "2026-12-21 04:00:00",
+                        lastVacuumSydney = "2026-12-21 12:05:00",
+                    }),
+                    "skip" => JsonResponse(HttpStatusCode.OK, new
+                    {
+                        vacuumRan = false,
+                        lastAutoBackupSydney = "2026-12-21 04:00:00",
+                        lastVacuumSydney = (string?)null,
+                    }),
+                    "refuse" => JsonResponse(HttpStatusCode.BadRequest, new
+                    {
+                        message = "Maintenance unavailable secret-vacuum-token",
+                        messageKey = "maintenanceUnavailable",
+                    }),
+                    _ => throw new HttpRequestException("down"),
+                };
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "secret-vacuum-token"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("completed"));
+        Assert.That(cut.Find("#dbr-last-backup").TextContent, Is.EqualTo("2026-12-21 04:00:00"));
+        Assert.That(cut.Find("#dbr-last-vacuum").TextContent, Is.EqualTo("2026-12-21 12:05:00"));
+
+        mode = "skip";
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("skipped"));
+
+        mode = "refuse";
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("refused").And.Not.Contain("secret-vacuum-token"));
+
+        mode = "down";
+        await cut.InvokeAsync(() => cut.Find("#dbr-vacuum").Click());
+        Assert.That(cut.Find("#dbr-msg").TextContent, Does.Contain("unreachable"));
+    }
+
+    /// <summary>Verifies non-Administrator callers see unauthorized alert and cannot load, save, or run VACUUM.</summary>
+    [Test]
+    public void NonAdministratorCannotSaveOrRunVacuum()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new StubHandler(_ =>
+        {
+            calls++;
+            return JsonResponse(HttpStatusCode.OK, new MaintenanceSettings());
+        }));
+        using var nonAdminContext = new BunitContext();
+        nonAdminContext.JSInterop.Mode = JSRuntimeMode.Loose;
+        nonAdminContext.Services.AddSingleton(Mock.Of<IToastService>());
+        nonAdminContext.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+        var auth = nonAdminContext.AddAuthorization();
+        auth.SetAuthorized("viewer");
+        auth.SetRoles(AdminRoles.Viewer);
+        nonAdminContext.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var cut = nonAdminContext.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        Assert.That(cut.FindAll("#dbr-unauthorized"), Has.Count.EqualTo(1));
+        Assert.That(cut.FindAll("#dbr-settings"), Is.Empty);
+        Assert.That(cut.FindAll("#dbr-archives"), Is.Empty);
+        Assert.That(cut.FindAll("#dbr-vacuum"), Is.Empty);
+        Assert.That(calls, Is.EqualTo(0));
+    }
+
+    /// <summary>Skips POST /api/control/maintenance-settings when pre-save GET already proved Bridge unreachable.</summary>
+    /// <returns>Async test task.</returns>
+    [Test]
+    public async Task SaveSkipsPostWhenGetReportsBridgeUnreachableAsync()
+    {
+        var postCalls = 0;
+        using var http = new HttpClient(new StubHandler((Func<HttpRequestMessage, HttpResponseMessage>)(req =>
+        {
+            if (req.Method == HttpMethod.Post)
+            {
+                postCalls++;
+            }
+
+            throw new HttpRequestException("offline");
+        })));
+        this._context.Services.AddSingleton<IControlBridgeClient>(
+            new ControlBridgeClient(http, () => "http://127.0.0.1:18480", () => "tok"));
+
+        var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
+        cut.Find("#dbr-log-file-mb").Change("18");
+        await cut.InvokeAsync(() => cut.Find("#dbr-save").Click());
+
+        Assert.That(postCalls, Is.EqualTo(0));
+        Assert.That(MaintenanceSettings.Load(this._saveDir).MaxLogFileMb, Is.EqualTo(18));
     }
 
     /// <summary>Verifies English and Vietnamese labels render properly.</summary>
@@ -79,5 +352,21 @@ public sealed class DbLogRetentionPageTests
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
         var cut = this._context.Render<DbLogRetention>(p => p.Add(x => x.SaveDirectory, this._saveDir));
         Assert.That(cut.Find("h1").TextContent, Does.Contain(expectedHeading));
+    }
+
+    private static HttpResponseMessage JsonResponse(HttpStatusCode status, object payload) => new(status)
+    {
+        Content = new StringContent(JsonSerializer.Serialize(payload, WebJson), Encoding.UTF8, "application/json"),
+    };
+
+    private sealed class StubHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        public StubHandler(Func<HttpRequestMessage, HttpResponseMessage> syncRespond)
+            : this(req => Task.FromResult(syncRespond(req)))
+        {
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            respond(request);
     }
 }

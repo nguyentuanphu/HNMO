@@ -9,18 +9,30 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using HNMO.Interfaces;
+using HNMO.Web.AdminPanel.Auth;
+using HNMO.Web.AdminPanel.Services;
 using HNMO.Web.Shared.Components.Toast;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
-/// Admin page for configuring database chat/audit retention (<c>DbLogRetentionDays</c>) and exporting old entries before deletion.
+/// Admin page for configuring database chat/audit retention (<c>DbLogRetentionDays</c>),
+/// log rotation, backup retention, PostgreSQL vacuum, and exporting old entries before deletion.
 /// </summary>
 public partial class DbLogRetention : ComponentBase
 {
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<ArchiveFileSummary> _archives = [];
     private string? _lastMessage;
+    private string? _lastAutoBackupSydney;
+    private string? _lastVacuumSydney;
+    private bool _bridgeOnline;
+    private bool _isHostComputer;
     private bool _isBusy;
 
     /// <summary>Gets or sets optional save-directory override (used in tests).</summary>
@@ -28,23 +40,88 @@ public partial class DbLogRetention : ComponentBase
     public string? SaveDirectory { get; set; }
 
     [Inject]
+    private IServiceProvider ServiceProvider { get; set; } = null!;
+
+    [Inject]
     private IToastService ToastService { get; set; } = null!;
 
+    private IControlBridgeClient Bridge =>
+        this.ServiceProvider.GetService<IControlBridgeClient>() ?? new ControlBridgeClient();
+
     /// <inheritdoc />
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
+        if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+        {
+            this._lastMessage = L("Administrator permission is required.", "Cần quyền Quản trị viên.");
+            return;
+        }
+
+        this._isHostComputer = HostComputerRequest.IsFromHostComputer(
+            this.ServiceProvider.GetService<IHttpContextAccessor>()?.HttpContext);
         var saveDir = this.ResolveSaveDir();
         this._settings = MaintenanceSettings.Load(saveDir);
         this.RefreshArchives(saveDir);
+
+        if (this.Bridge.IsConfigured)
+        {
+            var result = await this.Bridge.GetMaintenanceSettingsAsync().ConfigureAwait(true);
+            if (result.Ok && result.Value is not null)
+            {
+                this._settings = result.Value;
+                this._bridgeOnline = true;
+            }
+            else
+            {
+                this._bridgeOnline = false;
+            }
+        }
     }
 
     private static string L(string en, string vi) =>
         CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase) ? vi : en;
 
+    private static MaintenanceSettings BuildMergedSettings(MaintenanceSettings edited, MaintenanceSettings current)
+    {
+        var merged = new MaintenanceSettings
+        {
+            MaxLogDays = edited.MaxLogDays,
+            MaxLogTotalMb = edited.MaxLogTotalMb,
+            MaxLogFileMb = edited.MaxLogFileMb,
+            DbLogRetentionDays = edited.DbLogRetentionDays,
+            AutoBackupEnabled = edited.AutoBackupEnabled,
+            AutoBackupHourSydney = edited.AutoBackupHourSydney,
+            BackupKeepDaily = edited.BackupKeepDaily,
+            BackupKeepWeekly = edited.BackupKeepWeekly,
+            BackupKeepMonthly = edited.BackupKeepMonthly,
+            VacuumIntervalHours = edited.VacuumIntervalHours,
+            LowDiskWarningMb = edited.LowDiskWarningMb,
+            AutoRestartOnCrash = current.AutoRestartOnCrash,
+            MaxCrashRestartsPerHour = current.MaxCrashRestartsPerHour,
+            CrashRestartDelaySeconds = current.CrashRestartDelaySeconds,
+        };
+        merged.Clamp();
+        return merged;
+    }
+
     private string ResolveSaveDir() =>
         string.IsNullOrWhiteSpace(this.SaveDirectory)
             ? HNMO.GameLogic.PlugIns.HnmoSaveFolder.Default.Directory
             : Path.GetFullPath(this.SaveDirectory);
+
+    private async Task<bool> EnsureAdministratorAsync()
+    {
+        var authStateProvider = this.ServiceProvider.GetService<AuthenticationStateProvider>();
+        var authService = this.ServiceProvider.GetService<IAuthorizationService>();
+        if (authStateProvider is null || authService is null)
+        {
+            return false;
+        }
+
+        var state = await authStateProvider.GetAuthenticationStateAsync().ConfigureAwait(true);
+        var result = await authService.AuthorizeAsync(state.User, AdminPolicies.Administrator).ConfigureAwait(true);
+        return result.Succeeded;
+    }
 
     private void RefreshArchives(string saveDir)
     {
@@ -62,15 +139,69 @@ public partial class DbLogRetention : ComponentBase
             .ToArray();
     }
 
-    private void SaveSettings()
+    private async Task SaveSettingsAsync()
     {
+        if (this._isBusy)
+        {
+            return;
+        }
+
         this._isBusy = true;
         try
         {
+            if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+            {
+                this._lastMessage = L("Administrator permission is required.", "Cần quyền Quản trị viên.");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
+            }
+
             var saveDir = this.ResolveSaveDir();
-            MaintenanceSettings.Save(saveDir, this._settings);
+            var current = MaintenanceSettings.Load(saveDir);
+            var bridgeReachable = this.Bridge.IsConfigured;
+            if (bridgeReachable)
+            {
+                var currentRemote = await this.Bridge.GetMaintenanceSettingsAsync().ConfigureAwait(true);
+                if (currentRemote.Ok && currentRemote.Value is not null)
+                {
+                    current = currentRemote.Value;
+                }
+                else if (!currentRemote.Reachable)
+                {
+                    bridgeReachable = false;
+                }
+            }
+
+            var toSave = BuildMergedSettings(this._settings, current);
+            if (bridgeReachable)
+            {
+                var saveResult = await this.Bridge.SaveMaintenanceSettingsAsync(toSave).ConfigureAwait(true);
+                if (saveResult.Ok && saveResult.Value is not null)
+                {
+                    this._settings = saveResult.Value;
+                    this._bridgeOnline = true;
+                    this._lastMessage = L(
+                        "Settings saved. Log rotation and backup retention executed immediately.",
+                        "Đã lưu cài đặt. Đã xoay vòng log và áp dụng giữ bản sao lưu ngay.");
+                    this.ToastService.ShowSuccess(this._lastMessage);
+                    return;
+                }
+
+                if (saveResult.Reachable)
+                {
+                    this._lastMessage = this.FormatBridgeFailure(saveResult.StatusCode, saveResult.Error, saveResult.MessageKey, "save");
+                    this.ToastService.ShowError(this._lastMessage);
+                    return;
+                }
+            }
+
+            MaintenanceSettings.Save(saveDir, toSave);
+            ControlOperations.ApplyBackupRetention(saveDir, toSave.BackupKeepDaily, toSave.BackupKeepWeekly, toSave.BackupKeepMonthly);
             this._settings = MaintenanceSettings.Load(saveDir);
-            this._lastMessage = L("Settings saved.", "Đã lưu cài đặt.");
+            this._bridgeOnline = false;
+            this._lastMessage = L(
+                "Settings saved locally and backup retention applied. Immediate log rotation requires the launcher to be online (it runs on the next maintenance cycle).",
+                "Đã lưu cài đặt cục bộ và áp dụng giữ bản sao lưu. Xoay vòng log ngay cần trình khởi chạy đang chạy (sẽ chạy ở chu kỳ bảo trì tiếp theo).");
             this.ToastService.ShowSuccess(this._lastMessage);
         }
         finally
@@ -79,11 +210,23 @@ public partial class DbLogRetention : ComponentBase
         }
     }
 
-    private void ExportAndPurgeNow()
+    private async Task ExportAndPurgeNowAsync()
     {
+        if (this._isBusy)
+        {
+            return;
+        }
+
         this._isBusy = true;
         try
         {
+            if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+            {
+                this._lastMessage = L("Administrator permission is required.", "Cần quyền Quản trị viên.");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
+            }
+
             var saveDir = this.ResolveSaveDir();
             var cutoff = DateTime.UtcNow.AddDays(-Math.Max(1, this._settings.DbLogRetentionDays));
             var exporter = DbLogRetentionRegistry.Current;
@@ -101,13 +244,102 @@ public partial class DbLogRetention : ComponentBase
         }
         catch (Exception ex)
         {
-            this._lastMessage = ex.Message;
-            this.ToastService.ShowError(ex.Message);
+            var sanitized = ControlBridgeClient.SanitizeErrorText(ex.Message, secretToScrub: null, this._isHostComputer)
+                ?? L("Database log export failed.", "Xuất nhật ký CSDL thất bại.");
+            this._lastMessage = sanitized;
+            this.ToastService.ShowError(sanitized);
         }
         finally
         {
             this._isBusy = false;
         }
+    }
+
+    private async Task RunVacuumAsync()
+    {
+        if (this._isBusy)
+        {
+            return;
+        }
+
+        this._isBusy = true;
+        try
+        {
+            if (!await this.EnsureAdministratorAsync().ConfigureAwait(true))
+            {
+                this._lastMessage = L("Administrator permission is required.", "Cần quyền Quản trị viên.");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
+            }
+
+            var result = await this.Bridge.RunVacuumAsync().ConfigureAwait(true);
+            if (!result.Reachable)
+            {
+                this._bridgeOnline = false;
+                this._lastMessage = L(
+                    "Launcher control service is unreachable; PostgreSQL VACUUM requires the launcher to be online.",
+                    "Không thể kết nối dịch vụ điều khiển của trình khởi chạy; PostgreSQL VACUUM cần trình khởi chạy đang chạy.");
+                return;
+            }
+
+            this._bridgeOnline = true;
+            if (!result.Ok || result.Value is null)
+            {
+                this._lastMessage = this.FormatBridgeFailure(result.StatusCode, result.Error, result.MessageKey, "vacuum");
+                this.ToastService.ShowError(this._lastMessage);
+                return;
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.Value.LastAutoBackupSydney))
+            {
+                this._lastAutoBackupSydney = result.Value.LastAutoBackupSydney;
+            }
+
+            if (!string.IsNullOrWhiteSpace(result.Value.LastVacuumSydney))
+            {
+                this._lastVacuumSydney = result.Value.LastVacuumSydney;
+            }
+
+            if (result.Value.VacuumRan)
+            {
+                this._lastMessage = string.IsNullOrWhiteSpace(result.Value.LastVacuumSydney)
+                    ? L("PostgreSQL VACUUM ANALYZE completed.", "Đã hoàn tất PostgreSQL VACUUM ANALYZE.")
+                    : L($"PostgreSQL VACUUM ANALYZE completed ({result.Value.LastVacuumSydney} Sydney).", $"Đã hoàn tất PostgreSQL VACUUM ANALYZE ({result.Value.LastVacuumSydney} Sydney).");
+                this.ToastService.ShowSuccess(this._lastMessage);
+            }
+            else
+            {
+                this._lastMessage = L(
+                    "Maintenance cycle ran, but PostgreSQL VACUUM ANALYZE was skipped.",
+                    "Chu kỳ bảo trì đã chạy, nhưng PostgreSQL VACUUM ANALYZE đã bị bỏ qua.");
+            }
+        }
+        finally
+        {
+            this._isBusy = false;
+        }
+    }
+
+    private string FormatBridgeFailure(int statusCode, string? error, string? messageKey, string action)
+    {
+        if (string.Equals(messageKey, "responseTooLarge", StringComparison.Ordinal))
+        {
+            return L("Launcher response exceeded the maximum allowed size.", "Phản hồi từ trình khởi chạy vượt quá dung lượng cho phép.");
+        }
+
+        if (string.Equals(messageKey, "invalidResponse", StringComparison.Ordinal))
+        {
+            return L("Launcher answered with an unreadable response.", "Trình khởi chạy trả về dữ liệu không hợp lệ.");
+        }
+
+        var detail = ControlBridgeClient.SanitizeErrorText(error, secretToScrub: null, this._isHostComputer);
+        return action == "vacuum"
+            ? (detail is not null
+                ? L($"VACUUM refused: {detail}", $"Yêu cầu VACUUM bị từ chối: {detail}")
+                : L($"VACUUM request failed (HTTP {statusCode}).", $"Yêu cầu VACUUM thất bại (HTTP {statusCode})."))
+            : (detail is not null
+                ? L($"Could not save settings via launcher: {detail}", $"Không thể lưu cài đặt qua trình khởi chạy: {detail}")
+                : L($"Launcher refused settings save (HTTP {statusCode}).", $"Trình khởi chạy từ chối lưu cài đặt (HTTP {statusCode})."));
     }
 
     private sealed record ArchiveFileSummary(string FileName, long SizeBytes, string CreatedSydney);

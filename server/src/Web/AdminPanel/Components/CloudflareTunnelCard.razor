@@ -1,0 +1,141 @@
+@using HNMO.Web.AdminPanel.Auth
+@using HNMO.Web.AdminPanel.Services
+
+<AuthorizeView Policy="@AdminPolicies.Administrator">
+    <Authorized>
+        <section class="card" id="profile-cloudflare-tunnel" aria-labelledby="profile-cloudflare-tunnel-title">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                    <h2 class="h5 mb-0" id="profile-cloudflare-tunnel-title">@L("Public Web Link (Cloudflare Tunnel)", "Liên kết Web Công khai (Cloudflare Tunnel)")</h2>
+                    <span class="badge @(this._status?.Running == true ? "text-bg-success" : "text-bg-secondary")" id="tunnel-state">
+                        @(this._status?.Running == true ? L("Running", "Đang chạy") : L("Stopped", "Đã dừng"))
+                    </span>
+                </div>
+                <p class="text-muted small mb-3">
+                    @L("Expose the Web Portal and /relay over HTTPS without forwarding router ports (requires cloudflared on the host).", "Mở Web Portal và /relay qua HTTPS mà không cần mở cổng router (yêu cầu có cloudflared trên máy chủ).")
+                </p>
+
+                @if (!this.IsAutoTunnelAllowed)
+                {
+                    <div class="alert alert-warning py-2 small" id="tunnel-disabled-note" role="status">
+                        @L("Auto-tunnel is disabled by current Hub feature policy or local host pause (whitelabel-classic:auto-tunnel).", "Auto-tunnel hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).")
+                        <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                    </div>
+                }
+
+                @if (this._bridgeUnavailable)
+                {
+                    <div class="alert alert-warning py-2 small" id="tunnel-unavailable" role="status">
+                        @L("Launcher control service is unreachable. Start HNMO via the launcher to control Cloudflare Tunnel.", "Không thể kết nối dịch vụ điều khiển của trình khởi chạy. Hãy mở HNMO qua launcher để điều khiển Cloudflare Tunnel.")
+                    </div>
+                }
+
+                @if (this._status is { Installed: false })
+                {
+                    <div class="alert alert-secondary py-2 small" id="tunnel-not-installed" role="status">
+                        @L("cloudflared is not installed on the host computer.", "cloudflared chưa được cài đặt trên máy chủ.")
+                    </div>
+                }
+
+                <div class="row g-3 mb-3 align-items-end">
+                    <div class="col-md-5">
+                        <label class="form-label" for="tunnel-mode">@L("Tunnel mode", "Chế độ tunnel")</label>
+                        <select id="tunnel-mode"
+                                class="form-select form-select-sm"
+                                value="@this._mode"
+                                disabled="@(!this.IsAutoTunnelAllowed || this._busy)"
+                                @onchange="this.OnModeChanged">
+                            <option value="quick">@L("Quick Tunnel (temporary HTTPS URL)", "Quick Tunnel (URL HTTPS tạm thời)")</option>
+                            <option value="named">@L("Named Tunnel (Cloudflare token)", "Named Tunnel (token Cloudflare)")</option>
+                        </select>
+                    </div>
+                    <div class="col-md-7 small">
+                        <span class="me-3" id="tunnel-installed">@L("Installed", "Đã cài đặt"): <strong>@(this._status is null ? "-" : (this._status.Installed ? L("Yes", "Có") : L("No", "Không")))</strong></span>
+                        <span id="tunnel-active-mode">@L("Mode", "Chế độ"): <strong>@(this._status?.Mode is { Length: > 0 } activeMode ? activeMode : "-")</strong></span>
+                    </div>
+                </div>
+
+                @if (string.Equals(this._mode, "named", StringComparison.Ordinal))
+                {
+                    <div class="row g-3 mb-3" id="tunnel-named-fields">
+                        <div class="col-md-6">
+                            <label class="form-label" for="tunnel-token">@L("Tunnel token", "Token tunnel")</label>
+                            <input id="tunnel-token"
+                                   class="form-control form-control-sm"
+                                   type="password"
+                                   autocomplete="off"
+                                   maxlength="2048"
+                                   disabled="@(!this.IsAutoTunnelAllowed || this._busy)"
+                                   @bind="this._token"
+                                   @bind:event="oninput" />
+                            <div class="form-text">@L("Used only for this start request and cleared immediately from memory.", "Chỉ dùng cho lần khởi động này và được xóa khỏi bộ nhớ ngay sau đó.")</div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="tunnel-public-url">@L("Public HTTPS domain (optional)", "Tên miền HTTPS công khai (tùy chọn)")</label>
+                            <input id="tunnel-public-url"
+                                   class="form-control form-control-sm"
+                                   type="url"
+                                   maxlength="256"
+                                   placeholder="https://"
+                                   disabled="@(!this.IsAutoTunnelAllowed || this._busy)"
+                                   @bind="this._publicUrl"
+                                   @bind:event="oninput" />
+                        </div>
+                    </div>
+                }
+
+                @if (this.SafePublicUrl is { } safeUrl)
+                {
+                    <p class="small mb-2" id="tunnel-url-row">
+                        @L("Public URL", "URL công khai"):
+                        <a id="tunnel-url" href="@safeUrl" target="_blank" rel="noopener noreferrer"><code>@safeUrl</code></a>
+                    </p>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(this._statusError))
+                {
+                    <div class="alert alert-danger py-2 small mb-2" id="tunnel-last-error" role="alert">
+                        @L("Last error", "Lỗi gần nhất"): @this._statusError
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(this._error))
+                {
+                    <div class="alert alert-danger py-2 small mb-2" id="tunnel-error" role="alert">@this._error</div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(this._message))
+                {
+                    <div class="alert alert-success py-2 small mb-2" id="tunnel-message" role="status">@this._message</div>
+                }
+
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button"
+                            class="btn btn-sm btn-outline-secondary"
+                            id="tunnel-refresh"
+                            disabled="@this._busy"
+                            title="@L("Refresh Cloudflare Tunnel status from the launcher", "Làm mới trạng thái Cloudflare Tunnel từ trình khởi chạy")"
+                            @onclick="this.RefreshStatusAsync">
+                        @L("Refresh status", "Làm mới trạng thái")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-primary"
+                            id="tunnel-start"
+                            disabled="@(!this.IsAutoTunnelAllowed || this._busy)"
+                            title="@L("Start the Cloudflare Tunnel using the selected mode", "Bật Cloudflare Tunnel theo chế độ đã chọn")"
+                            @onclick="this.StartTunnelAsync">
+                        @L("Start tunnel", "Bật tunnel")
+                    </button>
+                    <button type="button"
+                            class="btn btn-sm btn-outline-danger"
+                            id="tunnel-stop"
+                            disabled="@(this._busy || this._status?.Running != true)"
+                            title="@L("Stop the running Cloudflare Tunnel", "Dừng Cloudflare Tunnel đang chạy")"
+                            @onclick="this.StopTunnelAsync">
+                        @L("Stop tunnel", "Dừng tunnel")
+                    </button>
+                </div>
+            </div>
+        </section>
+    </Authorized>
+</AuthorizeView>

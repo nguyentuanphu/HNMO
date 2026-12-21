@@ -163,6 +163,14 @@ else
                 </div>
             </div></div>
         </section>
+
+        <AuthorizeView Policy="@AdminPolicies.Administrator">
+            <Authorized>
+                <div class="col-12">
+                    <CloudflareTunnelCard />
+                </div>
+            </Authorized>
+        </AuthorizeView>
     </div>
 
     <section class="card mt-3" id="host-hub-link" aria-labelledby="host-hub-link-title">
