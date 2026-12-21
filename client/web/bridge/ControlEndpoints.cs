@@ -2041,8 +2041,9 @@ internal static class ControlEndpoints
 
         var s6Enabled = live?.SeasonSixEnabled ?? options.SeasonSixEnabled;
         var s9Enabled = live?.SeasonNineEnabled ?? options.SeasonNineEnabled;
+        var s9Effective = s9Enabled && seasonNineDataAvailable;
         var classicEnabled = live?.ClassicEnabled ?? options.ClassicEnabled;
-        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+        var arenaEnabled = (live?.ArenaEnabled ?? options.ArenaEnabled) && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
         var connectBase = live?.ConnectServerPort ?? options.ConnectServerPort;
         var s9Port = connectBase + HnmoSeasonInstance.SeasonNinePortOffset;
@@ -2054,7 +2055,6 @@ internal static class ControlEndpoints
         var arena = readiness?.Get(HnmoSeasonInstance.Arena);
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
-        var s9Effective = s9Enabled && seasonNineDataAvailable;
         var s9Ready = readiness is null ? s9Effective : (s9Effective && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
@@ -2088,7 +2088,7 @@ internal static class ControlEndpoints
             chat = new
             {
                 s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Enabled),
-                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Enabled),
+                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Effective),
                 arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaEnabled),
                 classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicEnabled),
             },

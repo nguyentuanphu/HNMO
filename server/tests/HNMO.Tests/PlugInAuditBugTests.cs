@@ -235,7 +235,29 @@ public class PlugInAuditBugTests
         var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
         character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
 
-        await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+        var noticeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Returns(async () =>
+            {
+                noticeEntered.TrySetResult();
+                await releaseDisconnect.Task.ConfigureAwait(false);
+            });
+
+        var accountId = player.Account.GetId();
+        var uncertainDuringDisconnect = false;
+        try
+        {
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+            await noticeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            uncertainDuringDisconnect = AssetOperationCommitter.IsUncertain(accountId);
+        }
+        finally
+        {
+            releaseDisconnect.TrySetResult();
+        }
+
         var moneyImmediatelyAfter = player.Money;
         if (player.DisconnectWithoutSaveTask is { } disconnectTask)
         {
@@ -244,11 +266,14 @@ public class PlugInAuditBugTests
 
         Assert.Multiple(() =>
         {
+            Assert.That(uncertainDuringDisconnect, Is.True, "Account must be marked uncertain before DisconnectWithoutSave completes.");
+            Assert.That(AssetOperationCommitter.IsUncertain(accountId), Is.False, "Completed disconnect lifts the uncertain wait.");
             Assert.That(player.SavesDisabled, Is.True);
             Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
             Assert.That(player.Account.WCoinC, Is.EqualTo(50));
             Assert.That(moneyImmediatelyAfter, Is.EqualTo(4000));
             Assert.That(character.Inventory!.Money, Is.EqualTo(4000));
+            Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(0), "Master skills must remain cleared on uncertain save.");
         });
         using var verifyCtx = rawProvider.CreateNewContext();
         var receipts = await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false);

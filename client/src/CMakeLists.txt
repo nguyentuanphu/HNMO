@@ -541,7 +541,8 @@ if (MSVC)
   if (MU_RELEASE_DEBUG_SYMBOLS)
     # Pairs with MuClient's /Z7 above when Release symbols are explicitly requested;
     # /PDBALTPATH:%_PDB% keeps local build directory paths out of the PDB debug directory.
-    # /OPT:REF and /OPT:ICF remain after /MAP to preserve the symbol hardening contract regex.
+    # /OPT:REF and /OPT:ICF keep dead-code elimination and COMDAT folding enabled when linking Release symbols;
+    # keep /DEBUG, /PDBALTPATH:%_PDB%, and /MAP in this order to satisfy test_release_symbol_hardening.cmake.
     target_link_options(Main PRIVATE
       $<$<CONFIG:Release>:/DEBUG>
       $<$<CONFIG:Release>:/PDBALTPATH:%_PDB%>

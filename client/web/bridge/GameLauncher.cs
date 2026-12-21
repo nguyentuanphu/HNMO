@@ -450,7 +450,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return running;
     }
 
-    private SecondaryProgram? FindSecondary(string season) =>
+    internal SecondaryProgram? FindSecondary(string season) =>
         this._secondary.FirstOrDefault(s => string.Equals(s.Season, season, StringComparison.OrdinalIgnoreCase));
 
     private bool AreArenaDependenciesRunningUnlocked() =>
@@ -1826,8 +1826,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             var settings = this.EffectiveHostSettings();
             var s6Enabled = settings.SeasonSixEnabled;
             var s9Enabled = settings.SeasonNineEnabled;
+            var s9Effective = s9Enabled && options.SeasonNineDataAvailable;
             var classicEnabled = settings.ClassicEnabled;
-            var arenaEnabled = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Enabled, classicEnabled);
+            var arenaEnabled = settings.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(s6Enabled, s9Effective, classicEnabled);
 
             // Pre-compute which realms would stop/start and run lifecycle/admission checks BEFORE
             // stopping any running realm, so a refused sync never disconnects players or leaves
@@ -1838,7 +1839,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 runningAfterStop.Remove(HnmoSeasonInstance.Arena);
             }
 
-            if (!s9Enabled)
+            if (!s9Effective)
             {
                 runningAfterStop.Remove(HnmoSeasonInstance.SeasonNine);
             }
@@ -1871,17 +1872,18 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     var en = string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                         ? arenaEnabled
                         : string.Equals(s.Season, HnmoSeasonInstance.SeasonNine, StringComparison.OrdinalIgnoreCase)
-                            ? s9Enabled
+                            ? s9Effective
                             : string.Equals(s.Season, HnmoSeasonInstance.Classic, StringComparison.OrdinalIgnoreCase)
                                 ? classicEnabled
                                 : s.Enabled();
                     return en && s.Process is not { HasExited: false };
                 })
                 .ToList();
+            var invalidArenaDeps = settings.ArenaEnabled && !HnmoSeasonInstance.HasArenaDependencies(settings);
 
-            if (plannedNeedStartS6 || plannedToStart.Count > 0)
+            if (plannedNeedStartS6 || plannedToStart.Count > 0 || invalidArenaDeps)
             {
-                if (this.CheckStartBlockedLifecycleFailure() is { } preBlockedFailure)
+                if ((plannedNeedStartS6 || plannedToStart.Count > 0) && this.CheckStartBlockedLifecycleFailure() is { } preBlockedFailure)
                 {
                     this.LastError = preBlockedFailure.Error;
                     logger.LogWarning("{Message}", preBlockedFailure.Error);
@@ -2009,6 +2011,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     options.ArenaEnabled = prevArena;
                     options.ClassicEnabled = prevClassic;
                     this._wasSeasonSixEnabled = prevWasS6;
+                    var restartedAfterBlocked = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
+                        stoppedPrimary,
+                        stoppedSecondaries).ConfigureAwait(false);
                     return new RealmActionOutcome(
                         false,
                         blockedFailure.HttpStatusCode,
@@ -2016,7 +2021,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         blockedFailure.MessageEn ?? blockedFailure.Error!,
                         blockedFailure.MessageVi ?? blockedFailure.Error!,
                         Started: 0,
-                        Stopped: stopped);
+                        Stopped: Math.Max(0, stopped - restartedAfterBlocked));
                 }
 
                 var decision = this.CreateAdmissionService().EvaluateStart(settings, targetSeason: null, this.RunningRealmsSnapshot());
@@ -2041,8 +2046,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     this._wasSeasonSixEnabled = prevWasS6;
                     var restartedAfterRefusal = await this.RollbackStoppedRealmsAfterRefusedSyncAsync(
                         stoppedPrimary,
-                        stoppedSecondaries,
-                        cancellationToken).ConfigureAwait(false);
+                        stoppedSecondaries).ConfigureAwait(false);
 
                     return new RealmActionOutcome(
                         false,
@@ -2050,7 +2054,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         admissionFailure.MessageKey ?? decision.ReasonKey,
                         admissionFailure.MessageEn ?? decision.ReasonEn,
                         admissionFailure.MessageVi ?? decision.ReasonVi,
-                        Started: restartedAfterRefusal,
+                        Started: 0,
                         Stopped: Math.Max(0, stopped - restartedAfterRefusal));
                 }
             }
@@ -5244,9 +5248,9 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return (outcome.Ok, outcome.Error);
     }
 
-    private async Task<DetailedLifecycleOutcome> StartSecondaryDetailedUnlockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken, int? programCount = null)
+    private async Task<DetailedLifecycleOutcome> StartSecondaryDetailedUnlockedAsync(SecondaryProgram secondary, CancellationToken cancellationToken, int? programCount = null, bool ignoreDisabledForRollback = false)
     {
-        if (!secondary.Enabled())
+        if (!ignoreDisabledForRollback && !secondary.Enabled())
         {
             return DetailedLifecycleOutcome.Failure(StatusCodes.Status400BadRequest, "seasonDisabled", $"{secondary.Name} is disabled.", $"{secondary.Name} đang tắt.");
         }
@@ -5675,6 +5679,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 this._downReason = decision.ShouldRestart ? "crashed" : (decision.CrashesLastHour > Math.Clamp(settings.MaxCrashRestartsPerHour, 1, 60) ? "limit" : "crashed");
             }
 
+            await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
+
             var runningForIncident = this.RunningRealmsSnapshot();
             runningForIncident.Remove(HnmoSeasonInstance.SeasonSix);
             var preCrashAdmission = (decision.ShouldRestart || shouldSelfHealZeroExit)
@@ -5709,7 +5715,6 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             CrashWatchStore.RecordIncident(saveDir, incident);
             this.LastError = incident.SummaryEn;
             this._lastPrimaryError = incident.SummaryEn;
-            await this.CascadeStopArenaAfterUnexpectedExitAsync().ConfigureAwait(false);
 
             if (willAutoRestart && !this.IsRestoreInProgress && !this._intentionalStop && !this._primaryIntentionalStop && !this._serverRestarting && Volatile.Read(ref this._stopped) == 0)
             {
@@ -5728,7 +5733,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     return;
                 }
 
-                await this._lifecycleLock.WaitAsync().ConfigureAwait(false);
+                await this._lifecycleLock.WaitAsync(this._shutdownCts.Token).ConfigureAwait(false);
                 try
                 {
                     if (this.CheckStartBlockedError() is null
@@ -5756,7 +5761,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
 
                         // Restart only the primary so running secondary realms are never killed via PID files.
                         await this.EnsureDatabaseRunningUnlockedAsync(this._shutdownCts.Token).ConfigureAwait(false);
-                        var startRes = await this.StartPrimaryDetailedUnlockedAsync(this._shutdownCts.Token).ConfigureAwait(false);
+                        var crashProgramCount = this.ResolveRunningProgramCountForPoolsLocked(includePrimaryStart: true);
+                        var startRes = await this.StartPrimaryDetailedUnlockedAsync(this._shutdownCts.Token, programCount: crashProgramCount).ConfigureAwait(false);
                         this._lastPrimaryError = startRes.Ok ? null : startRes.Error;
                         if (!startRes.Ok)
                         {
@@ -5810,33 +5816,53 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
         return decision;
     }
 
-    private async Task<int> RollbackStoppedRealmsAfterRefusedSyncAsync(
+    internal async Task<int> RollbackStoppedRealmsAfterRefusedSyncAsync(
         bool stoppedPrimary,
-        IReadOnlyList<SecondaryProgram> stoppedSecondaries,
-        CancellationToken cancellationToken)
+        IReadOnlyList<SecondaryProgram> stoppedSecondaries)
     {
-        if ((!stoppedPrimary && stoppedSecondaries.Count == 0) || this.CheckStartBlockedError() is not null)
+        if ((!stoppedPrimary && stoppedSecondaries.Count == 0)
+            || this._shutdownCts.IsCancellationRequested
+            || this.CheckStartBlockedLifecycleFailure() is not null)
         {
             return 0;
         }
 
+        // Never bind rollback to a caller token that may already be canceled; only host shutdown aborts rollback.
+        var rollbackToken = this._shutdownCts.Token;
+        var needPrimary = stoppedPrimary && this._server is not { HasExited: false } && this.HasServerBinary();
+        var rollbackProgramCount = this.ResolveRunningProgramCountForPoolsLocked(
+            includePrimaryStart: needPrimary,
+            plannedSecondaries: stoppedSecondaries);
+
         var restarted = 0;
-        if (stoppedPrimary && this._server is not { HasExited: false } && this.HasServerBinary())
+        if (needPrimary)
         {
-            await this.EnsureDatabaseRunningUnlockedAsync(cancellationToken).ConfigureAwait(false);
-            var startRes = await this.StartPrimaryDetailedUnlockedAsync(cancellationToken).ConfigureAwait(false);
-            if (startRes.Ok)
+            try
             {
-                restarted++;
+                await this.EnsureDatabaseRunningUnlockedAsync(rollbackToken).ConfigureAwait(false);
+                var startRes = await this.StartPrimaryDetailedUnlockedAsync(rollbackToken, programCount: rollbackProgramCount).ConfigureAwait(false);
+                if (startRes.Ok)
+                {
+                    restarted++;
+                }
+                else
+                {
+                    logger.LogWarning("Failed to restart Season 6.3 after refused sync: {Error}", startRes.Error);
+                }
             }
-            else
+            catch (Exception ex) when (ex is not OperationCanceledException || !rollbackToken.IsCancellationRequested)
             {
-                logger.LogWarning("Failed to restart Season 6.3 after refused sync: {Error}", startRes.Error);
+                logger.LogWarning(ex, "Unexpected failure while restarting Season 6.3 after refused sync.");
             }
         }
 
         foreach (var secondary in stoppedSecondaries.OrderBy(s => string.Equals(s.Season, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase) ? 1 : 0))
         {
+            if (rollbackToken.IsCancellationRequested)
+            {
+                break;
+            }
+
             if (secondary.Process is { HasExited: false })
             {
                 continue;
@@ -5848,14 +5874,26 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                 continue;
             }
 
-            var secRes = await this.StartSecondaryUnlockedAsync(secondary, cancellationToken).ConfigureAwait(false);
-            if (secRes.Success)
+            try
             {
-                restarted++;
+                // Ignore live host-settings.json disabled flags while rolling back realms stopped mid-sync.
+                var secRes = await this.StartSecondaryDetailedUnlockedAsync(
+                    secondary,
+                    rollbackToken,
+                    programCount: rollbackProgramCount,
+                    ignoreDisabledForRollback: true).ConfigureAwait(false);
+                if (secRes.Ok)
+                {
+                    restarted++;
+                }
+                else
+                {
+                    logger.LogWarning("Failed to restart {Name} after refused sync: {Error}", secondary.Name, secRes.Error);
+                }
             }
-            else
+            catch (Exception ex) when (ex is not OperationCanceledException || !rollbackToken.IsCancellationRequested)
             {
-                logger.LogWarning("Failed to restart {Name} after refused sync: {Error}", secondary.Name, secRes.Error);
+                logger.LogWarning(ex, "Unexpected failure while restarting {Name} after refused sync.", secondary.Name);
             }
         }
 

@@ -82,6 +82,24 @@ public class I304ReviewFollowUpsTests
         });
     }
 
+    /// <summary>Verifies <see cref="NativeSecurityBridge.ProbeLibraryWithRequiredExports"/> frees the handle when <c>hasRequiredExports</c> throws.</summary>
+    [Test]
+    public void NativeSecurityBridgeProbeFreesHandleWhenExportCheckThrows()
+    {
+        var freed = new List<nint>();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            NativeSecurityBridge.ProbeLibraryWithRequiredExports(
+                ["broken.dll"],
+                exists: _ => true,
+                tryLoad: _ => new nint(77),
+                free: freed.Add,
+                hasRequiredExports: _ => throw new InvalidOperationException("export probe fault"),
+                out _));
+
+        Assert.That(freed, Is.EqualTo(new[] { new nint(77) }));
+    }
+
     /// <summary>Verifies <see cref="NativeSecurityBridge.ProbeLibraryWithRequiredExports"/> validates all delegate and sequence arguments.</summary>
     [Test]
     public void NativeSecurityBridgeProbeValidatesArguments()
@@ -177,6 +195,7 @@ public class I304ReviewFollowUpsTests
         context.StopPeriodicTasks();
         context.Dispose();
         Assert.DoesNotThrow(() => context.ResumePeriodicTasks());
+        Assert.That(context.ArePeriodicTasksStopped, Is.True);
     }
 
     /// <summary>Verifies concurrent stop/resume calls racing disposal never clear <see cref="GameContext.ArePeriodicTasksStopped"/>.</summary>

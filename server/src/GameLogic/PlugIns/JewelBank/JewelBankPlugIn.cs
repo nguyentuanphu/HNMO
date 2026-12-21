@@ -241,10 +241,22 @@ public sealed class JewelBankPlugIn :
         {
             // Ambiguous commit outcome: do not refund coins/Zen or delete the receipt,
             // because a committed DB transaction would otherwise double-credit the player.
-            // Disconnect without saving immediately so saves are disabled synchronously before any await
-            // and the suspect PersistenceContext is never read or flushed (DisconnectWithoutSave sends the
-            // localized DatabaseInterruptedLogInAgain EN/VI notice matching the disconnect).
-            player.DisconnectWithoutSave(player.Account.GetId(), coinReceipt?.Id ?? Guid.NewGuid());
+            // Mark the account uncertain in AssetOperationCommitter before disconnecting without
+            // save so asset operations wait and saves are disabled synchronously before any await
+            // (DisconnectWithoutSave sends the localized DatabaseInterruptedLogInAgain EN/VI notice).
+            var opId = coinReceipt?.Id ?? Guid.NewGuid();
+            var accountId = player.Account.GetId();
+            var payloadHash = AssetOperationCommitter.PayloadHash($"clear-master:{character.Name}:{opId}");
+            AssetOperationCommitter.MarkOutcomeLost(
+                player,
+                new AssetOperationRequest(
+                    opId,
+                    accountId,
+                    "clear-master",
+                    payloadHash,
+                    "jewel-bank",
+                    $"character={character.Name}",
+                    []));
             return;
         }
 

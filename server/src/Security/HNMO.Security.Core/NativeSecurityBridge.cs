@@ -164,12 +164,24 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
                 continue;
             }
 
-            if (hasRequiredExports(candidateHandle))
+            var accepted = false;
+            try
+            {
+                accepted = hasRequiredExports(candidateHandle);
+            }
+            finally
+            {
+                if (!accepted)
+                {
+                    free(candidateHandle);
+                }
+            }
+
+            if (accepted)
             {
                 return candidateHandle;
             }
 
-            free(candidateHandle);
             sawInvalidCandidate = true;
         }
 
