@@ -207,6 +207,315 @@ public sealed class FolderSeatBannerTests
         });
     }
 
+    /// <summary>Verifies <see cref="FolderSeatStatus.ScrubAbsolutePathsInText"/> redacts quoted and unquoted paths containing spaces without swallowing trailing prose.</summary>
+    [Test]
+    public void ScrubAbsolutePathsInTextHandlesPathsWithSpacesAndTrailingProse()
+    {
+        var userExe = WinPath("Users", "Anh Tran", "HNMO", "server", "HNMO.Startup.exe");
+        var userExeSlash = userExe.Replace('\\', '/');
+        var unicodeExe = WinPath("Users", "Nguyễn Tuấn", "HNMO", "server", "HNMO.Startup.exe");
+        var apostropheExe = WinPath("Users", "O'Brien", "HNMO", "server", "HNMO.Startup.exe");
+        var programFilesExe = WinPath("Program Files", "My App", "bin", "server.exe");
+        var programFiles86Exe = WinPath("Program Files (x86)", "My App", "bin", "server.exe");
+        var spacedFolder = WinPath("Users", "Anh Tran", "HNMO", "My Server Folder") + '\\';
+        var spacedFinal = WinPath("Users", "Anh Tran", "HNMO", "My App.exe");
+        var otherExe = WinPath("Users", "Bob Smith", "Other App", "worker.exe");
+        var driveRoot = WinPath(string.Empty);
+        var macApp = PosixPath("Users", "Anh Tran", "Library", "Application Support", "HNMO", "app.dll");
+        var linuxScript = PosixPath("home", "my user", "hnmo", "My App", "run.sh");
+        var linuxColonFile = PosixPath("home", "my user", "file:1");
+        var linuxColonProse = PosixPath("home", "my user", "file: permission denied");
+        var volumeDll = "/Volumes/My Drive/HNMO/server.dll";
+        var uncBackslash = @"\\server\my share\my folder\file.txt";
+        var uncSlash = "//server/my share/my folder/file.txt";
+
+        Assert.Multiple(() =>
+        {
+            // Quoted Windows (single, double, forward-slash, apostrophe in double quotes, parens, trailing slash, root).
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run '{userExe}'."),
+                Is.EqualTo("Cannot run 'HNMO.Startup.exe'."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run \"{userExe}\"."),
+                Is.EqualTo("Cannot run \"HNMO.Startup.exe\"."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run '{userExeSlash}'."),
+                Is.EqualTo("Cannot run 'HNMO.Startup.exe'."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run \"{apostropheExe}\"."),
+                Is.EqualTo("Cannot run \"HNMO.Startup.exe\"."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run '{programFiles86Exe}': access denied"),
+                Is.EqualTo("Cannot run 'server.exe': access denied"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing '{spacedFolder}' and '{driveRoot}'."),
+                Is.EqualTo("Missing 'My Server Folder' and '?'."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Wrapped \"'{userExe}' failed because of '{otherExe}'\"."),
+                Is.EqualTo("Wrapped \"'HNMO.Startup.exe' failed because of 'worker.exe'\"."));
+
+            // Quoted POSIX and UNC with spaces, plus colon handling.
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Load '{macApp}' failed."),
+                Is.EqualTo("Load 'app.dll' failed."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Exec \"{linuxScript}\" failed."),
+                Is.EqualTo("Exec \"run.sh\" failed."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Read '{uncBackslash}' and \"{uncSlash}\"."),
+                Is.EqualTo("Read 'file.txt' and \"file.txt\"."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Open \"{linuxColonFile}\" failed."),
+                Is.EqualTo("Open \"file:1\" failed."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Open \"{linuxColonProse}\"."),
+                Is.EqualTo("Open \"file: permission denied\"."));
+
+            // Quoted Windows path containing colon or unclosed quote falls through cleanly to unquoted scrubber.
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{userExe}: permission denied\""),
+                Is.EqualTo("\"HNMO.Startup.exe: permission denied\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{userExe}: cannot read {otherExe}\""),
+                Is.EqualTo("\"HNMO.Startup.exe: cannot read worker.exe\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"'{userExe}: access denied"),
+                Is.EqualTo("'HNMO.Startup.exe: access denied"));
+
+            // Unquoted Windows paths with spaces + trailing prose, punctuation, parens, Unicode, and multiple paths.
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {userExe}: permission denied"),
+                Is.EqualTo("Failed to start HNMO.Startup.exe: permission denied"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot access {programFilesExe} because port 44405 is busy"),
+                Is.EqualTo("Cannot access server.exe because port 44405 is busy"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot access {programFiles86Exe} (code 5)"),
+                Is.EqualTo("Cannot access server.exe (code 5)"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"hnmo ({userExe})"),
+                Is.EqualTo("hnmo (HNMO.Startup.exe)"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed (see {userExe}) while reading ({otherExe})."),
+                Is.EqualTo("Failed (see HNMO.Startup.exe) while reading (worker.exe)."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {userExe}, please reinstall; check {otherExe}."),
+                Is.EqualTo("Missing HNMO.Startup.exe, please reinstall; check worker.exe."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {userExe} and {otherExe}."),
+                Is.EqualTo("Missing HNMO.Startup.exe and worker.exe."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {userExe} because it could not open logs/web.log"),
+                Is.EqualTo("Failed to start HNMO.Startup.exe because it could not open logs/web.log"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {spacedFolder} in config."),
+                Is.EqualTo("Missing My Server Folder in config."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run {unicodeExe}."),
+                Is.EqualTo("Cannot run HNMO.Startup.exe."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run {spacedFinal}."),
+                Is.EqualTo("Cannot run My App.exe."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Cannot run {userExeSlash} because port 44405 is busy"),
+                Is.EqualTo("Cannot run HNMO.Startup.exe because port 44405 is busy"));
+
+            // Unquoted UNC and POSIX with spaces, while preserving HTTP(S) URLs and bare UNC boundaries.
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Read {uncBackslash} and {uncSlash} failed."),
+                Is.EqualTo("Read file.txt and file.txt failed."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText(@"\\server is offline check logs\a.txt"),
+                Is.EqualTo(@"? is offline check logs\a.txt"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Load {macApp} failed."),
+                Is.EqualTo("Load app.dll failed."));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Open {volumeDll} (code 5) and {linuxScript}: permission denied"),
+                Is.EqualTo("Open server.dll (code 5) and run.sh: permission denied"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"GET https://example.com/-/var/log/a.txt failed reading {macApp} and /var/log/b.log."),
+                Is.EqualTo("GET https://example.com/-/var/log/a.txt failed reading app.dll and b.log."));
+        });
+    }
+
+    /// <summary>Verifies in-segment <c>,</c>/<c>;</c>/<c>:</c>, mixed <c>/</c> and <c>\</c>, prose boundaries before relative paths, and trailing <c>/</c> trimming.</summary>
+    [Test]
+    public void ScrubAbsolutePathsInTextHandlesPunctuationMixedSeparatorsAndProseBoundaries()
+    {
+        var winComma = WinPath("Users", "Anh", "HNMO,v1", "server", "HNMO.Startup.exe");
+        var winSemicolon = WinPath("Users", "Anh", "HNMO;v1", "server", "HNMO.Startup.exe");
+        var winCommaSpace = WinPath("Users", "Tran, Anh", "HNMO", "server", "HNMO.Startup.exe");
+        var winColonSeg = WinPath("Users", "Anh", "HNMO", "sub:1", "app.exe");
+        var winExe = WinPath("Users", "Anh Tran", "HNMO", "HNMO.Startup.exe");
+        var winExeSlash = winExe.Replace('\\', '/');
+        var winSpacedExe = WinPath("Users", "Anh Tran", "HNMO", "My App.exe");
+        var winFileA = WinPath("Users", "Anh Tran", "HNMO", "a.exe");
+        var winSlashBackslash = "D" + ":" + PosixPath("Users", "Anh", "HNMO", "server") + "\\HNMO.Startup.exe";
+        var winSlashSpaceBackslash = "D" + ":" + PosixPath("Users", "Anh Tran", "HNMO", "server") + "\\HNMO.Startup.exe";
+        var winBackslashSpaceSlash = WinPath("Users", "Anh Tran", "HNMO", "sub dir") + "/HNMO.Startup.exe";
+        var winSlashSpaceDirBackslash = "D" + ":" + PosixPath("Users", "Anh Tran", "HNMO", "sub dir") + "\\HNMO.Startup.exe";
+        var posixComma = PosixPath("Users", "Anh", "HNMO,v1", "server", "HNMO.Startup");
+        var posixSemicolon = PosixPath("Users", "Anh", "HNMO;v1", "server", "HNMO.Startup");
+        var posixColon = PosixPath("var", "log", "2026-12-21T10:00", "app.log");
+        var posixMixed = PosixPath("Users", "Anh", "HNMO", "server") + "\\app.exe";
+        var posixStartup = PosixPath("Users", "Anh Tran", "HNMO", "HNMO.Startup");
+        var posixTrailing = PosixPath("Users", "Anh", "HNMO", string.Empty);
+        var pathA = WinPath("a", "b.exe");
+        var pathC = WinPath("c", "d.exe");
+        var dirA = WinPath("a", "foo");
+        var pathB = WinPath("b", "bar.exe");
+
+        Assert.Multiple(() =>
+        {
+            // Item 1: in-segment ',', ';', ':' without swallowing prose separators or subsequent paths.
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winComma), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winSemicolon), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winCommaSpace), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{winCommaSpace}: permission denied\""),
+                Is.EqualTo("\"HNMO.Startup.exe: permission denied\""));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winColonSeg), Is.EqualTo("app.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"'{winColonSeg}'"), Is.EqualTo("'app.exe'"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(posixComma), Is.EqualTo("HNMO.Startup"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(posixSemicolon), Is.EqualTo("HNMO.Startup"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(posixColon), Is.EqualTo("app.log"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(@"\\server\share,1\dir\file.txt"), Is.EqualTo("file.txt"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(@"\\server\share;1\dir\file.txt"), Is.EqualTo("file.txt"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText("//server/share,1/dir/file.txt"), Is.EqualTo("file.txt"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"See {pathA}, and {pathC}"), Is.EqualTo("See b.exe, and d.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"See {dirA}, {pathB}"), Is.EqualTo("See foo, bar.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"{pathA};{pathC}"), Is.EqualTo("b.exe;d.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"{pathA}:{pathC}"), Is.EqualTo("b.exe:d.exe"));
+
+            // Item 2: mixed '/' and '\' across Windows drive, POSIX, and UNC paths.
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winSlashBackslash), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winSlashSpaceBackslash), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winBackslashSpaceSlash), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(winSlashSpaceDirBackslash), Is.EqualTo("HNMO.Startup.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"See {posixMixed}"), Is.EqualTo("See app.exe"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText(@"\\server\share/Anh Tran/sub dir\file.txt"), Is.EqualTo("file.txt"));
+
+            // Item 3: never swallow prose or same-separator relative paths later in the sentence.
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {winExe} because it could not open logs\\web.log"),
+                Is.EqualTo("Failed to start HNMO.Startup.exe because it could not open logs\\web.log"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {winExeSlash} because it could not open logs/web.log"),
+                Is.EqualTo("Failed to start HNMO.Startup.exe because it could not open logs/web.log"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {posixStartup} because it could not open logs/web.log"),
+                Is.EqualTo("Failed to start HNMO.Startup because it could not open logs/web.log"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {winFileA} and config\\settings.json"),
+                Is.EqualTo("Missing a.exe and config\\settings.json"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText(@"Error reading \\server\my share\a.txt because logs\b.log is locked"),
+                Is.EqualTo(@"Error reading a.txt because logs\b.log is locked"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText("Error reading //server/my share/a.txt because logs/b.log is locked"),
+                Is.EqualTo("Error reading a.txt because logs/b.log is locked"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText(@"\\server\share is offline check logs\a.txt"),
+                Is.EqualTo(@"share is offline check logs\a.txt"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"Failed to start {winSpacedExe} because it could not open logs\\web.log"),
+                Is.EqualTo("Failed to start My App.exe because it could not open logs\\web.log"));
+
+            // Item 4: trailing '/' trimming on Unix root paths.
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {posixTrailing}"), Is.EqualTo("Missing HNMO"));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {posixTrailing} "), Is.EqualTo("Missing HNMO "));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {posixTrailing}."), Is.EqualTo("Missing HNMO."));
+            Assert.That(FolderSeatStatus.ScrubAbsolutePathsInText($"Missing {PosixPath("etc", string.Empty)}"), Is.EqualTo("Missing etc"));
+
+            // Colon-delimited Unix/UNC/Windows pairs (quoted and unquoted) plus URL scheme non-regressions.
+            var homeMyUserFile = PosixPath("home", "my user", "file");
+            var homeMyUserA = PosixPath("home", "my user", "a.txt");
+            var homeBobB = PosixPath("home", "bob", "b.txt");
+            var usersBobSecret = PosixPath("Users", "Bob Smith", "secret.txt");
+            var usersBobExe = PosixPath("Users", "Bob Smith", "b.exe");
+            var winAnhA = WinPath("Users", "Anh Tran", "HNMO", "a.exe");
+            var usersAnhHnmo = PosixPath("Users", "Anh Tran", "HNMO");
+            var usersAnhApp = PosixPath("Users", "Anh Tran", "HNMO", "app.exe");
+            var uncBobB = "//server/share/Bob/b.txt";
+            var uncExeB = "//server/share/b.exe";
+            var uncBobExe = "//server/share/Bob/b.exe";
+            var httpsWinPath = "https://example.com/" + "C" + ":" + usersAnhHnmo;
+            var fileWinPath = "file:///" + "C" + ":" + usersAnhApp;
+
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{homeMyUserFile}:{usersBobSecret}\""),
+                Is.EqualTo("\"file:secret.txt\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{homeMyUserA}:{homeBobB}\""),
+                Is.EqualTo("\"a.txt:b.txt\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{homeMyUserA}:{uncBobB}\""),
+                Is.EqualTo("\"a.txt:b.txt\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{winAnhA}:{usersBobExe}\""),
+                Is.EqualTo("\"a.exe:b.exe\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{winAnhA}:{uncExeB}\""),
+                Is.EqualTo("\"a.exe:b.exe\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"{winAnhA}:{usersBobExe}"),
+                Is.EqualTo("a.exe:b.exe"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"{winAnhA}:{uncBobExe}"),
+                Is.EqualTo("a.exe:b.exe"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText($"\"{homeMyUserFile}:{uncBobB}\""),
+                Is.EqualTo("\"file:b.txt\""));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText("http://example.com/foo"),
+                Is.EqualTo("http://example.com/foo"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText(httpsWinPath),
+                Is.EqualTo(httpsWinPath));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText("ftp://example.com/dir/file"),
+                Is.EqualTo("ftp://example.com/dir/file"));
+            Assert.That(
+                FolderSeatStatus.ScrubAbsolutePathsInText(fileWinPath),
+                Is.EqualTo(fileWinPath));
+        });
+    }
+
+    /// <summary>Verifies pathological inputs with repeated spaces, unclosed quotes, and unclosed parentheses complete promptly without backtracking timeouts.</summary>
+    [Test]
+    public void ScrubAbsolutePathsInTextCompletesQuicklyOnPathologicalInputs()
+    {
+        var inputs = new[]
+        {
+            WinPath(string.Empty) + string.Concat(Enumerable.Repeat("a ", 5000)) + "end",
+            WinPath("x") + '\\' + string.Concat(Enumerable.Repeat("a ", 5000)) + "end",
+            string.Concat(Enumerable.Repeat("'" + WinPath("a") + " ", 2000)) + '<',
+            string.Concat(Enumerable.Repeat("'" + WinPath("a") + " ", 2000)) + ':',
+            string.Concat(Enumerable.Repeat("\"" + PosixPath("home", "a "), 2000)) + ": ",
+            string.Concat(Enumerable.Repeat(WinPath("a") + " ", 2000)) + "end",
+            string.Concat(Enumerable.Repeat(PosixPath("Users", "a") + " ", 2000)) + "end",
+            WinPath("Users", "Anh", "HNMO") + '\\' + string.Concat(Enumerable.Repeat("word ", 5000)) + "end",
+            WinPath(string.Empty) + string.Concat(Enumerable.Repeat("(a ", 2000)),
+            PosixPath("Users", string.Empty) + string.Concat(Enumerable.Repeat("seg ", 5000)) + "end",
+        };
+
+        // Warm up compiled regexes/lookups so elapsed timings measure scan speed rather than JIT startup.
+        _ = FolderSeatStatus.ScrubAbsolutePathsInText(inputs[0]);
+
+        Assert.Multiple(() =>
+        {
+            foreach (var input in inputs)
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var scrubbed = FolderSeatStatus.ScrubAbsolutePathsInText(input);
+                sw.Stop();
+                Assert.That(scrubbed, Is.Not.Null);
+                Assert.That(sw.ElapsedMilliseconds, Is.LessThan(200), $"Pathological input length {input.Length} took {sw.ElapsedMilliseconds}ms.");
+            }
+        });
+    }
+
     /// <summary>Verifies <see cref="HostOverviewService.LoadAsync"/> sanitizes <see cref="LicenseStatusInfo.ResolvedPath"/> for remote callers.</summary>
     /// <returns>The test task.</returns>
     [Test]
@@ -372,6 +681,8 @@ public sealed class FolderSeatBannerTests
     }
 
     private static string WinPath(params string[] parts) => string.Join('\\', ["D" + ":", .. parts]);
+
+    private static string PosixPath(params string[] parts) => '/' + string.Join('/', parts);
 
     private static IHttpContextAccessor BuildHttpAccessor(string requestKind)
     {

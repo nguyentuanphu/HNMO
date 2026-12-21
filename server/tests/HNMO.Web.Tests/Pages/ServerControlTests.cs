@@ -391,6 +391,81 @@ public sealed class ServerControlTests
         });
     }
 
+    /// <summary>i326: remote admins never see Windows usernames or folder layouts from quoted or unquoted paths with spaces in realm errors or port owners.</summary>
+    /// <returns>The test task.</returns>
+    [Test]
+    public async Task RemoteAdminDoesNotSeeSpacedPathsInRealmErrorsOrPortOwner()
+    {
+        ServerControl.LauncherUrlForTests = () => "http://127.0.0.1:19998";
+        ServerControl.HostTokenForTests = () => "tok";
+        var spacedExe = string.Join('\\', ["C" + ":", "Users", "Anh Tran", "HNMO", "server", "HNMO.Startup.exe"]);
+        var lastError = $"Failed to start '{spacedExe}'";
+        var downReason = $"Missing \"{spacedExe}\": access denied";
+        var webReason = $"Waiting for {spacedExe} because port 44405 is busy";
+        var portOwner = $"hnmo ('{spacedExe}')";
+
+        using var client = new HttpClient(new StubLauncherHandler(req =>
+        {
+            var path = req.RequestUri?.AbsolutePath ?? string.Empty;
+            if (path == "/api/control/status")
+            {
+                var payload = new
+                {
+                    webGame = false,
+                    database = true,
+                    gameServer = false,
+                    launcherEnabled = true,
+                    isLaunching = false,
+                    autoStartEnabled = false,
+                    serviceInstalled = false,
+                    backupTotalBytes = 0L,
+                    backups = Array.Empty<object>(),
+                    realmStatuses = new object[]
+                    {
+                        new { season = "s6", name = "Season 6.3", enabled = true, running = false, webReady = false, state = "starting", lastError, downReason, webReason },
+                    },
+                };
+                return OkJson(JsonSerializer.Serialize(payload));
+            }
+
+            if (path == "/api/control/ports")
+            {
+                return OkJson(JsonSerializer.Serialize(new[]
+                {
+                    new { service = "Web", port = 8080, listening = true, owner = portOwner },
+                }));
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        var remoteHttp = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        remoteHttp.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.10");
+        remoteHttp.Request.Host = new Microsoft.AspNetCore.Http.HostString("localhost", 8095);
+
+        using var context = new BunitContext();
+        context.Services.AddLogging();
+        context.Services.AddSingleton(Mock.Of<IToastService>());
+        context.Services.AddSingleton<Microsoft.AspNetCore.Http.IHttpContextAccessor>(new Microsoft.AspNetCore.Http.HttpContextAccessor { HttpContext = remoteHttp });
+        context.ComponentFactories.AddStub<Breadcrumb>();
+        context.ComponentFactories.AddStub<StopHnmoPanel>();
+        context.AddAuthorization().SetAuthorized("admin").SetRoles("Administrator");
+
+        var cut = context.Render<ServerControl>(p => p.Add(c => c.Client, client));
+        cut.WaitForState(() => cut.FindAll("#realm-web-reason-s6").Count > 0);
+        await cut.InvokeAsync(() => cut.Find("#server-control-ports-check").Click());
+        cut.WaitForState(() => cut.Find("#server-control-ports").TextContent.Contains("HNMO.Startup.exe", StringComparison.Ordinal));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cut.Find("#realm-error-s6").TextContent, Does.Contain("'HNMO.Startup.exe'").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("[data-realm='s6']").TextContent, Does.Contain("\"HNMO.Startup.exe\": access denied").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("#realm-web-reason-s6").TextContent, Does.Contain("Waiting for HNMO.Startup.exe because port 44405 is busy").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.Find("#server-control-ports table").TextContent, Does.Contain("('HNMO.Startup.exe')").And.Not.Contain("Anh Tran").And.Not.Contain("HNMO\\server"));
+            Assert.That(cut.FindAll("#realm-error-details-s6, #realm-down-details-s6, #realm-web-details-s6, #server-control-ports details"), Is.Empty);
+        });
+    }
+
     private static HttpResponseMessage OkJson(string json) => new(HttpStatusCode.OK)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json"),

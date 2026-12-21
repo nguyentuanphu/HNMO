@@ -5,6 +5,7 @@
 namespace HNMO.GameLogic;
 
 using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 
 /// <summary>The folder limit as this program sees it now (<see cref="FolderSeat.Status"/>).</summary>
@@ -15,21 +16,60 @@ using System.Text.RegularExpressions;
 /// <param name="OtherHolders">The paths of the other folders which hold a seat.</param>
 public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, string MachineId, IReadOnlyList<string> OtherHolders)
 {
+    private const string UnixRoots = "home|Users|var|tmp|opt|srv|root|etc|mnt|media|Volumes|Applications|private|usr";
+
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(200);
     private static readonly string[] MacPrivateRoots = ["/var/", "/tmp/", "/etc/"];
+    private static readonly string[] UnixRootNames =
+        ["home", "Users", "var", "tmp", "opt", "srv", "root", "etc", "mnt", "media", "Volumes", "Applications", "private", "usr"];
 
-    private static readonly Regex WindowsDrivePathInText = new(
-        @"(?<![A-Za-z0-9_:\\/.])[A-Za-z]:[\\/][^\s'""`<>|*?()\[\]]+",
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> ProseConnectors =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "and", "or", "because", "when", "while", "then", "check", "is", "was", "are", "were",
+            "it", "could", "not", "cannot", "for", "from", "to", "at", "in", "on", "of",
+            "with", "without", "see", "try", "please", "after", "before", "into", "onto",
+            "that", "which", "failed", "missing", "error", "but", "if", "as", "by", "has",
+            "have", "had", "can", "will", "would", "should", "did", "does", "via", "under", "over",
+        }.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> KnownFileExtensions =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ".exe", ".dll", ".pdb", ".so", ".dylib", ".log", ".txt", ".json", ".xml", ".yaml", ".yml",
+            ".toml", ".cfg", ".conf", ".ini", ".bat", ".cmd", ".sh", ".ps1", ".psm1", ".vbs", ".db",
+            ".sqlite", ".sqlite3", ".mdf", ".ldf", ".bak", ".zip", ".tar", ".gz", ".7z", ".rar",
+            ".pak", ".hpk", ".hnmo", ".bin", ".dat", ".tmp", ".lock", ".pid", ".csv", ".tsv", ".md",
+            ".html", ".htm", ".css", ".js", ".ts", ".mjs", ".cjs", ".map", ".png", ".jpg", ".jpeg",
+            ".gif", ".svg", ".ico", ".webp", ".wasm", ".crt", ".cer", ".pem", ".key", ".pfx", ".p12",
+            ".env", ".properties", ".config", ".csproj", ".sln", ".cs", ".py", ".rb", ".go", ".rs",
+            ".java", ".jar", ".war", ".msi", ".msix", ".dmg", ".pkg", ".deb", ".rpm", ".service",
+            ".socket", ".unit", ".out", ".err",
+        }.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static readonly HashSet<string>.AlternateLookup<ReadOnlySpan<char>> UriSchemes =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "http", "https", "ftp", "ftps", "file", "ws", "wss", "sftp", "ssh", "git", "mailto", "ldap", "ldaps",
+        }.GetAlternateLookup<ReadOnlySpan<char>>();
+
+    private static readonly Regex QuotedPathPrefix = new(
+        @"(?<quote>['""])(?<prefix>[A-Za-z]:[\\/]|\\\\[^\s'""`<>|*?()\[\]\\]|//[^\s'""`<>|*?()\[\]/\\]+/|/(?:" + UnixRoots + @")/)",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         RegexTimeout);
 
-    private static readonly Regex UncBackslashPathInText = new(
-        @"(?<![A-Za-z0-9_\\])\\\\[^\s'""`<>|*?()\[\]\\]+(?:\\[^\s'""`<>|*?()\[\]\\]+)*",
+    private static readonly Regex WindowsDriveStart = new(
+        @"(?<![A-Za-z0-9_\\/.])[A-Za-z]:[\\/]+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         RegexTimeout);
 
-    private static readonly Regex UncSlashPathInText = new(
-        @"(?<![A-Za-z0-9_:/])//[^\s'""`<>|*?()\[\]/\\]+(?:/[^\s'""`<>|*?()\[\]/\\]+)+",
+    private static readonly Regex UncBackslashStart = new(
+        @"(?<![A-Za-z0-9_\\])\\\\[^\s'""`<>|*?()\[\]\\/]+",
+        RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static readonly Regex UncSlashStart = new(
+        @"(?<![A-Za-z0-9_/])//[^\s'""`<>|*?()\[\]/\\]+(?:[\\/])+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         RegexTimeout);
 
@@ -48,8 +88,8 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         RegexTimeout);
 
-    private static readonly Regex UnixRootPathInText = new(
-        @"(?<![A-Za-z0-9_:.])/(?:home|Users|var|tmp|opt|srv|root|etc|mnt|media|Volumes|Applications|private|usr)(?:/[^\s'""`<>|*?()\[\]]*)+",
+    private static readonly Regex UnixRootStart = new(
+        @"(?<![A-Za-z0-9_.])/(?:" + UnixRoots + @")/+",
         RegexOptions.CultureInvariant | RegexOptions.Compiled,
         RegexTimeout);
 
@@ -243,13 +283,368 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
             return string.Empty;
         }
 
-        var result = UncBackslashPathInText.Replace(message, ReplaceMatchedPath);
-        result = UncSlashPathInText.Replace(result, match => IsInsideHttpUrl(result, match.Index) ? match.Value : ReplaceMatchedPath(match));
-        result = WindowsDrivePathInText.Replace(result, ReplaceMatchedPath);
+        var result = ScrubQuotedPaths(message);
+        result = ScrubUnquotedPaths(result, UncBackslashStart, requireTrailingContent: false, checkUrl: false, checkSchemeColon: false);
+        result = ScrubUnquotedPaths(result, UncSlashStart, requireTrailingContent: true, checkUrl: true, checkSchemeColon: true);
+        result = ScrubUnquotedPaths(result, WindowsDriveStart, requireTrailingContent: true, checkUrl: false, checkSchemeColon: false);
         result = DriveRelativeMultiSegmentInText.Replace(result, ReplaceMatchedPath);
         result = DriveRelativeFileInText.Replace(result, ReplaceMatchedPath);
-        result = UnixRootPathInText.Replace(result, match => IsInsideHttpUrl(result, match.Index) ? match.Value : ReplaceMatchedPath(match));
+        result = ScrubUnquotedPaths(result, UnixRootStart, requireTrailingContent: false, checkUrl: true, checkSchemeColon: false);
         return result;
+    }
+
+    /// <summary>
+    /// Replaces single- and double-quoted Windows drive, UNC, and rooted OS Unix paths (including spaces and
+    /// parentheses) in linear time while preserving surrounding quotes. Unclosed quotes or paths containing
+    /// prose colons (<c>: </c>) or another path root after <c>:</c> fall through to the unquoted scrubbers.
+    /// </summary>
+    private static string ScrubQuotedPaths(string text)
+    {
+        StringBuilder? builder = null;
+        var pos = 0;
+        var copyFrom = 0;
+        var failSingle = -1;
+        var failDouble = -1;
+
+        while (pos < text.Length)
+        {
+            var match = QuotedPathPrefix.Match(text, pos);
+            if (!match.Success)
+            {
+                break;
+            }
+
+            var quote = match.Groups["quote"].Value[0];
+            var prefix = match.Groups["prefix"].Value;
+            var contentStart = match.Index + 1;
+            var isDrive = prefix.Length == 3 && char.IsAsciiLetter(prefix[0]) && prefix[1] == ':';
+            var searchStart = isDrive ? contentStart + 2 : contentStart;
+            var failLimit = quote == '\'' ? failSingle : failDouble;
+
+            if (searchStart < failLimit)
+            {
+                pos = contentStart;
+                continue;
+            }
+
+            var closing = FindClosingQuote(text, searchStart, quote, out var stopIndex);
+            if (closing < 0)
+            {
+                if (quote == '\'')
+                {
+                    failSingle = stopIndex;
+                }
+                else
+                {
+                    failDouble = stopIndex;
+                }
+
+                pos = contentStart;
+                continue;
+            }
+
+            builder ??= new StringBuilder(text.Length);
+            builder.Append(text, copyFrom, match.Index - copyFrom);
+            builder.Append(quote);
+            builder.Append(DisplayNameOf(text[contentStart..closing]));
+            builder.Append(quote);
+
+            pos = closing + 1;
+            copyFrom = pos;
+        }
+
+        if (builder is null)
+        {
+            return text;
+        }
+
+        builder.Append(text, copyFrom, text.Length - copyFrom);
+        return builder.ToString();
+    }
+
+    private static int FindClosingQuote(string text, int start, char quote, out int stopIndex)
+    {
+        for (var i = start; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == quote)
+            {
+                stopIndex = i;
+                return i;
+            }
+
+            if (ch is '\r' or '\n' or '<' or '>' or '|' or '*' or '?'
+                || (ch == ':' && ((i + 1 < text.Length && char.IsWhiteSpace(text[i + 1])) || StartsAnotherPathAt(text, i + 1))))
+            {
+                stopIndex = i;
+                return -1;
+            }
+        }
+
+        stopIndex = text.Length;
+        return -1;
+    }
+
+    /// <summary>
+    /// Scans unquoted paths starting at <paramref name="startRegex"/> in linear time, accepting mixed <c>/</c> and
+    /// <c>\</c> separators as well as in-segment <c>,</c>/<c>;</c>/<c>:</c> while stopping before prose separators,
+    /// connector words, known file extensions followed by whitespace, and subsequent path roots.
+    /// </summary>
+    private static string ScrubUnquotedPaths(string text, Regex startRegex, bool requireTrailingContent, bool checkUrl, bool checkSchemeColon)
+    {
+        StringBuilder? builder = null;
+        var pos = 0;
+        var copyFrom = 0;
+
+        while (pos < text.Length)
+        {
+            var match = startRegex.Match(text, pos);
+            if (!match.Success)
+            {
+                break;
+            }
+
+            if ((checkUrl && IsInsideUrl(text, match.Index)) || (checkSchemeColon && IsPrecededByUriSchemeColon(text, match.Index)))
+            {
+                pos = match.Index + match.Length;
+                continue;
+            }
+
+            var matchEnd = match.Index + match.Length;
+            var startsAfterSeparator = IsPathDelimiter(text[matchEnd - 1]);
+            var pathEnd = ScanUnquotedPathEnd(text, matchEnd, startsAfterSeparator);
+            if (requireTrailingContent && pathEnd == matchEnd)
+            {
+                pos = matchEnd;
+                continue;
+            }
+
+            builder ??= new StringBuilder(text.Length);
+            builder.Append(text, copyFrom, match.Index - copyFrom);
+            builder.Append(ReplaceTrimmedSuffix(text[match.Index..pathEnd]));
+
+            pos = pathEnd;
+            copyFrom = pos;
+        }
+
+        if (builder is null)
+        {
+            return text;
+        }
+
+        builder.Append(text, copyFrom, text.Length - copyFrom);
+        return builder.ToString();
+    }
+
+    private static int ScanUnquotedPathEnd(string text, int start, bool startsAfterSeparator)
+    {
+        var i = start;
+        if (!startsAfterSeparator)
+        {
+            if (i < text.Length && IsPathDelimiter(text[i]))
+            {
+                while (i < text.Length && IsPathDelimiter(text[i]))
+                {
+                    i++;
+                }
+            }
+            else
+            {
+                return i;
+            }
+        }
+
+        var lastGoodEnd = i;
+        while (i < text.Length)
+        {
+            var tokEnd = ReadPathToken(text, i);
+            if (tokEnd == i)
+            {
+                break;
+            }
+
+            var firstTok = text.AsSpan(i, tokEnd - i);
+            lastGoodEnd = tokEnd;
+            i = tokEnd;
+
+            if (i < text.Length && IsPathDelimiter(text[i]))
+            {
+                while (i < text.Length && IsPathDelimiter(text[i]))
+                {
+                    i++;
+                }
+
+                lastGoodEnd = i;
+                continue;
+            }
+
+            if (i < text.Length && text[i] is ' ' or '\t' && !EndsWithKnownFileExtension(firstTok))
+            {
+                var spacedSepEnd = TryScanRestOfSpacedSegment(text, i);
+                if (spacedSepEnd > i)
+                {
+                    i = spacedSepEnd;
+                    lastGoodEnd = i;
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        return lastGoodEnd;
+    }
+
+    private static int TryScanRestOfSpacedSegment(string text, int spacePos)
+    {
+        var j = spacePos;
+        while (j < text.Length && text[j] is ' ' or '\t')
+        {
+            var nextStart = j;
+            while (nextStart < text.Length && text[nextStart] is ' ' or '\t')
+            {
+                nextStart++;
+            }
+
+            if (nextStart >= text.Length || IsPathDelimiter(text[nextStart]) || StartsAnotherPathAt(text, nextStart))
+            {
+                return -1;
+            }
+
+            var nextEnd = ReadPathToken(text, nextStart);
+            if (nextEnd == nextStart)
+            {
+                return -1;
+            }
+
+            var word = text.AsSpan(nextStart, nextEnd - nextStart);
+            var trimmedWord = TrimTrailingCommaOrDot(word);
+            if (trimmedWord.Length > 0 && ProseConnectors.Contains(trimmedWord))
+            {
+                return -1;
+            }
+
+            if (nextEnd < text.Length && IsPathDelimiter(text[nextEnd]))
+            {
+                var sepEnd = nextEnd;
+                while (sepEnd < text.Length && IsPathDelimiter(text[sepEnd]))
+                {
+                    sepEnd++;
+                }
+
+                return sepEnd;
+            }
+
+            if (EndsWithKnownFileExtension(word))
+            {
+                return -1;
+            }
+
+            j = nextEnd;
+        }
+
+        return -1;
+    }
+
+    private static int ReadPathToken(string text, int pos)
+    {
+        var i = pos;
+        while (i < text.Length)
+        {
+            var ch = text[i];
+            if (ch == '(')
+            {
+                var closeParen = FindClosingParen(text, i + 1);
+                if (closeParen < 0)
+                {
+                    break;
+                }
+
+                i = closeParen + 1;
+                continue;
+            }
+
+            if (IsPathDelimiter(ch) || IsHardStop(ch) || ch == ')' || char.IsWhiteSpace(ch))
+            {
+                break;
+            }
+
+            if (ch is ':' or ';' && (i + 1 >= text.Length || char.IsWhiteSpace(text[i + 1])))
+            {
+                break;
+            }
+
+            if (ch is ':' or ';' or ',' && StartsAnotherPathAt(text, i + 1))
+            {
+                break;
+            }
+
+            i++;
+        }
+
+        return i;
+    }
+
+    private static int FindClosingParen(string text, int start)
+    {
+        for (var i = start; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (ch == ')')
+            {
+                return i > start ? i : -1;
+            }
+
+            if (ch == '(' || IsPathDelimiter(ch) || IsHardStop(ch))
+            {
+                return -1;
+            }
+        }
+
+        return -1;
+    }
+
+    private static bool IsPathDelimiter(char ch) => ch is '\\' or '/';
+
+    private static bool IsHardStop(char ch) => ch is '\r' or '\n' or '\'' or '"' or '`' or '<' or '>' or '|' or '*' or '?' or '[' or ']';
+
+    private static ReadOnlySpan<char> TrimTrailingCommaOrDot(ReadOnlySpan<char> value) => value.TrimEnd([',', '.']);
+
+    private static bool EndsWithKnownFileExtension(ReadOnlySpan<char> token)
+    {
+        var trimmed = TrimTrailingCommaOrDot(token);
+        var dot = trimmed.LastIndexOf('.');
+        return dot > 0 && dot < trimmed.Length - 1 && KnownFileExtensions.Contains(trimmed[dot..]);
+    }
+
+    private static bool StartsAnotherPathAt(string text, int index)
+    {
+        if (index + 2 < text.Length && char.IsAsciiLetter(text[index]) && text[index + 1] == ':' && IsPathDelimiter(text[index + 2]))
+        {
+            return true;
+        }
+
+        if (index + 2 < text.Length
+            && ((text[index] == '\\' && text[index + 1] == '\\') || (text[index] == '/' && text[index + 1] == '/'))
+            && !char.IsWhiteSpace(text[index + 2])
+            && !IsPathDelimiter(text[index + 2]))
+        {
+            return true;
+        }
+
+        if (index < text.Length && text[index] == '/')
+        {
+            var span = text.AsSpan(index + 1);
+            foreach (var root in UnixRootNames)
+            {
+                if (span.Length > root.Length && span[root.Length] == '/' && span.StartsWith(root, StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static string ReplaceSafe(string input, string pattern, string replacement, RegexOptions options) =>
@@ -267,7 +662,7 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
 
     private static string ReplaceMatchedPath(Match match) => ReplaceTrimmedSuffix(match.Value);
 
-    private static bool IsInsideHttpUrl(string text, int index)
+    private static bool IsInsideUrl(string text, int index)
     {
         var tokenStart = index;
         while (tokenStart > 0 && !char.IsWhiteSpace(text[tokenStart - 1]) && text[tokenStart - 1] is not ('\'' or '"' or '`' or '(' or '[' or '<' or '='))
@@ -277,7 +672,32 @@ public sealed record FolderSeatStatus(bool Enforced, bool HasSeat, int Allowed, 
 
         var prefix = text.AsSpan(tokenStart, index - tokenStart);
         return prefix.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-            || prefix.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            || prefix.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || prefix.StartsWith("ftp://", StringComparison.OrdinalIgnoreCase)
+            || prefix.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+            || prefix.StartsWith("ws://", StringComparison.OrdinalIgnoreCase)
+            || prefix.StartsWith("wss://", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsPrecededByUriSchemeColon(string text, int index)
+    {
+        if (index <= 0 || text[index - 1] != ':')
+        {
+            return false;
+        }
+
+        var schemeStart = index - 1;
+        while (schemeStart > 0 && !char.IsWhiteSpace(text[schemeStart - 1]) && text[schemeStart - 1] is not ('\'' or '"' or '`' or '(' or '[' or '<' or '=' or '/' or '\\'))
+        {
+            schemeStart--;
+        }
+
+        if (schemeStart > 0 && IsPathDelimiter(text[schemeStart - 1]))
+        {
+            return false;
+        }
+
+        return UriSchemes.Contains(text.AsSpan(schemeStart, index - 1 - schemeStart));
     }
 
     private static bool IsDrivePrefixed(string value)
