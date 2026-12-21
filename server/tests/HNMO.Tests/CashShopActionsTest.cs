@@ -552,8 +552,8 @@ public class CashShopActionsTest
     }
 
     /// <summary>
-    /// Tests that a purchase is rolled back when its save fails, which throws: the coins are restored
-    /// and no storage item is left in the context, which the next save would commit otherwise.
+    /// Tests that a pre-commit <see cref="PersistenceConflictException"/> rolls back coins, receipt, and storage item,
+    /// while an unknown-outcome <see cref="InvalidOperationException"/> propagates without refunding or deleting them (H2 fail-safe).
     /// </summary>
     [Test]
     public async Task PurchaseIsRolledBackWhenTheSaveFailsAsync()
@@ -561,7 +561,9 @@ public class CashShopActionsTest
         var player = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
         player.Account!.WCoinC = 100;
         var saveFails = true;
-        SaveFailingContext.Install(player, () => saveFails);
+        CoinConcurrencyD5BatchATests.SaveOutcomeProxy.Install(
+            player,
+            onSave: () => saveFails ? ValueTask.FromException<bool>(new PersistenceConflictException(new InvalidOperationException("conflict"))) : null);
 
         await this._actions.BuyAsync(player, OptionsPackage, 11, CashShopCoinType.WCoinC).ConfigureAwait(false);
         saveFails = false;
@@ -572,6 +574,16 @@ public class CashShopActionsTest
         Assert.That(await player.PersistenceContext.GetCashShopCoinHistoryAsync(player.Account.GetId(), 0, 21).ConfigureAwait(false), Is.Empty);
         var storage = await player.PersistenceContext.GetCashShopStorageItemsAsync(player.Account.GetId()).ConfigureAwait(false);
         Assert.That(storage, Is.Empty);
+
+        // Unknown-outcome exception must propagate without refunding coins or deleting receipt / storage item.
+        var unknownPlayer = await this.CreateOpenedCashShopPlayerAsync().ConfigureAwait(false);
+        unknownPlayer.Account!.WCoinC = 100;
+        SaveFailingContext.Install(unknownPlayer, () => true);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await this._actions.BuyAsync(unknownPlayer, OptionsPackage, 11, CashShopCoinType.WCoinC).ConfigureAwait(false));
+        Assert.That(unknownPlayer.Account.WCoinC, Is.LessThan(100));
+        Assert.That(await unknownPlayer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(unknownPlayer.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await unknownPlayer.PersistenceContext.GetCashShopStorageItemsAsync(unknownPlayer.Account.GetId()).ConfigureAwait(false), Is.Not.Empty);
     }
 
     /// <summary>

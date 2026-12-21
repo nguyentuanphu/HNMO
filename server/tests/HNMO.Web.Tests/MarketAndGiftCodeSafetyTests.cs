@@ -364,8 +364,205 @@ public sealed class MarketAndGiftCodeSafetyTests
         Assert.DoesNotThrowAsync(async () => await service.StartAsync(CancellationToken.None).ConfigureAwait(false));
     }
 
+    /// <summary>Fix 3: When the realm-mirror save throws AFTER the shared coin debit committed, <see cref="WebsiteMarketController.BuyAsync"/> keeps the pending purchase and does NOT restore the listing.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task WebsiteMarketControllerDoesNotRestoreListingAfterSharedDebitCommittedAndMirrorSaveThrowsAsync()
+    {
+        var realmDb = new InMemoryPersistenceContextProvider();
+        var sharedDb = new InMemoryPersistenceContextProvider();
+        var sharedAdapter = new TestSharedPersistenceProvider(sharedDb);
+        var gameConfig = new GameConfiguration();
+        var stateFile = Path.Combine(this._dir, "hnmo-state-fix3.json");
+
+        var marketCfg = new MarketConfiguration
+        {
+            FileName = stateFile,
+            FeePercent = 10,
+            AllowWebsite = true,
+            AllowWCoinC = true,
+            AccessFee = 0,
+            BuyerAccessFee = 0,
+        };
+        using (var plugCtx = realmDb.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(MarketPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(marketCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var sharedCtx = sharedDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyer = sharedCtx.CreateNew<Account>();
+            buyer.LoginName = "buyer";
+            buyer.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyer.WCoinC = 500;
+            var seller = sharedCtx.CreateNew<Account>();
+            seller.LoginName = "seller";
+            seller.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            await sharedCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var realmCtx = realmDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyerRealm = realmCtx.CreateNew<Account>();
+            buyerRealm.LoginName = "buyer";
+            buyerRealm.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            buyerRealm.WCoinC = 500;
+            var sellerRealm = realmCtx.CreateNew<Account>();
+            sellerRealm.LoginName = "seller";
+            sellerRealm.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            await realmCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var engine = new MarketEngine(marketCfg, MarketStore.Open(stateFile), enabled: true);
+        engine.CreateListing("seller", "S1", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
+
+        // Fail realmDb.SaveChangesAsync (mirror save at line 326) ONLY AFTER sharedDb.SaveChangesAsync committed buyer debit.
+        var failRealmSave = false;
+        var failingRealm = FailingSaveProviderProxy.Wrap(realmDb, () => failRealmSave);
+        var notifyingShared = new NotifyingSharedPersistenceProvider(sharedDb, () => failRealmSave = true);
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        var controller = new WebsiteMarketController(failingRealm, configSource.Object, serverProvider.Object, NullLogger<WebsiteMarketController>.Instance, null, notifyingShared)
+        {
+            ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() },
+        };
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await controller.BuyAsync(new MarketActionRequest("buyer", "pass123", listing!.Id)).ConfigureAwait(false));
+
+        using (var checkShared = sharedDb.CreateNewPlayerContext(gameConfig))
+        {
+            var buyerAfter = await checkShared.GetAccountByLoginNameAsync("buyer").ConfigureAwait(false);
+            Assert.That(buyerAfter!.WCoinC, Is.EqualTo(300));
+        }
+
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing!.Id)), Is.False, "Listing must NOT be restored after buyer debit committed.");
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(1), "PendingPurchase must stay for reconciler recovery.");
+
+        // Reconciler recovers from DB receipt proof without double-debiting or relisting.
+        engine.Store.Mutate(d =>
+        {
+            d.PendingPurchases.Single().CreatedAtUtc = DateTime.UtcNow.AddMinutes(-5);
+            return (true, true);
+        });
+        await MarketReconciler.ReconcilePendingPurchasesAsync(engine, realmDb, sharedAdapter, gameConfig, NullLogger.Instance, TimeSpan.FromSeconds(15)).ConfigureAwait(false);
+        Assert.That(engine.ListPendingPurchases(), Is.Empty);
+        Assert.That(engine.PeekDeliveries("buyer"), Has.Count.EqualTo(1));
+    }
+
     private sealed class TestSharedPersistenceProvider(InMemoryPersistenceContextProvider inner) : ISharedPersistenceContextProvider
     {
         public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
+    }
+
+    private sealed class NotifyingSharedPersistenceProvider(InMemoryPersistenceContextProvider inner, Action onSaved) : ISharedPersistenceContextProvider
+    {
+        public IPlayerContext CreateNewPlayerContext(GameConfiguration gameConfiguration)
+            => FailingSavePlayerContextProxy.WrapCallback(inner.CreateNewPlayerContext(gameConfiguration), onSaved);
+    }
+
+    /// <summary>Proxy wrapping an <see cref="IPersistenceContextProvider"/> so player context saves throw.</summary>
+    public class FailingSaveProviderProxy : DispatchProxy
+    {
+        private IPersistenceContextProvider _inner = null!;
+        private Func<bool> _shouldThrow = null!;
+
+        /// <summary>Wraps <paramref name="inner"/>.</summary>
+        public static IPersistenceContextProvider Wrap(IPersistenceContextProvider inner, Func<bool> shouldThrow)
+        {
+            var proxy = Create<IPersistenceContextProvider, FailingSaveProviderProxy>();
+            var self = (FailingSaveProviderProxy)(object)proxy;
+            self._inner = inner;
+            self._shouldThrow = shouldThrow;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            try
+            {
+                var result = targetMethod!.Invoke(this._inner, args);
+                if (targetMethod.Name == nameof(IPersistenceContextProvider.CreateNewPlayerContext) && result is IPlayerContext playerCtx)
+                {
+                    return FailingSavePlayerContextProxy.Wrap(playerCtx, this._shouldThrow);
+                }
+
+                return result;
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        }
+    }
+
+    /// <summary>Proxy wrapping an <see cref="IPlayerContext"/> so <see cref="IContext.SaveChangesAsync"/> throws or signals completion.</summary>
+    public class FailingSavePlayerContextProxy : DispatchProxy
+    {
+        private IPlayerContext _inner = null!;
+        private Func<bool>? _shouldThrow;
+        private Action? _onSaved;
+
+        /// <summary>Wraps <paramref name="inner"/> to throw when <paramref name="shouldThrow"/> returns true.</summary>
+        public static IPlayerContext Wrap(IPlayerContext inner, Func<bool> shouldThrow)
+        {
+            var proxy = Create<IPlayerContext, FailingSavePlayerContextProxy>();
+            var self = (FailingSavePlayerContextProxy)(object)proxy;
+            self._inner = inner;
+            self._shouldThrow = shouldThrow;
+            return proxy;
+        }
+
+        /// <summary>Wraps <paramref name="inner"/> to invoke <paramref name="onSaved"/> after a successful save.</summary>
+        public static IPlayerContext WrapCallback(IPlayerContext inner, Action onSaved)
+        {
+            var proxy = Create<IPlayerContext, FailingSavePlayerContextProxy>();
+            var self = (FailingSavePlayerContextProxy)(object)proxy;
+            self._inner = inner;
+            self._onSaved = onSaved;
+            return proxy;
+        }
+
+        /// <inheritdoc />
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == nameof(IContext.SaveChangesAsync) && this._shouldThrow?.Invoke() == true)
+            {
+                throw new InvalidOperationException("Simulated realm mirror save failure");
+            }
+
+            try
+            {
+                var result = targetMethod!.Invoke(this._inner, args);
+                if (targetMethod.Name == nameof(IContext.SaveChangesAsync) && this._onSaved is { } callback && result is ValueTask<bool> saveTask)
+                {
+                    return NotifyAfterSaveAsync(saveTask, callback);
+                }
+
+                return result;
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is not null)
+            {
+                throw ex.InnerException;
+            }
+        }
+
+        private static async ValueTask<bool> NotifyAfterSaveAsync(ValueTask<bool> saveTask, Action callback)
+        {
+            var saved = await saveTask.ConfigureAwait(false);
+            if (saved)
+            {
+                callback();
+            }
+
+            return saved;
+        }
     }
 }

@@ -21,6 +21,7 @@ using HNMO.GameLogic.PlugIns.PeriodicTasks;
 using HNMO.GameLogic.Views;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.Interfaces;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -444,17 +445,20 @@ public sealed class MarketPlugIn :
                     return;
                 }
 
+                // Keep PendingPurchase until TryPayBuyerAsync explicitly proves nothing was paid (returns false).
+                // On unknown-outcome exceptions, null returns, or post-debit failures, the listing must NOT be restored.
+                keepPendingForReconciliation = true;
                 var paidStatus = await this.TryPayBuyerAsync(player, listing.Currency, listing.Price, attemptId, pending.PaymentReference).ConfigureAwait(false);
                 if (paidStatus is null)
                 {
                     // Uncertain commit outcome: keep PendingPurchase so startup/tick reconciliation resolves it by DB proof.
-                    keepPendingForReconciliation = true;
                     await this.NotifyAsync(player, "PaymentPending", "Could not confirm payment outcome; it will reconcile automatically.", "Chưa xác nhận được giao dịch; hệ thống sẽ tự đối soát lại.").ConfigureAwait(false);
                     return;
                 }
 
                 if (paidStatus == false)
                 {
+                    keepPendingForReconciliation = false;
                     await this.NotifyAsync(player, "InsufficientFunds", $"Not enough {listing.Currency} ({listing.Price:N0} needed).", $"Không đủ {listing.Currency} (cần {listing.Price:N0}).").ConfigureAwait(false);
                     return;
                 }
@@ -825,14 +829,20 @@ public sealed class MarketPlugIn :
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogError(ex, "Market: access fee payment for {Login} couldn't be saved.", login);
+                player.Logger.LogWarning(ex, "Market: persistence conflict saving access fee payment for {Login}.", login);
                 saved = false;
             }
 
             if (!saved)
             {
+                if (player.SavesDisabled)
+                {
+                    await this.NotifyAsync(player, "AccessPending", "Could not confirm payment outcome; please relog to check.", "Chưa xác nhận được giao dịch; vui lòng đăng nhập lại để kiểm tra.").ConfigureAwait(false);
+                    return;
+                }
+
                 // Nothing is bought when the payment couldn't be saved: only the exact debited fee goes back (or is queued if full).
                 if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                         player.PersistenceContext,
@@ -1004,9 +1014,9 @@ public sealed class MarketPlugIn :
         {
             saved = await player.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (PersistenceConflictException ex)
         {
-            player.Logger.LogError(ex, "Market: coin payment for {Login} couldn't be saved.", account.LoginName);
+            player.Logger.LogWarning(ex, "Market: persistence conflict saving coin payment for {Login}.", account.LoginName);
             saved = false;
         }
 

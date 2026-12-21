@@ -12,6 +12,7 @@ using HNMO.DataModel.Entities;
 using HNMO.GameLogic.CashShop;
 using HNMO.GameLogic.Views.Inventory;
 using HNMO.GameLogic.Views.Vault;
+using HNMO.Persistence;
 using HNMO.PlugIns;
 
 /// <summary>
@@ -218,14 +219,19 @@ public sealed class ItemStackPlugIn : IFeaturePlugIn, ISupportCustomConfiguratio
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (PersistenceConflictException ex)
             {
-                player.Logger.LogError(ex, "ItemStack: unlock payment for {Login} ({Kind}) couldn't be saved.", login, kind.Key);
+                player.Logger.LogWarning(ex, "ItemStack: persistence conflict saving unlock payment for {Login} ({Kind}).", login, kind.Key);
                 saved = false;
             }
 
             if (!saved)
             {
+                if (player.SavesDisabled)
+                {
+                    return (false, vi ? "Chưa xác nhận được giao dịch. Vui lòng đăng nhập lại để kiểm tra." : "The purchase outcome couldn't be confirmed. Please relog to check.");
+                }
+
                 // Nothing is bought when the payment couldn't be saved: only the exact debited price goes back (or is queued if full).
                 if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                         player.PersistenceContext,

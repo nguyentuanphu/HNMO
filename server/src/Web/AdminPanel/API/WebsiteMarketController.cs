@@ -275,6 +275,9 @@ public sealed class WebsiteMarketController(
 
                     bool saved;
                     var uncertain = false;
+                    // Keep PendingPurchase until coin debit is proven absent; never restore the listing after commit
+                    // or if a subsequent mirror save, payout queueing, or finalization throws.
+                    keepPendingForReconciliation = true;
                     try
                     {
                         saved = await coinContext.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
@@ -310,6 +313,7 @@ public sealed class WebsiteMarketController(
 
                     if (!saved)
                     {
+                        keepPendingForReconciliation = false;
                         return await this.ActionResponseAsync(
                             engine,
                             context,

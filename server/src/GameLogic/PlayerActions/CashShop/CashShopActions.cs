@@ -397,6 +397,11 @@ public class CashShopActions
                 return PurchaseResult.Success;
             }
 
+            if (player.SavesDisabled)
+            {
+                return PurchaseResult.SaveFailed;
+            }
+
             if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                     player.PersistenceContext,
                     account,
@@ -476,7 +481,8 @@ public class CashShopActions
     }
 
     /// <summary>
-    /// Saves the progress of the player. A failed save throws, which is logged here.
+    /// Saves the progress of the player. Only a proven pre-commit <see cref="PersistenceConflictException"/> returns
+    /// <c>false</c>; unknown-outcome exceptions propagate without refunding coins or deleting receipts (H2 fail-safe).
     /// </summary>
     private static async ValueTask<bool> TrySaveAsync(Player player)
     {
@@ -484,9 +490,9 @@ public class CashShopActions
         {
             return await player.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex)
+        catch (PersistenceConflictException ex)
         {
-            player.Logger.LogError(ex, "Couldn't save the cash shop purchase of player {player}.", player);
+            player.Logger.LogWarning(ex, "Persistence conflict saving the cash shop purchase of player {player}.", player);
             return false;
         }
     }

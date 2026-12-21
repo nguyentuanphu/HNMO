@@ -214,14 +214,12 @@ public sealed class JewelBankPlugIn :
         if (coins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            var priorBalance = player.Account.GetCashShopCoins(coinType);
-            if (priorBalance < coins)
+            if (!player.Account.TrySubtractCashShopCoins(coinType, coins))
             {
                 await this.SendNoticeAsync(player, fromPanel, "NotEnoughCoins", $"Need {coins:N0} {coinType} to clear master skills.", $"Cần {coins:N0} {coinType} để tẩy điểm master.").ConfigureAwait(false);
                 return;
             }
 
-            player.Account.SetCashShopCoins(coinType, priorBalance - coins);
             coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account, coinType, -coins, CashShopBalanceReason.ClearMaster);
         }
 
@@ -230,11 +228,12 @@ public sealed class JewelBankPlugIn :
             player.TryRemoveMoney(zen);
         }
 
-        // Taken before the clear: when the save fails, the master state goes back with the exact refunded fee.
+        // Taken before the clear: when a pre-commit save fails, the master state goes back with the exact refunded fee.
         var snapshot = player.SkillList is SkillList online
             ? online.SnapshotMasterSkills()
             : (Skills: (IReadOnlyList<(Skill Skill, int Level)>)character.LearnedSkills.Where(s => s.Skill?.MasterDefinition is not null).Select(s => (s.Skill!, s.Level)).ToList(), MasterPoints: character.MasterLevelUpPoints);
         var saved = false;
+        var rollbackAllowed = true;
         var refunded = 0;
         try
         {
@@ -242,16 +241,24 @@ public sealed class JewelBankPlugIn :
                 ? await concrete.ClearMasterSkillsAsync().ConfigureAwait(false)
                 : await ResetApplier.ClearMasterSkillsOfflineAsync(character, player.PersistenceContext).ConfigureAwait(false);
 
+            rollbackAllowed = false;
             saved = await this.TrySaveProgressAsync(player).ConfigureAwait(false);
+            rollbackAllowed = !saved && !player.SavesDisabled;
             if (!saved)
             {
-                await this.SendNoticeAsync(player, fromPanel, "SaveFailed", "Could not save master skill reset; please try again.", "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.").ConfigureAwait(false);
+                var enMsg = player.SavesDisabled
+                    ? "Could not confirm master skill reset; please relog to check."
+                    : "Could not save master skill reset; please try again.";
+                var viMsg = player.SavesDisabled
+                    ? "Chưa xác nhận được thao tác tẩy điểm master; vui lòng đăng nhập lại để kiểm tra."
+                    : "Không lưu được thao tác tẩy điểm master; vui lòng thử lại.";
+                await this.SendNoticeAsync(player, fromPanel, player.SavesDisabled ? "SavePending" : "SaveFailed", enMsg, viMsg).ConfigureAwait(false);
                 return;
             }
         }
         finally
         {
-            if (!saved)
+            if (rollbackAllowed)
             {
                 if (player.SkillList is SkillList restoring)
                 {
@@ -264,7 +271,19 @@ public sealed class JewelBankPlugIn :
 
                 if (coins > 0)
                 {
-                    player.Account.SetCashShopCoins(coinType, player.Account.GetCashShopCoins(coinType) + coins);
+                    if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
+                            player.PersistenceContext,
+                            player.Account,
+                            coinType,
+                            coins,
+                            CashShopBalanceReason.ClearMaster,
+                            "HNMO Jewel Bank",
+                            "jewelbank-clearmaster-refund",
+                            logger: player.Logger))
+                    {
+                        player.Logger.LogError("Jewel Bank: couldn't restore {Amount} {CoinType} directly to {Login}; queued as a pending grant.", coins, coinType, login);
+                    }
+
                     await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
                 }
 
@@ -294,19 +313,17 @@ public sealed class JewelBankPlugIn :
             $"Đã tẩy điểm master và hoàn lại {refunded} điểm master!").ConfigureAwait(false);
     }
 
-    // A database save that fails throws (the entity framework context doesn't return false), so a throw counts as a failed save:
-    // the caller then restores the master state and refunds the fee. The context keeps its pending changes, exactly as after a
-    // save that returned false: the restored skills are new rows, the cleared rows stay deleted, and the receipt is removed
-    // again, so the next successful save writes the restored state once and no row twice.
+    // Only a proven pre-commit PersistenceConflictException returns false so the caller rolls back the master state and fee.
+    // Unknown-outcome exceptions propagate without undoing the reset or refunding coins (H2 fail-safe).
     private async ValueTask<bool> TrySaveProgressAsync(Player player)
     {
         try
         {
             return await player.SaveProgressAsync().ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (PersistenceConflictException ex)
         {
-            player.Logger.LogError(ex, "Jewel Bank: saving the master skill reset of player {Player} failed; the reset is undone.", player.Name);
+            player.Logger.LogWarning(ex, "Jewel Bank: persistence conflict saving the master skill reset of player {Player}; the reset is undone.", player.Name);
             return false;
         }
     }

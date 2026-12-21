@@ -139,7 +139,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await check.GetAssetOperationAsync(pending.AttemptId).ConfigureAwait(false), Is.Not.Null);
     }
 
-    /// <summary>M5: Coin buy save failure catches exception, rolls back ONLY exact debited price, removes receipt, and restores listing.</summary>
+    /// <summary>M5 + H2: Coin buy pre-commit <see cref="PersistenceConflictException"/> rolls back exact price and restores listing; unknown-outcome <see cref="InvalidOperationException"/> propagates without refunding or restoring the listing.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task MarketPlugIn_CoinBuySaveThrowsRollsBackExactPriceAndRestoresListingAsync()
@@ -155,7 +155,11 @@ public sealed class MoneySafetyPlugInTests
         engine.CreateListing("seller1", "SellerChar", new MarketItemSnapshot { Group = 14, Number = 13, NameEn = "Bless", NameVi = "Ước Nguyện" }, MarketCurrency.WCoinC, 200, DateTime.UtcNow, out var listing);
 
         var buyer = await CreateOnlinePlayerAsync(context, "buyer1", "BuyerChar", wCoinC: 500).ConfigureAwait(false);
+        var unknownBuyer = await CreateOnlinePlayerAsync(context, "buyer2", "BuyerChar2", wCoinC: 500).ConfigureAwait(false);
+
+        // 1) Pre-commit PersistenceConflictException rolls back buyer coins, deletes receipt, and restores listing.
         hook.ShouldThrowOnSave = true;
+        hook.ExceptionFactory = () => new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict"));
 
         await market.BuyAsync(buyer, listing!.Id).ConfigureAwait(false);
 
@@ -163,8 +167,17 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(engine.ListPendingPurchases(), Is.Empty);
         Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.True, "Claimed listing must be restored.");
         hook.ShouldThrowOnSave = false;
+        hook.ExceptionFactory = null;
         Assert.That(await buyer.SaveProgressAsync().ConfigureAwait(false), Is.True);
         Assert.That(await buyer.PersistenceContext.GetLatestCashShopCoinGrantsAsync(buyer.Account.GetId(), 10).ConfigureAwait(false), Is.Empty);
+
+        // 2) Unknown-outcome InvalidOperationException propagates without refunding coins or restoring the listing.
+        hook.ShouldThrowOnSave = true;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await market.BuyAsync(unknownBuyer, listing.Id).ConfigureAwait(false));
+        Assert.That(unknownBuyer.Account!.WCoinC, Is.EqualTo(300), "Unknown commit outcome must not refund buyer coins.");
+        Assert.That(engine.ListPendingPurchases(), Has.Count.EqualTo(1), "PendingPurchase must stay for reconciliation.");
+        Assert.That(engine.Store.Read(d => d.Listings.Any(l => l.Id == listing.Id)), Is.False, "Listing must not be restored after unknown payment outcome.");
+        Assert.That(await unknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(unknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
     }
 
     /// <summary>M5: ListItemAsync save failure catches exception, rolls back Zen fee, removes listing, and restores item to inventory.</summary>
@@ -195,7 +208,7 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(seller.Inventory.GetItem(InventoryConstants.EquippableSlotsCount), Is.Not.Null, "Held item must be returned to bag on save failure.");
     }
 
-    /// <summary>M5 + H2: PayAccessAsync, ItemStackPlugIn.UnlockAsync, and JewelBankPlugIn.ClearMasterSkillsAsync roll back exact price on save exception; MultiVaultPlugIn.BuyExtraVaultAsync and AccountCoinShopCurrencyExchange.TryPayAsync roll back on pre-commit <see cref="PersistenceConflictException"/> and refuse to refund on unknown-outcome exceptions.</summary>
+    /// <summary>M5 + H2: All 5 economy mutations roll back exact price on pre-commit <see cref="PersistenceConflictException"/> and refuse to refund coins or undo state on unknown-outcome <see cref="InvalidOperationException"/>.</summary>
     /// <returns>The task.</returns>
     [Test]
     public async Task M5_AllEconomyMutationsRollBackExactPriceOnSaveFailureAsync()
@@ -223,10 +236,19 @@ public sealed class MoneySafetyPlugInTests
         player.SelectedCharacter!.LearnedSkills.Add(learned);
 
         var seller = await CreateOnlinePlayerAsync(context, "p2", "Seller2", wCoinC: 10).ConfigureAwait(false);
-        var vaultUnknownBuyer = await CreateOnlinePlayerAsync(context, "p3", "Hero3", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
-        var storeUnknownBuyer = await CreateOnlinePlayerAsync(context, "p4", "Hero4", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var marketUnknown = await CreateOnlinePlayerAsync(context, "p3", "Hero3", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var stackUnknown = await CreateOnlinePlayerAsync(context, "p4", "Hero4", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var vaultUnknown = await CreateOnlinePlayerAsync(context, "p5", "Hero5", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var jewelUnknown = await CreateOnlinePlayerAsync(context, "p6", "Hero6", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
+        var learnedUnknown = jewelUnknown.PersistenceContext.CreateNew<SkillEntry>();
+        learnedUnknown.Skill = masterSkillDef;
+        learnedUnknown.Level = 5;
+        jewelUnknown.SelectedCharacter!.LearnedSkills.Add(learnedUnknown);
+        var storeUnknown = await CreateOnlinePlayerAsync(context, "p7", "Hero7", wCoinC: 1000, zen: 2000).ConfigureAwait(false);
 
+        // (a) Pre-commit PersistenceConflictException rolls back cleanly on all 5 mutations.
         hook.ShouldThrowOnSave = true;
+        hook.ExceptionFactory = () => new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict"));
 
         // 1) MarketPlugIn.PayAccessAsync
         await MarketPlugIn.Get(context)!.PayAccessAsync(player, seller: true).ConfigureAwait(false);
@@ -239,20 +261,17 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(ItemStackRules.IsUnlocked("p1", "bless"), Is.False);
 
-        // 4) JewelBankPlugIn.ClearMasterSkillsAsync
-        await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(player).ConfigureAwait(false);
-        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
-        Assert.That(player.Money, Is.EqualTo(2000));
-        Assert.That(player.SelectedCharacter.LearnedSkills.Count, Is.EqualTo(1));
-
-        // Pre-commit PersistenceConflictException rolls back cleanly on MultiVaultPlugIn and AccountCoinShopCurrencyExchange.
-        hook.ExceptionFactory = () => new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict"));
-
         // 3) MultiVaultPlugIn.BuyExtraVaultAsync
         var vaultRes = await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(player).ConfigureAwait(false);
         Assert.That(vaultRes.Success, Is.False);
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(MultiVaultPlugIn.Get(context)!.GetUnlockedVaultCount(player), Is.EqualTo(vaultCfg.DefaultVaultCount));
+
+        // 4) JewelBankPlugIn.ClearMasterSkillsAsync
+        await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(player).ConfigureAwait(false);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
+        Assert.That(player.Money, Is.EqualTo(2000));
+        Assert.That(player.SelectedCharacter.LearnedSkills.Count, Is.EqualTo(1));
 
         // 5) AccountCoinShopCurrencyExchange.TryPayAsync
         var exchange = new AccountCoinShopCurrencyExchange();
@@ -261,16 +280,70 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(player.Account.WCoinC, Is.EqualTo(1000));
         Assert.That(seller.Account!.WCoinC, Is.EqualTo(10));
 
-        // H2 fail-safe: unknown-outcome exceptions propagate without restoring coins or queueing a refund grant.
+        // (b) H2 fail-safe: unknown-outcome InvalidOperationException propagates without refunding coins, queueing refunds, or deleting receipts.
         hook.ExceptionFactory = null;
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(vaultUnknownBuyer).ConfigureAwait(false));
-        Assert.That(vaultUnknownBuyer.Account!.WCoinC, Is.EqualTo(880));
-        Assert.That(await vaultUnknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(vaultUnknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
 
-        var unknownPurchase = new ShopPurchase(storeUnknownBuyer, seller, new ShopPrice(60, CoinType: CashShopCoinType.WCoinC), storeUnknownBuyer.PersistenceContext);
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await MarketPlugIn.Get(context)!.PayAccessAsync(marketUnknown, seller: true).ConfigureAwait(false));
+        Assert.That(marketUnknown.Account!.WCoinC, Is.EqualTo(950));
+        Assert.That(await marketUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(marketUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await marketUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(marketUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await ItemStackPlugIn.Get(context)!.UnlockAsync(stackUnknown, "bless").ConfigureAwait(false));
+        Assert.That(stackUnknown.Account!.WCoinC, Is.EqualTo(920));
+        Assert.That(await stackUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(stackUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await stackUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(stackUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await MultiVaultPlugIn.Get(context)!.BuyExtraVaultAsync(vaultUnknown).ConfigureAwait(false));
+        Assert.That(vaultUnknown.Account!.WCoinC, Is.EqualTo(880));
+        Assert.That(await vaultUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(vaultUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await vaultUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(vaultUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(jewelUnknown).ConfigureAwait(false));
+        Assert.That(jewelUnknown.Account!.WCoinC, Is.EqualTo(910));
+        Assert.That(jewelUnknown.Money, Is.EqualTo(1500));
+        Assert.That(jewelUnknown.SelectedCharacter.LearnedSkills.Count, Is.Zero, "Master skills must not be restored on unknown save outcome.");
+        Assert.That(await jewelUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(jewelUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await jewelUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(jewelUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        var unknownPurchase = new ShopPurchase(storeUnknown, seller, new ShopPrice(60, CoinType: CashShopCoinType.WCoinC), storeUnknown.PersistenceContext);
         Assert.ThrowsAsync<InvalidOperationException>(async () => await exchange.TryPayAsync(unknownPurchase).ConfigureAwait(false));
-        Assert.That(storeUnknownBuyer.Account!.WCoinC, Is.EqualTo(940));
-        Assert.That(await storeUnknownBuyer.PersistenceContext.GetPendingCashShopCoinGrantsAsync(storeUnknownBuyer.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(storeUnknown.Account!.WCoinC, Is.EqualTo(940));
+        Assert.That(await storeUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(storeUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
+        Assert.That(await storeUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(storeUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+    }
+
+    /// <summary>Fix 4: Retrying <see cref="MultiVaultPlugIn.BuyExtraVaultAsync"/> on the same player after an unknown-outcome save failure fails closed without debiting coins a second time or creating a second receipt.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task MultiVaultPlugIn_RetryAfterUnknownSaveOutcomeDoesNotDoubleChargeAsync()
+    {
+        var hook = new SaveFailHook();
+        var vaultCfg = new MultiVaultConfiguration
+        {
+            Enabled = true,
+            DefaultVaultCount = 2,
+            MaxVaultsPerAccount = 5,
+            PurchaseExtraVaultCost = 50,
+            PurchaseCoinType = CashShopCoinType.WCoinC,
+            FileName = Path.Combine(this._dir, "vault-retry.json"),
+        };
+        var context = CreateGameContextWithProvider(hook.Provider, [
+            new PlugInConfiguration { TypeId = typeof(MultiVaultPlugIn).GUID, IsActive = true, CustomConfiguration = JsonSerializer.Serialize(vaultCfg) },
+        ]);
+        var plugIn = MultiVaultPlugIn.Get(context)!;
+        var player = await CreateOnlinePlayerAsync(context, "retryvault", "RetryVault", wCoinC: 200).ConfigureAwait(false);
+
+        hook.ShouldThrowOnSave = true;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.BuyExtraVaultAsync(player).ConfigureAwait(false));
+        Assert.That(player.Account!.WCoinC, Is.EqualTo(150));
+        Assert.That(await player.PersistenceContext.GetLatestCashShopCoinGrantsAsync(player.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
+
+        // Retry before relog even when DB saves start succeeding again: must refuse without second debit or second receipt.
+        hook.ShouldThrowOnSave = false;
+        var (ok, _) = await plugIn.BuyExtraVaultAsync(player).ConfigureAwait(false);
+        Assert.That(ok, Is.False);
+        Assert.That(player.Account.WCoinC, Is.EqualTo(150), "Must not debit coins a second time before relog.");
+        Assert.That(await player.PersistenceContext.GetLatestCashShopCoinGrantsAsync(player.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
     }
 
     /// <summary>M4: GiftCode goods delivery persists an AssetOperation proof in the same DB save, keeps Owed on failure, and reconciles without duplicating items or Zen.</summary>

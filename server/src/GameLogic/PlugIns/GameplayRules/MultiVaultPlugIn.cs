@@ -233,6 +233,13 @@ public sealed class MultiVaultPlugIn :
             return (false, isVi ? "Máy chủ không bật mua thêm rương bằng xu." : "Purchasing extra vaults is disabled.");
         }
 
+        if (player.SavesDisabled || UnconfirmedPurchases.TryGetValue(player, out _))
+        {
+            return (false, isVi
+                ? "Giao dịch mua rương trước đó chưa xác nhận được. Vui lòng đăng nhập lại để kiểm tra."
+                : "Your previous extra vault purchase couldn't be confirmed. Please relog to check.");
+        }
+
         var currentUnlocked = this.GetUnlockedVaultCount(player);
         if (currentUnlocked >= cfg.MaxVaultsPerAccount)
         {
@@ -269,18 +276,37 @@ public sealed class MultiVaultPlugIn :
             }
 
             bool saved;
+            var conflict = false;
+            var saveConfirmed = false;
             try
             {
                 saved = await player.SaveProgressAsync().ConfigureAwait(false);
+                saveConfirmed = true;
             }
             catch (PersistenceConflictException ex)
             {
                 player.Logger.LogWarning(ex, "Multi-vault: persistence conflict saving purchase for {Login}.", login);
                 saved = false;
+                conflict = true;
+            }
+            finally
+            {
+                if (!saveConfirmed && !conflict)
+                {
+                    UnconfirmedPurchases.GetOrCreateValue(player).TryAdd(operation, 0);
+                }
             }
 
             if (!saved)
             {
+                if (player.SavesDisabled)
+                {
+                    UnconfirmedPurchases.GetOrCreateValue(player).TryAdd(operation, 0);
+                    return (false, isVi
+                        ? "Giao dịch mua rương trước đó chưa xác nhận được. Vui lòng đăng nhập lại để kiểm tra."
+                        : "Your previous extra vault purchase couldn't be confirmed. Please relog to check.");
+                }
+
                 // Nothing is bought when the payment couldn't be saved: the coins and the receipt go back.
                 if (!CashShopCoinExtensions.TryRestoreOrQueueCashShopCoins(
                         player.PersistenceContext,
@@ -514,6 +540,9 @@ public sealed class MultiVaultPlugIn :
 
     /// <summary>Serializes the purchases of one account, so a purchase and the finishing of an earlier one can't both count.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> PurchaseLocks = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Tracks players with an unknown-outcome vault payment so retries fail closed until relog loads fresh DB state.</summary>
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Player, System.Collections.Concurrent.ConcurrentDictionary<string, byte>> UnconfirmedPurchases = new();
 
     private MultiVaultConfiguration EffectiveConfig() => this.Configuration ?? new MultiVaultConfiguration();
 

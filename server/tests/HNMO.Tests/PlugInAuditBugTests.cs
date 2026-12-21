@@ -167,16 +167,16 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
-    /// The entity framework context throws instead of returning false when a save is rejected: the clear must be undone
-    /// the same way (master skills, points, coins, zen, receipt), the player is told, and a later successful save
-    /// leaves exactly the restored master skills and no coin receipt.
+    /// A pre-commit <see cref="PersistenceConflictException"/> undoes the master skill reset (skills, points, coins, zen, receipt),
+    /// tells the player, and leaves a later successful save clean; an unknown-outcome <see cref="InvalidOperationException"/>
+    /// propagates without restoring master skills or refunding fees (H2 fail-safe).
     /// </summary>
     [Test]
     public async ValueTask JewelBankClearMasterThrowingSaveRestoresStateAndLaterSaveIsCleanAsync()
     {
         var stateFile = Path.Combine(this._tempDir, "state.json");
         var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
-        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Throw);
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.Conflict);
         var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
         gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
 
@@ -210,6 +210,13 @@ public class PlugInAuditBugTests
         Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
         using var verifyCtx = rawProvider.CreateNewContext();
         Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
+
+        // Unknown-outcome InvalidOperationException propagates without undoing the reset or refunding coins/zen.
+        ((FailingSaveContextProxy)(object)player.PersistenceContext).Mode = SaveMode.Throw;
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false));
+        Assert.That(player.Account.WCoinC, Is.EqualTo(50));
+        Assert.That(player.Money, Is.EqualTo(4000));
+        Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.Zero);
     }
 
     /// <summary>
@@ -415,6 +422,7 @@ public class PlugInAuditBugTests
     private enum SaveMode
     {
         ReturnFalse,
+        Conflict,
         Throw,
         Pass,
     }
@@ -450,10 +458,12 @@ public class PlugInAuditBugTests
         {
             if (targetMethod!.Name == nameof(IContext.SaveChangesAsync) && this.Mode != SaveMode.Pass)
             {
-                // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
-                return this.Mode == SaveMode.Throw
-                    ? throw new InvalidOperationException("Simulated database save failure.")
-                    : new ValueTask<bool>(false);
+                return this.Mode switch
+                {
+                    SaveMode.Conflict => throw new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict.")),
+                    SaveMode.Throw => throw new InvalidOperationException("Simulated database save failure."),
+                    _ => new ValueTask<bool>(false),
+                };
             }
 
             return targetMethod.Invoke(this.Inner, args);
