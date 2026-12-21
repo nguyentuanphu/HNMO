@@ -125,9 +125,10 @@ test('U4: developer credit and disclaimer stay on website, web game login, /cont
     globalThis.HTMLElement = prevHtmlElement;
   }
 
-  const controlHtml = fs.readFileSync(path.join(webRoot, 'public/control.html'), 'utf8');
-  assert.match(controlHtml, /<footer[^>]*id="hnmo-dev-credit"[^>]*>[\s\S]*Powered by HNMO, developed by HenryN[\s\S]*<\/footer>/);
-  assert.match(controlHtml, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
+  const createHostRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  const loginLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor'), 'utf8');
+  assert.match(loginLayoutRazor, /id="hnmo-dev-credit"[^>]*>@Resources\.PoweredByHnmoDevelopedBy/);
+  assert.match(createHostRazor, /id="haDisclaimerBox"[\s\S]*HNMO Developments only develops the HNMO software/);
 
   const mainLayoutRazor = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/MainLayout.razor'), 'utf8');
   assert.match(mainLayoutRazor, /id="admin-footer"[^>]*><span[^>]*id="hnmo-dev-credit"[^>]*>@Resources\.PoweredByHnmoDevelopedBy[\s\S]*HNMO Developments only develops the software/);

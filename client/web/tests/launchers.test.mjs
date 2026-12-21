@@ -128,13 +128,10 @@ test('U4: starting page formats configured host name as HNMO — {realm} is star
   const startingSource = fs.readFileSync(path.resolve(__dirname, '../src/startingPage.ts'), 'utf8');
   assert.match(startingSource, /HNMO — /);
 
-  const controlHtml = fs.readFileSync(path.resolve(__dirname, '../public/control.html'), 'utf8');
-  assert.match(controlHtml, /Powered by HNMO, developed by HenryN/);
-  const footerStart = controlHtml.indexOf('<footer');
-  assert.ok(footerStart >= 0, 'control.html must render footer');
-  const footerSlice = controlHtml.slice(footerStart);
-  assert.match(footerSlice, /Powered by HNMO, developed by HenryN/);
-  assert.match(footerSlice, /HNMO Developments/);
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../public/control.html')), false);
+  const createHostRazor = fs.readFileSync(path.resolve(__dirname, '../../../server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  assert.match(createHostRazor, /HNMO Developments/);
+  assert.match(createHostRazor, /LoginLayout/);
 
   const recoveryHtml = fs.readFileSync(path.resolve(__dirname, '../public/control-recovery.html'), 'utf8');
   assert.match(recoveryHtml, /Powered by HNMO, developed by HenryN/);

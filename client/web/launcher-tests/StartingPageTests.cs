@@ -50,12 +50,12 @@ public class StartingPageTests
     }
 
     [Test]
-    public void FirstRunGoesToTheControlPageForTheHostOnly()
+    public void FirstRunGoesToAdminCreateHostAccountForTheHostOnly()
     {
-        var host = StartingPage.Describe(Snap(StartupStage.Ready, firstRun: true), isHost: true);
-        Assert.That(host.NextUrl, Is.EqualTo("/control"));
+        var host = StartingPage.Describe(Snap(StartupStage.Ready, firstRun: true), isHost: true, adminUrl: "http://127.0.0.1:8095");
+        Assert.That(host.NextUrl, Is.EqualTo("http://127.0.0.1:8095/create-host-account"));
         Assert.That(host.FirstRun, Is.True);
-        var visitor = StartingPage.Describe(Snap(StartupStage.Ready, firstRun: true), isHost: false);
+        var visitor = StartingPage.Describe(Snap(StartupStage.Ready, firstRun: true), isHost: false, adminUrl: "http://127.0.0.1:8095");
         Assert.That(visitor.NextUrl, Is.EqualTo("/"));
         Assert.That(visitor.FirstRun, Is.False);
     }
@@ -142,19 +142,17 @@ public class StartingPageTests
         try
         {
             var repoWebPublic = FindRepoFile("client", "web", "public", "starting.html");
-            var repoControl = FindRepoFile("client", "web", "public", "control.html");
-            var repoControlTs = FindRepoFile("client", "web", "src", "controlPage.ts");
+            var repoCreateHost = FindRepoFile("server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor");
+            var repoLoginLayout = FindRepoFile("server", "src", "Web", "AdminPanel", "Components", "Layout", "LoginLayout.razor");
             File.Copy(repoWebPublic, Path.Combine(webDir, "starting.html"));
 
-            // Control page must always keep "Powered by HNMO" + developer disclaimer in footer outside setup card.
-            var controlHtml = await File.ReadAllTextAsync(repoControl);
-            var footerIdx = controlHtml.IndexOf("<footer", StringComparison.Ordinal);
-            Assert.That(footerIdx, Is.GreaterThan(0));
-            var footer = controlHtml[footerIdx..];
-            Assert.That(footer, Does.Contain("Powered by HNMO, developed by HenryN"));
-            Assert.That(footer, Does.Contain("controlFooterDisclaimer"), "control.html must keep developer disclaimer in visible footer outside #hostAccountCard");
-            var controlTs = await File.ReadAllTextAsync(repoControlTs);
-            Assert.That(controlTs, Does.Contain("haDisclaimerShort").Or.Contain("haDisclaimer"));
+            // AdminPanel first-run page uses LoginLayout (#hnmo-dev-credit) and keeps developer disclaimer visible.
+            var createHostRazor = await File.ReadAllTextAsync(repoCreateHost);
+            var loginLayoutRazor = await File.ReadAllTextAsync(repoLoginLayout);
+            Assert.That(createHostRazor, Does.Contain("LoginLayout"));
+            Assert.That(createHostRazor, Does.Contain("haDisclaimerBox"));
+            Assert.That(createHostRazor, Does.Contain("createHostDisclaimerFooter"));
+            Assert.That(loginLayoutRazor, Does.Contain("hnmo-dev-credit"));
 
             var launcher = new GameLauncher(
                 new LauncherOptions { Enabled = false, SavePath = saveDir, ServerPath = serverDir, PostgresPath = pgBin },

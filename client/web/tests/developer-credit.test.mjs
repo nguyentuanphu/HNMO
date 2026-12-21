@@ -118,14 +118,17 @@ test('starting.html renders EN/VI credit footer and startingPage.ts updates it o
   assert.doesNotMatch(script, /innerHTML/);
 });
 
-test('control.html and control-recovery.html render EN/VI credit with "developed by HenryN"', () => {
-  const control = fs.readFileSync(path.join(webRoot, 'public', 'control.html'), 'utf8');
-  const controlScript = fs.readFileSync(path.join(webRoot, 'src', 'controlPage.ts'), 'utf8');
-  assert.match(control, /<footer[^>]*id="hnmo-dev-credit"[^>]*>/);
-  assert.match(control, /id="controlFooterCredit"[^>]*data-copy="ctrlCredit"/);
-  assert.ok(control.includes(EN_CREDIT), 'control.html missing EN credit');
-  assert.ok(controlScript.includes(EN_CREDIT), 'controlPage.ts missing EN credit');
-  assert.ok(controlScript.includes(VI_CREDIT), 'controlPage.ts missing VI credit');
+test('CreateHostAccount (LoginLayout) and control-recovery.html render EN/VI credit with "developed by HenryN"', () => {
+  assert.equal(fs.existsSync(path.join(webRoot, 'public', 'control.html')), false);
+  assert.equal(fs.existsSync(path.join(webRoot, 'src', 'controlPage.ts')), false);
+
+  const createHost = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Pages/CreateHostAccount.razor'), 'utf8');
+  const createHostScript = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Scripts/createHostAccount.ts'), 'utf8');
+  const loginLayout = fs.readFileSync(path.join(repoRoot, 'server/src/Web/AdminPanel/Components/Layout/LoginLayout.razor'), 'utf8');
+  assert.match(createHost, /@layout\s+HNMO\.Web\.AdminPanel\.Components\.Layout\.LoginLayout/);
+  assert.match(loginLayout, /id="hnmo-dev-credit"/);
+  assert.ok(createHostScript.includes(EN_CREDIT), 'createHostAccount.ts missing EN credit');
+  assert.ok(createHostScript.includes(VI_CREDIT), 'createHostAccount.ts missing VI credit');
 
   const recovery = fs.readFileSync(path.join(webRoot, 'public', 'control-recovery.html'), 'utf8');
   const recoveryScript = fs.readFileSync(path.join(webRoot, 'src', 'controlRecoveryPage.ts'), 'utf8');

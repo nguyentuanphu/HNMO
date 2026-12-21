@@ -97,7 +97,6 @@ public class HostAccountSetupMarkerTests
         var root = NewRoot();
         var webRoot = Path.Combine(root, "public");
         Directory.CreateDirectory(webRoot);
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control.html"), "<!doctype html><title>full-control</title>");
         await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
         await using var admin = await StartAsync(app =>
         {
@@ -135,7 +134,6 @@ public class HostAccountSetupMarkerTests
             Assert.That(recovery.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             var page = await recovery.Content.ReadAsStringAsync();
             Assert.That(page, Does.Contain("recovery"));
-            Assert.That(page, Does.Not.Contain("full-control"));
         }
         finally
         {
@@ -144,7 +142,7 @@ public class HostAccountSetupMarkerTests
     }
 
     [Test]
-    public async Task OnlySetupCompleteMarkerKeepsControlOnFullSetupPageAsync()
+    public async Task OnlySetupCompleteMarkerRedirectsControlToCreateHostAccountAsync()
     {
         var root = NewRoot();
         var save = Path.Combine(root, "save");
@@ -152,20 +150,18 @@ public class HostAccountSetupMarkerTests
         Directory.CreateDirectory(save);
         Directory.CreateDirectory(webRoot);
         await File.WriteAllTextAsync(Path.Combine(save, "setup-complete.json"), "{\"gameName\":\"Test Realm\"}");
-        await File.WriteAllTextAsync(Path.Combine(webRoot, "control.html"), "<!doctype html><title>full-control</title>");
         await File.WriteAllTextAsync(Path.Combine(webRoot, "control-recovery.html"), "<!doctype html><title>recovery</title>");
         await using var admin = await StartAsync(app => app.MapGet("/", () => Results.Ok()));
-        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = Address(admin), SavePath = "save" };
+        var adminUrl = Address(admin);
+        var options = new LauncherOptions { Enabled = true, HostSetupToken = Secret, AdminUrl = adminUrl, SavePath = "save" };
         await using var bridge = await StartAsync(app =>
             ControlEndpoints.Map(app, null, null, options, root, webRoot, new HttpClient(), NullLogger.Instance));
         try
         {
             using var client = HostClient(bridge, allowAutoRedirect: false);
             using var response = await client.GetAsync("/control");
-            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            var page = await response.Content.ReadAsStringAsync();
-            Assert.That(page, Does.Contain("full-control"));
-            Assert.That(page, Does.Not.Contain("recovery"));
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Found));
+            Assert.That(response.Headers.Location?.AbsoluteUri, Is.EqualTo($"{adminUrl.TrimEnd('/')}/create-host-account"));
         }
         finally
         {

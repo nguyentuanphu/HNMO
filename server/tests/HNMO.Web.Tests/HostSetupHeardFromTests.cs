@@ -94,29 +94,28 @@ public class HostSetupHeardFromTests
         }
     }
 
-    /// <summary>Verifies <c>control.html</c> has the optional <c>heardFrom</c> dropdown, EN/VI copy, and privacy note.</summary>
+    /// <summary>Verifies <c>CreateHostAccount.razor</c> has the optional <c>heardFrom</c> dropdown, EN/VI copy, and privacy note.</summary>
     [Test]
-    public void ControlHtmlIncludesHeardFromDropdownAndPrivacyNote()
+    public void CreateHostAccountIncludesHeardFromDropdownAndPrivacyNote()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "client", "web", "public", "control.html")))
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor")))
         {
             dir = dir.Parent;
         }
 
         Assert.That(dir, Is.Not.Null, "Repo root not found from test base directory.");
-        var html = File.ReadAllText(Path.Combine(dir!.FullName, "client", "web", "public", "control.html"));
-        Assert.That(html, Does.Contain("id=\"haHeardFrom\""));
-        Assert.That(html, Does.Contain("value=\"fb\""));
-        Assert.That(html, Does.Contain("value=\"yt\""));
-        Assert.That(html, Does.Contain("value=\"google\""));
-        Assert.That(html, Does.Contain("value=\"friend\""));
-        Assert.That(html, Does.Contain("value=\"other\""));
-        Assert.That(html, Does.Contain("id=\"haPrivacyNote\""));
-        Assert.That(html, Does.Contain("How did you hear about HNMO?"));
-        Assert.That(html, Does.Contain("<script type=\"module\" src=\"/js/controlPage.js\"></script>"));
+        var razor = File.ReadAllText(Path.Combine(dir!.FullName, "server", "src", "Web", "AdminPanel", "Pages", "CreateHostAccount.razor"));
+        Assert.That(razor, Does.Contain("id=\"haHeardFrom\""));
+        Assert.That(razor, Does.Contain("value=\"fb\""));
+        Assert.That(razor, Does.Contain("value=\"yt\""));
+        Assert.That(razor, Does.Contain("value=\"google\""));
+        Assert.That(razor, Does.Contain("value=\"friend\""));
+        Assert.That(razor, Does.Contain("value=\"other\""));
+        Assert.That(razor, Does.Contain("id=\"haPrivacyNote\""));
+        Assert.That(razor, Does.Contain("How did you hear about HNMO?"));
 
-        var script = File.ReadAllText(Path.Combine(dir.FullName, "client", "web", "src", "controlPage.ts"));
+        var script = File.ReadAllText(Path.Combine(dir.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts"));
         Assert.That(script, Does.Contain("heardFrom: byId<HTMLSelectElement>('haHeardFrom')?.value ?? ''"));
         Assert.That(script, Does.Contain("How did you hear about HNMO?"));
         Assert.That(script, Does.Contain("Bạn biết đến HNMO qua đâu?"));

@@ -624,7 +624,7 @@ internal sealed class Portal(
         var apiKey = this.ApiKey;
         if (string.IsNullOrEmpty(apiKey))
         {
-            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control." }, statusCode: 503);
+            return Results.Json(new { error = "Registration isn't set up yet. Ask the host to open the admin panel (http://127.0.0.1:8095/server-control), go to API keys, create an Operator + CashShop key and save it to save/api-key.txt (or paste it at http://localhost:8080/account.html on the host computer)." }, statusCode: 503);
         }
 
         var address = context.Connection.RemoteIpAddress ?? IPAddress.None;
@@ -726,7 +726,7 @@ internal sealed class Portal(
         var expectedHostToken = Environment.GetEnvironmentVariable(HostSetupSecret.EnvironmentVariableName) ?? string.Empty;
         if (!HostOnly.HasHostToken(context, expectedHostToken))
         {
-            return Results.Json(new { error = "The setup only works on the host computer (/control, Website connection card)." }, statusCode: 403);
+            return Results.Json(new { error = "The setup only works on the host computer." }, statusCode: 403);
         }
 
         Dictionary<string, string>? body;
@@ -1520,7 +1520,7 @@ internal sealed class Portal(
     {
         if (string.IsNullOrEmpty(this.ApiKey))
         {
-            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open /control, open the admin panel, go to API keys, create an Operator + CashShop key and paste it in the Website connection card on /control." }, statusCode: 503);
+            return Results.Json(new { error = "Accounts aren't set up yet. Ask the host to open the admin panel (http://127.0.0.1:8095/server-control), go to API keys, create an Operator + CashShop key and save it to save/api-key.txt (or paste it at http://localhost:8080/account.html on the host computer)." }, statusCode: 503);
         }
 
         if (this.HasRejectedAdminAuthHeader(context)
