@@ -27,6 +27,9 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
 
     private readonly RemotePlayer _player;
 
+    /// <summary>Gets or sets a test override for <see cref="AdvertisedAddressPolicy.GatewayMode"/>.</summary>
+    internal Func<bool>? GatewayModeOverride { get; set; }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ChatRoomCreatedPlugIn"/> class.
     /// </summary>
@@ -36,17 +39,29 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
     /// <inheritdoc/>
     public async ValueTask ChatRoomCreatedAsync(ChatServerAuthenticationInfo authenticationInfo, string friendName, bool success)
     {
+        if (!success)
+        {
+            await this._player.Connection.SendChatRoomConnectionInfoAsync(
+                string.Empty,
+                0,
+                0,
+                friendName,
+                false)
+                .ConfigureAwait(false);
+            return;
+        }
+
         var hostAddress = ResolveHostAddress(
             authenticationInfo.HostAddress,
             (this._player.Connection?.LocalEndPoint as IPEndPoint)?.Address,
             (this._player.Connection?.EndPoint as IPEndPoint)?.Address,
-            AdvertisedAddressPolicy.GatewayMode,
+            this.GatewayModeOverride?.Invoke() ?? AdvertisedAddressPolicy.GatewayMode,
             IsRunningInContainer);
 
         if (hostAddress is null)
         {
             this._player.Logger.LogWarning(
-                "Refusing to send chat room info for '{FriendName}' to {RemoteEndPoint}: chat server address '{FallbackAddress}' is unavailable in gateway mode.",
+                "Refusing to send chat room info for '{FriendName}' to {RemoteEndPoint}: chat server address '{ChatServerAddress}' is non-public/unavailable in gateway mode.",
                 friendName,
                 this._player.Connection?.EndPoint,
                 authenticationInfo.HostAddress);
@@ -71,8 +86,8 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
 
     /// <summary>
     /// Resolves the chat server address to send to a client, matching <see cref="AdvertisedAddressPolicy"/> parity
-    /// while refusing to leak a private/VPC address or <see cref="ConfigurableIpResolver.FallbackAddress"/> to a public
-    /// internet client in gateway mode.
+    /// while refusing to leak any non-public address (private/LAN, link-local, ULA, CGNAT, unspecified, or loopback)
+    /// to a non-private, non-loopback client in gateway mode.
     /// </summary>
     internal static string? ResolveHostAddress(
         string rawHostAddress,
@@ -85,15 +100,10 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
         if (IPAddress.TryParse(rawHostAddress, out var chatServerAddress))
         {
             var normalizedLocal = localAddress is { IsIPv4MappedToIPv6: true } ? localAddress.MapToIPv4() : localAddress;
-            var isFallback = chatServerAddress.Equals(ConfigurableIpResolver.FallbackAddress);
             var isLoopbackLocal = normalizedLocal is not null && IPAddress.IsLoopback(normalizedLocal);
             var isPrivateRemote = remoteAddress is not null && AdvertisedAddressPolicy.IsPrivateNetworkAddress(remoteAddress);
 
-            if (gatewayMode && isFallback && !isLoopbackLocal && !isPrivateRemote)
-            {
-                return null;
-            }
-
+            var resolvedAddress = chatServerAddress;
             var onSameHost = isOnSameHost?.Invoke(chatServerAddress) ?? chatServerAddress.IsOnSameHost();
             if (localAddress is not null
                 && AdvertisedAddressPolicy.SelectEchoAddress(
@@ -104,8 +114,15 @@ public class ChatRoomCreatedPlugIn : IChatRoomCreatedPlugIn
                     gatewayMode,
                     inContainer) is { } echoAddress)
             {
-                return echoAddress.ToString();
+                resolvedAddress = echoAddress;
             }
+
+            if (gatewayMode && !isLoopbackLocal && !isPrivateRemote && AdvertisedAddressPolicy.IsNonPublicAddress(resolvedAddress))
+            {
+                return null;
+            }
+
+            return ReferenceEquals(resolvedAddress, chatServerAddress) ? rawHostAddress : resolvedAddress.ToString();
         }
 
         return rawHostAddress;

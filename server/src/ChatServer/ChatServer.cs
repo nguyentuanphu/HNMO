@@ -36,6 +36,10 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     private readonly IList<ChatServerListener> _listeners = new List<ChatServerListener>();
     private readonly IList<ChatServerListener> _failedListeners = new List<ChatServerListener>();
     private readonly Lock _listenersLock = new();
+    private readonly Lock _lifecycleLock = new();
+
+    private CancellationTokenSource? _startRetryCts;
+    private int _startRetryAttempts;
 
     private Timer? _clientCleanupTimer;
     private Timer? _roomCleanupTimer;
@@ -193,7 +197,7 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// <inheritdoc />
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        await this.StartAsync().ConfigureAwait(false);
+        await this.StartWithRetryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -201,14 +205,168 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
     /// </summary>
     public async ValueTask StartAsync()
     {
+        await this.StartWithRetryAsync(CancellationToken.None).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await this.ShutdownAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Initializes the server with the specified settings.
+    /// </summary>
+    /// <param name="settings">The settings.</param>
+    /// <exception cref="System.InvalidOperationException">Can only initialize when server is stopped.</exception>
+    public void Initialize(ChatServerSettings settings)
+    {
         if (this.ServerState != ServerState.Stopped)
         {
-            return;
+            throw new InvalidOperationException("Can only initialize when server is stopped.");
         }
 
-        this._logger.LogInformation("Begin starting");
-        var oldState = this.ServerState;
-        this.ServerState = HNMO.Interfaces.ServerState.Starting;
+        this._settings = settings;
+    }
+
+    /// <inheritdoc/>
+    public async ValueTask ShutdownAsync()
+    {
+        List<ChatServerListener> listenersSnapshot;
+        lock (this._lifecycleLock)
+        {
+            this.CancelStartRetryCore();
+            if (this._serverState != ServerState.Started)
+            {
+                return;
+            }
+
+            this._logger.LogInformation("Begin shutdown");
+            this._serverState = HNMO.Interfaces.ServerState.Stopping;
+            this.RemoveCleanupTimers();
+            lock (this._listenersLock)
+            {
+                listenersSnapshot = this._listeners.ToList();
+                this._listeners.Clear();
+            }
+        }
+
+        this.RaisePropertyChanged(nameof(this.ServerState));
+
+        foreach (var listener in listenersSnapshot)
+        {
+            listener.Stop();
+        }
+
+        this.ClearFailedListeners();
+
+        this._logger.LogDebug("Disconnecting all clients");
+        List<IChatClient> clients;
+        lock (this._clientsLock)
+        {
+            clients = this._connectedClients.ToList();
+        }
+
+        foreach (var client in clients)
+        {
+            try
+            {
+                await client.LogOffAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                this._logger.LogError(ex, "Error logging client off.");
+            }
+        }
+
+        lock (this._lifecycleLock)
+        {
+            this._serverState = HNMO.Interfaces.ServerState.Stopped;
+        }
+
+        this.RaisePropertyChanged(nameof(this.ServerState));
+        this._logger.LogInformation("Finished shutdown");
+    }
+
+    /// <summary>
+    /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+    /// </summary>
+    public void Dispose()
+    {
+        lock (this._lifecycleLock)
+        {
+            if (this._isDisposed)
+            {
+                return;
+            }
+
+            this._isDisposed = true;
+            this.CancelStartRetryCore();
+        }
+
+        this.ClearFailedListeners();
+        this._randomNumberGenerator.Dispose();
+        this._clientCleanupTimer?.Dispose();
+        this._roomCleanupTimer?.Dispose();
+    }
+
+    private ValueTask StartWithRetryAsync(CancellationToken cancellationToken)
+    {
+        ServerState? notifyState = null;
+        var shouldLogRetry = false;
+        lock (this._lifecycleLock)
+        {
+            if (this._isDisposed || this._serverState != ServerState.Stopped)
+            {
+                return ValueTask.CompletedTask;
+            }
+
+            if (this.TryStartCore(isRetry: false, out notifyState))
+            {
+                this._startRetryAttempts = 0;
+                this.CancelStartRetryCore();
+            }
+            else if (!this._isDisposed && !cancellationToken.IsCancellationRequested && this._settings is { Endpoints.Count: > 0 } && this._startRetryCts is null)
+            {
+                this._startRetryAttempts = 1;
+                var cts = cancellationToken.CanBeCanceled
+                    ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+                    : new CancellationTokenSource();
+                this._startRetryCts = cts;
+                shouldLogRetry = true;
+                _ = Task.Run(() => this.RetryBindLoopAsync(cts));
+            }
+        }
+
+        if (notifyState is not null)
+        {
+            this.RaisePropertyChanged(nameof(this.ServerState));
+        }
+
+        if (shouldLogRetry)
+        {
+            this._logger.LogWarning(
+                "ChatServer primary listener bind failed; retrying in background every {Delay} s at most until bound or stopped.",
+                BridgeListenerHost.MaximumRetryDelay.TotalSeconds);
+        }
+
+        return ValueTask.CompletedTask;
+    }
+
+    private bool TryStartCore(bool isRetry, out ServerState? notifyState)
+    {
+        notifyState = null;
+        if (!isRetry)
+        {
+            this._logger.LogInformation("Begin starting");
+        }
+
+        var oldState = this._serverState;
+        if (!isRetry)
+        {
+            this._serverState = HNMO.Interfaces.ServerState.Starting;
+        }
+
         try
         {
             this.ClearFailedListeners();
@@ -231,12 +389,18 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
 
             this.CreateCleanupTimers();
 
-            this.ServerState = HNMO.Interfaces.ServerState.Started;
+            this._serverState = HNMO.Interfaces.ServerState.Started;
+            notifyState = HNMO.Interfaces.ServerState.Started;
             this._logger.LogInformation("Finished starting");
+            return true;
         }
         catch (Exception ex)
         {
-            this._logger.LogError(ex, "Error while starting");
+            if (!isRetry || this._startRetryAttempts % 60 == 0)
+            {
+                this._logger.LogError(ex, "Error while starting");
+            }
+
             this.RemoveCleanupTimers();
             List<ChatServerListener> listenersSnapshot;
             lock (this._listenersLock)
@@ -267,92 +431,94 @@ public sealed class ChatServer : IChatServer, IDisposable, IConnectionSource
                 }
             }
 
-            this.ServerState = oldState;
+            this._serverState = oldState;
+            return false;
         }
     }
 
-    /// <inheritdoc />
-    public async Task StopAsync(CancellationToken cancellationToken)
+    private async Task RetryBindLoopAsync(CancellationTokenSource cts)
     {
-        await this.ShutdownAsync().ConfigureAwait(false);
-    }
-
-    /// <summary>
-    /// Initializes the server with the specified settings.
-    /// </summary>
-    /// <param name="settings">The settings.</param>
-    /// <exception cref="System.InvalidOperationException">Can only initialize when server is stopped.</exception>
-    public void Initialize(ChatServerSettings settings)
-    {
-        if (this.ServerState != ServerState.Stopped)
+        var token = cts.Token;
+        try
         {
-            throw new InvalidOperationException("Can only initialize when server is stopped.");
-        }
-
-        this._settings = settings;
-    }
-
-    /// <inheritdoc/>
-    public async ValueTask ShutdownAsync()
-    {
-        if (this.ServerState != ServerState.Started)
-        {
-            return;
-        }
-
-        this._logger.LogInformation("Begin shutdown");
-        this.ServerState = HNMO.Interfaces.ServerState.Stopping;
-        this.RemoveCleanupTimers();
-        List<ChatServerListener> listenersSnapshot;
-        lock (this._listenersLock)
-        {
-            listenersSnapshot = this._listeners.ToList();
-            this._listeners.Clear();
-        }
-
-        foreach (var listener in listenersSnapshot)
-        {
-            listener.Stop();
-        }
-
-        this.ClearFailedListeners();
-
-        this._logger.LogDebug("Disconnecting all clients");
-        List<IChatClient> clients;
-        lock (this._clientsLock)
-        {
-            clients = this._connectedClients.ToList();
-        }
-
-        foreach (var client in clients)
-        {
-            try
+            while (!token.IsCancellationRequested)
             {
-                await client.LogOffAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                this._logger.LogError(ex, "Error logging client off.");
+                int failures;
+                lock (this._lifecycleLock)
+                {
+                    if (this._isDisposed || !ReferenceEquals(this._startRetryCts, cts) || this._serverState != ServerState.Stopped)
+                    {
+                        return;
+                    }
+
+                    failures = Math.Max(1, this._startRetryAttempts);
+                }
+
+                await Task.Delay(BridgeListenerHost.RetryDelay(failures), token).ConfigureAwait(false);
+
+                ServerState? notifyState = null;
+                var bound = false;
+                var recoveredAfter = 0;
+                lock (this._lifecycleLock)
+                {
+                    if (this._isDisposed || token.IsCancellationRequested || !ReferenceEquals(this._startRetryCts, cts) || this._serverState != ServerState.Stopped)
+                    {
+                        return;
+                    }
+
+                    if (this.TryStartCore(isRetry: true, out notifyState))
+                    {
+                        recoveredAfter = this._startRetryAttempts;
+                        this._startRetryAttempts = 0;
+                        this._startRetryCts = null;
+                        bound = true;
+                    }
+                    else
+                    {
+                        this._startRetryAttempts++;
+                    }
+                }
+
+                if (notifyState is not null)
+                {
+                    this.RaisePropertyChanged(nameof(this.ServerState));
+                }
+
+                if (bound)
+                {
+                    this._logger.LogWarning("ChatServer primary listener bound and started after {Attempts} failed attempt(s).", recoveredAfter);
+                    return;
+                }
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Shutdown or disposal cancelled the retry loop.
+        }
+        catch (Exception ex)
+        {
+            this._logger.LogError(ex, "ChatServer bind retry loop ended unexpectedly.");
+        }
+        finally
+        {
+            lock (this._lifecycleLock)
+            {
+                if (ReferenceEquals(this._startRetryCts, cts))
+                {
+                    this._startRetryCts = null;
+                }
+            }
 
-        this.ServerState = HNMO.Interfaces.ServerState.Stopped;
-        this._logger.LogInformation("Finished shutdown");
+            cts.Dispose();
+        }
     }
 
-    /// <summary>
-    /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
-    /// </summary>
-    public void Dispose()
+    private void CancelStartRetryCore()
     {
-        if (!this._isDisposed)
-        {
-            this._isDisposed = true;
-            this.ClearFailedListeners();
-            this._randomNumberGenerator.Dispose();
-            this._clientCleanupTimer?.Dispose();
-            this._roomCleanupTimer?.Dispose();
-        }
+        var cts = this._startRetryCts;
+        this._startRetryCts = null;
+        this._startRetryAttempts = 0;
+        cts?.Cancel();
     }
 
     private void CreateCleanupTimers()

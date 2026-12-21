@@ -177,12 +177,19 @@ public class FriendServer : IFriendServer
         if (roomId == ushort.MaxValue)
         {
             this._logger.LogWarning("Cannot create chat room for '{PlayerName}' and '{FriendName}': chat server is unavailable.", playerName, friendName);
+            await this.NotifyChatRoomUnavailableAsync(player.ServerId, playerName, friendName).ConfigureAwait(false);
             return;
         }
 
         if (await this._chatServer.RegisterClientAsync(roomId, playerName).ConfigureAwait(false) is { } authenticationInfoPlayer)
         {
             await this._friendNotifier.ChatRoomCreatedAsync(player.ServerId, authenticationInfoPlayer, friendName).ConfigureAwait(false);
+        }
+        else
+        {
+            this._logger.LogWarning("Cannot register '{PlayerName}' for chat room {RoomId} with '{FriendName}': chat server is unavailable.", playerName, roomId, friendName);
+            await this.NotifyChatRoomUnavailableAsync(player.ServerId, playerName, friendName).ConfigureAwait(false);
+            return;
         }
 
         if (await this._chatServer.RegisterClientAsync(roomId, friendName).ConfigureAwait(false) is { } authenticationInfoFriend)
@@ -266,6 +273,12 @@ public class FriendServer : IFriendServer
     {
         await this.SetOnlineStateAsync(characterId, characterName, isVisible ? serverId : InvisibleServerId, null).ConfigureAwait(false);
     }
+
+    private ValueTask NotifyChatRoomUnavailableAsync(int serverId, string playerName, string friendName) =>
+        this._friendNotifier.ChatRoomCreatedAsync(
+            serverId,
+            new ChatServerAuthenticationInfo(0, ushort.MaxValue, playerName, string.Empty, "0"),
+            friendName);
 
     private async ValueTask SetOnlineStateAsync(Guid characterId, string characterName, int serverId, IFriendServerContext? usedContext)
     {

@@ -8,15 +8,22 @@ using System.Collections;
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.IO.Pipelines;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using HNMO.ChatServer;
 using HNMO.DataModel.Configuration;
 using HNMO.FriendServer;
+using HNMO.GameLogic;
+using HNMO.GameServer;
+using HNMO.GameServer.RemoteView;
 using HNMO.GameServer.RemoteView.Messenger;
 using HNMO.Interfaces;
 using HNMO.Network;
+using HNMO.Network.Packets.ServerToClient;
+using HNMO.Network.PlugIns;
 using HNMO.Persistence;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -24,6 +31,7 @@ using HNMO.Startup;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Nito.AsyncEx;
 
 /// <summary>
 /// Focused tests for i303 integration paths: <see cref="HNMO.FriendServer.FriendServer"/> unavailable chat room guard,
@@ -43,8 +51,8 @@ public class ChatColdStartIntegrationTests
     private static readonly IPAddress LanClient = IPAddress.Parse("192.168.1.33");
 
     /// <summary>
-    /// Verifies that <see cref="HNMO.FriendServer.FriendServer.CreateChatRoomAsync"/> returns cleanly without registering
-    /// clients or notifying game servers when the chat server returns the unavailable sentinel room id.
+    /// Verifies that <see cref="HNMO.FriendServer.FriendServer.CreateChatRoomAsync"/> notifies the requesting player
+    /// with the unavailable sentinel instead of returning silently when the chat server returns the unavailable sentinel room id.
     /// </summary>
     /// <returns>The async task.</returns>
     [Test]
@@ -70,7 +78,373 @@ public class ChatColdStartIntegrationTests
 
         Assert.DoesNotThrowAsync(async () => await friendServer.CreateChatRoomAsync(alice.Name, bob.Name).ConfigureAwait(false));
         chatServer.Verify(c => c.RegisterClientAsync(It.IsAny<ushort>(), It.IsAny<string>()), Times.Never);
-        notifier.Verify(n => n.ChatRoomCreatedAsync(It.IsAny<int>(), It.IsAny<ChatServerAuthenticationInfo>(), It.IsAny<string>()), Times.Never);
+        notifier.Verify(
+            n => n.ChatRoomCreatedAsync(
+                1,
+                It.Is<ChatServerAuthenticationInfo>(info =>
+                    info.ClientName == alice.Name
+                    && info.RoomId == ushort.MaxValue
+                    && string.IsNullOrEmpty(info.HostAddress)),
+                bob.Name),
+            Times.Once);
+        notifier.Verify(
+            n => n.ChatRoomCreatedAsync(
+                It.IsAny<int>(),
+                It.Is<ChatServerAuthenticationInfo>(info => info.ClientName == bob.Name),
+                It.IsAny<string>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// Verifies that in gateway mode a public player never receives a private, LAN, link-local, CGNAT, unspecified,
+    /// or loopback configured chat address (and receives a <c>Success = false</c> wire reply), while LAN and loopback
+    /// players keep receiving the local address.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatRoomCreatedPlugInRefusesPrivateAddressInGatewayModeAndAllowsLanAndLoopbackAsync()
+    {
+        static bool FakeSameHost(IPAddress addr) =>
+            addr.Equals(Fallback) || IPAddress.IsLoopback(addr) || addr.Equals(VpcLocal) || addr.Equals(LanLocal);
+
+        var nonPublicIpv4 = new[]
+        {
+            "10.0.0.5",
+            "172.16.0.1",
+            "172.31.255.255",
+            "192.168.1.20",
+            "169.254.1.1",
+            "100.64.0.1",
+            "100.127.255.254",
+            "0.0.0.0",
+            "0.1.2.3",
+            "127.0.0.1",
+            "127.127.127.127",
+        };
+
+        var publicEdgeIpv4 = new[]
+        {
+            new IPAddress([100, 63, 255, 255]),
+            new IPAddress([100, 128, 0, 0]),
+            new IPAddress([172, 15, 255, 255]),
+            new IPAddress([172, 32, 0, 0]),
+            new IPAddress([192, 169, 0, 1]),
+            PublicRegistered,
+        };
+
+        Assert.Multiple(() =>
+        {
+            foreach (var raw in nonPublicIpv4)
+            {
+                Assert.That(
+                    ChatRoomCreatedPlugIn.ResolveHostAddress(raw, VpcLocal, InternetClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                    Is.Null,
+                    $"Public client must never receive non-public IPv4 '{raw}' in gateway mode.");
+                Assert.That(
+                    ChatRoomCreatedPlugIn.ResolveHostAddress(raw, VpcLocal, null, gatewayMode: true, inContainer: false, FakeSameHost),
+                    Is.Null,
+                    $"Unknown client must never receive non-public IPv4 '{raw}' in gateway mode.");
+            }
+
+            foreach (var pub in publicEdgeIpv4)
+            {
+                var raw = pub.ToString();
+                Assert.That(
+                    ChatRoomCreatedPlugIn.ResolveHostAddress(raw, VpcLocal, InternetClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                    Is.EqualTo(raw),
+                    $"Public IPv4 '{raw}' should be allowed for public clients in gateway mode.");
+            }
+
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(VpcLocal.ToString(), VpcLocal, LanClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo(VpcLocal.ToString()));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(VpcLocal.ToString(), LanLocal, LanClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo(LanLocal.ToString()));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(VpcLocal.ToString(), IPAddress.Loopback, InternetClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("127.0.0.1"));
+        });
+
+        var (publicPlayer, publicOutput) = CreateChatRoomPlayer(VpcLocal, InternetClient);
+        var publicPlugIn = new ChatRoomCreatedPlugIn(publicPlayer) { GatewayModeOverride = () => true };
+        await publicPlugIn.ChatRoomCreatedAsync(
+            new ChatServerAuthenticationInfo(0, 7, "Alice", VpcLocal.ToString(), "12345"),
+            "Bob",
+            success: true).ConfigureAwait(false);
+        var refusedPacket = new ChatRoomConnectionInfo(publicOutput.ToArray());
+        Assert.Multiple(() =>
+        {
+            Assert.That(refusedPacket.Success, Is.False);
+            Assert.That(refusedPacket.ChatServerIp, Is.EqualTo(string.Empty));
+            Assert.That(refusedPacket.ChatRoomId, Is.Zero);
+            Assert.That(refusedPacket.AuthenticationToken, Is.Zero);
+            Assert.That(refusedPacket.FriendName, Is.EqualTo("Bob"));
+        });
+
+        var (lanPlayer, lanOutput) = CreateChatRoomPlayer(VpcLocal, LanClient);
+        var lanPlugIn = new ChatRoomCreatedPlugIn(lanPlayer) { GatewayModeOverride = () => true };
+        await lanPlugIn.ChatRoomCreatedAsync(
+            new ChatServerAuthenticationInfo(0, 7, "Alice", VpcLocal.ToString(), "12345"),
+            "Bob",
+            success: true).ConfigureAwait(false);
+        var allowedPacket = new ChatRoomConnectionInfo(lanOutput.ToArray());
+        Assert.Multiple(() =>
+        {
+            Assert.That(allowedPacket.Success, Is.True);
+            Assert.That(allowedPacket.ChatServerIp, Is.EqualTo(VpcLocal.ToString()));
+            Assert.That(allowedPacket.ChatRoomId, Is.EqualTo(7));
+            Assert.That(allowedPacket.AuthenticationToken, Is.EqualTo(12345u));
+            Assert.That(allowedPacket.FriendName, Is.EqualTo("Bob"));
+        });
+    }
+
+    /// <summary>
+    /// Verifies IPv6 and IPv4-mapped IPv6 handling in gateway mode: public IPv6 players never receive private, ULA,
+    /// link-local, unspecified, loopback, CGNAT, or IPv4-mapped non-public chat addresses, while loopback and LAN IPv6
+    /// players remain allowed.
+    /// </summary>
+    [Test]
+    public void ChatRoomCreatedPlugInHandlesIpv6AndIpv4MappedAddressesInGatewayMode()
+    {
+        var publicIpv6Client = IPAddress.Parse("2001:db8::1");
+        var publicIpv6Chat = IPAddress.Parse("2001:db8::2");
+        var ulaLocal = IPAddress.Parse("fd00::1");
+        var ulaClient = IPAddress.Parse("fd00::2");
+        var linkLocalClient = IPAddress.Parse("fe80::2");
+        var mappedLoopbackLocal = IPAddress.Parse("::ffff:127.0.0.1");
+        var mappedLanClient = IPAddress.Parse("::ffff:192.168.1.33");
+        static bool FakeSameHost(IPAddress _) => false;
+
+        var nonPublicIpv6AndMapped = new[]
+        {
+            "::1",
+            "::",
+            "fe80::1",
+            "fe80::1%12",
+            "fc00::1",
+            "fd12:3456::1",
+            "::ffff:10.0.0.5",
+            "::ffff:172.16.0.1",
+            "::ffff:192.168.1.20",
+            "::ffff:169.254.1.1",
+            "::ffff:100.64.0.1",
+            "::ffff:0.0.0.0",
+            "::ffff:127.127.127.127",
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(AdvertisedAddressPolicy.IsPrivateNetworkAddress(IPAddress.Parse("100.64.0.1")), Is.False);
+            Assert.That(AdvertisedAddressPolicy.IsNonPublicAddress(IPAddress.Parse("100.64.0.1")), Is.True);
+
+            foreach (var raw in nonPublicIpv6AndMapped)
+            {
+                Assert.That(
+                    ChatRoomCreatedPlugIn.ResolveHostAddress(raw, ulaLocal, publicIpv6Client, gatewayMode: true, inContainer: false, FakeSameHost),
+                    Is.Null,
+                    $"Public IPv6 client must never receive '{raw}' in gateway mode.");
+                Assert.That(
+                    ChatRoomCreatedPlugIn.ResolveHostAddress(raw, VpcLocal, InternetClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                    Is.Null,
+                    $"Public IPv4 client must never receive '{raw}' in gateway mode.");
+            }
+
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(publicIpv6Chat.ToString(), ulaLocal, publicIpv6Client, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo(publicIpv6Chat.ToString()));
+
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress("::1", IPAddress.IPv6Loopback, IPAddress.IPv6Loopback, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("::1"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress("fd00::1", IPAddress.IPv6Loopback, IPAddress.IPv6Loopback, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("fd00::1"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress("fe80::1", ulaLocal, linkLocalClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("fe80::1"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress("fd00::1", ulaLocal, ulaClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("fd00::1"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress("::ffff:10.0.0.5", ulaLocal, ulaClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("::ffff:10.0.0.5"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(VpcLocal.ToString(), mappedLoopbackLocal, publicIpv6Client, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo("127.0.0.1"));
+            Assert.That(
+                ChatRoomCreatedPlugIn.ResolveHostAddress(VpcLocal.ToString(), VpcLocal, mappedLanClient, gatewayMode: true, inContainer: false, FakeSameHost),
+                Is.EqualTo(VpcLocal.ToString()));
+        });
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="ChatServer"/> retries binding its main chat port after an initial bind failure,
+    /// accepts a real TCP connection once the port is released, and cancels pending retries cleanly on shutdown.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task ChatServerRetriesMainPortBindAndAcceptsClientAfterReleaseAsync()
+    {
+        var savedOffset = ProxyHeader.BridgePortOffset;
+        var savedMaxDelay = BridgeListenerHost.MaximumRetryDelay;
+        ProxyHeader.BridgePortOffset = 0;
+        BridgeListenerHost.MaximumRetryDelay = TimeSpan.FromMilliseconds(200);
+        try
+        {
+            var port = GetFreePort();
+            using var blocker = new TcpListener(IPAddress.Any, port);
+            blocker.Start();
+
+            var settings = new ChatServerSettings
+            {
+                ClientTimeout = TimeSpan.FromSeconds(30),
+                ClientCleanUpInterval = TimeSpan.FromMinutes(10),
+                RoomCleanUpInterval = TimeSpan.FromMinutes(10),
+            };
+            settings.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint
+            {
+                NetworkPort = port,
+                ClientVersion = new ClientVersion(6, 3, ClientLanguage.English),
+            });
+
+            using var chatServer = new ChatServer(
+                new LoopbackIpResolver(),
+                NullLoggerFactory.Instance,
+                new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+            chatServer.Initialize(settings);
+
+            await chatServer.StartAsync().ConfigureAwait(false);
+            try
+            {
+                var failedEntry = EndpointRegistry.Snapshot().FirstOrDefault(e => e.Role == "ChatServer" && e.PrimaryPort == port);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Stopped));
+                    Assert.That(failedEntry, Is.Not.Null);
+                    Assert.That(failedEntry!.PrimaryState, Is.EqualTo(EndpointBindState.Stopped));
+                    Assert.That(failedEntry.PrimaryError, Is.Not.Null.And.Not.Empty);
+                });
+                Assert.That(await chatServer.CreateChatRoomAsync().ConfigureAwait(false), Is.EqualTo(ushort.MaxValue));
+
+                blocker.Stop();
+
+                await WaitUntilAsync(() => chatServer.ServerState == ServerState.Started, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                var boundEntry = EndpointRegistry.Snapshot().FirstOrDefault(e => e.Role == "ChatServer" && e.PrimaryPort == port);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Started));
+                    Assert.That(boundEntry, Is.Not.Null);
+                    Assert.That(boundEntry!.PrimaryState, Is.EqualTo(EndpointBindState.Bound));
+                    Assert.That(boundEntry.PrimaryError, Is.Null);
+                });
+
+                using var client = new TcpClient(AddressFamily.InterNetwork);
+                await client.ConnectAsync(IPAddress.Loopback, port).WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                Assert.That(client.Connected, Is.True);
+
+                var roomId = await chatServer.CreateChatRoomAsync().ConfigureAwait(false);
+                Assert.That(roomId, Is.Not.EqualTo(ushort.MaxValue));
+                var auth = await chatServer.RegisterClientAsync(roomId, "Alice").ConfigureAwait(false);
+                Assert.That(auth, Is.Not.Null);
+            }
+            finally
+            {
+                await chatServer.ShutdownAsync().ConfigureAwait(false);
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(chatServer.ServerState, Is.EqualTo(ServerState.Stopped));
+                Assert.That(EndpointRegistry.Snapshot().FirstOrDefault(e => e.Role == "ChatServer" && e.PrimaryPort == port), Is.Null);
+            });
+
+            // Also confirm StopAsync cancels an active retry loop cleanly while the port remains occupied.
+            var busyPort = GetFreePort();
+            using var persistentBlocker = new TcpListener(IPAddress.Any, busyPort);
+            persistentBlocker.Start();
+            var busySettings = new ChatServerSettings
+            {
+                ClientTimeout = TimeSpan.FromSeconds(30),
+                ClientCleanUpInterval = TimeSpan.FromMinutes(10),
+                RoomCleanUpInterval = TimeSpan.FromMinutes(10),
+            };
+            busySettings.Endpoints.Add(new HNMO.ChatServer.ChatServerEndpoint
+            {
+                NetworkPort = busyPort,
+                ClientVersion = new ClientVersion(6, 3, ClientLanguage.English),
+            });
+
+            using var cancelledChatServer = new ChatServer(
+                new LoopbackIpResolver(),
+                NullLoggerFactory.Instance,
+                new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+            cancelledChatServer.Initialize(busySettings);
+            await cancelledChatServer.StartAsync().ConfigureAwait(false);
+            Assert.That(cancelledChatServer.ServerState, Is.EqualTo(ServerState.Stopped));
+
+            await cancelledChatServer.StopAsync(CancellationToken.None).ConfigureAwait(false);
+            persistentBlocker.Stop();
+            await Task.Delay(350).ConfigureAwait(false);
+            Assert.That(cancelledChatServer.ServerState, Is.EqualTo(ServerState.Stopped));
+        }
+        finally
+        {
+            ProxyHeader.BridgePortOffset = savedOffset;
+            BridgeListenerHost.MaximumRetryDelay = savedMaxDelay;
+        }
+    }
+
+    /// <summary>
+    /// Verifies that when <see cref="ChatServer"/> is not bound yet, <see cref="HNMO.FriendServer.FriendServer"/>,
+    /// <see cref="FriendNotifierToGameServer"/>, <see cref="GameServer"/>, and <see cref="ChatRoomCreatedPlugIn"/>
+    /// deliver a normal <c>Success = false</c> <see cref="ChatRoomConnectionInfo"/> reply to the requesting player.
+    /// </summary>
+    /// <returns>The async task.</returns>
+    [Test]
+    public async Task FriendServerAndChatRoomCreatedPlugInSendFailureReplyWhenChatNotBoundAsync()
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        using var context = persistence.CreateNewContext();
+        var alice = context.CreateNew<HNMO.DataModel.Entities.Character>();
+        alice.Name = "Alice";
+        var bob = context.CreateNew<HNMO.DataModel.Entities.Character>();
+        bob.Name = "Bob";
+
+        using var unboundChat = new ChatServer(
+            new LoopbackIpResolver(),
+            NullLoggerFactory.Instance,
+            new PlugInManager(null, NullLoggerFactory.Instance, null, null));
+        using var gameServer = TestGameServers.Create(TestGameServers.CreateStartableConfiguration());
+
+        var (player, output) = CreateChatRoomPlayer(gameServer.Context, VpcLocal, InternetClient);
+        ((ViewPlugInContainer)player.ViewPlugIns).AddPlugIn(new ChatRoomCreatedPlugIn(player), true);
+        ((GameContext)gameServer.Context).PlayersByCharacterName[alice.Name] = player;
+
+        var gameServers = new Dictionary<int, IGameServer> { { gameServer.Id, gameServer } };
+        var notifier = new FriendNotifierToGameServer(gameServers);
+        var friendServer = new HNMO.FriendServer.FriendServer(notifier, unboundChat, persistence, NullLogger<HNMO.FriendServer.FriendServer>.Instance);
+
+        await friendServer.PlayerEnteredGameAsync((byte)gameServer.Id, alice.Id, alice.Name).ConfigureAwait(false);
+        await friendServer.PlayerEnteredGameAsync((byte)gameServer.Id, bob.Id, bob.Name).ConfigureAwait(false);
+        await friendServer.FriendRequestAsync(alice.Name, bob.Name).ConfigureAwait(false);
+        await friendServer.FriendResponseAsync(bob.Name, alice.Name, true).ConfigureAwait(false);
+
+        output.SetLength(0);
+        output.Position = 0;
+
+        await friendServer.CreateChatRoomAsync(alice.Name, bob.Name).ConfigureAwait(false);
+
+        var packet = new ChatRoomConnectionInfo(output.ToArray());
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Length, Is.EqualTo(ChatRoomConnectionInfo.Length));
+            Assert.That(packet.Success, Is.False);
+            Assert.That(packet.ChatServerIp, Is.EqualTo(string.Empty));
+            Assert.That(packet.ChatRoomId, Is.Zero);
+            Assert.That(packet.AuthenticationToken, Is.Zero);
+            Assert.That(packet.FriendName, Is.EqualTo(bob.Name));
+        });
     }
 
     /// <summary>
@@ -247,6 +621,47 @@ public class ChatColdStartIntegrationTests
             Assert.That(db.ChatPort, Is.EqualTo(46080));
             Assert.That(db.Commits, Is.EqualTo(1));
         });
+    }
+
+    private static (RemotePlayer Player, MemoryStream Output) CreateChatRoomPlayer(IPAddress localAddress, IPAddress remoteAddress)
+    {
+        var manager = new PlugInManager(null, NullLoggerFactory.Instance, null, null);
+        var gameContext = new Mock<IGameServerContext>();
+        gameContext.Setup(c => c.PersistenceContextProvider).Returns(new Mock<IPersistenceContextProvider>().Object);
+        gameContext.Setup(c => c.Configuration).Returns(new GameConfiguration());
+        gameContext.Setup(c => c.PlugInManager).Returns(manager);
+        gameContext.Setup(c => c.FeaturePlugIns).Returns(new FeaturePlugInContainer(manager));
+        gameContext.Setup(c => c.LoggerFactory).Returns(NullLoggerFactory.Instance);
+        return CreateChatRoomPlayer(gameContext.Object, localAddress, remoteAddress);
+    }
+
+    private static (RemotePlayer Player, MemoryStream Output) CreateChatRoomPlayer(IGameServerContext gameContext, IPAddress localAddress, IPAddress remoteAddress)
+    {
+        var output = new MemoryStream();
+        var writer = PipeWriter.Create(output, new StreamPipeWriterOptions(leaveOpen: true));
+        var connection = new Mock<IConnection>();
+        connection.SetupGet(c => c.Connected).Returns(true);
+        connection.SetupGet(c => c.Output).Returns(writer);
+        connection.SetupGet(c => c.OutputLock).Returns(new AsyncLock());
+        connection.SetupGet(c => c.LocalEndPoint).Returns(new IPEndPoint(localAddress, 45901));
+        connection.SetupGet(c => c.EndPoint).Returns(new IPEndPoint(remoteAddress, 50000));
+        return (new RemotePlayer(gameContext, connection.Object, new ClientVersion(6, 3, ClientLanguage.English)), output);
+    }
+
+    private static int GetFreePort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow.Add(timeout);
+        while (!condition() && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+        }
     }
 
     private sealed class RecordingLogger<T> : ILogger<T>
