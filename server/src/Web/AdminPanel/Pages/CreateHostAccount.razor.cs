@@ -73,6 +73,11 @@ public partial class CreateHostAccount : IAsyncDisposable
         {
             this._initialErrorCode = this.ErrorQuery.Trim();
             this._initialStatusMessage = AdminGoogleAuthService.GetLocalizedHubErrorMessage(this._initialErrorCode, this._isVi);
+            if (string.Equals(this._initialErrorCode, "google-unavailable", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(this._initialErrorCode, "unavailable", StringComparison.OrdinalIgnoreCase))
+            {
+                this._openOffline = true;
+            }
         }
 
         if (this.AuditSettings?.IsDemo is true)

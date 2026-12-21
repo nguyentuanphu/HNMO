@@ -8,7 +8,7 @@
 
 @if (!this._redirecting)
 {
-<div class="card shadow-sm mx-auto" id="hostAccountCard" style="max-width: 560px;" data-open-offline="@(this._openOffline ? "true" : "false")">
+<div class="card shadow-sm mx-auto" id="hostAccountCard" style="max-width: 560px;" data-open-offline="@(this._openOffline ? "true" : "false")" data-disclaimer-version="@HNMO.Interfaces.HostSettings.CurrentHostDisclaimerVersion">
     <div class="card-body p-4">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
             <h2 class="h4 card-title mb-0" data-copy="haTitle">@(this._isVi ? "Tạo tài khoản chủ máy" : "Create the host account")</h2>

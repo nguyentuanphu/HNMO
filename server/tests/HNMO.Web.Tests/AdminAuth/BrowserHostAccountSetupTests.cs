@@ -581,8 +581,32 @@ public sealed class BrowserHostAccountSetupTests
                 unavailableCtx.Services.GetRequiredService<NavigationManager>()
                     .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-unavailable");
                 var cut = unavailableCtx.Render<CreateHostAccount>();
+                Assert.That(cut.Find("#hostAccountCard").GetAttribute("data-disclaimer-version"), Is.EqualTo(HostSettings.CurrentHostDisclaimerVersion));
+                Assert.That(cut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+                Assert.That(cut.Find("#haOfflineSection").GetAttribute("aria-hidden"), Is.EqualTo("false"));
                 Assert.That(cut.Find("#haStatusMsg").TextContent, Does.Contain("offline sign-up"));
             }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("vi");
+            using (var unavailableViCtx = BuildComponentContext(new InMemoryAdminUserRepository(), settingsPath))
+            {
+                unavailableViCtx.Services.GetRequiredService<NavigationManager>()
+                    .NavigateTo("http://127.0.0.1:8095/create-host-account?error=google-unavailable");
+                var viCut = unavailableViCtx.Render<CreateHostAccount>();
+                Assert.That(viCut.Find("#haOfflineSection").ClassList, Does.Not.Contain("d-none"));
+                Assert.That(viCut.Find("#haOfflineSection").GetAttribute("aria-hidden"), Is.EqualTo("false"));
+                Assert.That(viCut.Find("#haStatusMsg").TextContent, Does.Contain("đăng ký ngoại tuyến"));
+            }
+
+            var repoRoot = new DirectoryInfo(AppContext.BaseDirectory);
+            while (repoRoot is not null && !File.Exists(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts")))
+            {
+                repoRoot = repoRoot.Parent;
+            }
+
+            Assert.That(repoRoot, Is.Not.Null);
+            Assert.That(File.ReadAllText(Path.Combine(repoRoot!.FullName, "server", "src", "Web", "AdminPanel", "Scripts", "createHostAccount.ts")), Does.Not.Contain("2026-12-10"));
+            Assert.That(File.ReadAllText(Path.Combine(repoRoot.FullName, "server", "src", "Web", "AdminPanel", "wwwroot", "js", "createHostAccount.js")), Does.Not.Contain("2026-12-10"));
         }
         finally
         {

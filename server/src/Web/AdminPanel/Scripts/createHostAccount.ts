@@ -318,6 +318,15 @@ function schedulePoll(): void {
   }, 3000);
 }
 
+function readDisclaimerVersion(): string {
+  return byId('hostAccountCard')?.dataset.disclaimerVersion?.trim() ?? '';
+}
+
+function isUnavailableError(rawCode: string): boolean {
+  const normalized = rawCode.trim().toLowerCase();
+  return normalized === 'google-unavailable' || normalized === 'unavailable';
+}
+
 async function handleGoogleStart(event: Event): Promise<void> {
   event.preventDefault();
   if (busy) return;
@@ -345,7 +354,7 @@ async function handleGoogleStart(event: Event): Promise<void> {
       },
       body: JSON.stringify({
         disclaimerAccepted: true,
-        disclaimerVersion: '2026-12-10',
+        ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
         language: lang,
       }),
     });
@@ -371,6 +380,9 @@ async function handleGoogleStart(event: Event): Promise<void> {
 
     if (data.error) {
       const key = mapErrorCodeToCopyKey(data.error);
+      if (isUnavailableError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
+        setOfflineExpanded(true);
+      }
       showMsg(data.message || text(key), true, key);
       return;
     }
@@ -381,8 +393,12 @@ async function handleGoogleStart(event: Event): Promise<void> {
       GoogleUnavailable: 'haGoogleUnavailable',
     };
     const copyKey = data.status && map[data.status] ? map[data.status] : 'haGoogleUnavailable';
+    if (copyKey === 'haGoogleUnavailable' || res.status === 502 || res.status === 503 || res.status === 504) {
+      setOfflineExpanded(true);
+    }
     showMsg(data.message || text(copyKey), true, data.message ? null : copyKey);
   } catch {
+    setOfflineExpanded(true);
     showMsg(text('haGoogleUnavailable'), true, 'haGoogleUnavailable');
   } finally {
     busy = false;
@@ -434,7 +450,7 @@ async function handleSubmit(event: Event): Promise<void> {
         password,
         confirmation,
         disclaimerAccepted: true,
-        disclaimerVersion: '2026-12-10',
+        ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
         language: lang,
       }),
     });

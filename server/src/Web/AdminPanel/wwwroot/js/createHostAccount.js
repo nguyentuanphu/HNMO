@@ -294,6 +294,13 @@ function schedulePoll() {
         void checkStatus();
     }, 3000);
 }
+function readDisclaimerVersion() {
+    return byId('hostAccountCard')?.dataset.disclaimerVersion?.trim() ?? '';
+}
+function isUnavailableError(rawCode) {
+    const normalized = rawCode.trim().toLowerCase();
+    return normalized === 'google-unavailable' || normalized === 'unavailable';
+}
 async function handleGoogleStart(event) {
     event.preventDefault();
     if (busy)
@@ -320,7 +327,7 @@ async function handleGoogleStart(event) {
             },
             body: JSON.stringify({
                 disclaimerAccepted: true,
-                disclaimerVersion: '2026-12-10',
+                ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
                 language: lang,
             }),
         });
@@ -342,6 +349,9 @@ async function handleGoogleStart(event) {
         }
         if (data.error) {
             const key = mapErrorCodeToCopyKey(data.error);
+            if (isUnavailableError(data.error) || res.status === 502 || res.status === 503 || res.status === 504) {
+                setOfflineExpanded(true);
+            }
             showMsg(data.message || text(key), true, key);
             return;
         }
@@ -351,9 +361,13 @@ async function handleGoogleStart(event) {
             GoogleUnavailable: 'haGoogleUnavailable',
         };
         const copyKey = data.status && map[data.status] ? map[data.status] : 'haGoogleUnavailable';
+        if (copyKey === 'haGoogleUnavailable' || res.status === 502 || res.status === 503 || res.status === 504) {
+            setOfflineExpanded(true);
+        }
         showMsg(data.message || text(copyKey), true, data.message ? null : copyKey);
     }
     catch {
+        setOfflineExpanded(true);
         showMsg(text('haGoogleUnavailable'), true, 'haGoogleUnavailable');
     }
     finally {
@@ -402,7 +416,7 @@ async function handleSubmit(event) {
                 password,
                 confirmation,
                 disclaimerAccepted: true,
-                disclaimerVersion: '2026-12-10',
+                ...(readDisclaimerVersion() ? { disclaimerVersion: readDisclaimerVersion() } : {}),
                 language: lang,
             }),
         });
