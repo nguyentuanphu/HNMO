@@ -167,9 +167,8 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
-    /// A pre-commit <see cref="PersistenceConflictException"/> undoes the master skill reset (skills, points, coins, zen, receipt),
-    /// tells the player, and leaves a later successful save clean; an unknown-outcome <see cref="InvalidOperationException"/>
-    /// propagates without restoring master skills or refunding fees (H2 fail-safe).
+    /// A pre-commit <see cref="PersistenceConflictException"/> (and deterministic EF <see cref="InvalidOperationException"/>)
+    /// undoes the master skill reset (skills, points, coins, zen, receipt), tells the player, and leaves a later successful save clean.
     /// </summary>
     [Test]
     public async ValueTask JewelBankClearMasterThrowingSaveRestoresStateAndLaterSaveIsCleanAsync()
@@ -210,13 +209,144 @@ public class PlugInAuditBugTests
         Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
         using var verifyCtx = rawProvider.CreateNewContext();
         Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
+    }
 
-        // Unknown-outcome InvalidOperationException propagates without undoing the reset or refunding coins/zen.
-        ((FailingSaveContextProxy)(object)player.PersistenceContext).Mode = SaveMode.Throw;
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false));
-        Assert.That(player.Account.WCoinC, Is.EqualTo(50));
-        Assert.That(player.Money, Is.EqualTo(4000));
-        Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.Zero);
+    /// <summary>
+    /// When <c>SaveProgressAsync</c> throws an ambiguous commit exception (e.g., <see cref="TimeoutException"/>),
+    /// <see cref="JewelBankPlugIn.ClearMasterSkillsAsync"/> must disable saves and disconnect without refunding
+    /// coins/Zen or removing the receipt, preventing double-credit if the DB commit actually succeeded.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterUncertainSaveDisconnectsWithoutRefundAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.ThrowTimeout);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearuncertain";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        var noticeEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseDisconnect = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock.Get(player.ViewPlugIns.GetPlugIn<IShowMessagePlugIn>()!)
+            .Setup(v => v.ShowMessageAsync(It.IsAny<string>(), It.IsAny<MessageType>()))
+            .Returns(async () =>
+            {
+                noticeEntered.TrySetResult();
+                await releaseDisconnect.Task.ConfigureAwait(false);
+            });
+
+        var accountId = player.Account.GetId();
+        var uncertainDuringDisconnect = false;
+        try
+        {
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+            await noticeEntered.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            uncertainDuringDisconnect = AssetOperationCommitter.IsUncertain(accountId);
+        }
+        finally
+        {
+            releaseDisconnect.TrySetResult();
+        }
+
+        var moneyImmediatelyAfter = player.Money;
+        if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+        {
+            await disconnectTask.ConfigureAwait(false);
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(uncertainDuringDisconnect, Is.True, "Account must be marked uncertain before DisconnectWithoutSave completes.");
+            Assert.That(AssetOperationCommitter.IsUncertain(accountId), Is.False, "Completed disconnect lifts the uncertain wait.");
+            Assert.That(player.SavesDisabled, Is.True);
+            Assert.That(player.DisconnectWithoutSaveTask, Is.Not.Null);
+            Assert.That(player.Account.WCoinC, Is.EqualTo(50));
+            Assert.That(moneyImmediatelyAfter, Is.EqualTo(4000));
+            Assert.That(character.Inventory!.Money, Is.EqualTo(4000));
+            Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(0), "Master skills must remain cleared on uncertain save.");
+        });
+        using var verifyCtx = rawProvider.CreateNewContext();
+        var receipts = await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false);
+        Assert.That(receipts, Has.Count.EqualTo(1));
+    }
+
+    /// <summary>
+    /// Calling <see cref="JewelBankPlugIn.ClearMasterSkillsAsync"/> while the account is already uncertain or
+    /// <see cref="Player.SavesDisabled"/> is set must refuse upfront without mutating state, and
+    /// <see cref="AssetOperationCommitter.MarkOutcomeLost"/> must never overwrite an active uncertain operation ID.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterWhileUncertainOrSavesDisabledRefusesWithoutMutationOrOverwriteAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.ThrowTimeout);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearblocked";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        var accountId = player.Account.GetId();
+        var opA = Guid.NewGuid();
+        var opB = Guid.NewGuid();
+        AssetOperationCommitter.SetUncertainForTests(accountId, opA, DateTime.UtcNow);
+        try
+        {
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+
+            // Even if MarkOutcomeLost is invoked with a second operation ID while opA is active, opA stays protected.
+            AssetOperationCommitter.MarkOutcomeLost(
+                player,
+                new AssetOperationRequest(opB, accountId, "clear-master", AssetOperationCommitter.PayloadHash("b"), "jewel-bank", "test", []));
+            AssetOperationCommitter.ClearUncertain(accountId, opB);
+
+            var uncertainAfterClearB = AssetOperationCommitter.IsUncertain(accountId);
+            AssetOperationCommitter.ClearUncertain(accountId, opA);
+            var uncertainAfterClearA = AssetOperationCommitter.IsUncertain(accountId);
+
+            // SavesDisabled alone (without an uncertain dictionary entry) must also block mutation.
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(uncertainAfterClearB, Is.True, "Clearing opB must not lift protection owned by opA.");
+                Assert.That(uncertainAfterClearA, Is.False, "Clearing opA must lift protection because opB did not overwrite it.");
+                Assert.That(player.SavesDisabled, Is.True);
+                Assert.That(player.Account.WCoinC, Is.EqualTo(100));
+                Assert.That(player.Money, Is.EqualTo(5000));
+                Assert.That(character.MasterLevelUpPoints, Is.EqualTo(3));
+                Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
+            });
+
+            using var verifyCtx = rawProvider.CreateNewContext();
+            Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
+        }
+        finally
+        {
+            if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+            {
+                await disconnectTask.ConfigureAwait(false);
+            }
+
+            AssetOperationCommitter.ClearUncertain(accountId, opA);
+            AssetOperationCommitter.ClearUncertain(accountId, opB);
+        }
     }
 
     /// <summary>
@@ -424,6 +554,7 @@ public class PlugInAuditBugTests
         ReturnFalse,
         Conflict,
         Throw,
+        ThrowTimeout,
         Pass,
     }
 
@@ -458,10 +589,12 @@ public class PlugInAuditBugTests
         {
             if (targetMethod!.Name == nameof(IContext.SaveChangesAsync) && this.Mode != SaveMode.Pass)
             {
+                // The entity framework context throws when the database rejects a save (e.g. a value too long for its column).
                 return this.Mode switch
                 {
                     SaveMode.Conflict => throw new PersistenceConflictException(new InvalidOperationException("Simulated pre-commit conflict.")),
                     SaveMode.Throw => throw new InvalidOperationException("Simulated database save failure."),
+                    SaveMode.ThrowTimeout => throw new TimeoutException("Simulated lost commit acknowledgement."),
                     _ => new ValueTask<bool>(false),
                 };
             }

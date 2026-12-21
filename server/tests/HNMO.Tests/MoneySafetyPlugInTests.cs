@@ -441,10 +441,19 @@ public sealed class MoneySafetyPlugInTests
         Assert.That(await vaultUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(vaultUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
         Assert.That(await vaultUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(vaultUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
 
-        Assert.ThrowsAsync<InvalidOperationException>(async () => await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(jewelUnknown).ConfigureAwait(false));
+        var jewelChar = jewelUnknown.SelectedCharacter!;
+        hook.ExceptionFactory = () => new TimeoutException("Simulated lost commit acknowledgement.");
+        await JewelBankPlugIn.Get(context)!.ClearMasterSkillsAsync(jewelUnknown).ConfigureAwait(false);
+        hook.ExceptionFactory = null;
+        Assert.That(jewelUnknown.SavesDisabled, Is.True);
+        if (jewelUnknown.DisconnectWithoutSaveTask is not null)
+        {
+            await jewelUnknown.DisconnectWithoutSaveTask.ConfigureAwait(false);
+        }
+
         Assert.That(jewelUnknown.Account!.WCoinC, Is.EqualTo(910));
-        Assert.That(jewelUnknown.Money, Is.EqualTo(1500));
-        Assert.That(jewelUnknown.SelectedCharacter.LearnedSkills.Count, Is.Zero, "Master skills must not be restored on unknown save outcome.");
+        Assert.That(jewelChar.Inventory!.Money, Is.EqualTo(1500));
+        Assert.That(jewelChar.LearnedSkills.Count, Is.Zero, "Master skills must not be restored on unknown save outcome.");
         Assert.That(await jewelUnknown.PersistenceContext.GetPendingCashShopCoinGrantsAsync(jewelUnknown.Account.GetId()).ConfigureAwait(false), Is.Empty);
         Assert.That(await jewelUnknown.PersistenceContext.GetLatestCashShopCoinGrantsAsync(jewelUnknown.Account.GetId(), 10).ConfigureAwait(false), Has.Count.EqualTo(1));
 

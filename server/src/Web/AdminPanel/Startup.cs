@@ -94,6 +94,7 @@ public class Startup
         services.AddScoped<CastleSiegeManagementService>();
         services.TryAddSingleton<IHostSettingsService, HostSettingsService>();
         services.TryAddSingleton<IHostHubLinkService, HostHubLinkService>();
+        services.TryAddSingleton<IControlBridgeClient, ControlBridgeClient>();
         services.TryAddSingleton<ISeasonAdmissionService>(sp =>
         {
             var settings = sp.GetRequiredService<IHostSettingsService>();

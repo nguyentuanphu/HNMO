@@ -23,7 +23,8 @@ internal sealed record RealmEndpointInfo(
     string? BridgeState,
     string? BridgeError,
     int BridgeAttempts,
-    DateTime? BridgeBoundUtc);
+    DateTime? BridgeBoundUtc,
+    string? PrimaryError = null);
 
 /// <summary>The snapshot of one Realm's server program.</summary>
 internal sealed record RealmEndpointSnapshot(

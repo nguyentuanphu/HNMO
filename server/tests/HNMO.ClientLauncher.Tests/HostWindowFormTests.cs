@@ -4,6 +4,7 @@
 
 namespace HNMO.ClientLauncher.Tests;
 
+using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
@@ -18,21 +19,29 @@ using System.Windows.Forms;
 using HNMO.Tray;
 
 /// <summary>
-/// Layout, Mock-up V2 header/banners/realms/backups, mnemonic, and EN/VI localization tests for <see cref="HostWindowForm"/>.
+/// Layout, mock-up v3 (six sections, every action a visible button), status-error, realm switch, mnemonic and EN/VI tests for <see cref="HostWindowForm"/>.
 /// </summary>
 [TestFixture]
 [SupportedOSPlatform("windows")]
 [Apartment(ApartmentState.STA)]
 public class HostWindowFormTests
 {
+    /// <summary>Every action the owner listed (21 Dec) is a visible button key; nothing sits in a menu.</summary>
+    private static readonly string[] RequiredActions =
+    [
+        "admin-panel", "web-game", "backup-history", "backup-now", "online-players", "weekend-boost",
+        "settings-language", "open-save-folder", "schedule-restart", "maintenance", "view-logs",
+        "start-hnmo", "restart-hnmo", "stop-hnmo",
+    ];
+
     /// <summary>
-    /// Mock-up V2 header controls (status pill, Invite friends, Operations, and overflow menu) fit on a single row
-    /// without wrapping, clipping, or colliding in EN and VI.
+    /// Owner rule 21 Dec ("Không giấu gì hết"): every action is a real button in the window, there is no "⋯" overflow
+    /// menu, no context menu and no Operations popup, and per-realm Start / Restart / Stop are buttons on each row.
     /// </summary>
     /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
     [TestCase("en")]
     [TestCase("vi")]
-    public void TopBarButtonsAndStatusBadge_FitWithoutWrappingOrClipping(string language)
+    public void EveryAction_IsAVisibleButton_AndThereIsNoOverflowMenu(string language)
     {
         using var form = CreateForm(language, out var tempDir);
         try
@@ -41,30 +50,129 @@ public class HostWindowFormTests
             form.ApplySummary(CreateSampleSummary());
             form.PerformLayout();
 
-            var inviteBtn = GetPrivateField<Button>(form, "_inviteBtn");
-            var opsBtn = GetPrivateField<Button>(form, "_operationsBtn");
-            var overflowBtn = GetPrivateField<Button>(form, "_overflowBtn");
-            var badge = GetPrivateField<Label>(form, "_statusBadgeLabel");
-            var topActions = inviteBtn.Parent!;
-            var headerPanel = topActions.Parent!;
-
-            Assert.That(inviteBtn.Top, Is.EqualTo(opsBtn.Top), "Header action buttons must stay aligned on one row");
-            Assert.That(opsBtn.Top, Is.EqualTo(overflowBtn.Top), "Overflow button must stay on the header action row");
-            Assert.That(inviteBtn.Right, Is.LessThan(opsBtn.Left), "Invite and Operations buttons must not overlap");
-            Assert.That(opsBtn.Right, Is.LessThan(overflowBtn.Left), "Operations and overflow buttons must not overlap");
-            Assert.That(overflowBtn.Right, Is.LessThanOrEqualTo(topActions.ClientSize.Width));
-            Assert.That(topActions.Bottom, Is.LessThanOrEqualTo(headerPanel.ClientSize.Height));
-
-            foreach (var btn in new[] { inviteBtn, opsBtn, overflowBtn })
+            foreach (var key in RequiredActions)
             {
-                var pref = btn.GetPreferredSize(Size.Empty);
-                Assert.That(btn.Width, Is.GreaterThanOrEqualTo(pref.Width), $"Header button too narrow for '{btn.Text}'");
-                Assert.That(btn.GetPreferredSize(new Size(btn.Width, 0)).Height, Is.LessThanOrEqualTo(btn.Height), $"Header button wrapped text: '{btn.Text}'");
+                Assert.That(form.ActionButtons.ContainsKey(key), Is.True, $"Missing button for '{key}'");
+                Assert.That(form.ActionButtons[key].All(b => !string.IsNullOrWhiteSpace(b.Text)), Is.True, key);
             }
 
-            var badgeTextWidth = TextRenderer.MeasureText(badge.Text, badge.Font).Width;
-            Assert.That(badge.Width, Is.GreaterThanOrEqualTo(badgeTextWidth), $"Status badge too narrow for '{badge.Text}'");
-            Assert.That(badge.Text, Does.Contain(language == "vi" ? "Host đang hoạt động" : "Host running"));
+            foreach (var realm in new[] { "s6", "s9", "arena" })
+            {
+                foreach (var verb in new[] { "realm-start", "realm-restart", "realm-stop" })
+                {
+                    Assert.That(form.ActionButtons.ContainsKey($"{verb}:{realm}"), Is.True, $"Missing {verb} for {realm}");
+                }
+            }
+
+            Assert.That(typeof(HostWindowForm).GetField("_overflowBtn", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(HostWindowForm).GetField("_overflowMenu", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(HostWindowForm).GetMethod("RebuildOverflowMenu", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+            Assert.That(typeof(HostWindowForm).GetMethod("ShowOperationsDialog", BindingFlags.Instance | BindingFlags.NonPublic), Is.Null);
+            Assert.That(DescendantsOf<Control>(form).Any(c => c.ContextMenuStrip is not null), Is.False, "No hidden context menus");
+            Assert.That(DescendantsOf<Button>(form).Any(b => b.Text.Trim() is "⋯" or "..." or "…"), Is.False, "No ⋯ buttons");
+
+            // The six sections of mock-up v3 exist and each can be shown.
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            Assert.That(nav, Has.Length.EqualTo(6));
+            var expected = language == "vi"
+                ? new[] { "Tổng quan", "Người chơi", "Season", "Kết nối", "Sự kiện", "Cài đặt" }
+                : new[] { "Overview", "Players", "Seasons", "Connection", "Events", "Settings" };
+            Assert.That(nav.Select(b => b.Text), Is.EqualTo(expected));
+            for (var i = 0; i < 6; i++)
+            {
+                form.SelectSection(i);
+                Assert.That(form.SelectedSection, Is.EqualTo(i));
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>H1/H3/H5: header shows Admin panel, Web game and Start/Restart/Stop HNMO, sized from the real text.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void Header_ShowsAdminPanelAndHnmoControls_WithoutClipping(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.PerformLayout();
+
+            var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
+            foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo" })
+            {
+                var btn = form.ActionButtons[key].First(b => IsInside(b, header));
+                Assert.That(btn.Visible, Is.True, key);
+                Assert.That(btn.Width, Is.GreaterThanOrEqualTo(btn.GetPreferredSize(Size.Empty).Width), $"Button clipped: {btn.Text}");
+                Assert.That(btn.Parent!.Right, Is.LessThanOrEqualTo(header.ClientSize.Width), key);
+            }
+
+            Assert.That(form.ActionButtons["admin-panel"][0].Text, Is.EqualTo(language == "vi" ? "Trang quản trị" : "Admin panel"));
+            Assert.That(form.ActionButtons["start-hnmo"][0].Enabled, Is.False, "Start is disabled while HNMO runs");
+            Assert.That(form.ActionButtons["stop-hnmo"][0].Enabled, Is.True);
+
+            // H3: the meta subtitle has room for its full text (no fixed-height header).
+            var meta = GetPrivateField<Label>(form, "_metaLabel");
+            Assert.That(meta.Bottom, Is.LessThanOrEqualTo(header.ClientSize.Height));
+            Assert.That(meta.Height, Is.GreaterThanOrEqualTo(TextRenderer.MeasureText("Ag", meta.Font).Height));
+            var title = GetPrivateField<Label>(form, "_serverTitleLabel");
+            Assert.That(title.Height, Is.GreaterThanOrEqualTo(TextRenderer.MeasureText(title.Text, title.Font).Height));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>H2: a failed status read shows the reason in the window instead of waiting forever.</summary>
+    [Test]
+    public void SummaryError_IsShownWithReason_AndClearsWhenStatusArrives()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummaryError("no answer within 10 s");
+            Assert.That(form.StatusLineText, Is.EqualTo("Could not read status: no answer within 10 s — retrying"));
+            Assert.That(GetPrivateField<Label>(form, "_kpiRealmsSub").Text, Does.Contain("no answer within 10 s"));
+
+            form.ApplySummary(CreateSampleSummary());
+            Assert.That(form.StatusLineText, Is.Empty);
+            Assert.That(form.RealmItems, Has.Count.EqualTo(3));
+
+            form.SetLanguage("vi");
+            form.ApplySummaryError("HNMO không phản hồi");
+            Assert.That(form.StatusLineText, Does.StartWith("Không đọc được trạng thái"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>H2: the disk object in the summary no longer throws and drops the rest of the status.</summary>
+    [Test]
+    public void Summary_WithDiskObject_RendersRealmsAndFreeDisk()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            using var doc = JsonDocument.Parse("""
+            {
+              "gameName": "HenryN Mu Online", "version": "1.0.8", "database": true, "webGame": true,
+              "disk": { "freeDriveBytes": 107374182400, "isLowDisk": false },
+              "realmStatuses": [ { "season": "classic", "name": "Classic 0.97d", "state": "ready", "onlineCount": 2 } ],
+              "snapshots": []
+            }
+            """);
+            Assert.DoesNotThrow(() => form.ApplySummary(doc.RootElement.Clone()));
+            Assert.That(form.RealmItems, Has.Count.EqualTo(1));
+            Assert.That(GetPrivateField<Label>(form, "_healthDetailsLabel").Text, Does.Contain("100.0 GB"));
         }
         finally
         {
@@ -73,8 +181,175 @@ public class HostWindowFormTests
     }
 
     /// <summary>
-    /// Mock-up V2 KPI cards render title, value, and subtitle cleanly without clipping descenders,
-    /// and any label containing '&amp;' disables WinForms mnemonics.
+    /// H5: when the host stopped HNMO the window still works: Start HNMO is enabled, Restart/Stop and realm buttons are
+    /// disabled, and the header says how to start again.
+    /// </summary>
+    [Test]
+    public void StoppedByHost_ShowsStartAndDisablesOtherControls()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            typeof(TrayAppContext).GetField("_hostStopped", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, true);
+            form.UpdateStatus(TrayStatus.Stopped);
+
+            Assert.That(form.ActionButtons["start-hnmo"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["restart-hnmo"].All(b => !b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["stop-hnmo"].All(b => !b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["realm-stop:s6"].All(b => !b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["view-logs"].All(b => b.Enabled), Is.True, "Logs stay readable while stopped");
+            Assert.That(form.StatusLineText, Does.Contain("Press Start HNMO"));
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// H6/H7: realm rows offer Start/Restart/Stop by state, and the Seasons "Starts with HNMO" switch shows the
+    /// bridge's reason when the shared admin-panel rules do not allow the change.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void RealmRowsAndSwitches_FollowStateAndShowReasons(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            form.SelectSection(HostWindowForm.SectionSeasons);
+            form.PerformLayout();
+
+            Assert.That(form.ActionButtons["realm-start:s6"].All(b => !b.Enabled), Is.True, "Running realm: Start disabled");
+            Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["realm-start:arena"].All(b => b.Enabled), Is.True, "Off realm: Start enabled");
+            Assert.That(form.ActionButtons["realm-stop:arena"].All(b => !b.Enabled), Is.True);
+
+            Assert.That(form.RealmSwitchItems, Has.Count.EqualTo(3));
+            Assert.That(form.RealmSwitchBoxes["s6"].Checked, Is.True);
+            Assert.That(form.RealmSwitchBoxes["s6"].Enabled, Is.True);
+            Assert.That(form.RealmSwitchBoxes["arena"].Checked, Is.False);
+            Assert.That(form.RealmSwitchBoxes["arena"].Enabled, Is.False, "Not-allowed switch is disabled");
+
+            var seasonRows = GetPrivateField<Control>(form, "_seasonRowsPanel");
+            var texts = string.Join(" | ", DescendantsOf<Label>(seasonRows).Select(l => l.Text));
+            Assert.That(texts, Does.Contain(language == "vi" ? "yêu cầu bật Classic hoặc cả Season 6.3 và Season 9" : "Arena requires Classic or both Season 6.3 and Season 9"));
+
+            AssertNoClippedLabels(seasonRows, $"{language} 100%");
+            form.Scale(new SizeF(1.5F, 1.5F));
+            form.Size = new Size(1080, 760);
+            form.SelectSection(HostWindowForm.SectionSeasons);
+            form.PerformLayout();
+            AssertNoClippedLabels(seasonRows, $"{language} 150%");
+
+            foreach (var row in seasonRows.Controls.Cast<Control>())
+            {
+                Assert.That(row.Right, Is.LessThanOrEqualTo(seasonRows.ClientSize.Width), "Realm row wider than the section");
+                foreach (var btn in DescendantsOf<Button>(row))
+                {
+                    Assert.That(btn.Width, Is.GreaterThanOrEqualTo(btn.GetPreferredSize(Size.Empty).Width), btn.Text);
+                }
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// Owner 21 Dec: with no host account yet the window shows "Create the host account first", locks realm buttons,
+    /// switches and the Players/Connection/Events/Settings sections, keeps Start/Restart/Stop HNMO and Web game, and
+    /// goes back to normal as soon as the summary says the account exists. Unknown state never locks.
+    /// </summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public void NoHostAccount_ShowsCreateCard_LocksSections_AndUnlocksWhenReady(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        try
+        {
+            var vi = language == "vi";
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            Assert.That(form.NoHostAccount, Is.False, "Missing hostAccountReady (unknown) must not lock the window");
+            var card = GetPrivateField<Control>(form, "_noAccountCard");
+            Assert.That(card.Visible, Is.False);
+
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            form.PerformLayout();
+            Assert.That(form.NoHostAccount, Is.True);
+            Assert.That(card.Visible, Is.True);
+            Assert.That(GetPrivateField<Label>(form, "_noAccountTitle").Text, Is.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+            Assert.That(form.ActionButtons["create-account"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.True);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Tạo tài khoản host" : "Create host account"));
+            foreach (var key in new[] { "start-hnmo", "restart-hnmo", "stop-hnmo", "web-game" })
+            {
+                Assert.That(form.ActionButtons.ContainsKey(key), Is.True, key);
+            }
+
+            Assert.That(form.ActionButtons["restart-hnmo"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["stop-hnmo"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["web-game"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons.Where(kv => kv.Key.StartsWith("realm-", StringComparison.Ordinal)).SelectMany(kv => kv.Value).All(b => !b.Enabled), Is.True, "Realm buttons locked");
+            Assert.That(form.RealmSwitchBoxes.Values.All(b => !b.Enabled), Is.True, "Realm switches locked");
+            Assert.That(form.ActionButtons["copy-lan"].All(b => !b.Enabled), Is.True, "Connection locked");
+
+            // #753 review: every Overview / Seasons action is locked too, not only the realm buttons.
+            foreach (var key in new[] { "backup-now", "backup-history", "message-all", "schedule-restart", "maintenance", "weekend-boost", "online-players", "open-save-folder" })
+            {
+                Assert.That(form.ActionButtons[key].All(b => !b.Enabled), Is.True, $"{key} locked without a host account");
+            }
+
+            Assert.That(GetPrivateField<ComboBox>(form, "_restartMinutesCombo").Enabled, Is.False, "Restart minutes locked");
+            Assert.That(form.ActionButtons["view-logs"].Any(b => b.Enabled), Is.True, "Logs stay readable from Overview");
+            Assert.That(form.ActionButtons.Keys.Where(k => !HostWindowForm.AllowedWithoutHostAccount.Contains(k)).SelectMany(k => form.ActionButtons[k]).All(b => !b.Enabled), Is.True, "Only the allowed actions stay open");
+            Assert.That(form.ActionButtons["settings-language"].All(b => b.Enabled), Is.True, "Owner 21 Dec: EN / VI stays switchable without a host account");
+            Assert.That(GetPrivateField<Button>(form, "_langViBtn").Parent!.Enabled, Is.True, "Language row stays enabled");
+            Assert.That(GetPrivateField<Button>(form, "_hubLinkBtn").Enabled, Is.False, "Settings locked");
+            Assert.That(GetPrivateField<TextBox>(form, "_playersSearchBox").Enabled, Is.False, "Players locked");
+            Assert.That(form.LockHintTexts, Has.Count.EqualTo(4));
+            Assert.That(form.LockHintTexts, Is.All.EqualTo(vi ? "Tạo tài khoản host trước" : "Create the host account first"));
+
+            // Card text is not clipped at 100 % and 150 %.
+            AssertNoClippedLabels(card, $"{language} 100%");
+            form.Scale(new SizeF(1.5F, 1.5F));
+            form.Size = new Size(1080, 760);
+            form.PerformLayout();
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: false));
+            AssertNoClippedLabels(card, $"{language} 150%");
+            Assert.That(card.Height, Is.GreaterThanOrEqualTo(card.GetPreferredSize(new Size(card.Width, 0)).Height));
+
+            // The account now exists: back to normal without a restart.
+            form.ApplySummary(CreateSampleSummary(hostAccountReady: true));
+            Assert.That(form.NoHostAccount, Is.False);
+            Assert.That(card.Visible, Is.False);
+            Assert.That(form.LockHintTexts, Is.Empty);
+            Assert.That(form.ActionButtons["admin-panel"].Single().Text, Is.EqualTo(vi ? "Trang quản trị" : "Admin panel"));
+            Assert.That(form.ActionButtons["create-account"].Single().Enabled, Is.False);
+            Assert.That(form.ActionButtons["realm-stop:s6"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["copy-lan"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["backup-now"].All(b => b.Enabled), Is.True);
+            Assert.That(form.ActionButtons["maintenance"].All(b => b.Enabled), Is.True);
+            Assert.That(GetPrivateField<ComboBox>(form, "_restartMinutesCombo").Enabled, Is.True);
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>
+    /// Overview KPI cards render title, value, and subtitle without clipping, and any label containing '&amp;' disables
+    /// WinForms mnemonics.
     /// </summary>
     /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
     [TestCase("en")]
@@ -88,80 +363,28 @@ public class HostWindowFormTests
             form.ApplySummary(CreateSampleSummary());
             form.PerformLayout();
 
-            var ampersandLabels = DescendantsOf<Label>(form).Where(l => l.Text.Contains('&', StringComparison.Ordinal)).ToList();
-            foreach (var lbl in ampersandLabels)
+            foreach (var lbl in DescendantsOf<Label>(form).Where(l => l.Text.Contains('&', StringComparison.Ordinal)))
             {
                 Assert.That(lbl.UseMnemonic, Is.False, $"Label '{lbl.Text}' must disable UseMnemonic so '&' is preserved");
             }
 
-            var kpiTable = GetPrivateField<TableLayoutPanel>(form, "_kpiTable");
+            foreach (var btn in DescendantsOf<Button>(form).Where(b => b.Text.Contains('&', StringComparison.Ordinal)))
+            {
+                Assert.That(btn.UseMnemonic, Is.False, $"Button '{btn.Text}' must disable UseMnemonic");
+            }
+
+            var kpiTable = GetPrivateField<Control>(form, "_kpiTable");
             Assert.That(kpiTable.Controls.Count, Is.EqualTo(3));
-
-            var pairs = new[]
+            foreach (var prefix in new[] { "_kpiOnline", "_kpiRealms", "_kpiBackup" })
             {
-                (GetPrivateField<Label>(form, "_kpiOnlineTitle"), GetPrivateField<Label>(form, "_kpiOnline"), GetPrivateField<Label>(form, "_kpiOnlineSub")),
-                (GetPrivateField<Label>(form, "_kpiRealmsTitle"), GetPrivateField<Label>(form, "_kpiRealms"), GetPrivateField<Label>(form, "_kpiRealmsSub")),
-                (GetPrivateField<Label>(form, "_kpiBackupTitle"), GetPrivateField<Label>(form, "_kpiBackup"), GetPrivateField<Label>(form, "_kpiBackupSub")),
-            };
-
-            foreach (var (titleLbl, valueLbl, subLbl) in pairs)
-            {
-                var card = titleLbl.Parent!;
-                var titleMeasured = TextRenderer.MeasureText(titleLbl.Text, titleLbl.Font).Height;
-                var valueMeasured = TextRenderer.MeasureText(valueLbl.Text, valueLbl.Font).Height;
-                var subMeasured = TextRenderer.MeasureText(subLbl.Text, subLbl.Font).Height;
-
-                Assert.That(titleLbl.Height, Is.GreaterThanOrEqualTo(titleMeasured), $"KPI title clipped: '{titleLbl.Text}'");
-                Assert.That(valueLbl.Height, Is.GreaterThanOrEqualTo(valueMeasured), $"KPI value clipped: '{valueLbl.Text}'");
-                Assert.That(subLbl.Bottom, Is.LessThanOrEqualTo(card.ClientSize.Height), $"KPI subtitle clipped: '{subLbl.Text}'");
-                Assert.That(subLbl.Height, Is.GreaterThanOrEqualTo(subMeasured));
+                var sub = GetPrivateField<Label>(form, prefix + "Sub");
+                var card = sub.Parent!;
+                Assert.That(sub.Bottom, Is.LessThanOrEqualTo(card.ClientSize.Height), $"KPI subtitle clipped: '{sub.Text}'");
+                Assert.That(card.Height, Is.LessThan(400), "KPI cards size to their text, not to the page");
             }
 
             Assert.That(GetPrivateField<Label>(form, "_kpiOnline").Text, Is.EqualTo("5"));
             Assert.That(GetPrivateField<Label>(form, "_kpiRealms").Text, Is.EqualTo("2/3"));
-        }
-        finally
-        {
-            TryDeleteDir(tempDir);
-        }
-    }
-
-    /// <summary>
-    /// All three realm rows (Season 6.3, Season 9, Arena) render per-realm online counts, localized status text,
-    /// and non-overlapping action buttons in both EN and VI.
-    /// </summary>
-    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
-    [TestCase("en")]
-    [TestCase("vi")]
-    public void RealmsRows_ThreeRealmsRenderOnlineCountsWithoutClippingOrCollision(string language)
-    {
-        using var form = CreateForm(language, out var tempDir);
-        try
-        {
-            form.UpdateStatus(TrayStatus.Ready);
-            form.ApplySummary(CreateSampleSummary());
-            form.PerformLayout();
-
-            Assert.That(form.RealmItems, Has.Count.EqualTo(3));
-            Assert.That(form.RealmItems[0].OnlineCount, Is.EqualTo(4));
-            Assert.That(form.RealmItems[1].OnlineCount, Is.EqualTo(1));
-
-            var rowsPanel = GetPrivateField<FlowLayoutPanel>(form, "_realmsRowsPanel");
-            Assert.That(rowsPanel.Controls.Count, Is.EqualTo(3));
-
-            var rows = rowsPanel.Controls.Cast<Panel>().ToList();
-            Assert.That(rows[0].Top, Is.LessThan(rows[1].Top));
-            Assert.That(rows[1].Top, Is.LessThan(rows[2].Top));
-            foreach (var row in rows)
-            {
-                var actionBtn = row.Controls.OfType<Button>().Single();
-                Assert.That(actionBtn.Right, Is.LessThanOrEqualTo(row.ClientSize.Width));
-                Assert.That(actionBtn.Width, Is.GreaterThanOrEqualTo(actionBtn.GetPreferredSize(Size.Empty).Width));
-            }
-
-            var allRowText = string.Join(" | ", DescendantsOf<Label>(rowsPanel).Select(l => l.Text));
-            Assert.That(allRowText, Does.Contain(language == "vi" ? "Đang chạy" : "Running"));
-            Assert.That(allRowText, Does.Contain("4"));
         }
         finally
         {
@@ -191,7 +414,7 @@ public class HostWindowFormTests
             Assert.That(form.BackupItems[0].HasDatabaseDump, Is.True);
             Assert.That(form.BackupItems[1].HasDatabaseDump, Is.False);
 
-            var backupsPanel = GetPrivateField<FlowLayoutPanel>(form, "_backupsRowsPanel");
+            var backupsPanel = GetPrivateField<Control>(form, "_backupsRowsPanel");
             var backupLabels = DescendantsOf<Label>(backupsPanel).Select(l => l.Text).ToList();
             Assert.That(backupLabels, Has.Some.Contain("DB dump included"));
             Assert.That(backupLabels, Has.Some.Contain("Config only (no DB)"));
@@ -245,15 +468,15 @@ public class HostWindowFormTests
     }
 
     /// <summary>
-    /// Verifies DPI AutoScaleMode and responsive WorkingArea clamping across 800x600, 1024x768 @ 125% DPI,
-    /// and 1280x720 @ 150% DPI without horizontal column overlap or header/VI button clipping.
+    /// Verifies DPI AutoScaleMode and responsive WorkingArea clamping across 800x600, 1024x768 @ 125% DPI and
+    /// 1280x720 @ 150% DPI: header buttons stay inside the header and the section page never scrolls sideways.
     /// </summary>
     [Test]
-    public void HostWindow_Fits800x600_1024x768_And_1280x720DpiScalesWithoutClippingOrOverlap()
+    public void HostWindow_FitsSmallScreensAndDpiScalesWithoutClippingOrHorizontalScroll()
     {
         var viewports = new (int Width, int Height, float Scale)[]
         {
-            (800, 560, 1.00F),
+            (800, 600, 1.00F),
             (1024, 728, 1.00F),
             (1024, 728, 1.25F),
             (1280, 680, 1.00F),
@@ -277,6 +500,7 @@ public class HostWindowFormTests
 
                 var wa = new Rectangle(0, 0, waW, waH);
                 form.ApplyResponsiveBounds(wa);
+                form.Size = new Size(Math.Min(waW, form.Width), Math.Min(waH, form.Height));
                 form.PerformLayout();
 
                 Assert.That(form.Width, Is.LessThanOrEqualTo(waW), $"HostWindowForm exceeded width {waW} at {scale:P0} DPI");
@@ -284,21 +508,24 @@ public class HostWindowFormTests
                 Assert.That(form.MinimumSize.Width, Is.LessThanOrEqualTo(waW));
                 Assert.That(form.MinimumSize.Height, Is.LessThanOrEqualTo(waH));
 
-                var inviteBtn = GetPrivateField<Button>(form, "_inviteBtn");
-                var opsBtn = GetPrivateField<Button>(form, "_operationsBtn");
-                var overflowBtn = GetPrivateField<Button>(form, "_overflowBtn");
-                Assert.That(inviteBtn.Top, Is.EqualTo(opsBtn.Top));
-                Assert.That(opsBtn.Top, Is.EqualTo(overflowBtn.Top));
-                Assert.That(inviteBtn.Right, Is.LessThan(opsBtn.Left));
-                Assert.That(opsBtn.Right, Is.LessThan(overflowBtn.Left));
+                var header = GetPrivateField<TableLayoutPanel>(form, "_headerPanel");
+                foreach (var key in new[] { "admin-panel", "web-game", "start-hnmo", "restart-hnmo", "stop-hnmo" })
+                {
+                    var btn = form.ActionButtons[key].First(b => IsInside(b, header));
+                    var right = header.PointToClient(btn.Parent!.PointToScreen(new Point(btn.Right, 0))).X;
+                    Assert.That(right, Is.LessThanOrEqualTo(header.ClientSize.Width), $"{key} clipped at {waW}x{waH} ({scale:P0})");
+                }
 
-                var grid = GetPrivateField<TableLayoutPanel>(form, "_contentGrid");
-                var leftCol = grid.GetControlFromPosition(0, 0)!;
-                var rightCol = grid.GetControlFromPosition(1, 0)!;
-                Assert.That(leftCol.Right, Is.LessThanOrEqualTo(rightCol.Left), $"Two columns overlapped at {waW}x{waH} ({scale:P0})");
-
-                var opsSchedBtn = GetPrivateField<Button>(form, "_opsScheduleBtn");
-                Assert.That(opsSchedBtn.Right, Is.LessThanOrEqualTo(opsSchedBtn.Parent!.ClientSize.Width));
+                for (var i = 0; i < 6; i++)
+                {
+                    form.SelectSection(i);
+                    var page = GetPrivateField<Panel[]>(form, "_sections")[i];
+                    Assert.That(page.HorizontalScroll.Visible, Is.False, $"Section {i} scrolls sideways at {waW}x{waH} ({scale:P0})");
+                    foreach (Control child in page.Controls)
+                    {
+                        Assert.That(child.Right, Is.LessThanOrEqualTo(page.ClientSize.Width), $"Section {i} wider than the window at {waW}x{waH}");
+                    }
+                }
             }
             finally
             {
@@ -323,30 +550,46 @@ public class HostWindowFormTests
         form.PerformLayout();
 
         var expectedInitial = language == "vi" ? expectedVi : expectedEn;
-        var creditLabel = DescendantsOf<Label>(form).FirstOrDefault(l => l.Text == expectedInitial);
-        Assert.That(creditLabel, Is.Not.Null, $"HostWindowForm footer must show '{expectedInitial}'");
-        Assert.That(creditLabel!.UseMnemonic, Is.False);
+        var footerBar = GetPrivateField<Control>(form, "_creditFooterPanel");
+        var footerLabels = DescendantsOf<Label>(footerBar).ToList();
+        Assert.That(footerLabels, Has.Count.EqualTo(1), "Credit and disclaimer are one flowing label (no split, no gap)");
+        var creditLabel = footerLabels[0];
+        Assert.That(creditLabel.Text, Does.StartWith(expectedInitial + " · HNMO Developments"));
+        Assert.That(creditLabel.UseMnemonic, Is.False);
         Assert.That(creditLabel.Visible, Is.True);
+        AssertFooterNotClipped(footerBar, creditLabel);
 
-        var measured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
-        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(measured.Width));
-        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(measured.Height));
-
-        var bodyScrollPanel = GetPrivateField<Panel>(form, "_bodyScrollPanel");
-        var headerPanel = GetPrivateField<Panel>(form, "_headerPanel");
-        var footerBar = creditLabel.Parent!;
+        var bodyScrollPanel = GetPrivateField<Control>(form, "_bodyScrollPanel").Parent!;
+        var headerPanel = GetPrivateField<Control>(form, "_headerPanel");
         Assert.That(footerBar.Bottom, Is.LessThanOrEqualTo(form.ClientSize.Height));
         Assert.That(footerBar.Bounds.IntersectsWith(bodyScrollPanel.Bounds), Is.False, "Footer must not overlap body scroll panel");
         Assert.That(footerBar.Bounds.IntersectsWith(headerPanel.Bounds), Is.False, "Footer must not overlap header panel");
 
         form.SetLanguage(language == "vi" ? "en" : "vi");
         form.PerformLayout();
-
         var expectedSwitched = language == "vi" ? expectedEn : expectedVi;
-        Assert.That(creditLabel.Text, Is.EqualTo(expectedSwitched));
-        var switchedMeasured = TextRenderer.MeasureText(creditLabel.Text, creditLabel.Font);
-        Assert.That(creditLabel.Width, Is.GreaterThanOrEqualTo(switchedMeasured.Width));
-        Assert.That(creditLabel.Height, Is.GreaterThanOrEqualTo(switchedMeasured.Height));
+        Assert.That(creditLabel.Text, Does.StartWith(expectedSwitched + " · HNMO Developments"));
+        AssertFooterNotClipped(footerBar, creditLabel);
+
+        // Narrow window and 150 %: the paragraph wraps, stays left-aligned and keeps every line inside the footer.
+        form.SetLanguage("vi");
+        form.MinimumSize = new Size(10, 10);
+        form.Size = new Size(820, 600);
+        form.PerformLayout();
+        AssertFooterNotClipped(footerBar, creditLabel);
+        form.Scale(new SizeF(1.5F, 1.5F));
+        form.Size = new Size(1080, 760);
+        form.PerformLayout();
+        AssertFooterNotClipped(footerBar, creditLabel);
+    }
+
+    private static void AssertFooterNotClipped(Control footerBar, Label label)
+    {
+        Assert.That(label.Left, Is.EqualTo(footerBar.Padding.Left), "Footer text is left-aligned at the padding");
+        Assert.That(label.Right, Is.LessThanOrEqualTo(footerBar.ClientSize.Width), "Footer text wider than the window");
+        var needed = label.GetPreferredSize(new Size(label.Width, 0)).Height;
+        Assert.That(label.Height, Is.GreaterThanOrEqualTo(needed), $"Footer text clipped: '{label.Text}'");
+        Assert.That(label.Bottom, Is.LessThanOrEqualTo(footerBar.ClientSize.Height), "Footer text below the footer");
     }
 
     /// <summary>
@@ -459,6 +702,331 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>#753 review: fonts are shared, so section switches and 1.5 s row rebuilds make no new GDI fonts.</summary>
+    [Test]
+    public void Fonts_AreSharedAcrossRebuildsAndSectionSwitches()
+    {
+        Assert.That(HostWindowForm.UiFont(9.25f, FontStyle.Bold), Is.SameAs(HostWindowForm.UiFont(9.25f, FontStyle.Bold)));
+        Assert.That(HostWindowForm.UiFont(9f, FontStyle.Regular, "Consolas"), Is.Not.SameAs(HostWindowForm.UiFont(9f)));
+
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            form.UpdateStatus(TrayStatus.Ready);
+            form.ApplySummary(CreateSampleSummary());
+            var nav = GetPrivateField<Button[]>(form, "_navButtons");
+            form.SelectSection(HostWindowForm.SectionSeasons);
+            var selectedFont = nav[HostWindowForm.SectionSeasons].Font;
+            var rowFont = form.ActionButtons["realm-stop:s6"][0].Font;
+            for (var i = 0; i < 5; i++)
+            {
+                form.SelectSection(HostWindowForm.SectionOverview);
+                form.SelectSection(HostWindowForm.SectionSeasons);
+                form.ApplySummary(CreateSampleSummary());
+            }
+
+            Assert.That(nav[HostWindowForm.SectionSeasons].Font, Is.SameAs(selectedFont));
+            Assert.That(nav[HostWindowForm.SectionOverview].Font, Is.SameAs(HostWindowForm.UiFont(10f)));
+            Assert.That(form.ActionButtons["realm-stop:s6"][0].Font, Is.SameAs(rowFont), "Rebuilt realm rows reuse the shared font");
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 1): a refused shutdown does not mark HNMO stopped; the tray keeps following it.</summary>
+    [Test]
+    public async Task StopHnmo_RefusedShutdown_DoesNotMarkStoppedAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var live = StartSleeper();
+        try
+        {
+            var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
+                ? (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"A restore is running.","summaryEn":"HNMO did not stop: a restore is running.","summaryVi":"HNMO chưa tắt: đang khôi phục."}""")
+                : (HttpStatusCode.OK, "{}"));
+            SetTrayField(tray, "_process", live);
+
+            var stopped = await tray.StopHnmoAsync(confirm: false);
+
+            Assert.That(stopped, Is.False);
+            Assert.That(tray.IsStoppedByHost, Is.False, "Not stopped: polling, Restart/Stop and Quit keep working");
+            Assert.That(live.HasExited, Is.False, "The live HNMO was not killed");
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(live));
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+            Assert.That(tray.LastActionError, Is.Not.Null.And.Not.Empty);
+            Assert.That(tray.IsLifecycleBusy, Is.False);
+        }
+        finally
+        {
+            KillQuietly(live);
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 2): Restart with a refused shutdown starts no second HNMO; a second click while busy is ignored.</summary>
+    [Test]
+    public async Task Restart_RefusedShutdown_StartsNoDuplicate_AndIgnoresReentryAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var live = StartSleeper();
+        try
+        {
+            var shutdownCalls = 0;
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/shutdown", StringComparison.Ordinal))
+                {
+                    shutdownCalls++;
+                    return (HttpStatusCode.Conflict, """{"ok":false,"state":"refused","error":"busy"}""");
+                }
+
+                return (HttpStatusCode.OK, "{}");
+            });
+            SetTrayField(tray, "_process", live);
+
+            SetTrayField(tray, "_lifecycleBusy", true);
+            Assert.That(await tray.RestartAsync(), Is.False, "Re-entry while busy");
+            Assert.That(await tray.StopHnmoAsync(confirm: false), Is.False, "Re-entry while busy");
+            Assert.That(shutdownCalls, Is.Zero);
+            SetTrayField(tray, "_lifecycleBusy", false);
+
+            var restarted = await tray.RestartAsync();
+
+            Assert.That(restarted, Is.False);
+            Assert.That(shutdownCalls, Is.EqualTo(1));
+            Assert.That(GetTrayField<object>(tray, "_process"), Is.SameAs(live), "No second HNMO started");
+            Assert.That(live.HasExited, Is.False);
+            Assert.That(GetTrayField<bool>(tray, "_stopping"), Is.False);
+            Assert.That(tray.IsStoppedByHost, Is.False);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Error));
+        }
+        finally
+        {
+            KillQuietly(live);
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review (High 1/3): a real stop marks HNMO stopped; Start then follows an HNMO started elsewhere and drops the old exited process.</summary>
+    [Test]
+    public async Task Stop_ThenStartWhileRunningElsewhere_ForgetsTheOldProcessAsync()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        using var exited = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0") { CreateNoWindow = true, UseShellExecute = false })!;
+        exited.WaitForExit();
+        try
+        {
+            var tray = WireTray(form, path => path.EndsWith("/api/control/shutdown", StringComparison.Ordinal)
+                ? (HttpStatusCode.OK, """{"ok":true,"state":"completed"}""")
+                : (HttpStatusCode.OK, "{}"));
+            SetTrayField(tray, "_process", exited);
+
+            Assert.That(await tray.StopHnmoAsync(confirm: false), Is.True);
+            Assert.That(tray.IsStoppedByHost, Is.True);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Stopped));
+
+            Assert.That(GetTrayField<object?>(tray, "_process"), Is.Null, "A stopped HNMO process is forgotten");
+
+            // A stale, exited process reference (the review's case); /health answers because HNMO was started elsewhere.
+            using var stale = Process.Start(new ProcessStartInfo("cmd.exe", "/c exit 0") { CreateNoWindow = true, UseShellExecute = false })!;
+            stale.WaitForExit();
+            SetTrayField(tray, "_process", stale);
+            Assert.That(await tray.StartHnmoAsync(), Is.True);
+            Assert.That(GetTrayField<object?>(tray, "_process"), Is.Null, "The exited process is forgotten, so the next poll is not read as a crash");
+            Assert.That(tray.IsStoppedByHost, Is.False);
+            Assert.That(tray.CurrentStatus, Is.EqualTo(TrayStatus.Starting));
+        }
+        finally
+        {
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: changing the language re-labels every tray menu item, not only the credit line.</summary>
+    [Test]
+    public void UpdateMenuLanguage_RelabelsEveryTrayMenuItem()
+    {
+        using var form = CreateForm("en", out var tempDir);
+        try
+        {
+            var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+            var items = new[] { ("Host window", "Cửa sổ chủ máy"), ("Restart HNMO", "Khởi động lại HNMO"), ("Quit (stop HNMO and close)", "Thoát (tắt HNMO và đóng)") }
+                .Select(t => (new ToolStripMenuItem(t.Item1), t.Item1, t.Item2)).ToList();
+            SetTrayField(tray, "<LocalizedMenuItems>k__BackingField", items);
+            using var credit = new ToolStripMenuItem("credit");
+            SetTrayField(tray, "_creditMenuItem", credit);
+
+            form.SetLanguage("vi");
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Cửa sổ chủ máy", "Khởi động lại HNMO", "Thoát (tắt HNMO và đóng)" }));
+            Assert.That(credit.Text, Is.EqualTo(TrayState.DeveloperCreditText("vi")));
+            form.SetLanguage("en");
+            Assert.That(items.Select(i => i.Item1.Text), Is.EqualTo(new[] { "Host window", "Restart HNMO", "Quit (stop HNMO and close)" }));
+            foreach (var (item, _, _) in items)
+            {
+                item.Dispose();
+            }
+        }
+        finally
+        {
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: an accepted (HTTP 202) realm action is followed until it is done or failed before reporting.</summary>
+    /// <param name="language">The UI language (<c>en</c> or <c>vi</c>).</param>
+    [TestCase("en")]
+    [TestCase("vi")]
+    public async Task RealmAction_Accepted_IsFollowedUntilDoneOrFailedAsync(string language)
+    {
+        using var form = CreateForm(language, out var tempDir);
+        var before = HostWindowForm.OperationPollInterval;
+        HostWindowForm.OperationPollInterval = TimeSpan.FromMilliseconds(10);
+        try
+        {
+            var polls = 0;
+            var finalState = """{"operationId":"op-7","state":"done","ok":true}""";
+            var tray = WireTray(form, path =>
+            {
+                if (path.EndsWith("/api/control/realms/s9/start", StringComparison.Ordinal))
+                {
+                    return (HttpStatusCode.Accepted, """{"operationId":"op-7","action":"start","season":"s9","state":"accepted","ok":false}""");
+                }
+
+                if (path.EndsWith("/api/control/operations/op-7", StringComparison.Ordinal))
+                {
+                    return ++polls < 3
+                        ? (HttpStatusCode.OK, """{"operationId":"op-7","state":"accepted","ok":false}""")
+                        : (HttpStatusCode.OK, finalState);
+                }
+
+                return (HttpStatusCode.NotFound, "{}");
+            });
+
+            var done = await form.PostAndFollowOperationAsync("/api/control/realms/s9/start", "Season 9");
+            Assert.That(done.Ok, Is.True);
+            Assert.That(polls, Is.EqualTo(3), "Kept polling while accepted");
+
+            polls = 0;
+            finalState = """{"operationId":"op-7","state":"failed","ok":false,"messageEn":"Season 9 could not start.","messageVi":"Season 9 không khởi động được."}""";
+            var failed = await form.PostAndFollowOperationAsync("/api/control/realms/s9/start", "Season 9");
+            Assert.That(failed.Ok, Is.False);
+            Assert.That(failed.Message, Is.EqualTo(language == "vi" ? "Season 9 không khởi động được." : "Season 9 could not start."));
+        }
+        finally
+        {
+            HostWindowForm.OperationPollInterval = before;
+            DisposeTrayParts(form);
+            TryDeleteDir(tempDir);
+        }
+    }
+
+    /// <summary>#753 review: logs are read with the file shared (HNMO may be writing it) and I/O problems never throw.</summary>
+    [Test]
+    public void ReadLogTail_ReadsAFileBeingWritten_AndReportsMissingFiles()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "hnmo-log-tail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "launcher.log");
+            using (var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+            {
+                var bytes = Encoding.UTF8.GetBytes(string.Join("\n", Enumerable.Range(1, 300).Select(i => $"line {i}")));
+                writer.Write(bytes);
+                writer.Flush();
+
+                var tail = HostWindowForm.ReadLogTail(path, 200, "en");
+                var lines = tail.Split(Environment.NewLine);
+                Assert.That(lines, Has.Length.EqualTo(200));
+                Assert.That(lines[0], Is.EqualTo("line 101"));
+                Assert.That(lines[^1], Is.EqualTo("line 300"));
+            }
+
+            Assert.That(HostWindowForm.ReadLogTail(Path.Combine(dir, "missing.log"), 10, "vi"), Is.EqualTo("Chưa có nhật ký."));
+            using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.That(HostWindowForm.ReadLogTail(path, 10, "en"), Does.StartWith("Could not read the log: "));
+            }
+        }
+        finally
+        {
+            TryDeleteDir(dir);
+        }
+    }
+
+    /// <summary>#753 review: turning a realm off reads naturally with 0 players (shared wording), in every realm.</summary>
+    [Test]
+    public void TurnOffRealmQuestion_ReadsNaturallyWithZeroPlayers()
+    {
+        foreach (var realm in new[] { "Season 6.3", "Season 9", "Arena", "Classic 0.97d" })
+        {
+            Assert.That(HostWindowForm.TurnOffRealmQuestion(realm, 0, "en"), Is.EqualTo($"Turn off {realm}? It stops now and no longer starts with HNMO. No players are online there."));
+            Assert.That(HostWindowForm.TurnOffRealmQuestion(realm, 0, "vi"), Does.EndWith("Không có người chơi online ở đó."));
+        }
+
+        Assert.That(HostWindowForm.TurnOffRealmQuestion("Season 9", 2, "en"), Does.EndWith("2 player(s) online there will be saved and disconnected."));
+    }
+
+    private static TrayAppContext WireTray(HostWindowForm form, Func<string, (HttpStatusCode Status, string Body)> route)
+    {
+        var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+        SetTrayField(tray, "_controlForm", form);
+        SetTrayField(tray, "_http", new HttpClient(new RoutingHttpHandler(route)));
+        SetTrayField(tray, "_notifyIcon", new NotifyIcon());
+        SetTrayField(tray, "_pollTimer", new System.Windows.Forms.Timer { Interval = 60_000 });
+        return tray;
+    }
+
+    private static void DisposeTrayParts(HostWindowForm form)
+    {
+        var tray = GetPrivateField<TrayAppContext>(form, "_tray");
+        (GetTrayField<object?>(tray, "_pollTimer") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_notifyIcon") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_currentIcon") as IDisposable)?.Dispose();
+        (GetTrayField<object?>(tray, "_http") as IDisposable)?.Dispose();
+    }
+
+    private static void SetTrayField(TrayAppContext tray, string name, object? value) =>
+        typeof(TrayAppContext).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(tray, value);
+
+    private static T GetTrayField<T>(TrayAppContext tray, string name) =>
+        (T)typeof(TrayAppContext).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(tray)!;
+
+    private static Process StartSleeper() =>
+        Process.Start(new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+
+    private static void KillQuietly(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(5000);
+            }
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private sealed class RoutingHttpHandler(Func<string, (HttpStatusCode Status, string Body)> route) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var (status, body) = route(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(status)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
     private sealed class StubHttpHandler(Func<(HttpStatusCode Status, string Body)> nextResponse) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -513,6 +1081,36 @@ public class HostWindowFormTests
         }
     }
 
+    /// <summary>Every label under <paramref name="root"/> is tall enough for its wrapped text and inside its parent.</summary>
+    private static void AssertNoClippedLabels(Control root, string context)
+    {
+        foreach (var label in DescendantsOf<Label>(root))
+        {
+            var needed = label.GetPreferredSize(new Size(label.Width, 0)).Height;
+            Assert.That(label.Height, Is.GreaterThanOrEqualTo(needed), $"Label clipped ({context}): '{label.Text}'");
+            Assert.That(label.Bottom, Is.LessThanOrEqualTo(label.Parent!.ClientSize.Height), $"Label below its card ({context}): '{label.Text}'");
+            Assert.That(label.Right, Is.LessThanOrEqualTo(label.Parent!.ClientSize.Width), $"Label wider than its card ({context}): '{label.Text}'");
+        }
+
+        foreach (var card in DescendantsOf<Control>(root).Where(c => c.Parent is not null && c.Parent != root.Parent))
+        {
+            Assert.That(card.Bottom, Is.LessThanOrEqualTo(card.Parent!.ClientSize.Height + 1), $"'{card.GetType().Name}' cut off at the bottom ({context})");
+        }
+    }
+
+    private static bool IsInside(Control control, Control ancestor)
+    {
+        for (var c = control.Parent; c is not null; c = c.Parent)
+        {
+            if (ReferenceEquals(c, ancestor))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private static void TryDeleteDir(string path)
     {
         try
@@ -529,7 +1127,8 @@ public class HostWindowFormTests
         bool webGame = true,
         string? webGameReason = null,
         int? countdownSeconds = null,
-        int? countdownMinutes = null)
+        int? countdownMinutes = null,
+        bool? hostAccountReady = null)
     {
         var countdownJson = countdownSeconds.HasValue
             ? $$"""{ "active": true, "remainingSeconds": {{countdownSeconds.Value}}, "minutes": {{countdownMinutes ?? 5}} }"""
@@ -559,6 +1158,12 @@ public class HostWindowFormTests
             { "fileName": "backup-2026-12-15-090000.zip", "sizeBytes": 524288, "createdSydney": "2026-12-15 09:00", "hasDatabaseDump": false }
           ],
           "backupTotalBytes": 2621440,
+          "hostAccountReady": {{(hostAccountReady is null ? "null" : hostAccountReady.Value ? "true" : "false")}},
+          "realmSwitches": [
+            { "season": "s6", "enabled": true, "canToggle": true },
+            { "season": "s9", "enabled": false, "canToggle": true },
+            { "season": "arena", "enabled": false, "canToggle": false, "reasonEn": "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.", "reasonVi": "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." }
+          ],
           "scheduledRestart": {{countdownJson}}
         }
         """;

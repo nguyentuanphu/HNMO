@@ -15,7 +15,9 @@ on:
   # hygiene) still run on every PR push in their own workflows.
   pull_request:
     types: [opened, synchronize, reopened, labeled]
-    paths: ['client/web/tools/hnmo/**', 'client/web/tools/package-hnmo.sh', 'client/web/bridge/GameLauncher.cs', 'server/src/ClientLauncher/**', '.github/workflows/hnmo-package.yml']
+    # Same paths as a push to main (audit #569, owner OK 21 Dec): a ready-to-merge PR that changes any packaged code
+    # gets the package run before merge, not only after it.
+    paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
   push:
     branches: [main]
     paths: ['server/**', 'client/web/**', 'client/src/**', 'client/CMakeLists.txt', 'client/CMakePresets.json', 'client/cmake/**', 'client/ClientLibrary/**', '.github/workflows/hnmo-package.yml', 'VERSION']
