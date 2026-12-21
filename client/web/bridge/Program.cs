@@ -534,7 +534,8 @@ if (!isToolCommand
     DataLayoutMigration.TryMigrate(hnmoFolder, app.Logger);
 }
 // Each season has its own data root: /data/... is the base game (Season 6.3) for everyone, /data/s9/... is
-// the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first and the base game
+// the Season 9 pack (Data/packs/s9/*.hpk, plus any migrated loose files in Data/s9) first — falling back to
+// sibling Data_S9 only when neither new-layout folder has files (such as a source checkout) — and the base game
 // for whatever the pack doesn't have. The web game asks under the root of the world the player picked, so a
 // Season 9 pack never changes what a Season 6 world shows.
 var gameFiles = new GameFiles(fullDataPath, app.Logger);

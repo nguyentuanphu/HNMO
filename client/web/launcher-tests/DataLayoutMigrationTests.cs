@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using HNMO.Packaging;
 using Microsoft.AspNetCore.Http;
@@ -263,6 +264,205 @@ public class DataLayoutMigrationTests
         using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null);
 
         Assert.That(s9Files, Is.Null);
+    }
+
+    [Test]
+    public async Task OpenSeasonNineFiles_FallsBackToSiblingDataS9WhenNewLayoutAbsentAsync()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        var baseBytes = "s6-base-asset"u8.ToArray();
+        var s9Bytes = "s9-source-checkout-asset"u8.ToArray();
+        WriteFile(Path.Combine(dataDir, "World1", "base.bmd"), baseBytes);
+        Directory.CreateDirectory(Path.Combine(dataDir, "packs", "s9"));
+        Directory.CreateDirectory(Path.Combine(dataDir, "s9"));
+        WriteFile(Path.Combine(this._root, "Data_S9", "World92", "s9_only.bmd"), s9Bytes);
+        WriteFile(Path.Combine(this._root, "Data_S9.same-as-Data.txt"), "marker\n"u8.ToArray());
+
+        using var baseFiles = new GameFiles(dataDir);
+        using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir + Path.DirectorySeparatorChar, configuredS9Data: null, this._root, baseFiles, logger: null);
+
+        Assert.That(s9Files, Is.Not.Null);
+        Assert.That(s9Files!.ListRelativePaths(), Is.EqualTo(new[] { "world92/s9_only.bmd" }));
+
+        var s9Ctx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(s9Ctx, "World92/s9_only.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(s9Ctx), Is.EqualTo(s9Bytes));
+        Assert.That(await baseFiles.TryServeAsync(NewGetContext(), "World92/s9_only.bmd").ConfigureAwait(false), Is.False);
+    }
+
+    [Test]
+    public async Task OpenSeasonNineFiles_PrefersNewLayoutOverLegacyDataS9Async()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        var s9Stage = Path.Combine(this._root, "stage-s9");
+        var packedBytes = "new-layout-pack-asset"u8.ToArray();
+        WriteFile(Path.Combine(dataDir, "World1", "base.bmd"), "base"u8.ToArray());
+        WriteFile(Path.Combine(s9Stage, "World92", "new_layout.bmd"), packedBytes);
+        DataPackArchive.BuildPacks(s9Stage, Path.Combine(dataDir, "packs", "s9"), allowlistPath: null);
+        WriteFile(Path.Combine(this._root, "Data_S9", "World92", "legacy_only.bmd"), "legacy-asset"u8.ToArray());
+
+        using var baseFiles = new GameFiles(dataDir);
+        using var s9Files = DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null);
+
+        Assert.That(s9Files, Is.Not.Null);
+        Assert.That(s9Files!.ListRelativePaths(), Is.EqualTo(new[] { "world92/new_layout.bmd" }));
+        Assert.That(await s9Files.TryServeAsync(NewGetContext(), "World92/legacy_only.bmd").ConfigureAwait(false), Is.False);
+        var packedCtx = NewGetContext();
+        Assert.That(await s9Files.TryServeAsync(packedCtx, "World92/new_layout.bmd").ConfigureAwait(false), Is.True);
+        Assert.That(ReadBody(packedCtx), Is.EqualTo(packedBytes));
+    }
+
+    [Test]
+    public void OpenSeasonNineFiles_IgnoresEmptyOrLinkedDataS9AndRespectsExplicitConfig()
+    {
+        var dataDir = Path.Combine(this._root, "Data");
+        WriteFile(Path.Combine(dataDir, "World1", "base.bmd"), "base"u8.ToArray());
+        using var baseFiles = new GameFiles(dataDir);
+
+        // Packaged/non-checkout host with no S9 layout anywhere.
+        Assert.That(DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null), Is.Null);
+
+        // Empty legacy Data_S9 folder must not enable S9.
+        Directory.CreateDirectory(Path.Combine(this._root, "Data_S9", "World92"));
+        Assert.That(DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null), Is.Null);
+
+        // Explicit missing HNMO:S9DataPath must not fall back to sibling Data_S9.
+        WriteFile(Path.Combine(this._root, "Data_S9", "World92", "s9_only.bmd"), "legacy"u8.ToArray());
+        Assert.That(DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: "missing-s9", this._root, baseFiles, logger: null), Is.Null);
+
+        // Symlinked/junctioned Data_S9 must not be opened as a fallback.
+        Directory.Delete(Path.Combine(this._root, "Data_S9"), recursive: true);
+        var externalTarget = Path.Combine(Path.GetTempPath(), $"hnmo-d1-s9link-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(externalTarget);
+        try
+        {
+            WriteFile(Path.Combine(externalTarget, "World92", "outside.bmd"), "outside"u8.ToArray());
+            if (!TryCreateDirectoryLink(Path.Combine(this._root, "Data_S9"), externalTarget))
+            {
+                Assert.Ignore("Unable to create directory link/junction in this environment.");
+            }
+
+            Assert.That(DataLayoutMigration.OpenSeasonNineFiles(dataDir, configuredS9Data: null, this._root, baseFiles, logger: null), Is.Null);
+        }
+        finally
+        {
+            RemoveDirectoryWithJunctions(externalTarget);
+        }
+    }
+
+    [Test]
+    public void TryMigrate_CachesUnchangedConflictsAndSiblingVerifiedFilesToSkipRehash()
+    {
+        var srcConflict = WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "legacy-pack-v1"u8.ToArray());
+        var dstConflict = WriteFile(Path.Combine(this._root, "Data", "packs", "s9", "world92.hpk"), "shipped-pack-v2"u8.ToArray());
+        var samePack = "identical-pack-bytes"u8.ToArray();
+        WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world93.hpk"), samePack);
+        WriteFile(Path.Combine(this._root, "Data", "packs", "s9", "world93.hpk"), samePack);
+        WriteFile(Path.Combine(this._root, "Data_S9", "Custom", "ok.bmd"), "loose-custom"u8.ToArray());
+        var cachePath = Path.Combine(this._root, "save", "updates", "data-layout-conflicts.json");
+
+        var hashed = new List<string>();
+        (long Length, byte[] Sha256) CountingHash(string path)
+        {
+            hashed.Add(path);
+            var bytes = File.ReadAllBytes(path);
+            return (bytes.LongLength, SHA256.HashData(bytes));
+        }
+
+        // Run 1: hashes world92 (src+dst), world93 (src+dst), and ok.bmd temp copy verification.
+        var first = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(first.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(first.ConflictCount, Is.EqualTo(1));
+        Assert.That(hashed.Count, Is.EqualTo(5));
+        Assert.That(File.Exists(cachePath), Is.True);
+        Assert.That(File.Exists(Path.Combine(this._root, "Data", "s9", "Custom", "ok.bmd")), Is.True);
+
+        // Run 2: unchanged conflict and unchanged verified siblings skip re-hashing entirely.
+        hashed.Clear();
+        var second = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(second.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(second.ConflictCount, Is.EqualTo(1));
+        Assert.That(hashed.Count, Is.EqualTo(0));
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.True);
+
+        // Run 3: changing destination conflicting file re-hashes only that pair (same length, bumped mtime).
+        var updatedDstBytes = "shipped-pack-v3"u8.ToArray();
+        var updatedTime = DateTime.UtcNow.AddSeconds(5);
+        File.WriteAllBytes(dstConflict, updatedDstBytes);
+        File.SetLastWriteTimeUtc(dstConflict, updatedTime);
+        hashed.Clear();
+        var third = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(third.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(hashed.Count, Is.EqualTo(2));
+
+        // Run 4: unchanged again after update skips re-hashing again.
+        hashed.Clear();
+        var fourth = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(fourth.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(hashed.Count, Is.EqualTo(0));
+
+        // Run 5: resolving conflict triggers fresh deferred verification of skipped files before removing Data_S9 and cache.
+        File.WriteAllBytes(srcConflict, updatedDstBytes);
+        File.SetLastWriteTimeUtc(srcConflict, updatedTime.AddSeconds(5));
+        hashed.Clear();
+        var fifth = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(fifth.Status, Is.EqualTo(DataLayoutMigrationStatus.AlreadyMigrated));
+        Assert.That(hashed.Count, Is.EqualTo(6));
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.False);
+        Assert.That(File.Exists(cachePath), Is.False);
+    }
+
+    [Test]
+    public void TryMigrate_DeferredVerificationCatchesTimestampPreservingEditBeforeDelete()
+    {
+        var srcConflict = WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "legacy-v1"u8.ToArray());
+        var dstConflict = WriteFile(Path.Combine(this._root, "Data", "packs", "s9", "world92.hpk"), "shipped-v2"u8.ToArray());
+        var srcOk = WriteFile(Path.Combine(this._root, "Data_S9", "Custom", "ok.bmd"), "AAAA-1111"u8.ToArray());
+        var dstOk = WriteFile(Path.Combine(this._root, "Data", "s9", "Custom", "ok.bmd"), "AAAA-1111"u8.ToArray());
+        var pinnedTime = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(srcOk, pinnedTime);
+        File.SetLastWriteTimeUtc(dstOk, pinnedTime);
+
+        var first = DataLayoutMigration.TryMigrate(this._root);
+        Assert.That(first.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+
+        // Edit srcOk with identical length and exact same mtime, while resolving world92.hpk.
+        File.WriteAllBytes(srcOk, "BBBB-2222"u8.ToArray());
+        File.SetLastWriteTimeUtc(srcOk, pinnedTime);
+        File.WriteAllBytes(srcConflict, "shipped-v2"u8.ToArray());
+        File.SetLastWriteTimeUtc(srcConflict, File.GetLastWriteTimeUtc(dstConflict).AddSeconds(5));
+
+        var second = DataLayoutMigration.TryMigrate(this._root);
+        Assert.That(second.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(second.ConflictCount, Is.EqualTo(1));
+        Assert.That(Directory.Exists(Path.Combine(this._root, "Data_S9")), Is.True);
+        Assert.That(File.ReadAllBytes(srcOk), Is.EqualTo("BBBB-2222"u8.ToArray()));
+        Assert.That(File.ReadAllBytes(dstOk), Is.EqualTo("AAAA-1111"u8.ToArray()));
+    }
+
+    [Test]
+    public void TryMigrate_IgnoresCorruptConflictCacheAndRehashesCleanly()
+    {
+        WriteFile(Path.Combine(this._root, "Data_S9", "packs", "world92.hpk"), "v1"u8.ToArray());
+        WriteFile(Path.Combine(this._root, "Data", "packs", "s9", "world92.hpk"), "v2"u8.ToArray());
+        WriteFile(Path.Combine(this._root, "save", "updates", "data-layout-conflicts.json"), "{not valid json"u8.ToArray());
+
+        var hashCalls = 0;
+        (long Length, byte[] Sha256) CountingHash(string path)
+        {
+            hashCalls++;
+            var bytes = File.ReadAllBytes(path);
+            return (bytes.LongLength, SHA256.HashData(bytes));
+        }
+
+        var first = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(first.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(hashCalls, Is.EqualTo(2));
+
+        hashCalls = 0;
+        var second = DataLayoutMigration.TryMigrateCore(this._root, logger: null, lockWait: TimeSpan.FromSeconds(5), CountingHash);
+        Assert.That(second.Status, Is.EqualTo(DataLayoutMigrationStatus.PartialConflict));
+        Assert.That(hashCalls, Is.EqualTo(0));
     }
 
     [Test]
