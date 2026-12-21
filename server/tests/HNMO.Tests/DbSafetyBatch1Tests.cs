@@ -1094,6 +1094,40 @@ public sealed class DbSafetyBatch1Tests
         public override bool CanSeek => false;
     }
 
+    /// <summary>Verifies CreateBackupZip caches encrypted backups under the real key fingerprint rather than zeroed key bytes.</summary>
+    [Test]
+    public void EncryptedBackupCacheUsesRealKeyFingerprintAndMissesZeroKey()
+    {
+        var saveDir = Path.Combine(this._tempDir, "save-cache-fp");
+        Directory.CreateDirectory(saveDir);
+        File.WriteAllText(Path.Combine(saveDir, "hnmo-state.json"), "{\"ok\":true}");
+
+        var realKey = RandomNumberGenerator.GetBytes(BackupCrypto.KeySizeBytes);
+        var zeroKey = new byte[BackupCrypto.KeySizeBytes];
+
+        var created = ControlOperations.CreateBackupZip(
+            saveDir,
+            databaseDumpSqlPath: null,
+            utcNow: new DateTimeOffset(2026, 12, 21, 8, 30, 0, TimeSpan.Zero),
+            encrypt: true,
+            encryptionKey: realKey);
+        Assert.That(created.IsEncrypted, Is.True);
+
+        // Passing the real key hits cache (same metadata) without throwing.
+        BackupCrypto.IgnoreEnvForTests = true;
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(realKey);
+        var withReal = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == created.FileName);
+        Assert.That(withReal.IsEncrypted, Is.True);
+        Assert.That(withReal.HasChecksums, Is.True);
+        Assert.That(ControlOperations.BackupHasDatabaseDump(Path.Combine(saveDir, "backups", created.FileName)), Is.False);
+
+        // Passing 32 zero bytes must NOT hit the cache entry written by CreateBackupZip.
+        BackupCrypto.EnvKeyOverrideForTests = Convert.ToBase64String(zeroKey);
+        var withZero = ControlOperations.ListBackups(saveDir).Single(b => b.FileName == created.FileName);
+        Assert.That(withZero.IsEncrypted, Is.True);
+        Assert.That(withZero.HasChecksums, Is.False);
+    }
+
     private sealed class FakeSwapExecutor(bool liveExists) : ISnapshotSwapExecutor
     {
         public System.Collections.Generic.List<string> Steps { get; } = [];

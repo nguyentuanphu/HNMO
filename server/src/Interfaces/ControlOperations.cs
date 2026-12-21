@@ -167,10 +167,12 @@ public static class ControlOperations
         byte[]? plaintext = null;
         byte[]? encrypted = null;
 
+        string keyFingerprint = string.Empty;
         try
         {
             if (effectiveKey is not null)
             {
+                keyFingerprint = ComputeKeyFingerprint(effectiveKey);
                 using var memory = new MemoryStream();
                 try
                 {
@@ -241,7 +243,6 @@ public static class ControlOperations
             IsEncrypted: isEncrypted,
             HasChecksums: true,
             IsLegacyFormat: false);
-        var keyFingerprint = isEncrypted && effectiveKey is not null ? ComputeKeyFingerprint(effectiveKey) : string.Empty;
         BackupDumpCache[Path.GetFullPath(zipPath)] = new CachedBackupInfo(info.Length, info.LastWriteTimeUtc.Ticks, keyFingerprint, backupInfo);
         return backupInfo;
     }
