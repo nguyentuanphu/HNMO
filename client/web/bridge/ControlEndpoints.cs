@@ -2055,21 +2055,27 @@ internal static class ControlEndpoints
         var arena = readiness?.Get(HnmoSeasonInstance.Arena);
         var classic = readiness?.Get(HnmoSeasonInstance.Classic);
 
+        var s6Ready = readiness is null ? s6Enabled : (s6Enabled && (s6?.WebReady ?? false));
         var s9Ready = readiness is null ? s9Effective : (s9Effective && (s9?.WebReady ?? false));
         var arenaReady = readiness is null ? arenaEnabled : (arenaEnabled && (arena?.WebReady ?? false));
         var classicReady = readiness is null ? classicEnabled : (classicEnabled && (classic?.WebReady ?? false));
 
         const int DefaultChatServerPortBase = 45980;
-        int? ResolveChatPort(string realm, bool enabled)
+        int? ResolveChatPort(string realm, bool ready)
         {
-            if (!enabled)
+            if (!ready)
             {
                 return null;
             }
 
-            return readiness?.GetChatServerPort(realm) is { } livePort and > 0
+            if (readiness is null)
+            {
+                return DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+            }
+
+            return readiness.GetChatServerPort(realm) is { } livePort and > 0
                 ? livePort
-                : DefaultChatServerPortBase + HnmoSeasonInstance.PortOffsetFor(realm);
+                : null;
         }
 
         return new
@@ -2087,10 +2093,10 @@ internal static class ControlEndpoints
             },
             chat = new
             {
-                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Enabled),
-                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Effective),
-                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaEnabled),
-                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicEnabled),
+                s6 = ResolveChatPort(HnmoSeasonInstance.SeasonSix, s6Ready),
+                s9 = ResolveChatPort(HnmoSeasonInstance.SeasonNine, s9Ready),
+                arena = ResolveChatPort(HnmoSeasonInstance.Arena, arenaReady),
+                classic = ResolveChatPort(HnmoSeasonInstance.Classic, classicReady),
             },
             realms = new
             {
