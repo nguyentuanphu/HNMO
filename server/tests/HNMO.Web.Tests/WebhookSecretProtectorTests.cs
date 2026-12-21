@@ -5,13 +5,16 @@
 namespace HNMO.Web.Tests;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using HNMO.Discord;
 using HNMO.GameLogic.PlugIns;
+using HNMO.GameLogic.PlugIns.BugReports;
 using HNMO.GameLogic.PlugIns.Escrow;
+using HNMO.GameLogic.PlugIns.EventAlerts;
 using HNMO.Interfaces;
 using HNMO.Persistence.InMemory;
 using HNMO.PlugIns;
@@ -22,6 +25,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>
@@ -330,5 +334,206 @@ public sealed class WebhookSecretProtectorTests
         // Blank input preserves saved ciphertext; remove clears it.
         Assert.That(HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl("   ", false, existingCipher, protector), Is.EqualTo(existingCipher));
         Assert.That(HNMO.Web.AdminPanel.Pages.EventAlerts.ResolveTestDiscordWebhookUrl(string.Empty, true, existingCipher, protector), Is.Empty);
+    }
+
+    /// <summary>Verifies startup migration encrypts legacy plaintext Discord secrets once, emits one secret-free audit log line, and is idempotent on rerun.</summary>
+    [Test]
+    public async Task DiscordSecretStartupMigratorEncryptsPlaintextOnceAndIsIdempotentAsync()
+    {
+        var filePath = Path.Combine(this._tempDir, "appsettings.json");
+        const string eventsSecret = "https://discord.example/api/webhooks/111/PLAINTEXT_EVENTS";
+        const string botSecret = "PLAINTEXT_BOT_TOKEN_987654";
+        const string envManagedSecret = "ENV_MANAGED_BOT_OR_WEBHOOK";
+        const string alertSecret = "https://discord.example/api/webhooks/222/PLAINTEXT_ALERTS";
+        const string bugSecret = "https://discord.example/api/webhooks/333/PLAINTEXT_BUGS";
+        await File.WriteAllTextAsync(
+            filePath,
+            $$"""
+            {
+              "Discord": {
+                "Language": "en",
+                "Webhooks": {
+                  "Events": "{{eventsSecret}}",
+                  "Announcements": "{{envManagedSecret}}"
+                },
+                "Bot": {
+                  "Token": "{{botSecret}}"
+                }
+              },
+              "OtherSection": { "Keep": "value" }
+            }
+            """).ConfigureAwait(false);
+
+        var config = new ConfigurationBuilder()
+            .AddJsonFile(filePath, optional: false, reloadOnChange: false)
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Discord:Webhooks:Announcements"] = envManagedSecret,
+            })
+            .Build();
+        var protector = new WebhookSecretProtector(new EphemeralDataProtectionProvider());
+        var discordService = new DiscordConfigurationService(filePath, config, protector);
+
+        var persistence = new InMemoryPersistenceContextProvider();
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var alertsRow = ctx.CreateNew<PlugInConfiguration>();
+            alertsRow.TypeId = typeof(EventAlertsPlugIn).GUID;
+            alertsRow.IsActive = true;
+            alertsRow.CustomConfiguration = JsonSerializer.Serialize(new EventAlertsConfiguration
+            {
+                Enabled = true,
+                LeadTimeMinutes = 5,
+                DiscordWebhookUrl = alertSecret,
+            });
+
+            var bugsRow = ctx.CreateNew<PlugInConfiguration>();
+            bugsRow.TypeId = typeof(BugReportsPlugIn).GUID;
+            bugsRow.IsActive = true;
+            bugsRow.CustomConfiguration = JsonSerializer.Serialize(new BugReportsConfiguration
+            {
+                AutomaticReports = true,
+                DeveloperWebhookUrl = bugSecret,
+            });
+
+            var alertsRowSecond = ctx.CreateNew<PlugInConfiguration>();
+            alertsRowSecond.TypeId = typeof(EventAlertsPlugIn).GUID;
+            alertsRowSecond.IsActive = false;
+            alertsRowSecond.CustomConfiguration = JsonSerializer.Serialize(new EventAlertsConfiguration
+            {
+                Enabled = false,
+                LeadTimeMinutes = 10,
+                DiscordWebhookUrl = alertSecret,
+            });
+
+            await ctx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var logger = new CapturingLogger<DiscordSecretStartupMigrator>();
+        var strictPersistence = new RequireUncachedWithoutGameConfigProvider(persistence);
+        var migrator = new DiscordSecretStartupMigrator(discordService, protector, strictPersistence, logger);
+
+        // First startup migrates all 4 plaintext secrets and logs exactly one secret-free audit record.
+        var firstMigrated = await migrator.MigrateOnceAsync().ConfigureAwait(false);
+        Assert.That(strictPersistence.LastUseCache, Is.False, "startup migrator must pass useCache: false when gameConfiguration is null");
+        Assert.That(
+            firstMigrated,
+            Is.EquivalentTo(new[]
+            {
+                "Discord:Webhooks:Events",
+                "Discord:Bot:Token",
+                "EventAlertsPlugIn.DiscordWebhookUrl",
+                "EventAlertsPlugIn.DiscordWebhookUrl",
+                "BugReportsPlugIn.DeveloperWebhookUrl",
+            }));
+
+        var diskAfterFirst = await File.ReadAllTextAsync(filePath).ConfigureAwait(false);
+        Assert.That(diskAfterFirst, Does.Not.Contain(eventsSecret));
+        Assert.That(diskAfterFirst, Does.Not.Contain(botSecret));
+        Assert.That(diskAfterFirst, Does.Contain(envManagedSecret), "env-managed field must stay untouched");
+        Assert.That(diskAfterFirst, Does.Contain("\"Keep\": \"value\""));
+
+        var reloadedDiscord = await discordService.LoadAsync().ConfigureAwait(false);
+        Assert.That(reloadedDiscord.Webhooks[DiscordChannelCategory.Events], Is.EqualTo(eventsSecret));
+        Assert.That(reloadedDiscord.Bot.Token, Is.EqualTo(botSecret));
+
+        string[] alertJsonsAfterFirst;
+        string bugJsonAfterFirst;
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var rows = (await ctx.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
+            alertJsonsAfterFirst = rows.Where(r => r.TypeId == typeof(EventAlertsPlugIn).GUID).Select(r => r.CustomConfiguration!).ToArray();
+            bugJsonAfterFirst = rows.First(r => r.TypeId == typeof(BugReportsPlugIn).GUID).CustomConfiguration!;
+        }
+
+        Assert.That(alertJsonsAfterFirst, Has.Length.EqualTo(2));
+        foreach (var alertJson in alertJsonsAfterFirst)
+        {
+            Assert.That(alertJson, Does.Not.Contain(alertSecret).And.Contain(WebhookSecretProtection.ProtectedPrefix));
+            var storedAlertUrl = JsonDocument.Parse(alertJson).RootElement.GetProperty("DiscordWebhookUrl").GetString();
+            Assert.That(protector.Unprotect(storedAlertUrl, WebhookSecretProtection.EventAlertsWebhookContext), Is.EqualTo(alertSecret));
+        }
+
+        Assert.That(bugJsonAfterFirst, Does.Not.Contain(bugSecret).And.Contain(WebhookSecretProtection.ProtectedPrefix));
+        var storedBugUrl = JsonDocument.Parse(bugJsonAfterFirst).RootElement.GetProperty("DeveloperWebhookUrl").GetString();
+        Assert.That(protector.Unprotect(storedBugUrl, WebhookSecretProtection.BugReportsWebhookContext), Is.EqualTo(bugSecret));
+
+        var infoLogs = logger.Entries.Where(e => e.Level == LogLevel.Information).ToList();
+        Assert.That(infoLogs, Has.Count.EqualTo(1));
+        Assert.That(infoLogs[0].Message, Does.Contain("5").And.Contain("Discord:Webhooks:Events").And.Contain("Discord:Bot:Token").And.Contain("EventAlertsPlugIn.DiscordWebhookUrl").And.Contain("BugReportsPlugIn.DeveloperWebhookUrl"));
+        Assert.That(infoLogs[0].Message, Does.Not.Contain(eventsSecret).And.Not.Contain(botSecret).And.Not.Contain(alertSecret).And.Not.Contain(bugSecret));
+
+        // Second startup is a complete no-op: no rewrite, no re-encryption, and no duplicate audit line.
+        logger.Entries.Clear();
+        var secondMigrated = await migrator.MigrateOnceAsync().ConfigureAwait(false);
+        Assert.That(secondMigrated, Is.Empty);
+        Assert.That(logger.Entries.Where(e => e.Level == LogLevel.Information), Is.Empty);
+        Assert.That(await File.ReadAllTextAsync(filePath).ConfigureAwait(false), Is.EqualTo(diskAfterFirst));
+        using (var ctx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), false))
+        {
+            var rows = (await ctx.GetAsync<PlugInConfiguration>().ConfigureAwait(false)).ToList();
+            Assert.That(rows.Where(r => r.TypeId == typeof(EventAlertsPlugIn).GUID).Select(r => r.CustomConfiguration!).ToArray(), Is.EqualTo(alertJsonsAfterFirst));
+            Assert.That(rows.First(r => r.TypeId == typeof(BugReportsPlugIn).GUID).CustomConfiguration, Is.EqualTo(bugJsonAfterFirst));
+        }
+
+        // Unreadable/missing file and missing protector never throw out of startup migration.
+        var missingFileService = new DiscordConfigurationService(Path.Combine(this._tempDir, "missing.json"), config, protector);
+        var noProtectorMigrator = new DiscordSecretStartupMigrator(missingFileService, null, strictPersistence, new CapturingLogger<DiscordSecretStartupMigrator>());
+        var previousCurrent = WebhookSecretProtection.Current;
+        try
+        {
+            WebhookSecretProtection.Configure(null);
+            Assert.That(await noProtectorMigrator.MigrateOnceAsync().ConfigureAwait(false), Is.Empty);
+        }
+        finally
+        {
+            WebhookSecretProtection.Configure(previousCurrent);
+        }
+    }
+
+    private sealed class RequireUncachedWithoutGameConfigProvider(HNMO.Persistence.IPersistenceContextProvider inner) : HNMO.Persistence.IPersistenceContextProvider
+    {
+        public bool? LastUseCache { get; private set; }
+
+        public HNMO.Persistence.IRepositoryProvider RepositoryProvider => inner.RepositoryProvider;
+
+        public HNMO.Persistence.IContext CreateNewContext() => inner.CreateNewContext();
+
+        public HNMO.Persistence.IContext CreateNewContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => inner.CreateNewContext(gameConfiguration);
+
+        public HNMO.Persistence.IConfigurationContext CreateNewConfigurationContext() => inner.CreateNewConfigurationContext();
+
+        public HNMO.Persistence.IContext CreateNewTradeContext() => inner.CreateNewTradeContext();
+
+        public HNMO.Persistence.IPlayerContext CreateNewPlayerContext(HNMO.DataModel.Configuration.GameConfiguration gameConfiguration) => inner.CreateNewPlayerContext(gameConfiguration);
+
+        public HNMO.Persistence.IFriendServerContext CreateNewFriendServerContext() => inner.CreateNewFriendServerContext();
+
+        public HNMO.Persistence.IGuildServerContext CreateNewGuildContext() => inner.CreateNewGuildContext();
+
+        public HNMO.Persistence.IContext CreateNewTypedContext(Type editType, bool useCache, HNMO.DataModel.Configuration.GameConfiguration? gameConfiguration = null)
+        {
+            this.LastUseCache = useCache;
+            if (useCache && gameConfiguration is null)
+            {
+                throw new ArgumentNullException(nameof(gameConfiguration), "When cache should be used, the game configuration must be provided.");
+            }
+
+            return inner.CreateNewTypedContext(editType, useCache, gameConfiguration);
+        }
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            this.Entries.Add((logLevel, formatter(state, exception)));
+        }
     }
 }

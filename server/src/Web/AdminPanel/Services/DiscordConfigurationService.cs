@@ -184,6 +184,79 @@ public class DiscordConfigurationService
     /// <returns>The environment-variable form of the key.</returns>
     public string GetEnvironmentKey(string key) => ConfigurationPath.Combine(DiscordSettings.SectionName, key).Replace(":", "__", StringComparison.Ordinal);
 
+    /// <summary>
+    /// One-shot idempotent migration that encrypts any legacy plaintext Discord webhook URLs and bot tokens
+    /// stored in <see cref="FilePath"/> (skipping fields defined by environment variables or other providers).
+    /// Writes the file only when at least one field was encrypted, and returns only the migrated field names.
+    /// </summary>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>Names of migrated fields (empty when nothing needed encryption).</returns>
+    public async Task<IReadOnlyList<string>> EncryptLegacyPlaintextSecretsAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(this.FilePath))
+        {
+            return [];
+        }
+
+        var protector = this._secretProtector ?? WebhookSecretProtection.Current;
+        if (protector is null)
+        {
+            throw new InvalidOperationException("No webhook secret protector is configured; skipping legacy Discord secret migration.");
+        }
+
+        var migrated = new List<string>();
+        using (await this._lock.LockAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var root = await this.ReadRootAsync(cancellationToken).ConfigureAwait(false);
+            if (root[DiscordSettings.SectionName] is not JsonObject section)
+            {
+                return migrated;
+            }
+
+            if (section["Webhooks"] is JsonObject webhooks)
+            {
+                foreach (var key in webhooks.Select(entry => entry.Key).ToList())
+                {
+                    if (this.IsDefinedElsewhere(ConfigurationPath.Combine("Webhooks", key)))
+                    {
+                        continue;
+                    }
+
+                    if (webhooks[key] is JsonValue val
+                        && val.TryGetValue<string>(out var raw)
+                        && !string.IsNullOrWhiteSpace(raw)
+                        && !WebhookSecretProtection.IsProtected(raw.Trim()))
+                    {
+                        webhooks[key] = protector.Protect(raw.Trim(), WebhookSecretProtection.DiscordWebhookContext);
+                        migrated.Add($"Discord:Webhooks:{key}");
+                    }
+                }
+            }
+
+            if (!this.IsDefinedElsewhere("Bot:Token")
+                && section["Bot"] is JsonObject bot
+                && bot["Token"] is JsonValue tokenVal
+                && tokenVal.TryGetValue<string>(out var token)
+                && !string.IsNullOrWhiteSpace(token)
+                && !WebhookSecretProtection.IsProtected(token.Trim()))
+            {
+                bot["Token"] = protector.Protect(token.Trim(), WebhookSecretProtection.DiscordBotTokenContext);
+                migrated.Add("Discord:Bot:Token");
+            }
+
+            if (migrated.Count == 0)
+            {
+                return migrated;
+            }
+
+            var json = root.ToJsonString(SerializerOptions) + Environment.NewLine;
+            await File.WriteAllTextAsync(this.FilePath, json, cancellationToken).ConfigureAwait(false);
+        }
+
+        (this._configuration as IConfigurationRoot)?.Reload();
+        return migrated;
+    }
+
     private static void RemoveEmptyEntries(DiscordSettings settings)
     {
         foreach (var category in settings.Webhooks.Where(entry => string.IsNullOrWhiteSpace(entry.Value)).Select(entry => entry.Key).ToList())

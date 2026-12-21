@@ -127,6 +127,12 @@ public static class WebApplicationExtensions
             Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json"),
             provider.GetRequiredService<IConfiguration>(),
             provider.GetRequiredService<IWebhookSecretProtector>()));
+        services.TryAddSingleton(provider => new DiscordSecretStartupMigrator(
+            provider.GetService<DiscordConfigurationService>(),
+            provider.GetService<IWebhookSecretProtector>(),
+            provider.GetService<IPersistenceContextProvider>(),
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<DiscordSecretStartupMigrator>>()));
+        services.AddHostedService(provider => provider.GetRequiredService<DiscordSecretStartupMigrator>());
         services.AddScoped<DataUpdateService>();
         services.AddScoped<ConfigurationCaptionService>();
         services.AddScoped<AccountService>();
