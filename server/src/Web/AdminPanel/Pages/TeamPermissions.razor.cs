@@ -21,7 +21,6 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 public partial class TeamPermissions : ComponentBase
 {
-    private readonly bool _isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
     private string _tab = "members";
     private string _reauthSecret = string.Empty;
     private string _statusMessage = string.Empty;
@@ -76,7 +75,10 @@ public partial class TeamPermissions : ComponentBase
         await this.ReloadAsync().ConfigureAwait(true);
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private async Task ReloadAsync()
     {

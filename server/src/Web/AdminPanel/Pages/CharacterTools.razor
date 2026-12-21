@@ -10,20 +10,6 @@
 
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
     <h1 class="mb-0">@this.L("Character Tools", "Công cụ nhân vật")</h1>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button"
-                class="btn @(this._isVi ? "btn-outline-secondary" : "btn-primary")"
-                title="Switch interface to English"
-                @onclick="() => this.SetLanguage(false)">
-            EN
-        </button>
-        <button type="button"
-                class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")"
-                title="Chuyển giao diện sang tiếng Việt"
-                @onclick="() => this.SetLanguage(true)">
-            VI
-        </button>
-    </div>
 </div>
 
 <div class="mb-3">

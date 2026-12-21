@@ -240,7 +240,7 @@ else if (this._tab == "roles")
         <span class="small text-muted">@L("Copy from template:", "Tạo từ mẫu:")</span>
         @foreach (var tpl in AdminPermissionRegistry.Templates)
         {
-            <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Create a custom role from this template", "Tạo vai trò tùy chỉnh từ mẫu này")" @onclick="() => this.CopyTemplateAsync(tpl)">@(this._isVi ? tpl.NameVi : tpl.NameEn)</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" title="@L("Create a custom role from this template", "Tạo vai trò tùy chỉnh từ mẫu này")" @onclick="() => this.CopyTemplateAsync(tpl)">@(IsVi ? tpl.NameVi : tpl.NameEn)</button>
         }
     </div>
     <div class="row g-3">
@@ -267,7 +267,7 @@ else if (this._tab == "roles")
                                 {
                                     var lvl = summary.Grants.GetValueOrDefault(perm.Id, AdminPermissionLevel.None);
                                     <tr>
-                                        <td>@(this._isVi ? perm.NameVi : perm.NameEn)</td>
+                                        <td>@(IsVi ? perm.NameVi : perm.NameEn)</td>
                                         @foreach (var candidate in new[] { AdminPermissionLevel.None, AdminPermissionLevel.View, AdminPermissionLevel.Change })
                                         {
                                             <td>

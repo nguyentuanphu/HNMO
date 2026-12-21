@@ -20,8 +20,6 @@ public partial class CrashWatch : ComponentBase
     private MaintenanceSettings _settings = new();
     private IReadOnlyList<CrashIncident> _incidents = [];
     private int _unacknowledgedCount;
-    private string _latestSummary = string.Empty;
-    private bool _isVi;
 
     [Inject]
     private IHostSettingsService HostSettingsService { get; set; } = null!;
@@ -32,12 +30,22 @@ public partial class CrashWatch : ComponentBase
     [Inject]
     private AdminPolicyGuard PolicyGuard { get; set; } = null!;
 
-    /// <inheritdoc />
-    protected override void OnInitialized()
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
+    private string LatestSummary
     {
-        this._isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
-        this.Refresh();
+        get
+        {
+            var unread = this._incidents.FirstOrDefault(i => !i.Acknowledged);
+            return unread is null
+                ? string.Empty
+                : $"{unread.OccurredAtSydney} — {(IsVi ? unread.SummaryVi : unread.SummaryEn)}";
+        }
     }
+
+    /// <inheritdoc />
+    protected override void OnInitialized() => this.Refresh();
 
     private string SaveDir => Path.GetDirectoryName(this.HostSettingsService.SettingsFilePath) ?? AppContext.BaseDirectory;
 
@@ -52,13 +60,7 @@ public partial class CrashWatch : ComponentBase
         return false;
     }
 
-    private string L(string en, string vi) => this._isVi ? vi : en;
-
-    private void SetLanguage(bool vi)
-    {
-        this._isVi = vi;
-        this.UpdateBannerSummary();
-    }
+    private string L(string en, string vi) => IsVi ? vi : en;
 
     private void Refresh()
     {
@@ -82,15 +84,6 @@ public partial class CrashWatch : ComponentBase
         };
         this._incidents = CrashWatchStore.ListIncidents(this.SaveDir);
         this._unacknowledgedCount = this._incidents.Count(i => !i.Acknowledged);
-        this.UpdateBannerSummary();
-    }
-
-    private void UpdateBannerSummary()
-    {
-        var unread = this._incidents.FirstOrDefault(i => !i.Acknowledged);
-        this._latestSummary = unread is null
-            ? string.Empty
-            : $"{unread.OccurredAtSydney} — {(this._isVi ? unread.SummaryVi : unread.SummaryEn)}";
     }
 
     private async Task AcknowledgeAllAsync()

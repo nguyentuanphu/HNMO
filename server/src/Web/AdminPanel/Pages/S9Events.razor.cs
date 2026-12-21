@@ -35,7 +35,6 @@ public partial class S9Events : ComponentBase
     private bool _isActive;
     private bool _isLoading = true;
     private bool _isSaving;
-    private string _lang = "en";
     private string? _statusMessage;
     private bool _statusIsError;
 
@@ -54,27 +53,17 @@ public partial class S9Events : ComponentBase
     [Inject]
     private ILogger<S9Events> Logger { get; set; } = null!;
 
+    private static bool IsVi =>
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+
     /// <inheritdoc />
-    protected override async Task OnInitializedAsync()
-    {
-        var iso = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        this._lang = iso switch
-        {
-            "vi" => "vi",
-            "de" => "de",
-            "zh" => "zh-CN",
-            _ => "en",
-        };
-        await this.LoadAsync().ConfigureAwait(true);
-    }
+    protected override async Task OnInitializedAsync() => await this.LoadAsync().ConfigureAwait(true);
 
-    private void SetLanguage(string lang) => this._lang = lang;
-
-    private string T(string en, string vi, string de, string zh) => this._lang switch
+    private string T(string en, string vi, string de, string zh) => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName switch
     {
         "vi" => vi,
         "de" => de,
-        "zh-CN" => zh,
+        "zh" => zh,
         _ => en,
     };
 

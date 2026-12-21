@@ -14,10 +14,6 @@
     <PageHelp Text="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Systems">
     @HNMO.Web.AdminPanel.Properties.Resources.PageHelpTextS9Systems
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="Language">
-        <button type="button" class="btn @(this._lang == "en" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in English.", "Hiện trang này bằng tiếng Anh.")" @onclick='() => this.SetLanguage("en")'>EN</button>
-        <button type="button" class="btn @(this._lang == "vi" ? "btn-primary" : "btn-outline-secondary")" title="@this.T("Show this page in Vietnamese.", "Hiện trang này bằng tiếng Việt.")" @onclick='() => this.SetLanguage("vi")'>VI</button>
-    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))

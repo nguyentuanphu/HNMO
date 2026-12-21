@@ -12,10 +12,6 @@
         <li>@L("Auto-restart uses escalating backoff up to the hourly restart limit to avoid crash loops.", "Chế độ tự khởi động lại dùng độ trễ tăng dần theo giới hạn mỗi giờ để tránh vòng lặp lỗi.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (this._unacknowledgedCount > 0)
@@ -23,7 +19,7 @@
     <div class="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" role="alert">
         <div>
             <strong>@L("Unexpected server crash detected!", "Phát hiện sự cố sập máy chủ!")</strong>
-            <span class="ms-2">@this._latestSummary</span>
+            <span class="ms-2">@this.LatestSummary</span>
         </div>
         <button type="button" class="btn btn-sm btn-light"
                 title="@L("Dismiss unread crash notice alerts.", "Đánh dấu đã xem các cảnh báo sự cố.")"
@@ -94,7 +90,7 @@
                             <td><code>@inc.ExitCode</code></td>
                             <td>@(inc.AutoRestarted ? $"{L("Yes", "Có")} ({inc.DelaySeconds}s)" : L("No", "Không"))</td>
                             <td>
-                                <div>@(this._isVi ? inc.SummaryVi : inc.SummaryEn)</div>
+                                <div>@(IsVi ? inc.SummaryVi : inc.SummaryEn)</div>
                                 @if (!string.IsNullOrWhiteSpace(inc.TailExcerpt))
                                 {
                                     <details class="mt-1">

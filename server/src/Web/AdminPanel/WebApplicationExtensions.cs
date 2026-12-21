@@ -28,6 +28,7 @@ using HNMO.Web.Shared.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting.StaticWebAssets;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -57,14 +58,8 @@ public static class WebApplicationExtensions
         builder.WebHost.ConfigureAdminPanelKestrel();
         services.ConfigureAdminPanelSecurityServices(builder.Configuration);
 
-        string[] supportedCultures = ["en", "vi"];
         services.AddLocalization()
-            .Configure<RequestLocalizationOptions>(o =>
-            {
-                o.SetDefaultCulture("en");
-                o.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
-                o.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
-            });
+            .Configure<RequestLocalizationOptions>(ConfigureRequestLocalization);
         services.AddRazorComponents()
             .AddInteractiveServerComponents(AdminPanelEdgeProtection.ConfigureCircuitOptions);
 
@@ -219,6 +214,33 @@ public static class WebApplicationExtensions
         AdminPanelEnvironment.IsHostingEmbedded = true;
 
         return app;
+    }
+
+    /// <summary>
+    /// Configures the admin panel's supported cultures (English and Vietnamese) and <c>?lang=en|vi</c> SSR query support.
+    /// </summary>
+    /// <param name="options">The request localization options to configure.</param>
+    internal static void ConfigureRequestLocalization(RequestLocalizationOptions options)
+    {
+        string[] supportedCultures = ["en", "vi"];
+        options.SetDefaultCulture("en");
+        options.SupportedCultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+        options.SupportedUICultures = supportedCultures.Select(CultureInfo.GetCultureInfo).ToList();
+        options.RequestCultureProviders.Insert(1, new CustomRequestCultureProvider(ctx =>
+        {
+            var lang = ctx.Request.Query["lang"].FirstOrDefault();
+            if (string.Equals(lang, "vi", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult("vi", "vi"));
+            }
+
+            if (string.Equals(lang, "en", StringComparison.OrdinalIgnoreCase))
+            {
+                return Task.FromResult<ProviderCultureResult?>(new ProviderCultureResult("en", "en"));
+            }
+
+            return Task.FromResult<ProviderCultureResult?>(null);
+        }));
     }
 
     private static string? ResolveClientDataDirectory()

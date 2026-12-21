@@ -19,10 +19,6 @@
         <li>@L("Cherry Blossom Spirit (NPC #450 / /blossom) and Delgado Lucky Coin (NPC #478 / /luckycoin) consume stacked event tokens for weighted rewards.", "Tinh Linh Hoa Đào (NPC #450 / /blossom) và Delgado Xu May Mắn (NPC #478 / /luckycoin) trừ số lượng xếp chồng và trả quà ngẫu nhiên theo trọng số.")</li>
     </ul>
 </PageHelp>
-    <div class="btn-group btn-group-sm" role="group" aria-label="@L("Language", "Ngôn ngữ")">
-        <button type="button" class="btn @(!this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(false)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageEn">English</button>
-        <button type="button" class="btn @(this._isVi ? "btn-primary" : "btn-outline-secondary")" @onclick="() => this.SetLanguage(true)" title="@HNMO.Web.AdminPanel.Properties.Resources.PageHelpHintLanguageVi">Tiếng Việt</button>
-    </div>
 </div>
 
 @if (!string.IsNullOrWhiteSpace(this._statusMessage))
@@ -135,7 +131,7 @@ else
                     <ul class="small mb-0">
                         @foreach (var t in this._configuration.CherryBlossomTiers)
                         {
-                            <li><strong>@t.RequiredCount</strong> — @(this._isVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
+                            <li><strong>@t.RequiredCount</strong> — @(IsVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
                         }
                     </ul>
                 </div>
@@ -166,7 +162,7 @@ else
                     <ul class="small mb-0">
                         @foreach (var t in this._configuration.LuckyCoinTiers)
                         {
-                            <li><strong>@t.RequiredCount</strong> — @(this._isVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
+                            <li><strong>@t.RequiredCount</strong> — @(IsVi ? t.LabelVi : t.LabelEn) (@t.Rewards.Count @L("outcomes", "phần thưởng"))</li>
                         }
                     </ul>
                 </div>
