@@ -58,6 +58,16 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                     PERFORM setval(seq, max_id, true);
                 END IF;
             END IF;
+
+            seq := pg_get_serial_sequence('data."HnmoCrossWhisper"', 'Id');
+            IF seq IS NOT NULL THEN
+                EXECUTE 'SELECT MAX("Id")::bigint FROM data."HnmoCrossWhisper"' INTO max_id;
+                IF max_id IS NULL THEN
+                    PERFORM setval(seq, 1, false);
+                ELSE
+                    PERFORM setval(seq, max_id, true);
+                END IF;
+            END IF;
         END
         $$;
         """;
@@ -74,18 +84,49 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         SchemaNames.Hnmo,
     ];
 
+    private readonly string? _connectionStringOverride;
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DatabaseSnapshotService"/> class.
+    /// </summary>
+    public DatabaseSnapshotService()
+        : this(null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DatabaseSnapshotService"/> class targeting an explicit connection string.
+    /// </summary>
+    /// <param name="connectionStringOverride">Optional PostgreSQL connection string override.</param>
+    internal DatabaseSnapshotService(string? connectionStringOverride)
+    {
+        this._connectionStringOverride = connectionStringOverride;
+    }
+
+    /// <summary>
+    /// Gets the combined runtime DDL executed before loading snapshot data so all non-EF tables exist.
+    /// </summary>
+    internal static string RuntimeSchemaSql => string.Join(
+        Environment.NewLine,
+        PostgresBootstrap.SharedSchemaSql,
+        PostgresItemTraceStore.SchemaSql,
+        AdminRbacMigration.SchemaSql,
+        PostgresGiftItemStore.EnsureTableSql,
+        PostgresGmCommandLogStore.EnsureTableSql,
+        PostgresArenaShared.SchemaSql);
+
     /// <inheritdoc />
     public async Task CreateSnapshotAsync(Stream outputStream, CancellationToken cancellationToken = default)
     {
-        await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
+        await using var connection = await this.CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
         using var archive = new ZipArchive(outputStream, ZipArchiveMode.Create, leaveOpen: true);
 
         var tables = await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false);
         var manifest = new SnapshotManifest(
             CurrentFormatVersion,
             DateTime.UtcNow,
-            await GetAppliedMigrationsAsync<EntityDataContext>(cancellationToken).ConfigureAwait(false),
-            await GetAppliedMigrationsAsync<AdminPanelContext>(cancellationToken).ConfigureAwait(false),
+            await this.GetAppliedMigrationsAsync<EntityDataContext>(cancellationToken).ConfigureAwait(false),
+            await this.GetAppliedMigrationsAsync<AdminPanelContext>(cancellationToken).ConfigureAwait(false),
             tables.Select(table => table.ToString()).ToArray());
 
         var manifestEntry = archive.CreateEntry(ManifestEntryName);
@@ -123,8 +164,8 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
                 return $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion}.";
             }
 
-            return GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
-                   ?? GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database");
+            return this.GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
+                   ?? this.GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database");
         }
         catch (InvalidDataException)
         {
@@ -143,60 +184,116 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         var manifest = await ReadManifestAsync(archive, cancellationToken).ConfigureAwait(false)
                        ?? throw new ArgumentException($"The archive doesn't contain a {ManifestEntryName}, so it's no database snapshot.", nameof(inputStream));
 
-        if ((GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
-             ?? GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database")) is { } incompatibility)
+        if (manifest.FormatVersion != CurrentFormatVersion)
+        {
+            throw new InvalidOperationException(
+                $"The snapshot was created in format version {manifest.FormatVersion}, but this server expects version {CurrentFormatVersion}.");
+        }
+
+        if ((this.GetIncompatibilityReason<EntityDataContext>(manifest.Migrations, "game database")
+             ?? this.GetIncompatibilityReason<AdminPanelContext>(manifest.AdminPanelMigrations, "admin panel database")) is { } incompatibility)
         {
             throw new InvalidOperationException(incompatibility);
         }
 
-        // The data of the snapshot fits to the database schema of the moment when it was created,
-        // so we build exactly that schema first. Afterwards, the migrations which came later are
-        // applied to the restored data, like it would happen for a running server.
-        await DeleteDatabaseAsync(cancellationToken).ConfigureAwait(false);
-        await MigrateToSnapshotStateAsync<EntityDataContext>(manifest.Migrations, cancellationToken).ConfigureAwait(false);
-        await MigrateToSnapshotStateAsync<AdminPanelContext>(manifest.AdminPanelMigrations, cancellationToken).ConfigureAwait(false);
+        ValidateArchiveEntries(archive, manifest.Tables);
 
-        await using var connection = await CreateConnectionAsync(cancellationToken).ConfigureAwait(false);
-        PostgresBootstrap.InvalidateSharedSchemaCache(connection.ConnectionString);
-        await EnsureHnmoSchemaAsync(connection, cancellationToken).ConfigureAwait(false);
-
-        var existingTables = (await GetTableNamesAsync(connection, cancellationToken).ConfigureAwait(false))
-            .Select(table => table.ToString())
-            .ToHashSet(StringComparer.Ordinal);
-        if (manifest.Tables.FirstOrDefault(table => !existingTables.Contains(table)) is { } missingTable)
+        var targetConnectionString = await this.GetTargetConnectionStringAsync(cancellationToken).ConfigureAwait(false);
+        var targetBuilder = new NpgsqlConnectionStringBuilder(targetConnectionString);
+        var targetDatabase = targetBuilder.Database;
+        if (string.IsNullOrWhiteSpace(targetDatabase))
         {
-            throw new InvalidOperationException($"The table '{missingTable}' of the snapshot doesn't exist in the created database. The snapshot can't be restored.");
+            throw new InvalidOperationException("The target connection string does not specify a database name.");
         }
 
-        await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
-
-        // The tables reference each other in circles, so we can't insert them in a dependency order.
-        // Like pg_restore, we disable the foreign key checks for this transaction instead.
-        await DisableForeignKeyChecksAsync(connection, cancellationToken).ConfigureAwait(false);
-
-        foreach (var tableName in manifest.Tables)
+        var maintenanceConnectionString = new NpgsqlConnectionStringBuilder(targetConnectionString)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (archive.GetEntry($"{tableName}{TableEntryExtension}") is not { } entry)
+            Database = "postgres",
+        }.ConnectionString;
+
+        var prefix = targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
+        var stagingDatabase = $"{prefix}_rst_{Guid.NewGuid():N}";
+        var stagingConnectionString = new NpgsqlConnectionStringBuilder(targetConnectionString)
+        {
+            Database = stagingDatabase,
+        }.ConnectionString;
+
+        // Build, validate, and populate a temporary staging database before touching the live target database.
+        await ExecuteMaintenanceSqlAsync(
+            maintenanceConnectionString,
+            $"CREATE DATABASE {QuoteIdentifier(stagingDatabase)}",
+            cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            // The data of the snapshot fits to the database schema of the moment when it was created,
+            // so we build exactly that schema first. Afterwards, the migrations which came later are
+            // applied to the restored data, like it would happen for a running server.
+            await this.MigrateToSnapshotStateAsync<EntityDataContext>(manifest.Migrations, stagingConnectionString, cancellationToken).ConfigureAwait(false);
+            await this.MigrateToSnapshotStateAsync<AdminPanelContext>(manifest.AdminPanelMigrations, stagingConnectionString, cancellationToken).ConfigureAwait(false);
+
+            await using (var stagingConnection = new NpgsqlConnection(stagingConnectionString))
+            {
+                await stagingConnection.OpenAsync(cancellationToken).ConfigureAwait(false);
+                PostgresBootstrap.InvalidateSharedSchemaCache(stagingConnectionString);
+                await EnsureRuntimeTablesAsync(stagingConnection, cancellationToken).ConfigureAwait(false);
+
+                var existingTables = (await GetTableNamesAsync(stagingConnection, cancellationToken).ConfigureAwait(false))
+                    .Select(table => table.ToString())
+                    .ToHashSet(StringComparer.Ordinal);
+                if (manifest.Tables.FirstOrDefault(table => !existingTables.Contains(table)) is { } missingTable)
+                {
+                    throw new InvalidOperationException($"The table '{missingTable}' of the snapshot doesn't exist in the created database. The snapshot can't be restored.");
+                }
+
+                await using var transaction = await stagingConnection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+                // The tables reference each other in circles, so we can't insert them in a dependency order.
+                // Like pg_restore, we disable the foreign key checks for this transaction instead.
+                await DisableForeignKeyChecksAsync(stagingConnection, cancellationToken).ConfigureAwait(false);
+
+                foreach (var tableName in manifest.Tables)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var entry = archive.GetEntry($"{tableName}{TableEntryExtension}")
+                                ?? throw new InvalidOperationException($"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.");
+
+                    var table = TableName.Parse(tableName);
+                    await using var entryStream = entry.Open();
+                    await using var copyStream = await stagingConnection
+                        .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} FROM STDIN (FORMAT BINARY)", cancellationToken)
+                        .ConfigureAwait(false);
+                    await entryStream.CopyToAsync(copyStream, cancellationToken).ConfigureAwait(false);
+                }
+
+                await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+                await ResetIdentitySequencesAsync(stagingConnection, cancellationToken).ConfigureAwait(false);
+            }
+
+            // Bring the restored data to the current state of this server before swapping.
+            await this.MigrateToAsync<EntityDataContext>(null, stagingConnectionString, cancellationToken).ConfigureAwait(false);
+            await this.MigrateToAsync<AdminPanelContext>(null, stagingConnectionString, cancellationToken).ConfigureAwait(false);
+
+            await SwapDatabasesAsync(maintenanceConnectionString, stagingDatabase, targetDatabase, cancellationToken).ConfigureAwait(false);
+            PostgresBootstrap.InvalidateSharedSchemaCache(targetConnectionString);
+        }
+        catch
+        {
+            await DropDatabaseIfExistsAsync(maintenanceConnectionString, stagingDatabase).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    private static void ValidateArchiveEntries(ZipArchive archive, string[] tables)
+    {
+        foreach (var tableName in tables)
+        {
+            _ = TableName.Parse(tableName);
+            if (archive.GetEntry($"{tableName}{TableEntryExtension}") is null)
             {
                 throw new InvalidOperationException($"The archive doesn't contain the data of table '{tableName}', which is listed in its manifest.");
             }
-
-            var table = TableName.Parse(tableName);
-            await using var entryStream = entry.Open();
-            await using var copyStream = await connection
-                .BeginRawBinaryCopyAsync($"COPY {table.ToQuotedString()} FROM STDIN (FORMAT BINARY)", cancellationToken)
-                .ConfigureAwait(false);
-            await entryStream.CopyToAsync(copyStream, cancellationToken).ConfigureAwait(false);
         }
-
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-        await ResetIdentitySequencesAsync(connection, cancellationToken).ConfigureAwait(false);
-        await connection.CloseAsync().ConfigureAwait(false);
-
-        // Bring the restored data to the current state of this server.
-        await MigrateToAsync<EntityDataContext>(null, cancellationToken).ConfigureAwait(false);
-        await MigrateToAsync<AdminPanelContext>(null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -208,10 +305,10 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
     /// <param name="snapshotMigrations">The migrations which were applied when the snapshot was created.</param>
     /// <param name="databaseName">The name of the database, for the message.</param>
     /// <returns>The reason why it can't be restored; <c>null</c>, if it can be restored.</returns>
-    private static string? GetIncompatibilityReason<TContext>(string[] snapshotMigrations, string databaseName)
+    private string? GetIncompatibilityReason<TContext>(string[] snapshotMigrations, string databaseName)
         where TContext : DbContext, new()
     {
-        using var context = new TContext();
+        using var context = this.CreateContext<TContext>();
         var knownMigrations = context.Database.GetMigrations().ToHashSet(StringComparer.Ordinal);
         var unknownMigrations = snapshotMigrations.Where(migration => !knownMigrations.Contains(migration)).ToList();
         if (unknownMigrations.Count > 0)
@@ -224,13 +321,7 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         return null;
     }
 
-    /// <summary>
-    /// Creates the database schema of the moment when the snapshot was created.
-    /// </summary>
-    /// <typeparam name="TContext">The type of the database context.</typeparam>
-    /// <param name="snapshotMigrations">The migrations which were applied when the snapshot was created.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    private static async Task MigrateToSnapshotStateAsync<TContext>(string[] snapshotMigrations, CancellationToken cancellationToken)
+    private async Task MigrateToSnapshotStateAsync<TContext>(string[] snapshotMigrations, string connectionString, CancellationToken cancellationToken)
         where TContext : DbContext, new()
     {
         if (snapshotMigrations.Length == 0)
@@ -240,26 +331,20 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             return;
         }
 
-        await using var context = new TContext();
+        await using var context = this.CreateContext<TContext>(connectionString);
 
         // The migrations are applied in the order of their identifier. When a migration was added
         // later with an earlier identifier - which happens when branches are merged - it's applied
         // here, too. That's not a problem as long as it doesn't change a table of the snapshot;
         // otherwise the copy of that table fails, and the restore is rolled back.
         var target = context.Database.GetMigrations().Last(snapshotMigrations.Contains);
-        await MigrateToAsync<TContext>(target, cancellationToken).ConfigureAwait(false);
+        await this.MigrateToAsync<TContext>(target, connectionString, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Migrates the schema of the given context to the given migration.
-    /// </summary>
-    /// <typeparam name="TContext">The type of the database context.</typeparam>
-    /// <param name="targetMigration">The migration which should be the last applied one; <c>null</c>, to apply all of them.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    private static async Task MigrateToAsync<TContext>(string? targetMigration, CancellationToken cancellationToken)
+    private async Task MigrateToAsync<TContext>(string? targetMigration, string connectionString, CancellationToken cancellationToken)
         where TContext : DbContext, new()
     {
-        await using var context = new TContext();
+        await using var context = this.CreateContext<TContext>(connectionString);
         if (targetMigration is null && !context.Database.GetMigrations().Any())
         {
             return;
@@ -270,25 +355,114 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
             .ConfigureAwait(false);
     }
 
-    private static async Task DeleteDatabaseAsync(CancellationToken cancellationToken)
+    private static async Task EnsureRuntimeTablesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = RuntimeSchemaSql;
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task SwapDatabasesAsync(
+        string maintenanceConnectionString,
+        string stagingDatabase,
+        string targetDatabase,
+        CancellationToken cancellationToken)
+    {
+        NpgsqlConnection.ClearAllPools();
+
+        await using var connection = new NpgsqlConnection(maintenanceConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+
+        await TerminateConnectionsAsync(connection, stagingDatabase, cancellationToken).ConfigureAwait(false);
+        await TerminateConnectionsAsync(connection, targetDatabase, cancellationToken).ConfigureAwait(false);
+
+        var targetExists = await DatabaseExistsAsync(connection, targetDatabase, cancellationToken).ConfigureAwait(false);
+        if (!targetExists)
+        {
+            await ExecuteSqlAsync(
+                connection,
+                $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        var prefix = targetDatabase.Length > 20 ? targetDatabase[..20] : targetDatabase;
+        var backupDatabase = $"{prefix}_old_{Guid.NewGuid():N}";
+        await ExecuteSqlAsync(
+            connection,
+            $"ALTER DATABASE {QuoteIdentifier(targetDatabase)} RENAME TO {QuoteIdentifier(backupDatabase)}",
+            cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await ExecuteSqlAsync(
+                connection,
+                $"ALTER DATABASE {QuoteIdentifier(stagingDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            await ExecuteSqlAsync(
+                connection,
+                $"ALTER DATABASE {QuoteIdentifier(backupDatabase)} RENAME TO {QuoteIdentifier(targetDatabase)}",
+                CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+
+        await TerminateConnectionsAsync(connection, backupDatabase, cancellationToken).ConfigureAwait(false);
+        await ExecuteSqlAsync(
+            connection,
+            $"DROP DATABASE IF EXISTS {QuoteIdentifier(backupDatabase)}",
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task DropDatabaseIfExistsAsync(string maintenanceConnectionString, string databaseName)
     {
         try
         {
-            await using var context = new EntityDataContext();
-            await context.Database.EnsureDeletedAsync(cancellationToken).ConfigureAwait(false);
+            NpgsqlConnection.ClearAllPools();
+            await using var connection = new NpgsqlConnection(maintenanceConnectionString);
+            await connection.OpenAsync(CancellationToken.None).ConfigureAwait(false);
+            await TerminateConnectionsAsync(connection, databaseName, CancellationToken.None).ConfigureAwait(false);
+            await ExecuteSqlAsync(connection, $"DROP DATABASE IF EXISTS {QuoteIdentifier(databaseName)}", CancellationToken.None).ConfigureAwait(false);
         }
-        catch (NpgsqlException)
+        catch
         {
-            // That's expected when there is no database yet.
+            // Best-effort cleanup of the temporary staging database.
         }
     }
 
-    private static async Task EnsureHnmoSchemaAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
+    private static async Task ExecuteMaintenanceSqlAsync(string maintenanceConnectionString, string sql, CancellationToken cancellationToken)
+    {
+        await using var connection = new NpgsqlConnection(maintenanceConnectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
+        await ExecuteSqlAsync(connection, sql, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task ExecuteSqlAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
     {
         await using var command = connection.CreateCommand();
-        command.CommandText = PostgresBootstrap.SharedSchemaSql + PostgresItemTraceStore.SchemaSql;
+        command.CommandText = sql;
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static async Task<bool> DatabaseExistsAsync(NpgsqlConnection connection, string databaseName, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM pg_database WHERE datname = @name";
+        command.Parameters.AddWithValue("name", databaseName);
+        return await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false) is not null;
+    }
+
+    private static async Task TerminateConnectionsAsync(NpgsqlConnection connection, string databaseName, CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = @name AND pid <> pg_backend_pid()";
+        command.Parameters.AddWithValue("name", databaseName);
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string QuoteIdentifier(string identifier) => $"\"{identifier.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
 
     private static async Task ResetIdentitySequencesAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
     {
@@ -297,13 +471,46 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<NpgsqlConnection> CreateConnectionAsync(CancellationToken cancellationToken)
+    private async Task<string> GetTargetConnectionStringAsync(CancellationToken cancellationToken)
     {
-        // Creating the context also ensures that the connection settings are initialized.
+        if (!string.IsNullOrWhiteSpace(this._connectionStringOverride))
+        {
+            return this._connectionStringOverride;
+        }
+
         await using var context = new EntityDataContext();
-        var connection = new NpgsqlConnection(context.Database.GetConnectionString());
+        return context.Database.GetConnectionString()
+               ?? throw new InvalidOperationException("No PostgreSQL connection string is configured for EntityDataContext.");
+    }
+
+    private async Task<NpgsqlConnection> CreateConnectionAsync(CancellationToken cancellationToken)
+    {
+        var connectionString = await this.GetTargetConnectionStringAsync(cancellationToken).ConfigureAwait(false);
+        var connection = new NpgsqlConnection(connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
         return connection;
+    }
+
+    private DbContext CreateContext<TContext>(string? connectionString = null)
+        where TContext : DbContext, new()
+    {
+        var effective = connectionString ?? this._connectionStringOverride;
+        if (string.IsNullOrWhiteSpace(effective))
+        {
+            return new TContext();
+        }
+
+        if (typeof(TContext) == typeof(EntityDataContext))
+        {
+            return new EntityDataContext { ConnectionStringOverride = effective };
+        }
+
+        if (typeof(TContext) == typeof(AdminPanelContext))
+        {
+            return new AdminPanelContext { ConnectionStringOverride = effective };
+        }
+
+        return new TContext();
     }
 
     private static async Task DisableForeignKeyChecksAsync(NpgsqlConnection connection, CancellationToken cancellationToken)
@@ -358,12 +565,12 @@ public class DatabaseSnapshotService : IDatabaseSnapshotService
         return result;
     }
 
-    private static async ValueTask<string[]> GetAppliedMigrationsAsync<TContext>(CancellationToken cancellationToken)
+    private async ValueTask<string[]> GetAppliedMigrationsAsync<TContext>(CancellationToken cancellationToken)
         where TContext : DbContext, new()
     {
         try
         {
-            await using var context = new TContext();
+            await using var context = this.CreateContext<TContext>();
             var applied = await context.Database.GetAppliedMigrationsAsync(cancellationToken).ConfigureAwait(false);
 
             // We keep the order in which they are defined, so that we can determine the last one.

@@ -20,6 +20,9 @@ using Microsoft.EntityFrameworkCore.Migrations;
 /// </remarks>
 public class AdminPanelContext : DbContext
 {
+    /// <summary>Gets or sets an optional explicit connection string overriding the configured admin panel connection.</summary>
+    internal string? ConnectionStringOverride { get; set; }
+
     /// <summary>
     /// Gets or sets the admin panel users.
     /// </summary>
@@ -162,11 +165,14 @@ public class AdminPanelContext : DbContext
         base.OnConfiguring(optionsBuilder);
         this.Configure(optionsBuilder);
 
-        // The migration history of this context lives in its own schema, so it doesn't
-        // interfere with the migrations of the game database.
-        optionsBuilder.UseNpgsql(
-            ConnectionConfigurator.GetConnectionString<AdminPanelContext>(),
-            options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, SchemaNames.AdminPanel));
+        if (string.IsNullOrWhiteSpace(this.ConnectionStringOverride))
+        {
+            // The migration history of this context lives in its own schema, so it doesn't
+            // interfere with the migrations of the game database.
+            optionsBuilder.UseNpgsql(
+                ConnectionConfigurator.GetConnectionString<AdminPanelContext>(),
+                options => options.MigrationsHistoryTable(HistoryRepository.DefaultTableName, SchemaNames.AdminPanel));
+        }
     }
 
     /// <inheritdoc />

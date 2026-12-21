@@ -58,6 +58,43 @@ public class PacketAndDbDefectsTests
         Assert.That(DatabaseSnapshotService.ResetIdentitySequencesSql, Does.Contain("hnmo.chat_log"));
         Assert.That(DatabaseSnapshotService.ResetIdentitySequencesSql, Does.Contain("pg_get_serial_sequence"));
         Assert.That(DatabaseSnapshotService.ResetIdentitySequencesSql, Does.Contain("setval"));
+        Assert.That(DatabaseSnapshotService.ResetIdentitySequencesSql, Does.Contain("HnmoCrossWhisper"));
+    }
+
+    /// <summary>
+    /// Verifies that <see cref="DatabaseSnapshotService.RuntimeSchemaSql"/> includes every runtime-SQL table
+    /// (admin RBAC, gift/GM log, Arena/online/license/whisper, and hnmo shared/trace tables) before COPY.
+    /// </summary>
+    [Test]
+    public void DatabaseSnapshotService_RuntimeSchemaSql_IncludesAllRuntimeTables()
+    {
+        var sql = DatabaseSnapshotService.RuntimeSchemaSql;
+        string[] expectedTables =
+        [
+            "hnmo.player_feature_state",
+            "hnmo.archived_feature_state",
+            "hnmo.chat_log",
+            "hnmo.item_origin",
+            "hnmo.item_trace_event",
+            "hnmo.item_trace_meta",
+            "admin.\"Role\"",
+            "admin.\"RoleGrant\"",
+            "admin.\"UserRole\"",
+            "admin.\"KeyRole\"",
+            "data.\"GiftItemTag\"",
+            "data.\"GmCommandLog\"",
+            "data.\"HnmoArenaAccount\"",
+            "data.\"HnmoArenaSchedule\"",
+            "data.\"HnmoArenaGuildXp\"",
+            "data.\"HnmoOnlinePlayer\"",
+            "data.\"HnmoLicensedLogin\"",
+            "data.\"HnmoCrossWhisper\"",
+        ];
+
+        foreach (var table in expectedTables)
+        {
+            Assert.That(sql, Does.Contain(table), $"RuntimeSchemaSql must create {table} before COPY.");
+        }
     }
 
     /// <summary>
