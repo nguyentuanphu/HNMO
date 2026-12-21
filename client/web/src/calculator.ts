@@ -301,7 +301,7 @@ async function runCalculation(): Promise<void> {
       body: JSON.stringify(buildInputPayload()),
     });
     if (!res.ok) {
-      status.textContent = t(`Error (${res.status})`, `Lỗi (${res.status})`);
+      status.textContent = t('Could not load data right now. Please try again.', 'Chưa tải được dữ liệu lúc này. Vui lòng thử lại.');
       return;
     }
     const result = (await res.json()) as CalcResult;

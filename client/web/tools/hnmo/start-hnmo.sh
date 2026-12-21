@@ -38,13 +38,17 @@ if [ -z "$foreground" ]; then
     if [ -n "$existing_pid" ] && kill -0 "$existing_pid" 2>/dev/null; then
       echo "HNMO is already running (PID $existing_pid). Opening browser or run ./stop-hnmo.sh to stop it."
       echo "HNMO đang chạy sẵn (PID $existing_pid). Dùng ./stop-hnmo.sh nếu muốn tắt."
-      port="$(sed -n 's/.*"WebPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
-      port="${port:-8080}"
-      # The control page signs this browser in with the host secret after the # (never sent to a server or a log).
-      control="http://localhost:$port/control"
-      if [ -r save/host-setup.token ]; then control="$control#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
-      if command -v open >/dev/null 2>&1; then open "$control" >/dev/null 2>&1 || true
-      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$control" >/dev/null 2>&1 || true; fi
+      admin_port="$(sed -n 's/.*"AdminPort"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' save/hnmo-settings.json 2>/dev/null | head -1)"
+      admin_port="${admin_port:-8095}"
+      if [ -f save/host-account-ready.json ]; then
+        admin_url="http://127.0.0.1:$admin_port/server-control"
+      else
+        # First run: pass the host secret after the # (never sent to a server or a log); AdminPanel strips it in <head>.
+        admin_url="http://127.0.0.1:$admin_port/create-host-account"
+        if [ -r save/host-setup.token ]; then admin_url="$admin_url#host=$(tr -d '[:space:]' < save/host-setup.token 2>/dev/null || true)"; fi
+      fi
+      if command -v open >/dev/null 2>&1; then open "$admin_url" >/dev/null 2>&1 || true
+      elif command -v xdg-open >/dev/null 2>&1; then xdg-open "$admin_url" >/dev/null 2>&1 || true; fi
       exit 0
     fi
   fi
