@@ -183,9 +183,3 @@ The first variant used 16 encryption keys which were used to encrypt blocks of
 The algorithms of SimpleModulus and the Xor32 encryption were still used.
 However, they desperately changed the keys of the Xor32 encryption during
 maintenances.
-
-#### ex700 (Season 7) and higher
-
-The packet twister algorithm got added. This project also contains the
-PacketTwister algorithm but it's unknown if it's complete and how long it was
-in use in this form.
