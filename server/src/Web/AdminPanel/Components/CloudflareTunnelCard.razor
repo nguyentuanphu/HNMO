@@ -18,8 +18,8 @@
                 @if (!this.IsAutoTunnelAllowed)
                 {
                     <div class="alert alert-warning py-2 small" id="tunnel-disabled-note" role="status">
-                        @L("Auto-tunnel is disabled by current Hub feature policy or local host pause (whitelabel-classic:auto-tunnel).", "Auto-tunnel hiện bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).")
-                        <a href="server-plan">@L("Server plan", "Gói máy chủ")</a>
+                        @L("Auto-tunnel is paused on this server. You can turn it back on under Paused features in Host settings.", "Auto-tunnel đang tạm ngưng trên máy chủ này. Bạn có thể bật lại ở mục Tính năng tạm ngưng trong Cài đặt máy chủ.")
+                        <a href="host-settings#settings-paused-features-title">@L("Host settings", "Cài đặt máy chủ")</a>
                     </div>
                 }
 
