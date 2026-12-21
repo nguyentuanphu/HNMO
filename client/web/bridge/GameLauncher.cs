@@ -214,7 +214,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
     internal static int ActiveProgramCount(LauncherOptions options) =>
         (options.SeasonSixEnabled ? 1 : 0)
         + (options.SeasonNineEnabled ? 1 : 0)
-        + (options.ArenaEnabled && options.SeasonSixEnabled && options.SeasonNineEnabled ? 1 : 0)
+        + (options.ArenaEnabled && HnmoSeasonInstance.HasArenaDependencies(options.SeasonSixEnabled, options.SeasonNineEnabled, options.ClassicEnabled) ? 1 : 0)
         + (options.ClassicEnabled ? 1 : 0);
 
     internal string PrimaryAdminUrl
@@ -522,7 +522,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return 0;
         }
 
-        logger.LogWarning("Stopping Arena cleanly because its required realms (Classic, or both Season 6.3 and Season 9) stopped.");
+        logger.LogWarning("Stopping Arena cleanly because no other season (Season 6.3, Season 9 or Classic) is running.");
         var stopOutcome = await this.StopSecondaryUnlockedAsync(arena, forRestart, cancellationToken).ConfigureAwait(false);
         return stopOutcome.ProcessExited ? 1 : 0;
     }
@@ -1040,8 +1040,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             return (
                 false,
                 "arenaRequiresBoth",
-                "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9.");
+                "Arena needs one other season on: Season 6.3, Season 9 or Classic.",
+                "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic.");
         }
 
         if (normalized == HnmoSeasonInstance.SeasonNine && !options.SeasonNineDataAvailable)
@@ -1467,8 +1467,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 && !this.AreArenaDependenciesRunningUnlocked())
             {
-                const string MsgEn = "Arena cannot restart until Classic or both Season 6.3 and Season 9 are running.";
-                const string MsgVi = "Đấu trường (Arena) chỉ có thể khởi động lại khi Classic hoặc cả Season 6.3 và Season 9 đang chạy.";
+                const string MsgEn = "Arena cannot restart until one other season is running: Season 6.3, Season 9 or Classic.";
+                const string MsgVi = "Đấu trường (Arena) chỉ có thể khởi động lại khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.";
                 logger.LogWarning("Refused restart for Arena: {Reason}", MsgEn);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "arenaRequiresRunningRealms", MsgEn, MsgVi);
             }
@@ -1649,8 +1649,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
             if (string.Equals(normalized, HnmoSeasonInstance.Arena, StringComparison.OrdinalIgnoreCase)
                 && !this.AreArenaDependenciesRunningUnlocked())
             {
-                const string MsgEn = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
-                const string MsgVi = "Đấu trường (Arena) chỉ có thể bật khi Classic hoặc cả Season 6.3 và Season 9 đang chạy.";
+                const string MsgEn = "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.";
+                const string MsgVi = "Đấu trường (Arena) chỉ có thể bật khi có thêm một season khác đang chạy: Season 6.3, Season 9 hoặc Classic.";
                 logger.LogWarning("Refused start for Arena: {Reason}", MsgEn);
                 return DetailedLifecycleOutcome.Failure(StatusCodes.Status409Conflict, "arenaRequiresRunningRealms", MsgEn, MsgVi);
             }
@@ -2111,7 +2111,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                         else
                         {
                             arenaStart.DownReason = "arena-requires-running-realms";
-                            arenaStart.LastError = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
+                            arenaStart.LastError = "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.";
                         }
                     }
                 }
@@ -4301,7 +4301,7 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     else
                     {
                         arenaSecondary.DownReason = "arena-requires-running-realms";
-                        arenaSecondary.LastError = "Arena cannot start until Classic or both Season 6.3 and Season 9 are running.";
+                        arenaSecondary.LastError = "Arena cannot start until one other season is running: Season 6.3, Season 9 or Classic.";
                     }
                 }
                 if (cancellationToken.IsCancellationRequested || this._intentionalStop || Volatile.Read(ref this._stopped) != 0)
@@ -5831,8 +5831,8 @@ internal sealed class GameLauncher(LauncherOptions options, string contentRoot, 
                     && !this.AreArenaDependenciesRunningUnlocked())
                 {
                     secondary.DownReason = "arena-requires-running-realms";
-                    secondary.LastError = "Arena cannot auto-restart while neither Classic nor both Season 6.3 and Season 9 are running.";
-                    logger.LogWarning("Refused crash auto-restart for Arena because neither Classic nor both Season 6.3 and Season 9 are running.");
+                    secondary.LastError = "Arena cannot auto-restart while no other season (Season 6.3, Season 9 or Classic) is running.";
+                    logger.LogWarning("Refused crash auto-restart for Arena because no other season (Season 6.3, Season 9 or Classic) is running.");
                     return;
                 }
 

@@ -20,7 +20,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
 
 /// <summary>
-/// Track 2 tests: independent Season 6.3 / Season 9, Arena requires both, primary S9-only bridge routing, and EN/VI HTTP refusals.
+/// Track 2 tests: independent Season 6.3 / Season 9, Arena requires one other season, primary S9-only bridge routing, and EN/VI HTTP refusals.
 /// </summary>
 [TestFixture]
 public sealed class SeasonArenaRuleTests
@@ -55,9 +55,11 @@ public sealed class SeasonArenaRuleTests
     [TestCase(true, false, false, false, false, false, true, true)]
     [TestCase(false, true, false, false, false, true, false, true)]
     [TestCase(true, true, false, false, false, true, true, true)]
-    [TestCase(true, true, true, false, true, false, false, true)]
+    [TestCase(true, true, true, false, true, true, true, true)]
     [TestCase(false, false, true, true, true, true, true, false)]
-    [TestCase(true, false, true, false, false, false, true, true)]
+    [TestCase(true, false, true, false, true, false, true, true)]
+    [TestCase(false, true, true, false, true, true, false, true)]
+    [TestCase(false, false, true, false, false, false, false, false)]
     public void RealmStartStopGuardsEnforceSeasonAndArenaRules(
         bool s6,
         bool s9,
@@ -103,8 +105,8 @@ public sealed class SeasonArenaRuleTests
             if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
             {
                 Assert.That(startArena.MessageKey, Is.EqualTo("arenaRequiresBoth"));
-                Assert.That(startArena.MessageEn, Does.Contain("Classic or both Season 6.3 and Season 9"));
-                Assert.That(startArena.MessageVi, Does.Contain("Classic hoặc cả Season 6.3 và Season 9"));
+                Assert.That(startArena.MessageEn, Is.EqualTo("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+                Assert.That(startArena.MessageVi, Is.EqualTo("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
             }
             else if (!arena)
             {
@@ -239,14 +241,17 @@ public sealed class SeasonArenaRuleTests
             using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
             client.DefaultRequestHeaders.Add("X-HNMO-Host-Token", "test-host-token");
 
-            // 1. Refuses arena/start when S9 is off.
+            // 1. Refuses arena/start when Arena is alone (no other season enabled).
+            HostSettingsStore.Save(settingsPath, new HostSettings { SeasonSixEnabled = false, SeasonNineEnabled = false, ArenaEnabled = true, ClassicEnabled = false, AdminPort = 18095, ConnectServerPort = 44406 });
             using var arenaStartResp = await client.PostAsJsonAsync("/api/control/realms/arena/start", new { }).ConfigureAwait(false);
             Assert.That(arenaStartResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             var arenaBody = await arenaStartResp.Content.ReadAsStringAsync().ConfigureAwait(false);
             Assert.That(arenaBody, Does.Contain("arenaRequiresBoth"));
-            Assert.That(arenaBody, Does.Contain("Đấu trường (Arena)"));
+            Assert.That(arenaBody, Does.Contain("Arena needs one other season on: Season 6.3, Season 9 or Classic."));
+            Assert.That(arenaBody, Does.Contain("Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
 
-            // 2. Refuses s6/stop when S9 is off (last regular season).
+            // 2. Refuses s6/stop when S6 is the only regular season enabled.
+            HostSettingsStore.Save(settingsPath, new HostSettings { SeasonSixEnabled = true, SeasonNineEnabled = false, ArenaEnabled = false, AdminPort = 18095, ConnectServerPort = 44406 });
             using var stopS6Resp = await client.PostAsJsonAsync("/api/control/realms/s6/stop", new { }).ConfigureAwait(false);
             Assert.That(stopS6Resp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             var stopS6Body = await stopS6Resp.Content.ReadAsStringAsync().ConfigureAwait(false);

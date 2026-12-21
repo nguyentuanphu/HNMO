@@ -618,7 +618,8 @@ string? LiveArenaAdminUrl()
     var live = LoadLiveSettings();
     var s6 = live?.SeasonSixEnabled ?? launcherOptions.SeasonSixEnabled;
     var s9 = live?.SeasonNineEnabled ?? launcherOptions.SeasonNineEnabled;
-    if (!(s6 && s9))
+    var classic = live?.ClassicEnabled ?? launcherOptions.ClassicEnabled;
+    if (!HnmoSeasonInstance.HasArenaDependencies(s6, s9, classic))
     {
         return null;
     }

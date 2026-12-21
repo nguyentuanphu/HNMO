@@ -312,14 +312,14 @@ public static class HostSettingsValidator
         {
             issues.Add(new RealmCombinationError(
                 "arenaRequiresBoth",
-                "Arena requires Classic or both Season 6.3 and Season 9 to be enabled.",
-                "Đấu trường (Arena) yêu cầu bật Classic hoặc cả Season 6.3 và Season 9."));
+                "Arena needs one other season on: Season 6.3, Season 9 or Classic.",
+                "Đấu trường (Arena) cần bật thêm một season khác: Season 6.3, Season 9 hoặc Classic."));
         }
 
         return issues;
     }
 
-    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena requires Classic or both S6.3 and S9).</summary>
+    /// <summary>Validates structural season/realm requirements (at least 1 playable season; Arena needs one other season: S6.3, S9, or Classic).</summary>
     /// <param name="settings">Host settings to evaluate.</param>
     /// <returns>Structural validation failures, or empty when valid.</returns>
     public static IReadOnlyList<RealmCombinationError> ValidateStructuralRealmCombination(HostSettings settings)
