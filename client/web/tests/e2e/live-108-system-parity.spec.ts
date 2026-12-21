@@ -488,13 +488,12 @@ test('Hub link, Feature-Gate & Server Plan visibility + Cross-Realm switching ac
 
     await openAdmin(admin, '/server-plan', '#server-plan-name');
     await expect(admin.locator('#server-plan-limits')).toBeVisible();
-    await expect(admin.locator('#server-plan-feature-gate-state')).toBeVisible();
-    await expect(admin.locator('#server-plan-hub-global-disable')).toBeVisible();
-    await admin.locator('#server-plan-feature-overrides summary').click();
-    await expect(admin.locator('#server-plan-override-pause')).toBeVisible();
-    await expect(admin.locator('#server-plan-override-save')).toBeVisible();
+    // #764: the Feature Switches card left the Server plan page; the plain "Paused features" control lives in Host Settings.
+    await expect(admin.locator('#server-plan-feature-gate-state')).toHaveCount(0);
     await expect(admin.locator('#license-status')).toBeVisible();
     await expect(admin.locator('#machine-id')).not.toBeEmpty();
+    await openAdmin(admin, '/host-settings', '#settings-paused-features-title');
+    await expect(admin.locator('#settings-paused-features-save')).toBeVisible();
   });
 
   const settingsRes = await page.request.get('/website/settings');

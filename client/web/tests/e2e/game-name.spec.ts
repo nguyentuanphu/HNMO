@@ -117,7 +117,7 @@ test('U4: index and topup pages use the host name without flashing HenryN Mu Onl
   }
 });
 
-test('U4: developer credit and disclaimer stay on website, web game login, and /control', async ({ page }) => {
+test('U4: developer credit and disclaimer stay on website, web game login, and /control recovery or redirect', async ({ page }) => {
   await page.route('**/game-name.json', (route) => route.fulfill({ json: { name: 'Asteria MU' } }));
   await page.route('**/website/**', (route) => route.fulfill({ status: 200, json: {} }));
   await page.route('**/topup/info', (route) => route.fulfill({ json: { enabled: false } }));
@@ -129,13 +129,16 @@ test('U4: developer credit and disclaimer stay on website, web game login, and /
     await expect(credit).toContainText(/Powered by HNMO, developed by HenryN|Vận hành bởi HNMO, phát triển bởi HenryN/);
   }
 
-  await page.route('**/api/control/**', (route) => route.fulfill({ json: {} }));
-  await page.route('**/api/control/host-account', (route) => route.fulfill({
-    json: { adminReachable: true, needsFirstAccount: true, databaseReady: true },
-  }));
-  await page.goto('/control');
-  await expect(page.locator('#hnmo-dev-credit')).toContainText('Powered by HNMO, developed by HenryN');
-  await expect(page.locator('#controlFooterCredit')).toHaveText('Powered by HNMO, developed by HenryN');
-  await expect(page.locator('#haDisclaimerBox')).toBeVisible();
-  await expect(page.locator('#haDisclaimerBox')).toContainText(/HNMO Developments only develops the HNMO software|HNMO Developments chỉ phát triển phần mềm HNMO/);
+  const controlResp = await page.request.get('/control', { maxRedirects: 0 });
+  expect([200, 302]).toContain(controlResp.status());
+  if (controlResp.status() === 302) {
+    const location = controlResp.headers().location ?? '';
+    expect(location).toMatch(/\/(create-host-account|server-control)$/);
+    expect(location).not.toContain('#host=');
+  } else {
+    const html = await controlResp.text();
+    expect(html).toContain('id="hnmo-dev-credit"');
+    expect(html).toContain('Powered by HNMO, developed by HenryN');
+    expect(html).toContain('HNMO Developments only develops the software; this server is run by its host.');
+  }
 });

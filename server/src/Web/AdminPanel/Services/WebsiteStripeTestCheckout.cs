@@ -37,7 +37,7 @@ internal sealed class WebsiteStripeTestCheckout(
         request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["mode"] = "payment",
-            ["payment_method_types[0]"] = "card",
+            // Let Stripe Checkout use Dashboard dynamic payment methods so Apple Pay / Google Pay can show when enabled.
             ["line_items[0][quantity]"] = "1",
             ["line_items[0][price_data][currency]"] = "vnd",
             ["line_items[0][price_data][unit_amount]"] = order.Package.PriceVnd.ToString(CultureInfo.InvariantCulture),
