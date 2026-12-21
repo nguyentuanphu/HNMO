@@ -94,12 +94,38 @@ public sealed class PaymentsBetaNoticeTests
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
     }
 
-    /// <summary>All payment, shop, VIP, market, lucky number, and server plan pages show the Beta notice outside h1 without Stripe text.</summary>
+    /// <summary>Renders the host-plan Beta wording on Server plan without player-payment liability text or Stripe mentions.</summary>
     /// <param name="culture">The UI culture.</param>
+    /// <param name="expectedText">Expected phrase inside the warning alert.</param>
+    /// <param name="forbiddenPlayerText">Player-payment liability phrase that must not appear on Server plan.</param>
+    [TestCase("en", "Server plan billing is in beta", "you, the host, are responsible")]
+    [TestCase("vi", "Thanh toán gói máy chủ đang ở giai đoạn thử nghiệm (Beta)", "mọi giao dịch, hoàn tiền")]
+    public void RendersHostPlanNoticeWithoutPlayerLiabilityText(string culture, string expectedText, string forbiddenPlayerText)
+    {
+        var info = CultureInfo.GetCultureInfo(culture);
+        CultureInfo.CurrentUICulture = info;
+        AdminResources.Culture = info;
+        using var context = new BunitContext();
+        var notice = context.Render<PaymentsBetaNotice>(p => p.Add(c => c.HostPlan, true));
+
+        var expectedBadge = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
+            ? "Thử nghiệm (Beta)"
+            : "Beta";
+        Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo(expectedBadge));
+        var alert = notice.Find("div.alert.alert-warning");
+        Assert.That(alert.TextContent, Does.Contain(expectedText));
+        Assert.That(alert.TextContent, Does.Not.Contain(forbiddenPlayerText));
+        Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
+    }
+
+    /// <summary>All payment, shop, VIP, market, lucky number, and server plan pages show the Beta notice outside h1 without Stripe text across all seasons.</summary>
+    /// <param name="culture">The UI culture.</param>
+    /// <param name="season">The active season instance.</param>
     /// <returns>The test task.</returns>
-    [TestCase("en")]
-    [TestCase("vi")]
-    public async Task PaymentPagesRenderBetaNoticeOutsideHeadingAsync(string culture)
+    [Test]
+    public async Task PaymentPagesRenderBetaNoticeOutsideHeadingAsync(
+        [Values("en", "vi")] string culture,
+        [Values(HnmoSeasonInstance.SeasonSix, HnmoSeasonInstance.SeasonNine, HnmoSeasonInstance.Arena, HnmoSeasonInstance.Classic)] string season)
     {
         var info = CultureInfo.GetCultureInfo(culture);
         CultureInfo.CurrentUICulture = info;
@@ -185,7 +211,7 @@ public sealed class PaymentsBetaNoticeTests
             context.Services.AddSingleton(Mock.Of<IToastService>());
             context.Services.AddSingleton(Mock.Of<ILookupController>());
             context.Services.AddSingleton<IChangeNotificationService, ChangeNotificationService>();
-            context.Services.AddSingleton(new AdminPanelSeason(HnmoSeasonInstance.SeasonSix));
+            context.Services.AddSingleton(new AdminPanelSeason(season));
             context.Services.AddSingleton(new CashShopCoinDelivery(loginServer.Object, serverProvider.Object));
             context.Services.AddSingleton(new VipAdminOperations(provider, source.Object, loginServer.Object, executor, confirmations, writeSettings, NullLogger<VipAdminOperations>.Instance, TimeProvider.System, VipStateStore.Open(state)));
             context.Services.AddSingleton(hostSettings.Object);
@@ -225,7 +251,7 @@ public sealed class PaymentsBetaNoticeTests
             Assert.That(paymentsPage.Find("#payments-other-methods").TextContent, Does.Not.Contain("Stripe").IgnoreCase);
 
             var licencePage = context.Render<Licence>();
-            AssertNoticeOutsideHeading(licencePage, ServerPlanText.Name(culture == "vi"));
+            AssertNoticeOutsideHeading(licencePage, ServerPlanText.Name(culture == "vi"), hostPlan: true);
 
             AdminPanelEnvironment.AreTestToolsAvailable = true;
             var stripePage = context.Render<StripeSettings>();
@@ -237,17 +263,27 @@ public sealed class PaymentsBetaNoticeTests
         }
     }
 
-    private static void AssertNoticeOutsideHeading(IRenderedComponent<Microsoft.AspNetCore.Components.IComponent> page, string expectedHeading)
+    private static void AssertNoticeOutsideHeading(IRenderedComponent<Microsoft.AspNetCore.Components.IComponent> page, string expectedHeading, bool hostPlan = false)
     {
         var heading = page.Find("h1");
         Assert.That(heading.TextContent, Is.EqualTo(expectedHeading));
         Assert.That(heading.QuerySelector("[data-payments-beta]"), Is.Null);
 
         var notice = page.FindComponent<PaymentsBetaNotice>();
-        var expectedBadge = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase)
-            ? "Thử nghiệm (Beta)"
-            : "Beta";
+        var isVi = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("vi", StringComparison.OrdinalIgnoreCase);
+        var expectedBadge = isVi ? "Thử nghiệm (Beta)" : "Beta";
         Assert.That(notice.Find("span.badge.text-bg-warning").TextContent, Is.EqualTo(expectedBadge));
+        Assert.That(notice.Instance.HostPlan, Is.EqualTo(hostPlan));
+        if (hostPlan)
+        {
+            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "Thanh toán gói máy chủ" : "Server plan billing"));
+            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Not.Contain(isVi ? "mọi giao dịch, hoàn tiền" : "you, the host, are responsible"));
+        }
+        else
+        {
+            Assert.That(notice.Find("div.alert.alert-warning").TextContent, Does.Contain(isVi ? "chủ máy chủ" : "you, the host, are responsible"));
+        }
+
         Assert.That(notice.Markup, Does.Not.Contain("Stripe").IgnoreCase);
     }
 }
