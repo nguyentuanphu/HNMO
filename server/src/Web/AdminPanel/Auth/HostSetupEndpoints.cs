@@ -263,6 +263,7 @@ public static class HostSetupEndpoints
                     var nowLocal = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, tz);
                     var uptimeSeconds = Math.Max(0, (int)(DateTime.UtcNow - HNMO.Network.EndpointRegistry.ProcessStartedUtc).TotalSeconds);
                     var toggleState = HNMO.GameLogic.PlugIns.HostWindowRuntimeState.Load(ResolveHostWindowStateFile(context));
+                    var developerMachineExempt = HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt();
 
                     return Results.Json(new
                     {
@@ -274,6 +275,7 @@ public static class HostSetupEndpoints
                         players,
                         maintenanceMode = toggleState.MaintenanceMode,
                         weekendBoost = toggleState.WeekendBoost,
+                        developerMachineExempt,
                     });
                 })
             .AllowAnonymous()

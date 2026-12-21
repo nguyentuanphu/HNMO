@@ -275,11 +275,20 @@ public static class FeaturePolicyVerifier
                     return new(FeaturePolicyStatus.EnvelopeMismatch, false, "Top-level feature policy fields do not match signed claims.");
                 }
 
-                if (string.IsNullOrEmpty(claims.Machine)
-                    || (!string.Equals(claims.Machine, machineId, StringComparison.OrdinalIgnoreCase)
-                        && (string.IsNullOrEmpty(legacyMachineId) || !string.Equals(claims.Machine, legacyMachineId, StringComparison.OrdinalIgnoreCase))))
+                var matchesPrimaryMachine = !string.IsNullOrEmpty(claims.Machine)
+                    && string.Equals(claims.Machine, machineId, StringComparison.OrdinalIgnoreCase);
+                var matchesLegacyMachine = !matchesPrimaryMachine
+                    && !string.IsNullOrEmpty(claims.Machine)
+                    && !string.IsNullOrEmpty(legacyMachineId)
+                    && string.Equals(claims.Machine, legacyMachineId, StringComparison.OrdinalIgnoreCase);
+                if (!matchesPrimaryMachine && !matchesLegacyMachine)
                 {
                     return new(FeaturePolicyStatus.MachineMismatch, false, $"Feature policy is bound to another machine ({claims.Machine}).");
+                }
+
+                if (claims.DeveloperMachine == true && !matchesPrimaryMachine)
+                {
+                    return new(FeaturePolicyStatus.MachineMismatch, false, $"Developer machine exemption must match the primary machine id ({claims.Machine}).");
                 }
 
                 var bypassStaleHighWater = resetClockHighWaterOnNewerRevision && claims.Revision > persistedRevision;

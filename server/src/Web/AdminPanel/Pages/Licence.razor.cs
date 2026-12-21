@@ -90,10 +90,10 @@ public partial class Licence : ComponentBase, IDisposable
     private bool ShowPlans => !this.IsFree || this.Waiting || this._showPlans;
 
     /// <summary>Gets a value indicating whether this computer holds a verified developer-machine exemption from the folder limit.</summary>
-    private bool DeveloperMachineExempt => DeveloperHub.IsDeveloperMachineExempt(DateTime.UtcNow);
+    private bool DeveloperMachineExempt => DeveloperHub.IsDeveloperMachineExempt();
 
     /// <summary>Gets a value indicating whether the HNMO developer keeps folders to the plan's count on this computer.</summary>
-    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced(DateTime.UtcNow);
+    private bool FolderLimitOn => DeveloperHub.FolderLimitEnforced();
 
     /// <inheritdoc />
     public void Dispose()

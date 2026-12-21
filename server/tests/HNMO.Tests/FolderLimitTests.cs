@@ -35,6 +35,7 @@ public class FolderLimitTests
     private string? _previousHub;
     private string? _previousState;
     private string _previousMachine = string.Empty;
+    private string _previousLegacyMachine = string.Empty;
     private string _previousFolder = string.Empty;
     private DateTime _now;
 
@@ -47,10 +48,12 @@ public class FolderLimitTests
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
         this._previousState = DeveloperHub.StateFile;
         this._previousMachine = DeveloperHub.MachineId;
+        this._previousLegacyMachine = DeveloperHub.LegacyMachineId;
         this._previousFolder = DeveloperHub.FolderCode;
         DeveloperHub.StateFile = null;
         DeveloperHub.ResetMemoryState();
         DeveloperHub.MachineId = "machine1";
+        DeveloperHub.LegacyMachineId = string.Empty;
         LicensedPlayerLimit.Reset();
         LicensedPlayerLimit.ResetVerification();
         FolderSeat.Reset();
@@ -67,6 +70,7 @@ public class FolderLimitTests
         DeveloperHub.StateFile = this._previousState;
         DeveloperHub.ResetMemoryState();
         DeveloperHub.MachineId = this._previousMachine;
+        DeveloperHub.LegacyMachineId = this._previousLegacyMachine;
         DeveloperHub.FolderCode = this._previousFolder;
         Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, this._previousHub);
         this._dir.Delete(recursive: true);
@@ -631,13 +635,195 @@ public class FolderLimitTests
             Is.EqualTo(1),
             "logs the developer-machine line exactly once");
 
-        // Expired policy (>14d) fails closed.
+        // Expired policy (>14d) fails closed and resumes enforcing the folder limit across folders.
         var expiredUtc = this._now.AddDays(15);
         Assert.Multiple(() =>
         {
             Assert.That(DeveloperHub.IsDeveloperMachineExempt(expiredUtc), Is.False);
             Assert.That(DeveloperHub.FolderLimitEnforced(expiredUtc), Is.True);
         });
+
+        FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/dev-A"), logger);
+        var expiredA = FolderSeat.Evaluate(expiredUtc);
+        FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/dev-B"), logger);
+        var expiredB = FolderSeat.Evaluate(expiredUtc);
+        Assert.Multiple(() =>
+        {
+            Assert.That(expiredA.Enforced, Is.True);
+            Assert.That(expiredA.IsBlocked, Is.False);
+            Assert.That(expiredB.Enforced, Is.True);
+            Assert.That(expiredB.IsBlocked, Is.True);
+            Assert.That(Directory.Exists(seatDir), Is.True);
+        });
+    }
+
+    /// <summary>Developer exemption fails closed across Hub-off, unreachable-past-grace, corrupt JSON, and tampered envelope states.</summary>
+    [Test]
+    public void DeveloperMachineExemptionFailsClosedAcrossHubOffOutageAndCorruptState()
+    {
+        var (key, pem) = NewKey();
+        var stateFile = Path.Combine(this._dir.FullName, HubFolderLimits.StateFileName);
+        DeveloperHub.StateFile = stateFile;
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+
+        void AssertFolderLimitEnforced(string scenario)
+        {
+            var seatDir = Path.Combine(this._dir.FullName, $"seats-{scenario}");
+            Assert.Multiple(() =>
+            {
+                Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False, scenario);
+                Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True, scenario);
+            });
+
+            FolderSeat.Configure(this.Seats(seatDir, "aaaaaaaaaaaaaaaa", "/srv/A"), null);
+            var first = FolderSeat.Evaluate(this._now);
+            FolderSeat.Configure(this.Seats(seatDir, "bbbbbbbbbbbbbbbb", "/srv/B"), null);
+            var second = FolderSeat.Evaluate(this._now);
+            Assert.Multiple(() =>
+            {
+                Assert.That(first.Enforced, Is.True, scenario);
+                Assert.That(first.IsBlocked, Is.False, scenario);
+                Assert.That(second.Enforced, Is.True, scenario);
+                Assert.That(second.IsBlocked, Is.True, scenario);
+            });
+        }
+
+        // 1. HNMO_DEVELOPER_HUB=off.
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 1);
+        Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.True);
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "off");
+        AssertFolderLimitEnforced("hub-off");
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "https://hub.example");
+
+        // 2. Unreachable past 14-day grace.
+        DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = this._now.AddDays(-DeveloperHub.HubOfflineGraceDays));
+        AssertFolderLimitEnforced("unreachable-past-grace");
+        DeveloperHub.ChangeState(s => s.FirstHubUnreachableUtc = null);
+
+        // 3. Corrupt developer-hub.json.
+        File.WriteAllText(stateFile, "{corrupt-json");
+        AssertFolderLimitEnforced("corrupt-json");
+
+        // 4. Tampered outer envelope / signature.
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13), revision: 2);
+        var tampered = JsonNode.Parse(File.ReadAllText(stateFile))!.AsObject();
+        tampered["FeaturePolicy"]!["developerMachine"] = false;
+        File.WriteAllText(stateFile, tampered.ToJsonString());
+        AssertFolderLimitEnforced("tampered-envelope");
+    }
+
+    /// <summary>Calling <c>FolderSeat.Evaluate</c> without configured seats returns Off before querying <see cref="DeveloperHub"/> or logging.</summary>
+    [Test]
+    public void FolderSeatEvaluateWithNullSeatsReturnsOffWithoutQueryingOrLogging()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+
+        var logger = new RecordingLogger();
+        FolderSeat.Configure(null, logger);
+        var status = FolderSeat.Evaluate(this._now);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(status, Is.EqualTo(FolderSeatStatus.Off));
+            Assert.That(logger.Messages, Is.Empty);
+            Assert.That(DeveloperHub.ReadState().FirstHubUnreachableUtc, Is.Null, "must return before querying DeveloperHub");
+        });
+    }
+
+    /// <summary>Explicit <see cref="DateTime"/> overloads do not wipe the shared live-clock feature-policy cache.</summary>
+    [Test]
+    public void DateTimeOverloadDoesNotWipeLiveFeaturePolicyCache()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var liveNow = DateTime.UtcNow;
+        var liveOffset = new DateTimeOffset(liveNow, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, liveOffset.AddMinutes(-1), liveOffset.AddDays(13));
+
+        var live1 = DeveloperHub.EvaluateFeaturePolicy();
+        var live2 = DeveloperHub.EvaluateFeaturePolicy();
+        Assert.That(live2, Is.SameAs(live1), "live calls reuse the 500 ms shared cache");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.EvaluateFeaturePolicy(liveNow.AddMinutes(5)).IsVerified, Is.True);
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(liveNow.AddMinutes(5)), Is.True);
+            Assert.That(DeveloperHub.FolderLimitEnforced(liveNow.AddMinutes(5)), Is.False);
+        });
+
+        var live3 = DeveloperHub.EvaluateFeaturePolicy();
+        Assert.That(live3, Is.SameAs(live1), "deterministic DateTime overloads must not clear the live cache");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(), Is.True);
+            Assert.That(DeveloperHub.FolderLimitEnforced(), Is.False);
+            Assert.That(DeveloperHub.EvaluateFeaturePolicy(), Is.SameAs(live1));
+        });
+    }
+
+    /// <summary><see cref="DeveloperHub.FeaturePolicyChanged"/> re-evaluates <see cref="FolderSeat"/> immediately and unsubscribes cleanly when unconfigured.</summary>
+    [Test]
+    public void FeaturePolicyChangedReevaluatesFolderSeatImmediately()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        var liveNow = DateTime.UtcNow;
+        var liveOffset = new DateTimeOffset(liveNow, TimeSpan.Zero);
+        var seatDir = Path.Combine(this._dir.FullName, "seats-live");
+        new FolderSeats(seatDir, "machine1", "aaaaaaaaaaaaaaaa", "/srv/A", () => DateTime.UtcNow, liveNow).Refresh(1);
+
+        var logger = new RecordingLogger();
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, liveOffset.AddMinutes(-1), liveOffset.AddDays(13), revision: 1);
+        FolderSeat.Configure(new FolderSeats(seatDir, "machine1", "bbbbbbbbbbbbbbbb", "/srv/B", () => DateTime.UtcNow, liveNow), logger);
+        Assert.That(FolderSeat.Evaluate(), Is.EqualTo(FolderSeatStatus.Off));
+
+        // Revoking exemption via ChangeState must immediately block folder B without waiting for the 30s timer.
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: true, developerMachine: false, liveOffset.AddMinutes(-1), liveOffset.AddDays(13), revision: 2);
+        Assert.Multiple(() =>
+        {
+            Assert.That(FolderSeat.Status.Enforced, Is.True);
+            Assert.That(FolderSeat.Status.IsBlocked, Is.True);
+        });
+
+        // Re-granting exemption must immediately unblock folder B.
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: false, developerMachine: true, liveOffset.AddMinutes(-1), liveOffset.AddDays(13), revision: 3);
+        Assert.That(FolderSeat.Status, Is.EqualTo(FolderSeatStatus.Off));
+
+        // Clearing configuration must unsubscribe cleanly so later policy changes do not re-enforce.
+        FolderSeat.Configure(null, logger);
+        this.PersistSignedPolicy(key, "machine1", folderLimitEnforced: true, developerMachine: false, liveOffset.AddMinutes(-1), liveOffset.AddDays(13), revision: 4);
+        Assert.That(FolderSeat.Status, Is.EqualTo(FolderSeatStatus.Off));
+    }
+
+    /// <summary>Developer-machine exemption binds strictly to primary <see cref="DeveloperHub.MachineId"/> and rejects legacy fallback matching.</summary>
+    [Test]
+    public void DeveloperMachineExemptionRejectsLegacyMachineIdFallback()
+    {
+        var (key, pem) = NewKey();
+        DeveloperHub.SetTestFeaturePolicyPublicKeyPem(pem);
+        DeveloperHub.MachineId = "primary-mach-01";
+        DeveloperHub.LegacyMachineId = "legacy-mach-01";
+        var nowOffset = new DateTimeOffset(this._now, TimeSpan.Zero);
+        this.PersistSignedPolicy(key, "legacy-mach-01", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(DeveloperHub.EvaluateFeaturePolicy(this._now).Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+            Assert.That(DeveloperHub.IsDeveloperMachineExempt(this._now), Is.False);
+            Assert.That(DeveloperHub.FolderLimitEnforced(this._now), Is.True);
+        });
+
+        var seatDir = Path.Combine(this._dir.FullName, "seats-legacy");
+        FolderSeat.Configure(new FolderSeats(seatDir, "primary-mach-01", "aaaaaaaaaaaaaaaa", "/srv/A", () => this._now, this._now), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.False);
+
+        FolderSeat.Configure(new FolderSeats(seatDir, "primary-mach-01", "bbbbbbbbbbbbbbbb", "/srv/B", () => this._now, this._now), null);
+        Assert.That(FolderSeat.Evaluate(this._now).IsBlocked, Is.True);
     }
 
     /// <summary>Normal machine without exemption still refuses a 2nd distinct folder.</summary>

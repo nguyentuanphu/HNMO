@@ -277,23 +277,36 @@ public static partial class DeveloperHub
     /// <summary>
     /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
     /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
+    /// while the Hub is enabled and reachable. Uses the shared live-clock feature-policy cache.
+    /// Environment variables such as <c>HNMO_TEST_HOST</c> or <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
+    /// </summary>
+    /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
+    public static bool IsDeveloperMachineExempt()
+        => EvaluateFolderLimit().DeveloperMachineExempt;
+
+    /// <summary>
+    /// Gets a value indicating whether this computer carries a verified, active Hub-signed developer-machine
+    /// exemption from the folder limit (<c>developerMachine: true</c> and <c>folderLimitEnforced: false</c>)
     /// while the Hub is enabled and reachable. Environment variables such as <c>HNMO_TEST_HOST</c> or
     /// <c>HNMO_DEV_SKIP_FOLDER_SEAT</c> are ignored.
     /// </summary>
     /// <param name="nowUtc">The current UTC time.</param>
     /// <returns><c>true</c> only when a verified, non-expired policy for this machine exempts it.</returns>
     public static bool IsDeveloperMachineExempt(DateTime nowUtc)
-    {
-        if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
-        {
-            return false;
-        }
-
-        return IsDeveloperMachineExempt(EvaluateFeaturePolicy(nowUtc));
-    }
+        => EvaluateFolderLimit(nowUtc).DeveloperMachineExempt;
 
     private static bool IsDeveloperMachineExempt(HNMO.Integrity.EffectiveFeaturePolicyState policy)
         => policy.IsVerified && policy.DeveloperMachine == true && policy.FolderLimitEnforced == false;
+
+    /// <summary>
+    /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
+    /// <c>1 + addFolders</c> with a valid signed licence). Only a verified Hub-signed feature policy
+    /// explicitly setting <c>folderLimitEnforced: false</c> while the Hub is enabled and reachable relaxes it.
+    /// Uses the shared live-clock feature-policy cache.
+    /// </summary>
+    /// <returns><c>true</c>, if the limit holds.</returns>
+    public static bool FolderLimitEnforced()
+        => EvaluateFolderLimit().FolderLimitEnforced;
 
     /// <summary>
     /// Gets a value indicating whether the folder limit holds (default ON: 1 folder on the free tier,
@@ -303,19 +316,30 @@ public static partial class DeveloperHub
     /// <param name="nowUtc">The time.</param>
     /// <returns><c>true</c>, if the limit holds.</returns>
     public static bool FolderLimitEnforced(DateTime nowUtc)
+        => EvaluateFolderLimit(nowUtc).FolderLimitEnforced;
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single live-clock policy evaluation.</summary>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit()
+        => EvaluateFolderLimitCore(DateTime.UtcNow, useLiveCache: true);
+
+    /// <summary>Evaluates folder-limit enforcement and developer-machine exemption from a single policy evaluation at <paramref name="nowUtc"/>.</summary>
+    /// <param name="nowUtc">The UTC timestamp to evaluate at.</param>
+    /// <returns>The combined enforcement and exemption flags.</returns>
+    internal static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimit(DateTime nowUtc)
+        => EvaluateFolderLimitCore(nowUtc, useLiveCache: false);
+
+    private static (bool FolderLimitEnforced, bool DeveloperMachineExempt) EvaluateFolderLimitCore(DateTime nowUtc, bool useLiveCache)
     {
         if (Url.Length == 0 || IsHubUnreachablePastGrace(nowUtc))
         {
-            return true;
+            return (true, false);
         }
 
-        var policy = EvaluateFeaturePolicy(nowUtc);
-        if (IsDeveloperMachineExempt(policy))
-        {
-            return false;
-        }
-
-        return !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        var policy = useLiveCache ? EvaluateFeaturePolicy() : EvaluateFeaturePolicy(nowUtc);
+        var exempt = IsDeveloperMachineExempt(policy);
+        var enforced = !exempt && !(policy.IsVerified && policy.FolderLimitEnforced == false);
+        return (enforced, exempt);
     }
 
     /// <summary>Keeps the hub's folder limit switch from a JSON object response (ignores empty or non-object bodies).</summary>
@@ -564,12 +588,6 @@ public static partial class DeveloperHub
                 if (state.FeaturePolicy is not null)
                 {
                     LastVerifiedPoliciesByStore[key] = PersistedPolicySnapshot.FromState(state);
-                }
-
-                if (!useSharedCache)
-                {
-                    Interlocked.Increment(ref _policyCacheEpoch);
-                    _cachedFeaturePolicy = null;
                 }
             }
         }

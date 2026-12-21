@@ -129,7 +129,7 @@ public static class BridgeRuntimeFeaturePolicy
         {
             if (LastValidPolicyByFile.TryGetValue(fullPath, out var cachedOnMissing))
             {
-                return cachedOnMissing;
+                return cachedOnMissing with { FolderLimitEnforced = null, DeveloperMachine = null };
             }
 
             return SignedFeaturePolicyEvaluator.EvaluateEffective(
@@ -165,7 +165,7 @@ public static class BridgeRuntimeFeaturePolicy
         {
             if (LastValidPolicyByFile.TryGetValue(fullPath, out var retained))
             {
-                return retained;
+                return retained with { FolderLimitEnforced = null, DeveloperMachine = null };
             }
 
             return new EffectiveFeaturePolicyState(

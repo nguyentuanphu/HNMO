@@ -231,6 +231,59 @@ public sealed class FolderSeatBannerTests
             TimeSpan.FromSeconds(10));
     }
 
+    /// <summary>Paid-plan Server plan page shows <c>#server-plan-developer-machine</c> in EN and VI when exempt and hides it otherwise.</summary>
+    /// <param name="cultureName">UI culture (<c>en</c> or <c>vi</c>).</param>
+    /// <param name="expectedPlan">Expected plan heading text.</param>
+    /// <param name="expectedText">Expected localized developer-machine line.</param>
+    [TestCase("en", "Current plan: Paid", "Developer machine: no folder limit")]
+    [TestCase("vi", "Gói hiện tại: Trả phí", "Máy phát triển: không giới hạn thư mục")]
+    public void PaidPlanLicencePageShowsDeveloperMachineLineOnlyWhenExempt(string cultureName, string expectedPlan, string expectedText)
+    {
+        var now = DateTime.UtcNow;
+        var nowOffset = new DateTimeOffset(now, TimeSpan.Zero);
+        this.PersistSignedPolicy("devmach00112233", folderLimitEnforced: false, developerMachine: true, nowOffset.AddMinutes(-1), nowOffset.AddDays(13));
+        Environment.SetEnvironmentVariable(DeveloperHubAddress.EnvironmentVariableName, "http://127.0.0.1:9");
+        DeveloperHub.ChangeState(s =>
+        {
+            s.PackagesJson = """{"packages":[],"providers":{"stripe":false,"payos":false,"bank":false}}""";
+            s.PackagesFetchedUtc = now;
+        });
+
+        var culture = CultureInfo.GetCultureInfo(cultureName);
+        CultureInfo.CurrentUICulture = culture;
+        CultureInfo.CurrentCulture = culture;
+
+        var settingsMock = new Mock<IHostSettingsService>();
+        settingsMock.Setup(s => s.SettingsFilePath).Returns(Path.Combine(this._dir.FullName, HostSettingsStore.FileName));
+        settingsMock.Setup(s => s.Load()).Returns(new HostSettings());
+        settingsMock.Setup(s => s.GetLicenseStatus(It.IsAny<string?>()))
+            .Returns(new LicenseStatusInfo(200, "Licensed.", "devmach00112233", "license.hnmo", true, true, "Friends", new DateOnly(2027, 5, 1), ["s6", "s9"]));
+
+        using var ctx = new BunitContext();
+        ctx.JSInterop.Mode = JSRuntimeMode.Loose;
+        ctx.Services.AddLogging();
+        ctx.Services.AddToasts();
+        ctx.Services.AddSingleton(settingsMock.Object);
+        ctx.AddAdministratorAuthorization();
+        ctx.ComponentFactories.AddStub<HNMO.Web.Shared.Components.Breadcrumb>();
+
+        var exemptCut = ctx.Render<Licence>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(exemptCut.Find("#server-plan-name").TextContent.Trim(), Is.EqualTo(expectedPlan));
+            Assert.That(exemptCut.Find("#server-plan-developer-machine").TextContent.Trim(), Is.EqualTo(expectedText));
+        });
+
+        // Expired policy hides the developer-machine line on the Paid plan view.
+        this.PersistSignedPolicy("devmach00112233", folderLimitEnforced: false, developerMachine: true, nowOffset.AddDays(-15), nowOffset.AddDays(-1), revision: 2);
+        var expiredCut = ctx.Render<Licence>();
+        Assert.Multiple(() =>
+        {
+            Assert.That(expiredCut.Find("#server-plan-name").TextContent.Trim(), Is.EqualTo(expectedPlan));
+            Assert.That(expiredCut.FindAll("#server-plan-developer-machine"), Is.Empty);
+        });
+    }
+
     private void PersistSignedPolicy(
         string machineId,
         bool? folderLimitEnforced,

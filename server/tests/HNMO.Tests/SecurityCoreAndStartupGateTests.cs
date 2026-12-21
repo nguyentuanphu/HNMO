@@ -502,6 +502,94 @@ public class SecurityCoreAndStartupGateTests
             Assert.That(effectiveExpired.DeveloperMachine, Is.Null);
             Assert.That(effectiveExpired.FolderLimitEnforced, Is.Null);
         });
+
+        // developerMachine: true must bind strictly to primary machineId (never legacyMachineId fallback).
+        var legacyDevResult = FeaturePolicyVerifier.Verify(
+            exemptJson,
+            this._publicKeyPem,
+            machineId: "primary-other-id",
+            now,
+            persistedRevision: 0,
+            legacyMachineId: "0011223344556677");
+        var effectiveLegacyDev = SignedFeaturePolicyEvaluator.ToEffectiveState(legacyDevResult);
+        Assert.Multiple(() =>
+        {
+            Assert.That(legacyDevResult.IsValid, Is.False);
+            Assert.That(legacyDevResult.Status, Is.EqualTo(FeaturePolicyStatus.MachineMismatch));
+            Assert.That(effectiveLegacyDev.IsVerified, Is.False);
+            Assert.That(effectiveLegacyDev.DeveloperMachine, Is.Null);
+            Assert.That(effectiveLegacyDev.FolderLimitEnforced, Is.Null);
+        });
+
+        // Non-developerMachine policy retains legacy fallback compatibility.
+        var legacyNonDevJson = this.BuildFeaturePolicyJson(
+            machine: "0011223344556677",
+            enforceFeatureGates: false,
+            globalDisable: Array.Empty<string>(),
+            enabledFeatures: Array.Empty<string>(),
+            disabledFeatures: Array.Empty<string>(),
+            revision: 13,
+            issuedAt: now,
+            expiresAt: now.AddDays(14),
+            folderLimitEnforced: true,
+            developerMachine: false);
+        Assert.That(
+            FeaturePolicyVerifier.Verify(
+                legacyNonDevJson,
+                this._publicKeyPem,
+                machineId: "primary-other-id",
+                now,
+                persistedRevision: 0,
+                legacyMachineId: "0011223344556677").Status,
+            Is.EqualTo(FeaturePolicyStatus.Valid));
+
+        // BridgeRuntimeFeaturePolicy never leaks cached DeveloperMachine/FolderLimitEnforced when the state file disappears or is locked.
+        var tempDir = Directory.CreateTempSubdirectory("hnmo-bridge-dev-");
+        try
+        {
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            var hubPath = Path.Combine(tempDir.FullName, "developer-hub.json");
+            var stateJson = new JsonObject
+            {
+                ["FeaturePolicy"] = JsonNode.Parse(exemptJson),
+                ["FeaturePolicyRevision"] = 10,
+                ["FeaturePolicyIssuedAtUtc"] = now.ToString("O"),
+            }.ToJsonString();
+            File.WriteAllText(hubPath, stateJson);
+
+            var live = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+            Assert.Multiple(() =>
+            {
+                Assert.That(live.IsVerified, Is.True);
+                Assert.That(live.DeveloperMachine, Is.True);
+                Assert.That(live.FolderLimitEnforced, Is.False);
+            });
+
+            using (new FileStream(hubPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                var locked = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+                Assert.Multiple(() =>
+                {
+                    Assert.That(locked.Revision, Is.EqualTo(10));
+                    Assert.That(locked.DeveloperMachine, Is.Null);
+                    Assert.That(locked.FolderLimitEnforced, Is.Null);
+                });
+            }
+
+            File.Delete(hubPath);
+            var missing = BridgeRuntimeFeaturePolicy.EvaluatePersistedPolicy(hubPath, now, "0011223344556677", string.Empty, this._publicKeyPem);
+            Assert.Multiple(() =>
+            {
+                Assert.That(missing.Revision, Is.EqualTo(10));
+                Assert.That(missing.DeveloperMachine, Is.Null);
+                Assert.That(missing.FolderLimitEnforced, Is.Null);
+            });
+        }
+        finally
+        {
+            BridgeRuntimeFeaturePolicy.ClearCachedPoliciesForTests();
+            tempDir.Delete(recursive: true);
+        }
     }
 
     private byte[] BuildFeaturePolicyJson(

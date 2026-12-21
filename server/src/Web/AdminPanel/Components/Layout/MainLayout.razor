@@ -223,7 +223,7 @@
                     @L($"No player can log in to this HNMO folder: the server plan lets {folderSeat.Allowed} HNMO folder(s) run at once on this computer, and these already run: {holders}. Stop one of them, or add folders to the plan (Server plan page); this folder then takes players again by itself within a minute. This computer's id: {folderSeat.MachineId}.", $"Không người chơi nào đăng nhập được vào thư mục HNMO này: gói máy chủ chỉ cho {folderSeat.Allowed} thư mục HNMO chạy cùng lúc trên máy này, và các thư mục sau đang chạy: {holders}. Hãy tắt một thư mục, hoặc thêm thư mục vào gói (trang Gói máy chủ); sau đó thư mục này tự nhận người chơi lại trong vòng một phút. Mã máy này: {folderSeat.MachineId}.")
                 </div>
             }
-            else if (HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt(DateTime.UtcNow))
+            else if (HNMO.GameLogic.DeveloperHub.IsDeveloperMachineExempt())
             {
                 <div class="alert alert-info" role="status" id="developer-machine-banner">@L("Developer machine: no folder limit", "Máy phát triển: không giới hạn thư mục")</div>
             }

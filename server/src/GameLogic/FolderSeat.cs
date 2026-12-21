@@ -25,6 +25,7 @@ public static class FolderSeat
     private static FolderSeatStatus _status = FolderSeatStatus.Off;
     private static bool _directoryFailed;
     private static bool _developerMachineLogged;
+    private static bool _subscribedToPolicyChanges;
     private static FileStream? _fallbackSlotLock;
 
     /// <summary>Optional fallback lock directory override (tests only).</summary>
@@ -45,43 +46,99 @@ public static class FolderSeat
         {
             _seats = seats;
             _logger = logger;
+            if (seats is null)
+            {
+                ReleaseFallbackLock();
+                _developerMachineLogged = false;
+            }
+
+            UpdatePolicySubscriptionLocked(seats is not null);
         }
     }
 
     /// <summary>Checks now and then every <see cref="FolderSeats.Heartbeat"/>.</summary>
     public static void Start()
     {
-        Evaluate(DateTime.UtcNow);
+        Evaluate();
         _timer ??= new Timer(_ => Beat(), null, FolderSeats.Heartbeat, FolderSeats.Heartbeat);
     }
 
-    /// <summary>One timer tick: never lets an error leave the timer's thread (it would end the server).</summary>
+    /// <summary>One timer tick or policy-change trigger: never lets an error leave the thread (it would end the server).</summary>
     private static void Beat()
     {
         try
         {
-            Evaluate(DateTime.UtcNow);
+            Evaluate();
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "HNMO licence: the folder seat check failed; it tries again at the next beat.");
+            ILogger? logger;
+            lock (Sync)
+            {
+                logger = _logger;
+            }
+
+            logger?.LogWarning(ex, "HNMO licence: the folder seat check failed; it tries again at the next beat.");
         }
     }
+
+    private static void OnFeaturePolicyChanged(object? sender, HNMO.Integrity.EffectiveFeaturePolicyState state)
+    {
+        _ = sender;
+        _ = state;
+        Beat();
+    }
+
+    private static void UpdatePolicySubscriptionLocked(bool subscribe)
+    {
+        if (subscribe && !_subscribedToPolicyChanges)
+        {
+            DeveloperHub.FeaturePolicyChanged += OnFeaturePolicyChanged;
+            _subscribedToPolicyChanges = true;
+        }
+        else if (!subscribe && _subscribedToPolicyChanges)
+        {
+            DeveloperHub.FeaturePolicyChanged -= OnFeaturePolicyChanged;
+            _subscribedToPolicyChanges = false;
+        }
+    }
+
+    /// <summary>Beats and checks the seat using the live clock and shared feature-policy cache.</summary>
+    /// <returns>The status.</returns>
+    public static FolderSeatStatus Evaluate()
+        => EvaluateCore(DateTime.UtcNow, useLiveCache: true);
 
     /// <summary>Beats and checks the seat: whether the limit is on, and whether this folder holds a seat.</summary>
     /// <param name="nowUtc">The time.</param>
     /// <returns>The status.</returns>
     public static FolderSeatStatus Evaluate(DateTime nowUtc)
+        => EvaluateCore(nowUtc, useLiveCache: false);
+
+    private static FolderSeatStatus EvaluateCore(DateTime nowUtc, bool useLiveCache)
     {
         lock (Sync)
         {
             var previous = _status;
-            if (_seats is not { } seats || !DeveloperHub.FolderLimitEnforced(nowUtc))
+            if (_seats is not { } seats)
             {
-                var exempt = DeveloperHub.IsDeveloperMachineExempt(nowUtc);
                 if (previous.Enforced)
                 {
-                    _seats?.Release();
+                    ReleaseFallbackLock();
+                }
+
+                _developerMachineLogged = false;
+                Volatile.Write(ref _status, FolderSeatStatus.Off);
+                return FolderSeatStatus.Off;
+            }
+
+            var (enforced, exempt) = useLiveCache
+                ? DeveloperHub.EvaluateFolderLimit()
+                : DeveloperHub.EvaluateFolderLimit(nowUtc);
+            if (!enforced)
+            {
+                if (previous.Enforced)
+                {
+                    seats.Release();
                     ReleaseFallbackLock();
                     _logger?.LogInformation("HNMO licence: the HNMO developer switched the folder limit off; this folder runs freely.");
                 }
@@ -146,6 +203,7 @@ public static class FolderSeat
     {
         lock (Sync)
         {
+            UpdatePolicySubscriptionLocked(false);
             _seats = null;
             _logger = null;
             _directoryFailed = false;
