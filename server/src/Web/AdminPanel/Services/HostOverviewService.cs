@@ -97,6 +97,7 @@ public sealed record HostLatestVersion(bool Known, UpdateCheckResult? Latest);
 /// <param name="SharedAccountOutage">Active shared-account DB outage observed on fail-closed logins/writes, if any.</param>
 /// <param name="AccountLoginCaseConflicts">Pre-existing case-duplicate accounts delaying the lowercase unique index, if any.</param>
 /// <param name="NameDuplicates">Optional case-insensitive duplicate name issues blocking unique index creation.</param>
+/// <param name="StorageOverflows">Optional storage overflow notices emitted when loaded items did not fit.</param>
 public sealed record HostOverview(
     bool DatabaseUp,
     bool ConnectServerUp,
@@ -112,7 +113,8 @@ public sealed record HostOverview(
     bool ArenaDisabledByRuleNotice = false,
     SharedAccountOutage? SharedAccountOutage = null,
     LoginCaseConflictReport? AccountLoginCaseConflicts = null,
-    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null);
+    IReadOnlyList<CaseInsensitiveNameDuplicateIssue>? NameDuplicates = null,
+    IReadOnlyList<StorageOverflowNotice>? StorageOverflows = null);
 
 /// <summary>
 /// Gathers what the Host page shows from this computer: ports, files and the licence. The only call outside is the
@@ -132,6 +134,7 @@ public sealed class HostOverviewService
     private readonly Func<DateTime> _clock;
     private readonly ILogger<HostOverviewService>? _logger;
     private readonly Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>> _readNameDuplicates;
+    private readonly Func<IReadOnlyList<StorageOverflowNotice>> _readStorageOverflows;
     private readonly SemaphoreSlim _latestGate = new(1, 1);
     private HostLatestVersion _latest = new(false, null);
     private DateTime _latestUntil = DateTime.MinValue;
@@ -145,18 +148,21 @@ public sealed class HostOverviewService
     /// <param name="clock">The clock (tests).</param>
     /// <param name="logger">The optional logger.</param>
     /// <param name="readNameDuplicates">Optional seam returning bootstrap duplicate-name diagnostics.</param>
+    /// <param name="readStorageOverflows">Optional seam returning storage overflow notices.</param>
     public HostOverviewService(
         IHostSettingsService settings,
         IHttpClientFactory http,
         Func<DateTime>? clock = null,
         ILogger<HostOverviewService>? logger = null,
-        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null)
+        Func<IReadOnlyList<CaseInsensitiveNameDuplicateIssue>>? readNameDuplicates = null,
+        Func<IReadOnlyList<StorageOverflowNotice>>? readStorageOverflows = null)
     {
         this._settings = settings;
         this._http = http;
         this._clock = clock ?? (() => DateTime.UtcNow);
         this._logger = logger;
         this._readNameDuplicates = readNameDuplicates ?? NameDuplicateReportStore.GetCurrentIssues;
+        this._readStorageOverflows = readStorageOverflows ?? StorageOverflowNoticeStore.GetCurrentNotices;
     }
 
     /// <summary>
@@ -221,7 +227,8 @@ public sealed class HostOverviewService
             arenaNotice,
             sharedOutage,
             caseConflicts,
-            this._readNameDuplicates());
+            this._readNameDuplicates(),
+            this._readStorageOverflows());
         return result with { Problems = Problems(result, incidents) };
     }
 
@@ -318,6 +325,19 @@ public sealed class HostOverviewService
                 $"Case-insensitive duplicate names block unique index creation ({summary}). Resolve duplicates and restart.",
                 $"Tên trùng lặp không phân biệt hoa thường đang chặn tạo chỉ mục duy nhất ({summary}). Hãy xử lý bản ghi trùng và khởi động lại.",
                 "#host-name-duplicates"));
+        }
+
+        if (overview.StorageOverflows is { Count: > 0 } storageOverflows)
+        {
+            var targets = string.Join(", ", storageOverflows
+                .Select(n => string.IsNullOrWhiteSpace(n.CharacterName) ? n.AccountLogin : $"{n.AccountLogin}/{n.CharacterName}")
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.Ordinal)
+                .Take(3));
+            problems.Add(new HostProblem(
+                $"{storageOverflows.Count} storage overflow notice(s) moved items safely ({targets}). Review details below.",
+                $"{storageOverflows.Count} cảnh báo tràn kho đồ đã chuyển vật phẩm an toàn ({targets}). Xem chi tiết bên dưới.",
+                "#host-storage-overflows"));
         }
 
         return problems;

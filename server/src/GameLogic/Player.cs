@@ -2555,6 +2555,7 @@ public class Player : AsyncDisposable, IBucketMapObserver, IAttackable, IAttacke
         this.LogInvalidInventoryItems();
 
         this._storages.CreateForCharacter(selectedCharacter);
+        await StorageOverflowHandler.HandleCharacterStorageOverflowAsync(this, this.Inventory!, this.ShopStorage!).ConfigureAwait(false);
         this.ReleaseSkillList();
         var (unlearnableSkills, refundedPoints) = await UnlearnableMasterSkills.RefundAsync(selectedCharacter, this.PersistenceContext).ConfigureAwait(false);
         if (refundedPoints > 0 || unlearnableSkills.Count > 0)
