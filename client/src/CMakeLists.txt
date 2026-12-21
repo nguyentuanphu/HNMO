@@ -557,6 +557,7 @@ if (MSVC AND MU_RELEASE_SEPARATE_SYMBOLS AND NOT MU_RELEASE_DEBUG_SYMBOLS)
   # MSVC-only opt-in: generate separate Main.pdb and Main.map for Release crash-dump symbolization
   # without embedding full symbols in Main.exe or leaking local build paths (/PDBALTPATH:%_PDB%;
   # note the PE image still retains an RSDS CodeView debug directory entry naming Main.pdb).
+  # ClientLibrary NativeAOT debug symbols remain controlled solely by MU_RELEASE_DEBUG_SYMBOLS.
   target_compile_options(MuClient PRIVATE $<$<CONFIG:Release>:/Z7>)
   target_link_options(Main PRIVATE
     $<$<CONFIG:Release>:/DEBUG>

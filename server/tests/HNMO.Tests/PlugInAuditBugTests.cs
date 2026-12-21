@@ -281,6 +281,76 @@ public class PlugInAuditBugTests
     }
 
     /// <summary>
+    /// Calling <see cref="JewelBankPlugIn.ClearMasterSkillsAsync"/> while the account is already uncertain or
+    /// <see cref="Player.SavesDisabled"/> is set must refuse upfront without mutating state, and
+    /// <see cref="AssetOperationCommitter.MarkOutcomeLost"/> must never overwrite an active uncertain operation ID.
+    /// </summary>
+    [Test]
+    public async ValueTask JewelBankClearMasterWhileUncertainOrSavesDisabledRefusesWithoutMutationOrOverwriteAsync()
+    {
+        var stateFile = Path.Combine(this._tempDir, "state.json");
+        var jbCfg = new JewelBankConfiguration { FileName = stateFile, AllowClearMasterSkills = true, ClearMasterZen = 1000, ClearMasterCoins = 50, ClearMasterCoinType = CashShopCoinType.WCoinC };
+        var gameContext = this.CreateFailingSaveGameContext(out var rawProvider, SaveMode.ThrowTimeout);
+        var plugIn = new JewelBankPlugIn { Configuration = jbCfg };
+        gameContext.PlugInManager.RegisterPlugInAtPlugInPoint<GameLogic.PlugIns.IPlayerStateChangedPlugIn>(plugIn);
+
+        var player = await PlayerTestHelper.CreatePlayerAsync(gameContext).ConfigureAwait(false);
+        player.Account!.LoginName = "clearblocked";
+        player.Account.WCoinC = 100;
+        player.Money = 5000;
+        var character = player.SelectedCharacter!;
+        character.MasterLevelUpPoints = 3;
+        var masterSkillDef = new BasicModel.Skill { Number = 300, Name = "Master", MasterDefinition = new BasicModel.MasterSkillDefinition() };
+        character.LearnedSkills.Add(new BasicModel.SkillEntry { Skill = masterSkillDef, Level = 5 });
+
+        var accountId = player.Account.GetId();
+        var opA = Guid.NewGuid();
+        var opB = Guid.NewGuid();
+        AssetOperationCommitter.SetUncertainForTests(accountId, opA, DateTime.UtcNow);
+        try
+        {
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+
+            // Even if MarkOutcomeLost is invoked with a second operation ID while opA is active, opA stays protected.
+            AssetOperationCommitter.MarkOutcomeLost(
+                player,
+                new AssetOperationRequest(opB, accountId, "clear-master", AssetOperationCommitter.PayloadHash("b"), "jewel-bank", "test", []));
+            AssetOperationCommitter.ClearUncertain(accountId, opB);
+
+            var uncertainAfterClearB = AssetOperationCommitter.IsUncertain(accountId);
+            AssetOperationCommitter.ClearUncertain(accountId, opA);
+            var uncertainAfterClearA = AssetOperationCommitter.IsUncertain(accountId);
+
+            // SavesDisabled alone (without an uncertain dictionary entry) must also block mutation.
+            await plugIn.ClearMasterSkillsAsync(player, fromPanel: true).ConfigureAwait(false);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(uncertainAfterClearB, Is.True, "Clearing opB must not lift protection owned by opA.");
+                Assert.That(uncertainAfterClearA, Is.False, "Clearing opA must lift protection because opB did not overwrite it.");
+                Assert.That(player.SavesDisabled, Is.True);
+                Assert.That(player.Account.WCoinC, Is.EqualTo(100));
+                Assert.That(player.Money, Is.EqualTo(5000));
+                Assert.That(character.MasterLevelUpPoints, Is.EqualTo(3));
+                Assert.That(character.LearnedSkills.Count(s => s.Skill?.MasterDefinition is not null), Is.EqualTo(1));
+            });
+
+            using var verifyCtx = rawProvider.CreateNewContext();
+            Assert.That(await verifyCtx.GetAsync<CashShopCoinGrant>().ConfigureAwait(false), Is.Empty);
+        }
+        finally
+        {
+            if (player.DisconnectWithoutSaveTask is { } disconnectTask)
+            {
+                await disconnectTask.ConfigureAwait(false);
+            }
+
+            AssetOperationCommitter.ClearUncertain(accountId, opA);
+            AssetOperationCommitter.ClearUncertain(accountId, opB);
+        }
+    }
+
+    /// <summary>
     /// <see cref="CombiningLeftoversEngine"/> and <see cref="CombiningLeftoversPlugIn"/> must
     /// count item stack durability, consume only the needed count (decrementing <see cref="Item.Durability"/>),
     /// and enforce active <see cref="SeasonPlanPlugIn"/> max box level caps.

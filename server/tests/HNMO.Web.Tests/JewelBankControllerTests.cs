@@ -960,4 +960,92 @@ public class JewelBankControllerTests
         });
         loginServer.Verify(l => l.ReleaseAccountReservationAsync("hero1", capturedReservation), Times.Once);
     }
+
+    /// <summary>
+    /// Canceling <c>ClearMasterAsync</c> while <see cref="ILoginServer.TryReserveAccountAsync"/> is pending
+    /// must NOT release the reservation when the task later resolves to <see langword="false"/> or faults.
+    /// </summary>
+    /// <param name="fault">When true, faults the reserve task instead of returning false.</param>
+    /// <returns>Async task.</returns>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ClearMasterAsyncDoesNotReleaseReservationWhenCanceledReserveReturnsFalseOrFaultsAsync(bool fault)
+    {
+        var persistence = new InMemoryPersistenceContextProvider();
+        var gameConfig = new GameConfiguration();
+        var configSource = new Mock<IDataSource<GameConfiguration>>();
+        configSource.Setup(s => s.GetOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>())).ReturnsAsync(gameConfig);
+
+        var jbCfg = new JewelBankConfiguration
+        {
+            FileName = Path.Combine(this._tempDir, "hnmo-state.json"),
+            AllowWebsite = true,
+            AllowClearMasterSkills = true,
+        };
+        using (var plugCtx = persistence.CreateNewTypedContext(typeof(PlugInConfiguration), true))
+        {
+            var row = plugCtx.CreateNew<PlugInConfiguration>();
+            row.TypeId = typeof(JewelBankPlugIn).GUID;
+            row.IsActive = true;
+            row.SetConfiguration(jbCfg, null);
+            await plugCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        using (var acctCtx = persistence.CreateNewPlayerContext(gameConfig))
+        {
+            var account = acctCtx.CreateNew<Account>();
+            account.LoginName = "hero1";
+            account.PasswordHash = BCrypt.Net.BCrypt.HashPassword("pass123", 4);
+            var character = acctCtx.CreateNew<Character>();
+            character.Name = "BladeMaster";
+            character.Inventory = acctCtx.CreateNew<ItemStorage>();
+            account.Characters.Add(character);
+            await acctCtx.SaveChangesAsync().ConfigureAwait(false);
+        }
+
+        var reserveStartedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reserveTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loginServer = new Mock<ILoginServer>();
+        loginServer.Setup(l => l.GetSnapshotAsync()).ReturnsAsync(new Dictionary<string, byte>());
+        loginServer
+            .Setup(l => l.TryReserveAccountAsync("hero1", It.IsAny<int>()))
+            .Callback(() => reserveStartedTcs.TrySetResult())
+            .Returns(() => new ValueTask<bool>(reserveTcs.Task));
+        loginServer
+            .Setup(l => l.ReleaseAccountReservationAsync("hero1", It.IsAny<int>()))
+            .Returns(ValueTask.CompletedTask);
+
+        var serverProvider = new Mock<IServerProvider>();
+        serverProvider.Setup(s => s.Servers).Returns([]);
+
+        using var abortCts = new CancellationTokenSource();
+        var httpContext = new DefaultHttpContext { RequestAborted = abortCts.Token };
+        var controller = new WebsiteJewelBankController(
+            persistence,
+            configSource.Object,
+            loginServer.Object,
+            serverProvider.Object,
+            NullLogger<WebsiteJewelBankController>.Instance)
+        {
+            ControllerContext = new ControllerContext { HttpContext = httpContext },
+        };
+
+        var callTask = controller.ClearMasterAsync(new JewelBankClearMasterRequest("hero1", "pass123", "BladeMaster"));
+        await reserveStartedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        await abortCts.CancelAsync().ConfigureAwait(false);
+
+        Assert.CatchAsync<OperationCanceledException>(async () => await callTask.ConfigureAwait(false));
+        if (fault)
+        {
+            reserveTcs.SetException(new InvalidOperationException("simulated reserve failure"));
+        }
+        else
+        {
+            reserveTcs.SetResult(false);
+        }
+
+        // Wait briefly for the detached continuation to finish observing the reserve task result.
+        await Task.Delay(100).ConfigureAwait(false);
+        loginServer.Verify(l => l.ReleaseAccountReservationAsync("hero1", It.IsAny<int>()), Times.Never);
+    }
 }

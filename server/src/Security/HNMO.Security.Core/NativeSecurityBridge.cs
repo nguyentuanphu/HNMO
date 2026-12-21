@@ -66,30 +66,14 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
         {
             if (NativeLibrary.TryLoad(nativeLibraryPath, out var loaded))
             {
-                if (HasRequiredExports(loaded))
-                {
-                    handle = loaded;
-                }
-                else
-                {
-                    NativeLibrary.Free(loaded);
-                    sawInvalidCandidate = true;
-                }
+                handle = AcceptOrFree(loaded, ref sawInvalidCandidate);
             }
         }
         else
         {
             if (NativeLibrary.TryLoad(NativeLibraryName, typeof(NativeSecurityBridge).Assembly, DllImportSearchPath.ApplicationDirectory, out var adjacent))
             {
-                if (HasRequiredExports(adjacent))
-                {
-                    handle = adjacent;
-                }
-                else
-                {
-                    NativeLibrary.Free(adjacent);
-                    sawInvalidCandidate = true;
-                }
+                handle = AcceptOrFree(adjacent, ref sawInvalidCandidate);
             }
 
             if (handle == 0)
@@ -185,6 +169,30 @@ public sealed unsafe class NativeSecurityBridge : IDisposable
             sawInvalidCandidate = true;
         }
 
+        return 0;
+    }
+
+    private static nint AcceptOrFree(nint loaded, ref bool sawInvalidCandidate)
+    {
+        var accepted = false;
+        try
+        {
+            accepted = HasRequiredExports(loaded);
+        }
+        finally
+        {
+            if (!accepted)
+            {
+                NativeLibrary.Free(loaded);
+            }
+        }
+
+        if (accepted)
+        {
+            return loaded;
+        }
+
+        sawInvalidCandidate = true;
         return 0;
     }
 

@@ -185,6 +185,17 @@ public sealed class JewelBankPlugIn :
             return;
         }
 
+        await player.RunPersistenceExclusiveAsync(() => this.ClearMasterSkillsLockedAsync(player, login, character, fromPanel)).ConfigureAwait(false);
+    }
+
+    private async ValueTask ClearMasterSkillsLockedAsync(Player player, string login, Character character, bool fromPanel)
+    {
+        if (player.SavesDisabled || this.IsUncertain(player))
+        {
+            await this.SendNoticeAsync(player, fromPanel, "Checking", "Your last Jewel Bank action is still being checked; please try again in a moment.", "Thao tác Ngân hàng ngọc trước đang được kiểm tra; vui lòng thử lại sau ít phút.").ConfigureAwait(false);
+            return;
+        }
+
         var engine = this.GetEngine();
         if (!engine.Configuration.AllowClearMasterSkills)
         {
@@ -212,15 +223,15 @@ public sealed class JewelBankPlugIn :
         if (coins > 0)
         {
             await player.ApplyPendingCashShopCoinGrantsAsync().ConfigureAwait(false);
-            priorBalance = player.Account.GetCashShopCoins(coinType);
+            priorBalance = player.Account!.GetCashShopCoins(coinType);
             if (priorBalance < coins)
             {
                 await this.SendNoticeAsync(player, fromPanel, "NotEnoughCoins", $"Need {coins:N0} {coinType} to clear master skills.", $"Cần {coins:N0} {coinType} để tẩy điểm master.").ConfigureAwait(false);
                 return;
             }
 
-            player.Account.SetCashShopCoins(coinType, priorBalance - coins);
-            coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account, coinType, -coins, CashShopBalanceReason.ClearMaster);
+            player.Account!.SetCashShopCoins(coinType, priorBalance - coins);
+            coinReceipt = CashShopBalanceReceipt.Record(player.PersistenceContext, player.Account!, coinType, -coins, CashShopBalanceReason.ClearMaster);
         }
 
         if (zen > 0)
@@ -245,7 +256,7 @@ public sealed class JewelBankPlugIn :
             // save so asset operations wait and saves are disabled synchronously before any await
             // (DisconnectWithoutSave sends the localized DatabaseInterruptedLogInAgain EN/VI notice).
             var opId = coinReceipt?.Id ?? Guid.NewGuid();
-            var accountId = player.Account.GetId();
+            var accountId = player.Account!.GetId();
             var payloadHash = AssetOperationCommitter.PayloadHash($"clear-master:{character.Name}:{opId}");
             AssetOperationCommitter.MarkOutcomeLost(
                 player,
@@ -273,7 +284,7 @@ public sealed class JewelBankPlugIn :
 
             if (coins > 0)
             {
-                player.Account.SetCashShopCoins(coinType, priorBalance);
+                player.Account!.SetCashShopCoins(coinType, priorBalance);
                 await CashShopBalanceReceipt.RemoveAsync(player.PersistenceContext, coinReceipt).ConfigureAwait(false);
             }
 
