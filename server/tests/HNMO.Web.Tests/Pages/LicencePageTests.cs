@@ -153,7 +153,7 @@ public sealed class LicencePageTests
         page.WaitForAssertion(() => Assert.That(page.FindAll("#server-plan-name"), Has.Count.EqualTo(1)));
         var vi = language == "vi";
         Assert.That(page.Find("h1").TextContent, Is.EqualTo(vi ? "Gói máy chủ" : "Server plan"));
-        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Community" : "Current plan: Community"));
+        Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
         Assert.That(page.Find("#server-plan-limits").TextContent, Does.Contain(vi ? "Tối đa 10 người chơi cùng lúc" : "Up to 10 players at once"));
         Assert.That(page.FindAll("#server-plan-upgrade"), Is.Empty);
         Assert.That(page.FindAll(".licence-package, #licence-plans, #licence-trial-start"), Is.Empty);
@@ -204,7 +204,7 @@ public sealed class LicencePageTests
     {
         var (en, vi) = ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true));
         Assert.That(en, Does.Contain(expectedEn).And.Contain("Community plan"));
-        Assert.That(vi, Does.Contain("gói").And.Not.Contain("giấy phép"));
+        Assert.That(vi, Does.Contain("gói Cộng đồng").And.Not.Contain("giấy phép"));
         Assert.That(en + vi, Does.Not.Contain("licen").IgnoreCase.And.Not.Contain("expired"));
         Assert.That(ServerPlanText.Problem(new LicenseStatusInfo(10, logMessage, "m", "license.hnmo", true), freeLimitsNow: false).En, Does.Not.Contain("Community plan"));
     }
@@ -536,7 +536,7 @@ public sealed class LicencePageTests
         Assert.That(link.TextContent, Is.EqualTo(vi ? "đăng nhập Google để mở tất cả" : "sign in with Google for all seasons"));
         if (!paidWithEmptySeasons)
         {
-            Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Community" : "Current plan: Community"));
+            Assert.That(page.Find("#server-plan-name").TextContent, Is.EqualTo(vi ? "Gói hiện tại: Cộng đồng" : "Current plan: Community"));
             Assert.That(page.Markup, Does.Not.Contain(vi ? "mọi season" : "in every season"));
             Assert.That(page.Markup, Does.Contain(vi ? "Arena yêu cầu bật Classic hoặc cả Season 6.3 và Season 9." : "Arena requires Classic or both Season 6.3 and Season 9."));
             AssertNoOldWords(page.Markup, language, $"fresh offline community ({realm})");

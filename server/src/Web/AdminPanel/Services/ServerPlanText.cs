@@ -35,7 +35,7 @@ public static partial class ServerPlanText
         var message = status.Message ?? string.Empty;
         var free = LicensedPlayerLimit.DefaultMaximum;
         var tailEn = $" The Community plan's limits apply for now: up to {free} players at once.";
-        var tailVi = $" Hiện áp dụng giới hạn của gói Community: tối đa {free} người chơi cùng lúc.";
+        var tailVi = $" Hiện áp dụng giới hạn của gói Cộng đồng: tối đa {free} người chơi cùng lúc.";
         (string En, string Vi) reason;
         if (EndedOn().Match(message) is { Success: true } ended
             && DateOnly.TryParseExact(ended.Groups[1].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
