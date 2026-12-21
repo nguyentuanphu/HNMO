@@ -252,6 +252,58 @@ public class ItemTraceK4ReviewTests
     }
 
     /// <summary>
+    /// Deferring the initial flag load prevents querying <c>hnmo.item_origin</c> before schema creation, and a missing
+    /// <c>hnmo.item_origin</c> relation (<c>42P01</c> or message) logs one plain line without an exception stack trace.
+    /// </summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task DeferredConfigureSkipsImmediateLoadAndMissingRelationLogsPlainLineAsync()
+    {
+        var gift = Guid.NewGuid();
+        var store = new FlakyFlagStore(gift);
+        var reports = new List<(string Message, Exception? Exception)>();
+        ItemTraceRegistry.OnWriteProblem = (msg, ex) =>
+        {
+            lock (reports)
+            {
+                reports.Add((msg, ex));
+            }
+        };
+
+        ItemTraceRegistry.Configure(store, loadImmediately: false);
+        await Task.Delay(50).ConfigureAwait(false);
+        Assert.That(store.FirstLoad.Task.IsCompleted, Is.False, "loadImmediately: false must not query before schema exists");
+        Assert.That(ItemTraceRegistry.AdminMadeFlagsLoaded, Is.False);
+
+        // First explicit load fails with missing relation -> plain message, null exception.
+        Assert.That(await ItemTraceRegistry.LoadAdminMadeFlagsAsync(CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(reports, Has.Count.EqualTo(1));
+        Assert.That(reports[0].Message, Does.Contain("hnmo.item_origin"));
+        Assert.That(reports[0].Exception, Is.Null);
+
+        // Second explicit load succeeds.
+        Assert.That(await ItemTraceRegistry.LoadAdminMadeFlagsAsync(CancellationToken.None).ConfigureAwait(false), Is.True);
+        Assert.That(ItemTraceRegistry.IsAdminMade(gift), Is.True);
+        Assert.That(ItemTraceRegistry.AdminMadeFlagsLoaded, Is.True);
+    }
+
+    /// <summary>A wrapped or SQLSTATE <c>42P01</c> error logs one plain line without an exception stack trace.</summary>
+    /// <returns>The task.</returns>
+    [Test]
+    public async Task SqlState42P01LogsPlainLineWithoutExceptionAsync()
+    {
+        var store = new SqlStateThrowingStore("42P01");
+        Exception? captured = new InvalidOperationException("sentinel");
+        string? message = null;
+        ItemTraceRegistry.OnWriteProblem = (msg, ex) => (message, captured) = (msg, ex);
+
+        ItemTraceRegistry.Configure(store, loadImmediately: false);
+        Assert.That(await ItemTraceRegistry.LoadAdminMadeFlagsAsync(CancellationToken.None).ConfigureAwait(false), Is.False);
+        Assert.That(message, Does.Contain("hnmo.item_origin"));
+        Assert.That(captured, Is.Null);
+    }
+
+    /// <summary>
     /// A listing that is withdrawn because its fee or save failed gets a MarketWithdrawn move after its List move, so
     /// the trace doesn't show the item as listed.
     /// </summary>
@@ -504,6 +556,26 @@ public class ItemTraceK4ReviewTests
             }
 
             return Task.FromResult<IReadOnlyList<Guid>>([gift]);
+        }
+    }
+
+    /// <summary>A store whose admin-made flag load fails with a specific <c>SqlState</c> property (without referencing Npgsql).</summary>
+    private sealed class SqlStateThrowingStore(string sqlState) : IItemTraceStore
+    {
+        public Task WriteBatchAsync(IReadOnlyList<ItemOriginRecord> origins, IReadOnlyList<ItemTraceEvent> moves, CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public Task<ItemOriginRecord?> TryGetOriginAsync(Guid serial, CancellationToken cancellationToken) => Task.FromResult<ItemOriginRecord?>(null);
+
+        public Task<IReadOnlyList<ItemTraceEvent>> GetMovesAsync(Guid serial, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<ItemTraceEvent>>([]);
+
+        public Task<IReadOnlyList<Guid>> SearchSerialsAsync(string query, int limit, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<Guid>>([]);
+
+        public Task<IReadOnlyList<Guid>> GetAdminMadeSerialsAsync(int limit, CancellationToken cancellationToken)
+            => Task.FromException<IReadOnlyList<Guid>>(new FakeSqlStateException(sqlState));
+
+        private sealed class FakeSqlStateException(string sqlState) : Exception("relation missing")
+        {
+            public string SqlState { get; } = sqlState;
         }
     }
 

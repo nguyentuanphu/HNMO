@@ -1,6 +1,7 @@
 import { claimHostFromHash } from './hostClaim.js';
 
-claimHostFromHash();
+// Kept only in module closure memory to hand off once to the loopback AdminPanel first-run setup page.
+let pendingHostToken = claimHostFromHash();
 
 interface StartingCopy {
   title: string;
@@ -28,6 +29,7 @@ interface StartingProgress {
   elapsedSeconds?: number;
   error?: string;
   logHint?: string;
+  firstRun?: boolean;
   nextUrl?: string;
 }
 
@@ -133,8 +135,14 @@ function clock(seconds: number): string {
   return `${m}:${s < 10 ? '0' : ''}${s}`;
 }
 
+function isAllowedLoopbackAdminUrl(url: string): boolean {
+  return /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):[0-9]{1,5}\/(?:create-host-account|server-control|login)$/.test(url);
+}
+
 function safeNext(url?: string): string {
-  return typeof url === 'string' && url.charAt(0) === '/' && url.charAt(1) !== '/' && url.charAt(1) !== '\\' ? url : '/';
+  if (typeof url !== 'string') return '/';
+  if (url.charAt(0) === '/' && url.charAt(1) !== '/' && url.charAt(1) !== '\\') return url;
+  return isAllowedLoopbackAdminUrl(url) ? url : '/';
 }
 
 function render(): void {
@@ -210,7 +218,7 @@ function render(): void {
 function poll(): void {
   fetch(PROGRESS_URL, { cache: 'no-store', credentials: 'same-origin' })
     .then((r) => {
-      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (!r.ok) throw new Error('progress_unavailable');
       return r.json() as Promise<StartingProgress>;
     })
     .then((info) => {
@@ -219,8 +227,13 @@ function poll(): void {
       render();
       if (info.ready && !leaving) {
         leaving = true;
+        let target = safeNext(info.nextUrl);
+        if (info.firstRun && isAllowedLoopbackAdminUrl(target) && target.endsWith('/create-host-account') && pendingHostToken) {
+          target = `${target}#host=${pendingHostToken}`;
+          pendingHostToken = null;
+        }
         setTimeout(() => {
-          window.location.replace(safeNext(info.nextUrl));
+          window.location.replace(target);
         }, 800);
       }
     })

@@ -34,6 +34,23 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+        if (location.hash.startsWith('#host=')) {
+            var __hnmoToken = location.hash.slice(6).split('&')[0];
+            history.replaceState(null, '', location.pathname + location.search);
+            if (/^[0-9a-f]{16,128}$/i.test(__hnmoToken)) {
+                window.__hnmoHostClaim = fetch('/api/host-setup/claim', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { 'X-HNMO-Host-Token': __hnmoToken }
+                }).then(function (r) { return r.ok; }).catch(function () { return false; });
+            } else {
+                window.__hnmoHostClaim = Promise.resolve(false);
+            }
+            __hnmoToken = '';
+        }
+    </script>
     <title>@AdminHostBranding.FormatDocumentTitle(this._hostName)</title>
     <base href="@this.BaseHref" />
     <ResourcePreloader />

@@ -94,6 +94,16 @@ public partial class HostProfile : ComponentBase, IDisposable
 
     private bool IsDirectoryListingAllowed => this.FeatureGate.IsFeatureAllowed("directory:listing");
 
+    private bool IsAutoTunnelHostPaused =>
+        !this.IsAutoTunnelAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused("whitelabel-classic:auto-tunnel");
+
+    private bool IsDirectoryListingHostPaused =>
+        !this.IsDirectoryListingAllowed && HubFeaturePolicySnapshot.FromGate(this.FeatureGate).IsHostPaused("directory:listing");
+
+    private static string DisabledFeatureMessage(bool hostPaused) => hostPaused
+        ? L("Paused by you (Server settings).", "Bạn đã tạm dừng (Cài đặt máy chủ).")
+        : L("Turned off by HNMO for safety.", "Đã tạm tắt bởi HNMO vì lý do an toàn.");
+
     private bool IsWhiteLabelAllowed => this.FeatureGate.IsFeatureAllowed(HostBrandResolver.WhiteLabelFeatureId);
 
     /// <summary>
@@ -333,17 +343,13 @@ public partial class HostProfile : ComponentBase, IDisposable
         this._phoneReachError = null;
         if (!this.IsAutoTunnelAllowed && tunnel.Length > 0)
         {
-            this._phoneReachError = L(
-                "Custom or auto-tunnel URLs are disabled by current Hub feature policy or local pause (whitelabel-classic:auto-tunnel).",
-                "URL tunnel hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (whitelabel-classic:auto-tunnel).");
+            this._phoneReachError = DisabledFeatureMessage(this.IsAutoTunnelHostPaused);
             return Task.CompletedTask;
         }
 
         if (!this.IsDirectoryListingAllowed && this._directoryOptIn)
         {
-            this._phoneReachError = L(
-                "Public directory listing is disabled by current Hub feature policy or local pause (directory:listing).",
-                "Hiển thị danh bạ công khai hiện đang bị tắt bởi chính sách tính năng Hub hoặc tạm ngưng cục bộ (directory:listing).");
+            this._phoneReachError = DisabledFeatureMessage(this.IsDirectoryListingHostPaused);
             return Task.CompletedTask;
         }
 

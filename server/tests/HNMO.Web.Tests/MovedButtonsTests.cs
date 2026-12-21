@@ -102,21 +102,16 @@ public sealed class MovedButtonsTests
         Assert.That(AdminNavCatalog.FindByRoute("server-logs")!.TitleEn, Is.EqualTo("Logs"));
     }
 
-    /// <summary>The launcher's own page keeps Stop launcher with Start/Stop/Restart, hidden inside the admin panel's frame.</summary>
+    /// <summary>A4 removed the legacy <c>/control</c> HTML/JS; Server control owns service actions and Stop HNMO.</summary>
     [Test]
-    public void LauncherPageStopSitsWithTheServiceButtons()
+    public void LegacyControlHtmlRemovedAndServerControlOwnsStopHnmo()
     {
-        var html = File.ReadAllText(FindRepositoryFile("client/web/public/control.html"));
-        var shutdown = html.IndexOf("id=\"btnShutdown\"", StringComparison.Ordinal);
-        Assert.That(shutdown, Is.GreaterThan(html.IndexOf("data-i18n=\"statusTitle\"", StringComparison.Ordinal)));
-        Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"systemTitle\"", StringComparison.Ordinal)), "in the Services & Actions card");
-        Assert.That(shutdown, Is.LessThan(html.IndexOf("data-i18n=\"updatesTitle\"", StringComparison.Ordinal)), "not on the Updates card");
-        Assert.That(html, Does.Contain("<script type=\"module\" src=\"/js/controlPage.js\"></script>"));
-
-        var script = File.ReadAllText(FindRepositoryFile("client/web/src/controlPage.ts"));
-        Assert.That(script, Does.Contain("window.self !== window.top"));
-        Assert.That(script, Does.Contain("byId('btnShutdown')"));
-        Assert.That(script, Does.Contain("btnShutdown.hidden = true"));
+        var serverControl = File.ReadAllText(FindRepositoryFile("server/src/Web/AdminPanel/Pages/ServerControl.razor"));
+        Assert.That(serverControl, Does.Contain("/api/control/start"));
+        Assert.That(serverControl, Does.Contain("/api/control/restart"));
+        Assert.That(serverControl, Does.Contain("/api/control/stop"));
+        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/public/control-recovery.html"))!, "control.html")), Is.False);
+        Assert.That(File.Exists(Path.Combine(Path.GetDirectoryName(FindRepositoryFile("client/web/src/controlRecoveryPage.ts"))!, "controlPage.ts")), Is.False);
     }
 
     /// <summary>Accounts has no Email or VIP button: both have their own pages in the menu (Shared, Shops &amp; trading).</summary>
