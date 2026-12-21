@@ -10,11 +10,13 @@
 // Run: ctest --test-dir build -R "3.4.2"
 
 #include "doctest.h"
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -24,6 +26,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#else
+#include <cstdlib>
+#include <sys/stat.h>
 #endif
 
 #include "Data/GameConfig/ClientConfigPath.h"
@@ -245,6 +250,73 @@ void WriteBinary(const std::filesystem::path& file, const std::string& content)
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out.write(content.data(), static_cast<std::streamsize>(content.size()));
 }
+
+std::string EncodeUtf16(std::u16string_view text, bool bigEndian)
+{
+    std::string out;
+    out.reserve(2 + text.size() * 2);
+    if (bigEndian)
+    {
+        out.push_back(static_cast<char>(0xFE));
+        out.push_back(static_cast<char>(0xFF));
+    }
+    else
+    {
+        out.push_back(static_cast<char>(0xFF));
+        out.push_back(static_cast<char>(0xFE));
+    }
+    for (char16_t unit : text)
+    {
+        const unsigned char hi = static_cast<unsigned char>((unit >> 8) & 0xFFu);
+        const unsigned char lo = static_cast<unsigned char>(unit & 0xFFu);
+        if (bigEndian)
+        {
+            out.push_back(static_cast<char>(hi));
+            out.push_back(static_cast<char>(lo));
+        }
+        else
+        {
+            out.push_back(static_cast<char>(lo));
+            out.push_back(static_cast<char>(hi));
+        }
+    }
+    return out;
+}
+
+#ifndef _WIN32
+struct ScopedEnvVar
+{
+    const char* name;
+    bool hadValue = false;
+    std::string oldValue;
+
+    explicit ScopedEnvVar(const char* envName) : name(envName)
+    {
+        if (const char* current = std::getenv(name); current != nullptr)
+        {
+            hadValue = true;
+            oldValue = current;
+        }
+    }
+
+    void Unset() const
+    {
+        ::unsetenv(name);
+    }
+
+    ~ScopedEnvVar()
+    {
+        if (hadValue)
+        {
+            ::setenv(name, oldValue.c_str(), 1);
+        }
+        else
+        {
+            ::unsetenv(name);
+        }
+    }
+};
+#endif
 } // namespace
 
 TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely to user client.ini [network][server-config]")
@@ -408,6 +480,160 @@ TEST_CASE("ResolveAndMigrateClientConfigPath migrates legacy config.ini safely t
         CHECK(migrated.find("[Other] ; trailing\r\nID=42\r\n") != std::string::npos);
     }
 
+    SUBCASE("decodes UTF-16LE and UTF-16BE legacy config.ini to UTF-8 without BOM and strips login credentials")
+    {
+        const std::u16string text =
+            u"[Window]\r\nWidth=1600\r\n; Vi\u1EC7t\r\n"
+            u"[LOGIN]\r\nRememberMe=1\r\nSavePassword=1\r\nUsername=hero\r\nPassword=hunter2\r\n"
+            u"ID=old\r\nPW=secret\r\nEncryptedPassword=plaintext123\r\nEncryptedUsername=01020304\r\n"
+            u"[UI]\r\nLocale=vi\r\n[Other]\r\nID=42\r\n";
+
+        for (bool bigEndian : {false, true})
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (bigEndian ? "u16be" : "u16le");
+            const std::filesystem::path caseUserDir = temp.path / (bigEndian ? "user-u16be" : "user-u16le");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            WriteBinary(legacy, EncodeUtf16(text, bigEndian));
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == caseUserDir / "client.ini");
+            CHECK(res.migrated);
+            CHECK_FALSE(res.usedLegacyFallback);
+            CHECK_FALSE(std::filesystem::exists(legacy));
+
+            const std::string migrated = ReadBinary(caseUserDir / "client.ini");
+            CHECK_FALSE(migrated.starts_with(std::string("\xFF\xFE", 2)));
+            CHECK_FALSE(migrated.starts_with(std::string("\xFE\xFF", 2)));
+            CHECK_FALSE(migrated.starts_with(std::string("\xEF\xBB\xBF", 3)));
+            CHECK(migrated.find("Username=hero") == std::string::npos);
+            CHECK(migrated.find("Password=hunter2") == std::string::npos);
+            CHECK(migrated.find("ID=old") == std::string::npos);
+            CHECK(migrated.find("PW=secret") == std::string::npos);
+            CHECK(migrated.find("plaintext123") == std::string::npos);
+            CHECK(migrated.find("Vi\xE1\xBB\x87t") != std::string::npos);
+            CHECK(migrated.find("[Window]\r\nWidth=1600\r\n") != std::string::npos);
+            CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+            CHECK(migrated.find("[Other]\r\nID=42\r\n") != std::string::npos);
+#ifdef _WIN32
+            CHECK(migrated.find("EncryptedUsername=01020304\r\n") != std::string::npos);
+#else
+            CHECK(migrated.find("01020304") == std::string::npos);
+            CHECK(migrated.find("SavePassword=0\r\n") != std::string::npos);
+#endif
+        }
+    }
+
+    SUBCASE("refuses malformed odd-length UTF-16 legacy config.ini without copying raw bytes")
+    {
+        for (bool bigEndian : {false, true})
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (bigEndian ? "odd-be" : "odd-le");
+            const std::filesystem::path caseUserDir = temp.path / (bigEndian ? "user-odd-be" : "user-odd-le");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            std::string odd = EncodeUtf16(u"[LOGIN]\r\nPW=secret\r\n", bigEndian);
+            odd.push_back('x');
+            WriteBinary(legacy, odd);
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == legacy);
+            CHECK_FALSE(res.migrated);
+            CHECK(res.usedLegacyFallback);
+            CHECK_FALSE(res.warning.empty());
+            CHECK_FALSE(std::filesystem::exists(caseUserDir / "client.ini"));
+            CHECK(std::filesystem::exists(legacy));
+        }
+    }
+
+#ifndef _WIN32
+    SUBCASE("POSIX creates user config dir with 0700 and client.ini with 0600, and refuses unset HOME")
+    {
+        const std::filesystem::path legacy = workDir / "config.ini";
+        WriteBinary(legacy, "[Window]\nWidth=1024\n");
+
+        const auto res = Data::Config::ResolveAndMigrateClientConfigPath(workDir, exeDir, nullptr, userDir);
+        CHECK(res.migrated);
+        struct stat dirStat
+        {};
+        REQUIRE(::lstat(userDir.c_str(), &dirStat) == 0);
+        CHECK((dirStat.st_mode & 0777) == 0700);
+        struct stat fileStat
+        {};
+        REQUIRE(::lstat((userDir / "client.ini").c_str(), &fileStat) == 0);
+        CHECK((fileStat.st_mode & 0777) == 0600);
+
+        const ScopedEnvVar savedHome("HOME");
+        const ScopedEnvVar savedXdg("XDG_CONFIG_HOME");
+        savedHome.Unset();
+        savedXdg.Unset();
+        CHECK(Data::Config::GetUserConfigDirectory().empty());
+
+        const std::filesystem::path unsetWorkDir = temp.path / "unset-home";
+        const std::filesystem::path unsetLegacy = unsetWorkDir / "config.ini";
+        WriteBinary(unsetLegacy, "[Window]\nWidth=1024\n");
+        const auto refused = Data::Config::ResolveAndMigrateClientConfigPath(unsetWorkDir, unsetWorkDir, nullptr);
+        CHECK(refused.path == unsetLegacy);
+        CHECK_FALSE(refused.migrated);
+        CHECK(refused.usedLegacyFallback);
+        CHECK_FALSE(refused.warning.empty());
+        CHECK(std::filesystem::exists(unsetLegacy));
+    }
+#endif
+
+    SUBCASE("refuses UTF-32 BOM legacy config.ini without copying raw bytes")
+    {
+        const std::array<std::string, 2> utf32Payloads{
+            std::string("\xFF\xFE\x00\x00[\x00\x00\x00", 8),
+            std::string("\x00\x00\xFE\xFF\x00\x00\x00[", 8),
+        };
+        for (std::size_t i = 0; i < utf32Payloads.size(); ++i)
+        {
+            const std::filesystem::path caseWorkDir = temp.path / (i == 0 ? "u32-le" : "u32-be");
+            const std::filesystem::path caseUserDir = temp.path / (i == 0 ? "user-u32-le" : "user-u32-be");
+            const std::filesystem::path legacy = caseWorkDir / "config.ini";
+            WriteBinary(legacy, utf32Payloads[i]);
+
+            const auto res =
+                Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+            CHECK(res.path == legacy);
+            CHECK_FALSE(res.migrated);
+            CHECK(res.usedLegacyFallback);
+            CHECK_FALSE(res.warning.empty());
+            CHECK_FALSE(std::filesystem::exists(caseUserDir / "client.ini"));
+            CHECK(std::filesystem::exists(legacy));
+        }
+    }
+
+    SUBCASE("handles UTF-16LE surrogate pair and lone high surrogate cleanly")
+    {
+        std::u16string text;
+        text += u"; ";
+        text.push_back(static_cast<char16_t>(0xD83Du));
+        text.push_back(static_cast<char16_t>(0xDE00u));
+        text += u" ";
+        text.push_back(static_cast<char16_t>(0xD800u));
+        text += u"\r\n[LOGIN]\r\nPW=secret\r\n[UI]\r\nLocale=vi\r\n";
+
+        const std::filesystem::path caseWorkDir = temp.path / "u16-surr";
+        const std::filesystem::path caseUserDir = temp.path / "user-u16-surr";
+        const std::filesystem::path legacy = caseWorkDir / "config.ini";
+        WriteBinary(legacy, EncodeUtf16(text, false));
+
+        const auto res =
+            Data::Config::ResolveAndMigrateClientConfigPath(caseWorkDir, caseWorkDir, nullptr, caseUserDir);
+        CHECK(res.migrated);
+        CHECK_FALSE(res.usedLegacyFallback);
+        const std::string migrated = ReadBinary(caseUserDir / "client.ini");
+        CHECK(migrated.find("\xF0\x9F\x98\x80") != std::string::npos);
+        CHECK(migrated.find("\xEF\xBF\xBD") != std::string::npos);
+        CHECK(migrated.find("PW=secret") == std::string::npos);
+        CHECK(migrated.find("[UI]\r\nLocale=vi\r\n") != std::string::npos);
+        CHECK_FALSE(std::filesystem::exists(legacy));
+    }
+
     CHECK(Data::Config::GetUserConfigFilePath(userDir) == userDir / "client.ini");
+#ifdef _WIN32
     CHECK_FALSE(Data::Config::GetUserConfigDirectory().empty());
+#endif
 }

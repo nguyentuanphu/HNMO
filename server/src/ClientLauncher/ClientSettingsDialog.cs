@@ -125,6 +125,31 @@ internal partial class ClientSettingsDialog : Form
     /// <summary>Persists current dialog values to <c>client.ini</c> (exposed for deterministic unit tests).</summary>
     internal void SaveIniOverridesForTests() => this.SaveIniOverrides();
 
+    /// <summary>Gets current dialog INI control values (exposed for deterministic unit tests).</summary>
+    internal (bool Windowed, string Locale, GraphicsQualityPreset Preset) GetIniControlValuesForTests() =>
+        (
+            this.windowModeCheckBox.Checked,
+            this.clientLanguageComboBox.SelectedIndex == 1 ? "vi" : "en",
+            this.graphicsPresetComboBox.SelectedIndex switch
+            {
+                0 => GraphicsQualityPreset.Low,
+                2 => GraphicsQualityPreset.High,
+                _ => GraphicsQualityPreset.Medium,
+            });
+
+    /// <summary>Updates dialog INI controls without touching registry state (exposed for deterministic unit tests).</summary>
+    internal void SetIniControlValuesForTests(bool windowed, string locale, GraphicsQualityPreset preset)
+    {
+        this.windowModeCheckBox.Checked = windowed;
+        this.clientLanguageComboBox.SelectedIndex = string.Equals(locale, "vi", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+        this.graphicsPresetComboBox.SelectedIndex = preset switch
+        {
+            GraphicsQualityPreset.Low => 0,
+            GraphicsQualityPreset.High => 2,
+            _ => 1,
+        };
+    }
+
     internal void ReleaseIconResources(bool disposing)
     {
         if (disposing)
@@ -252,6 +277,11 @@ internal partial class ClientSettingsDialog : Form
 
     private void SaveIniOverrides()
     {
+        if (string.IsNullOrWhiteSpace(this._iniPath))
+        {
+            return;
+        }
+
         try
         {
             var settings = ConfigIniSettingsStore.Load(this._iniPath);

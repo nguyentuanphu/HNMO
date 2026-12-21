@@ -13,10 +13,11 @@ struct ClientConfigResolution
     std::string warning;
 };
 
-// Per-user config directory:
-// - Windows: %APPDATA%\HNMO (fallback %LOCALAPPDATA%\HNMO, then temp\HNMO)
-// - macOS:   $HOME/Library/Application Support/HNMO (fallback temp/HNMO)
-// - Linux:   $XDG_CONFIG_HOME/HNMO -> $HOME/.config/HNMO (fallback temp/HNMO)
+// Per-user config directory (returns empty when user environment variables are unset;
+// never falls back to a shared temp directory):
+// - Windows: %APPDATA%\HNMO (fallback %LOCALAPPDATA%\HNMO)
+// - macOS:   $HOME/Library/Application Support/HNMO
+// - Linux:   $XDG_CONFIG_HOME/HNMO -> $HOME/.config/HNMO
 [[nodiscard]] std::filesystem::path GetUserConfigDirectory();
 
 // Canonical per-user client config file path (<userConfigDir>/client.ini).
@@ -28,10 +29,14 @@ struct ClientConfigResolution
 //
 // Semantics:
 // - When `overridePath` is non-empty (MU_CONFIG_PATH), returns it unchanged and skips migration.
+// - Never falls back to shared temp storage when user config directory env vars are unset.
+// - On POSIX, creates `userConfigDir` with owner-only (0700) permissions and rejects symlinks or foreign owners.
 // - Never overwrites an existing client.ini (including on concurrent creation).
-// - Uses binary read -> sibling client.ini.tmp-<pid> -> read-back verify -> non-overwriting atomic
-//   move -> destination verify -> delete legacy config.ini (delete failures are non-fatal warnings).
-// - If creating `userConfigDir` fails, falls back cleanly to the legacy path without deleting it.
+// - Decodes UTF-16LE/UTF-16BE BOM legacy inputs to UTF-8 (without BOM) before sanitizing [LOGIN].
+// - Uses binary read -> unique exclusive temp file (O_CREAT|O_EXCL / CREATE_NEW, mode 0600 on POSIX) ->
+//   read-back verify -> non-overwriting atomic move -> destination verify (removing/quarantining corrupt
+//   targets so future launches retry cleanly) -> delete legacy config.ini (delete failures are non-fatal warnings).
+// - If creating `userConfigDir` fails or sanitization fails, falls back cleanly to the legacy path without deleting it.
 [[nodiscard]] ClientConfigResolution ResolveAndMigrateClientConfigPath(
     const std::filesystem::path& workingDir,
     const std::filesystem::path& exeDir,

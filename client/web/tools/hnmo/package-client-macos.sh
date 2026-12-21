@@ -223,6 +223,10 @@ with plist_path.open("wb") as fh:
     plistlib.dump(data, fh)
 PY
 
+  # Drop the single build-seeded config.ini written beside Main by CMake POST_BUILD (SeedConfigIfMissing.cmake),
+  # matching Windows package-client.ps1's $leaveOut. Any stray config.ini or client.ini anywhere else fails below.
+  rm -f "$GAME_MACOS_DIR/config.ini"
+
   rm -f "$GAME_RESOURCES_DIR/MuMain.icns" "$GAME_RESOURCES_DIR"/MuMainIcon* 2>/dev/null || true
   if [ -f "$RESOURCES_DIR/HNMO.icns" ]; then
     cp "$RESOURCES_DIR/HNMO.icns" "$GAME_RESOURCES_DIR/HNMO.icns"
@@ -294,6 +298,14 @@ if command -v ffmpeg >/dev/null 2>&1; then
   done < <(find "$PACK_STAGE/Data" -type f \( -iname '*.wav' \) -print0)
 fi
 
+# Fail before pack-client-data.py if any stray config.ini or client.ini exists in Data/, Data_S9/, Contents/MacOS/, or staging sources.
+if [ -n "$(find "$PACK_STAGE" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ] || \
+   [ -n "$(find "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ]; then
+  echo "ERROR: config.ini or client.ini must not exist in Data/, Data_S9/, Contents/MacOS/, or client staging source (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
+  find "$PACK_STAGE" "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) >&2 || true
+  exit 1
+fi
+
 mkdir -p "$RESOURCES_DIR/Data"
 "$PYTHON_BIN" "$TOOLS_DIR/pack-client-data.py" pack \
   --client-dir "$PACK_STAGE" \
@@ -341,8 +353,9 @@ if [ -n "$FONT_SRC" ]; then
   fi
 fi
 
-# 6. Strip duplicated Data/Data_S9/fonts/shaders/config.ini from inner HNMO-game.app/Contents/MacOS
+# 6. Strip duplicated Data/Data_S9/fonts/shaders from inner HNMO-game.app/Contents/MacOS
 #    so codesign --strict sees ONLY Mach-O binaries inside Contents/MacOS/.
+#    (Only the single CMake POST_BUILD-seeded Contents/MacOS/config.ini is dropped in step 3; stray config.ini/client.ini fail.)
 rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/MacOS/Data_S9" \
        "$TARGET_GAME_APP/Contents/MacOS/fonts" \
@@ -351,7 +364,6 @@ rm -rf "$TARGET_GAME_APP/Contents/MacOS/Data" \
        "$TARGET_GAME_APP/Contents/Resources/Data_S9" \
        "$TARGET_GAME_APP/Contents/Resources/fonts" \
        "$TARGET_GAME_APP/Contents/Resources/shaders" \
-       "$TARGET_GAME_APP/Contents/MacOS/config.ini" \
        "$TARGET_GAME_APP/Contents/MacOS/config.ini.template" \
        "$TARGET_GAME_APP/Contents/MacOS/version.txt" \
        "$TARGET_GAME_APP/Contents/MacOS/release-version.txt" 2>/dev/null || true
@@ -403,8 +415,8 @@ if find "$APP_DIR" -iname 'hnmo-server.json' | grep -q .; then
   exit 1
 fi
 
-if find "$APP_DIR" -iname 'config.ini' | grep -q .; then
-  echo "ERROR: config.ini must not be bundled inside HNMO.app (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
+if [ -n "$(find "$APP_DIR" \( -iname 'config.ini' -o -iname 'client.ini' \) -print -quit)" ]; then
+  echo "ERROR: config.ini or client.ini must not be bundled inside HNMO.app (settings live in ~/Library/Application Support/HNMO/client.ini)." >&2
   exit 1
 fi
 

@@ -36,14 +36,32 @@ public static partial class ProblemReporter
         }
 
         var lines = rawText.Split('\n');
+        var inLoginSection = false;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].TrimEnd('\r');
-            var eq = line.IndexOf('=');
-            if (eq > 0 && SecretKeyRegex.IsMatch(line[..eq]))
+            var parseLine = (i == 0 && line.StartsWith('\uFEFF')) ? line[1..] : line;
+            var trimmed = parseLine.Trim();
+            if (ConfigIniSettingsStore.TryParseSectionHeader(trimmed.AsSpan(), out var sectionName))
             {
-                lines[i] = line[..(eq + 1)] + "[REDACTED]";
+                inLoginSection = string.Equals(sectionName, "LOGIN", StringComparison.OrdinalIgnoreCase);
+                lines[i] = line;
                 continue;
+            }
+
+            var eq = parseLine.IndexOf('=');
+            if (eq > 0)
+            {
+                var key = parseLine[..eq].Trim();
+                var isLegacyLoginKey = inLoginSection &&
+                    (string.Equals(key, "id", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(key, "pw", StringComparison.OrdinalIgnoreCase));
+                if (isLegacyLoginKey || SecretKeyRegex.IsMatch(parseLine[..eq]))
+                {
+                    var bomPrefixLen = line.Length - parseLine.Length;
+                    lines[i] = line[..(bomPrefixLen + eq + 1)] + "[REDACTED]";
+                    continue;
+                }
             }
 
             lines[i] = InlineSecretRegex.Replace(line, "$1=[REDACTED]");

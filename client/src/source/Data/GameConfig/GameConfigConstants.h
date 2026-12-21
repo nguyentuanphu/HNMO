@@ -35,7 +35,7 @@ namespace CfgKeys
     inline constexpr wchar_t CfgKeyServerPort[] = L"ServerPort";
     // The host's metadata (seasons.json, website data) is read from ServerIP over WebScheme on WebPort (i173).
     // WebScheme: https (default) or http, and http only for a server on this computer (localhost, 127.x, ::1).
-    // LocalWebHttp=1: without WebScheme, http for a server on this computer and https for any other server.
+    // LocalWebHttp (default 1 when missing; set 0 to require https even on this computer): without WebScheme, http for a server on this computer and https for any other server.
     // WebPort: missing means 443 for https, 8080 for http. WebCaFile: an optional PEM CA bundle for a local or QA
     // certificate authority; it replaces the system trust store for metadata requests. Never a plain-HTTP fallback.
     inline constexpr wchar_t CfgKeyWebPort[]    = L"WebPort";

@@ -127,10 +127,10 @@ if ($pyftsubset -and (Test-Path -LiteralPath (Join-Path $Out 'fonts') -PathType 
   }
 }
 
-# Fail before C3 packing so a stray config.ini (e.g. Data\config.ini) cannot be packed into hnmo.pak.
-$strayConfigsBeforePack = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Filter 'config.ini')
+# Fail before C3 packing so a stray config.ini or client.ini (e.g. Data\config.ini) cannot be packed into hnmo.pak.
+$strayConfigsBeforePack = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -in @('config.ini', 'client.ini') })
 if ($strayConfigsBeforePack.Count -gt 0) {
-  throw ("Loose config.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigsBeforePack | ForEach-Object { $_.FullName }) -join ', '))
+  throw ("Loose config.ini or client.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigsBeforePack | ForEach-Object { $_.FullName }) -join ', '))
 }
 
 # Measure before C3 packing
@@ -189,9 +189,9 @@ foreach ($name in @('Data', 'fonts')) {
   if (-not (Test-Path -LiteralPath (Join-Path $Out $name) -PathType Container)) { throw "Missing folder in the client folder: $name" }
 }
 if (Test-Path -LiteralPath (Join-Path $Out 'hnmo-server.json')) { throw 'The general client must not carry a server profile.' }
-$strayConfigs = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Filter 'config.ini')
+$strayConfigs = @(Get-ChildItem -LiteralPath $Out -Recurse -File -Force | Where-Object { $_.Name -in @('config.ini', 'client.ini') })
 if ($strayConfigs.Count -gt 0) {
-  throw ("Loose config.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigs | ForEach-Object { $_.FullName }) -join ', '))
+  throw ("Loose config.ini or client.ini must not ship in the client folder (settings live in %APPDATA%\HNMO\client.ini): " + (($strayConfigs | ForEach-Object { $_.FullName }) -join ', '))
 }
 
 $files = @(Get-ChildItem -LiteralPath $Out -Recurse -File)

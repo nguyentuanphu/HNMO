@@ -58,6 +58,7 @@ class PackageClientMacOsTests(unittest.TestCase):
         (main_macos / "Data_S9.same-as-Data.txt").write_text("marker\n", encoding="utf-8")
         (main_macos / "fonts" / "DejaVuSans.ttf").write_bytes(b"TTF-DUMMY")
         (main_macos / "shaders" / "sprite.frag.msl").write_text("// metal\n", encoding="utf-8")
+        # CMake POST_BUILD runs SeedConfigIfMissing.cmake beside Main; package-client-macos.sh drops only this single file.
         (main_macos / "config.ini").write_text("[Window]\nWidth=1280\nHeight=720\nWindowed=1\n", encoding="utf-8")
         (main_macos / "config.ini.template").write_text("template\n", encoding="utf-8")
         (main_res / "MuMain.icns").write_bytes(b"icns")
@@ -193,6 +194,48 @@ class PackageClientMacOsTests(unittest.TestCase):
         proc = self._run_packager(self.root / "out-bad-config")
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("config.ini", proc.stderr)
+
+    def test_refuses_config_ini_in_data_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data" / "config.ini").write_text("[LOGIN]\nID=x\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-data-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
+
+    def test_refuses_config_ini_in_data_s9_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data_S9" / "config.ini").write_text("[LOGIN]\nPW=y\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-s9-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
+
+    def test_refuses_config_ini_in_contents_macos_subtree(self) -> None:
+        sub = self.build_dir / "Main.app" / "Contents" / "MacOS" / "nested"
+        sub.mkdir(parents=True)
+        (sub / "config.ini").write_text("[Window]\nWidth=1280\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-macos-sub-config"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("Contents/MacOS/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app").exists())
+
+    def test_refuses_client_ini_in_contents_macos(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "client.ini").write_text("[Window]\nWidth=1280\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-macos-client-ini"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("client.ini", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app").exists())
+
+    def test_refuses_client_ini_in_data_before_packing(self) -> None:
+        (self.build_dir / "Main.app" / "Contents" / "MacOS" / "Data" / "client.ini").write_text("[LOGIN]\nID=x\n", encoding="utf-8")
+        out_dir = self.root / "out-bad-data-client-ini"
+        proc = self._run_packager(out_dir)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("must not exist in Data/", proc.stderr)
+        self.assertFalse((out_dir / "HNMO.app" / "Contents" / "Resources" / "Data" / "hnmo.pak").exists())
 
     def test_no_banned_original_game_name_or_duplicate_icon_in_macos_launcher(self) -> None:
         repo_root = TOOLS_DIR.parents[3]

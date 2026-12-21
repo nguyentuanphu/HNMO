@@ -394,6 +394,178 @@ public sealed class GameLauncherAndIniTests
         });
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ConfigIniSettingsStore_DecodesUtf16BomToUtf8AndSanitizesLoginCredentials(bool bigEndian)
+    {
+        var clientRoot = Path.Combine(_tempDir, bigEndian ? "u16be-client" : "u16le-client");
+        var userRoot = Path.Combine(_tempDir, bigEndian ? "u16be-user" : "u16le-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        const string content =
+            "[Window]\nWidth=1600\n; Vi\u1EC7t\n" +
+            "[LOGIN]\nRememberMe=1\nSavePassword=1\nUsername=hero\nPassword=hunter2\nID=old\nPW=secret\n" +
+            "EncryptedPassword=plaintext123\nEncryptedUsername=01020304\n" +
+            "[UI] # lang\nLocale=vi\n[Other] ; keep\nID=42\n";
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark: true);
+        var preamble = encoding.GetPreamble();
+        var body = encoding.GetBytes(content);
+        var payload = new byte[preamble.Length + body.Length];
+        preamble.CopyTo(payload, 0);
+        body.CopyTo(payload, preamble.Length);
+        File.WriteAllBytes(legacy, payload);
+
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot);
+        var migratedBytes = File.ReadAllBytes(resolved);
+        var text = Encoding.UTF8.GetString(migratedBytes);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }), Is.False);
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }), Is.False);
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }), Is.False);
+            Assert.That(text, Does.Not.Contain("Username=hero"));
+            Assert.That(text, Does.Not.Contain("Password=hunter2"));
+            Assert.That(text, Does.Not.Contain("ID=old"));
+            Assert.That(text, Does.Not.Contain("PW=secret"));
+            Assert.That(text, Does.Not.Contain("plaintext123"));
+            Assert.That(text, Does.Contain("Vi\u1EC7t"));
+            Assert.That(text, Does.Contain("[UI] # lang\nLocale=vi\n"));
+            Assert.That(text, Does.Contain("[Other] ; keep\nID=42\n"));
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.That(text, Does.Contain("EncryptedUsername=01020304\n"));
+            }
+            else
+            {
+                Assert.That(text, Does.Not.Contain("01020304"));
+                Assert.That(text, Does.Contain("SavePassword=0\n"));
+                var dirMode = File.GetUnixFileMode(userRoot);
+                var fileMode = File.GetUnixFileMode(resolved);
+                Assert.That(dirMode, Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute));
+                Assert.That(fileMode, Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+            }
+
+            Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ConfigIniSettingsStore_RefusesOddLengthUtf16WithoutCopyingRawBytes(bool bigEndian)
+    {
+        var clientRoot = Path.Combine(_tempDir, bigEndian ? "odd-be-client" : "odd-le-client");
+        var userRoot = Path.Combine(_tempDir, bigEndian ? "odd-be-user" : "odd-le-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark: true);
+        var preamble = encoding.GetPreamble();
+        var body = encoding.GetBytes("[LOGIN]\nPW=secret\n");
+        var payload = new byte[preamble.Length + body.Length + 1];
+        preamble.CopyTo(payload, 0);
+        body.CopyTo(payload, preamble.Length);
+        payload[^1] = (byte)'x';
+        File.WriteAllBytes(legacy, payload);
+
+        var warnings = new List<string>();
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.EqualTo(legacy));
+            Assert.That(File.Exists(Path.Combine(userRoot, "client.ini")), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_LoadAndSaveHandleTrailingCommentsOnSectionHeaders()
+    {
+        var iniPath = Path.Combine(_tempDir, "trailing-comments.ini");
+        File.WriteAllText(
+            iniPath,
+            "[Window] ; size\nWidth=1600\nHeight=900\nWindowed=0\n[UI] # language\nLocale=vi\n",
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var loaded = ConfigIniSettingsStore.Load(iniPath);
+        loaded.Width = 1920;
+        loaded.Locale = "en";
+        ConfigIniSettingsStore.Save(iniPath, loaded);
+
+        var saved = File.ReadAllText(iniPath, Encoding.UTF8);
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Does.Contain("[Window] ; size"));
+            Assert.That(saved, Does.Contain("[UI] # language"));
+            Assert.That(saved, Does.Not.Contain("[Window]" + Environment.NewLine));
+            Assert.That(saved, Does.Not.Contain("[UI]" + Environment.NewLine));
+            Assert.That(saved, Does.Contain("Width=1920"));
+            Assert.That(saved, Does.Contain("Locale=en"));
+        });
+    }
+
+    [Test]
+    public void ConfigIniSettingsStore_UnsetHomeAndXdgDoesNotFallbackToSharedTempOnPosix()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("POSIX HOME/XDG_CONFIG_HOME behavior.");
+        }
+
+        var oldHome = Environment.GetEnvironmentVariable("HOME");
+        var oldXdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable("HOME", null);
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", null);
+            Assert.That(ConfigIniSettingsStore.GetUserConfigDirectory(), Is.Empty);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("HOME", oldHome);
+            Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", oldXdg);
+        }
+    }
+
+    [TestCase(0xFF, 0xFE, 0x00, 0x00)]
+    [TestCase(0x00, 0x00, 0xFE, 0xFF)]
+    public void ConfigIniSettingsStore_RefusesUtf32BomWithoutCopyingRawBytes(byte b0, byte b1, byte b2, byte b3)
+    {
+        var clientRoot = Path.Combine(_tempDir, $"u32-{b0:X2}-client");
+        var userRoot = Path.Combine(_tempDir, $"u32-{b0:X2}-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        File.WriteAllBytes(legacy, [b0, b1, b2, b3, 0x5B, 0x00, 0x00, 0x00]);
+
+        var warnings = new List<string>();
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot, warningSink: warnings.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.EqualTo(legacy));
+            Assert.That(File.Exists(Path.Combine(userRoot, "client.ini")), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void ProblemReporter_RedactSensitiveText_HandlesLeadingBomBeforeLoginSection()
+    {
+        var redacted = ProblemReporter.RedactSensitiveText(
+            "\uFEFF[LOGIN]\nID=legacyuser\nPW=legacypass\n[Other]\nID=42\n");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(redacted, Does.Not.Contain("legacyuser"));
+            Assert.That(redacted, Does.Not.Contain("legacypass"));
+            Assert.That(redacted, Does.Contain("ID=[REDACTED]"));
+            Assert.That(redacted, Does.Contain("PW=[REDACTED]"));
+            Assert.That(redacted, Does.Contain("[Other]" + Environment.NewLine + "ID=42"));
+        });
+    }
+
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

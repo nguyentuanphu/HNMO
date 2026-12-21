@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 
 /// <summary>
@@ -41,12 +42,13 @@ public static class ConfigIniSettingsStore
 
     /// <summary>
     /// Resolves the per-user directory holding <c>client.ini</c>:
-    /// Windows <c>%APPDATA%\HNMO</c> (fallback <c>%LOCALAPPDATA%\HNMO</c>, then temp),
+    /// Windows <c>%APPDATA%\HNMO</c> (fallback <c>%LOCALAPPDATA%\HNMO</c>),
     /// macOS <c>$HOME/Library/Application Support/HNMO</c>,
     /// Linux <c>$XDG_CONFIG_HOME/HNMO</c> or <c>$HOME/.config/HNMO</c>.
+    /// Returns <see cref="string.Empty"/> when per-user environment variables are unset (never falls back to shared temp storage).
     /// </summary>
     /// <param name="userConfigRoot">Optional explicit directory override for deterministic tests.</param>
-    /// <returns>Full path to the per-user config directory.</returns>
+    /// <returns>Full path to the per-user config directory, or <see cref="string.Empty"/> when unavailable.</returns>
     public static string GetUserConfigDirectory(string? userConfigRoot = null)
     {
         if (!string.IsNullOrWhiteSpace(userConfigRoot))
@@ -68,7 +70,7 @@ public static class ConfigIniSettingsStore
                 return Path.Combine(localAppData, UserConfigFolderName);
             }
 
-            return Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+            return string.Empty;
         }
 
         if (OperatingSystem.IsMacOS())
@@ -81,7 +83,7 @@ public static class ConfigIniSettingsStore
 
             return !string.IsNullOrWhiteSpace(home)
                 ? Path.Combine(home, "Library", "Application Support", UserConfigFolderName)
-                : Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+                : string.Empty;
         }
 
         var xdgConfig = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
@@ -98,16 +100,19 @@ public static class ConfigIniSettingsStore
 
         return !string.IsNullOrWhiteSpace(linuxHome)
             ? Path.Combine(linuxHome, ".config", UserConfigFolderName)
-            : Path.Combine(Path.GetTempPath(), UserConfigFolderName);
+            : string.Empty;
     }
 
     /// <summary>
     /// Resolves the canonical per-user <c>client.ini</c> path.
     /// </summary>
     /// <param name="userConfigRoot">Optional explicit directory override for deterministic tests.</param>
-    /// <returns>Path to <c>client.ini</c>.</returns>
-    public static string GetUserConfigIniPath(string? userConfigRoot = null) =>
-        Path.Combine(GetUserConfigDirectory(userConfigRoot), UserConfigFileName);
+    /// <returns>Path to <c>client.ini</c>, or <see cref="string.Empty"/> when per-user config directory is unavailable.</returns>
+    public static string GetUserConfigIniPath(string? userConfigRoot = null)
+    {
+        var dir = GetUserConfigDirectory(userConfigRoot);
+        return string.IsNullOrWhiteSpace(dir) ? string.Empty : Path.Combine(dir, UserConfigFileName);
+    }
 
     /// <summary>
     /// Resolves legacy <c>config.ini</c> path under <paramref name="clientRoot"/>.
@@ -131,7 +136,7 @@ public static class ConfigIniSettingsStore
         string? legacyExeDirectory = null)
     {
         var userPath = GetUserConfigIniPath(userConfigRoot);
-        if (File.Exists(userPath))
+        if (!string.IsNullOrWhiteSpace(userPath) && File.Exists(userPath))
         {
             return userPath;
         }
@@ -156,12 +161,17 @@ public static class ConfigIniSettingsStore
         Action<string>? warningSink = null)
     {
         var targetDir = GetUserConfigDirectory(userConfigRoot);
-        var targetPath = Path.Combine(targetDir, UserConfigFileName);
         var legacyPath = FindLegacyConfigIniPath(clientRoot, legacyExeDirectory);
+        if (string.IsNullOrWhiteSpace(targetDir))
+        {
+            warningSink?.Invoke("Per-user config directory is unavailable; refusing migration to avoid shared temp storage.");
+            return legacyPath ?? string.Empty;
+        }
 
+        var targetPath = Path.Combine(targetDir, UserConfigFileName);
         try
         {
-            Directory.CreateDirectory(targetDir);
+            EnsureSecureUserConfigDirectory(targetDir);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
         {
@@ -179,15 +189,18 @@ public static class ConfigIniSettingsStore
             return targetPath;
         }
 
-        var tmpPath = Path.Combine(targetDir, $"{UserConfigFileName}.tmp-{Environment.ProcessId}");
+        string? tmpPath = null;
+        var moved = false;
         try
         {
-            var sourceBytes = SanitizeLegacyConfigBytes(File.ReadAllBytes(legacyPath));
-            using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            var rawBytes = File.ReadAllBytes(legacyPath);
+            if (!TrySanitizeLegacyConfigBytes(rawBytes, out var sourceBytes, out var sanitizeError))
             {
-                fs.Write(sourceBytes, 0, sourceBytes.Length);
-                fs.Flush(flushToDisk: true);
+                warningSink?.Invoke($"Could not sanitize legacy '{legacyPath}' ({sanitizeError}); keeping legacy file.");
+                return legacyPath;
             }
+
+            WriteAllBytesExclusiveFlushed(targetDir, UserConfigFileName, sourceBytes, out tmpPath);
 
             var tmpBytes = File.ReadAllBytes(tmpPath);
             if (!tmpBytes.AsSpan().SequenceEqual(sourceBytes))
@@ -200,6 +213,7 @@ public static class ConfigIniSettingsStore
             try
             {
                 File.Move(tmpPath, targetPath, overwrite: false);
+                moved = true;
             }
             catch (IOException) when (File.Exists(targetPath))
             {
@@ -211,7 +225,8 @@ public static class ConfigIniSettingsStore
             var destBytes = File.ReadAllBytes(targetPath);
             if (!destBytes.AsSpan().SequenceEqual(sourceBytes))
             {
-                warningSink?.Invoke($"Destination verification failed for '{targetPath}'; keeping legacy '{legacyPath}'.");
+                var cleanupNote = TryRemoveOrQuarantineCorruptTarget(targetPath);
+                warningSink?.Invoke($"Destination verification failed for '{targetPath}' ({cleanupNote}); keeping legacy '{legacyPath}'.");
                 return legacyPath;
             }
 
@@ -229,7 +244,18 @@ public static class ConfigIniSettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            TryDeleteQuietly(tmpPath);
+            if (moved)
+            {
+                var cleanupNote = TryRemoveOrQuarantineCorruptTarget(targetPath);
+                warningSink?.Invoke($"Failed verifying migrated '{targetPath}' ({cleanupNote}): {ex.Message}");
+                return legacyPath;
+            }
+
+            if (tmpPath is not null)
+            {
+                TryDeleteQuietly(tmpPath);
+            }
+
             warningSink?.Invoke($"Failed migrating '{legacyPath}' to '{targetPath}': {ex.Message}");
             return File.Exists(targetPath) ? targetPath : legacyPath;
         }
@@ -380,10 +406,18 @@ public static class ConfigIniSettingsStore
             throw new ArgumentException("INI path is required.", nameof(iniPath));
         }
 
-        var dir = Path.GetDirectoryName(Path.GetFullPath(iniPath));
+        var fullIniPath = Path.GetFullPath(iniPath);
+        var dir = Path.GetDirectoryName(fullIniPath);
         if (!string.IsNullOrWhiteSpace(dir))
         {
-            Directory.CreateDirectory(dir);
+            if (IsUserConfigDirectory(dir))
+            {
+                EnsureSecureUserConfigDirectory(dir);
+            }
+            else
+            {
+                Directory.CreateDirectory(dir);
+            }
         }
 
         var isVi = string.Equals(settings.Locale, "vi", StringComparison.OrdinalIgnoreCase);
@@ -412,10 +446,14 @@ public static class ConfigIniSettingsStore
         for (var i = 0; i < lines.Count; i++)
         {
             var trimmed = lines[i].Trim();
-            if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+            if (TryParseSectionHeader(trimmed.AsSpan(), out var parsedSection))
             {
-                currentSection = trimmed[1..^1].Trim();
-                sectionsFound[currentSection] = i;
+                currentSection = parsedSection;
+                if (currentSection.Length > 0)
+                {
+                    sectionsFound[currentSection] = i;
+                }
+
                 continue;
             }
 
@@ -472,33 +510,101 @@ public static class ConfigIniSettingsStore
             }
         }
 
-        var tmpPath = iniPath + ".tmp";
-        File.WriteAllLines(tmpPath, lines, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(tmpPath, iniPath, overwrite: true);
+        var targetDir = !string.IsNullOrWhiteSpace(dir) ? dir : Environment.CurrentDirectory;
+        var payload = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)
+            .GetBytes(string.Join(Environment.NewLine, lines) + Environment.NewLine);
+        WriteAllBytesExclusiveFlushed(targetDir, Path.GetFileName(fullIniPath), payload, out var tmpPath);
+        try
+        {
+            File.Move(tmpPath, fullIniPath, overwrite: true);
+        }
+        catch
+        {
+            TryDeleteQuietly(tmpPath);
+            throw;
+        }
     }
 
-    private static byte[] SanitizeLegacyConfigBytes(byte[] rawBytes)
+    internal static bool TryParseSectionHeader(ReadOnlySpan<char> trimmedLine, out string sectionName)
     {
+        sectionName = string.Empty;
+        if (trimmedLine.Length < 2 || trimmedLine[0] != '[')
+        {
+            return false;
+        }
+
+        var closeBracket = trimmedLine[1..].IndexOf(']');
+        if (closeBracket < 0)
+        {
+            return false;
+        }
+
+        closeBracket += 1;
+        var trailing = trimmedLine[(closeBracket + 1)..].Trim();
+        if (!trailing.IsEmpty && trailing[0] != ';' && trailing[0] != '#')
+        {
+            return false;
+        }
+
+        sectionName = trimmedLine[1..closeBracket].Trim().ToString();
+        return true;
+    }
+
+    private static bool TrySanitizeLegacyConfigBytes(byte[] rawBytes, out byte[] sanitizedBytes, out string errorMessage)
+    {
+        sanitizedBytes = Array.Empty<byte>();
+        errorMessage = string.Empty;
+
         ReadOnlySpan<byte> utf8Bom = [0xEF, 0xBB, 0xBF];
-        using var output = new MemoryStream(rawBytes.Length);
+        ReadOnlySpan<byte> utf32LeBom = [0xFF, 0xFE, 0x00, 0x00];
+        ReadOnlySpan<byte> utf32BeBom = [0x00, 0x00, 0xFE, 0xFF];
+        ReadOnlySpan<byte> utf16LeBom = [0xFF, 0xFE];
+        ReadOnlySpan<byte> utf16BeBom = [0xFE, 0xFF];
+
+        var rawSpan = rawBytes.AsSpan();
+        if (rawSpan.StartsWith(utf32LeBom) || rawSpan.StartsWith(utf32BeBom))
+        {
+            errorMessage = "unsupported UTF-32 legacy config encoding";
+            return false;
+        }
+
+        var workingBytes = rawBytes;
+        var convertedFromUtf16 = false;
+        if (rawSpan.StartsWith(utf16LeBom) || rawSpan.StartsWith(utf16BeBom))
+        {
+            var payloadLength = rawBytes.Length - 2;
+            if ((payloadLength % 2) != 0)
+            {
+                errorMessage = "malformed odd-length UTF-16 legacy config";
+                return false;
+            }
+
+            var bigEndian = rawSpan.StartsWith(utf16BeBom);
+            var utf16 = new UnicodeEncoding(bigEndian, byteOrderMark: false, throwOnInvalidBytes: false);
+            var decoded = utf16.GetString(rawBytes, 2, payloadLength);
+            workingBytes = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(decoded);
+            convertedFromUtf16 = true;
+        }
+
+        using var output = new MemoryStream(workingBytes.Length);
         var modified = false;
         var inLoginSection = false;
         var pos = 0;
         var isFirstLine = true;
 
-        while (pos < rawBytes.Length)
+        while (pos < workingBytes.Length)
         {
             var lineStart = pos;
             var lineEnd = pos;
-            while (lineEnd < rawBytes.Length && rawBytes[lineEnd] != (byte)'\r' && rawBytes[lineEnd] != (byte)'\n')
+            while (lineEnd < workingBytes.Length && workingBytes[lineEnd] != (byte)'\r' && workingBytes[lineEnd] != (byte)'\n')
             {
                 lineEnd++;
             }
 
             var nextPos = lineEnd;
-            if (nextPos < rawBytes.Length)
+            if (nextPos < workingBytes.Length)
             {
-                if (rawBytes[nextPos] == (byte)'\r' && nextPos + 1 < rawBytes.Length && rawBytes[nextPos + 1] == (byte)'\n')
+                if (workingBytes[nextPos] == (byte)'\r' && nextPos + 1 < workingBytes.Length && workingBytes[nextPos + 1] == (byte)'\n')
                 {
                     nextPos += 2;
                 }
@@ -508,8 +614,8 @@ public static class ConfigIniSettingsStore
                 }
             }
 
-            var fullLine = rawBytes.AsSpan(lineStart, lineEnd - lineStart);
-            var lineEnding = rawBytes.AsSpan(lineEnd, nextPos - lineEnd);
+            var fullLine = workingBytes.AsSpan(lineStart, lineEnd - lineStart);
+            var lineEnding = workingBytes.AsSpan(lineEnd, nextPos - lineEnd);
             var content = fullLine;
             var bomOffset = 0;
             if (isFirstLine && content.StartsWith(utf8Bom))
@@ -578,7 +684,8 @@ public static class ConfigIniSettingsStore
             pos = nextPos;
         }
 
-        return modified ? output.ToArray() : rawBytes;
+        sanitizedBytes = (convertedFromUtf16 || modified) ? output.ToArray() : workingBytes;
+        return true;
     }
 
     private static bool TryParseSectionHeader(ReadOnlySpan<byte> trimmedLine, out ReadOnlySpan<byte> sectionName)
@@ -695,6 +802,143 @@ public static class ConfigIniSettingsStore
         return null;
     }
 
+    private static bool IsUserConfigDirectory(string directory)
+    {
+        var userDir = GetUserConfigDirectory();
+        if (string.IsNullOrWhiteSpace(userDir))
+        {
+            return false;
+        }
+
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var normDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var normUserDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(userDir));
+        return string.Equals(normDir, normUserDir, comparison);
+    }
+
+    private static void EnsureSecureUserConfigDirectory(string targetDir)
+    {
+        var fullDir = Path.GetFullPath(targetDir);
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(fullDir);
+            return;
+        }
+
+        var trimmed = fullDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalized = string.IsNullOrEmpty(trimmed) ? fullDir : trimmed;
+        var existingInfo = new DirectoryInfo(normalized);
+        if ((existingInfo.Exists || File.Exists(normalized)) && existingInfo.LinkTarget is not null)
+        {
+            throw new IOException($"User config directory '{normalized}' must not be a symlink.");
+        }
+
+        var parent = Path.GetDirectoryName(normalized);
+        if (!string.IsNullOrEmpty(parent) && !string.Equals(parent, normalized, StringComparison.Ordinal))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        const UnixFileMode ownerOnlyDir = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+        Directory.CreateDirectory(normalized, ownerOnlyDir);
+        if (new DirectoryInfo(normalized).LinkTarget is not null)
+        {
+            throw new IOException($"User config directory '{normalized}' must not be a symlink.");
+        }
+
+        // File.SetUnixFileMode relies on the OS rejecting foreign owners with UnauthorizedAccessException/IOException
+        // (avoids adding a native stat.st_uid P/Invoke dependency in ClientLauncher.Core).
+        var currentMode = File.GetUnixFileMode(normalized);
+        const UnixFileMode groupOrOther =
+            UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute |
+            UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute;
+        if ((currentMode & groupOrOther) != 0)
+        {
+            File.SetUnixFileMode(normalized, ownerOnlyDir);
+        }
+    }
+
+    private static void WriteAllBytesExclusiveFlushed(string directory, string baseFileName, byte[] bytes, out string tmpPath)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew,
+            Access = FileAccess.Write,
+            Share = FileShare.None,
+        };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        for (var attempt = 0; attempt < 16; attempt++)
+        {
+            var suffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+            var candidate = Path.Combine(directory, $"{baseFileName}.tmp-{suffix}");
+            FileStream fs;
+            try
+            {
+                fs = new FileStream(candidate, options);
+            }
+            catch (IOException) when (File.Exists(candidate))
+            {
+                continue;
+            }
+
+            try
+            {
+                using (fs)
+                {
+                    fs.Write(bytes, 0, bytes.Length);
+                    fs.Flush(flushToDisk: true);
+                }
+
+                tmpPath = candidate;
+                return;
+            }
+            catch
+            {
+                TryDeleteQuietly(candidate);
+                throw;
+            }
+        }
+
+        throw new IOException($"Could not allocate a unique temp file in '{directory}'.");
+    }
+
+    private static string TryRemoveOrQuarantineCorruptTarget(string targetPath)
+    {
+        try
+        {
+            if (File.Exists(targetPath))
+            {
+                File.Delete(targetPath);
+            }
+
+            return "removed corrupt destination";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            var dir = Path.GetDirectoryName(targetPath) ?? string.Empty;
+            var name = Path.GetFileName(targetPath);
+            for (var attempt = 0; attempt < 8; attempt++)
+            {
+                var suffix = Convert.ToHexString(RandomNumberGenerator.GetBytes(8)).ToLowerInvariant();
+                var quarantine = Path.Combine(dir, $"{name}.corrupt-{suffix}");
+                try
+                {
+                    File.Move(targetPath, quarantine, overwrite: false);
+                    return $"quarantined corrupt destination to '{quarantine}'";
+                }
+                catch (Exception moveEx) when (moveEx is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return $"could not remove or quarantine corrupt destination: {ex.Message}";
+        }
+    }
+
     private static void TryDeleteQuietly(string path)
     {
         try
@@ -733,9 +977,9 @@ public static class ConfigIniSettingsStore
                 continue;
             }
 
-            if (trimmed.StartsWith('[') && trimmed.EndsWith(']') && trimmed.Length > 2)
+            if (TryParseSectionHeader(trimmed.AsSpan(), out var parsedSection))
             {
-                currentSection = trimmed[1..^1].Trim();
+                currentSection = parsedSection;
                 continue;
             }
 

@@ -250,6 +250,7 @@ private:
     std::wstring m_webScheme;
     std::wstring m_webCaFile;
     bool m_localWebHttp = true;
+    bool m_localWebHttpExplicit = false;
     std::wstring m_serverRole;
     std::wstring m_lastRealm;
 

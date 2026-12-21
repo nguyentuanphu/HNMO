@@ -103,7 +103,12 @@ void GameConfig::Load()
     m_webPort = GameConfigValidation::ParseWebPort(ReadString(CfgSectionConnectionSettings, CfgKeyWebPort, L""));
     m_webScheme = ReadString(CfgSectionConnectionSettings, CfgKeyWebScheme, L"");
     m_webCaFile = ReadString(CfgSectionConnectionSettings, CfgKeyWebCaFile, L"");
-    m_localWebHttp = ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, true);
+    const std::wstring rawLocalWebHttp =
+        ReadString(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, L"");
+    m_localWebHttpExplicit = !rawLocalWebHttp.empty();
+    m_localWebHttp = m_localWebHttpExplicit
+        ? ReadBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, true)
+        : true;
     m_serverRole = ReadString(CfgSectionConnectionSettings, CfgKeyServerRole, CfgDefaultServerRole);
     m_lastRealm = ReadString(CfgSectionConnectionSettings, CfgKeyLastRealm, L"");
 
@@ -200,7 +205,7 @@ void GameConfig::Save()
         WriteString(CfgSectionConnectionSettings, CfgKeyWebScheme, m_webScheme);
     if (!m_webCaFile.empty())
         WriteString(CfgSectionConnectionSettings, CfgKeyWebCaFile, m_webCaFile);
-    if (m_localWebHttp)
+    if (m_localWebHttpExplicit)
         WriteBool(CfgSectionConnectionSettings, CfgKeyLocalWebHttp, m_localWebHttp);
 
     WriteStringList(L"ChatCommands", L"Favourite", m_chatCommandFavourites);

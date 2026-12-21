@@ -219,13 +219,15 @@ public sealed class ClientConfigMigrationTests
 
         Assert.That(File.Exists(iniPath), Is.True);
 
-        // Now verify section-aware roundtrip: duplicate keys under an unrelated section must stay untouched.
+        // Now verify section-aware load + roundtrip: duplicate keys under an unrelated section must stay untouched.
         File.WriteAllText(
             iniPath,
-            "[Other]\nWidth=999\nLocale=en\n\n[Window]\nWidth=1600\nHeight=900\nWindowed=0\n\n[UI]\nLocale=vi\n\n[Render]\nEnhancedLighting=1\nDynamicLights=1\nPostProcessing=1\n\n[CONNECTION SETTINGS]\nServerIP=10.2.3.4\nServerPort=44406\n");
+            "[Other]\nWidth=999\nLocale=fr\n\n[Window]\nWidth=1600\nHeight=900\nWindowed=0\n\n[UI]\nLocale=vi\n\n[Render]\nEnhancedLighting=1\nDynamicLights=1\nPostProcessing=1\n\n[CONNECTION SETTINGS]\nServerIP=10.2.3.4\nServerPort=44406\n");
 
         using (var editDialog = new ClientSettingsDialog("en", iniPath))
         {
+            Assert.That(editDialog.GetIniControlValuesForTests(), Is.EqualTo((false, "vi", GraphicsQualityPreset.High)));
+            editDialog.SetIniControlValuesForTests(windowed: true, locale: "en", preset: GraphicsQualityPreset.Low);
             editDialog.SaveIniOverridesForTests();
         }
 
@@ -233,13 +235,14 @@ public sealed class ClientConfigMigrationTests
         var loaded = ConfigIniSettingsStore.Load(iniPath);
         Assert.Multiple(() =>
         {
-            Assert.That(loaded.Windowed, Is.False);
-            Assert.That(loaded.Locale, Is.EqualTo("vi"));
-            Assert.That(loaded.GetQualityPreset(), Is.EqualTo(GraphicsQualityPreset.High));
+            Assert.That(loaded.Windowed, Is.True);
+            Assert.That(loaded.Locale, Is.EqualTo("en"));
+            Assert.That(loaded.GetQualityPreset(), Is.EqualTo(GraphicsQualityPreset.Low));
             Assert.That(raw, Does.Contain("[Other]"));
             Assert.That(raw, Does.Contain("Width=999"));
+            Assert.That(raw, Does.Contain("Locale=fr"));
             Assert.That(raw, Does.Contain("ServerIP=10.2.3.4"));
-            Assert.That(raw, Does.Contain("Locale=vi"));
+            Assert.That(raw, Does.Contain("[UI]\r\nLocale=en"));
         });
     }
 
@@ -285,6 +288,192 @@ public sealed class ClientConfigMigrationTests
             Assert.That(migratedText, Does.Contain("[Render]\r\nVSync=1\r\n"));
             Assert.That(migratedText, Does.Contain("[Other] ; trailing\r\nID=42\r\n"));
             Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ResolveAndMigrate_DecodesUtf16BomToUtf8AndSanitizesLoginCredentials(bool bigEndian)
+    {
+        var clientRoot = Path.Combine(this._tempDir, bigEndian ? "u16be-install" : "u16le-install");
+        var userRoot = Path.Combine(this._tempDir, bigEndian ? "u16be-user" : "u16le-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        const string content =
+            "[Window]\r\nWidth=1600\r\n; Vi\u1EC7t\r\n" +
+            "[LOGIN]\r\nRememberMe=1\r\nUsername=hero\r\nPassword=hunter2\r\nID=old\r\nPW=secret\r\n" +
+            "EncryptedPassword=plaintext123\r\nEncryptedUsername=01020304\r\n" +
+            "[UI] # lang\r\nLocale=vi\r\n[Other] ; keep\r\nID=42\r\n";
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark: true);
+        var preamble = encoding.GetPreamble();
+        var body = encoding.GetBytes(content);
+        var payload = new byte[preamble.Length + body.Length];
+        preamble.CopyTo(payload, 0);
+        body.CopyTo(payload, preamble.Length);
+        File.WriteAllBytes(legacy, payload);
+
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot);
+        var migratedBytes = File.ReadAllBytes(resolved);
+        var migratedText = Encoding.UTF8.GetString(migratedBytes);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xFF, 0xFE }), Is.False);
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xFE, 0xFF }), Is.False);
+            Assert.That(migratedBytes.AsSpan().StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }), Is.False);
+            Assert.That(migratedText, Does.Not.Contain("Username=hero"));
+            Assert.That(migratedText, Does.Not.Contain("Password=hunter2"));
+            Assert.That(migratedText, Does.Not.Contain("ID=old"));
+            Assert.That(migratedText, Does.Not.Contain("PW=secret"));
+            Assert.That(migratedText, Does.Not.Contain("plaintext123"));
+            Assert.That(migratedText, Does.Contain("Vi\u1EC7t"));
+            Assert.That(migratedText, Does.Contain("[Window]\r\nWidth=1600\r\n"));
+            Assert.That(migratedText, Does.Contain("[UI] # lang\r\nLocale=vi\r\n"));
+            Assert.That(migratedText, Does.Contain("[Other] ; keep\r\nID=42\r\n"));
+            Assert.That(migratedText, Does.Contain("EncryptedUsername=01020304\r\n"));
+            Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ResolveAndMigrate_RefusesOddLengthUtf16WithoutCopyingRawBytes(bool bigEndian)
+    {
+        var clientRoot = Path.Combine(this._tempDir, bigEndian ? "odd-be-install" : "odd-le-install");
+        var userRoot = Path.Combine(this._tempDir, bigEndian ? "odd-be-user" : "odd-le-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        var encoding = new UnicodeEncoding(bigEndian, byteOrderMark: true);
+        var preamble = encoding.GetPreamble();
+        var body = encoding.GetBytes("[LOGIN]\r\nPW=secret\r\n");
+        var payload = new byte[preamble.Length + body.Length + 1];
+        preamble.CopyTo(payload, 0);
+        body.CopyTo(payload, preamble.Length);
+        payload[^1] = (byte)'x';
+        File.WriteAllBytes(legacy, payload);
+
+        var warnings = new List<string>();
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            userConfigRoot: userRoot,
+            warningSink: warnings.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.EqualTo(legacy));
+            Assert.That(File.Exists(Path.Combine(userRoot, "client.ini")), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void LoadAndSave_AcceptsSectionHeadersWithTrailingCommentsWithoutDuplicatingSections()
+    {
+        var iniPath = Path.Combine(this._tempDir, "comments.ini");
+        File.WriteAllText(
+            iniPath,
+            "[Window] ; size\nWidth=1600\nHeight=900\nWindowed=0\n[UI] # language\nLocale=vi\n",
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var loaded = ConfigIniSettingsStore.Load(iniPath);
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.Width, Is.EqualTo(1600));
+            Assert.That(loaded.Height, Is.EqualTo(900));
+            Assert.That(loaded.Windowed, Is.False);
+            Assert.That(loaded.Locale, Is.EqualTo("vi"));
+        });
+
+        loaded.Width = 1920;
+        loaded.Locale = "en";
+        ConfigIniSettingsStore.Save(iniPath, loaded);
+
+        var saved = File.ReadAllText(iniPath, Encoding.UTF8);
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved, Does.Contain("[Window] ; size"));
+            Assert.That(saved, Does.Contain("[UI] # language"));
+            Assert.That(saved, Does.Not.Contain("[Window]\r\n"));
+            Assert.That(saved, Does.Not.Contain("[UI]\r\n"));
+            Assert.That(saved, Does.Contain("Width=1920"));
+            Assert.That(saved, Does.Contain("Locale=en"));
+        });
+    }
+
+    [TestCase(0xFF, 0xFE, 0x00, 0x00)]
+    [TestCase(0x00, 0x00, 0xFE, 0xFF)]
+    public void ResolveAndMigrate_RefusesUtf32BomWithoutCopyingRawBytes(byte b0, byte b1, byte b2, byte b3)
+    {
+        var clientRoot = Path.Combine(this._tempDir, $"u32-{b0:X2}-install");
+        var userRoot = Path.Combine(this._tempDir, $"u32-{b0:X2}-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+        File.WriteAllBytes(legacy, [b0, b1, b2, b3, 0x5B, 0x00, 0x00, 0x00]);
+
+        var warnings = new List<string>();
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(
+            clientRoot,
+            userConfigRoot: userRoot,
+            warningSink: warnings.Add);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(resolved, Is.EqualTo(legacy));
+            Assert.That(File.Exists(Path.Combine(userRoot, "client.ini")), Is.False);
+            Assert.That(File.Exists(legacy), Is.True);
+            Assert.That(warnings, Is.Not.Empty);
+        });
+    }
+
+    [Test]
+    public void ResolveAndMigrate_HandlesUtf16SurrogatePairAndLoneSurrogateSafely()
+    {
+        var clientRoot = Path.Combine(this._tempDir, "u16-surr-install");
+        var userRoot = Path.Combine(this._tempDir, "u16-surr-user", "HNMO");
+        Directory.CreateDirectory(clientRoot);
+        var legacy = Path.Combine(clientRoot, "config.ini");
+
+        // Build UTF-16LE BOM + "; \U0001F600 \uD800\r\n[LOGIN]\r\nPW=secret\r\n[UI]\r\nLocale=vi\r\n".
+        var chars = new char[] { ';', ' ', '\uD83D', '\uDE00', ' ', '\uD800', '\r', '\n' };
+        var tail = Encoding.Unicode.GetBytes("[LOGIN]\r\nPW=secret\r\n[UI]\r\nLocale=vi\r\n");
+        var payload = new List<byte> { 0xFF, 0xFE };
+        foreach (var ch in chars)
+        {
+            payload.Add((byte)(ch & 0xFF));
+            payload.Add((byte)((ch >> 8) & 0xFF));
+        }
+
+        payload.AddRange(tail);
+        File.WriteAllBytes(legacy, payload.ToArray());
+
+        var resolved = ConfigIniSettingsStore.ResolveAndMigrateConfigIniPath(clientRoot, userConfigRoot: userRoot);
+        var migratedBytes = File.ReadAllBytes(resolved);
+        var text = Encoding.UTF8.GetString(migratedBytes);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain("\U0001F600"));
+            Assert.That(text, Does.Contain("\uFFFD"));
+            Assert.That(text, Does.Not.Contain("PW=secret"));
+            Assert.That(text, Does.Contain("[UI]\r\nLocale=vi\r\n"));
+            Assert.That(File.Exists(legacy), Is.False);
+        });
+    }
+
+    [Test]
+    public void ProblemReporter_RedactSensitiveText_HandlesLeadingBomBeforeLoginSection()
+    {
+        var redacted = HNMO.ClientLauncher.Core.ProblemReporter.RedactSensitiveText(
+            "\uFEFF[LOGIN]\r\nID=legacyuser\r\nPW=legacypass\r\n[Other]\r\nID=42\r\n");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(redacted, Does.Not.Contain("legacyuser"));
+            Assert.That(redacted, Does.Not.Contain("legacypass"));
+            Assert.That(redacted, Does.Contain("ID=[REDACTED]"));
+            Assert.That(redacted, Does.Contain("PW=[REDACTED]"));
+            Assert.That(redacted, Does.Contain("[Other]" + Environment.NewLine + "ID=42"));
         });
     }
 }
