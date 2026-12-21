@@ -1049,6 +1049,401 @@ class SimilarityGateTests(unittest.TestCase):
         self.assertNotIn("UnicodeEncodeError", proc.stderr)
         self.assertNotIn(b"\r", json_out.read_bytes())
 
+    def test_whitelist_ignores_section_headers_and_inline_comments(self) -> None:
+        wl_file = self.root / "sectioned-whitelist.txt"
+        _write_text(
+            wl_file,
+            "\n".join(
+                [
+                    "# Top comment",
+                    "## Markdown section comment",
+                    "[Namespace]",
+                    "HNMO.AttributeSystem",
+                    "[Public Interfaces]",
+                    "IAttributeSystem  # core reactive graph interface",
+                    "[Enum Values: AggregateType]",
+                    "Multiplicate = 1",
+                    "[Plug-in GUIDs]",
+                    "97DF394A-513B-43AA-A833-40F322FC8E43  # INetworkEncryptionFactoryPlugIn",
+                    'Guid("AB9EBD28-7A45-4FBA-A282-E2120E70FF17")',
+                    '[Table("AccountCharacters")]',
+                ]
+            )
+            + "\n",
+        )
+        wl = check_similarity.load_whitelist(wl_file)
+        self.assertNotIn("[Namespace]", wl.exact)
+        self.assertNotIn("[Public Interfaces]", wl.exact)
+        self.assertNotIn("[Enum Values: AggregateType]", wl.exact)
+        self.assertNotIn("[Plug-in GUIDs]", wl.exact)
+        self.assertIn('[Table("AccountCharacters")]', wl.exact)
+        self.assertIn("IAttributeSystem", wl.symbols)
+        self.assertIn("Multiplicate", wl.symbols)
+        self.assertIn("97df394a-513b-43aa-a833-40f322fc8e43", wl.guids)
+        self.assertIn("ab9ebd28-7a45-4fba-a282-e2120e70ff17", wl.guids)
+
+    def test_namespace_and_global_using_directives_ignored_as_boilerplate(self) -> None:
+        source = "\n".join(
+            [
+                "using global::System.Buffers;",
+                "using MyLookup = System.Collections.Generic.Dictionary<string, int[]>;",
+                "namespace HNMO.AttributeSystem;",
+                "namespace HNMO.Core.PlugIns",
+                "{",
+                "    public interface IContainer<TPlugIn>",
+                "        where TPlugIn : class",
+                "    {",
+                "    }",
+                "    using (var stream = OpenStream()) { stream.Flush(); }",
+                "    using var owned = AcquireResource();",
+                "}",
+            ]
+        )
+        extracted = check_similarity.extract_normalized_lines(source, ".cs", 12)
+        texts = [item.text for item in extracted]
+        self.assertNotIn("using global::System.Buffers;", texts)
+        self.assertNotIn(
+            "using MyLookup = System.Collections.Generic.Dictionary<string, int[]>;",
+            texts,
+        )
+        self.assertNotIn("namespace HNMO.AttributeSystem;", texts)
+        self.assertNotIn("namespace HNMO.Core.PlugIns", texts)
+        self.assertNotIn("where TPlugIn : class", texts)
+        self.assertIn("using (var stream = OpenStream()) { stream.Flush(); }", texts)
+        self.assertIn("using var owned = AcquireResource();", texts)
+
+    def test_plain_symbol_whitelist_exempts_contract_signatures_and_attributes(self) -> None:
+        contract_cs = "\n".join(
+            [
+                "namespace HNMO.AttributeSystem;",
+                "using System;",
+                "",
+                "public enum AggregateType",
+                "{",
+                "    AddRaw = 0,",
+                "    Multiplicate = 1,",
+                "    ExponentiateByAttribute = 3,",
+                "}",
+                "",
+                '[PlugInPoint("Encryption", "Network factory point")]',
+                '[Guid("97DF394A-513B-43AA-A833-40F322FC8E43")]',
+                "public interface IElement",
+                "{",
+                "    event EventHandler? ValueChanged;",
+                "    float Value { get; }",
+                "    AggregateType AggregateType { get; }",
+                "}",
+                "",
+                "public interface IAttributeSystem",
+                "{",
+                "    float this[AttributeDefinition attributeDefinition] { get; set; }",
+                "    float GetValueOfAttribute(AttributeDefinition attributeDefinition);",
+                "    void AddElement(IElement element, AttributeDefinition targetAttribute);",
+                "}",
+                "",
+                "public sealed record EndpointSnapshot(",
+                "    string Role,",
+                "    int PrimaryPort);",
+            ]
+        )
+        _write_text(self.upstream / "src" / "Contracts.cs", contract_cs + "\n")
+        _write_text(self.core / "Contracts.cs", contract_cs + "\n")
+
+        wl_file = self.root / "contract-whitelist.txt"
+        _write_text(
+            wl_file,
+            "\n".join(
+                [
+                    "[Namespace]",
+                    "HNMO.AttributeSystem",
+                    "[Public Types & Members]",
+                    "AggregateType",
+                    "AddRaw = 0",
+                    "Multiplicate = 1",
+                    "ExponentiateByAttribute = 3",
+                    "PlugInPointAttribute",
+                    "IElement | 97DF394A-513B-43AA-A833-40F322FC8E43",
+                    "IElement.ValueChanged",
+                    "IElement.Value",
+                    "IElement.AggregateType",
+                    "IAttributeSystem",
+                    "IAttributeSystem.this[AttributeDefinition]",
+                    "IAttributeSystem.GetValueOfAttribute",
+                    "IAttributeSystem.AddElement",
+                    "EndpointSnapshot",
+                    "EndpointSnapshot.Role",
+                    "EndpointSnapshot.PrimaryPort",
+                ]
+            )
+            + "\n",
+        )
+
+        json_out = self.root / "contract_sig.json"
+        proc = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl_file),
+            "--json-out",
+            str(json_out),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["summary"]["matched_lines"], 0)
+        self.assertEqual(report["summary"]["compared_lines"], 0)
+        self.assertGreater(report["summary"]["whitelisted_lines"], 10)
+
+    def test_plain_symbol_whitelist_never_exempts_executable_method_body_logic(self) -> None:
+        wl_file = self.root / "contract-whitelist.txt"
+        _write_text(
+            wl_file,
+            "\n".join(
+                [
+                    "[Public Interfaces & Members]",
+                    "IElement",
+                    "IElement.Value",
+                    "IAttributeSystem",
+                    "IAttributeSystem.GetValueOfAttribute",
+                    "IAttributeSystem.AddElement",
+                    "AggregateType",
+                    "Multiplicate = 1",
+                ]
+            )
+            + "\n",
+        )
+        wl = check_similarity.load_whitelist(wl_file)
+
+        # Direct unit checks on executable statements and expression-bodied members.
+        executable_lines = [
+            "if (element.Value != 0)",
+            "if (element.Value != 0) { ApplyAdjustment(element); }",
+            "var current = system.GetValueOfAttribute(definition);",
+            "system.AddElement(element, definition);",
+            "AddElement(element, definition);",
+            "element.Value = ComputeNextValue();",
+            "return element.Value * 2.0f;",
+            "public float ComputedValue => element.Value + 1.0f;",
+            "get => this.GetValueOfAttribute(attributeDefinition);",
+        ]
+        for line in executable_lines:
+            self.assertFalse(
+                check_similarity.is_line_whitelisted(line, wl, 12),
+                f"Executable line was falsely whitelisted: {line}",
+            )
+
+        # Full end-to-end file scan (including brace-containing strings/chars before method body).
+        impl_cs = "\n".join(
+            [
+                "namespace HNMO.AttributeSystem;",
+                "public class ElementProcessor : IAttributeSystem",
+                "{",
+                "    private const char OpenBraceChar = '{';",
+                "    public float GetValueOfAttribute(AttributeDefinition attributeDefinition)",
+                "    {",
+                '        var trace = $"brace {{ {attributeDefinition}";',
+                "        if (element.Value != 0)",
+                "        {",
+                "            system.AddElement(element, attributeDefinition);",
+                "            return element.Value * 2.0f;",
+                "        }",
+                "        return 0.0f;",
+                "    }",
+                "}",
+            ]
+        )
+        _write_text(self.upstream / "src" / "ElementProcessor.cs", impl_cs + "\n")
+        _write_text(self.core / "ElementProcessor.cs", impl_cs + "\n")
+
+        json_out = self.root / "exec_body.json"
+        proc = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--whitelist",
+            str(wl_file),
+            "--json-out",
+            str(json_out),
+        )
+        self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "fail")
+        matched_texts = [m["text"] for m in report["files"][0]["sample_matches"]]
+        self.assertIn("if (element.Value != 0)", matched_texts)
+        self.assertIn("system.AddElement(element, attributeDefinition);", matched_texts)
+        self.assertIn("return element.Value * 2.0f;", matched_texts)
+        # Meanwhile GetValueOfAttribute signature header itself WAS whitelisted.
+        self.assertNotIn(
+            "public float GetValueOfAttribute(AttributeDefinition attributeDefinition)",
+            matched_texts,
+        )
+
+    def test_exclude_baseline_globs_prefixes_and_exclude_list_file(self) -> None:
+        hnmo_orig_lines = _make_upstream_lines("hnmo_orig", 6)
+        _write_text(
+            self.upstream / "src" / "Network" / "PreAuthIpGate.cs",
+            "\n".join(hnmo_orig_lines[:3]) + "\n",
+        )
+        _write_text(
+            self.upstream / "src" / "Network" / "ProxyHeader.cs",
+            "\n".join(hnmo_orig_lines[3:]) + "\n",
+        )
+        _write_text(
+            self.upstream / "src" / "Network" / "Analyzer.WinForms" / "MainForm.cs",
+            "var analyzerDeadToolLine = RunLegacyWinFormsTool(123);\n",
+        )
+        _write_text(
+            self.upstream / "src" / "Network" / "Packets" / "GeneratedPacket.cs",
+            "var generatedPacketLine = ReadPacketFieldValue(456);\n",
+        )
+
+        # Target reuses HNMO-original PreAuth & ProxyHeader lines + clean lines.
+        _write_text(
+            self.core / "NetworkGate.cs",
+            "\n".join([*hnmo_orig_lines, *_make_clean_lines("net_clean", 4)]) + "\n",
+        )
+
+        # Without --exclude-baseline, gate FAILS (6/10 = 60% > 30%).
+        proc_without = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+        )
+        self.assertEqual(proc_without.returncode, 1, proc_without.stderr + proc_without.stdout)
+
+        # With --exclude-baseline globs/prefixes and --baseline-exclude-list, gate PASSES (0/10).
+        excl_file = self.root / "baseline-excludes.txt"
+        _write_text(
+            excl_file,
+            "\n".join(
+                [
+                    "# HNMO-original baseline files",
+                    "[Network Excludes]",
+                    "ProxyHeader*  # proxy v1 parser",
+                    "Packets",
+                ]
+            )
+            + "\n",
+        )
+        json_out = self.root / "excl_pass.json"
+        proc_with = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--exclude-baseline",
+            "PreAuth*",
+            "--exclude-baseline-glob",
+            "Analyzer*",
+            "--baseline-exclude-list",
+            str(excl_file),
+            "--json-out",
+            str(json_out),
+        )
+        self.assertEqual(proc_with.returncode, 0, proc_with.stderr + proc_with.stdout)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["summary"]["matched_lines"], 0)
+        self.assertEqual(report["summary"]["baseline_exclude_rules"], 4)
+        # Only setUp's Calculator.cs and Schema.sql remain indexed (2 files).
+        self.assertEqual(report["summary"]["upstream_files_indexed"], 2)
+
+        # Exact filename `Connection.cs` must NOT exclude `ConnectionExtensions.cs`.
+        _write_text(
+            self.upstream / "src" / "Network" / "Connection.cs",
+            "var exactConnOnly = HandleRawSocketFrame(1);\n",
+        )
+        _write_text(
+            self.upstream / "src" / "Network" / "ConnectionExtensions.cs",
+            "var extConnStillIndexed = SendFramedPayloadAsync(2);\n",
+        )
+        _write_text(
+            self.core / "ConnCheck.cs",
+            "var exactConnOnly = HandleRawSocketFrame(1);\n"
+            "var extConnStillIndexed = SendFramedPayloadAsync(2);\n",
+        )
+        json_exact = self.root / "excl_exact.json"
+        proc_exact = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--changed-files",
+            str(self.core / "ConnCheck.cs"),
+            "--exclude-baseline",
+            "Connection.cs",
+            "--json-out",
+            str(json_exact),
+        )
+        self.assertEqual(proc_exact.returncode, 1)
+        rep_exact = json.loads(json_exact.read_text(encoding="utf-8"))
+        self.assertEqual(rep_exact["summary"]["pr_matched_lines"], 1)
+        self.assertEqual(
+            rep_exact["files"][0]["sample_matches"][0]["text"],
+            "var extConnStillIndexed = SendFramedPayloadAsync(2);",
+        )
+
+        # Invalid --baseline-exclude-list or empty --exclude-baseline exits 2.
+        proc_missing_list = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--baseline-exclude-list",
+            str(self.root / "missing-excludes.txt"),
+        )
+        self.assertEqual(proc_missing_list.returncode, 2)
+
+        proc_empty_pat = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--exclude-baseline",
+            "   ",
+        )
+        self.assertEqual(proc_empty_pat.returncode, 2)
+
+    def test_hnmo_original_zero_match_files_are_marked_cleanly(self) -> None:
+        _write_text(
+            self.core / "OriginalModule.cs",
+            "namespace HNMO.Core.Original;\n"
+            "public sealed class OriginalModule\n"
+            "{\n"
+            "    public int ComputeUniqueScore(int seed) => seed * 31 + 7;\n"
+            "}\n",
+        )
+        json_out = self.root / "hnmo_original.json"
+        proc = _run_cli(
+            "--target-dir",
+            str(self.core),
+            "--upstream-dir",
+            str(self.upstream),
+            "--repo-root",
+            str(self.repo),
+            "--json-out",
+            str(json_out),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertIn("HNMO-original (0% match): 1 file(s)", proc.stdout)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["summary"]["hnmo_original_files"], 1)
+        self.assertTrue(report["files"][0]["is_hnmo_original"])
+
 
 if __name__ == "__main__":
     unittest.main()
