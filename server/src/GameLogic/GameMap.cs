@@ -57,7 +57,10 @@ public class GameMap
         this.Terrain = new GameMapTerrain(this.Definition);
 
         this._areaOfInterestManager = new BucketAreaOfInterestManager(chunkSize);
-        this._objectIdGenerator = new IdGenerator(ViewExtensions.ConstantPlayerId + 1, 0x7FFF);
+        this._objectIdGenerator = new IdGenerator(ViewExtensions.ConstantPlayerId + 1, 0x7FFF)
+        {
+            ReUseSetting = IdGenerator.ReUsePolicy.ReUseWhenExceeded,
+        };
         this._dropIdGenerator = new IdGenerator(0, ViewExtensions.ConstantPlayerId - 1);
 
         this._safezoneSpawnGate = this.Definition.GetSafezoneGate(this.Terrain);

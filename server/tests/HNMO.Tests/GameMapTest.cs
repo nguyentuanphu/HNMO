@@ -197,6 +197,28 @@ public class GameMapTest
         registration.Verify(r => r.Dispose(), Times.Once);
     }
 
+    /// <summary>
+    /// Tests that removing an object does not immediately reuse its id on the next add while unused ids remain.
+    /// </summary>
+    [Test]
+    public async ValueTask RemovedObjectIdIsNotReusedImmediatelyAsync()
+    {
+        var map = new GameMap(new GameMapDefinition(), TimeSpan.FromSeconds(60), ChunkSize);
+        var first = this.GetPlayer();
+        first.Object.Position = new Point(100, 100);
+        await map.AddAsync(first.Object).ConfigureAwait(false);
+        var firstId = (first.Object as ISupportIdUpdate).Id;
+
+        await map.RemoveAsync(first.Object).ConfigureAwait(false);
+
+        var second = this.GetPlayer();
+        second.Object.Position = new Point(100, 100);
+        await map.AddAsync(second.Object).ConfigureAwait(false);
+        var secondId = (second.Object as ISupportIdUpdate).Id;
+
+        Assert.That(secondId, Is.Not.EqualTo(firstId));
+    }
+
     private Mock<ITestPlayer> GetPlayer()
     {
         var player = new Mock<ITestPlayer>();

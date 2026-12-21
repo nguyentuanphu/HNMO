@@ -522,6 +522,8 @@ export interface DeathEffectsOptions {
   heightAt?: HeightAt;
   /** The current map number (Bali rots faster in Atlans). */
   map?: () => number;
+  /** Called once when a dead monster finishes vanishing so the world can detach and release it. */
+  onDespawn?: (id: number, character: Character) => void;
 }
 
 /** What the death effects need of a dead character's type. */
@@ -617,7 +619,7 @@ export class DeathEffects {
         continue;
       }
       this.rot(record, frames);
-      if (record.look) this.animationEffects(record);
+      if (this.dying.has(record.character) && record.look) this.animationEffects(record);
     }
     for (const piece of this.pieces) {
       if (!piece.update(frames)) {
@@ -671,6 +673,10 @@ export class DeathEffects {
   private vanish(record: Dying): void {
     record.gone = true;
     record.character.group.visible = false;
+    if (record.character.kind === 'monster') {
+      this.dying.delete(record.character);
+      this.options.onDespawn?.(record.character.id, record.character);
+    }
   }
 
   // o->Alpha on the whole body, weapons and glows included.

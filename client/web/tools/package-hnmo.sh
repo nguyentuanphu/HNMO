@@ -523,29 +523,66 @@ notice() { printf '=============================================================
   fi
 } > "$OUT/licenses/THIRD-PARTY-NOTICES.txt"
 cp "$WEB/tools/hnmo/README.txt" "$OUT/README.txt"
-cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
-# Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
-# launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
-mkdir -p "$OUT/launcher"
-cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
-if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
-  dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
-  rm -f "$OUT/launcher/"*.pdb
-  if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
-    echo "Obfuscating tray launcher (Obfuscar)"
-    TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
-    (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
-      | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
-      > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
-    node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
-    rm -f "$TRAY_SEARCH_FILE"
-  fi
-fi
+# Only ship launcher scripts that belong to the target OS (portable keeps all of them).
+case "$RUNTIME" in
+  portable)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  win-*)
+    cp "$WEB/tools/hnmo/Start HNMO.bat" "$OUT/"
+    ;;
+  macos|osx-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$WEB/tools/hnmo/Start HNMO.command" "$OUT/"
+    ;;
+  linux-*)
+    cp "$WEB/tools/hnmo/start-hnmo.sh" "$WEB/tools/hnmo/stop-hnmo.sh" "$OUT/"
+    ;;
+  *)
+    echo "ERROR: unsupported runtime '$RUNTIME' for launcher scripts" >&2
+    exit 1
+    ;;
+esac
+case "$RUNTIME" in
+  portable|win-*)
+    # Windows: HNMO without a console window, its icon next to the clock (launcher/hnmo-tray.ps1, started hidden by
+    # launcher/start-hidden.vbs from "Start HNMO.bat"). Passing /window or setting ConsoleWindow=true shows the console.
+    mkdir -p "$OUT/launcher"
+    cp "$WEB/tools/hnmo/launcher/hnmo-tray.ps1" "$WEB/tools/hnmo/launcher/start-hidden.vbs" "$OUT/launcher/"
+    if [ "$RUNTIME" = "win-x64" ] || [ "$RUNTIME" = "portable" ]; then
+      dotnet publish "$WEB/tray/HNMO.Tray.csproj" -c Release -r win-x64 --no-self-contained -o "$OUT/launcher/" -p:PublishSingleFile=false -p:DebugType=none -p:DebugSymbols=false "${HNMO_PACKAGED_PROPS[@]}" -p:SatelliteResourceLanguages=en%3Bvi
+      rm -f "$OUT/launcher/"*.pdb
+      if [ "${HNMO_SKIP_OBFUSCAR:-0}" != 1 ] && [ -f "$OUT/launcher/Start HNMO.dll" ]; then
+        echo "Obfuscating tray launcher (Obfuscar)"
+        TRAY_SEARCH_FILE="$BUILD_META_DIR/tray-search.txt"
+        (dotnet msbuild "$WEB/tray/HNMO.Tray.csproj" -p:Configuration=Release -p:RuntimeIdentifier=win-x64 -p:SelfContained=false -t:ResolveReferences -getItem:ReferencePath -v:q -nologo \
+          | python3 -c 'import json,os,sys; raw=sys.stdin.read(); i=raw.find("{"); data=json.loads(raw[i:]) if i>=0 else {}; items=data.get("Items",{}).get("ReferencePath",[]); print("\n".join(sorted({os.path.dirname(p["FullPath"]) for p in items if p.get("FullPath")})))' \
+          > "$TRAY_SEARCH_FILE") || : > "$TRAY_SEARCH_FILE"
+        node "$OBF_RUNNER" --config "$WEB/tools/hnmo/obfuscar-tray.xml.in" --in-dir "$OUT/launcher" --net-major "$NET_MAJOR" --desktop --search-file "$TRAY_SEARCH_FILE"
+        rm -f "$TRAY_SEARCH_FILE"
+      fi
+    fi
+    ;;
+esac
 strip_debug_artifacts "$OUT/server" "$OUT/web" "$OUT/launcher"
 # Windows reads batch files reliably only with Windows line endings (CRLF), whereas Unix/macOS scripts require LF.
-sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
-sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
-chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+case "$RUNTIME" in
+  portable)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  win-*)
+    sed -i 's/\r*$/\r/' "$OUT/Start HNMO.bat" "$OUT/launcher/start-hidden.vbs" "$OUT/launcher/hnmo-tray.ps1"
+    ;;
+  macos|osx-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh" "$OUT/Start HNMO.command"
+    ;;
+  linux-*)
+    sed -i 's/\r$//' "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    chmod +x "$OUT/start-hnmo.sh" "$OUT/stop-hnmo.sh"
+    ;;
+esac
 
 # HNMO ownership watermark. The marker locations are documented in the (unshipped)
 # note client/web/tools/hnmo/WATERMARKS.private.md. See also PROTECTION.md.
@@ -573,7 +610,7 @@ if [ -n "$LEAKED" ]; then
   echo "$LEAKED" >&2
   exit 1
 fi
-LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do [ -d "$d" ] && find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; done)"
+LEAKED_ARTIFACTS="$(for d in "$OUT/server" "$OUT/web" "$OUT/launcher"; do if [ -d "$d" ]; then find "$d" -type f \( -name '*.pdb' -o -name '*.pdb.tmp' -o -name '*.js.map' -o -name '*.css.map' -o -name '*.mjs.map' -o -name '*.cjs.map' \) -print; fi; done)"
 if [ -n "$LEAKED_ARTIFACTS" ]; then
   echo "ERROR: debug symbols or source maps leaked into the package — refusing to ship:" >&2
   echo "$LEAKED_ARTIFACTS" >&2
