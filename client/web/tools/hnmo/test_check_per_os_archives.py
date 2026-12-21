@@ -39,6 +39,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 "HNMO/launcher/Start HNMO.exe": b"mz",
                 "HNMO/launcher/Start HNMO.dll": b"mz",
                 "HNMO/server/HNMO.Startup.exe": b"mz",
+                "HNMO/server/HNMO.Security.Native.dll": b"mz",
                 "HNMO/postgres/bin/postgres.exe": b"mz",
                 "HNMO/Data/World1/Terrain1.att": b"data",
             })
@@ -69,6 +70,7 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 zf.writestr("HNMO/Start HNMO.command", b"#!/usr/bin/env bash\n")
                 zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
                 zf.writestr("HNMO/postgres/osx-x64/bin/postgres", b"macho")
+                zf.writestr("HNMO/server/HNMO.GameLogic.dll", b"il")
             mac = make_zip(root / "HNMO-macos.zip", {
                 "Start HNMO.app/Contents/MacOS/start": b"macho",
                 "Start HNMO.app/Contents/Resources/start.sh": b"#!/usr/bin/env bash\n",
@@ -137,6 +139,47 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                         "Start HNMO.app/Contents/Resources/HNMO.zip": inner.getvalue(),
                     })
                     self.assertEqual(mod.main(["--target", "macos", str(archive)]), 1)
+
+    def test_single_file_loose_server_dlls_and_configs_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for idx, entry in enumerate((
+                "HNMO/server/HNMO.GameLogic.dll",
+                "HNMO/server/vi/HNMO.Startup.resources.dll",
+                "HNMO/server/runtimes/win-x64/native/HNMO.Security.Native.dll",
+                "HNMO/server/HNMO.Startup.deps.json",
+                "HNMO/server/HNMO.Startup.runtimeconfig.json",
+                "HNMO/./server/HNMO.GameLogic.dll",
+                "HNMO/foo/../server/HNMO.GameLogic.dll",
+                "HNMO//server/HNMO.GameLogic.dll",
+                "usr/lib/hnmo/./server/HNMO.Startup.deps.json",
+                "HNMO/server/hnmo.security.native.dll",
+            )):
+                with self.subTest(target="win-x64", entry=entry):
+                    bad = make_zip(root / f"bad-win-{idx}.zip", {
+                        "HNMO/server/HNMO.Startup.exe": b"mz",
+                        entry: b"bad",
+                    })
+                    self.assertEqual(mod.main(["--target", "win-x64", str(bad)]), 1)
+
+            for target in ("linux-x64", "linux-arm64"):
+                for idx, entry in enumerate((
+                    "HNMO/server/HNMO.GameLogic.dll",
+                    "HNMO/server/HNMO.Security.Native.dll",
+                    "HNMO/server/vi/HNMO.Startup.resources.dll",
+                    "HNMO/server/HNMO.Startup.deps.json",
+                    "HNMO/server/HNMO.Startup.runtimeconfig.json",
+                    "HNMO/./server/HNMO.GameLogic.dll",
+                    "HNMO/foo/../server/HNMO.GameLogic.dll",
+                    "HNMO//server/HNMO.GameLogic.dll",
+                    "usr/lib/hnmo/./server/HNMO.Startup.deps.json",
+                )):
+                    with self.subTest(target=target, entry=entry):
+                        bad = make_targz(root / f"bad-{target}-{idx}.tar.gz", {
+                            "HNMO/server/HNMO.Startup": b"elf",
+                            entry: b"bad",
+                        })
+                        self.assertEqual(mod.main(["--target", target, str(bad)]), 1)
 
 
 class TestPostgresTrimGuards(unittest.TestCase):

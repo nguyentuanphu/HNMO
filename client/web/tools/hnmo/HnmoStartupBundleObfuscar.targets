@@ -8,16 +8,27 @@
   <Target Name="HnmoObfuscateStartupBundleAssemblies"
           AfterTargets="ComputeResolvedFilesToPublishList;_HnmoPruneResolvedSatelliteFilesToPublish"
           BeforeTargets="ILLink;_ComputeFilesToBundle;PrepareForBundle;CopyFilesToPublishDirectory"
-          Condition="'$(HnmoObfuscateStartupBundle)' == 'true' and '$(MSBuildProjectName)' == 'HNMO.Startup' and '$(PublishSingleFile)' == 'true' and '$(_IsPublishing)' == 'true' and '$(HnmoObfuscarConfig)' != '' and Exists('$(HnmoObfuscarConfig)')">
+          Condition="'$(HnmoObfuscateStartupBundle)' == 'true' and '$(MSBuildProjectName)' == 'HNMO.Startup' and '$(_IsPublishing)' == 'true'">
     <PropertyGroup>
       <_HnmoObfStageRaw>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)hnmo-obf-stage'))</_HnmoObfStageRaw>
       <_HnmoObfStageNoSlash>$([System.Text.RegularExpressions.Regex]::Replace('$(_HnmoObfStageRaw)', '[\\/]+$', ''))</_HnmoObfStageNoSlash>
       <_HnmoObfStageDir>$(_HnmoObfStageNoSlash)$([System.IO.Path]::DirectorySeparatorChar)</_HnmoObfStageDir>
       <_HnmoObfSearchFile>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)hnmo-obf-bundle-search.txt'))</_HnmoObfSearchFile>
+      <_HnmoObfStampFile Condition="'$(HnmoObfuscarStampFile)' != ''">$([System.IO.Path]::GetFullPath('$(HnmoObfuscarStampFile)'))</_HnmoObfStampFile>
+      <_HnmoObfStampFile Condition="'$(_HnmoObfStampFile)' == ''">$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)hnmo-obf-bundle.stamp'))</_HnmoObfStampFile>
       <_HnmoObfScript>$(MSBuildThisFileDirectory)run-obfuscar.mjs</_HnmoObfScript>
       <_HnmoObfNetMajor>$([System.Text.RegularExpressions.Regex]::Match('$(TargetFramework)', '^net(\d+)').Groups[1].Value)</_HnmoObfNetMajor>
       <_HnmoObfNetMajor Condition="'$(_HnmoObfNetMajor)' == ''">10</_HnmoObfNetMajor>
     </PropertyGroup>
+
+    <Delete Files="$(_HnmoObfStampFile)" />
+
+    <Error Condition="'$(PublishSingleFile)' != 'true'"
+           Text="HnmoObfuscateStartupBundleAssemblies requires PublishSingleFile=true when HnmoObfuscateStartupBundle=true (got '$(PublishSingleFile)')." />
+    <Error Condition="'$(HnmoObfuscarConfig)' == '' or !Exists('$(HnmoObfuscarConfig)')"
+           Text="HnmoObfuscateStartupBundleAssemblies cannot run: HnmoObfuscarConfig '$(HnmoObfuscarConfig)' is missing or does not exist." />
+    <Error Condition="!Exists('$(_HnmoObfScript)')"
+           Text="HnmoObfuscateStartupBundleAssemblies cannot run: Obfuscar runner '$(_HnmoObfScript)' does not exist." />
 
     <ItemGroup>
       <_HnmoBundleObfCandidate Include="@(ResolvedFileToPublish)"
@@ -55,5 +66,9 @@
       <ResolvedFileToPublish Remove="@(_HnmoBundleObfCandidate)" />
       <ResolvedFileToPublish Include="@(_HnmoBundleObfCandidate-&gt;'$(_HnmoObfStageDir)%(Filename)%(Extension)')" />
     </ItemGroup>
+
+    <WriteLinesToFile File="$(_HnmoObfStampFile)"
+                      Lines="@(_HnmoBundleObfCandidate-&gt;'%(Filename)%(Extension)')"
+                      Overwrite="true" />
   </Target>
 </Project>
