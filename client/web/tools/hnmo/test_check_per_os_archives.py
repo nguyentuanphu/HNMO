@@ -33,6 +33,11 @@ class CheckPerOsArchivesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             win = make_zip(root / "HNMO-windows-x64.zip", {
+                "HNMO/Start HNMO.bat": b"@echo off\r\n",
+                "HNMO/launcher/start-hidden.vbs": b"' hidden\r\n",
+                "HNMO/launcher/hnmo-tray.ps1": b"# tray\r\n",
+                "HNMO/launcher/Start HNMO.exe": b"mz",
+                "HNMO/launcher/Start HNMO.dll": b"mz",
                 "HNMO/server/HNMO.Startup.exe": b"mz",
                 "HNMO/postgres/bin/postgres.exe": b"mz",
                 "HNMO/Data/World1/Terrain1.att": b"data",
@@ -40,18 +45,33 @@ class CheckPerOsArchivesTests(unittest.TestCase):
             self.assertEqual(mod.main(["--target", "win-x64", str(win)]), 0)
 
             lx64 = make_targz(root / "HNMO-linux-x64.tar.gz", {
+                "HNMO/start-hnmo.sh": b"#!/usr/bin/env bash\n",
+                "HNMO/stop-hnmo.sh": b"#!/usr/bin/env bash\n",
                 "HNMO/server/HNMO.Startup": b"elf",
                 "HNMO/postgres/linux-x64/bin/postgres": b"elf",
                 "HNMO/server/libe_sqlite3.so": b"elf",
             })
             self.assertEqual(mod.main(["--target", "linux-x64", str(lx64)]), 0)
 
+            larm64 = make_targz(root / "HNMO-linux-arm64.tar.gz", {
+                "HNMO/start-hnmo.sh": b"#!/usr/bin/env bash\n",
+                "HNMO/stop-hnmo.sh": b"#!/usr/bin/env bash\n",
+                "HNMO/server/HNMO.Startup": b"elf",
+                "HNMO/postgres/linux-arm64/bin/postgres": b"elf",
+                "HNMO/server/libe_sqlite3.so": b"elf",
+            })
+            self.assertEqual(mod.main(["--target", "linux-arm64", str(larm64)]), 0)
+
             inner_mac = io.BytesIO()
             with zipfile.ZipFile(inner_mac, "w") as zf:
+                zf.writestr("HNMO/start-hnmo.sh", b"#!/usr/bin/env bash\n")
+                zf.writestr("HNMO/stop-hnmo.sh", b"#!/usr/bin/env bash\n")
+                zf.writestr("HNMO/Start HNMO.command", b"#!/usr/bin/env bash\n")
                 zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
                 zf.writestr("HNMO/postgres/osx-x64/bin/postgres", b"macho")
             mac = make_zip(root / "HNMO-macos.zip", {
                 "Start HNMO.app/Contents/MacOS/start": b"macho",
+                "Start HNMO.app/Contents/Resources/start.sh": b"#!/usr/bin/env bash\n",
                 "Start HNMO.app/Contents/Resources/HNMO.zip": inner_mac.getvalue(),
             })
             self.assertEqual(mod.main(["--target", "macos", str(mac)]), 0)
@@ -70,6 +90,53 @@ class CheckPerOsArchivesTests(unittest.TestCase):
                 "HNMO/postgres/linux-arm64/bin/postgres": b"elf",
             })
             self.assertEqual(mod.main(["--target", "linux-x64", str(bad_lx64)]), 1)
+
+    def test_cross_os_launcher_scripts_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ("HNMO/start-hnmo.sh", "HNMO/stop-hnmo.sh", "HNMO/Start HNMO.command"):
+                with self.subTest(target="win-x64", entry=name):
+                    archive = make_zip(root / f"win-{Path(name).name}.zip", {
+                        "HNMO/server/HNMO.Startup.exe": b"mz",
+                        name: b"#!/usr/bin/env bash\n",
+                    })
+                    self.assertEqual(mod.main(["--target", "win-x64", str(archive)]), 1)
+
+            linux_forbidden = (
+                "HNMO/Start HNMO.bat",
+                "HNMO/launcher/start-hidden.vbs",
+                "HNMO/launcher/hnmo-tray.ps1",
+                "HNMO/launcher/Start HNMO.exe",
+                "HNMO/launcher/Start HNMO.dll",
+                "HNMO/Start HNMO.command",
+            )
+            for target in ("linux-x64", "linux-arm64"):
+                for name in linux_forbidden:
+                    with self.subTest(target=target, entry=name):
+                        archive = make_targz(root / f"{target}-{Path(name).name}.tar.gz", {
+                            "HNMO/server/HNMO.Startup": b"elf",
+                            name: b"data",
+                        })
+                        self.assertEqual(mod.main(["--target", target, str(archive)]), 1)
+
+            mac_forbidden = (
+                "HNMO/Start HNMO.bat",
+                "HNMO/launcher/start-hidden.vbs",
+                "HNMO/launcher/hnmo-tray.ps1",
+                "HNMO/launcher/Start HNMO.exe",
+                "HNMO/launcher/Start HNMO.dll",
+            )
+            for name in mac_forbidden:
+                with self.subTest(target="macos", entry=name):
+                    inner = io.BytesIO()
+                    with zipfile.ZipFile(inner, "w") as zf:
+                        zf.writestr("HNMO/runtime/osx-arm64/dotnet", b"macho")
+                        zf.writestr(name, b"data")
+                    archive = make_zip(root / f"mac-{Path(name).name}.zip", {
+                        "Start HNMO.app/Contents/MacOS/start": b"macho",
+                        "Start HNMO.app/Contents/Resources/HNMO.zip": inner.getvalue(),
+                    })
+                    self.assertEqual(mod.main(["--target", "macos", str(archive)]), 1)
 
 
 class TestControlHtmlRemovedGuard(unittest.TestCase):

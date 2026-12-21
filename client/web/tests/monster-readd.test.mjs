@@ -214,3 +214,158 @@ test('the remembered looks stay under their cap and expire as new ones come', as
     assert.equal(env.online.lastShown.size, 1, 'the expired entries were dropped');
   } finally { performance.now = now; }
 });
+
+const objectGotKilled = (killedId, killerId) => new Uint8Array([
+  0xc1, 9, 0x17, killedId >> 8, killedId & 0xff, 0, 0, killerId >> 8, killerId & 0xff,
+]);
+
+test('a dead monster whose id is reused without OutOfScope is evicted, released, and replaced', async () => {
+  const env = newWorld();
+  const effectCalls = [];
+  env.online.onEffects = (id, effects) => effectCalls.push({ id, effects });
+  const combat = combatOf(env);
+
+  env.online.npcTypes.set(541, 43);
+  await env.online.spawn(541, async () => {
+    const c = monster(541);
+    c.monsterNumber = 43;
+    return c;
+  }, placement(192, 129));
+  const dead = env.online.characters.get(541);
+  assert.equal(dead.monsterNumber, 43);
+  assert.equal(dead.group.parent, env.online.root);
+
+  // Server kills the monster and skips OutOfScope (inactive object), then recycles id 541 for monster 78.
+  combat.handle(objectGotKilled(541, env.online.playerId));
+  assert.equal(dead.dead, true);
+  assert.equal(env.online.characters.get(541), dead);
+
+  released = 0;
+  env.online.npcTypes.set(541, 78);
+  await env.online.spawn(541, async () => {
+    const c = monster(541);
+    c.monsterNumber = 78;
+    return c;
+  }, placement(192, 129));
+
+  const replacement = env.online.characters.get(541);
+  assert.notEqual(replacement, dead);
+  assert.equal(replacement.dead, false);
+  assert.equal(replacement.monsterNumber, 78);
+  assert.equal(env.online.npcTypes.get(541), 78);
+  assert.equal(dead.group.parent, null, 'dead group detached from scene');
+  assert.equal(replacement.group.parent, env.online.root, 'replacement group attached to scene');
+  assert.equal(released, 1, 'dead model released once');
+  assert.deepEqual(effectCalls, [{ id: 541, effects: null }]);
+  assert.equal(env.online.pending.size, 0);
+});
+
+test('spawn still guards live entities, playerId, and pending spawns; addPlayer preserves new effects after evicting dead', async () => {
+  const env = newWorld();
+  const effectCalls = [];
+  env.online.onEffects = (id, effects) => effectCalls.push({ id, effects });
+
+  // Live entity is not evicted.
+  await env.online.spawn(542, async () => monster(542), placement(10, 10));
+  const live = env.online.characters.get(542);
+  let called = 0;
+  released = 0;
+  await env.online.spawn(542, async () => { called++; return monster(542); }, placement(11, 11));
+  assert.equal(called, 0);
+  assert.equal(released, 0);
+  assert.equal(env.online.characters.get(542), live);
+  assert.equal(live.group.parent, env.online.root);
+
+  // Hero playerId and in-flight spawns are still ignored.
+  await env.online.spawn(env.online.playerId, async () => { called++; return monster(env.online.playerId, 'player'); }, placement(12, 12));
+  assert.equal(called, 0);
+
+  let finish;
+  const first = env.online.spawn(543, () => new Promise((r) => { finish = r; }), placement(20, 20));
+  await env.online.spawn(543, async () => { called++; return monster(543); }, placement(21, 21));
+  assert.equal(called, 0);
+  finish(monster(543));
+  await first;
+
+  // addPlayer reusing a dead monster id clears stale npcType and dead effects before setting new player effects.
+  env.online.npcTypes.set(544, 43);
+  await env.online.spawn(544, async () => monster(544), placement(30, 30));
+  const dead = env.online.characters.get(544);
+  dead.dead = true;
+  released = 0;
+  const appearance = new Uint8Array(29);
+  appearance[27] = 1;
+  appearance[28] = 7;
+  let pendingAdd;
+  const origSpawn = env.online.spawn;
+  env.online.spawn = function spawnStub(id, _create, p) {
+    pendingAdd = OnlineWorld.prototype.spawn.call(this, id, async () => monster(id, 'player'), p);
+    return pendingAdd;
+  };
+  try {
+    env.online.addPlayer({
+      Id: 544, Name: 'Hero2', CurrentPositionX: 30, CurrentPositionY: 30,
+      TargetPositionX: 30, TargetPositionY: 30, Rotation: 0, AppearanceAndEffects: appearance,
+    });
+  } finally {
+    env.online.spawn = origSpawn;
+  }
+  await pendingAdd;
+  assert.equal(env.online.npcTypes.has(544), false);
+  assert.equal(dead.group.parent, null);
+  assert.equal(released, 1);
+  assert.equal(env.online.characters.get(544)?.kind, 'player');
+  assert.deepEqual(effectCalls, [{ id: 544, effects: null }, { id: 544, effects: [7] }]);
+
+  // Colliding addPlayer on a live NPC preserves npcTypes and effects without spawning.
+  effectCalls.length = 0;
+  env.online.npcTypes.set(542, 43);
+  let spawnCalls = 0;
+  env.online.spawn = () => { spawnCalls++; return Promise.resolve(); };
+  try {
+    env.online.addPlayer({
+      Id: 542, Name: 'CollideNpc', CurrentPositionX: 10, CurrentPositionY: 10,
+      TargetPositionX: 10, TargetPositionY: 10, Rotation: 0, AppearanceAndEffects: appearance,
+    });
+    assert.equal(spawnCalls, 0);
+    assert.equal(env.online.npcTypes.get(542), 43);
+    assert.deepEqual(effectCalls, []);
+
+    // Colliding addPlayer on playerId leaves npcTypes and effects untouched.
+    env.online.addPlayer({
+      Id: env.online.playerId, Name: 'Self', CurrentPositionX: 10, CurrentPositionY: 10,
+      TargetPositionX: 10, TargetPositionY: 10, Rotation: 0, AppearanceAndEffects: appearance,
+    });
+    assert.equal(spawnCalls, 0);
+    assert.deepEqual(effectCalls, []);
+
+    // Colliding addPlayer on an in-flight pending NPC spawn preserves npcTypes and effects.
+    let finishPendingNpc;
+    env.online.spawn = origSpawn;
+    env.online.npcTypes.set(545, 78);
+    const pendingNpc = env.online.spawn(545, () => new Promise((r) => { finishPendingNpc = r; }), placement(40, 40));
+    env.online.spawn = () => { spawnCalls++; return Promise.resolve(); };
+    env.online.addPlayer({
+      Id: 545, Name: 'CollidePending', CurrentPositionX: 40, CurrentPositionY: 40,
+      TargetPositionX: 40, TargetPositionY: 40, Rotation: 0, AppearanceAndEffects: appearance,
+    });
+    assert.equal(spawnCalls, 0);
+    assert.equal(env.online.npcTypes.get(545), 78);
+    assert.deepEqual(effectCalls, []);
+    finishPendingNpc(monster(545));
+    await pendingNpc;
+
+    // Colliding addPlayer on a live player refreshes effects without re-spawning.
+    const refreshed = new Uint8Array(29);
+    refreshed[27] = 1;
+    refreshed[28] = 9;
+    env.online.addPlayer({
+      Id: 544, Name: 'Hero2', CurrentPositionX: 30, CurrentPositionY: 30,
+      TargetPositionX: 30, TargetPositionY: 30, Rotation: 0, AppearanceAndEffects: refreshed,
+    });
+    assert.equal(spawnCalls, 0);
+    assert.deepEqual(effectCalls, [{ id: 544, effects: [9] }]);
+  } finally {
+    env.online.spawn = origSpawn;
+  }
+});
