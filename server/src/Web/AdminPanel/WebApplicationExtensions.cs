@@ -274,6 +274,7 @@ public static class WebApplicationExtensions
         return services.AddControllers(options =>
             {
                 options.Filters.Add<HNMO.Web.AdminPanel.API.AdminOperationExceptionFilter>();
+                options.Filters.Add<HNMO.Web.AdminPanel.API.AccountDownloadAuditFilter>();
                 options.Conventions.Add(new HNMO.Web.AdminPanel.API.AccountDownloadAuthorizationConvention());
             })
             .ConfigureApplicationPartManager(setup =>
