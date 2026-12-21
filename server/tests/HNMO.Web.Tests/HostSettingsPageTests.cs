@@ -556,6 +556,8 @@ public class HostSettingsPageTests
         {
             Environment.SetEnvironmentVariable("HNMO_S9_DATA_AVAILABLE", prevS9Data);
             System.Globalization.CultureInfo.CurrentUICulture = previous;
+        }
+    }
 
     /// <summary>
     /// Host admins can pause features and undo/clear them cleanly from <c>#settings-paused-features</c>
